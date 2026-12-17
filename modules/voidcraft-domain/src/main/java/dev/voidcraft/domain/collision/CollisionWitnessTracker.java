@@ -128,6 +128,8 @@ public final class CollisionWitnessTracker {
     private final CollisionGeometryPort geometry;
     private final Function<ShipKey, ActuatorGeneration> actuatorGeneration;
     private final Map<PairKey, PendingContact> provisional = new HashMap<>();
+    // Measured anchors for the very next physics step only. Never resubmit its impulse.
+    private final Map<PairKey, PendingContact> loaded = new HashMap<>();
     private final Map<ShipHandle, FloorSupport> supports = new HashMap<>();
     private final Map<DimensionKey, CollisionStepRing.Step> previous = new HashMap<>();
     private CollisionStepRing.Drain pending = new CollisionStepRing.Drain(List.of(), 0, 0);
@@ -159,6 +161,7 @@ public final class CollisionWitnessTracker {
         if (pending.dropped() != 0) {
             previous.clear();
             provisional.clear();
+            loaded.clear();
             supports.clear();
         }
     }
@@ -186,6 +189,8 @@ public final class CollisionWitnessTracker {
         previous.keySet().removeIf(dimension -> !enabled(dimension, config));
         supports.values().removeIf(support -> !enabled(support.dimension, config));
         provisional.values().removeIf(value -> !enabled(value.a.bounds.dimension(), config)
+                || nowNanos - value.a.before.sample().capturedNanos() > MAX_AGE_NANOS);
+        loaded.values().removeIf(value -> !enabled(value.a.bounds.dimension(), config)
                 || nowNanos - value.a.before.sample().capturedNanos() > MAX_AGE_NANOS);
         for (var after : pending.steps()) {
             if (!enabled(after.dimension(), config)) {
@@ -221,6 +226,8 @@ public final class CollisionWitnessTracker {
                     && support.afterCallback < after.callback());
             provisional.values().removeIf(value -> value.a.bounds.dimension().equals(after.dimension())
                     && value.a.after.sample().callback() < after.callback());
+            loaded.values().removeIf(value -> value.a.bounds.dimension().equals(after.dimension())
+                    && value.a.after.sample().callback() < after.callback());
         }
         if (resistance != null) {
             forecast(work, tick, config);
@@ -233,6 +240,7 @@ public final class CollisionWitnessTracker {
 
     private void fenceContacts(DimensionKey dimension) {
         provisional.values().removeIf(value -> value.a.bounds.dimension().equals(dimension));
+        loaded.values().removeIf(value -> value.a.bounds.dimension().equals(dimension));
         supports.values().removeIf(support -> support.dimension.equals(dimension));
     }
 
@@ -819,6 +827,9 @@ public final class CollisionWitnessTracker {
         private final List<Patch> patches = new ArrayList<>();
         private final List<Patch> matched;
         private Reason failure;
+        private record Anchor(BlockCell a, BlockCell b) { }
+        private final Map<Anchor, Patch> predecessors;
+        private final List<Patch> bearing;
         private Reason contactWithoutHit;
         private WorldVector firstOverlapNormal;
         private Cell supportHull;
@@ -838,6 +849,18 @@ public final class CollisionWitnessTracker {
             this.b = b;
             this.work = work;
             this.matched = matched;
+            var prior = b == null || work.predicting ? null : loaded.remove(key(a, b));
+            if (prior != null && prior.a.after.equals(a.before) && prior.b.after.equals(b.before)
+                    && prior.revisionA == hullRevision(a) && prior.revisionB == hullRevision(b)) {
+                predecessors = new HashMap<>();
+                bearing = new ArrayList<>();
+                for (var patch : prior.patches) {
+                    predecessors.put(new Anchor(patch.a.at, patch.b.at), patch);
+                }
+            } else {
+                predecessors = Map.of();
+                bearing = List.of();
+            }
         }
 
         void fail(Reason reason) {
@@ -895,6 +918,13 @@ public final class CollisionWitnessTracker {
                         }
                         case OVERLAP -> {
                             contactWithoutHit = Reason.INITIAL_OVERLAP;
+                            if (!predecessors.isEmpty()) {
+                                var prior = predecessors.remove(new Anchor(left.at, right.at));
+                                if (prior != null && left.geometry.equals(prior.a.geometry)
+                                        && right.geometry.equals(prior.b.geometry)) {
+                                    bearing.add(prior);
+                                }
+                            }
                             if (firstOverlapNormal == null) {
                                 firstOverlapNormal = sweep.normal();
                                 overlapA = left;
@@ -1011,6 +1041,21 @@ public final class CollisionWitnessTracker {
             return low;
         }
 
+        private static long distance(BlockCell from, BlockCell to) {
+            return Math.abs((long) from.x() - to.x()) + Math.abs((long) from.y() - to.y())
+                    + Math.abs((long) from.z() - to.z());
+        }
+
+        private boolean nextLayer(Patch next) {
+            for (var prior : bearing) {
+                if (prior.sweep.normal().dot(next.sweep.normal()) >= 0.95
+                        && distance(prior.a.at, next.a.at) + distance(prior.b.at, next.b.at) == 1) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private void keep(Patch patch) {
             // The same response cannot establish a second first contact on a matched target face.
             // A deeper hull cell may now reach it as well. A different target cell or normal still
@@ -1070,6 +1115,15 @@ public final class CollisionWitnessTracker {
                 work.add(a, b, Classification.UNAVAILABLE, failure);
                 return;
             }
+            List<Patch> measured = b == null ? List.of() : new ArrayList<>(matched);
+            finishContacts(config, measured);
+            if (!measured.isEmpty() && loaded.size() < MAX_PAIRS) {
+                loaded.put(key(a, b), new PendingContact(a, b, List.copyOf(measured),
+                        hullRevision(a), hullRevision(b)));
+            }
+        }
+
+        private void finishContacts(CollisionConfig config, List<Patch> measured) {
             if (b == null && supportWorld != null && !patches.isEmpty()) {
                 // Issue #676 (C9): a keel resting a few centimetres into a flat floor meets the side of the next floor
                 // cell of the same layer as it slides. That seam is the floor she is riding on, not an obstacle: a
@@ -1082,7 +1136,10 @@ public final class CollisionWitnessTracker {
             }
             if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
                 if (b != null && matched.isEmpty()) {
-                    patches.clear();
+                    // A newly swept layer may be struck while the original two cells still overlap.
+                    // Only accept parallel, face-connected progression from a measured entry. A
+                    // pre-existing intersection or an old contact elsewhere cannot authorize work.
+                    patches.removeIf(patch -> !nextLayer(patch));
                 } else {
                     patches.removeIf(patch -> Math.abs(patch.sweep.normal().dot(firstOverlapNormal)) > 0.95);
                 }
@@ -1125,8 +1182,11 @@ public final class CollisionWitnessTracker {
             }
             List<Patch> awaitingResponse = new ArrayList<>();
             for (var patch : patches) {
-                if (admit(a, b, a, b, patch, config, work) == Reason.NO_RESPONSE) {
+                var reason = admit(a, b, a, b, patch, config, work);
+                if (reason == Reason.NO_RESPONSE) {
                     awaitingResponse.add(patch);
+                } else if (b != null && reason == Reason.MEASURED && measured.size() < MAX_PATCHES_PER_PAIR) {
+                    measured.add(patch);
                 }
             }
             if (!awaitingResponse.isEmpty() && provisional.size() < MAX_PAIRS) {

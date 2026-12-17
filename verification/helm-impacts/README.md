@@ -635,6 +635,23 @@ for excavation. Of 20,974.11 MJ later committed across 639 hull cells, only
 change corresponded to the smaller closing speed. There were 102 dropped
 steps. This run fails admission and provides no evidence of rock penetration.
 
+### New contacts inside a loaded ship pair (#1006)
+
+The first attempt retained only one contact. In removal5 four underside patches
+were measured at 22094. At 22100 the retained pair no longer overlapped and two
+new candidates were dropped. At 22106 the largest response had revisions 2/2/4
+on the target after removal and breach field placement. Work reached 599.15 MJ
+on the upper ship and zero on the lower ship. The fall later missed its main
+response with revisions 57/57/58. No dropped steps. Both checks failed.
+
+Retain the measured contacts within the existing patch cap for one step,
+including provisional entries whose reactions arrived on this step. Require the
+same two samples, hull revisions, states and explicit overlap of a measured
+cell pair. Admit a fresh parallel sweep only one connected face away from that
+pair. The original impulse is never replayed. Spawn overlap, a step gap and a
+new candidate elsewhere are insufficient. The continuing episode still receives
+one initial impact pulse. This tracks loading and does not supply a coupled solve.
+
 ## Surviving geometry after experimental pair filtering (#995)
 
 Two disposable integrated clients in separate runs used the normal Survival helm

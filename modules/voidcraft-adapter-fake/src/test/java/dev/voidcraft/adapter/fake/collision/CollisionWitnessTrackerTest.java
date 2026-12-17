@@ -340,6 +340,101 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void aMeasuredUndersideEntryDoesNotHideTheNextLayerOrGrantAnotherImpact() {
+        layeredUnderside(true, false);
+    }
+
+    @Test
+    void aShipSpawnedInOverlapCannotEstablishALoadedUnderside() {
+        layeredUnderside(false, false);
+    }
+
+    @Test
+    void aStepGapInvalidatesAnEarlierUndersideEntry() {
+        layeredUnderside(true, true);
+    }
+
+    private void layeredUnderside(boolean measured, boolean gap) {
+        var target = world.directory().resolve(world.addShip(frame(0), MASS,
+                Map.of(HULL, PLATE, new BlockCell(0, 1, 0), PLATE))).orElseThrow();
+        surfaces.demand(target.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        geometry.broad = true;
+        var book = new ContactEpisodeBook(1, java.util.Set.of());
+        if (measured) {
+            offer(1, List.of(vertical(ship, 1, 1, 78), vertical(target, 1, 2.5, 0)));
+        }
+        offer(2, List.of(vertical(ship, 2, 2.2, 71), vertical(target, 2, 2.55, 7)));
+        run();
+        if (measured) {
+            assertEquals(78, onlyWitness().closingSpeed(), 1e-6);
+            book.observe(tracker.latest(), 2, CollisionConfig.DEFAULTS, key -> true);
+        }
+        if (gap) {
+            offer(4, List.of(vertical(ship, 4, 2.2, 71), vertical(target, 4, 2.55, 7)));
+        }
+        int n = gap ? 5 : 3;
+        offer(n, List.of(vertical(ship, n, 3.08, 38), vertical(target, n, 2.92, 40)));
+        run();
+        if (!measured || gap) {
+            assertReason(Reason.INITIAL_OVERLAP);
+            assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+            return;
+        }
+        var again = onlyWitness();
+        assertEquals(64, again.closingSpeed(), 1e-6);
+        assertEquals(1, ((CollisionWitness.Body) again.bodyB()).cell().y());
+        book.observe(tracker.latest(), 3, CollisionConfig.DEFAULTS, key -> true);
+        var episodes = book.snapshot().open();
+        assertEquals(1, episodes.size());
+        assertEquals(1, episodes.get(0).continuing());
+        assertEquals(1, episodes.get(0).entries().stream()
+                .filter(e -> e.type() == dev.voidcraft.model.collision.EpisodeRecord.EntryType.IMPACT).count());
+    }
+
+    @Test
+    void simultaneousEntriesCanLoadTheBackingOfEitherColumn() {
+        var beside = new BlockCell(1, 0, 0);
+        var above = new BlockCell(1, 1, 0);
+        var lower = world.directory().resolve(world.addShip(frame(0), MASS,
+                Map.of(HULL, PLATE, beside, PLATE))).orElseThrow();
+        var upper = world.directory().resolve(world.addShip(frame(0), MASS,
+                Map.of(HULL, PLATE, beside, PLATE, above, PLATE))).orElseThrow();
+        for (var handle : List.of(lower, upper)) {
+            surfaces.demand(handle.ship(), new TickStamp(1));
+        }
+        surfaces.tick(new TickStamp(1));
+        geometry.broad = true;
+        offer(1, List.of(vertical(lower, 1, 1, 78), vertical(upper, 1, 2.5, 0)));
+        offer(2, List.of(vertical(lower, 2, 2.2, 71), vertical(upper, 2, 2.55, 7)));
+        run();
+        assertEquals(2, tracker.latest().counts().get(Reason.MEASURED));
+        offer(3, List.of(vertical(lower, 3, 3.08, 38), vertical(upper, 3, 2.92, 40)));
+        run();
+        var witness = onlyWitness();
+        assertEquals(above, ((CollisionWitness.Body) witness.bodyB()).cell());
+    }
+
+    @Test
+    void theNextLayerCanFollowAnEntryWhoseImpulseWasReportedOneStepLater() {
+        var target = world.directory().resolve(world.addShip(frame(0), MASS,
+                Map.of(HULL, PLATE, new BlockCell(0, 1, 0), PLATE))).orElseThrow();
+        surfaces.demand(target.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        geometry.broad = true;
+        offer(1, List.of(vertical(ship, 1, 1, 78), vertical(target, 1, 2.5, 0)));
+        offer(2, List.of(vertical(ship, 2, 2.3, 78), vertical(target, 2, 2.5, 0)));
+        run();
+        assertReason(Reason.NO_RESPONSE);
+        offer(3, List.of(vertical(ship, 3, 2.43, 71), vertical(target, 3, 2.6, 7)));
+        run();
+        assertEquals(78, onlyWitness().closingSpeed(), 1e-6);
+        offer(4, List.of(vertical(ship, 4, 3.08, 38), vertical(target, 4, 2.92, 40)));
+        run();
+        assertEquals(64, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
     void broadUndersideKeepsRealContactsWithinPairBudget() {
         checkUnderside(9, 56);
     }
