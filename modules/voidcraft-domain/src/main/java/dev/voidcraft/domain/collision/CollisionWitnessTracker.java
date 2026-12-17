@@ -91,7 +91,12 @@ public final class CollisionWitnessTracker {
      * (Issue #647: the contact episode book judges separation from these, never from the absence of a result).
      */
     public record Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame,
-            boolean separationOnly, boolean terrainClear) {
+            boolean separationOnly, boolean terrainClear, Optional<WorldAabb> hull) {
+        public Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame,
+                boolean separationOnly, boolean terrainClear) {
+            this(dimension, callback, dimensionStep, ship, frame, separationOnly, terrainClear, Optional.empty());
+        }
+
         public Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame,
                 boolean separationOnly) {
             this(dimension, callback, dimensionStep, ship, frame, separationOnly, false);
@@ -307,8 +312,14 @@ public final class CollisionWitnessTracker {
             Body body = result.orElseThrow();
             bodies.add(body);
             if (watched.contains(ship.ship()) && work.poses.size() < MAX_POSES) {
+                var frame = sample.sample().kinematics().frame();
+                // A swept box predicts forward motion. Clearance requires the actual end pose.
+                Optional<WorldAabb> hull = readiness(body) == null
+                        && body.motion.spin().length() <= CollisionSweep.MAX_STEP_ROTATION
+                        ? Optional.of(new CollisionSweep.Motion(frame, ModelPoint.ORIGIN, WorldVector.ZERO,
+                                WorldVector.ZERO).bounds(body.extent)) : Optional.empty();
                 work.poses.add(new Pose(after.dimension(), after.callback(), after.dimensionStep(), ship,
-                        sample.sample().kinematics().frame()));
+                        frame, false, false, hull));
             }
             if (moving(body)) {
                 surfaces.demand(body.ship().ship(), tick);
@@ -677,7 +688,7 @@ public final class CollisionWitnessTracker {
                 if (!terrain.isAvailable() || !terrain.orElseThrow().isEmpty()) { return; }
             }
             work.poses.set(i, new Pose(pose.dimension(), pose.callback(), pose.dimensionStep(),
-                    pose.ship(), pose.frame(), false, true));
+                    pose.ship(), pose.frame(), false, true, pose.hull()));
             return;
         }
     }

@@ -1006,6 +1006,18 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void wholeHullClearanceUsesTheActualPostImpactPose() {
+        tracker.watch(java.util.Set.of(ship.ship()));
+        offer(1, 0.8, 10);
+        offer(2, 0.99, -0.2);
+        run();
+        var pose = tracker.latest().poses().get(0);
+        var hull = pose.hull().orElseThrow();
+        assertEquals(0.99, hull.min().x(), 0.00001);
+        assertEquals(1.99, hull.max().x(), 0.00001);
+    }
+
+    @Test
     void unknownEditOrJumpCannotProvideSeparationPoses() {
         tracker.watch(java.util.Set.of(ship.ship()));
         offer(1, 0.8, 10);

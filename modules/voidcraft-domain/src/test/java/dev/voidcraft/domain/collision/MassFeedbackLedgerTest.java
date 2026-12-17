@@ -17,9 +17,13 @@ import dev.voidcraft.domain.collision.ContactEpisodeBook.Receipt;
 import dev.voidcraft.domain.collision.ContactEpisodeBook.Reserved;
 import dev.voidcraft.model.collision.EpisodeRecord;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldAabb;
+import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -61,6 +65,83 @@ class MassFeedbackLedgerTest {
         assertEquals(Ack.Outcome.APPLIED, book.acknowledge(new Receipt(slice.slice(), Receipt.Outcome.COMMITTED,
                 20_000, 0, 0, 20, 0, 1), 3).outcome());
         return episode;
+    }
+
+    private static final ShipHandle B = ship(8);
+
+    private static CollisionWitnessTracker.Report ram(long step, double speed) {
+        return report(impact(EpisodeFixtures.shipOnShip(A, B, step, speed, 0, new BlockCell(0, 0, 0))));
+    }
+
+    private static ContactEpisodeBook separatedPair() {
+        var book = book();
+        observe(book, ram(1, 30), 1);
+        var first = book.snapshot().open().get(0);
+        var slice = assertInstanceOf(Reserved.class, book.reserve(first.id(), 20_000, 0, 2));
+        assertEquals(Ack.Outcome.APPLIED, book.acknowledge(new Receipt(slice.slice(), Receipt.Outcome.COMMITTED,
+                20_000, 0, 0, 20, 0, 1), 3).outcome());
+        for (int step = 3; step <= 5; step++) {
+            observe(book, report(List.of(), List.of(EpisodeFixtures.pose(A, step, 0, 0, 0),
+                    EpisodeFixtures.pose(B, step, 1.3, 0, 0))), step);
+        }
+        assertEquals(1, events(book, EventKind.SEPARATED));
+        return book;
+    }
+
+    private static void flight(ContactEpisodeBook book, long step, double distance, double width, ShipHandle other) {
+        var space = EpisodeFixtures.SPACE;
+        var left = EpisodeFixtures.pose(A, step, 0, 0, 0);
+        var right = EpisodeFixtures.pose(other, step, distance, 0, 0);
+        observe(book, report(List.of(), List.of(
+                new CollisionWitnessTracker.Pose(space, step, step, A, left.frame(), false, false,
+                        Optional.of(new WorldAabb(space, new WorldPoint(0, 0, 0), new WorldPoint(width, 1, 1)))),
+                new CollisionWitnessTracker.Pose(space, step, step, other, right.frame(), false, false,
+                        Optional.of(new WorldAabb(space, new WorldPoint(distance, 0, 0),
+                                new WorldPoint(distance + 1, 1, 1)))))), step);
+    }
+
+    @Test
+    void aSlowerSecondRamAfterVerifiedFreeFlightGetsOnlyItsOwnMeasuredWork() {
+        var book = separatedPair();
+        long before = generated(book);
+        for (int step = 6; step <= 8; step++) {
+            flight(book, step, step - 3, 1, B);
+        }
+        observe(book, ram(7, 30), 8);
+        assertEquals(before, generated(book), "late contact from before verified clearance");
+        observe(book, ram(9, 12), 9);
+        var fresh = book();
+        observe(fresh, ram(9, 12), 9);
+        assertTrue(generated(fresh) > 0);
+        assertEquals(before + generated(fresh), generated(book));
+        assertEquals(0, events(book, EventKind.CONTINUATION));
+    }
+
+    @Test
+    void aRecedingAnchorWithoutThreeClearContinuousHullPosesCannotRenewTheBudget() {
+        for (String caseName : List.of("overlap", "missing", "stationary", "closing",
+                "wrong epoch", "margin", "drift")) {
+            var book = separatedPair();
+            long before = generated(book);
+            for (int step = 6; step <= 8; step++) {
+                if (step == 7 && caseName.equals("missing")) { continue; }
+                double x = switch (caseName) {
+                    case "stationary" -> 4;
+                    case "drift" -> 4 + step * 0.00001;
+                    case "closing" -> 11 - step;
+                    default -> step - 3;
+                };
+                double width = switch (caseName) {
+                    case "overlap" -> 6;
+                    case "margin" -> x - 0.05;
+                    default -> 1;
+                };
+                flight(book, step, x, width, caseName.equals("wrong epoch") ? ship(8, 2) : B);
+            }
+            observe(book, ram(9, 12), 9);
+            assertEquals(before, generated(book), caseName);
+            assertEquals(1, events(book, EventKind.CONTINUATION), caseName);
+        }
     }
 
     @Test

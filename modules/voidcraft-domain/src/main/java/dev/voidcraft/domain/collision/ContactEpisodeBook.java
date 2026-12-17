@@ -23,6 +23,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -299,7 +300,65 @@ public final class ContactEpisodeBook {
      * a dimension change or a new incarnation clears it. Bounded by {@link ContactAuthorizations#MAX_SHIPS}.
      */
     /** Issue #666 (B8): the pair's last separation, for the deeper-layer re-contact rule; bounded like the floors. */
-    private record Continuation(EpisodeId episode, double closingSpeed, boolean removing, long untilTick) { }
+    private record Continuation(EpisodeId episode, double closingSpeed, boolean removing, long untilTick,
+            Optional<Departure> departure) { }
+
+    // A pair can part and turn back under thrust before the deeper-layer memory expires.
+    // Require a growing gap at the original material anchors AND empty space between the
+    // entire ships. Removing a layer or moving the centre of mass cannot by itself do both.
+    private static final class Departure {
+        private final ShipHandle a;
+        private final ShipHandle b;
+        private final EpisodeRecord.Patch anchor;
+        private long lastStep = -1;
+        private int clear;
+        private double gap;
+        private double start;
+        private long callback = -1;
+
+        Departure(ShipHandle a, ShipHandle b, EpisodeRecord.Patch anchor) {
+            this.a = a;
+            this.b = b;
+            this.anchor = anchor;
+        }
+
+        boolean observed(Map<ShipKey, CollisionWitnessTracker.Pose> poses, DimensionKey dimension) {
+            var left = poses.get(a.ship());
+            var right = poses.get(b.ship());
+            if (left == null || right == null || left.callback() <= callback) { return false; }
+            callback = left.callback();
+            if (!valid(left, a, dimension) || !valid(right, b, dimension)
+                    || left.dimensionStep() != right.dimensionStep()
+                    || !apart(left.hull().orElseThrow(), right.hull().orElseThrow())) {
+                clear = 0;
+                return false;
+            }
+            double distance = left.frame().toWorld(anchor.pointA())
+                    .minus(right.frame().toWorld(anchor.pointB().orElseThrow())).dot(anchor.normal());
+            boolean opening = lastStep + 1 == left.dimensionStep() && distance > gap + CollisionSweep.EPSILON;
+            if (clear == 0 || !opening) {
+                start = distance;
+                clear = 0;
+            }
+            clear = distance > SEPARATION_METRES ? clear + 1 : 0;
+            gap = distance;
+            lastStep = left.dimensionStep();
+            return clear >= SEPARATION_STEPS && distance - start > SEPARATION_METRES;
+        }
+
+        private static boolean valid(CollisionWitnessTracker.Pose pose, ShipHandle ship, DimensionKey dimension) {
+            return pose.ship().equals(ship) && !pose.separationOnly()
+                    && dimension.equals(pose.dimension()) && dimension.equals(pose.frame().dimension())
+                    && pose.hull().isPresent() && dimension.equals(pose.hull().orElseThrow().dimension());
+        }
+
+        private static boolean apart(WorldAabb a, WorldAabb b) {
+            return a.max().x() + SEPARATION_METRES < b.min().x() || b.max().x() + SEPARATION_METRES < a.min().x()
+                    || a.max().y() + SEPARATION_METRES < b.min().y() || b.max().y() + SEPARATION_METRES < a.min().y()
+                    || a.max().z() + SEPARATION_METRES < b.min().z() || b.max().z() + SEPARATION_METRES < a.min().z();
+        }
+    }
+
     private final LinkedHashMap<PairKey, Continuation> continuations = new LinkedHashMap<>();
     private final Set<ShipKey> overlapGranted = new java.util.LinkedHashSet<>();
 
@@ -431,6 +490,13 @@ public final class ContactEpisodeBook {
                 episode.id.b().ifPresent(ships::add);
             }
         }
+        // Keep both poses available even after the old budget has been settled.
+        continuations.forEach((pair, memory) -> {
+            if (memory.departure().isPresent() && tick <= memory.untilTick()) {
+                ships.add(pair.a);
+                pair.b.ifPresent(ships::add);
+            }
+        });
         // A ship holding a recovery or support grant is watched too: the grant ends only when her poses show her
         // clear of everything, and unwatched she sent none, so a launched hull kept it its whole 200 ticks and a
         // graze two seconds out was taken for a soft landing (the live C9 graze, Issue #676).
@@ -455,6 +521,7 @@ public final class ContactEpisodeBook {
             Predicate<ShipKey> resident) {
         long started = System.nanoTime();
         tick = now;
+        continuations.values().removeIf(memory -> tick > memory.untilTick());
         TreeMap<Long, List<Fact>> facts = new TreeMap<>();
         TreeMap<Long, List<CollisionWitnessTracker.Result>> grants = new TreeMap<>();
         for (CollisionWitnessTracker.Result result : report.results()) {
@@ -509,10 +576,12 @@ public final class ContactEpisodeBook {
                 }
             }
             if (!stepPoses.isEmpty()) {
-                for (PairKey pair : live.keySet().stream().sorted(PairKey.ORDER).toList()) {
-                    if (!touched.contains(pair)) {
-                        judgeSeparation(live.get(pair), stepPoses, at);
-                    }
+                confirmDepartures(stepPoses, at, byPair.keySet());
+                // Only untouched pairs need a separation check. Snapshot in deterministic
+                // order before judging them, since a confirmed departure removes a live pair.
+                for (PairKey pair : live.keySet().stream().filter(key -> !touched.contains(key))
+                        .sorted(PairKey.ORDER).toList()) {
+                    judgeSeparation(live.get(pair), stepPoses, at);
                 }
             }
         }
@@ -612,11 +681,19 @@ public final class ContactEpisodeBook {
         if (groups.size() < 2) { return Map.of(); }
         Map<ShipKey, List<PairKey>> touching = new HashMap<>();
         for (var entry : groups.entrySet()) {
-            if (entry.getValue().stream().noneMatch(f -> f.witness.isPresent())) { continue; }
+            boolean measured = false;
+            for (Fact fact : entry.getValue()) {
+                if (fact.witness.isPresent()) {
+                    measured = true;
+                    break;
+                }
+            }
+            if (!measured) { continue; }
             var pair = entry.getKey();
             touching.computeIfAbsent(pair.a, key -> new ArrayList<>()).add(pair);
             pair.b.ifPresent(b -> touching.computeIfAbsent(b, key -> new ArrayList<>()).add(pair));
         }
+        if (touching.isEmpty()) { return Map.of(); }
         Map<PairKey, ImpactBudget.Limit> limits = new HashMap<>();
         for (var root : groups.keySet()) {
             if (limits.containsKey(root) || !touching.containsKey(root.a)) { continue; }
@@ -881,6 +958,7 @@ public final class ContactEpisodeBook {
     }
 
     private static List<CollisionWitness> impacts(List<Fact> group) {
+        if (group.size() == 1 && group.get(0).kind != Kind.IMPACT) { return List.of(); }
         List<CollisionWitness> impacts = new ArrayList<>();
         for (Fact fact : group) {
             // A witness delivered twice in one report is one patch, not two.
@@ -1084,6 +1162,22 @@ public final class ContactEpisodeBook {
         durable(episode);
     }
 
+    private void confirmDepartures(Map<ShipKey, CollisionWitnessTracker.Pose> poses, Mark at, Set<PairKey> hits) {
+        var entries = continuations.entrySet().iterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            var pair = entry.getKey();
+            var departure = entry.getValue().departure();
+            if (departure.isEmpty() || hits.contains(pair) || live.containsKey(pair)) { continue; }
+            Mark since = floors.get(pair);
+            if (since == null || !at.after(since)) { continue; }
+            if (departure.orElseThrow().observed(poses, entry.getValue().episode().dimension())) {
+                floor(pair, at);
+                entries.remove();
+            }
+        }
+    }
+
     private void judgeSeparation(Live episode, Map<ShipKey, CollisionWitnessTracker.Pose> poses, Mark at) {
         if (episode == null || episode.state.terminal() || !at.after(episode.watermark)) {
             return;
@@ -1143,7 +1237,8 @@ public final class ContactEpisodeBook {
                 continuations.remove(pair);
                 continuations.put(pair, new Continuation(episode.id, episode.closingSpeed,
                         ledger.consumed() > 0 || ledger.pending() > 0 || ledger.reserved() > 0,
-                        tick + CONTINUATION_TICKS));
+                        tick + CONTINUATION_TICKS, episode.b.map(other ->
+                                new Departure(episode.a, other, episode.patches.get(0)))));
                 while (continuations.size() > MAX_FLOORS) {
                     continuations.remove(continuations.keySet().iterator().next());
                 }

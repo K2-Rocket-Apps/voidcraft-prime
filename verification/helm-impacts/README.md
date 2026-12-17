@@ -1436,3 +1436,20 @@ Repeat with LAUNCH_Z=-130, a new run name and a 25 m/s minimum. Check
 the two distinct pad commands and two 1,653-block replies before flight.
 The check rejects a ground witness anywhere in the recording. A missing
 physics interval or substantial work delivered after rebound still fails.
+
+### Repeated ram after separation
+
+In helmOff30 the initial 30.463 m/s strike was followed by a measured
+12.323 m/s impact at callback 19121. The second episode generated
+zero joules within the 40-tick deeper-layer window. Catch-up under
+continued thrust must be distinguished from a newly exposed layer.
+
+The book keeps the existing work ceiling until both complete ship
+bounds are disjoint by more than 0.10 m and the original contact
+anchors have moved more than another 0.10 m apart across at least
+three consecutive outward steps. These are separation checks only.
+A later measured strike has to supply its own work. Missing geometry,
+removal-only poses, mismatched incarnations, drift and incoming motion
+cannot prove free flight. The original receipts and outstanding
+obligations stay with their original episode. Ground continuation is
+unchanged. Replay with MassFeedbackLedgerTest and CollisionWitnessTrackerTest.
