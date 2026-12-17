@@ -741,13 +741,15 @@ keeps the first 128 in its fixed visiting order and witnesses the impact from th
    it on the contact plane, against the other hull's resident cell beyond it (`ContactFootprint`), at the pose one
    physics step of pre-contact *relative* point velocity would have reached. Each hull gets a patch of its own on the
    same episode patch ordinal.
-2. **Divide the work once.** `ContactCrushPlanner.front` reads each patch's layers along its own inward normal (the
-   integrity work left in each depth, its weakest impact yield; a rigid or protected cell never yields), and
-   `CoupledCrushFront.split` divides the episode's pending joules: the front that yields at the lower pressure takes
-   work until its layer is crushed, equal fronts (within 1%) share by compliance, and below both yields, or once a
-   hull is passed through, the rest is retained (not deformation). The force is common to both hulls
-   (effective normal mass times closing speed over one step); each hull's own patch is loaded with that force over its
-   own measured area. No ship name, class, mass or block count enters the division.
+2. **Divide the work once.** `ContactCrushPlanner.front` reads each layer’s remaining integrity work and
+   lowest impact yield. Rigid and protected material cannot yield. The initial force estimate uses effective normal
+   mass and closing speed over one step. Each hull has its own measured bearing area. The pressure on a spreading
+   load uses the surveyed layer area, including candidates outside the current page.
+   `CoupledCrushFront.split` tests each layer against its own pressure. A lower ratio of yield pressure to
+   applied pressure means the layer needs a smaller fraction of the applied load to fail. For the same force on
+   both sides this compares yield pressure times area. The lower ratio takes work first. Within 1% the layers
+   share by inverse resistance. Remaining work stays in the episode until a later page, exit, or refusal.
+   Capped pressures and discrete layer updates make this an approximation. The split affects damage only.
 3. **One slice, both sides.** Each tick each hull's cursor previews one bounded slice; the coordinator (C1) reserves
    both shares under one sequence, both are admitted, and in P8 each side commits at most once in ship-key order. A
    hull whose share is refused for good (protected, not loaded) stops; the other's damage stands. A slice neither

@@ -99,6 +99,26 @@ class ShipCrashDriverIntegrationTest {
     }
 
     @Test
+    void identicalOuterPlatesCanTransferLoadIntoDifferentBackingAreas() {
+        Rig rig = new Rig(config(true), PLATE, PLATE, 180, 0);
+        // Behind B's three-by-three face, only a single central strut connects.
+        for (var cell : List.copyOf(rig.world.placedBlocks(rig.b).keySet())) {
+            if (Math.abs(cell.z()) > 1 || (cell.x() != -2 && (cell.y() != 1 || cell.z() != 0))) {
+                rig.world.authorBlockChange(rig.b, new dev.voidcraft.model.block.BlockMutation.RemoveBlock(cell));
+            }
+        }
+        rig.crash();
+        for (int i = 1; i <= 12; i++) {
+            rig.revision = new ContactCrushView.Revision(1, i);
+            rig.tick();
+        }
+        var receipts = rig.episodeOrRecent().slices();
+        assertTrue(receipts.get(0).consumedA() > 0 && receipts.get(0).consumedB() > 0);
+        assertTrue(receipts.stream().skip(1).anyMatch(s -> s.consumedB() > 0 && s.consumedA() == 0),
+                rig.driver.recent().toString());
+    }
+
+    @Test
     void scrapeCannotBypassTheShipCollisionGate() {
         var cfg = new CollisionConfig(EnumSet.of(CollisionGate.SCRAPE_DAMAGE),
                 EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));

@@ -496,9 +496,7 @@ public final class ShipCrashDriver {
                 finish(id, now, "no connected backing");
                 return false;
             }
-            double pressure = Math.min(a.map(p -> p.patch.pressurePa()).orElse(Double.MAX_VALUE),
-                    b.map(p -> p.patch.pressurePa()).orElse(Double.MAX_VALUE));
-            return split(episode, planner, tick, now, a, b, pressure, work);
+            return split(episode, planner, tick, now, a, b, work);
         }
         var diagnostic = book.diagnostic(id);
         if (diagnostic.isEmpty() || !(diagnostic.get().witness().bodyB() instanceof CollisionWitness.Body)) {
@@ -533,11 +531,7 @@ public final class ShipCrashDriver {
                 .orElseGet(() -> reduced(witness.bodyA().before().kinematics().mass().massKg(),
                         ((CollisionWitness.Body) witness.bodyB()).before().kinematics().mass().massKg()));
         double force = mass * witness.closingSpeed() / GroundContactColumns.STEP_SECONDS;
-        double areaA = sideA.map(bound -> bound.area).orElse(0.0);
-        double areaB = sideB.map(bound -> bound.area).orElse(0.0);
-        double interfaceArea = Math.max(areaA, areaB);
         double ceiling = 2.0 * MechanicalMaterialProfile.MAX_YIELD_PA;
-        double contact = Math.min(ceiling, force / interfaceArea);
         Optional<Patched> patchedA = sideA.flatMap(side -> patch(episode, patchOrdinal, witness, side, tick,
                 Math.min(ceiling, force / side.area), caps));
         Optional<Patched> patchedB = sideB.flatMap(side -> patch(episode, patchOrdinal, witness, side, tick,
@@ -578,7 +572,7 @@ public final class ShipCrashDriver {
         fronts.put(id, new Fronts(patchedA.map(p -> new StructuralFront(p.patch, force, allowance)).orElse(null),
                 patchedB.map(p -> new StructuralFront(p.patch, force, allowance)).orElse(null), allowance));
         checkpoint(id, fronts.get(id));
-        return split(episode, planner, tick, now, patchedA, patchedB, contact, work);
+        return split(episode, planner, tick, now, patchedA, patchedB, work);
     }
 
     private void checkpoint(EpisodeId id, Fronts active) {
@@ -594,7 +588,7 @@ public final class ShipCrashDriver {
     }
 
     private boolean split(EpisodeRecord episode, ContactCrushPlanner planner, TickStamp tick, long now,
-            Optional<Patched> patchedA, Optional<Patched> patchedB, double contact, long pending) {
+            Optional<Patched> patchedA, Optional<Patched> patchedB, long pending) {
         var id = episode.id();
         // A hull with no measurable footprint presents an unyielding front: the other takes the work.
         List<CoupledCrushFront.Layer> rigid = List.of(new CoupledCrushFront.Layer(Long.MAX_VALUE, Long.MAX_VALUE));
@@ -602,7 +596,9 @@ public final class ShipCrashDriver {
         var frontB = patchedB.map(p -> planner.front(p.patch, p.revision, tick, FRONT_DEPTH)).orElse(rigid);
         // A present but unreadable side is not evidence of an infinitely rigid hull.
         if (frontA.isEmpty() || frontB.isEmpty()) { return false; }
-        CoupledCrushFront.Split split = CoupledCrushFront.split(frontA, frontB, pending, contact);
+        double pressureA = patchedA.map(p -> p.patch.pressurePa()).orElse(0.0);
+        double pressureB = patchedB.map(p -> p.patch.pressurePa()).orElse(0.0);
+        CoupledCrushFront.Split split = CoupledCrushFront.split(frontA, frontB, pending, pressureA, pressureB);
         splits.put(id, split);
         if (split.toA() > 0 && patchedA.isPresent()) {
             cursorsA.put(id, planner.start(episode, patchedA.get().patch, patchedA.get().revision,
@@ -614,7 +610,7 @@ public final class ShipCrashDriver {
         }
         record(now, id, "split " + split.why().replace("passed through", "page exhausted")
                 + " retained=" + split.retained() + " pressure="
-                + Math.round(contact), split.toA(), split.toB(), 0, 0);
+                + Math.round(pressureA) + "/" + Math.round(pressureB), split.toA(), split.toB(), 0, 0);
         if (!cursorsA.containsKey(id) && !cursorsB.containsKey(id)) {
             stopPages(id, now, "no front yields: " + split.why());
             return false;

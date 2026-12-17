@@ -537,6 +537,70 @@ The gate now requires both ship samples at the strike, matching motion versions
 and the fall after the strike. All 19 helm analysis cases passed. The recorded
 active4 flight still fails both checks under the stricter gate.
 
+### Pressure on unequal load-bearing areas (#1006)
+
+In flight removal8 an automated Survival pilot flew the stock Endeavour 5
+up into a stock Endeavour. Neither hull was protected. The first validated
+point closed at 78.69 m/s on callback 21728. Its measured loss allowed
+1,545,269,492 J of normal work. The first tick spent 7,666,667 J and
+opened one cell. Across 41 commits, 634,350,000 J opened 204 cells above
+and none below. The remaining 910,919,492 J were classified as resisted
+when the upper front ran out of connected backing. The separate, larger
+velocity change on callback 21734 failed the initial-overlap check. No
+steps were missing. On the fall, the first response at 25100 yielded three
+openings for 7,600,000 J in total. The larger subsequent response at
+25190 crossed hull revisions 56 and 57. Both acceptance checks failed.
+
+The initial projected areas were both 0.9834 m². On the first page the
+respective yield pressures were 0.5 MPa and 3.5 MPa. As the upper load
+spread through the ship, the driver continued comparing yield pressures
+alone and used the lower patch pressure on both sides. At tick 1285 the
+wide upper front had 121.49 MPa of pressure and a 0.32 MPa yield. The
+narrow lower front still carried the initial patch at the 2,000 MPa
+ceiling and yielded at 3.5 MPa. The lower front required a smaller
+fraction of its applied load to fail. It received zero work.
+
+The regression replays that split in both directions. The unchanged
+calculation assigned zero instead of quoting the lower layer's 96 MJ.
+A separate driver test removed both identical outer plates and exposed
+a broad backing opposite a single strut. The old driver kept allocating
+equal work. The revised calculation uses each patch's surveyed pressure
+for both eligibility and relative resistance. It retains the equal-load,
+rigid armor, protected hull and material-exit cases. A quote still needs
+actual planner and coordinator receipts to count as damage. This model
+uses capped wave pressures and retains the weakest yield per page. It
+cannot determine the force history or correct the native rebound.
+
+On the first repeat with the revised driver (removal9) the helm approach
+hit different materials. Two measured contacts at 88.23 and 89.23 m/s
+on callback 21902 were 11.26 m apart. Both initial yields were 0.32 MPa.
+The driver uses one selected witness and a single front per side.
+Over five commits, the upper ship lost nine cells for 24 MJ and the
+lower ship lost two for 3.2 MJ. The 3,465,771,187 J ledger released
+1,697,264,601 J above the response limit and 1,741,306,586 J as resisted.
+The next larger response failed with initial overlap on callback 21908.
+This flight did not reproduce the previous armor contact.
+
+At 25250 the upper ship reversed from 52.99 m/s downward to 5.89 m/s
+upward before the first damage receipt. The first ground tick committed
+40,533,336 J. The episode eventually consumed 3,055,183,010 J. Counting
+all ground episodes, 114 transactions opened 946 cells. There were 23
+dropped physics steps. These results fail continuous coverage and do
+not show motion coupled to those failures.
+
+The second repeat (removal10) struck the original 0.5 / 3.5 MPa material
+pair at 79.04–79.40 m/s. Both patch pressures started at 2 GPa. By tick
+1286, the upper pressure was 137.84 MPa while the lower remained at the
+ceiling. The lower front was quoted 96 MJ. Its first receipt committed
+95.5 MJ for one opening, five ticks after first contact. In all, 27 commits
+spent 422.6 MJ above (134 cells) and 180 MJ below (three cells). Of the
+1,567,127,632 J generated, 6,213,608 J were released at the response
+limit and 958,314,024 J as resisted. This demonstrates load transfer,
+with significant delay still present. The 54.22 m/s fall opened only
+three cells and spent 8,066,667 J of 2,655,753,057 J. The rest was
+released as resisted. The stream dropped 30 steps. Neither case passes
+gameplay acceptance.
+
 ## Two separate ground impacts in one flight (#1007)
 
 The removal2 pilot struck the underside and subsequently fell onto two different

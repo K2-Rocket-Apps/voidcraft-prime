@@ -11,24 +11,22 @@ import java.util.Objects;
  * at which that layer gives way and the work needed to crush all of it. Step by step:
  *
  * <ul>
- *   <li>if the contact pressure is below both fronts' yield, neither deforms: the remaining work is not deformation
+ *   <li>if neither patch reaches its own yield pressure, neither deforms: the remaining work is not deformation
  *   (it stays as rebound or retained motion) and is returned as {@link Split#retained};</li>
- *   <li>otherwise the front that yields at the lower pressure deforms and absorbs work until its layer is crushed, and
+ *   <li>otherwise the front that yields at the lower force deforms and absorbs work until its layer is crushed, and
  *   the next layer of that hull becomes its front;</li>
- *   <li>when both fronts yield at the same pressure (within {@link #EQUAL_YIELD_BASIS_POINTS}), they share by
- *   compliance, the inverse of their yield, so equal blocks crush equally;</li>
+ *   <li>when both fronts yield at the same force (within {@link #EQUAL_YIELD_BASIS_POINTS}), they share by
+ *   compliance, the inverse of their yield load;</li>
  *   <li>a hull with no layer left (the patch went through it) can push no further: the rest is retained.</li>
  * </ul>
  *
- * <p>Nothing here knows a ship's name, class, mass or block count: the partition emerges from materials, depth and the
- * contact pressure alone. Integer joules throughout; {@code toA + toB + retained == budget} exactly.
+ * <p>Only materials, depth and the pressure on each face enter the division. The accounting uses integer
+ * joules throughout, with {@code toA + toB + retained == budget} exactly.
  *
- * <p><b>The approximation and its error.</b> Real crush zones deform both sides at once, with the softer side taking
- * most of the strain; this discretisation gives the whole step to the weaker front until it is consumed. Against the
- * two analytic cases it is exact: equal materials split 50/50 (to the joule, the odd joule to A); a rigid side (a front
- * the contact pressure cannot yield) against a soft one puts all of the work on the soft side. Between those, a front
- * 10% weaker takes the step outright where a continuum model would give it about 52%: the error is bounded by one
- * layer's work per front change, and a layer is one block deep.
+ * <p>This discretisation gives work to the lower resistance first. Equal materials under equal pressure
+ * split the work evenly, with an odd joule going to A. A rigid front takes no work. Unequal areas can
+ * make a narrow strut yield before a wide plate made from the same material. The discrete rule only
+ * approximates simultaneous deformation when both fronts are above yield.
  */
 public final class CoupledCrushFront {
     /** Yields within this many basis points of each other are treated as equal and shared by compliance. */
@@ -82,9 +80,20 @@ public final class CoupledCrushFront {
      * @return the split; {@code toA + toB + retained == budget}
      */
     public static Split split(List<Layer> a, List<Layer> b, long budget, double contactPressurePa) {
+        return split(a, b, budget, contactPressurePa, contactPressurePa);
+    }
+
+    /**
+     * Compare the load needed to yield each patch as a fraction of its applied load. For common
+     * force F, pressure P = F / area, so yield / P = yield * area / F. In particular, spreading
+     * into a wide backing can cause the narrower opposing member to fail first. Use the surveyed
+     * pressure, never the cell count on this tick's page.
+     */
+    static Split split(List<Layer> a, List<Layer> b, long budget, double pressureA, double pressureB) {
         Objects.requireNonNull(a, "a");
         Objects.requireNonNull(b, "b");
-        if (budget < 0 || !(contactPressurePa >= 0)) {
+        if (budget < 0 || !(pressureA >= 0) || !(pressureB >= 0) || !Double.isFinite(pressureA)
+                || !Double.isFinite(pressureB)) {
             throw new IllegalArgumentException("budget and pressure must be non-negative");
         }
         long remaining = budget;
@@ -116,18 +125,22 @@ public final class CoupledCrushFront {
             }
             long yieldA = a.get(ia).yieldPa();
             long yieldB = b.get(ib).yieldPa();
-            boolean aYields = contactPressurePa >= yieldA;
-            boolean bYields = contactPressurePa >= yieldB;
+            boolean aYields = pressureA >= yieldA;
+            boolean bYields = pressureB >= yieldB;
             if (!aYields && !bYields) {
                 why = "neither front yields";
                 break;
             }
-            boolean equal = aYields && bYields && Math.abs(yieldA - yieldB) * 10_000L
-                    <= (long) EQUAL_YIELD_BASIS_POINTS * Math.max(1, Math.max(yieldA, yieldB));
+            // Scale both ratios by the lesser pressure. This keeps the weights bounded by
+            // material yield and gives exactly the original comparison for equal footprints.
+            double loadA = pressureA > pressureB ? yieldA * (pressureB / pressureA) : yieldA;
+            double loadB = pressureB > pressureA ? yieldB * (pressureA / pressureB) : yieldB;
+            boolean equal = aYields && bYields && Math.abs(loadA - loadB) * 10_000
+                    <= EQUAL_YIELD_BASIS_POINTS * Math.max(loadA, loadB);
             if (equal) {
-                // Compliance is 1/yield: weight A by yieldB and B by yieldA. Step until either layer is crushed.
-                long weightA = Math.max(1, yieldB);
-                long weightB = Math.max(1, yieldA);
+                // Share by inverse resistance until either layer is crushed.
+                long weightA = Math.max(1, Math.round(loadB));
+                long weightB = Math.max(1, Math.round(loadA));
                 long step = Math.min(remaining, capacity(leftA, leftB, weightA, weightB));
                 long shareA = roundedShare(step, weightA, weightA + weightB);
                 shareA = Math.min(shareA, Math.min(step, leftA));
@@ -141,7 +154,7 @@ public final class CoupledCrushFront {
                 leftB -= shareB;
                 remaining -= shareA + shareB;
                 why = "equal fronts share by compliance";
-            } else if (aYields && (!bYields || yieldA < yieldB)) {
+            } else if (aYields && (!bYields || loadA < loadB)) {
                 long step = Math.min(remaining, leftA);
                 toA += step;
                 leftA -= step;

@@ -100,6 +100,59 @@ class CoupledCrushFrontTest {
         }
     }
 
+    @Test
+    void spreadingLoadCanYieldTheOpposingNarrowArmouredFace() {
+        // Endeavour / Endeavour 5, removal8 tick 1285. Both patches started at the pressure ceiling.
+        var upper = stack(320_000, 42_599_998, 1);
+        var lower = stack(3_500_000, 96_000_000, 1);
+        long budget = 1_499_202_822;
+        double wide = 121_493_767.17152004;
+        double narrow = 2e9;
+        Split split = CoupledCrushFront.split(upper, lower, budget, wide, narrow);
+        assertEquals(96_000_000, split.toB());
+        assertEquals(0, split.toA());
+        assertEquals(budget - split.toB(), split.retained());
+        Split mirror = CoupledCrushFront.split(lower, upper, budget, narrow, wide);
+        assertEquals(split.toB(), mirror.toA());
+        assertEquals(split.toA(), mirror.toB());
+        assertEquals(split.retained(), mirror.retained());
+        assertEquals(0, CoupledCrushFront.split(upper, lower, budget, narrow, narrow).toB());
+    }
+
+    @Test
+    void eachLoadedFaceUsesItsOwnPressureAndCannotYieldTheUnloadedSide() {
+        var plate = stack(PLATE, 10_000, 1);
+        var armour = stack(ARMOR, 10_000, 1);
+        Split one = CoupledCrushFront.split(plate, armour, 4_000, 0, 1e9);
+        assertEquals(4_000, one.toB());
+        assertEquals(0, one.toA());
+        assertEquals(0, CoupledCrushFront.split(plate, armour, 4_000, 5e8, 8e8).toB());
+        assertEquals(4_000, CoupledCrushFront.split(plate, armour, 4_000, 0, 0).retained());
+        Split sameLoadRatio = CoupledCrushFront.split(plate, armour, 4_000, 5e8, 1.8e9);
+        assertEquals(2_000, sameLoadRatio.toA());
+        assertEquals(2_000, sameLoadRatio.toB());
+    }
+
+    @Test
+    void unequalPressureConservesWorkAndMirrorsAcrossStacks() {
+        Random random = new Random(1006);
+        for (int run = 0; run < 5_000; run++) {
+            var a = randomStack(random);
+            var b = randomStack(random);
+            long budget = random.nextInt(200_000);
+            double pa = random.nextDouble() * 2e9;
+            double pb = random.nextDouble() * 2e9;
+            Split ab = CoupledCrushFront.split(a, b, budget, pa, pb);
+            Split ba = CoupledCrushFront.split(b, a, budget, pb, pa);
+            assertEquals(budget, ab.total());
+            assertEquals(budget, ba.total());
+            assertTrue(Math.abs(ab.toA() - ba.toB()) <= 1 + a.size() + b.size());
+            assertTrue(Math.abs(ab.toB() - ba.toA()) <= 1 + a.size() + b.size());
+            assertTrue(ab.toA() <= a.stream().mapToLong(Layer::workJoules).sum());
+            assertTrue(ab.toB() <= b.stream().mapToLong(Layer::workJoules).sum());
+        }
+    }
+
     private static List<Layer> randomStack(Random random) {
         int depth = random.nextInt(6);
         List<Layer> out = new ArrayList<>();
