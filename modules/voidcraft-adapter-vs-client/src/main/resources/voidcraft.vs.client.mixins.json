@@ -8,6 +8,7 @@
     "LevelRendererHideMixin",
     "ParticleEngineHideMixin",
     "RaycastRenderBoundsMixin",
+    "ShipTeleportInterpolationMixin",
     "SoundEngineHideMixin"
   ],
   "injectors": {

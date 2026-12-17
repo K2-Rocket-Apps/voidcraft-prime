@@ -1,0 +1,202 @@
+package dev.voidcraft.adapter.vs.client;
+
+import dev.voidcraft.adapter.vs.ShipColumnsCensus;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.ClientShip;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * Client witness compiled only for the two-observer warp regression.
+ *
+ * <p>Once a second it logs {@link ShipColumnsCensus} of every ship this client's Valkyrien Skies ship world holds, from
+ * this client's own level. When {@code shipcols-shot.txt} in the game directory gains a line
+ * {@code <sequence> <label> <x> <y> <z>} it turns the player's view to that world point (the script takes it from the
+ * server's census, not from this client's, which may be stale), hides the HUD, aims for 45 client ticks,
+ * and saves the client's own framebuffer as {@code screenshots/shipcols-<label>-<player>.png}.
+ */
+public final class ShipColumnsClientWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/ship-columns-witness");
+    private static final Map<Long, String> lastColumns = new HashMap<>();
+
+    private static int ticks;
+    private static int transporterPasses;
+    private static final Map<Long, String> draws = new HashMap<>();
+    public static void transporterPass() {
+        transporterPasses++;
+    }
+
+    private static long shotSequence;
+    private static String pendingLabel;
+    private static double[] pendingTarget;
+    private static int settleTicks;
+
+    private ShipColumnsClientWitness() {
+    }
+
+    public static void register() {
+        LOGGER.info("SHIPCOLS-CLIENT harness installed");
+
+        org.valkyrienskies.mod.common.hooks.VSGameEvents.INSTANCE.getRenderShip().on((ev, eventHandler) -> {
+            Minecraft client = Minecraft.getInstance();
+            if (client.player != null && ev.getRenderType() == net.minecraft.client.renderer.RenderType.solid()
+                    && client.player.getEyePosition().distanceToSqr(ev.getCamX(), ev.getCamY(), ev.getCamZ()) < 16) {
+                draws.put(ev.getShip().getId(), ev.getChunks().size() + "@" + (int) ev.getCamX()
+                        + "," + (int) ev.getCamY() + "," + (int) ev.getCamZ());
+            }
+        });
+
+        ValkyrienSkies.api().getShipLoadEventClient().on(event -> logLifecycle("create", event.getShip()));
+        org.valkyrienskies.mod.common.ValkyrienSkiesMod.getVsCore().getShipUnloadEventClient()
+                .on(event -> logLifecycle("remove", event.getShip()));
+        ClientTickEvents.END_CLIENT_TICK.register(ShipColumnsClientWitness::tick);
+    }
+
+
+    private static void logLifecycle(String kind, ClientShip ship) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.level != null) {
+            LOGGER.info("SHIPCOLS-LIFECYCLE t={} action={} {}", ticks, kind, ShipColumnsCensus.of(client.level, ship).line());
+        }
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return;
+        }
+
+        Path hold = client.gameDirectory.toPath().resolve("hold-render-thread");
+        if (Files.exists(hold)) {
+            LOGGER.info("SHIPCOLS-HOLD enter");
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+            while (Files.exists(hold) && System.nanoTime() < deadline) {
+                java.util.concurrent.locks.LockSupport.parkNanos(20_000_000L);
+            }
+            LOGGER.info("SHIPCOLS-HOLD exit");
+        }
+        ticks++;
+        String name = client.player.getGameProfile().getName();
+        if (pendingLabel != null) {
+            aim(client, pendingTarget);
+            if (--settleTicks <= 0) {
+                String file = "shipcols-" + pendingLabel + "-" + name + ".png";
+                Screenshot.grab(client.gameDirectory, file, client.getMainRenderTarget(), ignored -> { });
+                LOGGER.info("SHIPCOLS-SHOT label={} player={} file=screenshots/{}", pendingLabel, name, file);
+                client.options.hideGui = false;
+                pendingLabel = null;
+            }
+        } else if (ticks % 5 == 0) {
+            readShotRequest(client);
+        }
+        if (ticks % 10 != 0) {
+            return;
+        }
+        var world = ValkyrienSkies.api().getClientShipWorld(client);
+        if (world == null) {
+            return;
+        }
+        for (ClientShip ship : world.getAllShips()) {
+            ShipColumnsCensus census = ShipColumnsCensus.of(client.level, ship);
+            // On the host: is this client's ship state the integrated server's own object, shared in one JVM?
+            String shared = "";
+            var integrated = client.getSingleplayerServer();
+            if (integrated != null) {
+                var serverWorld = ((org.valkyrienskies.mod.common.IShipObjectWorldServerProvider) integrated)
+                        .getShipObjectWorld();
+                var serverShip = serverWorld == null ? null : serverWorld.getAllShips().getById(ship.getId());
+                shared = serverShip == null ? " sharedActiveSet=noServerShip"
+                        : " sharedActiveSet=" + (serverShip.getActiveChunksSet() == ship.getActiveChunksSet());
+            }
+
+            var area = ((org.valkyrienskies.mod.mixin.accessors.client.render.LevelRendererAccessor)
+                    client.levelRenderer).getViewArea();
+            int[] mesh = new int[3];
+            ship.getActiveChunksSet().forEach((x, z) -> {
+                var chunk = client.level.getChunkSource().getChunk(x, z,
+                        net.minecraft.world.level.chunk.ChunkStatus.FULL, false);
+                if (chunk == null || area == null) { return; }
+                for (int i = 0; i < chunk.getSections().length; i++) {
+                    if (chunk.getSection(i).hasOnlyAir()) { continue; }
+                    var pos = new net.minecraft.core.BlockPos(x << 4, chunk.getSectionYFromSectionIndex(i) << 4, z << 4);
+                    var render = ((org.valkyrienskies.mod.mixin.accessors.client.render.ViewAreaAccessor) area)
+                            .callGetRenderChunkAt(pos);
+                    if (render == null || !render.getOrigin().equals(pos)) { mesh[0]++; }
+                    else if (render.getCompiledChunk().hasNoRenderableLayers()) { mesh[1]++; }
+                    else { mesh[2]++; }
+                }
+            });
+            // Er.b holds the network transform consumed at the start of this VS tick, before local interpolation.
+            var network = ((org.valkyrienskies.core.impl.shadow.Er) ship).b.getTransform().getPosition();
+            var render = ship.getRenderTransform().getPosition();
+            LOGGER.info("SHIPCOLS-CLIENT t={} player={} {}{} meshAbsent={} meshEmpty={} meshReady={} draw={}"
+                            + " equipment={} feet={} network=({},{},{}) render=({},{},{})",
+                    ticks, name, census.line(), shared, mesh[0], mesh[1], mesh[2], draws.get(ship.getId()),
+                    transporterPasses, client.player.position(), network.x(), network.y(), network.z(),
+                    render.x(), render.y(), render.z());
+
+            if (!census.columns().equals(lastColumns.put(ship.getId(), census.columns()))) {
+                LOGGER.info("SHIPCOLS-CLIENT-COLUMNS t={} player={} ship={} columns={}", ticks, name, ship.getId(),
+                        census.columns());
+            }
+        }
+        draws.clear();
+        transporterPasses = 0;
+    }
+
+    private static void readShotRequest(Minecraft client) {
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(client.gameDirectory.toPath().resolve("shipcols-shot.txt"),
+                    StandardCharsets.UTF_8);
+        } catch (IOException missing) {
+            return;
+        }
+        for (String line : lines) {
+            String[] parts = line.trim().split("\\s+");
+            if (parts.length != 5) {
+                continue;
+            }
+            long sequence;
+            try {
+                sequence = Long.parseLong(parts[0]);
+                if (sequence <= shotSequence) {
+                    continue;
+                }
+                pendingTarget = new double[] {Double.parseDouble(parts[2]), Double.parseDouble(parts[3]),
+                        Double.parseDouble(parts[4])};
+            } catch (NumberFormatException malformed) {
+                continue;
+            }
+            shotSequence = sequence;
+            pendingLabel = parts[1];
+            settleTicks = 45;
+            client.options.hideGui = true;
+            return;
+        }
+    }
+
+    private static void aim(Minecraft client, double[] target) {
+        var eye = client.player.getEyePosition();
+        double dx = target[0] - eye.x;
+        double dy = target[1] - eye.y;
+        double dz = target[2] - eye.z;
+        float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        client.player.setYRot(yaw);
+        client.player.setXRot(pitch);
+        client.player.yRotO = yaw;
+        client.player.xRotO = pitch;
+        client.player.setYHeadRot(yaw);
+    }
+}
