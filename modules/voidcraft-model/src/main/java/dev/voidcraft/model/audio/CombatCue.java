@@ -356,7 +356,13 @@ public enum CombatCue {
     /** Issue #684: a hull coming down onto the ground: a heavy, dull thud. */
     COLLISION_LANDING_THUD("combat.collision_landing_thud", false),
     /** A landing strut buckles and its fittings snap. */
-    COLLISION_GEAR_FAILURE("combat.collision_gear_failure", false);
+    COLLISION_GEAR_FAILURE("combat.collision_gear_failure", false),
+    /** Fracturing stone at a committed hull failure. */
+    COLLISION_ROCK_BREAK("combat.collision_rock_break", false),
+    /** A mechanism coming apart. */
+    COLLISION_MACHINE_BREAK("combat.collision_machine_break", false),
+    /** Air rushing past a fast piece of debris near the listener. */
+    COLLISION_FLYBY("combat.collision_flyby", false);
 
     private final String eventPath;
     private final boolean looping;

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.collision.CollisionCue;
+import dev.voidcraft.model.collision.CollisionCue.Fracture;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.ArrayList;
@@ -25,6 +26,25 @@ class CollisionEventWireTest {
     private static CollisionEventProjection scrape() {
         return new CollisionEventProjection(9L, 1, 2, CollisionCue.Kind.SCRAPE, new ModelPoint(4.5, 1, 2.25),
                 new ModelVector(1, 0, 0), CollisionCue.Band.LIGHT, Optional.of(new ModelPoint(4.5, 1, 9.75)), 100);
+    }
+
+    @Test
+    void fractureSurvivesTheWireAndCannotBeForgedOnAnUndamagedContact() {
+        var sample = crush(0);
+        for (var material : Fracture.values()) {
+            var event = new CollisionEventProjection(1, 1, 1, sample.kind(), sample.anchor(), sample.normal(),
+                    sample.band(), Optional.empty(), 1, CollisionCue.Against.GROUND, material);
+            byte[] payload = CollisionEventWire.encode(List.of(event));
+            assertEquals(3, payload[0]);
+            assertEquals(List.of(event), CollisionEventWire.decode(payload));
+            if (material != Fracture.NONE) {
+                payload[2 + 24] = (byte) CollisionCue.Kind.CONTACT_CUE.ordinal();
+                assertThrows(MalformedCollisionEventPayloadException.class, () -> CollisionEventWire.decode(payload));
+            }
+            payload[2 + 24] = (byte) sample.kind().ordinal();
+            payload[payload.length - 1] = 99;
+            assertThrows(MalformedCollisionEventPayloadException.class, () -> CollisionEventWire.decode(payload));
+        }
     }
 
     @Test

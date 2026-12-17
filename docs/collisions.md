@@ -766,27 +766,31 @@ Frictional heat: hull cells have no thermal seam, so frictional work warms nothi
 
 A committed collision is drawn on the struck hull, from authoritative outcomes only.
 
-- **Cue.** In P8, once a slice committed, `GroundCrashDriver` and `ShipCrashDriver` offer one `CollisionCue` per
-  committed hull to `CollisionCueBook`. A rolled-back, refused or protected slice offers none. A cue carries:
-  - the ship key and the episode;
-  - the kind: `CRUSH`, or `SCRAPE` for a C9 wear slice;
-  - the ship-local anchor: the centroid of the cells the slice took, or the patch centroid when it took none;
-  - the struck face's outward normal;
-  - a band from the committed joules: `LIGHT` < 1 MJ ≤ `MODERATE` < 10 MJ ≤ `HEAVY` < 100 MJ ≤ `SEVERE`;
-  - for a scrape, a track end up to 6 m along the way the hull slid.
+- **Cue.** In P8, `GroundCrashDriver` and `ShipCrashDriver` feed committed slices to `CollisionCueBook`.
+  The first cell debited for polarization anchors a field cue. A fully absorbed hit stops there. Only the remaining
+  material work contributes to crush or scrape severity. A rolled-back, refused or protected slice offers none.
+  - A material cue identifies the ship and episode.
+  - `CRUSH` indicates crushing and `SCRAPE` indicates wear.
+  - The anchor is the broken cell centre nearest the contact patch centroid, falling back to the patch centroid
+    if no cell broke. A dent sends no fracture material.
+  - The normal points out of the struck face.
+  - Crush severity sums five ticks of committed material work on this hull in this episode.
+    The bands in joules are `LIGHT` < 1 MJ ≤ `MODERATE` < 10 MJ ≤ `HEAVY` < 100 MJ ≤ `SEVERE`;
+  - A scrape track runs up to 6 m along the slide.
 - **Book cap.** The book holds 64 cues a tick. Past that a decorative cue is dropped first, then the newest, and
   every drop is counted.
 - **Wire.** `CollisionEventWire`, `voidcraft:collision_event`, server to client: a version byte, then 1 to 16
   events. Each event carries the client-facing ship id, never the server key, and the episode's generation and
   ordinal. Ship-local points are doubles: shipyard coordinates sit near 28 million, where a float resolves only 2 m.
-  The decoder refuses:
+  Version 3 adds one byte for the original fracture class. Both sides must update together.
+  The decoder rejects a fracture on any kind except crush and scrape. It also refuses:
   - a wrong version;
   - a bad ordinal;
   - a non-finite coordinate;
   - a normal that is not unit length;
   - a track end on anything but a scrape;
   - a short or long buffer;
-  - anything over 1,522 bytes.
+  - anything over 1,554 bytes.
 - **Who is sent it.** `CollisionEventProjection` (bootstrap) drains the book every server tick. It sends each player
   in the ship's dimension within 160 m of the anchor at most 16 events a tick (`overflow` counts the rest). A ship
   her stealth field hides is not shown to anyone who is not aboard her, the same rule as ADR-0148's hull field
@@ -795,7 +799,9 @@ A committed collision is drawn on the struck hull, from authoritative outcomes o
 - **Drawing.** `CollisionEffectsClient` carries the anchor into the world with the ship's current render transform,
   so a burst lands on a moving, turning hull.
   - `CollisionEffectPlan` asks for at most 16 particles an event: sparks and smoke for a crush; for a scrape, sparks
-    at up to 8 points along the track.
+    at up to 8 points along the track. Sparks leave the face and follow the slide. Heavy ground impacts
+    blow dust back from the terrain. Material fragments spend the same grant and start at the fracture anchor.
+    Plating, armor, stone, machinery and glass use representative vanilla textures.
   - The particles come out of the shared hull-spark budget (`HullImpactSparkBudget`, capped per tick by the
     graphics preset's `hullSparksPerTick`), so a burst of collisions costs no more than a burst of weapon hits.
   - The layout is seeded by the event, so two clients draw the same burst.

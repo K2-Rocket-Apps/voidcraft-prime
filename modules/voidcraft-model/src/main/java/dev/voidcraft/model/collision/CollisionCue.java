@@ -16,15 +16,27 @@ import java.util.Optional;
  * @param ship the ship the effect is drawn on
  * @param episode the episode it came from
  * @param kind what happened
- * @param anchor where, ship-local: the centroid of the cells the slice took, or the start of a scrape's track
+ * @param anchor where, ship-local: a broken cell centre, or the patch centre when no cell broke
  * @param normal the outward direction of the struck surface, ship-local and unit length
  * @param band how hard
  * @param pathEnd a scrape's track end, ship-local; empty for every other kind
  * @param tick the simulation tick it committed on
  * @param against what the hull met: the ground or another ship (Issue #684 picks a landing's thud by it)
+ * @param fracture the failed material at the anchor, if any
  */
 public record CollisionCue(ShipKey ship, EpisodeId episode, Kind kind, ModelPoint anchor, ModelVector normal,
-        Band band, Optional<ModelPoint> pathEnd, long tick, Against against) {
+        Band band, Optional<ModelPoint> pathEnd, long tick, Against against, Fracture fracture) {
+
+    /** Coarse presentation class only. No block identity, inventory or subsystem id goes on the wire. */
+    public enum Fracture {
+        NONE, PLATING, ARMOR, GLASS, MACHINERY, STONE, OTHER;
+
+        public void validate(Kind kind) {
+            if (this != NONE && kind != Kind.CRUSH && kind != Kind.SCRAPE) {
+                throw new IllegalArgumentException("fracture without structural damage");
+            }
+        }
+    }
 
     /** What the struck hull met. */
     public enum Against {
@@ -48,7 +60,7 @@ public record CollisionCue(ShipKey ship, EpisodeId episode, Kind kind, ModelPoin
      */
     public CollisionCue(ShipKey ship, EpisodeId episode, Kind kind, ModelPoint anchor, ModelVector normal,
             Band band, Optional<ModelPoint> pathEnd, long tick) {
-        this(ship, episode, kind, anchor, normal, band, pathEnd, tick, Against.SHIP);
+        this(ship, episode, kind, anchor, normal, band, pathEnd, tick, Against.SHIP, Fracture.NONE);
     }
 
     /** What happened, one per row of master plan section 12.2 that this channel carries. */
@@ -110,6 +122,7 @@ public record CollisionCue(ShipKey ship, EpisodeId episode, Kind kind, ModelPoin
         Objects.requireNonNull(band, "band");
         Objects.requireNonNull(pathEnd, "pathEnd");
         Objects.requireNonNull(against, "against");
+        Objects.requireNonNull(fracture, "fracture").validate(kind);
         if (!Double.isFinite(anchor.x()) || !Double.isFinite(anchor.y()) || !Double.isFinite(anchor.z())
                 || Math.abs(normal.length() - 1) > 1e-6) {
             throw new IllegalArgumentException("a cue needs a finite anchor and a unit normal");

@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.adapter.fabric.collision.CollisionEventNetworking;
+import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.CuePlay;
@@ -14,9 +15,12 @@ import dev.voidcraft.client.collision.CollisionScrapeLoops;
 import dev.voidcraft.client.collision.CollisionShake;
 import dev.voidcraft.client.collision.CollisionSoundPlan;
 import dev.voidcraft.client.collision.CollisionVoiceGate;
+import dev.voidcraft.client.collision.DebrisPass;
 import dev.voidcraft.contract.collision.CollisionEventProjection;
 import dev.voidcraft.contract.collision.CrewJoltWire;
 import dev.voidcraft.model.audio.CombatCue;
+import dev.voidcraft.model.collision.CollisionCue;
+import dev.voidcraft.model.space.WorldVector;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -30,8 +34,15 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
@@ -42,7 +53,7 @@ import org.slf4j.LoggerFactory;
  * Issue #684 (E2): the collision cues and the bridge shake on a client.
  *
  * <p>Every sound comes from a {@code voidcraft:collision_event} the server sent about a committed outcome on a ship
- * this client already draws (E1 hands each one here after its particles), and every shake from a {@code
+ * this client already draws (E1 hands each one here before its particles), and every shake from a {@code
  * voidcraft:crew_jolt} the server sent this player alone. {@link CollisionSoundPlan} decides what is heard, {@link
  * CollisionVoiceGate} keeps a burst to one voice an episode and four a tick, {@link CollisionScrapeLoops} decides when
  * each grind stops, and {@link CollisionShake} how far the view moves. Each cue sounds at its ship-local anchor carried
@@ -163,7 +174,7 @@ public final class CollisionAudioClient {
             probe.observe(event);
         }
         CollisionVoiceGate.Key key = new CollisionVoiceGate.Key(event.engineId(), event.generation(),
-                event.ordinal());
+                event.ordinal(), event.kind() == CollisionCue.Kind.FIELD_ABSORB);
         Vector3d at = transform.transformPosition(new Vector3d(event.anchor().x(), event.anchor().y(),
                 event.anchor().z()));
         var eye = client.gameRenderer.getMainCamera().getPosition();
@@ -172,12 +183,21 @@ public final class CollisionAudioClient {
         CombatAudio.HullVantage vantage = !aboard ? CombatAudio.HullVantage.OUTSIDE
                 : at.distanceSquared(eye.x, eye.y, eye.z) <= NEAR_BLOCKS * NEAR_BLOCKS
                         ? CombatAudio.HullVantage.ABOARD_NEAR : CombatAudio.HullVantage.ABOARD_FAR;
-        CollisionSoundPlan.Material material = material(client, event);
+        double distance = at.distanceSquared(eye.x, eye.y, eye.z);
+        boolean vacuum = client.level.dimension().equals(SpaceDimension.LEVEL);
+        if ((!aboard && vacuum) || settings.volume() == 0) {
+            return;
+        }
+        boolean blocked = client.player != null && distance > 1 && distance <= 128 * 128
+                && client.level.clip(new ClipContext(eye, new Vec3(at.x, at.y, at.z), ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE, client.player)).getType() == HitResult.Type.BLOCK;
+        double share = CollisionSoundPlan.transmission(vantage, vacuum, blocked);
+        CollisionSoundPlan.Material material = event.fracture() == CollisionCue.Fracture.NONE
+                ? material(client, event) : CollisionSoundPlan.Material.of(event.fracture());
         var n = event.normal();
         double outwardY = transform.transformDirection(new Vector3d(n.x(), n.y(), n.z())).normalize().y;
         CollisionSoundPlan.Planned plan = CollisionSoundPlan.plan(event.kind(), event.band(), event.against(),
-                material, vantage, AccessibilityHolder.get(), settings.volume(), outwardY);
-        double distance = at.distanceSquared(eye.x, eye.y, eye.z);
+                material, vantage, AccessibilityHolder.get(), settings.volume() * share, outwardY);
         boolean audible = !plan.toViewer().isEmpty()
                 || plan.atAnchor().stream().anyMatch(play -> CombatAudio.audible(play.cue(), distance));
         if (!audible && !GRINDS.containsKey(key)) {
@@ -248,6 +268,58 @@ public final class CollisionAudioClient {
                     : CollisionSoundPlan.Material.PLATING;
         }
         return CollisionSoundPlan.Material.PLATING;
+    }
+
+    /** A near miss follows a particle until it dies or the sample ends. The sample has its own voice budget. */
+    public static void flyby(Minecraft client, Particle shard, Vector3d velocity) {
+        var level = client.level;
+        if (level == null || level.dimension().equals(SpaceDimension.LEVEL) || client.player == null) {
+            return;
+        }
+        var eye = client.gameRenderer.getMainCamera().getPosition();
+        Vec3 start = shard.getBoundingBox().getCenter();
+        var path = vector(eye.subtract(start));
+        var motion = new WorldVector(velocity.x, velocity.y, velocity.z);
+        var cue = CombatCue.COLLISION_FLYBY;
+        float gain = (float) (settings.volume() * AccessibilityHolder.get().scaleVolume(0.6));
+        if (gain <= 0 || !DebrisPass.nearMiss(path, motion)
+                || client.level.clip(new ClipContext(eye, start, ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE, client.player)).getType() == HitResult.Type.BLOCK) {
+            return;
+        }
+        var play = new CuePlay(cue, gain, DebrisPass.pitch(path, motion));
+        if (!CombatAudioClient.admit(play, start.x, start.y, start.z)) {
+            return;
+        }
+        client.getSoundManager().play(new AbstractTickableSoundInstance(CombatSounds.event(cue),
+                SoundSource.BLOCKS, SoundInstance.createUnseededRandom()) {
+            {
+                x = start.x;
+                y = start.y;
+                z = start.z;
+                volume = gain;
+                pitch = play.pitch();
+            }
+
+            @Override
+            public void tick() {
+                if (client.level != level || !shard.isAlive() || settings.volume() == 0) {
+                    stop();
+                    return;
+                }
+                Vec3 now = shard.getBoundingBox().getCenter();
+                var delta = vector(now.subtract(x, y, z));
+                pitch = DebrisPass.pitch(vector(client.gameRenderer.getMainCamera().getPosition().subtract(now)),
+                        delta);
+                x = now.x;
+                y = now.y;
+                z = now.z;
+            }
+        });
+    }
+
+    private static WorldVector vector(Vec3 v) {
+        return new WorldVector(v.x, v.y, v.z);
     }
 
     private static void tick(Minecraft client) {

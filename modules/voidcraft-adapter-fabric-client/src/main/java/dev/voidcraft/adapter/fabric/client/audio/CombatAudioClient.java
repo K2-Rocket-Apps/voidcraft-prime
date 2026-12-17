@@ -181,7 +181,7 @@ public final class CombatAudioClient {
                 false);
     }
 
-    private static boolean admit(CuePlay play, double x, double y, double z) {
+    static boolean admit(CuePlay play, double x, double y, double z) {
         // Out of earshot first: a source the viewer cannot hear must not spend the cue's few
         // concurrent voices, or a collapse across the fleet would silence the one beside them.
         Vec3 listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();

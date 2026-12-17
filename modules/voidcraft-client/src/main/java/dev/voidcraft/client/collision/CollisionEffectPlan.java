@@ -1,6 +1,7 @@
 package dev.voidcraft.client.collision;
 
 import dev.voidcraft.model.collision.CollisionCue;
+import dev.voidcraft.model.collision.CollisionCue.Fracture;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.ArrayList;
@@ -34,7 +35,11 @@ public final class CollisionEffectPlan {
         /** Grey dust and smoke. */
         DUST,
         /** A puff of escaping air. */
-        PUFF
+        PUFF,
+        /** Fragment from a broken block, textured by its original material. */
+        SHARD,
+        /** Dust rolling out of a ground impact. */
+        PLUME
     }
 
     /**
@@ -86,6 +91,14 @@ public final class CollisionEffectPlan {
      */
     public static List<Spawn> plan(CollisionCue.Kind kind, CollisionCue.Band band, ModelPoint anchor,
             ModelVector normal, Optional<ModelPoint> pathEnd, int granted, long seed) {
+        return plan(kind, band, anchor, normal, pathEnd, granted, seed, Fracture.NONE, CollisionCue.Against.SHIP);
+    }
+
+    /** Fragments and ground dust share the same grant as the sparks and smoke they replace. */
+    public static List<Spawn> plan(CollisionCue.Kind kind, CollisionCue.Band band, ModelPoint anchor,
+            ModelVector normal, Optional<ModelPoint> pathEnd, int granted, long seed, Fracture fracture,
+            CollisionCue.Against against) {
+        fracture.validate(kind);
         int count = Math.max(0, Math.min(granted, requested(kind, band)));
         if (count == 0) {
             return List.of();
@@ -93,6 +106,11 @@ public final class CollisionEffectPlan {
         SplittableRandom random = new SplittableRandom(seed);
         List<Spawn> spawns = new ArrayList<>(count);
         ModelPoint end = pathEnd.orElse(anchor);
+        ModelVector track = end.minus(anchor);
+        ModelVector tangent = track.minus(normal.scaled(track.dot(normal)));
+        // Track length is metres per tick, capped at six on the server. Keep a short, fast wake.
+        ModelVector wake = tangent.scaled(0.23);
+        boolean ground = against == CollisionCue.Against.GROUND && band.compareTo(CollisionCue.Band.HEAVY) >= 0;
         int samples = kind == CollisionCue.Kind.SCRAPE ? Math.min(SCRAPE_SAMPLES, count) : 1;
         for (int i = 0; i < count; i++) {
             double t = samples <= 1 ? 0 : (double) (i % samples) / (samples - 1);
@@ -104,11 +122,25 @@ public final class CollisionEffectPlan {
                 case BREACH -> Particle.PUFF;
                 default -> Particle.DUST;
             };
-            double spread = particle == Particle.SPARK ? 1.0 : 0.5;
-            ModelVector velocity = new ModelVector(
-                    normal.x() * SPEED + (random.nextDouble() * 2 - 1) * SPEED * spread,
-                    normal.y() * SPEED + (random.nextDouble() * 2 - 1) * SPEED * spread,
-                    normal.z() * SPEED + (random.nextDouble() * 2 - 1) * SPEED * spread);
+            if (fracture != Fracture.NONE && i % 3 == 0) {
+                particle = Particle.SHARD;
+                at = anchor;
+            } else if (ground && kind == CollisionCue.Kind.CRUSH && i % 3 == 1) {
+                particle = Particle.PLUME;
+            } else if (particle == Particle.SPARK && (fracture == Fracture.GLASS || fracture == Fracture.STONE
+                    || fracture == Fracture.OTHER)) {
+                particle = Particle.DUST;
+            }
+            // Keep scatter tangential so even a diagonal normal sends sparks out through the face.
+            ModelVector scatter = new ModelVector(random.nextDouble(-1, 1), random.nextDouble(-1, 1),
+                    random.nextDouble(-1, 1));
+            ModelVector spread = scatter.minus(normal.scaled(scatter.dot(normal)));
+            ModelVector velocity = switch (particle) {
+                case SHARD -> normal.scaled(0.28 + band.ordinal() * 0.35).plus(spread.scaled(0.38)).plus(wake);
+                case PLUME -> normal.scaled(-0.12).plus(spread.scaled(0.55));
+                case SPARK -> normal.scaled(SPEED).plus(spread.scaled(SPEED)).plus(wake);
+                default -> normal.scaled(SPEED).plus(spread.scaled(SPEED * 0.5));
+            };
             spawns.add(new Spawn(particle, at, velocity));
         }
         return List.copyOf(spawns);

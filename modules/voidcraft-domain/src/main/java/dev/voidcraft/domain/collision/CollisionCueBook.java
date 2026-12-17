@@ -1,7 +1,7 @@
 package dev.voidcraft.domain.collision;
 
 import dev.voidcraft.model.collision.CollisionCue;
-import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.collision.CollisionCue.Fracture;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
@@ -35,6 +35,19 @@ public final class CollisionCueBook {
     /** Draw at the new fracture. Rate severity over a quarter second of committed work on this hull. */
     void committed(ContactDamagePlan contact, long joules, long tick, CollisionCue.Against against) {
         var patch = contact.patch();
+        long absorbed = contact.spent().value() - contact.materialWork().value();
+        if (absorbed > 0) {
+            ModelVector inward = patch.inwardNormal();
+            if (inward.length() > 1e-9) {
+                offer(new CollisionCue(patch.target().ship(), patch.episode(), CollisionCue.Kind.FIELD_ABSORB,
+                        contact.absorption().get(0).cell().centreInModel(), inward.scaled(-1 / inward.length()),
+                        CollisionCue.Band.of(absorbed), Optional.empty(), tick, against, Fracture.NONE));
+            }
+            joules -= absorbed;
+            if (joules <= 0) {
+                return;
+            }
+        }
         while (!recent.isEmpty() && (tick - recent.getFirst().tick() >= 5 || tick < recent.getFirst().tick()
                 || recent.size() >= 5 * MAX_PER_TICK)) {
             recent.removeFirst();
@@ -125,17 +138,21 @@ public final class CollisionCueBook {
         }
         ModelVector outward = inward.scaled(-1 / length);
         ModelPoint anchor = patch.localCentroid();
-        List<BlockCell> cells = contact.crushedCells();
-        if (!cells.isEmpty()) {
-            double x = 0;
-            double y = 0;
-            double z = 0;
-            for (BlockCell cell : cells) {
-                x += cell.x() + 0.5;
-                y += cell.y() + 0.5;
-                z += cell.z() + 0.5;
+        // A centroid can lie in intact material or even air. Keep the nearest actual fracture to the contact.
+        Fracture fracture = Fracture.NONE;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (var change : contact.changes()) {
+            if (!change.integrity().destroyed()) {
+                continue;
             }
-            anchor = new ModelPoint(x / cells.size(), y / cells.size(), z / cells.size());
+            var centre = change.integrity().cell().centreInModel();
+            var delta = centre.minus(patch.localCentroid());
+            double distance = delta.dot(delta);
+            if (distance < nearest) {
+                nearest = distance;
+                anchor = centre;
+                fracture = material(change);
+            }
         }
         CollisionCue.Band band = CollisionCue.Band.of(Math.max(0, joules));
         if (patch.scrape()) {
@@ -147,9 +164,29 @@ public final class CollisionCueBook {
                     ? anchor.plus(along.scaled(Math.min(MAX_TRACK, speed / 20) / speed))
                     : anchor);
             return Optional.of(new CollisionCue(patch.target().ship(), patch.episode(), CollisionCue.Kind.SCRAPE,
-                    anchor, outward, band, end, tick, against));
+                    anchor, outward, band, end, tick, against, fracture));
         }
         return Optional.of(new CollisionCue(patch.target().ship(), patch.episode(), CollisionCue.Kind.CRUSH, anchor,
-                outward, band, Optional.empty(), tick, against));
+                outward, band, Optional.empty(), tick, against, fracture));
+    }
+
+    private static Fracture material(ContactDamagePlan.Change change) {
+        var type = change.expected().type();
+        if (type.namespace().equals("minecraft")) {
+            switch (type.path()) {
+                case "stone", "cobblestone", "granite", "diorite", "andesite", "deepslate", "tuff", "basalt":
+                    return Fracture.STONE;
+                case "glass", "glass_pane", "tinted_glass":
+                    return Fracture.GLASS;
+            }
+        }
+        return switch (change.profile().id().path()) {
+            case "canopy_glass" -> Fracture.GLASS;
+            case "machinery" -> Fracture.MACHINERY;
+            case "capital_armor", "supercapital_armor", "strategic_armor", "belt_armor", "ablative_plate",
+                    "reactive_plate" -> Fracture.ARMOR;
+            case "hardness_fallback" -> Fracture.OTHER;
+            default -> Fracture.PLATING;
+        };
     }
 }

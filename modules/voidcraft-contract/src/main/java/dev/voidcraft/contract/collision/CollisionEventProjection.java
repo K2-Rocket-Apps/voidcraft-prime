@@ -20,10 +20,11 @@ import java.util.Optional;
  * @param pathEnd a scrape's track end, ship-local; empty otherwise
  * @param tick the simulation tick it committed on
  * @param against what the hull met (wire version 2, Issue #684)
+ * @param fracture material of the failed cell, or NONE
  */
 public record CollisionEventProjection(long engineId, long generation, long ordinal, CollisionCue.Kind kind,
         ModelPoint anchor, ModelVector normal, CollisionCue.Band band, Optional<ModelPoint> pathEnd, long tick,
-        CollisionCue.Against against) {
+        CollisionCue.Against against, CollisionCue.Fracture fracture) {
 
     /**
      * An event against another ship.
@@ -40,7 +41,8 @@ public record CollisionEventProjection(long engineId, long generation, long ordi
      */
     public CollisionEventProjection(long engineId, long generation, long ordinal, CollisionCue.Kind kind,
             ModelPoint anchor, ModelVector normal, CollisionCue.Band band, Optional<ModelPoint> pathEnd, long tick) {
-        this(engineId, generation, ordinal, kind, anchor, normal, band, pathEnd, tick, CollisionCue.Against.SHIP);
+        this(engineId, generation, ordinal, kind, anchor, normal, band, pathEnd, tick, CollisionCue.Against.SHIP,
+                CollisionCue.Fracture.NONE);
     }
 
     public CollisionEventProjection {
@@ -50,6 +52,7 @@ public record CollisionEventProjection(long engineId, long generation, long ordi
         Objects.requireNonNull(band, "band");
         Objects.requireNonNull(pathEnd, "pathEnd");
         Objects.requireNonNull(against, "against");
+        Objects.requireNonNull(fracture, "fracture").validate(kind);
         if (generation <= 0 || ordinal <= 0 || tick < 0) {
             throw new IllegalArgumentException("event out of range");
         }
@@ -62,6 +65,6 @@ public record CollisionEventProjection(long engineId, long generation, long ordi
      */
     public static CollisionEventProjection of(long engineId, CollisionCue cue) {
         return new CollisionEventProjection(engineId, cue.episode().generation(), cue.episode().ordinal(), cue.kind(),
-                cue.anchor(), cue.normal(), cue.band(), cue.pathEnd(), cue.tick(), cue.against());
+                cue.anchor(), cue.normal(), cue.band(), cue.pathEnd(), cue.tick(), cue.against(), cue.fracture());
     }
 }

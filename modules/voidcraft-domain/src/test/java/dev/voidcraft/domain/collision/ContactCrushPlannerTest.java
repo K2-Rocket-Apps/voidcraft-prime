@@ -22,6 +22,8 @@ import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.collision.CollisionCaps;
+import dev.voidcraft.model.collision.CollisionCue;
+import dev.voidcraft.model.collision.CollisionCue.Fracture;
 import dev.voidcraft.model.collision.CollisionWitness;
 import dev.voidcraft.model.collision.ContactTrace;
 import dev.voidcraft.model.collision.EpisodeId;
@@ -69,6 +71,51 @@ class ContactCrushPlannerTest {
     private static final Sample PLATE = solid("hull_plate");
     private static final Sample CAPITAL = solid("capital_armor");
     private static final Sample SLAG = solid("slag");
+
+    @Test
+    void aFullyPolarizedCommitHasOnlyAFieldCueAtTheChargedCell() {
+        Rig rig = new Rig(PLATE_J, 1);
+        var patch = rig.patch(flat(rig, 2, 1), PRESSURE);
+        var cell = ORIGIN.offset(1, 0, 0);
+        var capacity = new dev.voidcraft.domain.hullfield.PlannedFieldImpact(SHIP, cell.centreInModel(),
+                Optional.of(dev.voidcraft.model.shield.ShieldRegion.VENTRAL), Optional.empty(), 4000, 4000, false);
+        var debit = new ContactPolarization.Debit(cell, PLATE, capacity, 4000, PLATE_J);
+        var cursor = rig.planner.start(rig.episode, patch, rig.revision, Joules.ZERO, Joules.ZERO);
+        var plan = new ContactDamagePlan(new ContactEpisodeBook.SliceRef(rig.episode.id(), rig.episode.nextSlice()),
+                rig.revision, List.of(), cursor, PLATE_J, Stop.WORK_EXHAUSTED, 2, WIDE, 0, 0, List.of(debit));
+        var book = new CollisionCueBook();
+        book.committed(plan, PLATE_J, 30, CollisionCue.Against.GROUND);
+        var shown = book.drain();
+        assertEquals(1, shown.size());
+        assertEquals(CollisionCue.Kind.FIELD_ABSORB, shown.get(0).kind());
+        assertEquals(cell.centreInModel(), shown.get(0).anchor());
+        assertEquals(Fracture.NONE, shown.get(0).fracture());
+    }
+
+    @Test
+    void aPartialDentThrowsNoDebrisAndArmorKeepsItsIdentityAfterBecomingSlag() {
+        Rig rig = new Rig(PLATE_J / 2, 1);
+        var dent = rig.plan(rig.start(flat(rig, 1, 1), PRESSURE, 0), WIDE);
+        assertEquals(Fracture.NONE, CollisionCueBook.of(dent, dent.spent().value(), 30).orElseThrow().fracture());
+        Rig armored = new Rig(80_000_000, 1);
+        var columns = flat(armored, 1, 1);
+        armored.cells.put(ORIGIN, CAPITAL);
+        var breach = armored.plan(armored.start(columns, PRESSURE, 0), WIDE);
+        var book = new CollisionCueBook();
+        armored.commit(breach);
+        book.committed(breach, breach.spent().value(), 30, CollisionCue.Against.GROUND);
+        assertEquals(Fracture.ARMOR, book.drain().get(0).fracture());
+    }
+
+    @Test
+    void aCrushBurstComesFromAFailedCellEvenWhenTheCentroidLiesBetweenCells() {
+        Rig rig = new Rig(PLATE_J * 2, 1);
+        var plan = rig.plan(rig.start(flat(rig, 2, 1), PRESSURE, 0), WIDE);
+        assertEquals(2, plan.crushedCells().size());
+        var cue = CollisionCueBook.of(plan, plan.spent().value(), 30).orElseThrow();
+        assertTrue(plan.crushedCells().stream().map(BlockCell::centreInModel).anyMatch(cue.anchor()::equals),
+                "a shard requires a real fracture, got " + cue.anchor());
+    }
 
     @Test
     void oneFourTwentyAndHundredCellsAreDeterministicAndConserved() {
