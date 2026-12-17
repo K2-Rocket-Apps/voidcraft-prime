@@ -4460,6 +4460,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.hullfield.HullFieldSystem demandingFields = hullFields;
         for (var ship : active.ships().directory().activeShips()) {
             active.shieldDriver().declareDemand(ship, active.ships().tick());
+            dev.voidcraft.bootstrap.environment.EnvironmentHost demandingEnvironment = environment;
+            if (demandingEnvironment != null) {
+                // P3, before P5: a raised shield face reserves the watts its thermal block costs.
+                demandingEnvironment.reserve(ship, active.shields(), active.allocation());
+            }
             if (demandingFields != null) {
                 // P3, before P5: hull field emitters and cloaking devices reserve this tick's watts (ADR-0148).
                 demandingFields.declareDemand(ship, active.ships().tick());
@@ -4642,21 +4647,29 @@ public final class VoidcraftBootstrap implements ModInitializer {
         java.util.ArrayList<dev.voidcraft.domain.environment.EnvironmentRuntime.ShipPose> environmentPoses =
                 new java.util.ArrayList<>();
         for (var ship : active.ships().directory().activeShips()) {
-            dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
-            if (heating != null) {
-                heating.poseOf(ship, active.ships().state()).ifPresent(environmentPoses::add);
-            }
             // P5, then the one consequence a committed allocation has for physical repair work:
             // a temporary cable that spends its overload budget is marked here and burns out in
             // P8 beside the expiring ones.
-            active.powerDriver().solvePower(ship, active.ships().tick())
-                    .ifPresent(allocation -> active.repairDriver().observePowerOverload(allocation));
+            java.util.Optional<dev.voidcraft.model.power.PowerAllocationView> environmentAllocation =
+                    active.powerDriver().solvePower(ship, active.ships().tick());
+            environmentAllocation.ifPresent(allocation -> active.repairDriver().observePowerOverload(allocation));
             var thermal = active.powerDriver().solveThermal(ship, active.ships().tick());
             dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glow = emissive;
             if (glow != null) {
                 glow.project(ship, thermal, active.powerDriver().published(ship.ship()));
             }
             active.shieldDriver().step(ship, active.ships().tick());
+            dev.voidcraft.bootstrap.environment.EnvironmentHost heatingPose = environment;
+            if (heatingPose != null) {
+                dev.voidcraft.model.environment.EnvironmentProtection protection =
+                        dev.voidcraft.model.environment.EnvironmentProtection.NONE;
+                if (environmentAllocation.isPresent()) {
+                    protection = heatingPose.achieved(ship.ship(), environmentAllocation.get());
+                } else {
+                    heatingPose.discard(ship.ship());
+                }
+                heatingPose.poseOf(ship, active.ships().state(), protection).ifPresent(environmentPoses::add);
+            }
             dev.voidcraft.domain.hullfield.HullFieldSystem steppingFields = hullFields;
             if (steppingFields != null) {
                 // P6, after the shields: charge, heat, breach field timers and the stealth field, against the watts P5

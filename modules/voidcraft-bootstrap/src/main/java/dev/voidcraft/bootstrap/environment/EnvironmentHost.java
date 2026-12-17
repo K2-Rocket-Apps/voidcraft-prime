@@ -1,6 +1,8 @@
 package dev.voidcraft.bootstrap.environment;
 
 import dev.voidcraft.domain.environment.EnvironmentRuntime;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.model.environment.EnvironmentProtection;
@@ -8,10 +10,15 @@ import dev.voidcraft.model.environment.EnvironmentReport;
 import dev.voidcraft.model.environment.EnvironmentSwitch;
 import dev.voidcraft.model.environment.EnvironmentTuning;
 import dev.voidcraft.model.environment.EnvironmentTuningParser;
+import dev.voidcraft.model.environment.ShieldEnvironmentDemand;
 import dev.voidcraft.model.environment.ShipEnvironmentBook;
 import dev.voidcraft.model.environment.StellarCatalog;
 import dev.voidcraft.model.environment.StellarExposure;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerResult;
+import dev.voidcraft.model.shield.ShieldBankSnapshot;
+import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.SectorLayout;
@@ -23,6 +30,7 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,10 +44,10 @@ import org.slf4j.LoggerFactory;
  * The server's environmental engine: config, the world directory, and one budgeted sample a tick.
  *
  * <p>Ships in {@code voidcraft:space} take stellar flux. Every other dimension is sampled at zero
- * so a hull that left the star sheds the heat it stored. Shield block is whatever the pose
- * carries; this host's own pose is {@link EnvironmentProtection#NONE} until the shield phase
- * measures a face. A bad config file leaves the engine off. {@code -Dvoidcraft.environment=off}
- * does not read or write the world directory.
+ * so a hull that left the star sheds the heat it stored. A raised, charged shield face reserves
+ * its environmental watts in P3 and the sample uses the block those watts bought. A collapsed,
+ * empty, or starved bank blocks nothing. A bad config file leaves the engine off.
+ * {@code -Dvoidcraft.environment=off} does not read or write the world directory.
  */
 public final class EnvironmentHost {
 
@@ -52,6 +60,7 @@ public final class EnvironmentHost {
     private final EnvironmentTuning tuning;
     private final FileEnvironmentStore store;
     private final boolean persist;
+    private final Map<ShipKey, ShieldEnvironmentDemand.Demand> demands = new HashMap<>();
 
     private EnvironmentHost(
             EnvironmentRuntime runtime, EnvironmentTuning tuning, FileEnvironmentStore store, boolean persist) {
@@ -114,15 +123,78 @@ public final class EnvironmentHost {
     }
 
     /**
+     * Reserves this tick's environmental watts on the first raised face's emitter. Call from P3,
+     * before the allocation solve. A ship with no flux, no raised face, or a refused reservation
+     * blocks nothing this tick.
+     *
+     * @param ship the ship
+     * @param shields the ship's shield bank
+     * @param allocation where the extra watts are reserved
+     */
+    public void reserve(ShipHandle ship, ShieldSystem shields, PowerAllocationSystem allocation) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(shields, "shields");
+        Objects.requireNonNull(allocation, "allocation");
+        demands.remove(ship.ship());
+        if (!persist) {
+            return;
+        }
+        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship.ship());
+        if (!bank.isAvailable()) {
+            return;
+        }
+        ShieldEnvironmentDemand.Demand demand = ShieldEnvironmentDemand.of(
+                bank.orElseThrow(), runtime.book().solarMultiples(ship.ship()), tuning);
+        if (demand.watts() <= 0 || demand.emitters().isEmpty()) {
+            return;
+        }
+        PowerResult<Integer> reserved = allocation.reserveTransient(
+                ship, demand.emitters().get(0), demand.watts());
+        if (!reserved.isAvailable()) {
+            return;
+        }
+        demands.put(ship.ship(), demand);
+    }
+
+    /**
+     * The block this tick's allocation bought, and clears the reservation.
+     *
+     * @param ship the ship
+     * @param allocation the solve that included the reserved watts
+     * @return none when nothing was reserved or the billed emitter was not served
+     */
+    public EnvironmentProtection achieved(ShipKey ship, PowerAllocationView allocation) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(allocation, "allocation");
+        ShieldEnvironmentDemand.Demand demand = demands.remove(ship);
+        if (demand == null) {
+            return EnvironmentProtection.NONE;
+        }
+        return ShieldEnvironmentDemand.achieved(demand, allocation.attached(), tuning);
+    }
+
+    /**
+     * Drops a reservation whose solve did not run, so it cannot be read on a later tick.
+     *
+     * @param ship the ship
+     */
+    public void discard(ShipKey ship) {
+        demands.remove(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
      * One active ship's pose. A ship with no frame is absent. Space is only {@code voidcraft:space}.
      *
      * @param ship the ship
      * @param state the server's ship frames
-     * @return the pose, with no shield block measured yet
+     * @param protection the block {@link #achieved} measured this tick
+     * @return the pose
      */
-    public Optional<EnvironmentRuntime.ShipPose> poseOf(ShipHandle ship, ShipStatePort state) {
+    public Optional<EnvironmentRuntime.ShipPose> poseOf(
+            ShipHandle ship, ShipStatePort state, EnvironmentProtection protection) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(protection, "protection");
         ShipResult<ShipFrame> frame = state.frameOf(ship);
         if (!frame.isAvailable()) {
             return Optional.empty();
@@ -130,7 +202,8 @@ public final class EnvironmentHost {
         ShipFrame found = frame.orElseThrow();
         WorldPoint at = found.worldAnchor();
         boolean inSpace = "voidcraft:space".equals(found.dimension().toString());
-        return Optional.of(new EnvironmentRuntime.ShipPose(ship.ship(), at.x(), at.y(), at.z(), inSpace));
+        return Optional.of(new EnvironmentRuntime.ShipPose(
+                ship.ship(), at.x(), at.y(), at.z(), inSpace, protection));
     }
 
     /**

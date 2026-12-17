@@ -39,13 +39,19 @@ Acceptance so far:
 - [x] The server tick calls `EnvironmentRuntime` for active ships, and only those in `voidcraft:space` are marked in space.
 - [x] The world directory is `<world>/voidcraft/environment/`, saved with the book and restored on boot.
 - [x] `/voidcraftdev inspect environment <ship>` prints `EnvironmentReport`.
-- [ ] Shield protection is still none. That is ENV-3.
+- [x] Shield protection is ENV-3, on branch `cursor/environment-shield-block-e277`.
 
-Tests, all successful under `javac --release 17` and `junit-platform-console-standalone` 1.11.4: `ShipEnvironmentBookTest` (4), `StellarFieldTest` (1), `EnvironmentRuntimeTest` (2), `FileEnvironmentStoreTest` (3), `EnvironmentSwitchTest` (1). Gradle still cannot configure; see `docs/environment.md`.
+Tests that passed on the server-tick branch: `ShipEnvironmentBookTest`, `StellarFieldTest`, `EnvironmentRuntimeTest`, `FileEnvironmentStoreTest` (4), `StellarExposureTest`, and `EnvironmentHostTest` (2) under `junit-platform-console-standalone` 1.11.4. The Fabric pin on that branch lets Gradle configure. The root `:test` task still fails to resolve `org.lwjgl` 3.3.1 against a requested 3.3.2, so `EnvironmentHostTest` was not executed by Gradle.
 
 ## ENV-3 — Shield protection
 
-Raised, uncollapsed faces with served power set the thermal and radiation permille, scaled by served/demanded watts. Reserve that watt cost with `PowerAllocationSystem.reserveTransient` on shield emitters. A collapsed or unpowered bank blocks nothing and costs nothing. Starved power lowers the block in the same tick the demand was short.
+Raised, uncollapsed faces with charge and an emitter set the thermal and radiation permille, scaled by how many faces are up and by served/demanded watts on the billed emitter. `EnvironmentHost.reserve` calls `PowerAllocationSystem.reserveTransient` in P3, before the solve, using the previous sample's solar multiples. A collapsed, empty, emitter-less, or starved bank blocks nothing and costs nothing.
+
+Acceptance:
+
+- [x] One raised face at one solar bills 2 W and, fully served, blocks one sixth of the tuning permille.
+- [x] A served share of zero blocks nothing. A bank with no emitter costs nothing. Zero flux costs nothing.
+- [ ] A live Endeavour with its bubble up stays cooler than the same hull with the bubble down. That is ENV-6.
 
 ## ENV-4 — Harm
 
