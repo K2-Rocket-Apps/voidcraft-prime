@@ -5,11 +5,9 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /** P1's bounded handoff of whole dimension steps. One physics writer and one game-thread reader. */
@@ -47,11 +45,14 @@ public final class CollisionStepRing {
 
     public record Drain(List<Step> steps, long dropped, int highWater) { }
 
+    /** A slot and its turn are one publication. A null step records a refused body batch. */
+    private record Slot(long turn, Step step) { }
+
     public static final class Producer {
-        private final AtomicReferenceArray<Step> slots;
-        private final AtomicLong dropped = new AtomicLong();
+        private final AtomicReferenceArray<Slot> slots;
         private volatile long produced;
-        private volatile long consumed;
+        // Game thread only. The writer never waits for the reader and cannot move its cursor.
+        private long consumed;
 
         private Producer(int capacity) {
             slots = new AtomicReferenceArray<>(capacity);
@@ -59,18 +60,17 @@ public final class CollisionStepRing {
 
         /** The callback retains this producer for its whole step, even across a game-thread fence. */
         public void offer(Step frame) {
-            Objects.requireNonNull(frame);
-            long tail = produced;
-            if (tail - consumed >= slots.length()) {
-                refuseStep();
-                return;
-            }
-            slots.set((int) (tail & (slots.length() - 1)), frame);
-            produced = tail + 1;
+            publish(Objects.requireNonNull(frame));
         }
 
         public void refuseStep() {
-            dropped.incrementAndGet();
+            publish(null);
+        }
+
+        private void publish(Step frame) {
+            long tail = produced;
+            slots.set((int) (tail & (slots.length() - 1)), new Slot(tail, frame));
+            produced = tail + 1;
         }
     }
 
@@ -104,12 +104,16 @@ public final class CollisionStepRing {
 
     private final int capacity;
     private volatile Producer current;
+    // A detached overrun window can span two bounded game ticks. Late offers never extend it.
+    private Producer remainder;
+    private long boundary;
 
     public CollisionStepRing(int capacity) {
         if (capacity < 2 || capacity > CAPACITY || Integer.bitCount(capacity) != 1) {
             throw new IllegalArgumentException("collision ring capacity must be a power of two in 2.." + CAPACITY);
         }
         this.capacity = capacity;
+        remainder = null;
         current = new Producer(capacity);
     }
 
@@ -119,29 +123,43 @@ public final class CollisionStepRing {
 
     public void clear() {
         invalidateResistance();
+        remainder = null;
         current = new Producer(capacity);
     }
 
     public Drain drain() {
-        Producer producer = current;
+        Producer producer = remainder == null ? current : remainder;
+        long tail = remainder == null ? producer.produced : boundary;
         long head = producer.consumed;
-        long tail = producer.produced;
-        int size = (int) (tail - head);
-        if (producer.dropped.get() == 0 && size == 0) {
-            return new Drain(List.of(), 0, 0);
+        if (head == tail) { return new Drain(List.of(), 0, 0); }
+        if (tail - head > capacity) {
+            // Fence the old writer before sampling the surviving window. A callback already
+            // in flight can replace one slot, so still verify its turn before accepting it.
+            current = new Producer(capacity);
+            remainder = producer;
+            tail = producer.produced;
+            boundary = tail;
         }
-        // Retain an ordered suffix across the tick boundary. A real overrun still fences all frames.
-        long end = head + Math.min(size, MAX_DRAIN);
-        var frames = new ArrayList<Step>(Math.min(size, MAX_DRAIN));
-        for (long index = head; index < end; index++) {
-            frames.add(producer.slots.getAndSet((int) (index & (capacity - 1)), null));
+        long start = Math.max(head, tail - capacity);
+        long lost = start - head;
+        long end = Math.min(tail, start + MAX_DRAIN);
+        var frames = new ArrayList<Step>((int) (end - start));
+        for (long index = start; index < end; index++) {
+            int position = (int) (index & (capacity - 1));
+            var slot = producer.slots.get(position);
+            if (slot == null || slot.turn() != index || slot.step() == null) {
+                // Keep only a continuous suffix. The tracker fences prior poses, support
+                // and provisional contacts whenever lost is positive.
+                lost += frames.size() + 1L;
+                frames.clear();
+                continue;
+            }
+            frames.add(slot.step());
+            producer.slots.compareAndSet(position, slot, null);
         }
         producer.consumed = end;
-        long lost = producer.dropped.get();
-        if (lost != 0) {
-            clear();
-            return new Drain(List.of(), lost, size);
-        }
-        return new Drain(List.copyOf(frames), 0, size);
+        if (end == tail) { remainder = null; }
+        if (lost != 0) { invalidateResistance(); }
+        return new Drain(List.copyOf(frames), lost, (int) (tail - start));
     }
 }

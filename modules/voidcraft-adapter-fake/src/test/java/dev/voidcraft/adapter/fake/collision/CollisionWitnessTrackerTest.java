@@ -473,6 +473,28 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void aStallCannotHideAFreshMountainResponseInsideTheSurvivingWindow() {
+        for (int i = 1; i < 8; i++) { offer(i, -20, 0); }
+        offer(8, .8, 130);
+        offer(9, .99, -1);
+        run();
+        assertEquals(5, tracker.latest().ringDropped());
+        assertEquals(130, onlyWitness().closingSpeed(), 1e-6);
+        run();
+        assertTrue(tracker.latest().results().isEmpty());
+    }
+
+    @Test
+    void aMissingBodyBatchDoesNotJoinAnEarlierApproachToALaterRebound() {
+        offer(1, .8, 130);
+        run();
+        ring.producer().refuseStep();
+        offer(2, .99, -1);
+        run();
+        assertReason(Reason.OVERRUN);
+    }
+
+    @Test
     void dimensionStepGapAndOverflowEraseContinuity() {
         offer(1, 0.8, 10);
         run();
