@@ -27,6 +27,7 @@ class RidgeTest(unittest.TestCase):
             bridge.mkdir()
             subprocess.run([sys.executable, str(Path(__file__).with_name('instrument.py')), tmp, *options],
                            check=True)
+            self.book = (target / files[-1].relative_to(root)).read_text()
             return (bridge / 'PlanetAscentTour.java').read_text()
 
     def test_east_ridge_replays_recorded_helm_settings(self):
@@ -47,3 +48,14 @@ class RidgeTest(unittest.TestCase):
         route = self.generate()
         self.assertIn('spawn endeavour5 -2208 143 -3490', route)
         self.assertNotIn('POWER_SHARE', route)
+
+    def test_later_response_trace_carries_an_independent_window_and_ceiling(self):
+        self.generate()
+        start = self.book.index('episode.continuing += impacts.size();')
+        end = self.book.index('event(EventKind.PULSE_SUPPRESSED', start)
+        trace = self.book[start:end]
+        for field in ('HELMSUPPRESSED ', 'episode.id', 'episode.first.callback()', 'at.callback()',
+                      'beforeResponse().callback()', 'after().callback()', 'ImpactBudget.measure(',
+                      'sharing', '.loss()', '.slide()', '.normal()', '.point()'):
+            self.assertIn(field, trace)
+        self.assertNotIn('admitPulse(', trace)

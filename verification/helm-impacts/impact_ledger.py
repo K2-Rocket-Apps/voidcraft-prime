@@ -9,6 +9,7 @@ import sys
 def audit(lines):
     energy = {}
     books = {}
+    suppressed = collections.defaultdict(dict)
     slices = collections.defaultdict(dict)
     for line in lines:
         if 'HELMENERGY ' in line:
@@ -31,6 +32,19 @@ def audit(lines):
                 raise ValueError(f'{key} inconsistent history')
             books[key] = first, dict(source=source, episode=key, generated=generated, pending=pending,
                                      reserved=reserved, consumed=consumed, released=released, reasons=reasons)
+        if 'HELMSUPPRESSED ' in line:
+            key, first_step, step, *fields = line.split('HELMSUPPRESSED ')[1].split()
+            before, after, ideal, loss, slide, normal = map(int, fields[:6])
+            if (key not in books or books[key][1]['source'][0] != first_step or int(step) <= int(first_step)
+                    or before >= after or min(ideal, loss, slide, normal) < 0
+                    or normal > ideal or normal + slide > loss):
+                raise ValueError(f'{key} invalid continuing response at {step}')
+            # Multiple surface cells can share one measured velocity change.
+            # Keep the largest ceiling for comparison only. Never add it to the ledger.
+            window = suppressed[key].setdefault((before, after),
+                                                 dict(before=before, after=after, patches=0, max_normal=0))
+            window['patches'] += 1
+            window['max_normal'] = max(window['max_normal'], normal)
         if 'HELMPAID ' in line:
             key, seq, tick, a, b, outcome = line.split('HELMPAID ')[1].split()
             if seq in slices[key]:
@@ -51,6 +65,8 @@ def audit(lines):
             raise ValueError(f'{key} receipts do not match the ledger')
         if not record['reserved'] and sorted(map(int, slices[key])) != list(range(1, len(payments) + 1)):
             raise ValueError(f'{key} missing slice sequence')
+        if key in suppressed:
+            record['suppressed_responses'] = [suppressed[key][w] for w in sorted(suppressed[key])]
         result.append(dict(record, kinetic_drop=None if None in changes else sum(changes),
                            opened=first, paid_a=paid_a, paid_b=paid_b,
                            by_next_tick_a=sum(x for t, x, _ in payments if t <= first + 1),

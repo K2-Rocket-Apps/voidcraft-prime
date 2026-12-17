@@ -1146,3 +1146,34 @@ including shock. Ground work was 1,580,100 J with deformation enabled.
 Of 64,501,585,159 J generated, 614,862 J was resisted and 15,286,194 J
 was still pending. This flight demonstrates the loading correction and
 continues to reject rigid reversal followed by late work.
+
+### Later responses in the same fall (#1006, #1007)
+
+Run the vertical Survival tour with the instrumented checkout and feed
+the full client log to `impact_ledger.py` and `admission.py LOG vertical 30`.
+A HELMSUPPRESSED row identifies a continuing impact in the book, the
+opening and later callbacks, the actual response window, the ideal work,
+measured loss, slide allowance, normal ceiling and world point. The audit
+groups by episode and response window and retains the largest normal
+ceiling for comparison. It never adds this to spending. Several patches
+can describe the same motion. Earlier logs lack this probe.
+
+In removal16 the Endeavour 5 struck from below at 77.706 m/s. The upper
+ship lost 229 cells and the pilot ship four. At 25742 the falling upper
+ship touched ground at 34.044 m/s near (−1.68, −60, −124.69). At 25802
+it hit at 46.315 m/s near (16.88, −60, −154.68). Both reached tick 1472.
+Only the first started a ground ledger. Its 257,594,825 J generated
+included slide work. Seven payments opened 25 cells for 89,650,000 J
+and 167,944,825 J was resisted. The old log cannot establish the
+hypothetical normal ceiling of the second contact.
+
+In removal17 a 77.493 m/s underside impact opened 205 and three cells.
+The first 33.711 m/s ground strike at 25742 preceded three separation
+samples (0.169, 0.317 and 0.466 m). The largest response, at 25766,
+changed vertical velocity from −27.897 to +1.573 m/s. Both samples used
+geometry 54. The live ship already had generation 55. The tracker
+allowed the stale poses for separation only. No fresh witness reached
+the book for that response. The later four suppressed contacts were
+on a different episode with normal ceilings of 0, 0, 963,858 and 0 J.
+The ground total was 23 cells for 85,100,000 J. Both flights failed.
+Reopening every episode or accepting stale geometry would be unsafe.

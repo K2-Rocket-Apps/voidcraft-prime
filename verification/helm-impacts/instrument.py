@@ -171,3 +171,18 @@ inject(file('ContactEpisodeBook'),anchor,anchor+'''
 
 anchor='            episode.separated = true;'
 inject(file('ContactEpisodeBook'),anchor,anchor+'\n            System.out.println("HELMSEPARATED " + episode.id);')
+
+# A continuing witness can represent a different structural contact on the same body.
+# Measure the hypothetical ceiling separately. It cannot be added to the episode.
+anchor='                    episode.continuing += impacts.size();'
+inject(file('ContactEpisodeBook'),anchor,anchor+'''
+                    for (var later : impacts) {
+                        var solution = ContactMath.solve(later, RESTITUTION);
+                        long ideal = solution instanceof ContactSolution.Solved solved
+                                ? solved.trace().ledger().authorizedJoules().value() : 0;
+                        var ceiling = ImpactBudget.measure(later, ideal, sharing);
+                        System.out.println("HELMSUPPRESSED " + episode.id + " " + episode.first.callback() + " "
+                                + at.callback() + " " + later.bodyA().beforeResponse().callback() + " "
+                                + later.bodyA().after().callback() + " " + ideal + " " + ceiling.loss() + " "
+                                + ceiling.slide() + " " + ceiling.normal() + " " + later.point());
+                    }''')
