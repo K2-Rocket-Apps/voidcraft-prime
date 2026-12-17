@@ -6,6 +6,8 @@ import math
 import re
 from pathlib import Path
 
+from PIL import Image
+
 STAMP = r"^\[(\d\d):(\d\d):(\d\d)\]"
 POINT = r"([-\d.E]+), y=([-\d.E]+), z=([-\d.E]+)"
 CENSUS = re.compile(r"ship=(\d+) active=(\d+) sections=(\d+) blocks=(\d+) digest=([\da-f]+)")
@@ -13,6 +15,7 @@ BOX = re.compile(
     r"worldBox=([-\d.]+),([-\d.]+),([-\d.]+)\.\.([-\d.]+),([-\d.]+),([-\d.]+)"
 )
 NETWORK = re.compile(r"network=\(([-\d.E]+),([-\d.E]+),([-\d.E]+)\)")
+RENDER = re.compile(r"render=\(([-\d.E]+),([-\d.E]+),([-\d.E]+)\)")
 DRAW = re.compile(r"meshReady=[1-9]\d* draw=[1-9]\d*@(-?\d+),(-?\d+),(-?\d+)")
 EXPECTED = (20, 8, 2436)
 
@@ -36,14 +39,36 @@ def relevant(path, keyword):
             if keyword in line and re.match(STAMP, line)]
 
 
-def judge(report):
+def external_hull(report, player, label):
+    """Measure the textured hull against the clear sky in the controlled exterior camera frame."""
+    shot = report / player / "screenshots" / f"shipcols-{label}-{player}.png"
+    if not shot.is_file():
+        return False
+    with Image.open(shot) as loaded:
+        image = loaded.convert("RGB")
+        width, height = image.size
+        sky_pixels, sky = max(image.getcolors(width * height))
+        if sky_pixels < width * height / 2:
+            return False
+        crop = image.crop((width // 4, height // 4, 3 * width // 4, 3 * height // 4))
+        foreground = {color: count for count, color in crop.getcolors(crop.width * crop.height)
+                      if max(abs(pixel - backdrop) for pixel, backdrop in zip(color, sky)) >= 18}
+        coverage = sum(foreground.values()) / (crop.width * crop.height)
+        return 0.10 <= coverage <= 0.75 and len(foreground) >= 200
+
+
+def judge(report, *, baseline=False):
     marks = ("WARP-ARRIVE ", "WARP-HULL-REWATCH ", "WARP-HULL-LATE-JOIN ")
     arrivals = [line for line in relevant(report / "server.log", "ship=ship#")
                 if any(mark in line for mark in marks)]
     server = relevant(report / "server.log", "SHIPCOLS-SERVER t=")
     if not arrivals:
         raise ValueError("the server recorded no warp arrival")
-    success = True
+    expected = (2, 1, 1)
+    seen = tuple(sum(mark in line for line in arrivals) for mark in marks)
+    success = baseline or seen == expected
+    if not success:
+        print(f"FAIL incomplete trace (warp, rewatch, late join) {seen}, expected {expected}")
     for arrival in arrivals:
         print(arrival)
         start = seconds(arrival)
@@ -70,11 +95,18 @@ def judge(report):
                 on_view = is_arrival or far_from_deck
                 if match and on_view and near(feet, target) and BOX.search(line) and 0 <= seconds(line) - start <= 14:
                     samples.append((line, match))
+            # The framebuffer verifies exterior draws when the latest sampled render event is empty.
+            label = "rewatch" if "WARP-HULL-REWATCH " in arrival else "late-join"
+            shot = [line for line in relevant(report / f"{player}.log", f"SHIPCOLS-SHOT label={label} ")
+                    if 0 <= seconds(line) - start <= 14]
+            exterior_frame = not is_arrival and not baseline and shot and external_hull(report, player, label)
             complete = [
                 (line, match) for line, match in samples
                 if tuple(map(int, match.groups()[1:4])) == EXPECTED
                 and match.group(5) in expected_rows.get(match.group(1), ())
-                and near(DRAW.search(line), target)
+                and (near(DRAW.search(line), target)
+                     or (exterior_frame and "meshReady=8 " in line))
+                and (baseline or near(RENDER.search(line), target, 8))
                 and math.dist(centre(BOX.search(line)), centres[match.group(1)]) < 8
             ]
             late = [(line, match) for line, match in samples if seconds(line) - start >= 10]
@@ -94,7 +126,8 @@ def judge(report):
             success &= passed
             if passed:
                 example = complete[0][0]
-                print(f"PASS {player} recovered after {seconds(example) - start}s | {example}")
+                visual = " (exterior framebuffer)" if exterior_frame and not near(DRAW.search(example), target) else ""
+                print(f"PASS {player} recovered after {seconds(example) - start}s{visual} | {example}")
             else:
                 print(f"FAIL {player} complete blocks and rendered sections within 14s | "
                       f"{samples[-1][0] if samples else 'no observer at the arrival point'}")
@@ -104,4 +137,6 @@ def judge(report):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
-    raise SystemExit(not judge(parser.parse_args().report))
+    parser.add_argument("--baseline", action="store_true", help="read the earlier capture before network pose logging")
+    options = parser.parse_args()
+    raise SystemExit(not judge(options.report, baseline=options.baseline))

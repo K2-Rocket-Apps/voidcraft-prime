@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
-import dev.voidcraft.adapter.vs.client.drag.VsClientShipInterpolation;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -51,7 +50,6 @@ public final class WarpClient {
 
     /** Registers the channels, the HUD strip and the outside effects. Called once at client start. */
     public static void registerAll() {
-        VsClientShipInterpolation.register();
         ClientPlayNetworking.registerGlobalReceiver(WarpPackets.STATE, (client, handler, buffer, sender) -> {
             Warp.Progress progress;
             try {
