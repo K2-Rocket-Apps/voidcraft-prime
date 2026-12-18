@@ -1718,3 +1718,12 @@ were applied by the first outward movement and verified on disk (66 and
 89). The pair still had 40 native cube intersections at the end of the
 recording. This run fails the handoff requirement. These figures come
 from a separate prototype with the regular damage path disabled.
+
+### Four refused full-ship contact states (#995)
+
+Run `bash verification/helm-impacts/contact-replay/run.sh` from the repository root.
+The [standalone replay](contact-replay/README.md) runs against snapshots of the
+experimental pair filter on the integrated server. The harness is outside the mod
+source sets. Passing a replay only qualifies the recorded physics step. It cannot
+establish whether Minecraft has applied the changes or whether the native contact
+filter can be released.

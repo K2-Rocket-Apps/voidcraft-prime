@@ -1,0 +1,796 @@
+package dev.voidcraft.verification.contact;
+
+import static dev.voidcraft.verification.contact.Manifold.*;
+
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+
+import java.util.*;
+
+class ContactSolver {
+
+    static final double EPS = 1e-8;
+
+    static class TrialCell {
+        static final double Y = .002;
+        final Node q;
+        int id;
+        double radius;
+        final Vector3d x = new Vector3d(),
+                y = new Vector3d(),
+                size = new Vector3d(),
+                offset = new Vector3d();
+        double left;
+
+        TrialCell(Node q) {
+            this.q = q;
+        }
+
+        void set(Body a, Pose k) {
+            left = q.left;
+            size.set(q.size);
+            offset.set(q.shift);
+            q.place(a);
+            x.set(q.center);
+            y.set(q.c.x() + .5, q.c.y() + .5, q.c.z() + .5)
+                    .sub(a.origin)
+                    .add(offset)
+                    .rotate(k.rot)
+                    .add(k.p);
+        }
+
+        double radius(Vector3d axis, Vector3d[] basis) {
+            return .5
+                    * (size.x * Math.abs(axis.dot(basis[0]))
+                            + size.y * Math.abs(axis.dot(basis[1]))
+                            + size.z * Math.abs(axis.dot(basis[2])));
+        }
+
+        int face(Vector3d axis, Vector3d[] basis) {
+            int k = 0;
+            for (int j = 1; j < 3; j++)
+                if (Math.abs(basis[j].dot(axis)) > Math.abs(basis[k].dot(axis))) k = j;
+            return k;
+        }
+
+        double span(int k, Vector3d axis, Pose p) {
+            return Math.abs(p.end[k].dot(axis));
+        }
+
+        double ramp(double w) {
+            double headroom = Math.max(0, 2 * w - left / q.price);
+            return Math.min(Y, .5 * headroom);
+        }
+
+        double yieldAt(double w) {
+            double high = left / q.price;
+            double spare = 2 * w - high - ramp(w);
+            return Math.max(1 - w, (high - w) * w / Math.max(1e-16, spare));
+        }
+
+        double slope(int k, double proj) {
+            double w = size.get(k);
+            return 2 * left / ((w * w + yieldAt(w) * (2 * w - ramp(w))) * proj * proj);
+        }
+
+        double trim(int k, Vector3d axis, Pose p, double d, double sign) {
+            if (d <= 0) return 0;
+            double len = d / span(k, axis, p);
+            double w = size.get(k);
+            if (len >= w - 1e-12) {
+                double spend = left;
+                left = 0;
+                return spend;
+            }
+            double shift = -.5 * Math.copySign(len, sign * p.end[k].dot(axis));
+            double work;
+            {
+                double ramp = ramp(w), stress = yieldAt(w);
+                double plastic = len < ramp ? len * len / ramp : 2 * len - ramp;
+                work = left * (plastic * stress + len * len) / (w * w + (2 * w - ramp) * stress);
+            }
+            left -= work;
+            size.setComponent(k, w - len);
+            offset.setComponent(k, offset.get(k) + shift);
+            x.fma(shift, p.start[k]);
+            y.fma(shift, p.end[k]);
+            return work;
+        }
+    }
+
+    static class Pose {
+        Vector3d[] start = new Vector3d[3], end = new Vector3d[3];
+        Vector3d p = new Vector3d(), v = new Vector3d(), w = new Vector3d(), arm = new Vector3d();
+        Quaterniond rot = new Quaterniond();
+
+        void set(Body h, double dt, Vector3d j, Vector3d spin, double sign) {
+            v.set(h.v).fma(sign * .525 / h.mass, j);
+            w.set(h.spin).fma(sign * .525, h.inverse.transform(spin, new Vector3d()));
+            p.set(h.p).fma(dt, v);
+            rot.set(h.q).integrate(dt, w.x, w.y, w.z).normalize();
+            arm.set(h.p).fma(.475 * dt, h.v);
+            for (int k = 0; k < 3; k++) {
+                start[k] = new Vector3d().setComponent(k, 1).rotate(h.q);
+                end[k] = new Vector3d().setComponent(k, 1).rotate(rot);
+            }
+        }
+    }
+
+    Manifold grid, before;
+    final Pose u = new Pose(), v = new Pose();
+    final TrialCell[] l, r, lookup;
+    List<TrialCell> all = new ArrayList<>();
+    int failureCount;
+
+    ContactSolver(List<ReplayMaterials.Cell> cells) {
+        grid = new Manifold(cells);
+        before = new Manifold(cells);
+        l = Arrays.stream(grid.left).map(TrialCell::new).toArray(TrialCell[]::new);
+        r = Arrays.stream(grid.right).map(TrialCell::new).toArray(TrialCell[]::new);
+        lookup = new TrialCell[grid.grid.length];
+        for (TrialCell c : r) {
+            var t = c.q.c;
+            lookup[grid.index(t.x() - grid.lx, t.y() - grid.ly, t.z() - grid.lz)] = c;
+        }
+        all.addAll(Arrays.asList(l));
+        all.addAll(Arrays.asList(r));
+        for (int i = 0; i < all.size(); i++) all.get(i).id = i;
+    }
+
+    record Pair(TrialCell x, TrialCell y, double toi) {}
+
+    final List<Pair> pairs = new ArrayList<>();
+    final Vector3d delta = new Vector3d(), last = new Vector3d(), normal = new Vector3d();
+    final Map<Long, Integer> slidingPlanes = new HashMap<>();
+    boolean routing;
+    final Vector3d shearPlane = new Vector3d();
+    double depth, depart;
+    final Vector3d shallow = new Vector3d();
+    final Map<Long, Double> entryTimes = new HashMap<>();
+
+    static final class Axis {
+        Vector3d first, last;
+        int slot;
+        final double[] weight = new double[12];
+
+        void row(int index, Vector3d d, Vector3d[] axes) {
+
+            for (int i = 0; i < 3; i++) weight[index + i] = Math.abs(d.dot(axes[i]));
+        }
+
+        void set(int h, Vector3d f, Vector3d l, Pose a, Pose b) {
+            slot = h;
+            first = f;
+            last = l;
+            row(0, f, a.start);
+            row(3, f, b.start);
+            row(6, l, a.end);
+            row(9, l, b.end);
+        }
+
+        double radius(int index, Vector3d size) {
+            return .5
+                    * (size.x * weight[index]
+                            + size.y * weight[index + 1]
+                            + size.z * weight[index + 2]);
+        }
+    }
+
+    final Axis[] axes = new Axis[36];
+    int directions;
+
+    void prepare() {
+        if (axes[0] == null) Arrays.setAll(axes, i -> new Axis());
+        directions = 0;
+        for (int h = 0; h < 30; h++) {
+            var set = h < 15 ? before : grid;
+            int i = h % 15;
+            if (set.span[i] == 0) continue;
+            boolean moving =
+                    before.span[i] > 0
+                            && grid.span[i] > 0
+                            && before.axes[i].dot(grid.axes[i]) > .99;
+            if (moving && h >= 15) continue;
+            var k = moving ? grid.axes[i] : set.axes[i];
+            axes[directions++].set(h, moving ? before.axes[i] : k, k, u, v);
+        }
+        for (int i = 0; i < 6; i++) axes[30 + i].set(i, before.axes[i], before.axes[i], u, v);
+    }
+
+    double sweep(TrialCell x, TrialCell y) {
+        if (x.left == 0 || y.left == 0) return 2;
+        y.x.sub(x.x, delta);
+        y.y.sub(x.y, last);
+        long key = ((long) x.id << 32) | y.id;
+        Integer selected = routing ? slidingPlanes.get(key) : null;
+        int choice = -1;
+        double thin = Double.MAX_VALUE;
+        double lo = -1e300, hi = 1, gap = -Double.MAX_VALUE, terminal = 0;
+        for (int index = 0; index < directions; index++) {
+            var axis = axes[index];
+            int h = axis.slot, i = h % 15;
+            var k = axis.last;
+            double s = delta.dot(axis.first), e = last.dot(k);
+            double w = axis.radius(0, x.size) + axis.radius(3, y.size),
+                    z = axis.radius(6, x.size) + axis.radius(9, y.size);
+            for (int dir = -1; dir <= 1; dir += 2) {
+                double begin = dir * s - w, end = dir * e - z;
+                if (h < 15 && begin > gap) {
+                    gap = begin;
+                    terminal = end;
+                    shallow.set(k).mul(dir);
+                }
+                int plane = 2 * h + (dir + 1) / 2;
+                if (i < 6
+                        && end < -EPS
+                        && (selected == null
+                                ? ((begin >= -EPS || end == begin) && Math.max(-begin, -end) < thin)
+                                : plane == selected)) {
+                    choice = plane;
+                    thin = Math.max(-begin, -end);
+                    shearPlane.set(k).mul(dir);
+                }
+                if (begin >= -EPS && end >= -EPS) return 2;
+                if (end >= -EPS) hi = Math.min(hi, begin / (begin - end));
+                else if (begin > end && begin / (begin - end) > lo) {
+                    lo = begin / (begin - end);
+                    normal.set(k).mul(dir);
+                    depth = -end;
+                }
+                if (lo >= hi) return 2;
+            }
+        }
+        if (hi <= 0) return 2;
+        depart = hi;
+        if (gap < -EPS) {
+            if (terminal >= gap) return 2;
+            normal.set(shallow);
+            depth = -(gap + (terminal - gap) * hi);
+            return 0;
+        }
+        if (lo < -1e250) return 2;
+        if (hi < 1) depth *= 1 - (1 - hi) / (1 - lo);
+        if (routing && selected == null && thin < Math.min(1, depth)) {
+            selected = choice;
+            slidingPlanes.put(key, selected);
+        }
+        if (selected == null
+                ? thin < Math.min(1, depth)
+                : selected >= 0 && thin < Double.MAX_VALUE) {
+            depth = thin;
+            normal.set(shearPlane);
+        }
+        return Math.max(0, lo);
+    }
+
+    final Vector3d j = new Vector3d(), torqueA = new Vector3d(), torqueB = new Vector3d();
+    static final double PAD = .12;
+    final List<Pair> close = new ArrayList<>();
+    final Set<TrialCell> active = new LinkedHashSet<>();
+    double radiusA, radiusB;
+    boolean cached;
+    final Vector3d pa = new Vector3d(), pb = new Vector3d();
+    final Quaterniond qa = new Quaterniond(), qb = new Quaterniond();
+
+    static double bound(Vector3d p, Quaterniond q, Pose candidate, double radius) {
+        return p.distance(candidate.p)
+                + 2 * radius * Math.sqrt(Math.max(0, 1 - Math.pow(q.dot(candidate.rot), 2)))
+                + 1e-10 * radius;
+    }
+
+    boolean near(TrialCell x, TrialCell y) {
+        y.x.sub(x.x, delta);
+        y.y.sub(x.y, last);
+        for (int i = 0; i < 6; i++) {
+            var k = before.axes[i];
+            double s = delta.dot(k), e = last.dot(k);
+            var axis = axes[30 + i];
+            double w = axis.radius(0, x.size) + axis.radius(3, y.size);
+            if (Math.abs(s) < w - EPS) continue;
+            double z = axis.radius(6, x.size) + axis.radius(9, y.size);
+            if (Math.copySign(1, s) * e > z + PAD) return false;
+        }
+        return true;
+    }
+
+    void sample(TrialCell x, TrialCell y) {
+        double toi = sweep(x, y);
+        if (toi <= 1) {
+            long id = ((long) x.id << 32) | y.id;
+            entryTimes.putIfAbsent(id, toi);
+            pairs.add(new Pair(x, y, entryTimes.get(id)));
+        }
+    }
+
+    void pairs(Body a, Body b) {
+        pairs.clear();
+        var ra = new Quaterniond(a.q);
+        var rb = new Quaterniond(b.q);
+        a.q.set(u.rot);
+        b.q.set(v.rot);
+        grid.axes(a, b);
+        a.q.set(ra);
+        b.q.set(rb);
+        prepare();
+        boolean reuse = cached && bound(pa, qa, u, radiusA) + bound(pb, qb, v, radiusB) <= PAD;
+        if (reuse) {
+            for (var c : active) c.set(c.q.c.side() == 0 ? a : b, c.q.c.side() == 0 ? u : v);
+            for (var pair : close) sample(pair.x, pair.y);
+            pairs.sort(Comparator.comparingDouble(Pair::toi));
+            return;
+        }
+        for (var c : active) c.set(c.q.c.side() == 0 ? a : b, c.q.c.side() == 0 ? u : v);
+        cached = true;
+        close.clear();
+        active.clear();
+        pa.set(u.p);
+        qa.set(u.rot);
+        pb.set(v.p);
+        qb.set(v.rot);
+        radiusA = radiusB = 0;
+        for (var y : r)
+            if (y.q.left > 0) {
+                y.set(b, v);
+                radiusB = Math.max(radiusB, y.x.distance(b.p) + 2);
+            }
+        var from = new Vector3d();
+        var to = new Vector3d();
+        for (var x : l)
+            if (x.q.left > 0) {
+                x.set(a, u);
+                radiusA = Math.max(radiusA, x.x.distance(a.p) + 2);
+                // Candidate set uses original cell centres, never the surviving fraction as a grid
+                // key.
+                from.set(x.q.c.x() + .5, x.q.c.y() + .5, x.q.c.z() + .5).sub(a.origin);
+                to.set(from);
+                from.rotate(a.q).add(a.p).sub(b.p);
+                b.q.transformInverse(from);
+                from.add(b.origin).sub(grid.lx + .5, grid.ly + .5, grid.lz + .5);
+                to.rotate(u.rot).add(u.p).sub(v.p);
+                v.rot.transformInverse(to);
+                to.add(b.origin).sub(grid.lx + .5, grid.ly + .5, grid.lz + .5);
+                int x0 = Math.max(0, (int) Math.ceil(Math.min(from.x, to.x) - 1.75 - PAD)),
+                        x1 =
+                                Math.min(
+                                        grid.nx - 1,
+                                        (int) Math.floor(Math.max(from.x, to.x) + 1.75 + PAD));
+                int y0 = Math.max(0, (int) Math.ceil(Math.min(from.y, to.y) - 1.75 - PAD)),
+                        y1 =
+                                Math.min(
+                                        grid.ny - 1,
+                                        (int) Math.floor(Math.max(from.y, to.y) + 1.75 + PAD));
+                int z0 = Math.max(0, (int) Math.ceil(Math.min(from.z, to.z) - 1.75 - PAD)),
+                        z1 =
+                                Math.min(
+                                        grid.nz - 1,
+                                        (int) Math.floor(Math.max(from.z, to.z) + 1.75 + PAD));
+                for (int i = x0; i <= x1; i++)
+                    for (int h = y0; h <= y1; h++)
+                        for (int k = z0; k <= z1; k++) {
+                            TrialCell y = lookup[grid.index(i, h, k)];
+                            if (y == null || y.q.left == 0) continue;
+                            if (!near(x, y)) continue;
+                            close.add(new Pair(x, y, 0));
+                            active.add(x);
+                            active.add(y);
+                            sample(x, y);
+                        }
+            }
+        pairs.sort(Comparator.comparingDouble(Pair::toi));
+    }
+
+    final Vector3d at = new Vector3d(), aa = new Vector3d(), ab = new Vector3d();
+    final Vector3d slip = new Vector3d(), dir = new Vector3d();
+
+    static double shear(TrialCell c) {
+        String key = c.q.c.state();
+        if (key.contains("structural_rib") || key.contains("bulkhead_plating")) return 2300. / 6500;
+        if (key.contains("hull_plat")) return .4;
+        if (key.contains("viewport_panel")) return 240. / 850;
+        return .375;
+    }
+
+    final Vector3d pos = new Vector3d(), ux = new Vector3d(), side = new Vector3d();
+
+    void project(TrialCell q, Pose shape, double t) {
+        pos.set(q.x).lerp(q.y, t);
+        at.sub(pos, ux);
+        for (int k = 0; k < 3; k++) {
+            side.set(shape.start[k]).lerp(shape.end[k], t).normalize();
+            double dot = ux.dot(side), w = .5 * q.size.get(k);
+            at.fma(Math.min(w, Math.max(-w, dot)) - dot, side);
+        }
+    }
+
+    final Vector3d transport = new Vector3d();
+
+    static double projectedVariance(TrialCell block, Pose pose, Vector3d grad) {
+        double sum = 0;
+        for (int k = 0; k < 3; k++) {
+            double span = grad.dot(pose.start[k]) * block.size.get(k);
+            sum += span * span;
+        }
+        return sum / 12;
+    }
+
+    void shiftPressureCenter(
+            TrialCell x, TrialCell y, double t, Vector3d grad, double shift, double goal) {
+        double vn =
+                normal.dot(u.v)
+                        - normal.dot(v.v)
+                        + at.sub(u.arm, aa).cross(normal).dot(u.w)
+                        - at.sub(v.arm, ab).cross(normal).dot(v.w);
+        if (grad.lengthSquared() > 1e-18 && vn < goal) {
+            // For linear resistance on a bearing face, pressure is proportional
+            // to local approach speed. Its first moment scales with the
+            // transverse second moment of the face, not the fastest corner.
+            double g2 = grad.lengthSquared();
+            double v2 = Math.min(projectedVariance(x, u, grad), projectedVariance(y, v, grad));
+            double move = vn > 0 ? v2 / vn : goal - vn;
+            at.fma(Math.min(2 / grad.length(), Math.min(move, goal - vn) / g2), grad);
+            at.fma(-shift, transport);
+            for (int k = 0; k < 3; k++) {
+                project(x, u, t);
+                project(y, v, t);
+            }
+            at.fma(shift, transport);
+        }
+    }
+
+    void direction(double vn, double ratio) {
+        double speed = Math.hypot(Math.max(0, vn), ratio * slip.length());
+        if (speed == 0) {
+            dir.zero();
+            return;
+        }
+        dir.set(normal).mul(Math.max(0, vn) / speed).fma(ratio * ratio / speed, slip);
+    }
+
+    final double[][] inverse = new double[9][9];
+    final Vector3d ia = new Vector3d(),
+            ib = new Vector3d(),
+            px = new Vector3d(),
+            py = new Vector3d(),
+            axis = new Vector3d(),
+            ax = new Vector3d(),
+            ay = new Vector3d();
+    Body leftBody, rightBody;
+    final double[] lvec = new double[9],
+            rvec = new double[9],
+            tmp0 = new double[9],
+            tmp1 = new double[9];
+
+    // Rank-one Sherman-Morrison update to the inverse residual Jacobian.
+    // The factors of 15 scale angular coordinates for conditioning and cancel in the work product.
+    void updateCompliance(double scale, Vector3d d, Vector3d a, Vector3d b) {
+        leftBody.inverse.transform(a, ia);
+        rightBody.inverse.transform(b, ib);
+        double m = 1 / leftBody.mass + 1 / rightBody.mass;
+        for (int i = 0; i < 3; i++) {
+            lvec[i] = d.get(i);
+            lvec[i + 3] = a.get(i) / 15;
+            lvec[i + 6] = b.get(i) / 15;
+            rvec[i] = m * d.get(i);
+            rvec[i + 3] = ia.get(i) * 15;
+            rvec[i + 6] = ib.get(i) * 15;
+        }
+        Arrays.fill(tmp0, 0);
+        Arrays.fill(tmp1, 0);
+        for (int i = 0; i < 9; i++)
+            for (int k = 0; k < 9; k++) {
+                tmp0[i] += inverse[i][k] * lvec[k];
+                tmp1[k] += rvec[i] * inverse[i][k];
+            }
+        double f = 1 / scale;
+        for (int i = 0; i < 9; i++) f += rvec[i] * tmp0[i];
+        for (int i = 0; i < 9; i++)
+            for (int k = 0; k < 9; k++) inverse[i][k] -= tmp0[i] * tmp1[k] / f;
+    }
+
+    // Project the normal and shear compliances into the shared impulse and two torque vectors.
+    // This affects the search direction only. Each trial recomputes actual swept contacts and work.
+    void preconditionContact(double scale, double ratio) {
+        at.sub(u.arm, px);
+        at.sub(v.arm, py);
+        for (int k = 0; k < 3; k++) {
+            axis.zero().setComponent(k, ratio);
+            axis.fma((1 - ratio) * normal.get(k), normal);
+            updateCompliance(scale, axis, px.cross(axis, ax), py.cross(axis, ay));
+        }
+    }
+
+    double solve(double dt) {
+        j.zero();
+        torqueA.zero();
+        torqueB.zero();
+        double paid = 0;
+        for (var pair : pairs) {
+            TrialCell x = pair.x, y = pair.y;
+            double t = sweep(x, y);
+            if (t > 1) continue;
+            at.set(x.x).lerp(x.y, t).mul(.5).fma(.5 * (1 - t), y.x).fma(.5 * t, y.y);
+            for (int k = 0; k < 4; k++) {
+                project(x, u, t);
+                project(y, v, t);
+            }
+            // Transfer load to the approaching side of an angular contact.
+            // The expected secant velocity follows directly from the gap variation.
+            Vector3d grad = normal.cross(u.w.sub(v.w, new Vector3d()), new Vector3d());
+            double shift = (.475 - t) * dt;
+            at.fma(shift, transport);
+            shiftPressureCenter(x, y, t, grad, shift, depth / ((depart - t) * dt));
+            // Direction of slip at the common impulse point. The shear component opposes
+            // local relative sliding and is limited by the shear/normal flow resistance.
+            slip.set(u.v)
+                    .sub(v.v)
+                    .add(u.w.cross(at.sub(u.arm, new Vector3d()), new Vector3d()))
+                    .sub(v.w.cross(at.sub(v.arm, new Vector3d()), new Vector3d()));
+            double normalSpeed = slip.dot(normal);
+            slip.fma(-normalSpeed, normal);
+            double ratio = Math.min(shear(x), shear(y));
+            direction(normalSpeed, ratio);
+            at.sub(u.arm, aa).cross(dir);
+            at.sub(v.arm, ab).cross(dir);
+            double travel = dt * (dir.dot(u.v) - dir.dot(v.v) + aa.dot(u.w) - ab.dot(v.w));
+            if (travel <= 0) {
+                return Double.NaN;
+            }
+            int a = x.face(normal, u.end), b = y.face(normal, v.end);
+            double ca = x.span(a, normal, u), cb = y.span(b, normal, v);
+
+            double ka = x.slope(a, ca), kb = y.slope(b, cb);
+            double pa = ka * (1 - x.size.get(a)) * ca, pb = kb * (1 - y.size.get(b)) * cb;
+            {
+                double ra = x.ramp(x.size.get(a)) * ca, rb = y.ramp(y.size.get(b)) * cb;
+                pa = ka * x.yieldAt(x.size.get(a)) * ca;
+                pb = kb * y.yieldAt(y.size.get(b)) * cb;
+                double qa = depth - ra, qb = depth - rb;
+                boolean lowA = ka * ra + pa >= kb * qa + pb * Math.min(1, qa / rb);
+                boolean lowB = kb * rb + pb >= ka * qb + pa * Math.min(1, qb / ra);
+                if (ra > 0 && lowA) {
+                    ka += pa / ra;
+                    pa = 0;
+                }
+                if (rb > 0 && lowB) {
+                    kb += pb / rb;
+                    pb = 0;
+                }
+            }
+            double la = Math.max(0, Math.min(depth, (kb * depth + pb - pa) / (ka + kb))),
+                    lb = depth - la;
+            double limitA = x.size.get(a) * ca, limitB = y.size.get(b) * cb;
+            if (la >= limitA || lb >= limitB) {
+                if (x.left <= y.left && depth >= limitA || depth < limitB) {
+                    la = limitA;
+                    lb = 0;
+                } else {
+                    la = 0;
+                    lb = limitB;
+                }
+            }
+            double wx = x.trim(a, normal, u, la, 1), wy = y.trim(b, normal, v, lb, -1);
+            double amount = dt * (wx + wy) / travel;
+            if (amount > 0) preconditionContact(.525 * dt * amount / travel, ratio);
+            j.fma(amount, dir);
+            torqueA.fma(amount, aa);
+            torqueB.fma(amount, ab);
+            paid += wx + wy;
+        }
+        return paid;
+    }
+
+    double receipts() {
+        double sum = 0;
+        for (TrialCell c : all) sum += c.q.price - c.q.left;
+        return sum;
+    }
+
+    // An angular impulse cannot be added to a linear impulse. Test the actual
+    // integrated pose at either tip and the defect in the work equation.
+    boolean precise(Body a, Body b, double dt, Vector3d p, Vector3d q, Vector3d z) {
+        Vector3d dv = j.sub(p, new Vector3d());
+        Vector3d da = a.inverse.transform(torqueA.sub(q, new Vector3d()));
+        Vector3d db = b.inverse.transform(torqueB.sub(z, new Vector3d()));
+        double motion =
+                dv.length() * (1 / a.mass + 1 / b.mass)
+                        + da.length() * radiusA
+                        + db.length() * radiusB;
+        double work =
+                Math.abs(j.dot(dv)) * (1 / a.mass + 1 / b.mass)
+                        + Math.abs(torqueA.dot(da))
+                        + Math.abs(torqueB.dot(db));
+        return .525 * dt * motion < 1e-12 && .525 * work < 1e-5;
+    }
+
+    // Translate into the pair frame to keep submillimetre deformations independent of world
+    // position.
+    StepResult step(Body a, Body b, double dt, int budget) {
+        Vector3d pa = new Vector3d(a.p), pb = new Vector3d(b.p);
+        Vector3d offset = pb.sub(pa, new Vector3d()).mul(.5);
+        a.p.set(offset).negate();
+        b.p.set(offset);
+        StepResult result = null;
+        try {
+            result = local(a, b, dt, budget);
+            return result;
+        } finally {
+            if (result == null) {
+                a.p.set(pa);
+                b.p.set(pb);
+            } else {
+                a.p.add(offset).add(pa);
+                b.p.sub(offset).add(pb);
+            }
+        }
+    }
+
+    StepResult local(Body a, Body b, double dt, int budget) {
+        transport.set(a.v).mul(a.mass).fma(b.mass, b.v).div(a.mass + b.mass);
+
+        var p = new Vector3d();
+        var q = new Vector3d();
+        var z = new Vector3d();
+        double[][] H = new double[9][9];
+        double[] lastX = new double[9], lastF = new double[9];
+        for (int i = 0; i < 9; i++) H[i][i] = 1;
+        leftBody = a;
+        rightBody = b;
+        double delta = 0;
+        entryTimes.clear();
+        slidingPlanes.clear();
+        cached = false;
+        before.axes(a, b);
+        for (int pass = 1; pass <= budget; pass++) {
+            u.set(a, dt, p, q, -1);
+            v.set(b, dt, p, z, 1);
+            pairs(a, b);
+            for (int i = 0; i < 9; i++) {
+                Arrays.fill(inverse[i], 0);
+                inverse[i][i] = 1;
+            }
+            routing = true;
+            double work = solve(dt);
+            routing = false;
+            if (!Double.isFinite(work)) {
+                if (pass == 1) return null;
+                p.lerp(new Vector3d(lastX[0], lastX[1], lastX[2]), .5);
+                q.lerp(new Vector3d(lastX[3], lastX[4], lastX[5]).mul(15), .5);
+                z.lerp(new Vector3d(lastX[6], lastX[7], lastX[8]).mul(15), .5);
+                continue;
+            }
+            delta = p.distance(j) + q.distance(torqueA) + z.distance(torqueB);
+            if (delta > 1e-5 && (!precise(a, b, dt, p, q, z))) {
+                double[] point = {
+                    p.x, p.y, p.z, q.x / 15, q.y / 15, q.z / 15, z.x / 15, z.y / 15, z.z / 15
+                };
+                double[] val = {
+                    j.x,
+                    j.y,
+                    j.z,
+                    torqueA.x / 15,
+                    torqueA.y / 15,
+                    torqueA.z / 15,
+                    torqueB.x / 15,
+                    torqueB.y / 15,
+                    torqueB.z / 15
+                };
+                {
+                    var res = new double[9];
+                    for (int i = 0; i < 9; i++)
+                        for (int h = 0; h < 9; h++) res[i] += inverse[i][h] * (val[h] - point[h]);
+                    for (int i = 0; i < 9; i++) val[i] = point[i] + res[i];
+                }
+                double[] dx = new double[9], df = new double[9];
+                double norm = 0;
+                for (int i = 0; i < 9; i++) {
+                    val[i] = point[i] - val[i];
+                    dx[i] = point[i] - lastX[i];
+                    df[i] = val[i] - lastF[i];
+                    lastX[i] = point[i];
+                    lastF[i] = val[i];
+                    norm += df[i] * df[i];
+                }
+                if (pass > 1 && norm > 1e-22) {
+                    for (int i = 0; i < 9; i++) {
+                        double change = dx[i];
+                        for (int h = 0; h < 9; h++) change -= H[i][h] * df[h];
+                        for (int h = 0; h < 9; h++) H[i][h] += change * df[h] / norm;
+                    }
+                }
+                for (int i = 0; i < 9; i++)
+                    for (int h = 0; h < 9; h++) point[i] -= H[i][h] * val[h];
+                p.set(point[0], point[1], point[2]);
+                q.set(point[3], point[4], point[5]).mul(15);
+                z.set(point[6], point[7], point[8]).mul(15);
+                continue;
+            }
+            var wa = a.inverse.transform(torqueA, new Vector3d());
+            var wb = b.inverse.transform(torqueB, new Vector3d());
+            double loss =
+                    .025
+                            * (j.lengthSquared() * (1 / a.mass + 1 / b.mass)
+                                    + torqueA.dot(wa)
+                                    + torqueB.dot(wb));
+            a.p.set(u.p);
+            b.p.set(v.p);
+            a.q.set(u.rot);
+            b.q.set(v.rot);
+            a.v.fma(-1 / a.mass, j);
+            b.v.fma(1 / b.mass, j);
+            a.spin.sub(wa);
+            b.spin.add(wb);
+            for (TrialCell c : all)
+                if (c.q.left > 0) {
+                    if (c.left == 0) failureCount++;
+                    c.q.left = c.left;
+                    c.q.shift.set(c.offset);
+                    c.q.size.set(c.size);
+                }
+            return new StepResult(work, 0, loss, pass);
+        }
+        return null;
+    }
+
+    static void placeCube(TrialCell c, Body b) {
+        c.q.center
+                .set(c.q.c.x() + .5, c.q.c.y() + .5, c.q.c.z() + .5)
+                .sub(b.origin)
+                .rotate(b.q)
+                .add(b.p);
+    }
+
+    int nativeOverlaps(Body a, Body b) {
+        return intersections(a, b, true);
+    }
+
+    int localOverlaps(Body a, Body b) {
+        return intersections(a, b, false);
+    }
+
+    int intersections(Body a, Body b, boolean nativeCubes) {
+        grid.axes(a, b);
+        int count = 0;
+        var at = new Vector3d();
+        for (TrialCell y : r)
+            if (y.q.left > 0) {
+                if (nativeCubes) placeCube(y, b);
+                else y.q.place(b);
+            }
+        for (TrialCell x : l)
+            if (x.q.left > 0) {
+                if (nativeCubes) placeCube(x, a);
+                else x.q.place(a);
+                // Any remaining piece is contained by its original cube. Enclose it in B's lattice.
+                x.q.center.sub(b.p, at);
+                b.q.transformInverse(at);
+                at.add(b.origin).sub(grid.lx + .5, grid.ly + .5, grid.lz + .5);
+                int i0 = Math.max(0, (int) Math.ceil(at.x - grid.span[3])),
+                        i1 = Math.min(grid.nx - 1, (int) Math.floor(at.x + grid.span[3]));
+                int j0 = Math.max(0, (int) Math.ceil(at.y - grid.span[4])),
+                        j1 = Math.min(grid.ny - 1, (int) Math.floor(at.y + grid.span[4]));
+                int k0 = Math.max(0, (int) Math.ceil(at.z - grid.span[5])),
+                        k1 = Math.min(grid.nz - 1, (int) Math.floor(at.z + grid.span[5]));
+                for (int i = i0; i <= i1; i++)
+                    for (int j = j0; j <= j1; j++)
+                        next:
+                        for (int k2 = k0; k2 <= k1; k2++) {
+                            TrialCell y = lookup[grid.index(i, j, k2)];
+                            if (y == null
+                                    || y.q.left <= 0
+                                    || x.q.center.distanceSquared(y.q.center) >= 3) continue;
+                            x.q.center.sub(y.q.center, delta);
+                            for (int k = 0; k < 15; k++)
+                                if (grid.span[k] > 0
+                                        && Math.abs(delta.dot(grid.axes[k]))
+                                                >= (nativeCubes
+                                                        ? grid.span[k] - 1e-9
+                                                        : x.q.radius(grid.axes[k], grid.axes, 0)
+                                                                + y.q.radius(
+                                                                        grid.axes[k], grid.axes, 3)
+                                                                - 1e-7)) continue next;
+                            count++;
+                        }
+            }
+        return count;
+    }
+}

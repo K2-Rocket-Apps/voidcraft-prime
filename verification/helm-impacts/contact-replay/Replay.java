@@ -1,0 +1,218 @@
+package dev.voidcraft.verification.contact;
+
+import static dev.voidcraft.verification.contact.Manifold.*;
+
+import org.joml.Matrix3d;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.zip.GZIPInputStream;
+
+class Replay {
+    static void check(double x, double y, double tolerance) {
+        if (!Double.isFinite(x + y) || Math.abs(x - y) > tolerance)
+            throw new AssertionError(x + " vs " + y);
+    }
+
+    static Vector3d momentum(Body a) {
+        return new Vector3d(a.v).mul(a.mass);
+    }
+
+    static Vector3d angular(Body a) {
+        return a.p.cross(momentum(a), new Vector3d()).add(a.I.transform(a.spin, new Vector3d()));
+    }
+
+    static Vector3d triple(double[] d, int i) {
+        return new Vector3d(d[i], d[i + 1], d[i + 2]);
+    }
+
+    static Body body(String line) {
+        var v = Arrays.stream(line.split(" ")).mapToDouble(Double::parseDouble).toArray();
+        return new Body(
+                triple(v, 1),
+                triple(v, 14),
+                new Quaterniond(v[10], v[11], v[12], v[13]),
+                triple(v, 4),
+                triple(v, 7),
+                v[17],
+                new Matrix3d().set(Arrays.copyOfRange(v, 18, 27)));
+    }
+
+    record BodyState(Vector3d position, Quaterniond orientation, Vector3d velocity, Vector3d spin) {
+        BodyState(Body b) {
+            this(new Vector3d(b.p), new Quaterniond(b.q), new Vector3d(b.v), new Vector3d(b.spin));
+        }
+    }
+
+    record MaterialState(double remaining, Vector3d dimensions, Vector3d offset) {
+        MaterialState(ContactSolver.TrialCell cell) {
+            this(cell.q.left, new Vector3d(cell.q.size), new Vector3d(cell.q.shift));
+        }
+    }
+
+    static void checkPressure(Body a, Body b, List<ReplayMaterials.Cell> cells) {
+        var m = new ContactSolver(cells);
+        a.q.identity();
+        b.q.identity();
+        m.before.axes(a, b);
+        m.grid.axes(a, b);
+        for (int i = 0; i < 3; i++)
+            m.u.start[i] = m.v.start[i] = m.u.end[i] = m.v.end[i] = m.before.axes[i];
+        var x = m.l[0];
+        var y = m.r[0];
+        x.left = y.left = 1;
+        x.size.set(1);
+        y.size.set(1);
+        y.x.set(0, 0, 1);
+        y.y.set(0, 0, .78);
+        m.normal.set(0, 0, 1);
+        m.u.v.set(0, 0, 13.2);
+        for (double spin : new double[] {.001, -.001, .01, -.01}) {
+            m.at.set(0, 0, .5);
+            m.u.w.set(0, -spin, 0);
+            m.shiftPressureCenter(x, y, 0, new Vector3d(spin, 0, 0), 0, 13.2 + .5 * Math.abs(spin));
+            System.out.println(spin + " => " + m.at.x);
+            double expected = spin / (12 * 13.2);
+            if (Math.abs(m.at.x - expected) > Math.abs(expected) * .01)
+                throw new AssertionError("full face linear pressure centroid");
+        }
+    }
+
+    static void checkGrazing(Body a, Body b, List<ReplayMaterials.Cell> cells) {
+        var m = new ContactSolver(cells);
+        a.q.identity();
+        b.q.identity();
+        m.before.axes(a, b);
+        m.grid.axes(a, b);
+        for (int i = 0; i < 3; i++)
+            m.u.start[i] = m.v.start[i] = m.u.end[i] = m.v.end[i] = m.before.axes[i];
+        m.prepare();
+        var x = m.l[0];
+        var y = m.r[0];
+        x.left = y.left = 1;
+        x.size.set(1);
+        y.size.set(1);
+        y.x.set(.9, 0, .999);
+        y.y.set(1.1, 0, .8);
+        double t = m.sweep(x, y);
+        System.out.println(t + " through " + m.depart + " d " + m.depth);
+        if (t != 0 || Math.abs(m.depth - .1005) > 1e-9 || Math.abs(m.depart - .5) > 1e-9)
+            throw new AssertionError("departing edge discarded compression");
+        y.y.set(1.1, 0, 1.01);
+        if (m.sweep(x, y) <= 1) throw new AssertionError("separating slide");
+    }
+
+    static void checkCarry(Body a, Body b, List<ReplayMaterials.Cell> cells) {
+        var m = new ContactSolver(cells);
+        var x = m.l[0];
+        var y = m.r[0];
+        x.left = y.left = 1;
+        x.size.set(1);
+        y.size.set(1);
+        for (double angle : new double[] {.001, .01, -.03, .09}) {
+            a.q.identity();
+            b.q.identity();
+            m.before.axes(a, b);
+            a.q.rotateZ(angle);
+            b.q.rotateZ(angle);
+            m.grid.axes(a, b);
+            for (int i = 0; i < 3; i++) {
+                m.u.start[i] = m.v.start[i] = m.before.axes[i];
+                m.u.end[i] = m.v.end[i] = m.grid.axes[i];
+            }
+            m.prepare();
+            y.x.set(1, 0, 0);
+            y.y.set(y.x).rotate(a.q);
+            double t = m.sweep(x, y);
+            System.out.println("rotation " + angle + " enter " + t + " depth " + m.depth);
+            if (t <= 1) throw new AssertionError("common rotation created crush");
+        }
+    }
+
+    static void run(String tag) throws Exception {
+        List<String> lines;
+        try (var reader =
+                new BufferedReader(
+                        new InputStreamReader(
+                                new GZIPInputStream(
+                                        Files.newInputStream(Path.of(tag + ".real.frame.gz")))))) {
+            lines = reader.lines().toList();
+        }
+        if (lines.size() != 4875) throw new AssertionError("incomplete sample");
+        var a = body(lines.get(1));
+        var b = body(lines.get(2));
+        var cells = new ArrayList<ReplayMaterials.Cell>();
+        for (String line : lines.subList(3, lines.size())) {
+            String[] v = line.split(" ");
+            cells.add(
+                    new ReplayMaterials.Cell(
+                            Integer.parseInt(v[0]),
+                            Integer.parseInt(v[1]),
+                            Integer.parseInt(v[2]),
+                            Integer.parseInt(v[3]),
+                            v[4]));
+        }
+        if (tag.equals("slide100")) {
+            checkPressure(body(lines.get(1)), body(lines.get(2)), cells);
+            checkGrazing(body(lines.get(1)), body(lines.get(2)), cells);
+            checkCarry(body(lines.get(1)), body(lines.get(2)), cells);
+        }
+        var m = new ContactSolver(cells);
+        for (var c : m.all) {
+            var vals =
+                    Arrays.stream(lines.get(c.id + 3).split(" "))
+                            .skip(5)
+                            .mapToDouble(Double::parseDouble)
+                            .toArray();
+            c.q.left = vals[0];
+            c.q.size.set(triple(vals, 1));
+            c.q.shift.set(triple(vals, 4));
+            if (c.q.left == 0) m.failureCount++;
+        }
+        int initial = m.failureCount;
+        double spent = m.receipts(), energy = a.energy() + b.energy();
+        var pa = new BodyState(a);
+        var pb = new BodyState(b);
+        var stock = m.all.stream().map(MaterialState::new).toList();
+        var impulse = momentum(a).add(momentum(b));
+        var spin = angular(a).add(angular(b));
+        if (m.step(a, b, 1. / 60, 1) != null
+                || !pa.equals(new BodyState(a))
+                || !pb.equals(new BodyState(b))
+                || !stock.equals(m.all.stream().map(MaterialState::new).toList())
+                || initial != m.failureCount
+                || m.receipts() != spent
+                || a.energy() + b.energy() != energy)
+            throw new AssertionError("rejected trial changed bodies or material");
+        long start = System.nanoTime();
+        var result = m.step(a, b, 1. / 60, 32);
+        double ms = (System.nanoTime() - start) / 1e6;
+        if (result == null || !(result.spent() > 0))
+            throw new AssertionError("failed physical solve at " + lines.get(0));
+        check(energy - a.energy() - b.energy(), result.spent() + result.numerical(), .001);
+        check(m.receipts() - spent, result.spent(), .001);
+        check(impulse.distance(momentum(a).add(momentum(b))), 0, .001);
+        check(spin.distance(angular(a).add(angular(b))), 0, .01);
+        if (m.localOverlaps(a, b) != 0 || m.nativeOverlaps(a, b) <= 0)
+            throw new AssertionError("bad clearance");
+        System.out.println(
+                tag
+                        + " "
+                        + result
+                        + " "
+                        + ms
+                        + " ms, "
+                        + m.nativeOverlaps(a, b)
+                        + " native intersections");
+    }
+
+    public static void main(String[] args) throws Exception {
+        run("lift100");
+        run("arm100");
+        run("stable100");
+        run("slide100");
+    }
+}

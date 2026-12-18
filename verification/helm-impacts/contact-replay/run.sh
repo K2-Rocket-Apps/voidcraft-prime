@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+jar=${JOML_JAR:-}
+if [[ -z "$jar" ]]; then
+    jar=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/org.joml/joml/1.10.5" -name 'joml-1.10.5.jar' -print -quit)
+fi
+test -f "$jar" || { echo "Set JOML_JAR to the 1.10.5 jar"; exit 1; }
+mkdir -p build
+javac --release 17 -cp "$jar" -d build *.java
+java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Replay
