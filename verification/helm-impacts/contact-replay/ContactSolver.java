@@ -811,9 +811,27 @@ class ContactSolver {
         return .525 * dt * motion < 1e-12 && .525 * work < 1e-5;
     }
 
+    private static boolean usable(Body body, Pose.Drive drive, boolean allowFoundation) {
+        if (!body.p.isFinite() || !body.origin.isFinite() || !body.v.isFinite() || !body.spin.isFinite()
+                || !body.I.isFinite() || !body.inverse.isFinite()
+                || !(Math.abs(body.q.lengthSquared() - 1) < 1e-6)) return false;
+        if (body.mass == Double.POSITIVE_INFINITY)
+            return allowFoundation && drive == null && body.v.lengthSquared() == 0
+                    && body.spin.lengthSquared() == 0 && body.inverse.equals(new org.joml.Matrix3d().zero());
+        if (!(body.mass > 0 && Double.isFinite(body.energy()))) return false;
+        return drive == null || (drive.initialSpin().isFinite() && drive.lever().isFinite()
+                && drive.scaledForce().isFinite() && drive.angularChange().isFinite());
+    }
+
     // Translate into the pair frame to keep submillimetre deformations independent of world
     // position.
     StepResult step(Body a, Body b, double dt, int budget) {
+        // Bad host state can turn all separating-axis comparisons into misses. Reject
+        // before transforming the work set, even when the two bodies appear far apart.
+        if (!(dt > 0 && Double.isFinite(dt)) || !usable(a, u.drive, false) || !usable(b, v.drive, true)) {
+            clearLoads();
+            return null;
+        }
         Vector3d pa = new Vector3d(a.p), pb = new Vector3d(b.p);
         Vector3d offset = pb.sub(pa, new Vector3d()).mul(.5);
         a.p.set(offset).negate();

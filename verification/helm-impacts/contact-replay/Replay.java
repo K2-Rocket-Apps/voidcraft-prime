@@ -167,6 +167,31 @@ class Replay {
             throw new AssertionError("rotation was integrated");
     }
 
+    static void checkInputFence(List<ReplayMaterials.Cell> cells) throws IOException {
+        var lines = Files.readAllLines(Path.of("approach30.txt"));
+        for (String defect : List.of("interval", "mass", "origin", "rotation", "lever", "velocity", "inertia")) {
+            var a = body(lines.get(0));
+            var b = body(lines.get(1));
+            var m = new ContactSolver(cells);
+            double dt = 1. / 60;
+            switch (defect) {
+                case "interval" -> dt = Double.NaN;
+                case "mass" -> b = new Body(b.p, b.origin, b.q, b.v, b.spin, 0, b.I);
+                case "origin" -> a.origin.z = Double.NaN;
+                case "rotation" -> b.q.set(0, 0, 0, 0);
+                case "lever" -> m.u.drive = new ContactSolver.Pose.Drive(
+                        a.spin, new Vector3d(Double.NaN), new Vector3d(), new Vector3d());
+                case "velocity" -> b.v.y = Double.POSITIVE_INFINITY;
+                case "inertia" -> a.inverse.m00(Double.NaN);
+            }
+            var first = new BodyState(a);
+            var second = new BodyState(b);
+            if (m.step(a, b, dt, 32) != null || hasImpulse(m) || m.receipts() != 0
+                    || !first.equals(new BodyState(a)) || !second.equals(new BodyState(b)))
+                throw new AssertionError("invalid host " + defect + " admitted or mutated");
+        }
+    }
+
     static void checkRotationForecast() throws IOException {
         List<String> rows;
         try (var reader =
@@ -320,6 +345,7 @@ class Replay {
                             v[4]));
         }
         if (tag.equals("slide100") && !remote) {
+            checkInputFence(cells);
             checkEnvelope(cells);
             checkReload(cells);
             if (Boolean.getBoolean("coast")) {
