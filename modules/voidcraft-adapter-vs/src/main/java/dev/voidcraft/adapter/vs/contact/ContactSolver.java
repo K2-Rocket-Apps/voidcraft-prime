@@ -448,12 +448,27 @@ class ContactSolver {
         return next;
     }
 
+    private static void checkSurvivor(Node node) {
+        if (!(node.left > 0 && node.left <= node.price)
+                || !node.size.isFinite() || !node.shift.isFinite())
+            throw new IllegalArgumentException("invalid surviving material");
+        // A trim can move either face inward. It cannot grow a new face
+        // outside the surveyed box. Allow rounding of accumulated shifts.
+        for (int k = 0; k < 3; k++) {
+            double width = node.size.get(k);
+            double displacement = Math.abs(node.shift.get(k) - node.c.shift(k));
+            if (!(width > 0 && width + 2 * displacement <= node.c.width(k) + 1e-10))
+                throw new IllegalArgumentException("invalid surviving shape");
+        }
+    }
+
     private static void restore(
             Node[] survivors, Node[] targets,
             java.util.function.BiPredicate<ContactMaterial.Cell, String> matches) {
         var byLocation = new HashMap<Location, Node>();
         for (Node node : survivors) {
             if (node.left == 0) continue;
+            checkSurvivor(node);
             var c = node.c;
             if (byLocation.put(new Location(c.x(), c.y(), c.z()), node) != null)
                 throw new IllegalArgumentException("duplicate source cell");

@@ -75,6 +75,27 @@ final class Underside {
                 throw new AssertionError("lost prior shape or resistance");
         }
         if (!expected.isEmpty()) throw new AssertionError("missing hull");
+        // A prior wound must not be replaced by an invented price,
+        // invalid thickness or a shard outside the surveyed material.
+        var wound = Arrays.stream(previous.grid.left)
+                .filter(n -> n.left > 0 && n.left < n.price).findFirst().orElseThrow();
+        double remaining = wound.left;
+        for (double value : new double[]{Double.NaN, -1, wound.price + 1}) {
+            wound.left = value;
+            reject(previous, cells);
+        }
+        wound.left = remaining;
+        double width = wound.size.x, offset = wound.shift.x;
+        for (double value : new double[]{Double.NaN, 0, -1, 2}) {
+            wound.size.x = value;
+            reject(previous, cells);
+        }
+        wound.size.x = width;
+        for (double value : new double[]{Double.NaN, -1, 1}) {
+            wound.shift.x = value;
+            reject(previous, cells);
+        }
+        wound.shift.x = offset;
         var first = cells.remove(0);
         reject(previous, cells);
         cells.add(cells.get(0));
