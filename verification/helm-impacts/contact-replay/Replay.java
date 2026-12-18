@@ -471,11 +471,11 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean measuredContact = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || measuredContact) {
-            double gravity = measuredContact && !tag.equals("sky100") ? 10 : 0;
+            double gravity = measuredContact && !tag.equals("sky100") && !tag.equals("bearing100") ? 10 : 0;
             double[] recorded =
                     Arrays.stream(lines.get(0).split(" "))
                             .skip(6)
@@ -585,6 +585,7 @@ class Replay {
                 previous = trim;
             }
         }
+        run("bearing100");
         run("sky100");
         run("seam");
         run("slip");

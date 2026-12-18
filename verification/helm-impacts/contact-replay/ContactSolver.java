@@ -981,12 +981,14 @@ class ContactSolver {
     }
 
     private final Vector3d leading = new Vector3d();
+    private final Vector3d[] features = {new Vector3d(), new Vector3d(), new Vector3d()};
+    private final double[] featureSpeeds = new double[3];
 
     // For peeling faces the trailing portion can be opening. A uniform
     // plastic pressure over the closing portion of a linear speed ramp
     // acts at its midpoint. Search both leading features and the direction
     // of maximum speed increase, projected into the common contact region.
-    private void closingPatch(TrialCell x, TrialCell y, double t, double shift, double speed, double peak) {
+    private void closingPatch(TrialCell x, TrialCell y, double t, double shift, double speed, double peak, double duration) {
         double target = .5 * peak;
         if (speed >= target || gradient.lengthSquared() <= 1e-12) return;
         pressurePoint.set(at);
@@ -1011,13 +1013,28 @@ class ContactSolver {
             }
             at.fma(shift, transport);
             double candidate = relativeSpeed();
-            if (candidate > best) {
-                best = candidate;
-                leading.set(at);
-            }
+            features[i].set(at);
+            featureSpeeds[i] = candidate;
+            best = Math.max(best, candidate);
         }
         at.set(pressurePoint);
-        if (best > speed) at.lerp(leading, Math.min(1, (target - speed) / (best - speed)));
+        if (best <= speed) return;
+        // A line of equal-speed support has no unique fastest corner.
+        // If the difference in normal travel cannot be resolved by the
+        // sweep, share the load continuously across the tied features.
+        // Otherwise an arbitrarily small rotation can move the lever
+        // across the entire edge and reverse the next torque correction.
+        double band = Math.min(best - speed, EPS / duration);
+        double total = 0, gain = 0;
+        for (int i = 0; i < features.length; i++) {
+            double weight = band - (best - featureSpeeds[i]);
+            if (weight <= 0) continue;
+            total += weight;
+            if (total == weight) leading.set(features[i]);
+            else leading.lerp(features[i], weight / total);
+            gain += weight * (featureSpeeds[i] - speed);
+        }
+        if (gain > 0) at.lerp(leading, Math.min(1, (target - speed) * total / gain));
     }
 
     private double relativeSpeed() {
@@ -1055,7 +1072,8 @@ class ContactSolver {
                 floorPressure(x, y, t, normalSpeed, depth / ((depart - t) * dt));
                 normalSpeed = relativeSpeed();
             } else if (!Double.isInfinite(rightBody.mass)) {
-                closingPatch(x, y, t, shift, normalSpeed, depth / ((depart - t) * dt));
+                double duration = (depart - t) * dt;
+                closingPatch(x, y, t, shift, normalSpeed, depth / duration, duration);
                 normalSpeed = relativeSpeed();
             }
             slip.fma(-normalSpeed, normal);
