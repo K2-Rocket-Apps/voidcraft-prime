@@ -939,6 +939,9 @@ public final class CollisionWitnessTracker {
         private record Anchor(BlockCell a, BlockCell b) { }
         private final Map<Anchor, Patch> predecessors;
         private final List<Patch> bearing;
+        private final Set<BlockCell> embeddedA;
+        private final Set<BlockCell> embeddedB;
+        private boolean overlapUnavailable;
         private Reason contactWithoutHit;
         private WorldVector firstOverlapNormal;
         // Only the cells actually intersecting at the start can invalidate a parallel
@@ -988,6 +991,10 @@ public final class CollisionWitnessTracker {
                 predecessors = Map.of();
                 bearing = List.of();
             }
+            boolean trackOverlap = !predecessors.isEmpty() || !matched.isEmpty() && b != null;
+            embeddedA = trackOverlap ? new java.util.HashSet<>() : Set.of();
+            embeddedB = trackOverlap ? new java.util.HashSet<>() : Set.of();
+            overlapUnavailable = !trackOverlap;
         }
 
         void fail(Reason reason) {
@@ -1045,6 +1052,12 @@ public final class CollisionWitnessTracker {
                         }
                         case OVERLAP -> {
                             contactWithoutHit = Reason.INITIAL_OVERLAP;
+                            if (!overlapUnavailable) {
+                                embeddedA.add(left.at);
+                                embeddedB.add(right.at);
+                                overlapUnavailable = embeddedA.size() > MAX_PATCHES_PER_PAIR
+                                        || embeddedB.size() > MAX_PATCHES_PER_PAIR;
+                            }
                             if (!predecessors.isEmpty()) {
                                 var prior = predecessors.remove(new Anchor(left.at, right.at));
                                 if (prior != null && left.geometry.equals(prior.a.geometry)
@@ -1175,6 +1188,33 @@ public final class CollisionWitnessTracker {
         private static long distance(BlockCell from, BlockCell to) {
             return Math.abs((long) from.x() - to.x()) + Math.abs((long) from.y() - to.y())
                     + Math.abs((long) from.z() - to.z());
+        }
+
+        // A rotating pair can first touch at one end and then sweep into a second,
+        // distant contact while some earlier cells still intersect. Require a measured
+        // anchor, a different column on each hull and two newly entering cells.
+        private boolean independentPairEntry(Patch next) {
+            if (overlapUnavailable || embeddedA.contains(next.a.at) || embeddedB.contains(next.b.at)) { return false; }
+            var anchors = matched.isEmpty() ? bearing : matched;
+            if (anchors.isEmpty()) { return false; }
+            for (var prior : anchors) {
+                var normal = prior.sweep.normal();
+                var from = a.motion.start().toWorld(prior.a.at.centreInModel());
+                var to = b.motion.start().toWorld(prior.b.at.centreInModel());
+                if (normal.dot(next.sweep.normal()) < 0.95
+                        || a.motion.start().toWorld(next.a.at.centreInModel()).minus(from).cross(normal).length()
+                        <= Math.sqrt(3)
+                        || b.motion.start().toWorld(next.b.at.centreInModel()).minus(to).cross(normal).length()
+                        <= Math.sqrt(3)) {
+                    return false;
+                }
+                if (matched.isEmpty()) {
+                    var mid = from.plus(to.minus(from).scaled(0.5));
+                    var relative = pointVelocity(a, mid, 0).minus(pointVelocity(b, mid, 0));
+                    if (relative.dot(normal) <= CollisionResponse.REST_SPEED) { return false; }
+                }
+            }
+            return true;
         }
 
         private boolean nextLayer(Patch next) {
@@ -1354,12 +1394,12 @@ public final class CollisionWitnessTracker {
                     }
                     patches.removeIf(this::alreadyEmbedded);
                 } else if (matched.isEmpty()) {
-                    // A newly swept layer may be struck while the original two cells still overlap.
-                    // Only accept parallel, face-connected progression from a measured entry. A
-                    // pre-existing intersection or an old contact elsewhere cannot authorize work.
-                    patches.removeIf(patch -> !nextLayer(patch));
+                    // Require a measured entry and either a connected deeper layer or
+                    // a distinct bearing while the old contact is already withdrawing.
+                    patches.removeIf(patch -> !nextLayer(patch) && !independentPairEntry(patch));
                 } else {
-                    patches.removeIf(patch -> Math.abs(patch.sweep.normal().dot(firstOverlapNormal)) > 0.95);
+                    patches.removeIf(patch -> Math.abs(patch.sweep.normal().dot(firstOverlapNormal)) > 0.95
+                            && !independentPairEntry(patch));
                 }
             }
             if (patches.isEmpty() && contactWithoutHit == Reason.INITIAL_OVERLAP) {

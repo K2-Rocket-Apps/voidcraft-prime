@@ -219,6 +219,15 @@ The tracker carries this evidence only to check a new sweep on an adjacent cell 
 an aligned normal. The new sweep still needs a measured response. Overlap alone
 earns no work, and the episode retains its single opening impact.
 
+For a rotating ship pair, the first edge can withdraw while the other end
+hits fresh cells. Check whether both entering cells were clear at the start
+and whether their projections are disjoint from the measured bearings on
+both hulls. Require an aligned normal and either an already matched response
+on the same step or the previous bearings moving apart. An overlap with no
+validated entry cannot supply this evidence. The original bounds on patch
+count, sweep budget and response attribution still apply. Multiple points
+on the same response never multiply the pulse.
+
 When a watched ship hits terrain twice, the second response can be sampled before
 damage from the first hit reaches the game thread. The adapter remembers one successful
 damage cut of up to 128 distinct full cubes, including its generation and the monotonic

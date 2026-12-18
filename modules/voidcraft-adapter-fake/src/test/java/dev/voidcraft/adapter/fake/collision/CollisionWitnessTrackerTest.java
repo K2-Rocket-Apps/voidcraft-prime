@@ -504,6 +504,61 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void rotationCanStrikeAFreshUndersideWhileTheFirstContactStillOverlaps() {
+        rotatingPair(true);
+    }
+
+    @Test
+    void anUnexplainedOverlapCannotEstablishTheSameRotatingStrike() {
+        rotatingPair(false);
+    }
+
+    private void rotatingPair(boolean entered) {
+        var lower = world.directory().resolve(world.addShip(frame(0), MASS,
+                Map.of(HULL, PLATE, new BlockCell(0, 0, 20), PLATE))).orElseThrow();
+        var upper = world.directory().resolve(world.addShip(frame(0), MASS,
+                Map.of(HULL, PLATE, new BlockCell(0, 1, 20), PLATE))).orElseThrow();
+        surfaces.demand(lower.ship(), new TickStamp(1));
+        surfaces.demand(upper.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        geometry.broad = true;
+        if (entered) {
+            offer(1, List.of(vertical(lower, 1, 1, 60), vertical(upper, 1, 2.5, 0)));
+        }
+        offer(2, List.of(pitching(lower, 2, 1.6, 20, -0.03, -2.5), vertical(upper, 2, 2.55, 24)));
+        run();
+        var book = new ContactEpisodeBook(1, java.util.Set.of());
+        if (entered) {
+            assertEquals(60, onlyWitness().closingSpeed(), 1e-6);
+            book.observe(tracker.latest(), 2, CollisionConfig.DEFAULTS, key -> true);
+        }
+        offer(3, List.of(pitching(lower, 3, 1.88, 10, -0.055, -1), vertical(upper, 3, 3, 35)));
+        run();
+        if (!entered) {
+            assertReason(Reason.INITIAL_OVERLAP);
+            assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+            return;
+        }
+        var next = onlyWitness();
+        assertEquals(20, next.bodyA().cell().z());
+        assertTrue(next.closingSpeed() > 40);
+        book.observe(tracker.latest(), 3, CollisionConfig.DEFAULTS, key -> true);
+        assertEquals(1, book.snapshot().open().size());
+        assertEquals(1, book.snapshot().open().get(0).pulses());
+    }
+
+    private CollisionStepRing.Body pitching(ShipHandle handle, int step, double y, double speed,
+            double angle, double rate) {
+        var pose = new ShipFrame(SPACE, ModelPoint.ORIGIN, new WorldPoint(0, y, 0),
+                Rotation.ofAxisAngle(1, 0, 0, angle), 1);
+        var state = new ShipKinematics(handle, pose, MASS, INERTIA, new WorldVector(0, speed, 0),
+                new WorldVector(rate, 0, 0), new TickStamp(1), step);
+        var sample = new CollisionWitness.Sample(state, ActuatorGeneration.INITIAL, 1, step, step);
+        return new CollisionStepRing.Body(sample, 1.0 / 60, false, false, false, false,
+                geometry.motionGeneration, Optional.of(new WorldVector(0, -9.80665, 0)));
+    }
+
+    @Test
     void simultaneousEntriesCanLoadTheBackingOfEitherColumn() {
         var beside = new BlockCell(1, 0, 0);
         var above = new BlockCell(1, 1, 0);
