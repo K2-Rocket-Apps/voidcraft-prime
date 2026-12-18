@@ -180,3 +180,10 @@ boxed hash maps and zero after warmup with the shared primitive table
 (OpenJDK 17, escape analysis disabled). The table preserves a first hit
 only for ordering. The solver still sweeps each candidate at its current
 dimensions before computing resistance and work.
+
+The fixed-ground pressure solve skips updates to the three identity
+columns associated with ground rotation. The three corresponding rows
+still receive the reaction moment. Compliance compares every coefficient
+to the full nine-column rank-one update after each of 200 loads, both
+for two finite ships and for immovable terrain. Ship pairs continue to
+use all nine columns.

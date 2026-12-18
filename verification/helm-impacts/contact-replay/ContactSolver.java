@@ -631,6 +631,15 @@ class ContactSolver {
             ax = new Vector3d(),
             ay = new Vector3d();
     Body leftBody, rightBody;
+    private static final org.joml.Matrix3dc FIXED = new org.joml.Matrix3d().zero();
+    int columnsInLoad;
+
+    void beginLoads(Body a, Body b) {
+        leftBody = a;
+        rightBody = b;
+        columnsInLoad = Double.isInfinite(b.mass) && b.inverse.equals(FIXED, 0) ? 6 : 9;
+    }
+
     final double[] lvec = new double[9],
             rvec = new double[9],
             tmp0 = new double[9],
@@ -650,17 +659,25 @@ class ContactSolver {
             rvec[i + 3] = ia.get(i) * 15;
             rvec[i + 6] = ib.get(i) * 15;
         }
-        Arrays.fill(tmp0, 0);
         Arrays.fill(tmp1, 0);
-        for (int i = 0; i < 9; i++)
-            for (int k = 0; k < 9; k++) {
-                tmp0[i] += inverse[i][k] * lvec[k];
-                tmp1[k] += rvec[i] * inverse[i][k];
+        // With a fixed foundation the last three columns stay exactly those of the
+        // identity. The last three rows still carry the reaction moment.
+        int n = columnsInLoad;
+        for (int i = 0; i < 9; i++) {
+            double[] row = inverse[i];
+            double sum = 0;
+            for (int k = 0; k < n; k++) {
+                sum += row[k] * lvec[k];
+                tmp1[k] += rvec[i] * row[k];
             }
+            tmp0[i] = i < n ? sum : sum + lvec[i];
+        }
         double f = 1 / scale;
-        for (int i = 0; i < 9; i++) f += rvec[i] * tmp0[i];
-        for (int i = 0; i < 9; i++)
-            for (int k = 0; k < 9; k++) inverse[i][k] -= tmp0[i] * tmp1[k] / f;
+        for (int i = 0; i < n; i++) f += rvec[i] * tmp0[i];
+        for (int i = 0; i < 9; i++) {
+            double[] row = inverse[i];
+            for (int k = 0; k < n; k++) row[k] -= tmp0[i] * tmp1[k] / f;
+        }
     }
 
     // Project the normal and shear compliances into the shared impulse and two torque vectors.
@@ -894,8 +911,7 @@ class ContactSolver {
         double[][] H = new double[9][9];
         double[] lastX = new double[9], lastF = new double[9];
         for (int i = 0; i < 9; i++) H[i][i] = 1;
-        leftBody = a;
-        rightBody = b;
+        beginLoads(a, b);
         double delta = 0;
         contacts.clear();
         cached = false;
