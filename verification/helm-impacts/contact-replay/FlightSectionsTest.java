@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 final class FlightSectionsTest {
     private static void require(boolean ok) {

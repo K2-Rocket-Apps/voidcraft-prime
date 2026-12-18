@@ -1,6 +1,7 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Manifold.*;
+import dev.voidcraft.adapter.vs.contact.Manifold.Body;
+import dev.voidcraft.adapter.vs.contact.Manifold.Node;
 
 import org.joml.Vector3d;
 

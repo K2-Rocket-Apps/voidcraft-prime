@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import java.util.List;
 import org.joml.Matrix3d;
@@ -12,7 +12,7 @@ final class Compliance {
     }
 
     private static void compare(boolean ground) {
-        var solver = new ContactSolver(List.of(new ReplayMaterials.Cell(1, 10, 0, 0, "Block{minecraft:stone}")));
+        var solver = new ContactSolver(List.of(ReplayMaterials.recorded(1, 10, 0, 0, "Block{minecraft:stone}")));
         var a = body(100);
         var b = body(ground ? Double.POSITIVE_INFINITY : 57);
         if (ground) b.inverse.zero();

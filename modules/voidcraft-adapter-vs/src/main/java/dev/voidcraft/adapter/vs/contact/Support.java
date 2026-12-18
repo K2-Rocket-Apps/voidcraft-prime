@@ -1,6 +1,7 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Manifold.*;
+import dev.voidcraft.adapter.vs.contact.Manifold.Body;
+import dev.voidcraft.adapter.vs.contact.Manifold.Node;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -145,7 +146,8 @@ final class Support {
             double limit = trial.slope(face, projection)
                     * (trial.yieldAt(width) + trial.ramp(width)) * projection;
             feet.add(new Foot(n, new Vector3d(1, -corner.z, corner.x), limit,
-                    Math.min(ContactSolver.shear(cell), ContactSolver.shear(rock)), trial.slope(face, projection), reload));
+                    Math.min(ContactSolver.shear(cell), ContactSolver.shear(rock)),
+                    trial.slope(face, projection), reload));
         }
         double height = floor - ship.p.y;
         // Horizontal reaction acts at floor height. Remove its contribution to
@@ -168,7 +170,8 @@ final class Support {
             for (Foot foot : feet) {
                 var v = foot.column;
                 for (int i = 0; i < 3; i++)
-                    for (int j = 0; j < 3; j++) matrix.set(i, j, matrix.get(i, j) + (weighted ? foot.capacity : 1) * v.get(i) * v.get(j));
+                    for (int j = 0; j < 3; j++) matrix.set(i, j, matrix.get(i, j)
+                            + (weighted ? foot.capacity : 1) * v.get(i) * v.get(j));
             }
             if (!(matrix.determinant() > 0)) return false;
             var solution = matrix.invert().transform(new Vector3d(required));

@@ -1,6 +1,6 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Replay.*;
+import static dev.voidcraft.adapter.vs.contact.Replay.*;
 
 import java.io.*;
 import java.nio.file.*;
@@ -11,20 +11,20 @@ import java.util.zip.GZIPInputStream;
 final class Underside {
     // Rebuild from the saved survivors in a different order, as happens after
     // the upper ship separates and falls onto a different collision partner.
-    private static ContactSolver resume(ContactSolver previous, List<ReplayMaterials.Cell> cells) {
+    private static ContactSolver resume(ContactSolver previous, List<ContactMaterial.Cell> cells) {
         return ContactSolver.resume(previous.grid.left, cells, false, (cell, state) -> cell.state().equals(state));
     }
 
     // Both damaged ships can meet again. The surveying side and order
     // can reverse. Transferring only the first hull silently repairs the other.
     private static void recontact(ContactSolver old) {
-        var cells = new ArrayList<ReplayMaterials.Cell>();
-        var shapes = new HashMap<ReplayMaterials.Cell, MaterialState>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
+        var shapes = new HashMap<ContactMaterial.Cell, MaterialState>();
         double[] debt = new double[2];
         for (var item : old.all) {
             if (item.q.left == 0) continue;
             var c = item.q.c;
-            var swapped = new ReplayMaterials.Cell(1 - c.side(), c.x(), c.y(), c.z(), c.state(), c.resistance());
+            var swapped = new ContactMaterial.Cell(1 - c.side(), c.x(), c.y(), c.z(), c.state(), c.resistance());
             cells.add(swapped);
             debt[swapped.side()] += item.q.price - item.q.left;
             shapes.put(swapped, new MaterialState(item));
@@ -55,8 +55,8 @@ final class Underside {
     }
 
     private static void checkTransfer(ContactSolver previous) {
-        var cells = new ArrayList<ReplayMaterials.Cell>();
-        var expected = new HashMap<ReplayMaterials.Cell, MaterialState>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
+        var expected = new HashMap<ContactMaterial.Cell, MaterialState>();
         double carried = 0;
         for (var cell : previous.l) {
             if (cell.q.left == 0) continue;
@@ -80,15 +80,15 @@ final class Underside {
         cells.add(cells.get(0));
         reject(previous, cells);
         // Same appearance and crush energy do not imply the same tangential response.
-        cells.set(cells.size() - 1, new ReplayMaterials.Cell(first.side(), first.x(), first.y(),
-                first.z(), first.state(), new ReplayMaterials.Resistance(first.cost(), 0)));
+        cells.set(cells.size() - 1, new ContactMaterial.Cell(first.side(), first.x(), first.y(),
+                first.z(), first.state(), new ContactMaterial.Resistance(first.cost(), 0)));
         reject(previous, cells);
         cells.set(cells.size() - 1, Replay.recordedCell(
                 0, first.x(), first.y(), first.z(), "Block{minecraft:gold_block}"));
         reject(previous, cells);
     }
 
-    private static void reject(ContactSolver previous, List<ReplayMaterials.Cell> cells) {
+    private static void reject(ContactSolver previous, List<ContactMaterial.Cell> cells) {
         try {
             resume(previous, cells);
             throw new AssertionError("accepted missing, duplicate or replaced material");
@@ -100,7 +100,7 @@ final class Underside {
         var poses = Files.readAllLines(Path.of("below.txt"));
         var a = body(poses.get(0));
         var b = body(poses.get(1));
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         try (var input = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(Files.newInputStream(Path.of("below.cells.gz")))))) {
             for (String line : input.lines().toList()) {

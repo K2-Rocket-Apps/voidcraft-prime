@@ -1,6 +1,6 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Manifold.*;
+import static dev.voidcraft.adapter.vs.contact.Manifold.*;
 
 import java.util.Map;
 import org.joml.Matrix3d;
@@ -14,14 +14,14 @@ import org.joml.Vector3d;
  */
 final class ShedMass {
     private final int side;
-    private final Map<ReplayMaterials.Cell, Double> mass;
+    private final Map<ContactMaterial.Cell, Double> mass;
     final Vector3d momentum = new Vector3d(), angular = new Vector3d();
     double energy;
     int lost;
     private int observed;
     private ContactSolver owner;
 
-    ShedMass(int side, Map<ReplayMaterials.Cell, Double> mass) {
+    ShedMass(int side, Map<ContactMaterial.Cell, Double> mass) {
         this.side = side;
         this.mass = mass;
     }

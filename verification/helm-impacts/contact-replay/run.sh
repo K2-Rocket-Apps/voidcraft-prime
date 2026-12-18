@@ -8,27 +8,28 @@ fi
 test -f "$jar" || { echo "Set JOML_JAR to the 1.10.5 jar"; exit 1; }
 mkdir -p build
 modules=../../../modules
-javac --release 17 -sourcepath "$modules/voidcraft-model/src/main/java:$modules/voidcraft-domain/src/main/java" -cp "$jar" -d build *.java
-java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.MaterialTransfer
-java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.FlightSectionsTest
-java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.RidgeEntry
-java -Xmx192m -ea -cp "build:$jar" dev.voidcraft.verification.contact.RidgeTurn
-java -Xmx128m -ea -cp "build:$jar" dev.voidcraft.verification.contact.OverlapScan
-java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.ForecastCheck
-java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Reentry
-java -Xmx160m -ea -cp "build:$jar" dev.voidcraft.verification.contact.DoorImpact
+kernel=$modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact
+javac --release 17 -sourcepath "$modules/voidcraft-model/src/main/java:$modules/voidcraft-domain/src/main/java" -cp "$jar" -d build "$kernel"/*.java *.java
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.MaterialTransfer
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.FlightSectionsTest
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.RidgeEntry
+java -Xmx192m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.RidgeTurn
+java -Xmx128m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.OverlapScan
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.ForecastCheck
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Reentry
+java -Xmx160m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.DoorImpact
 if [[ "${COAST:-false}" == true ]]; then
-    java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Severity
-    java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Erosion
+    java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Severity
+    java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Erosion
 fi
-java -Dcoast="${COAST:-false}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Replay
-java -Dburst="${BURST:-1}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Burst
-java -Xmx384m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Ridge
-java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Underside
-java -Xmx160m -ea -cp "build:$jar" dev.voidcraft.verification.contact.TerrainIndex
-java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.ReceiptReplay
-java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.PairIndex
-java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Compliance
-java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Survey
-java -Xmx144m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Fall
-java -Xmx144m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Rest
+java -Dcoast="${COAST:-false}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Replay
+java -Dburst="${BURST:-1}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Burst
+java -Xmx384m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Ridge
+java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Underside
+java -Xmx160m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.TerrainIndex
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.ReceiptReplay
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.PairIndex
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Compliance
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Survey
+java -Xmx144m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Fall
+java -Xmx144m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Rest

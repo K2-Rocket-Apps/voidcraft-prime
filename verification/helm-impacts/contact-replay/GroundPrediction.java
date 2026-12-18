@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import org.joml.Vector3d;
 import org.joml.Vector3dc;

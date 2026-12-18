@@ -1,6 +1,6 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Replay.*;
+import static dev.voidcraft.adapter.vs.contact.Replay.*;
 
 import java.io.*;
 import java.nio.file.*;
@@ -23,7 +23,7 @@ final class Fall {
         var b = new Manifold.Body(zero, zero, new Quaterniond(), zero, zero, Double.POSITIVE_INFINITY,
                 new Matrix3d());
         b.inverse.zero();
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         try (var input = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(Files.newInputStream(Path.of("fall.cells.gz")))))) {
             for (String line : input.lines().toList()) {
@@ -39,8 +39,8 @@ final class Fall {
                     // react65 edit 17011, a cave tip excluded by Fabric's fluid guard.
                     var state = "Block{minecraft:pointed_dripstone}[thickness=tip_merge,"
                             + "vertical_direction=down,waterlogged=true]";
-                    cells.add(new ReplayMaterials.Cell(1, x, -61, z, state,
-                            new ReplayMaterials.Resistance(253000, .3395256916996047), true));
+                    cells.add(new ContactMaterial.Cell(1, x, -61, z, state,
+                            new ContactMaterial.Resistance(253000, .3395256916996047), true));
                 } else {
                     cells.add(Replay.recordedCell(1, x, -61, z, "Block{minecraft:" + floor + "}"));
                 }

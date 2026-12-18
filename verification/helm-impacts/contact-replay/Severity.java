@@ -1,6 +1,6 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Replay.*;
+import static dev.voidcraft.adapter.vs.contact.Replay.*;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -8,20 +8,20 @@ import java.util.zip.GZIPInputStream;
 
 /** Constant mass speed sweep. The approach poses and catalog quotes come from the integrated server. */
 final class Severity {
-    static List<ReplayMaterials.Cell> survey() throws IOException {
-        var rows = new HashMap<String, ReplayMaterials.Resistance>();
+    static List<ContactMaterial.Cell> survey() throws IOException {
+        var rows = new HashMap<String, ContactMaterial.Resistance>();
         for (var line : Files.readAllLines(Path.of("endeavour-materials.txt"))) {
             var s = line.split(" ");
-            if (rows.put(s[0], new ReplayMaterials.Resistance(Long.parseLong(s[2]), Double.parseDouble(s[3]))) != null)
+            if (rows.put(s[0], new ContactMaterial.Resistance(Long.parseLong(s[2]), Double.parseDouble(s[3]))) != null)
                 throw new AssertionError("duplicate quote");
         }
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         try (var input = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(Files.newInputStream(Path.of("slide100.real.frame.gz")))))) {
             for (var line : input.lines().skip(3).toList()) {
                 var s = line.split(" ");
                 var key = s[4].substring(6, s[4].indexOf('}'));
-                cells.add(new ReplayMaterials.Cell(Integer.parseInt(s[0]), Integer.parseInt(s[1]),
+                cells.add(new ContactMaterial.Cell(Integer.parseInt(s[0]), Integer.parseInt(s[1]),
                         Integer.parseInt(s[2]), Integer.parseInt(s[3]), s[4], rows.get(key)));
             }
         }
@@ -29,7 +29,7 @@ final class Severity {
         return cells;
     }
 
-    static int sweep(List<ReplayMaterials.Cell> cells, int speed) throws IOException {
+    static int sweep(List<ContactMaterial.Cell> cells, int speed) throws IOException {
         var poses = Files.readAllLines(Path.of("approach100.txt"));
         var a = body(poses.get(0));
         var b = body(poses.get(1));

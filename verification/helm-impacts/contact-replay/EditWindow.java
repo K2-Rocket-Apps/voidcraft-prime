@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;

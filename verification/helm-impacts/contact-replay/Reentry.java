@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -14,12 +14,12 @@ import org.joml.Vector3d;
 /** Post-tow trajectory of the upper ship. Include all 145 removed cubes in the native clearance test. */
 final class Reentry {
     public static void main(String[] args) throws Exception {
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         try (var in = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(Files.newInputStream(Path.of("descent.cells.gz")))))) {
             for (var line : in.lines().toList()) {
                 var c = line.split(" ");
-                cells.add(new ReplayMaterials.Cell(0, Integer.parseInt(c[0]), Integer.parseInt(c[1]),
+                cells.add(ReplayMaterials.recorded(0, Integer.parseInt(c[0]), Integer.parseInt(c[1]),
                         Integer.parseInt(c[2]), c[3]));
             }
         }

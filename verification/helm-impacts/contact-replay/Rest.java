@@ -1,6 +1,6 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Replay.*;
+import static dev.voidcraft.adapter.vs.contact.Replay.*;
 
 import java.io.*;
 import java.nio.file.*;
@@ -51,7 +51,7 @@ final class Rest {
                 new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(history ? d[34] : d[26]));
         a.p.add(shift, 0, -shift);
         boolean live = history || tag.equals("tumble") || tag.equals("berth") || tag.equals("keelrest");
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         var states = new ArrayList<double[]>();
         try (var reader = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(Files.newInputStream(Path.of(tag + ".cells.gz")))))) {
@@ -59,8 +59,8 @@ final class Rest {
                 var c = row.split(" ");
                 int x = Integer.parseInt(c[0]), y = Integer.parseInt(c[1]), z = Integer.parseInt(c[2]);
                 if (live) {
-                    var price = new ReplayMaterials.Resistance(Long.parseLong(c[11]), Double.parseDouble(c[12]));
-                    cells.add(new ReplayMaterials.Cell(0, x, y, z, c[3], price));
+                    var price = new ContactMaterial.Resistance(Long.parseLong(c[11]), Double.parseDouble(c[12]));
+                    cells.add(new ContactMaterial.Cell(0, x, y, z, c[3], price));
                 } else cells.add(Replay.recordedCell(0, x, y, z, c[3]));
                 states.add(Arrays.stream(c).skip(4).mapToDouble(Double::parseDouble).toArray());
             }

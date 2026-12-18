@@ -1,7 +1,7 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Manifold.*;
-import static dev.voidcraft.verification.contact.Replay.*;
+import static dev.voidcraft.adapter.vs.contact.Manifold.*;
+import static dev.voidcraft.adapter.vs.contact.Replay.*;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
@@ -95,7 +95,7 @@ final class Erosion {
         var poses = Files.readAllLines(Path.of("approach100.txt"));
         var cells = Severity.survey();
         var solver = new ContactSolver(cells);
-        var kg = new IdentityHashMap<ReplayMaterials.Cell,Double>();
+        var kg = new IdentityHashMap<ContactMaterial.Cell,Double>();
         for (var c : cells) kg.put(c, weights.get(c.state().substring(6, c.state().indexOf('}'))));
         var left = new ShedMass(0, kg);
         var right = new ShedMass(1, kg);

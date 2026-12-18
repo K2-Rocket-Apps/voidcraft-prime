@@ -1,6 +1,6 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Manifold.*;
+import static dev.voidcraft.adapter.vs.contact.Manifold.*;
 
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
@@ -53,7 +53,7 @@ class Replay {
         }
     }
 
-    static void checkRetry(Body a, List<ReplayMaterials.Cell> cells) {
+    static void checkRetry(Body a, List<ContactMaterial.Cell> cells) {
         var m = new ContactSolver(cells);
         var x = m.l[0];
         var zero = new Vector3d();
@@ -72,7 +72,7 @@ class Replay {
         }
     }
 
-    static void checkPressure(Body a, Body b, List<ReplayMaterials.Cell> cells) {
+    static void checkPressure(Body a, Body b, List<ContactMaterial.Cell> cells) {
         var m = new ContactSolver(cells);
         a.q.identity();
         b.q.identity();
@@ -100,7 +100,7 @@ class Replay {
         }
     }
 
-    static void checkGrazing(Body a, Body b, List<ReplayMaterials.Cell> cells) {
+    static void checkGrazing(Body a, Body b, List<ContactMaterial.Cell> cells) {
         var m = new ContactSolver(cells);
         a.q.identity();
         b.q.identity();
@@ -181,7 +181,7 @@ class Replay {
         if (ContactSolver.sameEdges(6, a, b)) throw new AssertionError("parallel axes");
     }
 
-    static void checkCarry(Body a, Body b, List<ReplayMaterials.Cell> cells) {
+    static void checkCarry(Body a, Body b, List<ContactMaterial.Cell> cells) {
         var m = new ContactSolver(cells);
         var x = m.l[0];
         var y = m.r[0];
@@ -227,7 +227,7 @@ class Replay {
             throw new AssertionError("rotation was integrated");
     }
 
-    static void checkInputFence(List<ReplayMaterials.Cell> cells) throws IOException {
+    static void checkInputFence(List<ContactMaterial.Cell> cells) throws IOException {
         var lines = Files.readAllLines(Path.of("approach30.txt"));
         for (String defect : List.of("interval", "mass", "origin", "rotation", "lever", "velocity", "inertia")) {
             var a = body(lines.get(0));
@@ -292,7 +292,7 @@ class Replay {
         check(peak, 0, 1e-10);
     }
 
-    static void checkEnvelope(List<ReplayMaterials.Cell> cells) throws IOException {
+    static void checkEnvelope(List<ContactMaterial.Cell> cells) throws IOException {
         var lines = Files.readAllLines(Path.of("approach30.txt"));
         for (var rotation : List.of(new Quaterniond(), new Quaterniond().rotateX(Math.PI / 2),
                 new Quaterniond().rotateXYZ(.7, .2, .8))) {
@@ -337,7 +337,7 @@ class Replay {
         }
     }
 
-    static void checkReload(List<ReplayMaterials.Cell> cells) {
+    static void checkReload(List<ContactMaterial.Cell> cells) {
         var c = new ContactSolver(cells).l[0];
         // A surviving sliver with a nearly exhausted hardening range.
         double w = .3256250557502243;
@@ -347,7 +347,7 @@ class Replay {
             throw new AssertionError("instant full load at vanishing speed");
     }
 
-    static void coast(List<ReplayMaterials.Cell> cells, int speed) throws IOException {
+    static void coast(List<ContactMaterial.Cell> cells, int speed) throws IOException {
         var lines = Files.readAllLines(Path.of("approach" + speed + ".txt"));
         var a = body(lines.get(0));
         var b = body(lines.get(1));
@@ -404,16 +404,16 @@ class Replay {
 
     // A partially crushed capture is an initial-value problem. Its remaining joules,
     // footprint and incoming motion were measured under the old slip law.
-    static ReplayMaterials.Cell recordedCell(int side, int x, int y, int z, String state) {
-        var cell = new ReplayMaterials.Cell(side, x, y, z, state);
+    static ContactMaterial.Cell recordedCell(int side, int x, int y, int z, String state) {
+        var cell = ReplayMaterials.recorded(side, x, y, z, state);
         double slip = .375;
         if (state.contains("structural_rib") || state.contains("bulkhead_plating")) slip = 2300. / 6500;
         else if (state.contains("hull_plat")) slip = .4;
         else if (state.contains("viewport_panel")) slip = 240. / 850;
         // The old sampler missed the viewport alias (the viewport_panel row was present).
         long cost = state.startsWith("Block{voidcraft:viewport}") ? 1_600_000 : cell.cost();
-        return new ReplayMaterials.Cell(side, x, y, z, state,
-                new ReplayMaterials.Resistance(cost, slip));
+        return new ContactMaterial.Cell(side, x, y, z, state,
+                new ContactMaterial.Resistance(cost, slip));
     }
 
     record Outcome(BodyState a, BodyState b, StepResult result, List<MaterialState> cells, int overlaps) {}
@@ -446,15 +446,15 @@ class Replay {
         if (lines.size() != 4875) throw new AssertionError("incomplete sample");
         var a = body(lines.get(1));
         var b = body(lines.get(2));
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         for (String line : lines.subList(3, lines.size())) {
             String[] v = line.split(" ");
             int side = Integer.parseInt(v[0]), x = Integer.parseInt(v[1]);
             int y = Integer.parseInt(v[2]), z = Integer.parseInt(v[3]);
             if (tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100")) {
                 if (v.length != 14) throw new AssertionError("missing live resistance");
-                var r = new ReplayMaterials.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
-                cells.add(new ReplayMaterials.Cell(side, x, y, z, v[4], r));
+                var r = new ContactMaterial.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
+                cells.add(new ContactMaterial.Cell(side, x, y, z, v[4], r));
             } else {
                 cells.add(recordedCell(side, x, y, z, v[4]));
             }
@@ -464,7 +464,7 @@ class Replay {
             checkEnvelope(cells);
             checkReload(cells);
             if (Boolean.getBoolean("coast")) {
-                var fresh = cells.stream().map(c -> new ReplayMaterials.Cell(
+                var fresh = cells.stream().map(c -> ReplayMaterials.recorded(
                         c.side(), c.x(), c.y(), c.z(), c.state())).toList();
                 coast(fresh, 30);
                 coast(fresh, 100);
@@ -479,7 +479,7 @@ class Replay {
         if (remote) {
             for (var c : List.copyOf(cells)) {
                 if (c.side() == 1)
-                    cells.add(new ReplayMaterials.Cell(
+                    cells.add(new ContactMaterial.Cell(
                             1, c.x() - 8193, c.y() + 132, c.z() + 32769, c.state(), c.resistance()));
             }
         }
@@ -698,7 +698,7 @@ class Replay {
         checkStalledPair();
         checkRotationForecast();
         checkEdges();
-        var ramp = new ContactSolver(List.of(new ReplayMaterials.Cell(1, 0, 0, 0, "Block{minecraft:stone}")));
+        var ramp = new ContactSolver(List.of(ReplayMaterials.recorded(1, 0, 0, 0, "Block{minecraft:stone}")));
         for (double initial : new double[] {.0004, .003}) {
             double end = Math.min(.004, 2 * initial);
             check(ramp.reloadStroke(initial, initial, .004), 0, 0);

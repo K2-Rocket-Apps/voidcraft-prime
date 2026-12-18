@@ -1,6 +1,6 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Replay.*;
+import static dev.voidcraft.adapter.vs.contact.Replay.*;
 
 import java.io.*;
 import java.nio.file.*;
@@ -10,7 +10,7 @@ import java.util.zip.GZIPInputStream;
 /** First seven loaded frames of drop17, up to the slowest callback. */
 final class Burst {
     public static void main(String[] args) throws Exception {
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         // Take only original cell identity, never the later deformation.
         try (var reader = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(Files.newInputStream(Path.of("oblique.real.frame.gz")))))) {

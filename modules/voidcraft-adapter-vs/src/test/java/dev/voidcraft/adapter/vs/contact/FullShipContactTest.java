@@ -1,0 +1,109 @@
+package dev.voidcraft.adapter.vs.contact;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.zip.GZIPInputStream;
+import org.joml.Matrix3d;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+import org.junit.jupiter.api.Test;
+
+/** Full-size, unshielded contact. Use only measured material quotes and initial poses. */
+final class FullShipContactTest {
+    private static final Path FRAMES = Path.of("verification/helm-impacts/contact-replay");
+
+    @Test
+    void invalidSurveyCannotSilentlyLoseAnEndpoint() {
+        var resistance = new ContactMaterial.Resistance(256000, .33);
+        assertThrows(IllegalArgumentException.class, () ->
+                new ContactMaterial.Cell(2, 1, 2, 3, "Block{minecraft:stone}", resistance));
+        assertThrows(IllegalArgumentException.class, () ->
+                new ContactMaterial.Cell(0, 1, 2, 3, "Block{minecraft:stone}", resistance, true));
+    }
+
+    @Test
+    void aCellCanContributeResistanceOnlyOncePerBody() {
+        var resistance = new ContactMaterial.Resistance(256000, .33);
+        var a = new ContactMaterial.Cell(0, 1, 2, 3, "Block{minecraft:stone}", resistance);
+        var duplicate = new ContactMaterial.Cell(0, 1, 2, 3, "Block{minecraft:dirt}", resistance);
+        var b = new ContactMaterial.Cell(1, 1, 2, 3, "Block{minecraft:stone}", resistance);
+        assertThrows(IllegalArgumentException.class, () -> new ContactSolver(List.of(a, duplicate, b)));
+        assertThrows(IllegalArgumentException.class, () -> new ContactSolver(List.of(a, b, b)));
+        assertEquals(2, new ContactSolver(List.of(a, b)).all.size());
+    }
+
+    private static Manifold.Body body(String row) {
+        var f = Arrays.stream(row.split(" ")).mapToDouble(Double::parseDouble).toArray();
+        assertEquals(27, f.length);
+        return new Manifold.Body(new Vector3d(f[1], f[2], f[3]), new Vector3d(f[14], f[15], f[16]),
+                new Quaterniond(f[10], f[11], f[12], f[13]), new Vector3d(f[4], f[5], f[6]),
+                new Vector3d(f[7], f[8], f[9]), f[17], new Matrix3d().set(Arrays.copyOfRange(f, 18, 27)));
+    }
+
+    private static ContactSolver survey() throws IOException {
+        var quotes = new HashMap<String, ContactMaterial.Resistance>();
+        for (String line : Files.readAllLines(FRAMES.resolve("endeavour-materials.txt"))) {
+            String[] row = line.split(" ");
+            assertNull(quotes.put(row[0],
+                    new ContactMaterial.Resistance(Long.parseLong(row[2]), Double.parseDouble(row[3]))));
+        }
+        var cells = new ArrayList<ContactMaterial.Cell>();
+        try (var data = new GZIPInputStream(Files.newInputStream(FRAMES.resolve("slide100.real.frame.gz")));
+                var text = new BufferedReader(new InputStreamReader(data, StandardCharsets.UTF_8))) {
+            for (String line : text.lines().skip(3).toList()) {
+                var row = line.split(" ");
+                var quote = quotes.get(row[4].substring(6, row[4].indexOf('}')));
+                assertNotNull(quote);
+                cells.add(new ContactMaterial.Cell(Integer.parseInt(row[0]), Integer.parseInt(row[1]),
+                        Integer.parseInt(row[2]), Integer.parseInt(row[3]), row[4], quote));
+            }
+        }
+        return new ContactSolver(cells);
+    }
+
+    @Test
+    void twoFullHullsProgressThroughTheBowsAndLoseExactlyTheWorkSpent() throws IOException {
+        var poses = Files.readAllLines(FRAMES.resolve("approach100.txt"));
+        var first = body(poses.get(0));
+        var second = body(poses.get(1));
+        var solver = survey();
+        assertEquals(2436, solver.grid.left.length);
+        assertEquals(2436, solver.grid.right.length);
+        var momentum = first.v.mul(first.mass, new Vector3d()).fma(second.mass, second.v);
+        double start = first.energy() + second.energy();
+        double spent = 0;
+        int advances = 0;
+        for (int i = 0; i < 12; i++) {
+            int before = solver.receiptCount();
+            double initial = first.energy() + second.energy();
+            var result = solver.step(first, second, 1.0 / 60, 32);
+            assertNotNull(result);
+            assertTrue(result.spent() >= 0);
+            spent += result.spent();
+            assertEquals(initial - result.spent(), first.energy() + second.energy(), .01);
+            if (solver.receiptCount() > before) advances++;
+        }
+        assertTrue(advances > 1);
+        assertTrue(Arrays.stream(solver.grid.left).anyMatch(n -> n.left == 0));
+        assertTrue(Arrays.stream(solver.grid.right).anyMatch(n -> n.left == 0));
+        assertEquals(spent, solver.receipts(), .01);
+        assertEquals(start - spent, first.energy() + second.energy(), .01);
+        assertTrue(momentum.fma(-first.mass, first.v).fma(-second.mass, second.v).length() < .001);
+        assertTrue(first.v.z > 0 && second.v.z < 100);
+        assertTrue(second.p.z - first.p.z > -40);
+    }
+}

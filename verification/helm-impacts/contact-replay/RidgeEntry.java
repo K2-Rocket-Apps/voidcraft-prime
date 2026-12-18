@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import java.io.*;
 import java.util.*;
@@ -15,13 +15,13 @@ final class RidgeEntry {
             double[][] frames = new double[15][];
             for (int i = 0; i < frames.length; i++)
                 frames[i] = Arrays.stream(in.readLine().split(" ")).mapToDouble(Double::parseDouble).toArray();
-            var stock = new ArrayList<ReplayMaterials.Cell>();
+            var stock = new ArrayList<ContactMaterial.Cell>();
             for (String line; (line = in.readLine()) != null; ) {
                 var f = line.split(" ");
                 if (f[3].startsWith("Block{minecraft:grass}") || f[3].startsWith("Block{minecraft:snow}[layers=1]"))
                     continue;
                 int x = Integer.parseInt(f[0]);
-                stock.add(new ReplayMaterials.Cell(x < -100000 ? 0 : 1, x,
+                stock.add(ReplayMaterials.recorded(x < -100000 ? 0 : 1, x,
                         Integer.parseInt(f[1]), Integer.parseInt(f[2]), f[3]));
             }
             var c = new ContactSolver(stock);

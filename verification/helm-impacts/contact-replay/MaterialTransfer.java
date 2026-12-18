@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -7,7 +7,7 @@ import java.util.List;
 /** Test the work and slip actually used by the same cell path as the flight rig. */
 final class MaterialTransfer {
     private static void check(String id, long crush, long shear, double friction) {
-        var block = new ReplayMaterials.Cell(1, 0, 0, 0, "Block{voidcraft:" + id + "}[facing=north]");
+        var block = ReplayMaterials.recorded(1, 0, 0, 0, "Block{voidcraft:" + id + "}[facing=north]");
         var face = new ContactSolver(List.of(block)).r[0];
         Replay.check(face.q.price, crush, 0);
         Replay.check(ContactSolver.shear(face), Math.min(friction, (double) shear / crush), 1e-14);
@@ -20,7 +20,7 @@ final class MaterialTransfer {
 
     private static void rejectEmpty(String state) {
         try {
-            new ReplayMaterials.Cell(1, 0, 0, 0, state);
+            ReplayMaterials.recorded(1, 0, 0, 0, state);
         } catch (IllegalArgumentException expected) {
             return;
         }
@@ -28,7 +28,7 @@ final class MaterialTransfer {
     }
 
     private static void singleEvaluation() {
-        var rock = new ReplayMaterials.Cell(1, 0, 0, 0, "Block{minecraft:stone}");
+        var rock = ReplayMaterials.recorded(1, 0, 0, 0, "Block{minecraft:stone}");
         var original = new ContactSolver(List.of(rock)).r[0];
         var face = new ContactSolver.TrialCell(original.q) {
             int evaluations;
@@ -91,14 +91,14 @@ final class MaterialTransfer {
         var mineral = new BlockTypeId("minecraft", "andesite");
         var soft = new Sample(mineral, true, 1.5, 6);
         var hard = new Sample(mineral, true, 3, 6);
-        var a = ReplayMaterials.Resistance.sampled(soft, false);
-        var b = ReplayMaterials.Resistance.sampled(hard, false);
+        var a = ContactMaterial.Resistance.sampled(soft, false);
+        var b = ContactMaterial.Resistance.sampled(hard, false);
         Replay.check(a.crush(), 256000, 0);
         Replay.check(a.slip(), 86800. / 256000, 1e-14);
         Replay.check(b.crush(), 406000, 0);
         for (var blocked : List.of(Sample.EMPTY, new Sample(mineral, true, -1, 6), soft)) {
             try {
-                ReplayMaterials.Resistance.sampled(blocked, blocked == soft);
+                ContactMaterial.Resistance.sampled(blocked, blocked == soft);
                 throw new AssertionError("non-deformable sample entered survey");
             } catch (IllegalArgumentException expected) {
                 // A rigid contact needs a separate boundary in the solver.

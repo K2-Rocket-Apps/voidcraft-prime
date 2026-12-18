@@ -1,12 +1,27 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Manifold.*;
+import dev.voidcraft.adapter.vs.contact.Manifold.Body;
+import dev.voidcraft.adapter.vs.contact.Manifold.Node;
 
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
+/**
+ * Physics-thread contact solve for one isolated pair. The adapter supplies
+ * surveyed cells, live body poses and an optional read-only preflight.
+ * Trials are provisional. A rejected solve publishes no new failures.
+ * Ownership, defense reservations, delivery and release belong to the caller.
+ */
 class ContactSolver {
     // Trial bulk mass per cubic metre. Valid only for the surveyed terrain catalog.
     static double density(String state) {
@@ -259,7 +274,7 @@ class ContactSolver {
     private final long[] occupied, original;
     private final int stride;
 
-    void retire(ReplayMaterials.Cell c) {
+    void retire(ContactMaterial.Cell c) {
         if (occupied == null || c.side() != 1) return;
         int z = c.z() - grid.lz;
         int row = (c.x() - grid.lx) * grid.ny + c.y() - grid.ly;
@@ -338,13 +353,13 @@ class ContactSolver {
 
     // Ordered, committed failures from this solver only. A loaded replay may
     // already contain broken cells. Never publish those as fresh edits.
-    private final List<ReplayMaterials.Cell> failed = new ArrayList<>();
+    private final List<ContactMaterial.Cell> failed = new ArrayList<>();
 
     int receiptCount() {
         return failed.size();
     }
 
-    ReplayMaterials.Cell failure(int index) {
+    ContactMaterial.Cell failure(int index) {
         return failed.get(index);
     }
 
@@ -358,7 +373,7 @@ class ContactSolver {
 
     // Read once when binding the moving hull to the server projection
     // listener. Never read trial geometry on the game thread.
-    List<ReplayMaterials.Cell> movingDoors() {
+    List<ContactMaterial.Cell> movingDoors() {
         return doors.stream().map(c -> c.q.c).filter(c -> c.side() == 0).toList();
     }
 
@@ -385,6 +400,8 @@ class ContactSolver {
         current = next;
     }
 
+    private record Location(int x, int y, int z) {}
+
     final Envelope.Box boundsA, boundsB;
 
     final boolean excavate;
@@ -395,9 +412,9 @@ class ContactSolver {
     // survey cannot partially overwrite either body's deformation history.
     static ContactSolver resume(
             Node[] survivors,
-            List<ReplayMaterials.Cell> survey,
+            List<ContactMaterial.Cell> survey,
             boolean excavate,
-            java.util.function.BiPredicate<ReplayMaterials.Cell, String> matches) {
+            java.util.function.BiPredicate<ContactMaterial.Cell, String> matches) {
         var next = new ContactSolver(survey, excavate);
         restore(survivors, next.grid.left, matches);
         return next;
@@ -406,8 +423,8 @@ class ContactSolver {
     // The caller associates each source with its new side by ship identity.
     // No previous impulse, contact planes or failure queue crosses episodes.
     static ContactSolver resumePair(
-            Node[] first, Node[] second, List<ReplayMaterials.Cell> survey,
-            java.util.function.BiPredicate<ReplayMaterials.Cell, String> matches) {
+            Node[] first, Node[] second, List<ContactMaterial.Cell> survey,
+            java.util.function.BiPredicate<ContactMaterial.Cell, String> matches) {
         if (first == second) throw new IllegalArgumentException("same source on both sides");
         var next = new ContactSolver(survey);
         restore(first, next.grid.left, matches);
@@ -417,8 +434,7 @@ class ContactSolver {
 
     private static void restore(
             Node[] survivors, Node[] targets,
-            java.util.function.BiPredicate<ReplayMaterials.Cell, String> matches) {
-        record Location(int x, int y, int z) {}
+            java.util.function.BiPredicate<ContactMaterial.Cell, String> matches) {
         var byLocation = new HashMap<Location, Node>();
         for (Node node : survivors) {
             if (node.left == 0) continue;
@@ -438,13 +454,20 @@ class ContactSolver {
         if (!byLocation.isEmpty()) throw new IllegalArgumentException("incomplete survivor survey");
     }
 
-    ContactSolver(List<ReplayMaterials.Cell> cells) {
+    ContactSolver(List<ContactMaterial.Cell> cells) {
         this(cells, true);
     }
 
-    ContactSolver(List<ReplayMaterials.Cell> cells, boolean excavate) {
+    ContactSolver(List<ContactMaterial.Cell> cells, boolean excavate) {
         this.excavate = excavate;
         grid = new Manifold(cells);
+        // The target lookup checks the other side while indexing it.
+        var seen = new HashSet<Location>();
+        for (var node : grid.left) {
+            var c = node.c;
+            if (!seen.add(new Location(c.x(), c.y(), c.z())))
+                throw new IllegalArgumentException("duplicate source cell");
+        }
         boundsA = Envelope.Box.of(grid.left);
         boundsB = Envelope.Box.of(grid.right);
         before = new Manifold(grid);
@@ -1318,7 +1341,8 @@ class ContactSolver {
     // plastic pressure over the closing portion of a linear speed ramp
     // acts at its midpoint. Search both leading features and the direction
     // of maximum speed increase, projected into the common contact region.
-    private void closingPatch(TrialCell x, TrialCell y, double t, double shift, double speed, double peak, double duration) {
+    private void closingPatch(TrialCell x, TrialCell y, double t, double shift, double speed,
+            double peak, double duration) {
         double target = .5 * peak;
         if (speed >= target || gradient.lengthSquared() <= 1e-12) return;
         pressurePoint.set(at);

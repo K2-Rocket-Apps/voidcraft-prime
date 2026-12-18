@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -60,7 +60,7 @@ final class OverlapScan extends ContactSolver {
         if (walks == 0) throw new AssertionError("skipped crossing with disjoint endpoints");
     }
 
-    private OverlapScan(List<ReplayMaterials.Cell> cells) {
+    private OverlapScan(List<ContactMaterial.Cell> cells) {
         super(cells);
     }
 
@@ -126,7 +126,7 @@ final class OverlapScan extends ContactSolver {
         }
     }
 
-    private static void swept(List<ReplayMaterials.Cell> cells) throws Exception {
+    private static void swept(List<ContactMaterial.Cell> cells) throws Exception {
         var lines = Files.readAllLines(Path.of("approach100.txt"));
         var a = Replay.body(lines.get(0));
         var b = Replay.body(lines.get(1));
@@ -154,12 +154,12 @@ final class OverlapScan extends ContactSolver {
     }
 
     public static void main(String[] args) throws Exception {
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         try (var input = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(Files.newInputStream(Path.of("slide100.real.frame.gz")))))) {
             for (var line : input.lines().skip(3).toList()) {
                 String[] c = line.split(" ");
-                cells.add(new ReplayMaterials.Cell(Integer.parseInt(c[0]), Integer.parseInt(c[1]),
+                cells.add(ReplayMaterials.recorded(Integer.parseInt(c[0]), Integer.parseInt(c[1]),
                         Integer.parseInt(c[2]), Integer.parseInt(c[3]), c[4]));
             }
         }

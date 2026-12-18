@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 /** Client only. Rank already scheduled mesh jobs on a short sweep of the helm ship. */
 public record FlightSections(double x, double y, double z, double vx, double vy, double vz) {

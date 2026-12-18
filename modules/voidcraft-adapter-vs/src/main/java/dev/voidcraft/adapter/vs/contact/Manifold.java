@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import org.joml.Matrix3d;
 import org.joml.Matrix3dc;
@@ -41,7 +41,7 @@ final class Manifold {
     }
 
     static final class Node {
-        final ReplayMaterials.Cell c;
+        final ContactMaterial.Cell c;
         final Vector3d center = new Vector3d();
 
         final Vector3d size = new Vector3d(1), shift = new Vector3d();
@@ -56,7 +56,7 @@ final class Manifold {
 
         double left;
 
-        Node(ReplayMaterials.Cell c) {
+        Node(ContactMaterial.Cell c) {
             this.c = c;
             price = left = c.cost();
         }
@@ -73,7 +73,7 @@ final class Manifold {
     final Vector3d[] axes = new Vector3d[15];
     final double[] span = new double[15];
 
-    Manifold(List<ReplayMaterials.Cell> cells) {
+    Manifold(List<ContactMaterial.Cell> cells) {
 
         left = cells.stream().filter(c -> c.side() == 0).map(Node::new).toArray(Node[]::new);
         right = cells.stream().filter(c -> c.side() == 1).map(Node::new).toArray(Node[]::new);

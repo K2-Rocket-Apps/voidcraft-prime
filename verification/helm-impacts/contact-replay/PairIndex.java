@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import java.lang.management.ManagementFactory;
 import java.util.List;
@@ -28,7 +28,7 @@ final class PairIndex {
     }
 
     public static void main(String[] args) {
-        var m = new ContactSolver(List.of(new ReplayMaterials.Cell(1, 0, 0, 0, "Block{minecraft:stone}")));
+        var m = new ContactSolver(List.of(ReplayMaterials.recorded(1, 0, 0, 0, "Block{minecraft:stone}")));
         batch(m, 20000);
         batch(m, 307);
         var runtime = ManagementFactory.getThreadMXBean();

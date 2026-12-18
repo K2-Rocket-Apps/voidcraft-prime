@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,9 +13,9 @@ final class DoorImpact {
 
     public static void main(String[] args) throws Exception {
         checkGround();
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         for (var c : Severity.survey()) {
-            cells.add(!c.state().equals(TYPE) ? c : new ReplayMaterials.Cell(
+            cells.add(!c.state().equals(TYPE) ? c : new ContactMaterial.Cell(
                     c.side(), c.x(), c.y(), c.z(), CLOSED, c.resistance()));
         }
         var lines = Files.readAllLines(Path.of("approach100.txt"));
@@ -47,7 +47,7 @@ final class DoorImpact {
         }
     }
 
-    static void checkInterruption(List<ReplayMaterials.Cell> cells, List<String> lines) {
+    static void checkInterruption(List<ContactMaterial.Cell> cells, List<String> lines) {
         var a = Replay.body(lines.get(0));
         var b = Replay.body(lines.get(1));
         var solver = new ContactSolver(cells) {
@@ -82,7 +82,7 @@ final class DoorImpact {
 
     // The terrain flight encountered this door on the moving (left) hull.
     static void checkGround() throws Exception {
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         try (var file = new java.util.zip.GZIPInputStream(Files.newInputStream(Path.of("hull.txt.gz")));
                 var reader = new java.io.BufferedReader(new java.io.InputStreamReader(file))) {
             for (String row; (row = reader.readLine()) != null; ) {

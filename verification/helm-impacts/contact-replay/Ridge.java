@@ -1,7 +1,7 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
-import static dev.voidcraft.verification.contact.Manifold.*;
-import static dev.voidcraft.verification.contact.Replay.*;
+import static dev.voidcraft.adapter.vs.contact.Manifold.*;
+import static dev.voidcraft.adapter.vs.contact.Replay.*;
 
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
@@ -48,7 +48,7 @@ class Ridge {
             return target;
         }
 
-        TracedSolver(List<ReplayMaterials.Cell> cells) {
+        TracedSolver(List<ContactMaterial.Cell> cells) {
             super(cells);
             var runtime = java.lang.management.ManagementFactory.getThreadMXBean();
             bean = runtime instanceof com.sun.management.ThreadMXBean b && b.isThreadAllocatedMemoryEnabled()
@@ -98,7 +98,7 @@ class Ridge {
 
     private static void run(boolean lower) throws Exception {
 
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         for (var row : compressed("hull.txt")) {
             var c =
                     Arrays.stream(row.split("=")[0].split(","))

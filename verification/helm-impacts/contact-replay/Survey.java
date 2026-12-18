@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import java.io.*;
 import java.util.*;
@@ -13,7 +13,7 @@ final class Survey {
     }
 
     public static void main(String[] args) throws IOException {
-        var hull = new ArrayList<ReplayMaterials.Cell>();
+        var hull = new ArrayList<ContactMaterial.Cell>();
         try (var input = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(new FileInputStream("edge.txt.gz"))))) {
             double[] a = Arrays.stream(input.readLine().split(" ")).mapToDouble(Double::parseDouble).toArray();
@@ -21,11 +21,11 @@ final class Survey {
                     at(a, 3), at(a, 6), 6758700, new Matrix3d());
             for (String line; (line = input.readLine()) != null; ) {
                 String[] s = line.split(" ");
-                hull.add(new ReplayMaterials.Cell(0, Integer.parseInt(s[0]), Integer.parseInt(s[1]),
+                hull.add(ReplayMaterials.recorded(0, Integer.parseInt(s[0]), Integer.parseInt(s[1]),
                         Integer.parseInt(s[2]), s[3]));
             }
             if (hull.size() != 2436) throw new AssertionError("incomplete ship");
-            hull.add(new ReplayMaterials.Cell(1, 0, 0, 0, "Block{minecraft:stone}"));
+            hull.add(ReplayMaterials.recorded(1, 0, 0, 0, "Block{minecraft:stone}"));
             var m = new ContactSolver(hull);
             var min = new Vector3d(-2216, 86, -2736);
             var max = new Vector3d(-2128, 178, -2352);

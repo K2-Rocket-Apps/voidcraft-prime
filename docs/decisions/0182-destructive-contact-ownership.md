@@ -86,6 +86,10 @@ this method alone for durable delivery or startup reconciliation.
 4. Reduced material shapes expose the next layers immediately. Only authorized, recoverable edits can become visible to the solver. An authoritative edit records the affected cells, reserved energy, defense payments, resulting motion and pending mass changes. The server verifies expected block states and reconciles actual receipts. The committed work of one failed cell cannot be reassigned on retry.
 5. A cleared opening can permit passage. Classify exit from separated geometry and relative motion. Reversal of one velocity component is insufficient. Conversely, if the estimated reduced shapes separate but original engine cubes still overlap, retain ownership. A release also requires settled edits, correct mass and trustworthy native shape evidence. There is no timeout that makes overlapping solids safe.
 
+## Numerical implementation
+
+The VS adapter contains the swept contact solver shared by the full-hull test and the replay harness. Its survey takes explicit mechanical resistance and rejects a repeated location on the same body, which would charge the same material twice. The historical material fallback stays in verification. The solver can refuse a trial before changing material. A successful trial alone grants no authority over a native pair or the blocks in a world. Production acquisition remains disabled pending the ownership, commit, replication and release checks above.
+
 ## What the measurements permit
 
 The [contact replays](../../verification/helm-impacts/contact-replay/README.md) cover the numerical model and its limitations. Live experimental filters in an isolated server did allow unrelated pairs to interact. Disabling a ship against the ground body also suppressed a second wall. A terrain owner therefore needs a complete conservative working set covering every possible ground contact, including support at the opposite end of the hull. Suppressing one mountain contact while leaving the same body's floor contact native is unavailable through this interface.

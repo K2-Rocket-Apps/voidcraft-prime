@@ -1,4 +1,4 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
@@ -38,12 +38,12 @@ final class TerrainIndex {
     }
 
     public static void main(String[] args) {
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         for (int x = 0; x < 88; x += 5)
             for (int y = 0; y < 92; y += 9)
                 for (int z = 0; z < 240; z += 3)
-                    cells.add(new ReplayMaterials.Cell(1, x - 2216, y + 86, z - 2736, "Block{minecraft:stone}"));
-        cells.add(new ReplayMaterials.Cell(1, -2129, 177, -2497, "Block{minecraft:stone}"));
+                    cells.add(ReplayMaterials.recorded(1, x - 2216, y + 86, z - 2736, "Block{minecraft:stone}"));
+        cells.add(ReplayMaterials.recorded(1, -2129, 177, -2497, "Block{minecraft:stone}"));
         var m = new ContactSolver(cells);
         // Regional surveys can contain millions of untouched targets.
         // Do not build a second, mutable shape just to query coverage.

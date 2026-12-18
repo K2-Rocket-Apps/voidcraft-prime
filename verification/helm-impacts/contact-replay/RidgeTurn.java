@@ -1,12 +1,12 @@
-package dev.voidcraft.verification.contact;
+package dev.voidcraft.adapter.vs.contact;
 import java.io.*;
 import java.util.*;
 import java.util.zip.GZIPInputStream;
 import org.joml.Vector3d;
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
-import static dev.voidcraft.verification.contact.Replay.triple;
-import static dev.voidcraft.verification.contact.Manifold.Body;
+import static dev.voidcraft.adapter.vs.contact.Replay.triple;
+import static dev.voidcraft.adapter.vs.contact.Manifold.Body;
 
 /** Last loaded input from auto58 and reconstructed partially crushed neighborhood. */
 final class RidgeTurn {
@@ -15,7 +15,7 @@ final class RidgeTurn {
     }
 
     private static double solve(int budget) throws IOException {
-        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var cells = new ArrayList<ContactMaterial.Cell>();
         var shape = new ArrayList<double[]>();
         String[] r;
         try (var in = new BufferedReader(new InputStreamReader(
@@ -23,8 +23,8 @@ final class RidgeTurn {
             r = in.readLine().split(" ");
             for (String line; (line = in.readLine()) != null; ) {
                 String[] row = line.split(" ");
-                var quote = new ReplayMaterials.Resistance(Long.parseLong(row[5]), Double.parseDouble(row[6]));
-                cells.add(new ReplayMaterials.Cell(Integer.parseInt(row[0]), Integer.parseInt(row[1]),
+                var quote = new ContactMaterial.Resistance(Long.parseLong(row[5]), Double.parseDouble(row[6]));
+                cells.add(new ContactMaterial.Cell(Integer.parseInt(row[0]), Integer.parseInt(row[1]),
                         Integer.parseInt(row[2]), Integer.parseInt(row[3]), row[4], quote));
                 shape.add(Arrays.stream(row, 7, row.length).mapToDouble(Double::parseDouble).toArray());
             }
