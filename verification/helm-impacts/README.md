@@ -2135,3 +2135,27 @@ acknowledgement alone cannot certify native geometry. The isolated edit
 recorder timestamps successful changes in receipt order and permits text
 formatting after the run. Use those timestamps and the applied prefix at
 each physics step, never the time at which a log line was printed.
+
+### Measuring the cost of delivery
+
+Run `python3 contact_cost.py client.log` with the timed pair probe. Each
+VCERODE TICK row contains the tick number, monotonic start, hook duration,
+server thread CPU time, server thread allocation in bytes and cumulative
+applied and issued counts. The three clocks are in nanoseconds. Sample at
+the end hook, after its drain. Preserve the following tick to measure the
+interval between starts. Signals between ticks can commit after a sample.
+The edit completion clock and tick number come from the server, even when
+the trace is printed later.
+
+Use nearest-rank percentiles from the first tick with a receipt through the
+last edit, including pauses in delivery. Wall time from hook to hook excludes
+tasks after the end hook. The separate interval between starts includes
+waiting and is not CPU time. Server allocation excludes the physics, render
+and network threads. Check `delivery.py` and `client_delivery.py` separately.
+
+The isolated timed78 run hit at 99.95 m/s. At their respective reversals
+both the server and client had delivered all 1,658 initial losses. A later
+contact brought the total to 1,659. Across 68 ticks the median hook duration
+was 16.74 ms, p95 was 105.17 ms and maximum was 150.24 ms. Twelve exceeded
+50 ms. The longest interval between starts was 281.48 ms. This is a failed
+performance run with increased tracking distance and 560 forced chunks.
