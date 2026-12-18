@@ -30,8 +30,16 @@ final class Manifold {
             this.spin = new Vector3d(spin);
             this.q = new Quaterniond(q);
             mass = m;
-            Matrix3d R = new Matrix3d().rotation(q);
-            I = R.mul(tensor, new Matrix3d()).mul(R.transpose());
+            // Classic supplies a scalar inertia. Rotating an identity multiple
+            // introduces roundoff on every reconstruction of a surviving hull.
+            if (tensor.m00() == tensor.m11() && tensor.m11() == tensor.m22()
+                    && tensor.m01() == 0 && tensor.m02() == 0 && tensor.m10() == 0
+                    && tensor.m12() == 0 && tensor.m20() == 0 && tensor.m21() == 0) {
+                I = new Matrix3d(tensor);
+            } else {
+                Matrix3d rotation = new Matrix3d().rotation(q);
+                I = rotation.mul(tensor, new Matrix3d()).mul(rotation.transpose());
+            }
             inverse = I.invert(new Matrix3d());
         }
 
