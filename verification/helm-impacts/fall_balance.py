@@ -144,9 +144,41 @@ def audit(lines):
     return result
 
 
+def ridge(lines):
+    """Close each ground ledger at the last measured host input before filter release."""
+    rows, current = [], None
+    start = None
+    for line in lines:
+        fields = line.partition('LAND ')[2].split()
+        if not fields:
+            continue
+        kind = fields[0]
+        if kind == 'CLAIM':
+            if current is not None or fields[1:2] != ['true'] or len(fields) < 3:
+                raise ValueError('invalid terrain acquisition')
+            start, current = int(fields[2]), []
+        elif kind == 'RETURN':
+            if current is None or fields[1:2] != ['true'] or len(fields) < 3:
+                raise ValueError('invalid terrain release')
+            group = audit(current)
+            if group[0].step != start or group[-1].step + 6 != int(fields[2]):
+                raise ValueError('host measurements do not span ownership')
+            rows.extend(group)
+            current = None
+        elif kind in ('INPUT', 'LOAD', 'STEP', 'STATIC', 'SPRING'):
+            if current is None:
+                raise ValueError('measurement outside terrain ownership')
+            current.append(line)
+        elif kind in ('FAULT', 'MISSING', 'UNCOVERED'):
+            raise ValueError('interrupted terrain contact')
+    if current is not None or not rows:
+        raise ValueError('missing terrain release')
+    return rows
+
+
 if __name__ == '__main__':
     with open(sys.argv[1], encoding='utf-8') as source:
-        rows = audit(source)
+        rows = ridge(source) if '--ridge' in sys.argv[2:] else audit(source)
     writer = csv.writer(sys.stdout)
     writer.writerow(GroundInterval._fields)
     writer.writerows(rows)

@@ -2019,3 +2019,11 @@ of these probes saw 15 resident and zero compiled sections. The
 FlightSections experiment ranks only already scheduled mesh jobs along
 a bounded flight path. This does not change server simulation or prove
 the resulting meshes were drawn.
+
+For a ridge trace with a final measured LAND INPUT immediately before
+each filter release, run `python3 fall_balance.py capture --ridge`.
+The output contains separate host work, modeled contact work, drive
+and gravity, residual impulse work and changes from revaluing the mass.
+There is no integration through a gap in ownership. The chronological
+receipt audit is still required separately. Older traces that stop
+without a final measured velocity fail this check by design.

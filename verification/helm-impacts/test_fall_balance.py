@@ -91,3 +91,17 @@ class FallBalanceTest(unittest.TestCase):
         direct = integrated_spin(a, [0., 0., 0.])
         self.assertLess(driven[2], direct[2] - .003)
         self.assertGreater(driven[2], 10.98)
+
+    def test_terrain_release_uses_the_actual_terminal_sample(self):
+        from fall_balance import ridge
+        first = ['LAND CLAIM true 0 0.72 0 6', *flight(), 'LAND RETURN true 6 2.3']
+        second = ['LAND CLAIM true 18 0.4 0 6',
+                  sample(18, 5), flight()[1].replace('STEP 0', 'STEP 18'),
+                  flight()[2].replace('LOAD 0', 'LOAD 18'), sample(24, 2, 1), 'LAND RETURN true 24 2.3']
+        a, b = ridge(first + second)
+        self.assertEqual((0, 18), (a.step, b.step))
+        self.assertEqual((0, -7), (a.unknown, b.unknown))
+        for bad in [first[:-2] + first[-1:], first[:-1], first[:-1] + second,
+                    first + [sample(12, 7)], first + second[:-1] + ['LAND RETURN true 30 2.3']]:
+            with self.assertRaises(ValueError):
+                ridge(bad)
