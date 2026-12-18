@@ -36,9 +36,20 @@ def audit(lines):
         sizes['REBASE'] = 7
     frames = {}
     parity, responses = set(), set()
+    preflight = {}
+    checked = any('VCERODE PRECHECK ' in line for line in lines)
+    prior_losses = 0
     for line in lines:
         fields = line.partition('VCERODE ')[2].split()
         if not fields:
+            continue
+        if fields[0] == 'PRECHECK':
+            if len(fields) != 5 or fields[2] != 'true':
+                raise ValueError('refused or incomplete preflight')
+            step, work, losses = int(fields[1]), float(fields[3]), int(fields[4])
+            if not math.isfinite(work) or work < 0 or losses != prior_losses or step in preflight:
+                raise ValueError('bad proposal or stale loss prefix')
+            preflight[step] = work
             continue
         if fields[0] == 'INVALID':
             raise ValueError('rejected survivor mapping')
@@ -64,11 +75,19 @@ def audit(lines):
         frame = frames.setdefault(int(data[0]), {})
         if name in frame:
             raise ValueError(f'duplicate {name}')
+        if checked and name == 'MAPPED' and data[0] not in preflight:
+            raise ValueError('mapping before authorization')
+        if checked and name == 'STEP':
+            if data[0] in preflight and (data[0] not in responses or data[2] != preflight[data[0]]):
+                raise ValueError('commit differs from authorization')
+            prior_losses = data[3]
         frame[name] = data
     if frames.keys() != {r.step for r in timing}:
         raise ValueError('uncommitted or missing frame')
-    if parity or responses:
+    if checked or parity or responses:
         expected = {k for k, frame in frames.items() if 'MAPPED' in frame}
+        if checked and preflight.keys() != expected:
+            raise ValueError('unmatched preflight')
         if expected != parity or expected != responses:
             raise ValueError('missing or unsolicited adapter response')
     results = []

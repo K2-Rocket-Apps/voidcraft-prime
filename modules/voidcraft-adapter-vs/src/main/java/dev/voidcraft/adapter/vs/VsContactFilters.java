@@ -162,7 +162,8 @@ final class VsContactFilters {
      */
     boolean react(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
             Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc drivenRelativeVelocity) {
-        return deliver(level, pair, step, dt, impulse, firstMoment, secondMoment, drivenRelativeVelocity, null, null, true);
+        return deliver(level, pair, step, dt, impulse, firstMoment, secondMoment,
+                drivenRelativeVelocity, null, null, true);
     }
 
     // Trial checks have no delivery side effects. Revalidate at submission,

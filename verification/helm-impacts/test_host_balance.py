@@ -41,6 +41,27 @@ class HostBalance(unittest.TestCase):
                 audit(pair() + bad)
 
 
+    def test_rejected_or_late_preflight_cannot_certify_an_impulse(self):
+        before = 'VCERODE PRECHECK 0 true 32 0'
+        other = 'VCERODE PRECHECK 6 true 9 1'
+        lines = []
+        for line in pair():
+            if 'MAPPED ' in line:
+                first = 'MAPPED 0' in line
+                k = 0 if first else 6
+                step = lines.pop()
+                lines.extend([before if first else other, line,
+                              f'VCERODE PARITY {k} 0 0 0 0', f'VCERODE RESPONSE {k} mapped', step])
+            else:
+                lines.append(line)
+        self.assertEqual(audit(pair()), audit(lines))
+        for changed in [before.replace('true', 'false'), before.replace('32', '31'),
+                        before.replace('32 0', '32 1'), before.replace(' 0 true', ' 6 true'), '', 'VCERODE PRECHECK 0 true nan 0']:
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                audit([changed if line == before else line for line in lines])
+        with self.assertRaises(ValueError):
+            audit([line for line in lines if line != before] + [before])
+
     def test_physical_work_and_single_replacement(self):
         rows = audit(pair())
         self.assertEqual([r.work for r in rows], [32, 9, 0])
