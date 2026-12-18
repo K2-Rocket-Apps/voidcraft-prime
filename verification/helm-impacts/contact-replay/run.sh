@@ -12,6 +12,7 @@ javac --release 17 -sourcepath "$modules/voidcraft-model/src/main/java:$modules/
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.MaterialTransfer
 java -Xmx128m -ea -cp "build:$jar" dev.voidcraft.verification.contact.OverlapScan
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.ForecastCheck
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Reentry
 java -Xmx160m -ea -cp "build:$jar" dev.voidcraft.verification.contact.DoorImpact
 if [[ "${COAST:-false}" == true ]]; then
     java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Severity

@@ -667,3 +667,27 @@ scan took 249,691 lattice lookups before indexing and 52,103 afterwards.
 Alternating the two combined scans in one JVM gave median thread CPU times
 of 0.486 and 0.478 ms per pose over 24 batches each. This small difference
 does not establish a live server improvement.
+
+### Re-entry after release while the mass centre is rising
+
+In tow28 the upper ship lost 1,668 cells during the underside impact and
+145 on the protected floor. After 120 stable support intervals a separate
+test force lifted the wreck at the mass centre. This was an external load
+of 20 N/kg for 58 intervals. It was not engine thrust. The filter returned
+at 31304 with 53.34 mm clearance. There was no paid crushing during lift.
+
+The one-shot adapter stopped watching. At 31532 the original cube envelope
+crossed the plane again while the centre was still rising at 0.221 m/s.
+The descent fixture uses the 768 pre-ground cells, including the 145 whose
+native removal cannot be assumed. Its 39 successive poses are the ends of
+the HELMSTEP records for ship 1, using the unchanged post-failure origin,
+622,400 kg and the recorded isotropic inertia. They stop at the first
+envelope crossing. This does not prove a material intersection at 31532.
+
+Reentry checks a three-callback window with a 20 m/s² allowance for loads,
+plus the rotational curvature bound. At 31514 the forecast warns of the
+possible return. The original speed check misses it. The identical upward
+trajectory with spin removed must be clear at 31520. This only schedules
+a fresh contact test on a previously surveyed horizontal floor. The
+allowance belongs to this test, not to an arbitrary ship or propulsion
+system. No force, work or terrain edits follow from the forecast alone.

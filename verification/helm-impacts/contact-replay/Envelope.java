@@ -8,6 +8,38 @@ import org.joml.Vector3d;
 final class Envelope {
     private Envelope() {}
 
+    // Advisory for a previously claimed, protected level floor. Include even removed
+    // cubes until the native geometry is known to have caught up. The caller supplies
+    // a bound on point acceleration due to loads (including angular acceleration).
+    // This predicts a possible crossing only. It cannot authorize work or release.
+    static boolean floorWindow(Node[] hull, Body a, int floor, double seconds, double acceleration) {
+        if (!valid(a) || hull.length == 0 || !(seconds >= 0 && acceleration >= 0
+                && Double.isFinite(seconds + acceleration))) return false;
+        var up = a.q.transformInverse(new Vector3d(0, 1, 0));
+        // Vertical speed at r is vy + wz*rx - wx*rz. Project this linearized
+        // endpoint into model coordinates so the minimum includes all 8 corners.
+        var end = a.q.transformInverse(new Vector3d(seconds * a.spin.z, 1, -seconds * a.spin.x));
+        double startHeight = a.p.y - floor - halfWidth(up);
+        double halfTimeSquared = .5 * seconds * seconds;
+        double endHeight = a.p.y - floor + seconds * a.v.y - halfWidth(end)
+                - halfTimeSquared * acceleration;
+        double curve = halfTimeSquared * a.spin.lengthSquared();
+        var arm = new Vector3d();
+        for (Node n : hull) {
+            arm.set(n.c.x() + .5, n.c.y() + .5, n.c.z() + .5).sub(a.origin);
+            // The acceleration remainder grows quadratically in time. The lower
+            // bound is concave, so its minimum occurs at one of the endpoints.
+            if (startHeight + arm.dot(up) <= 1e-7 ||
+                    endHeight + arm.dot(end) <= curve * (arm.length() + Math.sqrt(.75)) + 1e-7)
+                return true;
+        }
+        return false;
+    }
+
+    private static double halfWidth(Vector3d axis) {
+        return .5 * (Math.abs(axis.x) + Math.abs(axis.y) + Math.abs(axis.z));
+    }
+
     static boolean covered(Node[] hull, Body body, double travel, Vector3d min, Vector3d max) {
         if (hull.length == 0 || !(travel >= 0 && Double.isFinite(travel))
                 || !min.isFinite() || !max.isFinite()) return false;
