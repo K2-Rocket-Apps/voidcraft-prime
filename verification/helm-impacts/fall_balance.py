@@ -48,7 +48,7 @@ def compare(a, b, kind, model, applied):
 
 
 def audit(lines):
-    lengths = {'INPUT': 34, 'STEP': 16, 'LOAD': 17, 'STATIC': 18}
+    lengths = {'INPUT': 34, 'STEP': 16, 'LOAD': 17, 'STATIC': 18, 'SPRING': 4}
     frames = {}
     for line in lines:
         fields = line.partition('LAND ')[2].split()
@@ -67,11 +67,18 @@ def audit(lines):
     if len(ordered) < 2 or frames[ordered[-1]].keys() != {'INPUT'}:
         raise ValueError("need the next measured input for every interval")
     result = []
+    stored = 0.0
     for k, end in zip(ordered, ordered[1:]):
         frame = frames[k]
         if end != k + 6 or 'INPUT' not in frames[end]:
             raise ValueError(f"missing next state for {k}")
+        _, before, after, loss = frame.pop('SPRING', (k, 0, 0, 0))
+        if min(before, after, loss) < 0 or before != stored:
+            raise ValueError(f"discontinuous spring energy at {k}")
+        stored = after
         if frame.keys() == {'STEP', 'LOAD', 'INPUT'}:
+            if after or loss != before:
+                raise ValueError(f"unaccounted release at {k}")
             load = frame['LOAD']
             model = frame['STEP'][4]
             if min(load[14:]) < 0 or abs(model - math.fsum(load[14:])) > .01:
@@ -82,7 +89,8 @@ def audit(lines):
             brake = frame['STATIC']
             a = frame['INPUT']
             kinetic = .5 * math.fsum(a[25 if i < 3 else 26] * v * v for i, v in enumerate(a[4:10]))
-            if min(brake[7], brake[9]) < 0 or abs(kinetic + brake[8] - brake[7] - brake[9]) > .001:
+            if (loss or min(brake[7], brake[9]) < 0
+                    or abs(kinetic + brake[8] + before - after - brake[7] - brake[9]) > .001):
                 raise ValueError(f"invalid arrest balance at {k}")
             kind = 'support'
             model = 0.0

@@ -46,3 +46,15 @@ class FallBalanceTest(unittest.TestCase):
                     [lines[0], lines[1], lines[2].replace('16', '15'), lines[3]]]:
             with self.subTest(trace=bad), self.assertRaises(ValueError):
                 audit(bad)
+
+    def test_spring_cannot_create_or_lose_energy(self):
+        trace = [sample(0, 2), 'LAND STATIC 0 -4 0 0 0 0 0 2.8 0 .2 0 0 0 0 0 2 0 0',
+                 'LAND SPRING 0 0 1 0', sample(6, 0),
+                 'LAND STATIC 6 0 0 0 0 0 0 0 -.1 0 0 0 0 0 0 0 0 0',
+                 'LAND SPRING 6 1 .9 0', sample(12, 0)]
+        self.assertEqual(len(audit(trace)), 2)
+        for bad in ('6 2 1.9 0', '6 1 1 0', '6 1 -.1 0', '6 1 .9 1'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                audit(trace[:5] + ['LAND SPRING ' + bad] + trace[6:])
+        with self.assertRaises(ValueError):
+            audit(trace[:5] + trace[6:])

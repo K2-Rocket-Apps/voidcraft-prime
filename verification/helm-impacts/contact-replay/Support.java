@@ -3,6 +3,8 @@ package dev.voidcraft.verification.contact;
 import static dev.voidcraft.verification.contact.Manifold.*;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
@@ -11,7 +13,7 @@ import org.joml.Vector3d;
 final class Support {
     private Support() {}
 
-    private record Foot(Vector3d column, double capacity, double traction) {}
+    private record Foot(Node node, Vector3d column, double capacity, double traction, double slope, double range) {}
 
     // Sum normal forces and their moments about the ship centre. A negative
     // normal reaction would pull on the floor. Drop that contact and retry.
@@ -22,37 +24,88 @@ final class Support {
     }
 
     static boolean carries(ContactSolver solver, Body ship, int floor, Vector3d load, Vector3d torque) {
-        return balance(solver, ship, floor, load, torque, 0);
+        return balance(solver, ship, floor, load, torque, 0, null);
     }
 
-    record Arrest(Vector3d impulse, Vector3d moment, double heat, double externalWork, double integrationLoss) {}
+    record Arrest(Vector3d impulse, Vector3d moment, double heat, double externalWork, double integrationLoss,
+            Map<Node, Double> springs) {
+        double stored() {
+            return springs.values().stream().mapToDouble(Double::doubleValue).sum();
+        }
+    }
 
     // Candidate applying a uniform reaction over the next host interval.
     // Caller retains ownership and must compare the next actual velocity.
     static Arrest arrest(ContactSolver solver, Body ship, int floor, Vector3d force, Vector3d torque, double dt) {
+        return arrest(solver, ship, floor, force, torque, dt, null);
+    }
+
+    // Only carry this state across adjacent accepted support intervals.
+    // A dynamic step ends support and dissipates any remaining stored work.
+    static Arrest arrest(ContactSolver solver, Body ship, int floor, Vector3d force, Vector3d torque,
+            double dt, Arrest prior) {
         if (!(dt > 0 && dt <= .1 && ship.mass > 0 && Double.isFinite(ship.mass))) return null;
         var impulse = ship.v.mul(-ship.mass, new Vector3d()).fma(-dt, force);
         var moment = ship.I.transform(ship.spin, new Vector3d()).negate().fma(-dt, torque);
         // For 20 equal host substeps ending at zero, the mean post-substep
         // velocity is .475 of the initial value. Report the remaining 5%
         // kinetic energy separately from work at the contact.
-        double heat = -.475 * (impulse.dot(ship.v) + moment.dot(ship.spin));
+        double work = -.475 * (impulse.dot(ship.v) + moment.dot(ship.spin));
         double external = .475 * dt * (force.dot(ship.v) + torque.dot(ship.spin));
-        if (!(heat >= 0) || !balance(solver, ship, floor,
-                new Vector3d(impulse).div(dt), new Vector3d(moment).div(dt), .475 * dt)) return null;
+        if (!Double.isFinite(work) || !balance(solver, ship, floor,
+                new Vector3d(impulse).div(dt), new Vector3d(moment).div(dt), .475 * dt, null)) return null;
         // The braking moment can be feasible even when the motion during
         // that same interval unloads every foot on one side. The endpoint
         // must sustain the external wrench without the braking component.
         var end = new Body(new Vector3d(ship.p).fma(.475 * dt, ship.v), ship.origin,
                 new Quaterniond(ship.q).integrate(.475 * dt, ship.spin.x, ship.spin.y, ship.spin.z).normalize(),
                 new Vector3d(), new Vector3d(), ship.mass, new Matrix3d());
-        if (!carries(solver, end, floor, new Vector3d(force).negate(), new Vector3d(torque).negate()))
+        var limits = new IdentityHashMap<Node, Double>();
+        if (!balance(solver, end, floor, new Vector3d(force).negate(), new Vector3d(torque).negate(), 0, limits))
             return null;
-        return new Arrest(impulse, moment, heat, external, .05 * ship.energy());
+        // A separating residual does positive work against gravity. Only
+        // previously loaded, still bearing material can pay for that work.
+        // Never treat a small speed as permission to discard energy.
+        var charges = new IdentityHashMap<Node, Double>();
+        double retained = 0, capacity = 0;
+        for (var foot : limits.entrySet()) {
+            var node = foot.getKey();
+            double previous = prior == null ? 0 : prior.springs.getOrDefault(node, 0.);
+            double carried = Math.min(foot.getValue(), previous);
+            retained += carried;
+            // Only normal approach can load the spring. Sliding work
+            // dissipates. No transfer of stored work between material cells.
+            var c = node.c;
+            var arm = new Vector3d(c.x() + .5, c.y() + .5, c.z() + .5)
+                    .sub(ship.origin).add(node.shift);
+            var up = ship.q.transformInverse(new Vector3d(0, 1, 0));
+            for (int k = 0; k < 3; k++)
+                arm.setComponent(k, arm.get(k) - .5 * Math.signum(up.get(k)) * node.size.get(k));
+            arm.rotate(ship.q);
+            double travel = -.475 * dt * (ship.v.y + ship.spin.z * arm.x - ship.spin.x * arm.z);
+            double charge = 0;
+            if (travel > 0 && ship.p.y + arm.y <= floor + 1e-7) {
+                var trial = new ContactSolver.TrialCell(node);
+                trial.left = node.left;
+                trial.size.set(node.size);
+                double slope = trial.slope(up.maxComponent(), Math.abs(up.get(up.maxComponent())));
+                charge = Math.min(foot.getValue() - carried, .5 * slope * travel * travel);
+            }
+            capacity += charge;
+            charges.put(node, charge);
+            foot.setValue(carried);
+        }
+        if (!(retained + work >= 0 && Double.isFinite(capacity))) return null;
+        double keep = work < 0 ? (retained + work) / retained : 1;
+        double uptake = capacity == 0 ? 0 : Math.max(0, Math.min(1, work / capacity));
+        limits.replaceAll((node, value) -> value * keep + charges.get(node) * uptake);
+        double heat = Math.max(0, (prior == null ? 0 : prior.stored()) - retained)
+                + Math.max(0, work - capacity);
+        return new Arrest(impulse, moment, heat, external, .05 * ship.energy(), Map.copyOf(limits));
     }
 
     private static boolean balance(ContactSolver solver, Body ship, int floor, Vector3d load,
-            Vector3d torque, double travelTime) {
+            Vector3d torque, double travelTime, Map<Node, Double> limits) {
         if (!load.isFinite() || !torque.isFinite() || load.y <= 0) return false;
         var grid = solver.grid;
         if (grid.ny != 1 || grid.ly != floor - 1 || solver.excavate) return false;
@@ -91,8 +144,8 @@ final class Support {
             }
             double limit = trial.slope(face, projection)
                     * (trial.yieldAt(width) + trial.ramp(width)) * projection;
-            feet.add(new Foot(new Vector3d(1, -corner.z, corner.x), limit,
-                    Math.min(ContactSolver.shear(cell), ContactSolver.shear(rock))));
+            feet.add(new Foot(n, new Vector3d(1, -corner.z, corner.x), limit,
+                    Math.min(ContactSolver.shear(cell), ContactSolver.shear(rock)), trial.slope(face, projection), reload));
         }
         double height = floor - ship.p.y;
         // Horizontal reaction acts at floor height. Remove its contribution to
@@ -143,6 +196,8 @@ final class Support {
                 double fx = n * (load.x / load.y + yaw * (z - cz));
                 double fz = n * (load.z / load.y - yaw * (x - cx));
                 if (!(n <= foot.capacity && Math.hypot(fx, fz) <= n * foot.traction)) return false;
+                // Elastic potential F²/(2k), bounded by the remaining reload ramp.
+                if (limits != null) limits.put(foot.node, .5 * n * Math.min(n / foot.slope, foot.range));
                 force.add(fx, n, fz);
                 moment.add(height * fz - z * n, z * fx - x * fz, x * n - height * fx);
             }

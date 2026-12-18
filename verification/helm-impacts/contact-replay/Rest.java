@@ -23,10 +23,11 @@ final class Rest {
         run("roll", 801);
         run("plunge", 917);
         run("brake", 564);
+        run("settle", 582);
     }
 
     private static void run(String tag, int count) throws Exception {
-        var d = Arrays.stream(Files.readString(Path.of(tag + ".txt")).trim().split(" "))
+        var d = Arrays.stream(Files.readAllLines(Path.of(tag + ".txt")).get(0).trim().split(" "))
                 .mapToDouble(Double::parseDouble).toArray();
         var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
                 new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(d[26]));
@@ -57,6 +58,35 @@ final class Rest {
         var b = new Manifold.Body(zero, zero, new Quaterniond(), zero, zero, Double.POSITIVE_INFINITY,
                 new Matrix3d());
         b.inverse.zero();
+        if (tag.equals("settle")) {
+            // Drop 20. Replay the braking interval and the next actual host
+            // sample. Geometry after 63 measured steps from pose 30986.
+            double work = m.receipts();
+            Support.Arrest prior = null;
+            for (String row : Files.readAllLines(Path.of("settle.txt"))) {
+                var state = Arrays.stream(row.split(" ")).mapToDouble(Double::parseDouble).toArray();
+                a.p.set(triple(state, 1));
+                a.q.set(state[30], state[31], state[32], state[33]);
+                a.v.set(triple(state, 4));
+                a.spin.set(triple(state, 7));
+                var force = triple(state, 10).add(triple(state, 19)).add(0, -10 * a.mass, 0);
+                var torque = triple(state, 13).fma(60 * a.I.m00(), triple(state, 22));
+                var reaction = Support.arrest(m, a, -60, force, torque, 1. / 60, prior);
+                if (reaction == null) throw new AssertionError("lost support at " + state[0]);
+                double reserve = prior == null ? 0 : prior.stored();
+                check(a.energy() + reaction.externalWork() + reserve,
+                        reaction.heat() + reaction.integrationLoss() + reaction.stored(), 1e-8);
+                if (!(reaction.heat() >= 0 && reaction.stored() >= 0)) throw new AssertionError("active support");
+                if (prior != null) {
+                    if (!(reaction.stored() < reserve)
+                            || Support.arrest(m, a, -60, force, torque, 1. / 60) != null)
+                        throw new AssertionError("unloading needs paid strain");
+                }
+                prior = reaction;
+            }
+            if (m.receipts() != work) throw new AssertionError("settling consumed material");
+            return;
+        }
         if (tag.equals("brake")) {
             a.v.set(triple(d, 4));
             a.spin.set(triple(d, 7));
@@ -128,7 +158,7 @@ final class Rest {
         if (stop == null || !(stop.heat() > 0)) throw new AssertionError("failed to settle");
         check(momentum.add(stop.impulse()).fma(dt, force).length(), 0, .00001);
         check(angular.add(stop.moment()).fma(dt, torque).length(), 0, .00001);
-        check(kinetic + stop.externalWork(), stop.heat() + stop.integrationLoss(), .00001);
+        check(kinetic + stop.externalWork(), stop.heat() + stop.stored() + stop.integrationLoss(), .00001);
         if (m.receipts() != work) throw new AssertionError("arrest consumed deformation");
         a.v.zero();
         a.spin.zero();
