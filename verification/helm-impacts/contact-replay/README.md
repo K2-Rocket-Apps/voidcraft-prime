@@ -771,3 +771,22 @@ withdrawal up to the smaller of the measured face loss and the yield
 ramp. Require strict separation progress with no fresh cut to that cell.
 The replay rejects the remaining overlap again if its withdrawal record
 is erased. This does not license releasing native collision inside a cube.
+
+### Applying impulses while the host still carries failed cells
+
+Erosion keeps both native hulls intact as a worst-case control. After each
+loaded interval, reconstruct each surviving mass, centre and scalar inertia
+from the failed cells. HostResponse maps the physical impulse and moment
+to one force and one torque at the old centre. The spin increment crossed
+with the offset supplies the change in velocity there. Account separately
+for rotation of that offset during the interval. A zero reaction sends no
+correction. The equivalent host commands are numerical substitutes and
+must never be counted again as physical work or applied on top of native
+contact.
+
+In the 2 to 300 m/s sweep, omitting the rotating offset correction left up
+to 0.01245 m/s of endpoint error. Check linear and angular speeds to 1e-10
+and bound the single-step centre error below 1% of the 2 mm yield ramp.
+Peak error was 6.19 micrometres at 200 m/s. This control excludes host
+forces, delayed origin changes during integration and debris trajectories.
+It does not establish accuracy during a live flight.

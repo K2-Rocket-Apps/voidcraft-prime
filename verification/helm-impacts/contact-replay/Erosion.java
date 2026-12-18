@@ -34,6 +34,38 @@ final class Erosion {
         for (int speed : new int[] {2, 5, 10, 30, 50, 100, 130, 200, 300}) sweep(speed, weights);
     }
 
+    // Freeze just the host mass properties to the intact hull. The two
+    // velocities must still agree at every surviving point under a load.
+    private static double checkResponse(Body host, Body hull, BodyState start, Vector3d impulse, Vector3d moment) {
+        var arm = hull.origin.sub(host.origin, new Vector3d()).rotate(start.orientation());
+        var angularChange = hull.inverse.transform(moment, new Vector3d());
+        var requested = impulse.div(hull.mass, new Vector3d());
+        var response = HostResponse.equivalent(host, hull, start.orientation(), impulse, moment);
+        var sent = response.impulse();
+        var torque = response.torque();
+        var turn = host.inverse.transform(torque, new Vector3d());
+        var actual = sent.div(host.mass, new Vector3d()).add(turn.cross(arm, new Vector3d()));
+        check(turn.distance(angularChange), 0, 1e-10);
+        check(actual.distance(requested), 0, 1e-10);
+        check(actual.add(start.velocity()).distance(hull.v), 0, 1e-10);
+        check(turn.add(start.spin()).distance(hull.spin), 0, 1e-10);
+        var endpoint = response.atEnd(host, hull, start.orientation());
+        if (impulse.lengthSquared() == 0 && moment.lengthSquared() == 0) {
+            if (endpoint != response || sent.lengthSquared() != 0 || torque.lengthSquared() != 0)
+                throw new AssertionError("spurious host response");
+            return 0;
+        }
+        sent = endpoint.impulse();
+        var oldV = start.velocity().sub(start.spin().cross(arm, new Vector3d()), new Vector3d());
+        var predicted = start.position().sub(arm, new Vector3d())
+                .fma(1. / 60, oldV).fma(.525 / (60 * host.mass), sent);
+        var end = hull.origin.sub(host.origin, new Vector3d()).rotate(hull.q);
+        double gap = predicted.add(end).distance(hull.p);
+        double drift = oldV.fma(1 / host.mass, sent).add(turn.cross(end, new Vector3d())).distance(hull.v);
+        check(drift, 0, 1e-10);
+        return gap;
+    }
+
     private static void sweep(int speed, Map<String, Double> weights) throws IOException {
         var poses = Files.readAllLines(Path.of("approach100.txt"));
         var cells = Severity.survey();
@@ -51,11 +83,25 @@ final class Erosion {
         var spin = angular(a).add(angular(b));
         double energy = a.energy() + b.energy(), work = 0;
         int changes = 0;
+        double peak = 0;
+        var intactA = body(poses.get(0));
+        var intactB = body(poses.get(1));
+        try {
+            HostResponse.equivalent(intactA, a, a.q, new Vector3d(Double.NaN), new Vector3d());
+            throw new AssertionError("accepted a nonfinite impulse");
+        } catch (IllegalArgumentException expected) {
+            // No host command may be built from a nonfinite contact.
+        }
         for (int i = 0; i < 240; i++) {
             int before = solver.failureCount;
+            var priorA = new BodyState(a);
+            var priorB = new BodyState(b);
             var result = solver.step(a, b, 1. / 60, 32);
             if (result == null) throw new AssertionError("rejected at " + i);
             work += result.spent();
+            peak = Math.max(peak, checkResponse(intactA, a, priorA,
+                    new Vector3d(solver.j).negate(), new Vector3d(solver.torqueA).negate()));
+            peak = Math.max(peak, checkResponse(intactB, b, priorB, solver.j, solver.torqueB));
             a = left.update(a, solver);
             b = right.update(b, solver);
             check(solver.failureCount, left.lost + right.lost, 0);
@@ -80,6 +126,9 @@ final class Erosion {
             check(bulk.origin.distance(finalHulls[side].origin), 0, 2e-6);
             check(bulk.I.m00(), finalHulls[side].I.m00(), 2);
         }
+        if (!(peak < ContactSolver.TrialCell.Y / 100))
+            throw new AssertionError("host drift exceeds one percent of the yield ramp " + peak);
+        System.out.println(speed + " m/s mapped centre peak error " + peak);
         System.out.println(speed + " m/s instant mass " + a.mass + " " + b.mass + " work " + work + " exported "
                 + (left.energy + right.energy) + " failures " + left.lost + " " + right.lost);
         if (speed == 2) {
