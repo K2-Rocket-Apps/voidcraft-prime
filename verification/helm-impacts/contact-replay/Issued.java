@@ -11,6 +11,7 @@ final class Issued {
         var b = Replay.body(poses.get(1));
         var solver = new ContactSolver(Severity.survey());
         var edits = new ContactEdits(solver);
+        var ground = ContactEdits.terrain(solver);
         if (edits.reserved() != 0) throw new AssertionError("reserved one receipt per surveyed block");
         var clocks = new java.util.ArrayList<Long>();
         int advances = 0;
@@ -24,6 +25,7 @@ final class Issued {
             long step = 30L + 6 * i;
             if (advances > 1) reject(() -> edits.publish(clocks.get(before - 1), result));
             edits.publish(step, result);
+            ground.publish(step, result);
             reject(() -> edits.publish(step + 1, result));
             while (clocks.size() < result.receiptEnd()) clocks.add(step);
             if (edits.issued() != result.receiptEnd()) throw new AssertionError();
@@ -34,6 +36,29 @@ final class Issued {
         if (advances < 2 || edits.issued() < 3) throw new AssertionError();
         reject(() -> edits.confirm(1, edits.cell(1)));
         reject(() -> edits.confirm(0, edits.cell(1)));
+        // Use the terrain directory for the second body. The selected pilot
+        // cell must be inside this publication and confirmed only once.
+        int far = ground.issued() - 1;
+        while (far > 0 && ground.cell(far).side() != 1) far--;
+        if (far <= 0) throw new AssertionError("empty target");
+        var rock = ground.cell(far);
+        reject(() -> ground.begin(ground.issued()+1));
+        reject(() -> edits.begin(edits.issued()));
+        var order = ground.begin(far);
+        order.project(rock.x()+.5, rock.y(), rock.z()+.5, 0, 0, 0, .34, 1.8);
+        if (order.next() == far) throw new AssertionError("future receipt");
+        ground.begin(ground.issued());
+        order.project(rock.x()+.5, rock.y(), rock.z()+.5, 0, 0, 0, .34, 1.8);
+        int first = order.next();
+        if (first <= 0) throw new AssertionError("no priority");
+        reject(() -> ground.confirm(first, ground.cell(0)));
+        ground.confirm(first, ground.cell(first));
+        if (!order.done(first) || ground.applied()!=1) throw new AssertionError("authority");
+        reject(() -> ground.confirm(first, ground.cell(first)));
+        ground.seal();
+        ground.begin(ground.issued());
+        while (order.next() >= 0) ground.confirm(order.next(), ground.cell(order.next()));
+        if (!ground.drained() || ground.applied()!=ground.issued()) throw new AssertionError("stranded receipt");
         edits.confirm(0, edits.cell(0));
         edits.seal();
         if (edits.drained()) throw new AssertionError("interrupted prefix");

@@ -24,9 +24,21 @@ final class ContactEdits {
     private volatile int applied;
     private volatile boolean sealed;
 
+    private final ReceiptOrder priority;
+    private int visible;
+
     ContactEdits(ContactSolver source) {
+        this(source, false);
+    }
+
+    static ContactEdits terrain(ContactSolver source) {
+        return new ContactEdits(source, true);
+    }
+
+    private ContactEdits(ContactSolver source, boolean terrain) {
         if (source.receiptCount() != 0) throw new IllegalStateException("late binding");
         this.source = source;
+        priority = terrain ? new ReceiptOrder((x, y, z) -> source.terrainReceipt(x, y, z, visible)) : null;
         pages = new Receipts[1 + (source.all.size() - 1) / PAGE];
     }
 
@@ -83,9 +95,20 @@ final class ContactEdits {
         return pages[index / PAGE].steps[index % PAGE];
     }
 
+    // Limit lookups to the publication paired with this crew pose. A newer
+    // physics step may have appended another batch while the server was busy.
+    ReceiptOrder begin(int end) {
+        if (priority == null || end < visible || end > issued) throw new IllegalStateException("invalid batch");
+        priority.begin(end);
+        visible = end;
+        return priority;
+    }
+
     // Server thread only, after revalidation, mutation and readback.
     void confirm(int index, ContactMaterial.Cell expected) {
-        if (index != applied || cell(index) != expected) throw new IllegalStateException("invalid confirmation");
-        applied = index + 1;
+        if (index != (priority == null ? applied : priority.next()) || cell(index) != expected)
+            throw new IllegalStateException("invalid confirmation");
+        if (priority != null) priority.confirm(index);
+        applied++;
     }
 }

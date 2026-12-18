@@ -18,7 +18,7 @@ public final class ReceiptOrder {
         this.lookup = lookup;
     }
 
-    public void begin(int limit) {
+    void begin(int limit) {
         if (limit < end) throw new IllegalArgumentException("publication went backwards");
         end = limit;
         while (read < size) queued.clear(urgent[read++]);
@@ -35,7 +35,7 @@ public final class ReceiptOrder {
     }
 
     /** Only after the real server edit succeeded and the world state was checked. */
-    public void confirm(int id) {
+    void confirm(int id) {
         if (id < 0 || id != next()) throw new IllegalStateException("unexpected receipt");
         if (read < size) {
             read++;
