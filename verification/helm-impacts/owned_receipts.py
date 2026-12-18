@@ -36,6 +36,44 @@ def audit(lines):
     return _audit(lines, None)
 
 
+def saved_losses(lines, saved):
+    """Reconcile a pair's complete shipyard census, including deferred receipt output."""
+    stock, lost = {}, set()
+    counts = [0, 0]
+    failures, edits, batches = [], [], []
+    for line in lines:
+        row = line.partition('VCERODE ')[2].split()
+        if not row:
+            continue
+        if row[0] == 'STOCK':
+            side, x, y, z = map(int, row[1:])
+            require(side in (0, 1) and (x, y, z) not in stock, 'invalid stock identity')
+            stock[x, y, z] = side
+        elif row[0] == 'STEP':
+            batches.append((int(row[1]), int(row[4])))
+        elif row[0] == 'LOSS':
+            step, index, side, x, y, z = map(int, row[1:])
+            key = x, y, z
+            require(index == len(failures) and key not in lost and stock.get(key) == side,
+                    'invalid loss identity')
+            failures.append((step, side))
+            counts[side] += 1
+            lost.add(key)
+        elif row[0] == 'EDIT':
+            _, index, a, b, cost, _, _ = map(int, row[1:])
+            require(index == len(edits) and (a, b) in ((0, 1), (1, 0)) and cost > 0, 'invalid edit')
+            edits.append(b)
+    require(set(stock.values()) == {0, 1} and stock.keys() - lost == set(saved), 'incorrect saved cells')
+    cursor = 0
+    for step, end in batches:
+        require(cursor <= end <= len(failures), 'invalid failure prefix')
+        for i in range(cursor, end):
+            require(i < len(edits) and failures[i] == (step, edits[i]), 'misattributed edit')
+        cursor = end
+    require(cursor == len(failures) == len(edits), 'unconfirmed failures')
+    return tuple(counts)
+
+
 def audit_drain(lines, saved_losses):
     """Confirm stale-stop delivery only. Counts come from the two independent saved hull censuses."""
     return _audit(lines, tuple(saved_losses))

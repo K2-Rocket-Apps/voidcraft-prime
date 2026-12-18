@@ -115,3 +115,23 @@ class OwnedReceipts(unittest.TestCase):
         for bad in [' VCERODE OWNED 35', ' VCERODE MISSING 29', ' VCERODE RESPONSE 29 mapped']:
             with self.assertRaises(ValueError):
                 audit_drain(observed[:-1] + [bad], (1, 1))
+
+    def test_saved_coordinates_prove_the_removed_cells_even_when_counts_match(self):
+        from owned_receipts import saved_losses
+        lines = ['VCERODE STOCK 0 10 12 14', 'VCERODE STOCK 0 10 12 15',
+                 'VCERODE STOCK 1 2 3 4', 'VCERODE STOCK 1 2 3 5',
+                 'VCERODE STEP 5 100 400 1 0', 'VCERODE STEP 11 60 300 2 0',
+                 'VCERODE LOSS 5 0 1 2 3 4', 'VCERODE LOSS 11 1 0 10 12 14',
+                 'VCERODE EDIT 15 0 0 1 400 7 9', 'VCERODE EDIT 24 1 1 0 300 7 18']
+        saved = {(10, 12, 15), (2, 3, 5)}
+        self.assertEqual((1, 1), saved_losses(lines, saved))
+        for wrong in [{(10, 12, 14), (2, 3, 5)}, saved | {(9, 9, 9)}, set()]:
+            with self.assertRaises(ValueError):
+                saved_losses(lines, wrong)
+        for old, new in [('11 1 0 10', '5 1 0 10'), ('0 0 1 400', '0 1 0 400'),
+                         ('11 1 0 10', '11 1 1 10'), ('LOSS 5', 'SKIP 5'),
+                         ('EDIT 24', 'SKIP 24'), ('EDIT 15 0', 'EDIT 15 1')]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                saved_losses([s.replace(old,new) for s in lines], saved)
+        with self.assertRaises(ValueError):
+            saved_losses(lines + [lines[0]], saved)
