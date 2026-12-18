@@ -1098,6 +1098,40 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void aKeelEntryAndItsNextStepResponseCanBothPrecedeADistantCut() {
+        delayedKeel(new BlockCell(3, 2, 0), 4);
+        var hit = onlyWitness();
+        assertEquals(30, hit.closingSpeed(), 1e-6);
+        assertEquals(2, hit.bodyA().beforeResponse().kinematics().physTickIndex());
+        assertEquals(3, hit.bodyA().after().kinematics().physTickIndex());
+    }
+
+    @Test
+    void aCutBeforeTheResponseCannotUseAnEarlierKeelEntry() {
+        delayedKeel(new BlockCell(3, 2, 0), 3);
+        assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+    }
+
+    @Test
+    void aRemovedNeighbourCannotCarryAProvisionalKeelImpact() {
+        delayedKeel(new BlockCell(1, 0, 0), 4);
+        assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+    }
+
+    private void delayedKeel(BlockCell cut, long firstWrite) {
+        tracker.watch(java.util.Set.of(ship.ship()));
+        geometry.floor = true;
+        offer(1, List.of(vertical(ship, 1, 0.3, -30)));
+        offer(2, List.of(vertical(ship, 2, -0.2, -30.163444)));
+        offer(3, List.of(vertical(ship, 3, -0.16, 3)));
+        geometry.removalsOnly = true;
+        geometry.motionGeneration++;
+        geometry.removed = List.of(cut);
+        geometry.removalStart = firstWrite;
+        run();
+    }
+
+    @Test
     void aSecondKeelStrikeSampledBeforeAnUnrelatedCutSurvivesDelayedIngestion() {
         delayedFall(new BlockCell(3, 2, 0), 3);
         assertEquals(new WorldVector(0, 1, 0), onlyWitness().normal());

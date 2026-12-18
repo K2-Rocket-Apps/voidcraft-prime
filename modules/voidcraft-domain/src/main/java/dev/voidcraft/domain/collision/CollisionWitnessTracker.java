@@ -365,7 +365,7 @@ public final class CollisionWitnessTracker {
         for (int i = 0; i < bodies.size(); i++) {
             Body a = bodies.get(i);
             if (a.historical()) {
-                terrain(a, tick, config, work, List.of());
+                terrain(a, tick, config, work, matchProvisional(a, null, config, work));
                 continue;
             }
             boolean lostSupport = supportLost(a, work);
@@ -558,9 +558,10 @@ public final class CollisionWitnessTracker {
                     && velocity.length() <= 300.00001 && spin.length() <= CollisionSweep.MAX_STEP_ROTATION) {
                 work.poses.add(new Pose(dimension, callback, step.dimensionStep(), ship, b.frame(), true));
             }
+            // The entry can occur one step before braking. Keep the same pre-edit proof on
+            // both steps. A response-free sweep alone can never authorize damage.
             if (watched.contains(ship.ship()) && before.motionGeneration() == after.motionGeneration()
-                    && after.motionGeneration() == liveGeneration - 1
-                    && afterVelocity.minus(velocity).minus(expected).length() > CollisionResponse.RESPONSE_FLOOR) {
+                    && after.motionGeneration() == liveGeneration - 1) {
                 removed = geometry.removedFullCells(ship, before.motionGeneration(), after.sample().capturedNanos());
             }
             if (removed.isEmpty() || removed.size() > CollisionGeometryPort.MAX_REMOVAL_HISTORY) {
@@ -1444,13 +1445,14 @@ public final class CollisionWitnessTracker {
                 if (b == null && patches.size() == 1 && reason == Reason.OUT_OF_ENVELOPE) {
                     checkOtherColumns(patches, config);
                 }
-                if (reason == Reason.NO_RESPONSE) {
+                if (reason == Reason.NO_RESPONSE && (!a.historical()
+                        || a.removed.stream().noneMatch(cell -> distance(cell, patch.a.at) <= 1))) {
                     awaitingResponse.add(patch);
                 } else if (b != null && reason == Reason.MEASURED && measured.size() < MAX_PATCHES_PER_PAIR) {
                     measured.add(patch);
                 }
             }
-            if (!a.historical() && !awaitingResponse.isEmpty() && provisional.size() < MAX_PAIRS) {
+            if (!awaitingResponse.isEmpty() && provisional.size() < MAX_PAIRS) {
                 provisional.put(key(a, b), new PendingContact(a, b, List.copyOf(awaitingResponse),
                         hullRevision(a), b == null ? -1 : hullRevision(b)));
             }
@@ -1467,7 +1469,8 @@ public final class CollisionWitnessTracker {
 
     private List<Patch> matchProvisional(Body a, Body b, CollisionConfig config, Work work) {
         var contact = provisional.remove(key(a, b));
-        if (contact == null || !contact.a.after.equals(a.before) || contact.revisionA != hullRevision(a)
+        if (contact == null || !contact.a.after.equals(a.before) || !contact.a.removed.equals(a.removed)
+                || contact.revisionA != hullRevision(a)
                 || b != null && (!contact.b.after.equals(b.before) || contact.revisionB != hullRevision(b))) {
             return List.of();
         }

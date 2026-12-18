@@ -1551,3 +1551,23 @@ the measured response limit and 4,113,813,723 J were released as resisted.
 This fails the landing requirement. The air behind the fitting must not
 transmit that work to unrelated material. A later main-hull contact needs
 its own physical proof. See #1015 for the unresolved ownership problem.
+
+### Entry and braking captured before a cut (#1007)
+
+Flight bearing28 made a 33.61 m/s first ground contact, followed by another
+bearing on the far corner. The largest centre velocity change occurred at
+26414. The next projected entry was still 0.671 m from the plane, so the
+same-step check correctly rejected it. Projecting the 2,241 remaining
+occupied cells of generation 30 as full cubes showed 16 cells already below
+the surveyed plane at the start of that step. Their entry was one step
+earlier. Both samples preceded the generation 31 removal.
+
+In the recorded-layout control (full cubes, flat floor), dropping the
+response-free historical step yielded HULL_REMOVED at 26408 and only
+UNREACHED_GEOMETRY at 26414. Retaining that step finds a 42.82 m/s entry
+on hull plating at (-28669951,137,12290059). The episode book admits
+1,087,545,278 J normal plus 63,691,815 J slide. This is an offline admission
+control. It does not demonstrate damage, survival or correct physical motion.
+The tracker requires the identical cut history, contiguous frames, current
+cell geometry and the original reach and response checks. The key must
+never cross a cut, revision change, missing frame, or unavailable cell.
