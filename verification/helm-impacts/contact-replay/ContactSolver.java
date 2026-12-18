@@ -238,6 +238,36 @@ class ContactSolver {
 
     private final boolean excavate;
 
+    // At handoff only the surviving local material crosses into the next
+    // episode. Build a fresh solver before publishing, so a stale or incomplete
+    // survey cannot partially overwrite either body's deformation history.
+    static ContactSolver resume(
+            Node[] survivors,
+            List<ReplayMaterials.Cell> survey,
+            boolean excavate,
+            java.util.function.BiPredicate<ReplayMaterials.Cell, String> matches) {
+        record Location(int x, int y, int z) {}
+        var byLocation = new HashMap<Location, Node>();
+        for (Node node : survivors) {
+            if (node.left == 0) continue;
+            var c = node.c;
+            if (byLocation.put(new Location(c.x(), c.y(), c.z()), node) != null)
+                throw new IllegalArgumentException("duplicate source cell");
+        }
+        var next = new ContactSolver(survey, excavate);
+        for (Node target : next.grid.left) {
+            var c = target.c;
+            var source = byLocation.remove(new Location(c.x(), c.y(), c.z()));
+            if (source == null || source.price != target.price || !matches.test(source.c, c.state()))
+                throw new IllegalArgumentException("changed survivor " + c);
+            target.left = source.left;
+            target.shift.set(source.shift);
+            target.size.set(source.size);
+        }
+        if (!byLocation.isEmpty()) throw new IllegalArgumentException("incomplete survivor survey");
+        return next;
+    }
+
     ContactSolver(List<ReplayMaterials.Cell> cells) {
         this(cells, true);
     }

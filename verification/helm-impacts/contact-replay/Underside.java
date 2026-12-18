@@ -9,6 +9,50 @@ import java.util.zip.GZIPInputStream;
 
 /** Flight 35, before first underside load. Coast with fixed mass properties. */
 final class Underside {
+    // Rebuild from the saved survivors in a different order, as happens after
+    // the upper ship separates and falls onto a different collision partner.
+    private static ContactSolver resume(ContactSolver previous, List<ReplayMaterials.Cell> cells) {
+        return ContactSolver.resume(previous.grid.left, cells, false, (cell, state) -> cell.state().equals(state));
+    }
+
+    private static void checkTransfer(ContactSolver previous) {
+        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var expected = new HashMap<ReplayMaterials.Cell, MaterialState>();
+        double carried = 0;
+        for (var cell : previous.l) {
+            if (cell.q.left == 0) continue;
+            expected.put(cell.q.c, new MaterialState(cell));
+            cells.add(cell.q.c);
+            carried += cell.q.price - cell.q.left;
+        }
+        if (carried <= 0) throw new AssertionError("no partial work to resume");
+        Collections.reverse(cells);
+        cells.add(new ReplayMaterials.Cell(1, 0, -61, 0, "Block{minecraft:bedrock}"));
+        var next = resume(previous, cells);
+        check(carried, next.receipts(), .01);
+        if (next.failureCount != 0) throw new AssertionError("duplicated first impact");
+        for (var cell : next.l) {
+            if (!new MaterialState(cell).equals(expected.remove(cell.q.c)))
+                throw new AssertionError("lost prior shape or resistance");
+        }
+        if (!expected.isEmpty()) throw new AssertionError("missing hull");
+        var first = cells.remove(0);
+        reject(previous, cells);
+        cells.add(cells.get(0));
+        reject(previous, cells);
+        cells.set(cells.size() - 1, new ReplayMaterials.Cell(
+                0, first.x(), first.y(), first.z(), "Block{minecraft:gold_block}"));
+        reject(previous, cells);
+    }
+
+    private static void reject(ContactSolver previous, List<ReplayMaterials.Cell> cells) {
+        try {
+            resume(previous, cells);
+            throw new AssertionError("accepted missing, duplicate or replaced material");
+        } catch (IllegalArgumentException expected) {
+            // A new survey is required.
+        }
+    }
     public static void main(String[] arguments) throws Exception {
         var poses = Files.readAllLines(Path.of("below.txt"));
         var a = body(poses.get(0));
@@ -59,7 +103,10 @@ final class Underside {
                         || m.j.lengthSquared() != 0 || m.torqueA.lengthSquared() != 0
                         || m.torqueB.lengthSquared() != 0 || m.nativeOverlaps(a, b) > 0)
                     throw new AssertionError("contact persisted beyond clearance");
-                if (step - released == 10) return;
+                if (step - released == 10) {
+                    checkTransfer(m);
+                    return;
+                }
             } else if (crossed && b.v.y > a.v.y && Envelope.clearance(m, a, b) > 0) {
                 if (top == 0 || bottom == 0 || loaded < 2 || a.spin.length() == 0)
                     throw new AssertionError("crossed without progressive damage and rotation");

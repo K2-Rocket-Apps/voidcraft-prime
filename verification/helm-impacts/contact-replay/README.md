@@ -218,3 +218,10 @@ against changes to ship momentum, and zero displaced soil or debris energy.
 It checks continued crushing and deceleration, without prescribing a block
 count. Return to native physics and the eventual resting pose still need
 live verification.
+
+The separate `Underside` coast test rebuilds contact with a new partner
+after clearance, feeding surviving blocks back in reverse order. Check
+each local voxel's offset, dimensions and remaining work against the
+original before new work is charged. Reconstructing full cubes instead
+would erase 33.87 MJ of partial deformation in this fixture. A changed
+cell, duplicate or missing survivor invalidates the reconstruction.
