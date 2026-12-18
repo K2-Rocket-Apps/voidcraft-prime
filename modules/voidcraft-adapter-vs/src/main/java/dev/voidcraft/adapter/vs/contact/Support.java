@@ -128,7 +128,7 @@ final class Support {
             int z = (int) Math.floor(ship.p.z + corner.z) - grid.lz;
             if (x < 0 || z < 0 || x >= grid.nx || z >= grid.nz) return false;
             var rock = solver.at(x, 0, z);
-            if (rock == null || rock.q.left != rock.q.price) return false;
+            if (rock == null || !rock.q.c.fullCube() || rock.q.left != rock.q.price) return false;
             // The force at the end of the material's reload ramp, projected
             // onto its most closely aligned local axis.
             int face = up.maxComponent();
@@ -137,14 +137,15 @@ final class Support {
             var trial = new ContactSolver.TrialCell(n);
             trial.left = n.left;
             trial.size.set(n.size);
-            double reload = trial.ramp(width) * projection;
+            double ramp = trial.ramp(face, width);
+            double reload = ramp * projection;
             if (!(gap >= -reload)) return false;
             if (travelTime > 0) {
                 var velocity = ship.spin.cross(corner, new Vector3d()).add(ship.v);
                 if (!(velocity.length() * travelTime <= reload + Math.min(0, gap))) return false;
             }
             double limit = trial.slope(face, projection)
-                    * (trial.yieldAt(width) + trial.ramp(width)) * projection;
+                    * (trial.yieldAt(face, width, ramp) + ramp) * projection;
             feet.add(new Foot(n, new Vector3d(1, -corner.z, corner.x), limit,
                     Math.min(ContactSolver.shear(cell), ContactSolver.shear(rock)),
                     trial.slope(face, projection), reload));

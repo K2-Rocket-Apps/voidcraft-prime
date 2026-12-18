@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
+import dev.voidcraft.model.block.BlockCollisionBox;
+import dev.voidcraft.model.block.BlockTypeId;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -44,6 +47,60 @@ final class FullShipContactTest {
         assertThrows(IllegalArgumentException.class, () -> new ContactSolver(List.of(a, duplicate, b)));
         assertThrows(IllegalArgumentException.class, () -> new ContactSolver(List.of(a, b, b)));
         assertEquals(2, new ContactSolver(List.of(a, b)).all.size());
+    }
+
+    @Test
+    void measuredShapeAndResistanceStayTogether() {
+        var type = new BlockTypeId("minecraft", "stone");
+        var top = new BlockCollisionBox(0, .5, 0, 1, 1, 1);
+        var slab = new Sample(type, true, 1.5, 6, List.of(top));
+        var cell = ContactMaterial.Cell.sampled(1, 1, 2, 3, "stone", slab);
+        assertEquals(top, cell.shape());
+        assertEquals(ContactMaterial.Resistance.sampled(slab, false), cell.resistance());
+        var extra = new BlockCollisionBox(0, 0, 0, .5, .5, .5);
+        var stair = new Sample(type, true, 1.5, 6, List.of(top, extra));
+        assertThrows(IllegalArgumentException.class, () ->
+                ContactMaterial.Cell.sampled(1, 1, 2, 3, "stair", stair));
+        assertThrows(IllegalArgumentException.class, () ->
+                ContactMaterial.Cell.sampled(1, 1, 2, 3, "air", Sample.EMPTY));
+    }
+
+    @Test
+    void halfThicknessIsNotPriorDamageAndEmptySpaceCarriesNoLoad() {
+        var material = new ContactMaterial.Resistance(640000, .33);
+        var bottom = new BlockCollisionBox(0, 0, 0, 1, .5, 1);
+        var top = new BlockCollisionBox(0, .5, 0, 1, 1, 1);
+        var a = new ContactMaterial.Cell(0, 0, 0, 0, "bottom", material, false, bottom);
+        var b = new ContactMaterial.Cell(1, 0, 0, 0, "top", material, false, top);
+        var solver = new ContactSolver(List.of(a, b));
+        var one = new Manifold.Body(new Vector3d(), new Vector3d(), new Quaterniond(),
+                new Vector3d(), new Vector3d(), 1000, new Matrix3d().scaling(1000));
+        var two = new Manifold.Body(new Vector3d(0, .2, 0), new Vector3d(), new Quaterniond(),
+                new Vector3d(0, -3, 0), new Vector3d(), 1000, new Matrix3d().scaling(1000));
+        assertEquals(0, solver.localOverlaps(one, two));
+        assertEquals(1, solver.nativeOverlaps(one, two));
+        var clear = solver.step(one, two, 1. / 60, 32);
+        assertNotNull(clear);
+        assertEquals(0., clear.spent());
+        assertEquals(-3., two.v.y);
+        assertEquals(0., solver.receipts());
+        var trial = solver.l[0];
+        trial.size.set(trial.q.size);
+        trial.left = trial.q.left;
+        assertEquals(.5, trial.size.y);
+        assertEquals(-.25, trial.q.shift.y);
+        assertEquals(4 * trial.slope(0, 1), trial.slope(1, 1), 1e-6);
+        two.p.y = .02;
+        var hit = solver.step(one, two, 1. / 60, 32);
+        assertNotNull(hit);
+        assertTrue(hit.spent() > 0 && hit.spent() <= 2250);
+        assertEquals(hit.spent(), solver.receipts(), .001);
+        assertEquals(0, solver.unresolved(one, two));
+        var changed = new ContactMaterial.Cell(0, 0, 0, 0, "bottom", material, false, top);
+        assertThrows(IllegalArgumentException.class, () -> ContactSolver.resume(
+                solver.grid.left, List.of(changed, b), false, (cell, state) -> true));
+        assertThrows(IllegalArgumentException.class, () -> new ContactMaterial.Cell(
+                0, 0, 0, 0, "fence", material, false, new BlockCollisionBox(0, 0, 0, 1, 1.5, 1)));
     }
 
     private static Manifold.Body body(String row) {

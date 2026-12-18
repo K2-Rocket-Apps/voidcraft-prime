@@ -132,15 +132,23 @@ class ContactSolver {
             return Math.abs(p.end[k].dot(axis));
         }
 
+        // The strain reference is the undeformed thickness on this
+        // axis. Empty space inside a block is never plastic deformation.
+        double ramp(int axis, double width) {
+            double initial = q.c.width(axis);
+            return initial * ramp(width / initial);
+        }
+
+        double yieldAt(int axis, double width, double reload) {
+            double initial = q.c.width(axis);
+            return initial * yieldAt(width / initial, reload / initial);
+        }
+
         double ramp(double w) {
             double headroom = Math.max(0, 2 * w - left / q.price);
             // Keep the reload interval at least one yield strain of the surviving layer.
             // The work integral below still terminates exactly at the remaining joules.
             return Math.max(w * Y, Math.min(Y, .5 * headroom));
-        }
-
-        double yieldAt(double w) {
-            return yieldAt(w, ramp(w));
         }
 
         double yieldAt(double w, double ramp) {
@@ -151,8 +159,8 @@ class ContactSolver {
 
         double slope(int k, double proj) {
             double w = size.get(k);
-            double r = ramp(w);
-            return slope(w, proj, r, yieldAt(w, r));
+            double r = ramp(k, w);
+            return slope(w, proj, r, yieldAt(k, w, r));
         }
 
         double slope(double w, double proj, double ramp, double stress) {
@@ -161,8 +169,8 @@ class ContactSolver {
 
         double trim(int k, Vector3d axis, Pose p, double d, double sign) {
             if (d <= 0) return 0;
-            double w = size.get(k), r = ramp(w);
-            return trim(k, axis, p, d, sign, span(k, axis, p), w, r, yieldAt(w, r));
+            double w = size.get(k), r = ramp(k, w);
+            return trim(k, axis, p, d, sign, span(k, axis, p), w, r, yieldAt(k, w, r));
         }
 
         double trim(int k, Vector3d axis, Pose p, double d, double sign,
@@ -445,7 +453,8 @@ class ContactSolver {
         for (Node target : targets) {
             var c = target.c;
             var source = byLocation.remove(new Location(c.x(), c.y(), c.z()));
-            if (source == null || !source.c.resistance().equals(c.resistance()) || !matches.test(source.c, c.state()))
+            if (source == null || !source.c.resistance().equals(c.resistance())
+                    || !source.c.shape().equals(c.shape()) || !matches.test(source.c, c.state()))
                 throw new IllegalArgumentException("changed survivor " + c);
             target.left = source.left;
             target.shift.set(source.shift);
@@ -478,7 +487,8 @@ class ContactSolver {
         boolean paged = (long) grid.nx * grid.ny > MAX_REFERENCES / grid.nz;
         r = Arrays.stream(grid.right).map(n -> new TrialCell(n, paged)).toArray(TrialCell[]::new);
         continuousFloor = grid.ny == 1 && (long) grid.nx * grid.nz == r.length && r.length > 0
-                && Arrays.stream(r).allMatch(c -> r[0].q.c.state().equals(c.q.c.state())
+                && Arrays.stream(r).allMatch(c -> c.q.c.fullCube()
+                        && r[0].q.c.state().equals(c.q.c.state())
                         && r[0].q.c.protectedTerrain() == c.q.c.protectedTerrain()
                         && r[0].q.c.resistance().equals(c.q.c.resistance()));
         lookup = !paged
@@ -624,7 +634,7 @@ class ContactSolver {
     private void shareEntry(TrialCell x, TrialCell y, double entry) {
         int i = x.face(normal, u.end), j = y.face(normal, v.end);
         double sx = normal.dot(u.end[i]), sy = normal.dot(v.end[j]);
-        double ramp = x.ramp(x.size.get(i)) * Math.abs(sx) + y.ramp(y.size.get(j)) * Math.abs(sy);
+        double ramp = x.ramp(i, x.size.get(i)) * Math.abs(sx) + y.ramp(j, y.size.get(j)) * Math.abs(sy);
         if (depth >= ramp) return;
         double band = Math.sqrt(EPS * ramp);
         blendedNormal.zero();
@@ -747,8 +757,8 @@ class ContactSolver {
                     : -(gap + (terminal - gap) * hi);
             if (routing && Double.isFinite(rightBody.mass)) {
                 int i = x.face(normal, u.end), j = y.face(normal, v.end);
-                double ramp = x.ramp(x.size.get(i)) * Math.abs(normal.dot(u.end[i]))
-                        + y.ramp(y.size.get(j)) * Math.abs(normal.dot(v.end[j]));
+                double ramp = x.ramp(i, x.size.get(i)) * Math.abs(normal.dot(u.end[i]))
+                        + y.ramp(j, y.size.get(j)) * Math.abs(normal.dot(v.end[j]));
                 if (resolveTies && -gap >= ramp && x.q.left < x.q.price && y.q.left < y.q.price) {
                     // Do not repay the inherited elastic deflection at arbitrarily
                     // small approach speeds. Require any remaining preload to
@@ -908,8 +918,8 @@ class ContactSolver {
         // bear full pressure the original plastic stroke is unchanged.
         int i = x.face(normal, u.start);
         int j = y.face(normal, v.start);
-        double reload = x.ramp(x.size.get(i)) * Math.abs(normal.dot(u.start[i]))
-                + y.ramp(y.size.get(j)) * Math.abs(normal.dot(v.start[j]));
+        double reload = x.ramp(i, x.size.get(i)) * Math.abs(normal.dot(u.start[i]))
+                + y.ramp(j, y.size.get(j)) * Math.abs(normal.dot(v.start[j]));
         if (peak >= reload) return full;
         return peak + (peak / reload) * (full - peak);
     }
@@ -1469,8 +1479,9 @@ class ContactSolver {
             int face = x.face(v.start[1], u.start);
             double projection = v.start[1].dot(u.start[face]);
             double width = x.size.get(face);
-            double paid = .5 * (1 - width) + Math.signum(projection) * x.q.shift.get(face);
-            double allowance = Math.min(paid, x.ramp(width)) * Math.abs(projection);
+            double paid = .5 * (x.q.c.width(face) - width)
+                    + Math.signum(projection) * (x.q.shift.get(face) - x.q.c.shift(face));
+            double allowance = Math.min(paid, x.ramp(face, width)) * Math.abs(projection);
             if (end > start && -start <= allowance && x.q.left < x.q.price && x.left == x.q.left)
                 reloading.put(new Pair(x, y, 0), -end);
             return 2;
@@ -1553,8 +1564,8 @@ class ContactSolver {
             // The pressure solve and the cut use exactly the same starting
             // widths. Recompute after each cut, never across solver retries.
             double wa = x.size.get(a), wb = y.size.get(b);
-            double rampA = x.ramp(wa), rampB = y.ramp(wb);
-            double stressA = x.yieldAt(wa, rampA), stressB = y.yieldAt(wb, rampB);
+            double rampA = x.ramp(a, wa), rampB = y.ramp(b, wb);
+            double stressA = x.yieldAt(a, wa, rampA), stressB = y.yieldAt(b, wb, rampB);
             double ka = x.slope(wa, ca, rampA, stressA), kb = y.slope(wb, cb, rampB, stressB);
             double ra = rampA * ca, rb = rampB * cb;
             double flowA = ka * stressA * ca, flowB = kb * stressB * cb;
@@ -2085,8 +2096,8 @@ class ContactSolver {
         if (axis.dot(end) < .99 || startDelta.dot(axis) * endDelta.dot(end) <= 0) return 0;
         int i = x.face(axis, u.start);
         int j = y.face(axis, v.start);
-        double allowance = x.ramp(x.size.get(i)) * Math.abs(axis.dot(u.start[i]))
-                + y.ramp(y.size.get(j)) * Math.abs(axis.dot(v.start[j]));
+        double allowance = x.ramp(i, x.size.get(i)) * Math.abs(axis.dot(u.start[i]))
+                + y.ramp(j, y.size.get(j)) * Math.abs(axis.dot(v.start[j]));
         double remaining = x.radius(end, u.end) + y.radius(end, v.end) - Math.abs(endDelta.dot(end));
         if (!(remaining < first)) return 0;
         if (first > allowance) {

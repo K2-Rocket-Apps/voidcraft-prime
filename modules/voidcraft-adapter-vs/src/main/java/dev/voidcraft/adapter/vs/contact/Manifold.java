@@ -58,6 +58,8 @@ final class Manifold {
 
         Node(ContactMaterial.Cell c) {
             this.c = c;
+            size.set(c.width(0), c.width(1), c.width(2));
+            shift.set(c.shift(0), c.shift(1), c.shift(2));
             price = left = c.cost();
         }
 

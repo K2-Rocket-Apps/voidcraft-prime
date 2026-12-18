@@ -4,6 +4,7 @@ import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Deformable;
+import dev.voidcraft.model.block.BlockCollisionBox;
 import java.util.Objects;
 
 /** A contact survey must carry a quote from the authoritative server sample. */
@@ -33,13 +34,50 @@ public final class ContactMaterial {
     }
 
     public record Cell(int side, int x, int y, int z, String state, Resistance resistance,
-                       boolean protectedTerrain) {
+                       boolean protectedTerrain, BlockCollisionBox shape) {
         public Cell {
             if (side != 0 && side != 1) throw new IllegalArgumentException("invalid contact side");
             Objects.requireNonNull(state);
             if (side != 1 && protectedTerrain) throw new IllegalArgumentException("not a terrain target");
             protectedTerrain |= side == 1 && state.equals("Block{minecraft:bedrock}");
             Objects.requireNonNull(resistance);
+            Objects.requireNonNull(shape);
+            if (shape.minX() < 0 || shape.minY() < 0 || shape.minZ() < 0
+                    || shape.maxX() > 1 || shape.maxY() > 1 || shape.maxZ() > 1)
+                throw new IllegalArgumentException("shape extends outside indexed cell");
+        }
+
+        public Cell(int side, int x, int y, int z, String state, Resistance resistance, boolean protectedTerrain) {
+            this(side, x, y, z, state, resistance, protectedTerrain, BlockCollisionBox.FULL_CELL);
+        }
+
+        /** Refuse unsupported shapes before claiming a pair. Do not fill cavities or duplicate work. */
+        public static Cell sampled(int side, int x, int y, int z, String state, Sample sample) {
+            if (sample.shape().size() != 1)
+                throw new IllegalArgumentException("expected one solid box for " + sample.type());
+            return new Cell(side, x, y, z, state, Resistance.sampled(sample, false), false, sample.shape().get(0));
+        }
+
+        boolean fullCube() {
+            return shape.equals(BlockCollisionBox.FULL_CELL);
+        }
+
+        double width(int axis) {
+            return switch (axis) {
+                case 0 -> shape.maxX() - shape.minX();
+                case 1 -> shape.maxY() - shape.minY();
+                case 2 -> shape.maxZ() - shape.minZ();
+                default -> throw new IllegalArgumentException("axis");
+            };
+        }
+
+        double shift(int axis) {
+            return switch (axis) {
+                case 0 -> .5 * (shape.maxX() + shape.minX() - 1);
+                case 1 -> .5 * (shape.maxY() + shape.minY() - 1);
+                case 2 -> .5 * (shape.maxZ() + shape.minZ() - 1);
+                default -> throw new IllegalArgumentException("axis");
+            };
         }
 
         public Cell(int side, int x, int y, int z, String state, Resistance resistance) {
