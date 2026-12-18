@@ -151,3 +151,24 @@ the solver reused three private scratch vectors. On JVMs with allocation
 accounting, the regression allows 128 bytes per evaluation averaged over
 the run. This limit detects temporary vector churn. It has no effect on
 the contact count, transferred impulse, failure work or edit budget.
+
+## Crew exposure while rock edits are pending (#1018)
+
+The integrated rock9 flight recorded the standing Survival pilot's bounding
+box in solid terrain that had already failed in the solver. The overlap
+detector expands the box by 4 cm. Replay the observed server throughput
+with ReceiptReplay. The gzip fixture starts with edit ID, side (1 for
+terrain), and original voxel coordinates. Tick rows hold the server tick,
+pilot feet position, estimated hull point velocity, published ID limit,
+number of successful edits and observed count of pending rock cells in
+the expanded player box. Velocity uses the input of the first physics step
+with that published count, including angular velocity about the ship centre.
+
+The original FIFO replay touched 2, 6 and 6 pending cells on ticks 864,
+866 and 867. Projecting the pilot path without the first tick of vanilla
+fall left four cells on tick 866. Including that allowance cleared the
+three recorded exposures while keeping every tick's edit count. The test
+also checks rejection, duplicate requests, negative coordinates, future
+IDs and exactly-once confirmation. Timing and live player response require
+separate tests. This replay cannot grant permission, guarantee future
+server throughput, or establish that a client has rendered the terrain.
