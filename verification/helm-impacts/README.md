@@ -1509,3 +1509,18 @@ fallback. The stone behind it requires its own 256,000 J. An air gap, a
 denied cut or a replacement blocks that path. FabricTerrainFractureTest
 checks the actual Minecraft persistent state. A successful cut neither
 identifies the cause of the rigid response nor proves coupling.
+
+### Verify the identity of an excavation receipt (#1008)
+
+When a mountain recording has episode telemetry, require each increase
+in terrain work in the first two ticks to match side B of that strike's
+receipts in the same tick. TerrainPaymentTest originally accepted another
+episode's work, a late payment, an overpayment and an unpaid cut. The
+separate counter and material checks remain mandatory. Cutting only
+leaves or snow cannot certify the exposed-rock case.
+
+A second reconstruction of ridge 17 extracted the actual 28 full chunks
+and 2,436 hull positions from its save. It recovered the same single
+136.93 m/s witness on callback 41156. The three surveyed cells along
+that path contained nonpersistent spruce leaves. Full cube proxies and
+representative inertia still limit the replay.

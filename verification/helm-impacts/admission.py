@@ -74,6 +74,7 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
     receipts = []
     separated = set()
     paid_before_separation = {}
+    terrain_paid = {}
     for line in log:
         # The game can consume multiple physics callbacks before a single world commit.
         # Preserve the order of the game-thread separation and receipt notifications.
@@ -84,7 +85,10 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
         if 'HELMSEPARATED ' in line:
             separated.add(line.split('HELMSEPARATED ')[1].split()[0])
         if 'HELMPAID ' in line:
-            key, _, _, a, b, _ = line.split('HELMPAID ')[1].split()
+            key, _, when, a, b, _ = line.split('HELMPAID ')[1].split()
+            if require_excavation:
+                slot = key, int(when)
+                terrain_paid[slot] = terrain_paid.get(slot, 0) + int(b)
             if key not in separated:
                 paid_before_separation[key] = paid_before_separation.get(key, 0) + int(a) + int(b)
         if 'HELMBALANCE ' in line or 'HELMPAID ' in line or 'HELMENERGY ' in line:
@@ -236,6 +240,7 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
               'tick', context, 'witness', speed, 'new', new_work, 'totals', receipt.groups())
         if speed < (minimum if label != 'fall' else 10) or not new_work or min(new_work) <= 0:
             errors.append(label + ' lacks a qualifying witness and committed work')
+        terrain_episode = None
         if receipts:
             matches = [row for row in episodes if row['source'][0] == str(step)
                        and set(row['source'][1:]) == target and row['opened'] == context]
@@ -246,6 +251,8 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
                 if episode['kinetic_drop'] is None:
                     errors.append(f'{label} lacks stable pre/post energy samples')
                 key = episode['episode']
+                if is_ground:
+                    terrain_episode = key
                 if key in separated and 2 * paid_before_separation.get(key, 0) <= episode['consumed']:
                     errors.append(f'{label} paid at least half of episode work after separation')
                 outstanding = episode['pending'] + episode['reserved']
@@ -279,6 +286,12 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
                     if (any(j <= 0 for _, j in edits)
                             or sum(j for _, j in edits) != excavation[t + 1] - excavation[t]):
                         errors.append('rock excavation receipts disagree with terrain work')
+                    # In this isolated flight the exact terrain side of the selected
+                    # episode must fund every cut in its own tick. Another contact's
+                    # receipts or a later settlement cannot certify this approach.
+                    if terrain_episode is not None and (
+                            terrain_paid.get((terrain_episode, t), 0) != excavation[t + 1] - excavation[t]):
+                        errors.append(f'rock payment mismatch for {terrain_episode} at {t}')
                     rock += sum(j for material, j in edits if material in ROCK)
                 if rock <= 0:
                     errors.append('missing fresh rock excavation')

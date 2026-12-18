@@ -344,3 +344,27 @@ class FreePairTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'ground'):
             verify(setup + trace() + ['HELMHIT 76 MEASURED 9.26 bodies=2/ground'], 'pair', 90,
                    require_clear_pads=True)
+
+
+class TerrainPaymentTest(unittest.TestCase):
+    def rock(self, cost, tick=9, other=0):
+        rows = mountain(8, 10)
+        for i, value in zip((3, 5, 6, 7), (2, 3, 3, 4)):
+            rows[i] += f' terrainJ={value}'
+        rows.insert(5, 'HELMEXCAVATION minecraft:stone 1')
+        rows.extend(['HELMENERGY 88 2 100 1 0 0 0 2 2 2 false 2000 2000',
+                     f'HELMBALANCE ce-1-1 88 9 2 ground {8+cost} 0 0 {8+cost} 0 {{}}',
+                     'HELMPAID ce-1-1 1 9 8 0 COMMITTED',
+                     f'HELMPAID ce-1-1 2 {tick} 0 {cost} COMMITTED'])
+        if other:
+            rows.extend(['HELMBALANCE ce-2-1 87 9 1 ground 2 0 0 2 0 {}',
+                         'HELMPAID ce-2-1 1 9 1 1 COMMITTED'])
+        return rows
+
+    def test_paid_rock_matches_the_strike_and_the_tick(self):
+        verify(self.rock(1), 'mountain', 90, require_excavation=True)
+
+    def test_unrelated_rock_cannot_certify_the_strike(self):
+        for cost, tick, other in ((0, 9, 1), (1, 10, 0), (2, 9, 0), (0, 9, 0)):
+            with self.subTest(cost=cost, tick=tick, other=other), self.assertRaisesRegex(SystemExit, 'rock payment'):
+                verify(self.rock(cost, tick, other), 'mountain', 90, require_excavation=True)
