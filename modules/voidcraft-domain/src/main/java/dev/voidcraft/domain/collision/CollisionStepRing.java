@@ -6,6 +6,7 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -40,6 +41,28 @@ public final class CollisionStepRing {
                 Optional<WorldVector> knownLinearAcceleration) {
             this(sample, deltaSeconds, fixed, sleeping, loadFreeze, unmodelledForces, motionGeneration,
                     knownLinearAcceleration, Ownership.NONE);
+        }
+
+        /** Add a confirmed filter without forgetting any other filter in the same interval. */
+        public Body withOwnedPeer(ShipHandle peer) {
+            if (sample.kinematics().ship().ship().equals(peer.ship())) {
+                throw new IllegalArgumentException("self collision filter");
+            }
+            if (ownership.peers().contains(peer)) {
+                return this;
+            }
+            var peers = new HashSet<>(ownership.peers());
+            peers.add(peer);
+            return withOwnership(new Ownership(ownership.terrain(), peers));
+        }
+
+        public Body withOwnedTerrain() {
+            return ownership.terrain() ? this : withOwnership(new Ownership(true, ownership.peers()));
+        }
+
+        private Body withOwnership(Ownership confirmed) {
+            return new Body(sample, deltaSeconds, fixed, sleeping, loadFreeze, unmodelledForces,
+                    motionGeneration, knownLinearAcceleration, confirmed);
         }
 
         boolean ownsPairWith(Body other) {

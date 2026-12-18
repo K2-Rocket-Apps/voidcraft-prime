@@ -66,10 +66,7 @@ final class CollisionWitnessTrackerTest {
     }
 
     private static CollisionStepRing.Body owned(CollisionStepRing.Body b, ShipHandle peer) {
-        var ownership = new CollisionStepRing.Ownership(peer == null,
-                peer == null ? java.util.Set.of() : java.util.Set.of(peer));
-        return new CollisionStepRing.Body(b.sample(), b.deltaSeconds(), b.fixed(), b.sleeping(), b.loadFreeze(),
-                b.unmodelledForces(), b.motionGeneration(), b.knownLinearAcceleration(), ownership);
+        return peer == null ? b.withOwnedTerrain() : b.withOwnedPeer(peer);
     }
 
     @Test
@@ -86,6 +83,26 @@ final class CollisionWitnessTrackerTest {
         offer(2, List.of(owned(body(ship, 2, .99, -1), null)));
         run();
         assertEquals(130, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void aTerrainClaimAndTwoShipFiltersAccumulateRegardlessOfOrder() {
+        var other = world.directory().resolve(world.addShip(pairFrame(.98, 0), MASS, Map.of(HULL, PLATE)))
+                .orElseThrow();
+        var third = world.directory().resolve(world.addShip(frame(400), MASS, Map.of(HULL, PLATE))).orElseThrow();
+        var first = pairBody(ship, 1, 0, 0, 10, 0);
+        var combined = first.withOwnedPeer(other).withOwnedTerrain().withOwnedPeer(third);
+        assertEquals(new CollisionStepRing.Ownership(true, java.util.Set.of(other, third)), combined.ownership());
+        assertEquals(combined, first.withOwnedTerrain().withOwnedPeer(third).withOwnedPeer(other));
+        assertEquals(combined, combined.withOwnedPeer(other).withOwnedTerrain());
+        assertEquals(CollisionStepRing.Ownership.NONE, first.ownership());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> first.withOwnedPeer(ship));
+        surfaces.demand(other.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        offer(1, List.of(combined, pairBody(other, 1, .98, 0, 0, 0)));
+        offer(2, List.of(pairBody(other, 2, .98, 0, 0, .1), pairBody(ship, 2, 0, .5, 10, -.1)));
+        run();
+        assertTrue(tracker.latest().results().stream().noneMatch(row -> row.witness().isPresent()));
     }
 
     @Test
