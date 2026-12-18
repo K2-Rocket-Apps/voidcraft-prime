@@ -6,6 +6,38 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 final class TerrainCaptureTest {
+    private static void emptySections() {
+        var calls = new AtomicInteger();
+        var sampled = new ArrayList<Integer>();
+        var loaded = new AtomicBoolean(true);
+        var source = new TerrainCapture.Source() {
+            public boolean resident(int x, int z) { return loaded.get(); }
+            public boolean emptySection(int x, int y, int z) {
+                if (!loaded.get()) throw new AssertionError("queried unavailable section");
+                calls.incrementAndGet();
+                return y < -16 || y >= 0;
+            }
+            public ContactMaterial.Cell read(int x, int y, int z) {
+                sampled.add(y);
+                return ReplayMaterials.recorded(1, x, y, z, "Block{minecraft:stone}");
+            }
+        };
+        var capture = new TerrainCapture(-2, -19, 0, -1, 3, 1, 9);
+        var budget = new AtomicInteger(1);
+        if (capture.advance(9, source, () -> budget.getAndDecrement() > 0) || !sampled.isEmpty())
+            throw new AssertionError("read cells inside verified air");
+        loaded.set(false);
+        if (capture.advance(9, source, () -> true) || !sampled.isEmpty())
+            throw new AssertionError("skipped unloaded section");
+        loaded.set(true);
+        if (!capture.advance(9, source, () -> true) || calls.get() != 3 || sampled.size() != 16)
+            throw new AssertionError("unexpected number of section reads");
+        var result = capture.take(9);
+        for (int i = 0; i < 16; i++)
+            if (sampled.get(i) != i - 16 || result.get(i).y() != i - 16)
+                throw new AssertionError("lost negative Y boundary");
+    }
+
     private static void rejects(Runnable action) {
         try {
             action.run();
@@ -16,6 +48,7 @@ final class TerrainCaptureTest {
     }
 
     public static void main(String[] args) throws Exception {
+        emptySections();
         // ridge104: the integrated client initializes the adapter classes
         // before the server thread can own the first terrain measurement.
         var init = new FutureTask<>(() -> new TerrainCapture(-17, 48, -1, -15, 51, 1, 7));

@@ -12,6 +12,9 @@ public final class TerrainCapture {
         /** Acquire a resident column without loading it. Rechecked on every resume. */
         boolean resident(int x, int z);
 
+        /** True only for a resident, verified all-air 16-block section containing this cell. */
+        default boolean emptySection(int x, int y, int z) { return false; }
+
         /** A null cell means verified empty space, never an unavailable measurement. */
         ContactMaterial.Cell read(int x, int y, int z);
     }
@@ -54,18 +57,30 @@ public final class TerrainCapture {
         check(current);
         active = true;
         boolean acquired = false;
+        int sectionEnd = y;
         try {
             while (z < maxZ) {
                 if (!permits.getAsBoolean()) return false;
                 if (!acquired && !source.resident(x, z)) return false;
                 acquired = true;
-                var cell = source.read(x, y, z);
-                if (cell != null) {
-                    if (cell.side() != 1 || cell.x() != x || cell.y() != y || cell.z() != z)
-                        throw new IllegalStateException("wrong terrain measurement");
-                    stock.add(cell);
+                if (y == sectionEnd) {
+                    sectionEnd = (int) Math.min(maxY, (long) (y | 15) + 1);
+                    if (source.emptySection(x, y, z)) {
+                        // A skipped range still consumes this budget check.
+                        y = sectionEnd;
+                    }
                 }
-                if (++y == maxY) {
+                if (y < sectionEnd) {
+                    var cell = source.read(x, y, z);
+                    if (cell != null) {
+                        if (cell.side() != 1 || cell.x() != x || cell.y() != y || cell.z() != z)
+                            throw new IllegalStateException("wrong terrain measurement");
+                        stock.add(cell);
+                    }
+                    y++;
+                }
+                if (y == maxY) {
+                    sectionEnd = minY;
                     acquired = false;
                     y = minY;
                     if (++x == maxX) {

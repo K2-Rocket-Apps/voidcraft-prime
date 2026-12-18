@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.adapter.vs.contact.ContactMaterial;
+import dev.voidcraft.adapter.vs.contact.TerrainCapture;
 import dev.voidcraft.domain.collision.CollisionGeometryPort;
 import dev.voidcraft.domain.collision.CollisionMaterialPort;
 import dev.voidcraft.model.block.BlockCollisionBox;
@@ -36,6 +38,46 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
     private static final ResourceLocation BREACH_FIELD = new ResourceLocation("voidcraft", "breach_field");
     private final VsShipAdapter ships;
     private final StateShapes shapes = new StateShapes();
+
+    /**
+     * Advance an owned-contact survey on its level's server thread. Only
+     * verified air is skipped. The caller prices every other state, including
+     * unbreakable terrain, and invalidates the generation on a world change.
+     * No level or chunk reference is handed to the worker that builds the grid.
+     */
+    public static boolean captureTerrain(ServerLevel level, TerrainCapture capture, long generation,
+            java.util.function.BooleanSupplier permits,
+            java.util.function.BiFunction<BlockPos, BlockState, ContactMaterial.Cell> measure) {
+        if (!level.getServer().isSameThread()) {
+            throw new IllegalStateException("terrain capture outside server thread");
+        }
+        return capture.advance(generation, new TerrainCapture.Source() {
+            private LevelChunk chunk;
+
+            @Override
+            public boolean resident(int x, int z) {
+                if (ValkyrienSkies.api().isChunkInShipyard(level, x >> 4, z >> 4)) { return false; }
+                chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+                return chunk != null;
+            }
+
+            @Override
+            public boolean emptySection(int x, int y, int z) {
+                int section = y >> 4;
+                if (section < level.getMinSection() || section >= level.getMaxSection()) {
+                    throw new IllegalArgumentException("survey outside build height");
+                }
+                return chunk.getSection(section - level.getMinSection()).hasOnlyAir();
+            }
+
+            @Override
+            public ContactMaterial.Cell read(int x, int y, int z) {
+                var at = new BlockPos(x, y, z);
+                var state = chunk.getBlockState(at);
+                return state.isAir() ? null : measure.apply(at, state);
+            }
+        }, permits);
+    }
 
     public VsCollisionGeometry(VsShipAdapter ships) {
         this.ships = ships;
