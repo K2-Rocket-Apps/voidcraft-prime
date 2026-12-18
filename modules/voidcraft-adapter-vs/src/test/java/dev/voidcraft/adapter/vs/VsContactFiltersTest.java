@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -113,5 +114,40 @@ class VsContactFiltersTest {
         assertTrue(after.get(a).terrain());
         assertTrue(after.get(a).peers().isEmpty());
         assertEquals(Set.of(b), before.get(a).peers());
+    }
+
+    @Test
+    void rejectConflictingBindingsBeforeMutingAnAdditionalNativePair() {
+        var c = new ShipHandle(new ShipKey(3), ShipEpoch.INITIAL);
+        var next = new ShipHandle(a.ship(), new ShipEpoch(2));
+        allowed = true;
+        assertTrue(book.acquire(level, pair, .1));
+        assertTrue(book.acquire(level, ground, .1));
+        for (var conflict : java.util.List.of(
+                new VsContactFilters.Pair("space", 6, next, 8, c),
+                new VsContactFilters.Pair("space", 8, c, 9, a),
+                new VsContactFilters.Pair("space", 7, b, 8, next),
+                new VsContactFilters.Pair("space", 0, c, 7, b),
+                new VsContactFilters.Pair("space", 8, c, 7, null),
+                new VsContactFilters.Pair("space", 7, b, 9, null))) {
+            assertFalse(book.acquire(level, conflict, .2), conflict::toString);
+        }
+        assertEquals(2, disables);
+        assertTrue(book.claims("space", Map.of(6L, a, 7L, b, 8L, next)).isEmpty());
+        assertTrue(book.acquire(level, new VsContactFilters.Pair("space", 7, b, 0, null), .1));
+        assertTrue(book.release(level, ground, .1, true));
+        assertTrue(book.release(level, pair, .1, true));
+        assertTrue(book.acquire(level, new VsContactFilters.Pair("space", 6, next, 8, c), .1));
+    }
+
+    @Test
+    void cannotMuteMoreBodiesThanCanBePublished() {
+        allowed = true;
+        for (int i = 1; i <= CollisionStepRing.MAX_BODIES + 1; i++) {
+            var ship = new ShipHandle(new ShipKey(i), ShipEpoch.INITIAL);
+            var contact = new VsContactFilters.Pair("space", i, ship, 0, null);
+            assertEquals(i <= CollisionStepRing.MAX_BODIES, book.acquire(level, contact, .2));
+        }
+        assertEquals(CollisionStepRing.MAX_BODIES, disables);
     }
 }

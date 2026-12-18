@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs;
 import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.collision.CollisionStepRing.Ownership;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -56,8 +57,10 @@ final class VsContactFilters {
      * could charge a native collision for a force that came from the contact solver.
      */
     Optional<Map<ShipHandle, Ownership>> claims(String dimension, Map<Long, ShipHandle> live) {
-        if (live.size() > CollisionStepRing.MAX_BODIES || new HashSet<>(live.values()).size() != live.size()) {
-            return Optional.empty();
+        if (live.size() > CollisionStepRing.MAX_BODIES) { return Optional.empty(); }
+        var identities = new HashSet<ShipKey>();
+        for (var ship : live.values()) {
+            if (ship == null || !identities.add(ship.ship())) { return Optional.empty(); }
         }
         var terrain = new HashSet<ShipHandle>();
         var peers = new HashMap<ShipHandle, Set<ShipHandle>>();
@@ -87,12 +90,47 @@ final class VsContactFilters {
         return current.equals(active.get(current.key()));
     }
 
+    // A single pair key does not detect an engine ID rebound on a
+    // different pair. Check the dimension before calling the engine.
+    // Rebuild only on acquisition, so rejected disables and failed
+    // releases cannot leave a second, divergent ownership table.
+    private static final class Bindings {
+        private final Map<Long, ShipHandle> bodies = new HashMap<>();
+        private final Map<ShipKey, Long> ids = new HashMap<>();
+        private Long ground;
+
+        boolean add(Pair pair) {
+            return bind(pair.firstId(), pair.first()) && bind(pair.secondId(), pair.second());
+        }
+
+        private boolean bind(long id, ShipHandle ship) {
+            if (ship == null) {
+                if (bodies.containsKey(id) || ground != null && ground != id) { return false; }
+                ground = id;
+                return true;
+            }
+            if (ground != null && ground == id) { return false; }
+            ShipHandle previous = bodies.putIfAbsent(id, ship);
+            if (previous != null) { return previous.equals(ship); }
+            return bodies.size() <= CollisionStepRing.MAX_BODIES && ids.putIfAbsent(ship.ship(), id) == null;
+        }
+    }
+
+    private boolean compatible(Pair current) {
+        var bindings = new Bindings();
+        for (Pair pair : active.values()) {
+            if (pair.dimension().equals(current.dimension()) && !bindings.add(pair)) { return false; }
+        }
+        return bindings.add(current);
+    }
+
     boolean acquire(PhysLevel level, Pair current, double gap) {
         if (!current.dimension().equals(level.getDimension()) || !Double.isFinite(gap) || gap <= 0) {
             return false;
         }
         Filter key = current.key();
-        if (active.containsKey(key) || !level.disableCollisionBetween(current.firstId(), current.secondId())) {
+        if (active.containsKey(key) || !compatible(current)
+                || !level.disableCollisionBetween(current.firstId(), current.secondId())) {
             return false;
         }
         active.put(key, current);

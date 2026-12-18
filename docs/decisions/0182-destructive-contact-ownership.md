@@ -32,6 +32,13 @@ the dimension and the full ship incarnation and includes both ends of
 a ship pair. Multiple peers share one immutable set per body. Acquisition
 itself is still limited to the disposable flight rig.
 
+The adapter also checks existing pairs before calling the engine. Within
+one dimension an engine ID can identify only one ship incarnation, each
+ship key can have only one live incarnation and binding, and ground must
+have one distinct ID. A new pair cannot exceed the ring body limit.
+Refusing a contradictory claim only when the next sample reaches the
+ring would leave the newly muted contact without a usable record.
+
 ## Physical interaction
 
 1. Gather swept pairs of occupied cells. Include rotational point velocity, oriented boxes and the full time of travel. A bounding sphere can reject a distant pair. Overlapping spheres alone cannot diagnose existing contact. Two stock hulls at the recorded approach have overlapping spheres by 11.74 m but positive voxel separation.
