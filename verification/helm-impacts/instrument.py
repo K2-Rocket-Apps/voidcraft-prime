@@ -15,6 +15,13 @@ bootstrap=file('VoidcraftClientBootstrap')
 anchor='ClientTickEvents.END_CLIENT_TICK.register(client -> {'
 inject(bootstrap,anchor,'dev.voidcraft.adapter.fabric.client.bridge.PlanetAscentTour.register();\n        '+anchor)
 source=(root/'verification/planet-ascent-helm/PlanetAscentTour.java.txt').read_text()
+# The title screen can exist while the loading overlay is still installing block models.
+world_init = '    private static void createWorld(Minecraft client) {'
+assert source.count(world_init) == 1
+source = source.replace(world_init, world_init + '''
+        if (client.getOverlay() != null) {
+            return;
+        }''')
 source=source.replace('creating a superflat world','creating seeded test world').replace('151L','659L').replace('WorldPresets.FLAT','mountain() ? WorldPresets.NORMAL : WorldPresets.FLAT')
 source=source.replace('"planet-ascent"', '"helm-crash-"+System.getenv("CRASH_TAG")')
 source=source.replace('"tp @s 0 -60 0 0 0"', 'mountain() ? "tp @s -2208 150 -3490 0 0" : "tp @s 0 -60 0 0 0"')

@@ -35,6 +35,14 @@ class RidgeTest(unittest.TestCase):
             self.fracture = (target / files[-2].relative_to(root)).read_text()
             return (bridge / 'PlanetAscentTour.java').read_text()
 
+    def test_world_creation_waits_for_client_resource_loading(self):
+        for options in ([], ['--low-ridge'], ['--space-pair']):
+            with self.subTest(options=options):
+                route = self.generate(*options)
+                init = route.split('private static void createWorld(Minecraft client) {')[1]
+                before_launch = init.split('client.createWorldOpenFlows()')[0]
+                self.assertRegex(before_launch, r'if \(client.getOverlay\(\) != null\) \{\s*return;')
+
     def test_east_ridge_replays_recorded_helm_settings(self):
         route = self.generate('--ridge')
         for command in ('tp @s -2172 150 -3490', 'spawn endeavour5 -2172 143 -3490',

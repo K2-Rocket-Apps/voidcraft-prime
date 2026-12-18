@@ -1727,3 +1727,42 @@ experimental pair filter on the integrated server. The harness is outside the mo
 source sets. Passing a replay only qualifies the recorded physics step. It cannot
 establish whether Minecraft has applied the changes or whether the native contact
 filter can be released.
+
+### Overworld air readings and terrain trial limits
+
+In the experimental full-size rock4 run the E5 crossed a positive gap before
+the adapter acquired the ground pair at callback 42734. The helm drove the
+ship forward at 134.995 m/s at first work (42794). The centre moved 42.47 m
+between the first and last loaded samples including the approach through
+leaves. The last measured input at 42908 was 124.001 m/s. There is no
+subsequent measurement verifying the predicted 119.415 m/s. The 17.161 GJ
+candidate total splits into 0.720 GJ of deformation, 10.520 GJ of inelastic
+loss and 5.920 GJ of ejecta energy. Peak angular prediction error reached
+0.00054 rad/s. The slowest contact step took 129.3 ms.
+
+Reject this result. The model predicted 998 removals while the server
+reported only 77 completed. An oak leaf changed distance to its trunk from
+two to three. A state check aborted the rig and 34 edit lines from its
+unfinished logging batch were absent. Reading the save confirmed only two
+ship cells missing. The experiment bypassed gameplay permission and defense
+checks. Its exterior footage missed the terrain. The client logged 176
+block-model errors while starting. The harness now waits for the loading
+overlay to clear before creating a world. Inspect footage separately.
+
+The rock4 rig and the older opt-in flight recorder both read a game-thread
+VS drag controller during physics callbacks. VS marks this controller
+GameTickOnly. In the revised instrument (005a1a601) the game thread copies
+the world drag and lift vectors before publishing a view. The output marks
+the age of the observation used for the prior interval. Neither its true
+application time nor its aerodynamic torque is available from this API.
+Do not book the residual as crush work.
+
+A separate seeded integrated flight (rock5) used the new recorder with
+`-Dvoidcraft.flightTrace=true -Dvoidcraft.flightTrace.speed=80`. In 971
+incident rows there were 968 evaluated intervals and three pending. Median
+read age was 58 ms, maximum 3,334 ms. Across 269 evaluated rows with absolute
+forward velocity above 20 m/s, median age was 23 ms and maximum 103 ms.
+The trajectory exceeded the surveyed volume, correctly refusing takeover
+before disabling the ground pair. All 2,436 hull cells remained. This
+qualifies the recorder fields only. The terrain, fall and underside
+acceptance gates remain open.
