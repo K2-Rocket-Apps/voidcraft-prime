@@ -355,6 +355,42 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void naturalCanopyAndRockBehindItEachRequireTheirOwnWork() {
+        // Ridge 18b. Every one of the six occupied first reads was spruce leaves.
+        Rig rig = excavator(120);
+        var leaves = new Sample(new BlockTypeId("minecraft", "spruce_leaves"), true, .2, .2);
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                rig.geology.put(new BlockCell(x, 63, z), leaves);
+            }
+        }
+        rig.crash();
+        rig.tick();
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(18, rig.dug.size());
+        assertEquals(9 * (120_200L + 256_000L), slice.consumedB());
+        assertEquals(slice.consumedA() + slice.consumedB(), rig.episodeOrRecent().ledger().consumed());
+    }
+
+    @Test
+    void noCutThroughProtectedReplacedOrUnrecognisedFoliage() {
+        Rig rig = excavator(120);
+        var oak = new Sample(new BlockTypeId("minecraft", "oak_leaves"), true, .2, .2);
+        var other = new Sample(new BlockTypeId("mod", "oak_leaves"), true, .2, .2);
+        rig.geology.put(new BlockCell(-1, 63, 0), other);
+        rig.geology.put(new BlockCell(0, 63, 0), oak);
+        rig.geology.put(new BlockCell(1, 63, 0), oak);
+        rig.crash();
+        rig.driver.resolve(rig.world.tick());
+        rig.denied.add(new BlockCell(0, 63, 0));
+        rig.geology.put(new BlockCell(1, 63, 0), other);
+        rig.driver.commit(rig.world.tick());
+        assertEquals(12, rig.dug.size());
+        assertTrue(rig.dug.stream().noneMatch(cell -> cell.z() == 0));
+        assertEquals(2 * (120_200L + 256_000L), rig.episodeOrRecent().slices().get(0).refused());
+    }
+
+    @Test
     void replacementUnknownConstructionAndBedrockAreNeverExcavated() {
         Rig rig = excavator(120);
         rig.geology.put(new BlockCell(0, 63, 0), new Sample(new BlockTypeId("minecraft", "bedrock"), true, -1, 0));

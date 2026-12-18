@@ -1491,3 +1491,21 @@ remained outside the envelope. Four later budget failures remain. The
 wrong direction, implausibly short travel, air gap, side exit without
 reversal and through-pass controls all reject. No new work source or post-
 response speed is used to pay a slice. This is still a replay result.
+
+### Mountain canopy (#1008)
+
+The first six non-air reads at the opening in Survival helm flight 18b
+were all minecraft:spruce_leaves. At 137.931 m/s, callback 39794, the
+opening terrain quote was zero from 50,226,631,177 J of available work.
+The episode later recorded 51,252,538,168 J on the ship, 277,074 J released
+and zero spent on terrain. The run had 567 stale frames and 43 dropped
+steps. These cells do not prove which material supplied the native impulse.
+
+GroundCrashDriverIntegrationTest failed with no edits for a canopy on
+top of rock. With terrain deformation enabled, use the existing material
+quote and per-block checks for non-persistent vanilla leaves. An ordinary
+0.2 hardness, 0.2 blast resistance leaf costs 120,200 J using the hardness
+fallback. The stone behind it requires its own 256,000 J. An air gap, a
+denied cut or a replacement blocks that path. FabricTerrainFractureTest
+checks the actual Minecraft persistent state. A successful cut neither
+identifies the cause of the rigid response nor proves coupling.

@@ -690,6 +690,10 @@ ledger until the book closes the episode.
 Set `gate.terrainDeformation=true` in `config/voidcraft-collision.properties` to allow excavation.
 Leave it off on servers whose land claims do not veto anonymous actors through Fabric's before-break event.
 A player-placed stone block is indistinguishable from natural stone. Protect builds even when made of plain rock.
+The same opt-in covers ordinary non-persistent vanilla leaves. The server refuses persistent
+leaves, including those placed normally by a player. A state change or protection veto stops
+the ray at that leaf. A cut pays the material cost even when the next cell is air. A tree trunk
+does not inherit permission to break from its canopy.
 
 The opening ground slice and new slide witnesses can spend work on world cells. Several physics steps
 can arrive together. If they include both the strike and separation, the first slice may still share the

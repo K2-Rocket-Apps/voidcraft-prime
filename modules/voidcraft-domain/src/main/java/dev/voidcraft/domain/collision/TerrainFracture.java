@@ -55,7 +55,9 @@ public final class TerrainFracture {
     private static final java.util.Set<String> STRATA = java.util.Set.of(
             "stone", "deepslate", "granite", "diorite", "andesite", "tuff", "calcite", "dripstone_block",
             "dirt", "coarse_dirt", "grass_block", "podzol", "clay", "sand", "red_sand", "gravel", "sandstone",
-            "red_sandstone", "terracotta", "snow_block", "packed_ice", "blue_ice", "basalt", "blackstone");
+            "red_sandstone", "terracotta", "snow_block", "packed_ice", "blue_ice", "basalt", "blackstone",
+            "oak_leaves", "spruce_leaves", "birch_leaves", "jungle_leaves", "acacia_leaves", "dark_oak_leaves",
+            "mangrove_leaves", "cherry_leaves", "azalea_leaves", "flowering_azalea_leaves");
 
     private final CollisionMaterialPort materials;
     private final MechanicalMaterialCatalog catalog;

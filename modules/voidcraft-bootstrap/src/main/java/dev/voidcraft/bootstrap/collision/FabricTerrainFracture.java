@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** The anonymous server actor has no player's privileges. Claims can veto through Fabric's before-break event. */
@@ -41,13 +42,17 @@ public final class FabricTerrainFracture implements TerrainFracture.World {
             BlockState state = level.getBlockState(pos);
             var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
             if (!id.getNamespace().equals(expected.type().namespace()) || !id.getPath().equals(expected.type().path())
-                    || state.hasBlockEntity() || !state.getFluidState().isEmpty()
+                    || persistentFoliage(state) || state.hasBlockEntity() || !state.getFluidState().isEmpty()
                     || !(state.getDestroySpeed(level, pos) >= 0)) {
                 return Optional.empty();
             }
             return Optional.of(() -> remove(level, pos, state));
         }
         return Optional.empty();
+    }
+
+    static boolean persistentFoliage(BlockState state) {
+        return state.getBlock() instanceof LeavesBlock && state.getValue(LeavesBlock.PERSISTENT);
     }
 
     private boolean remove(ServerLevel level, BlockPos pos, BlockState state) {
