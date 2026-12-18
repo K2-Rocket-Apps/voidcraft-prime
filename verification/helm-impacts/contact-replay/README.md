@@ -1393,3 +1393,19 @@ the raw intersections for release. No extra impulse drives them apart.
 The replay accounts for 27.311 MJ and 18 new failures. Ten residual
 overlaps have unloading evidence. The 995 intersections of full cubes
 still prohibit returning the pair to native collision.
+
+### Two-ship callback and publication boundary
+
+PairBridge uses both 2,436-cell ship surveys and the measured 100 m/s
+approach. It exercises the adapter's ShipContact with gravity. The first
+427.65 kJ interval deforms the surfaces without removing a cell. The
+following interval fails two cells. During both intervals the host first
+rejects the proposed reaction, then a permission check refuses the local
+work. Retrying with both permissions reproduces the impulse and the
+uninterrupted solve's work. The test also rejects reusing a submitted
+step and checks the server receives exactly the original cell identities.
+
+ShipContact is an isolated pair boundary. The caller must acquire and
+retain native exclusion, supply current loads and permissions, confirm
+server edits, and arrange a safe release or recovery. Adding the boundary
+does not activate it for normal worlds.

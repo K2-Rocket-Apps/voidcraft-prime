@@ -133,7 +133,7 @@ final class Erosion {
         for (int speed : new int[] {2, 5, 10, 30, 50, 100, 130, 200, 300}) sweep(speed, weights);
     }
 
-    private static Map<String, Double> measuredWeights() throws IOException {
+    static Map<String, Double> measuredWeights() throws IOException {
         var weights = new HashMap<String,Double>();
         for (var line : Files.readAllLines(Path.of("endeavour-weights.txt"))) {
             var fields = line.split(" ");

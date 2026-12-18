@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.vs.contact.ShipContact;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -74,6 +75,28 @@ class VsOwnedResponseTest {
                 }
                 default -> throw new AssertionError(method.getName());
             });
+
+    @Test
+    void adapterSubmitsTheReviewedSolverPairOnceInHostOrder() {
+        assertTrue(filters.acquire(level, pair, .1));
+        var target = new ShipContact.Survivor(10, 100, new Vector3d(), new Vector3d(),
+                new Quaterniond(), new Vector3d());
+        var hull = new ShipContact.Survivor(8, 50, new Vector3d(1, 0, 0), new Vector3d(),
+                new Quaterniond(), new Vector3d());
+        var response = filters.response(pair, 6, .02, 9, 5).bind(level);
+        var proposal = new ShipContact.Proposal(new Vector3d(0, -4, 0), new Vector3d(0, 0, 8),
+                new Vector3d(0, 0, -4), new Vector3d(), target, hull);
+        assertFalse(response.submit());
+        assertTrue(response.review(proposal));
+        assertTrue(forces.isEmpty() && torques.isEmpty());
+        assertTrue(response.submit());
+        assertFalse(response.submit());
+        assertEquals(2, forces.size());
+        assertEquals(-710, forces.get(0).y, 1e-9);
+        assertEquals(200, forces.get(1).y, 1e-9);
+        assertEquals(-400, torques.get(0).z, 1e-9);
+        assertEquals(-400, torques.get(1).z, 1e-9);
+    }
 
     @Test
     void reversedSolverOrderMapsEachSurvivorOnceWithoutChangingTheProposal() {

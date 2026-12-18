@@ -1,0 +1,160 @@
+package dev.voidcraft.adapter.vs.contact;
+
+import dev.voidcraft.adapter.vs.contact.Manifold.Body;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.joml.Matrix3dc;
+import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+
+/**
+ * Classic host boundary for one isolated pair, in survey order. The adapter owns the
+ * native filter and samples each ship once per callback. No world objects cross into
+ * the solver. Only receipt reads and confirmations belong on the server thread.
+ */
+public final class ShipContact {
+    public record Sample(Vector3dc center, Vector3dc origin, Quaterniondc rotation, Vector3dc velocity,
+            Vector3dc spin, double mass, Matrix3dc inertia) {
+        private Body body() {
+            if (!(mass > 0 && Double.isFinite(mass) && center.isFinite() && origin.isFinite()
+                    && Math.abs(rotation.lengthSquared() - 1) < 1e-8 && velocity.isFinite()
+                    && spin.isFinite() && inertia.isFinite() && inertia.m00() > 0))
+                throw new IllegalArgumentException("invalid host sample");
+            return new Body(center, origin, rotation, velocity, spin, mass, inertia);
+        }
+    }
+
+    /** World-space force and total torque, drive lever, other central force and gravity. */
+    public record Drive(Vector3dc force, Vector3dc torque, Vector3dc lever, Vector3dc air, Vector3dc gravity) {
+        private ContactSolver.Pose.Drive apply(Body host, Body active, double dt) {
+            if (!(force.isFinite() && torque.isFinite() && lever.isFinite() && air.isFinite() && gravity.isFinite()))
+                throw new IllegalArgumentException("invalid external load");
+            // Classic averages the updated speeds of twenty semi-implicit substeps.
+            double mean = 21.0 / 40;
+            var angular = host.inverse.transform(torque, new Vector3d()).mul(dt);
+            active.spin.fma(mean, angular);
+            var offset = active.p.sub(host.p, new Vector3d());
+            active.v.fma(mean * dt / host.mass, force).fma(mean * dt / host.mass, air)
+                    .fma(mean * dt, gravity).add(active.spin.sub(host.spin, new Vector3d()).cross(offset));
+            return new ContactSolver.Pose.Drive(host.spin, new Vector3d(lever),
+                    new Vector3d(force).mul(dt / host.I.m00()), angular);
+        }
+    }
+
+    public record Survivor(double mass, double inertia, Vector3dc origin, Vector3dc previousArm,
+            Quaterniondc rotation, Vector3dc spin) { }
+
+    /** J acts on the right ship. The left ship receives -J and -leftMoment. */
+    public record Proposal(Vector3dc impulse, Vector3dc leftMoment, Vector3dc rightMoment,
+            Vector3dc relative, Survivor left, Survivor right) { }
+
+    /** Both review and permission must be side-effect free. Only submit can apply forces. */
+    public interface Reaction {
+        boolean review(Proposal proposal);
+        boolean submit();
+    }
+
+    @FunctionalInterface
+    public interface Permission {
+        boolean allow(ContactMaterial.Cell cell, double before, double after);
+    }
+
+    /** Joules for this interval. Export is separate from irreversible contact work. */
+    public record Result(double work, double material, double exported, int passes, int first, int end) { }
+
+    private final ContactSolver solver;
+    private final ContactEdits edits;
+    private final ShedMass left, right;
+    private final Vector3d previousA = new Vector3d(), previousB = new Vector3d();
+    private boolean busy;
+    private boolean loaded;
+
+    public ShipContact(List<ContactMaterial.Cell> cells, Map<ContactMaterial.Cell, Double> weights,
+            Sample a, Sample b) {
+        var kg = new IdentityHashMap<>(weights);
+        if (kg.size() != cells.size()) throw new IllegalArgumentException("incomplete ship census");
+        for (var cell : cells) {
+            var mass = kg.get(cell);
+            if (!(mass != null && mass > 0 && Double.isFinite(mass)))
+                throw new IllegalArgumentException("missing voxel mass");
+        }
+        left = ShedMass.classic(0, kg, a.body());
+        right = ShedMass.classic(1, kg, b.body());
+        solver = new ContactSolver(cells);
+        edits = new ContactEdits(solver);
+    }
+
+    public boolean mayMeet(Sample a, Sample b, double horizon, double margin) {
+        return Envelope.mayMeet(solver, a.body(), b.body(), horizon, margin);
+    }
+
+    public double clearance(Sample a, Sample b) {
+        return Envelope.clearance(solver, a.body(), b.body());
+    }
+
+    public double releaseGap(Sample a, Sample b, double dt, double margin) {
+        if (busy || loaded || previousA.lengthSquared() != 0 || previousB.lengthSquared() != 0)
+            return Double.NEGATIVE_INFINITY;
+        return Envelope.release(solver, a.body(), b.body(), edits.applied(), dt, margin, left, right);
+    }
+
+    private static Survivor survivor(Body body, Vector3d prior, Quaterniondc end, Vector3dc moment, int sign) {
+        var spin = body.spin.fma(sign, body.inverse.transform(moment, new Vector3d()), new Vector3d());
+        return new Survivor(body.mass, body.I.m00(), new Vector3d(body.origin),
+                new Vector3d(prior), new Quaterniond(end), spin);
+    }
+
+    /** A refusal returns null. The caller must retain ownership and handle the failed interval. */
+    public Result step(long id, Sample a, Sample b, Drive driveA, Drive driveB, double dt, int budget,
+            Permission permission, Reaction reaction) {
+        if (busy) throw new IllegalStateException("nested host callback");
+        Objects.requireNonNull(permission);
+        Objects.requireNonNull(reaction);
+        if (!(dt > 0 && Double.isFinite(dt) && budget > 0)) throw new IllegalArgumentException("invalid interval");
+        busy = true;
+        try {
+            var hostA = a.body();
+            var hostB = b.body();
+            var first = left.frame(solver, hostA, hostA.v, hostA.spin, previousA);
+            var second = right.frame(solver, hostB, hostB.v, hostB.spin, previousB);
+            var l = first.body();
+            var r = second.body();
+            solver.u.drive = driveA.apply(hostA, l, dt);
+            solver.v.drive = driveB.apply(hostB, r, dt);
+            var relative = r.v.sub(l.v, new Vector3d());
+            boolean correction = first.jump().lengthSquared() + second.jump().lengthSquared()
+                    + first.arm().lengthSquared() + second.arm().lengthSquared() > 0;
+            var out = edits.commit(id, l, r, dt, budget, (work, cuts) -> {
+                if (!ShedMass.check(solver, cuts, permission::allow, l, r, left, right)) return false;
+                if (work == 0 && !correction) return true;
+                return reaction.review(new Proposal(new Vector3d(solver.j), new Vector3d(solver.torqueA),
+                        new Vector3d(solver.torqueB), new Vector3d(relative),
+                        survivor(l, previousA, solver.u.rot, solver.torqueA, -1),
+                        survivor(r, previousB, solver.v.rot, solver.torqueB, 1)));
+            }, work -> work == 0 && !correction || reaction.submit());
+            if (out == null) return null;
+            double beforeA = left.energy, beforeB = right.energy;
+            left.update(l, solver);
+            right.update(r, solver);
+            previousA.set(first.arm());
+            previousB.set(second.arm());
+            loaded = out.spent() > 0;
+            return new Result(out.spent(), out.materialWork(), (left.energy - beforeA) + (right.energy - beforeB),
+                    out.passes(), out.firstReceipt(), out.receiptEnd());
+        } finally {
+            busy = false;
+        }
+    }
+
+    public void seal() { edits.seal(); }
+    public int issued() { return edits.issued(); }
+    public int applied() { return edits.applied(); }
+    public boolean drained() { return edits.drained(); }
+    public ContactMaterial.Cell cell(int index) { return edits.cell(index); }
+    public long failedAt(int index) { return edits.step(index); }
+    public void confirm(int index, ContactMaterial.Cell cell) { edits.confirm(index, cell); }
+}

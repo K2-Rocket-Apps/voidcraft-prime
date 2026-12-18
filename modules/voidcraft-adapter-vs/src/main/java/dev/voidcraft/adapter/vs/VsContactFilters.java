@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.adapter.vs.contact.ShipContact;
 import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.collision.CollisionStepRing.Ownership;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -77,6 +78,28 @@ final class VsContactFilters {
         }
 
         // Each review supersedes the entire previous trial, even on refusal.
+        // The level stays on the physics callback. Never retain it in a
+        // persistent contact, receipt, or deferred server edit.
+        ShipContact.Reaction bind(PhysLevel level) {
+            return new ShipContact.Reaction() {
+                private VsSurvivor hull(ShipContact.Survivor state) {
+                    return new VsSurvivor(state.mass(), state.inertia(), state.origin(),
+                            state.previousArm(), state.rotation(), state.spin());
+                }
+
+                @Override
+                public boolean review(ShipContact.Proposal proposal) {
+                    return Response.this.review(level, proposal.impulse(), proposal.leftMoment(),
+                            proposal.rightMoment(), proposal.relative(), hull(proposal.left()), hull(proposal.right()));
+                }
+
+                @Override
+                public boolean submit() {
+                    return Response.this.submit(level);
+                }
+            };
+        }
+
         boolean review(PhysLevel level, Vector3dc j, Vector3dc leftMoment, Vector3dc rightMoment,
                 Vector3dc drift, VsSurvivor left, VsSurvivor right) {
             ready = false;

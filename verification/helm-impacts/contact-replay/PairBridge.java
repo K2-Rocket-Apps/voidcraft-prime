@@ -1,0 +1,109 @@
+package dev.voidcraft.adapter.vs.contact;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.IdentityHashMap;
+import org.joml.Vector3d;
+
+/** The same complete surveys and velocity samples consumed by the adapter. */
+final class PairBridge implements ShipContact.Reaction {
+    ShipContact pair;
+    int sent, reviews;
+    boolean accept;
+    ShipContact.Proposal pending;
+
+    @Override public boolean review(ShipContact.Proposal proposal) {
+        reviews++;
+        pending = proposal;
+        if (!(proposal.impulse().length() > 0) || pair.issued() != 0)
+            throw new AssertionError("response on empty or already paid interval");
+        return true;
+    }
+
+    @Override public boolean submit() {
+        if (pair.issued() != 0 || pending == null) throw new AssertionError("incorrect submission order");
+        sent++;
+        return accept;
+    }
+
+    private static ShipContact.Sample sample(Manifold.Body b) {
+        return new ShipContact.Sample(b.p, b.origin, b.q, b.v, b.spin, b.mass, b.I);
+    }
+
+    private void run() throws Exception {
+        var poses = Files.readAllLines(Path.of("approach100.txt"));
+        var a = Replay.body(poses.get(0));
+        var b = Replay.body(poses.get(1));
+        var cells = Severity.survey();
+        var weights = Erosion.measuredWeights();
+        var kg = new IdentityHashMap<ContactMaterial.Cell, Double>();
+        for (var cell : cells) kg.put(cell, weights.get(cell.state().substring(6, cell.state().indexOf('}'))));
+        pair = new ShipContact(cells, kg, sample(a), sample(b));
+        var zero = new Vector3d();
+        var free = new ShipContact.Drive(zero, zero, zero, zero, new Vector3d(0, -10, 0));
+        double dt = 1. / 60;
+        ShipContact.Permission allowed = (cell, before, after) -> kg.containsKey(cell) && before > after;
+        var reference = new ContactSolver(cells);
+        boolean partial = false;
+        for (int i = 1; i <= 12; i++) {
+            var x = sample(a);
+            var y = sample(b);
+            accept = false;
+            int start = sent;
+            var result = pair.step(i, x, y, free, free, dt, 32, allowed, this);
+            if (result != null) {
+                if (sent != start || result.work() != 0) throw new AssertionError("unpaid motion");
+                advance(reference, a, b, dt, result);
+                continue;
+            }
+            if (sent != start + 1 || pair.issued() != 0) throw new AssertionError("refusal published edits");
+            var first = new Vector3d(pending.impulse());
+            if (pair.step(i, x, y, free, free, dt, 32, (c,p,r) -> false, this) != null || sent != start + 1)
+                throw new AssertionError("bypassed cell veto");
+            accept = true;
+            var paid = pair.step(i, x, y, free, free, dt, 32, allowed, this);
+            if (paid == null || paid.work() <= 0 || paid.material() <= 0 || sent != start + 2
+                    || !first.equals(pending.impulse()) || paid.end() != pair.issued())
+                throw new AssertionError("retry failed " + paid + " sends=" + sent + " distance=" + first.distance(pending.impulse()));
+            try {
+                pair.step(i, x, y, free, free, dt, 32, allowed, this);
+                throw new AssertionError("duplicate accepted");
+            } catch (IllegalStateException expected) { }
+            if (sent != start + 2 || reviews < 2) throw new AssertionError("duplicate impulse");
+            advance(reference, a, b, dt, paid);
+            if (paid.end() == 0) {
+                if (paid.exported() != 0) throw new AssertionError("export without failure");
+                partial = true;
+                continue;
+            }
+            if (!partial || !(paid.exported() > 0)) throw new AssertionError("missing load history or export");
+            pair.seal();
+            if (pair.drained()) throw new AssertionError("lost paid work");
+            for (int j = 0; j < pair.issued(); j++) {
+                if (!kg.containsKey(pair.cell(j)) || pair.failedAt(j) != i) throw new AssertionError("wrong cut");
+                pair.confirm(j, pair.cell(j));
+            }
+            if (!pair.drained()) throw new AssertionError("undelivered");
+            System.out.println("two full hulls, veto, retry, paid cells " + pair.issued());
+            return;
+        }
+        throw new AssertionError("no collision");
+    }
+
+    private static void advance(ContactSolver reference, Manifold.Body a, Manifold.Body b,
+            double dt, ShipContact.Result actual) {
+        a.v.y -= .525 * 10 * dt;
+        b.v.y -= .525 * 10 * dt;
+        var zero = new Vector3d();
+        reference.u.drive = new ContactSolver.Pose.Drive(new Vector3d(a.spin), zero, zero, zero);
+        reference.v.drive = new ContactSolver.Pose.Drive(new Vector3d(b.spin), zero, zero, zero);
+        var expected = reference.step(a, b, dt, 32);
+        if (expected == null || expected.receiptEnd() != actual.end()) throw new AssertionError("wrong failures");
+        Replay.check(expected.spent(), actual.work(), .001);
+        Replay.check(expected.materialWork(), actual.material(), .001);
+        a.v.y -= .475 * 10 * dt;
+        b.v.y -= .475 * 10 * dt;
+    }
+
+    public static void main(String[] args) throws Exception { new PairBridge().run(); }
+}
