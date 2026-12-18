@@ -110,6 +110,11 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
     }
 
     @Override
+    public List<BlockCell> removedFullCells(ShipHandle ship, long generation, long capturedNanos) {
+        return ships.removedFullCells(ship, generation, capturedNanos);
+    }
+
+    @Override
     public Cell hullCell(ShipHandle ship, BlockCell cell) {
         var dimension = ships.collisionDimension(ship);
         return dimension == null ? UNAVAILABLE : read(ships.levelOf(dimension), cell);
@@ -216,7 +221,7 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
         private static final long serialVersionUID = 1L;
     }
 
-    private static Cell read(ServerLevel level, BlockCell cell) {
+    static Cell read(ServerLevel level, BlockCell cell) {
         if (level == null) {
             return UNAVAILABLE;
         }

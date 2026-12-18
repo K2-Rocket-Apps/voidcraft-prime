@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor;
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
+import dev.voidcraft.domain.collision.CollisionGeometryPort;
 import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
 import dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch;
@@ -389,6 +390,12 @@ public final class VsShipAdapter {
     boolean onlyHullRemovalsSince(ShipHandle ship, long generation) {
         VsShipRecord record = byKey.get(ship.ship());
         return record != null && record.handle().equals(ship) && record.onlyHullRemovalsSince(generation);
+    }
+
+    List<BlockCell> removedFullCells(ShipHandle ship, long generation, long capturedNanos) {
+        VsShipRecord record = byKey.get(ship.ship());
+        return record != null && record.handle().equals(ship)
+                ? record.removedFullCells(generation, capturedNanos) : List.of();
     }
 
     DimensionKey collisionDimension(ShipHandle ship) {
@@ -3387,6 +3394,16 @@ public final class VsShipAdapter {
                         mutation.cell().x(), mutation.cell().y(), mutation.cell().z());
                 before.putIfAbsent(pos, level.getBlockState(pos));
             }
+            long oldGeneration = record.collisionMotionGeneration().get();
+            List<BlockCell> removedCells = List.of();
+            if (!notifyStructure && plan.mutations().size() <= CollisionGeometryPort.MAX_REMOVAL_HISTORY
+                    && plan.mutations().size() == before.size()
+                    && plan.mutations().stream().allMatch(change -> change instanceof BlockMutation.RemoveBlock
+                            && VsCollisionGeometry.read(level, change.cell()).shape()
+                            == CollisionGeometryPort.Shape.FULL_CELL)) {
+                removedCells = plan.mutations().stream().map(BlockMutation::cell).toList();
+            }
+            long beganRemoval = removedCells.isEmpty() ? 0 : System.nanoTime();
             try {
                 for (BlockMutation mutation : plan.mutations()) {
                     BlockPos pos = new BlockPos(
@@ -3423,7 +3440,8 @@ public final class VsShipAdapter {
                                 "live block mutation did not take effect at " + pos);
                     }
                 }
-                record.collisionEdit(onlyFieldPhases, !notifyStructure && removed && !added && !replaced);
+                record.collisionEdit(onlyFieldPhases, !notifyStructure && removed && !added && !replaced,
+                        oldGeneration, beganRemoval, removedCells);
                 record.capitalDrag().workload().changed();
                 if (notifyStructure) {
                     ShipStructureChange change = new ShipStructureChange(

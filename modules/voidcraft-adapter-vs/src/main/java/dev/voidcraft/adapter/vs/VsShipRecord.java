@@ -10,8 +10,10 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -104,12 +106,34 @@ final class VsShipRecord {
         return sameBlock && HullFieldTypes.BREACH_FIELD_BLOCK.equals(desired);
     }
 
+    private long cutGeneration;
+    private long cutBegan;
+    private List<BlockCell> cutCells = List.of();
+
+    List<BlockCell> removedFullCells(long generation, long capturedNanos) {
+        return generation == cutGeneration && collisionMotionGeneration.get() == generation + 1
+                && cutBegan - capturedNanos > 0 && onlyHullRemovalsSince(generation) ? cutCells : List.of();
+    }
+
     void collisionEdit(boolean onlyFieldPhases, boolean damageRemoval) {
+        collisionEdit(onlyFieldPhases, damageRemoval, 0, 0, List.of());
+    }
+
+    void collisionEdit(boolean onlyFieldPhases, boolean damageRemoval, long before, long began,
+            List<BlockCell> fullCells) {
         // A phase update on the same field changes neither mass nor collision shape. Its
         // structure notification still goes out. Adding or losing the field changes VS mass.
         if (onlyFieldPhases && !damageRemoval) { return; }
         long generation = collisionMotionGeneration.incrementAndGet();
-        if (damageRemoval) { recordHullRemoval(generation); }
+        cutCells = List.of();
+        if (damageRemoval) {
+            recordHullRemoval(generation);
+            if (before == generation - 1 && !fullCells.isEmpty()) {
+                cutGeneration = before;
+                cutBegan = began;
+                cutCells = List.copyOf(fullCells);
+            }
+        }
     }
 
     void recordHullRemoval(long generation) {

@@ -10,11 +10,31 @@ import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class VsShipRecordTest {
+
+    @Test
+    void removalHistoryRequiresACaptureBeforeOneUninterruptedCut() {
+        var record = new VsShipRecord(new ShipKey(1L), 7L, new DimensionKey("minecraft", "overworld"),
+                2, new TickStamp(0L));
+        var cells = List.of(new BlockCell(1, 2, 3));
+        long start = record.collisionMotionGeneration().get();
+        record.collisionEdit(false, true, start, 40, cells);
+        assertEquals(cells, record.removedFullCells(start, 39));
+        assertTrue(record.removedFullCells(start, 40).isEmpty());
+        assertTrue(record.removedFullCells(start, 41).isEmpty());
+        record.collisionEdit(false, true, start + 1, 50, cells);
+        assertTrue(record.removedFullCells(start, 39).isEmpty());
+        record.collisionMotionGeneration().incrementAndGet();
+        assertTrue(record.removedFullCells(start + 1, 49).isEmpty());
+        record.collisionEdit(false, true, start + 2, 60, cells);
+        assertTrue(record.removedFullCells(start + 3, 59).isEmpty());
+    }
 
     @Test
     void aMixedPlanStillInvalidatesEarlierSamplesRegardlessOfMutationOrder() {

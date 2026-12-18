@@ -1027,6 +1027,57 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void aSecondKeelStrikeSampledBeforeAnUnrelatedCutSurvivesDelayedIngestion() {
+        delayedFall(new BlockCell(3, 2, 0), 3);
+        assertEquals(new WorldVector(0, 1, 0), onlyWitness().normal());
+        assertEquals(HULL, onlyWitness().bodyA().cell());
+    }
+
+    @Test
+    void aConcurrentCutCannotRecoverTheFall() {
+        delayedFall(new BlockCell(3, 2, 0), 2);
+        assertReason(Reason.HULL_REMOVED);
+    }
+
+    @Test
+    void aRemovedKeelCannotAuthorizeItsBacking() {
+        delayedFall(new BlockCell(0, -1, 0), 3);
+        assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+    }
+
+    @Test
+    void aNearbyShipPreventsAttributingTheReactionToTheFloorAfterACut() {
+        var target = world.directory().resolve(world.addShip(frame(0), MASS, Map.of(HULL, PLATE))).orElseThrow();
+        tracker.watch(java.util.Set.of(ship.ship()));
+        geometry.floor = true;
+        offer(1, List.of(vertical(ship, 1, 0.3, -30), vertical(target, 1, 0, 0)));
+        offer(2, List.of(vertical(ship, 2, 0.001, 3), vertical(target, 2, 0, 0)));
+        geometry.removalsOnly = true;
+        geometry.motionGeneration++;
+        geometry.removed = List.of(new BlockCell(3, 2, 0));
+        run();
+        assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+    }
+
+    @Test
+    void aCellThatIsOccupiedAgainCannotBeReplayedAsAnOldCut() {
+        delayedFall(HULL, 3);
+        assertReason(Reason.HULL_REMOVED);
+    }
+
+    private void delayedFall(BlockCell removed, long firstWrite) {
+        tracker.watch(java.util.Set.of(ship.ship()));
+        geometry.floor = true;
+        offer(1, List.of(vertical(ship, 1, 0.3, -30)));
+        offer(2, List.of(vertical(ship, 2, 0.001, 3)));
+        geometry.removalsOnly = true;
+        geometry.motionGeneration++;
+        geometry.removed = List.of(removed);
+        geometry.removalStart = firstWrite;
+        run();
+    }
+
+    @Test
     void removalsCannotConcealAPoseJump() {
         offer(1, 0.8, 10);
         offer(2, 18, -0.2);
@@ -1256,6 +1307,12 @@ final class CollisionWitnessTrackerTest {
         private boolean wideSection;
         private long motionGeneration = 1;
         private boolean removalsOnly;
+        private List<BlockCell> removed = List.of();
+        private long removalStart = 3;
+
+        public List<BlockCell> removedFullCells(ShipHandle handle, long generation, long captured) {
+            return captured < removalStart && generation == motionGeneration - 1 ? removed : List.of();
+        }
 
         @Override
         public boolean onlyHullRemovalsSince(ShipHandle handle, long generation) {

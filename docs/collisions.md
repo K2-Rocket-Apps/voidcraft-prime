@@ -176,8 +176,8 @@ measured on the A6 range ([`verification/collision-feasibility/`](../verificatio
 The server collects a complete physics callback's body states in a bounded ring. P1 drains the ring after lifecycle
 reconciliation. P3 checks the incarnation, actuator generation, motion generation, frame version, dimension and
 step continuity before reading any geometry. Geometry reads use resident world chunks and the A8 hull surface index.
-During a skipped simulation tick the ring keeps recording. A full ring discards that drain and its continuity
-history. The next complete batch establishes a new baseline.
+During a skipped simulation tick the ring keeps recording. On overrun the reader fences continuity, reports lost steps
+and drains the surviving consecutive suffix within the per-tick limit.
 
 The broad phase compares swept transformed occupied bounds within one dimension and skips empty terrain sections.
 It uses the occupied hull index wherever the index has current coverage. The narrow phase queries exterior cells
@@ -218,6 +218,18 @@ entry normal faster than the rest threshold and remain in the original order.
 The tracker carries this evidence only to check a new sweep on an adjacent cell with
 an aligned normal. The new sweep still needs a measured response. Overlap alone
 earns no work, and the episode retains its single opening impact.
+
+When a watched ship hits terrain twice, the second response can be sampled before
+damage from the first hit reaches the game thread. The adapter remembers one successful
+damage cut of up to 128 distinct full cubes, including its generation and the monotonic
+time before its first write. Larger edits still execute. Their earlier samples stay fenced.
+Both samples must predate the cut, agree on generation, mass and inertia, and pass the
+usual continuity checks. A mixed edit, intervening revision, occupied replacement or
+possible ship collision rules out this recovery path. Reconstruct the removed cells as
+obstacles within the existing query and sweep budgets. Only a new measured contact
+on a surviving cell away from the cut and its direct neighbours can qualify. No forecast,
+slide, support or delayed contact can be created from that history. The ordinary episode
+rules still decide whether the measurement contributes any work.
 
 The tracker makes no block, shield, force or network changes. The damage gate in ADR-0166 D5 remains in force
 while #599 is open.

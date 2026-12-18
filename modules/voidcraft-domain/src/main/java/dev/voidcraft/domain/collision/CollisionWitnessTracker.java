@@ -114,7 +114,9 @@ public final class CollisionWitnessTracker {
     public static final int MAX_POSES = CollisionStepRing.MAX_DRAIN * CollisionStepRing.MAX_BODIES;
 
     private record Body(CollisionStepRing.Body before, CollisionStepRing.Body after, BlockRegion extent,
-            CollisionSweep.Motion motion, WorldAabb bounds, WorldVector deltaVelocity, CollisionWitness.Engine engine) {
+            CollisionSweep.Motion motion, WorldAabb bounds, WorldVector deltaVelocity, CollisionWitness.Engine engine,
+            List<BlockCell> removed) {
+        boolean historical() { return !removed.isEmpty(); }
         ShipHandle ship() { return before.sample().kinematics().ship(); }
     }
 
@@ -311,7 +313,7 @@ public final class CollisionWitnessTracker {
             }
             Body body = result.orElseThrow();
             bodies.add(body);
-            if (watched.contains(ship.ship()) && work.poses.size() < MAX_POSES) {
+            if (!body.historical() && watched.contains(ship.ship()) && work.poses.size() < MAX_POSES) {
                 var frame = sample.sample().kinematics().frame();
                 // A swept box predicts forward motion. Clearance requires the actual end pose.
                 Optional<WorldAabb> hull = readiness(body) == null
@@ -332,6 +334,24 @@ public final class CollisionWitnessTracker {
         if (unboundedRefusal) {
             return;
         }
+        // Do not let the historical terrain path claim a possible ship reaction.
+        // Quarantine both participants, including when one was already unavailable.
+        List<WorldAabb> conflicts = new ArrayList<>();
+        for (Body priorBody : bodies) {
+            if (!priorBody.historical()) { continue; }
+            for (Body other : bodies) {
+                if (other == priorBody) { continue; }
+                if (work.pairChecks++ >= MAX_PAIR_CHECKS) {
+                    work.count(Reason.BUDGET);
+                    return;
+                }
+                if (intersects(priorBody.bounds, other.bounds)) {
+                    conflicts.add(priorBody.bounds);
+                    break;
+                }
+            }
+        }
+        quarantined.addAll(conflicts);
         bodies.removeIf(body -> {
             if (quarantined.stream().noneMatch(bounds -> intersects(bounds, body.bounds))) {
                 return false;
@@ -344,6 +364,10 @@ public final class CollisionWitnessTracker {
                 .thenComparingLong(body -> body.ship().ship().value()));
         for (int i = 0; i < bodies.size(); i++) {
             Body a = bodies.get(i);
+            if (a.historical()) {
+                terrain(a, tick, config, work, List.of());
+                continue;
+            }
             boolean lostSupport = supportLost(a, work);
             if (!lostSupport) {
                 List<Patch> matched = matchProvisional(a, null, config, work);
@@ -355,6 +379,7 @@ public final class CollisionWitnessTracker {
             }
             for (int j = i + 1; j < bodies.size(); j++) {
                 Body b = bodies.get(j);
+                if (b.historical()) { continue; }
                 if (b.bounds.min().x() > a.bounds.max().x() + MAX_PREFETCH_METRES) {
                     break;
                 }
@@ -391,7 +416,8 @@ public final class CollisionWitnessTracker {
             if ((!world && !pairs) || config.calibration().isEmpty()) { continue; }
             List<Body> future = new ArrayList<>();
             for (var current : entry.getValue()) {
-                if (readiness(current) != null || current.deltaVelocity.length() > CollisionResponse.RESPONSE_FLOOR) {
+                if (current.historical() || readiness(current) != null
+                        || current.deltaVelocity.length() > CollisionResponse.RESPONSE_FLOOR) {
                     continue;
                 }
                 var last = current.after;
@@ -401,7 +427,7 @@ public final class CollisionWitnessTracker {
                         k.linearVelocityMetresPerSecond().scaled(duration),
                         k.angularVelocityRadiansPerSecond().scaled(duration));
                 var body = new Body(current.before, last, current.extent, motion, motion.bounds(current.extent),
-                        WorldVector.ZERO, current.engine);
+                        WorldVector.ZERO, current.engine, List.of());
                 if (world && motion.travel().length() > 2 * duration && probe.pairChecks++ < MAX_PAIRS) {
                     terrain(body, tick, config, probe, List.of());
                 }
@@ -519,15 +545,34 @@ public final class CollisionWitnessTracker {
                 || angle(a.frame().rotation(), b.frame().rotation()) > plausibleRotation) {
             return refused(work, Reason.TELEPORTED, callback, ship);
         }
+        List<BlockCell> removed = List.of();
         if (changed) {
-            // A removal invalidates the old shape, not the measured rigid transform. The latter can still
-            // show three consecutive steps of clearance at an existing anchor. Never use it for fresh work.
+            // A cut can complete between capture and discovery. Retain separation evidence
+            // even if the old shape cannot be reconstructed for an independent terrain hit.
             if (watched.contains(ship.ship()) && work.poses.size() < MAX_POSES
                     && !before.loadFreeze() && !after.loadFreeze()
                     && velocity.length() <= 300.00001 && spin.length() <= CollisionSweep.MAX_STEP_ROTATION) {
                 work.poses.add(new Pose(dimension, callback, step.dimensionStep(), ship, b.frame(), true));
             }
-            return refused(work, Reason.HULL_REMOVED, callback, ship);
+            if (watched.contains(ship.ship()) && before.motionGeneration() == after.motionGeneration()
+                    && after.motionGeneration() == liveGeneration - 1
+                    && afterVelocity.minus(velocity).minus(expected).length() > CollisionResponse.RESPONSE_FLOOR) {
+                removed = geometry.removedFullCells(ship, before.motionGeneration(), after.sample().capturedNanos());
+            }
+            if (removed.isEmpty() || removed.size() > CollisionGeometryPort.MAX_REMOVAL_HISTORY) {
+                return refused(work, Reason.HULL_REMOVED, callback, ship);
+            }
+            for (var cell : removed) {
+                if (!work.read(BlockRegion.of(cell))) {
+                    return refused(work, Reason.BUDGET, callback, ship);
+                }
+                if (geometry.hullCell(ship, cell).shape() != CollisionGeometryPort.Shape.EMPTY) {
+                    return refused(work, Reason.HULL_REMOVED, callback, ship);
+                }
+                var low = BlockRegion.between(occupiedExtent.min(), cell).min();
+                var high = BlockRegion.between(occupiedExtent.max(), cell).max();
+                occupiedExtent = BlockRegion.between(low, high);
+            }
         }
         if (velocity.length() > 300.00001 && !before.fixed()) {
             work.add(Classification.UNCERTAIN_DEFERRED, Reason.OUT_OF_ENVELOPE, callback, ship, null);
@@ -539,8 +584,8 @@ public final class CollisionWitnessTracker {
         }
         var motion = new CollisionSweep.Motion(a.frame(), pivot, travel, spin);
         WorldVector reaction = before.fixed() ? WorldVector.ZERO : afterVelocity.minus(velocity).minus(expected);
-        return Optional.of(new Body(
-                before, after, occupiedExtent, motion, motion.bounds(occupiedExtent), reaction, step.engine()));
+        return Optional.of(new Body(before, after, occupiedExtent, motion, motion.bounds(occupiedExtent),
+                reaction, step.engine(), removed));
     }
 
     private static boolean usable(ShipKinematics state) {
@@ -660,6 +705,22 @@ public final class CollisionWitnessTracker {
             if (modelCells == null) {
                 scan.fail(work.queryFailure);
                 break;
+            }
+            // Restore removed full cells as obstacles only. A nearer cut or its
+            // newly exposed neighbours must never validate an impact on backing.
+            if (a.historical()) {
+                if (!work.read(a.removed.size())) {
+                    scan.fail(Reason.BUDGET);
+                    break;
+                }
+                modelCells = new ArrayList<>(modelCells);
+            }
+            for (var cell : a.removed) {
+                var swept = a.motion.bounds(BlockRegion.of(cell));
+                if (intersects(swept, solid)) {
+                    var full = new CollisionGeometryPort.Cell(CollisionGeometryPort.Shape.FULL_CELL, 0);
+                    modelCells.add(new Cell(cell, full, swept));
+                }
             }
             scan.test(modelCells, terrainMotion, world);
             if (scan.failure != null) {
@@ -1345,7 +1406,7 @@ public final class CollisionWitnessTracker {
                     measured.add(patch);
                 }
             }
-            if (!awaitingResponse.isEmpty() && provisional.size() < MAX_PAIRS) {
+            if (!a.historical() && !awaitingResponse.isEmpty() && provisional.size() < MAX_PAIRS) {
                 provisional.put(key(a, b), new PendingContact(a, b, List.copyOf(awaitingResponse),
                         hullRevision(a), b == null ? -1 : hullRevision(b)));
             }
@@ -1556,6 +1617,7 @@ public final class CollisionWitnessTracker {
     }
 
     private void rememberSupport(Body body, Cell hull, Cell floor) {
+        if (body.historical()) { return; }
         if (supports.size() < CollisionStepRing.MAX_BODIES) {
             supports.put(body.ship(), new FloorSupport(body.bounds.dimension(), hull.at, floor.at,
                     floor.geometry.stateId(), body.before.motionGeneration(), body.after.sample().callback()));
@@ -1826,7 +1888,10 @@ public final class CollisionWitnessTracker {
         }
 
         boolean read(BlockRegion region) {
-            long count = region.cellCount();
+            return read(region.cellCount());
+        }
+
+        boolean read(long count) {
             if (count > MAX_QUERY_CELLS - stepCells || count > (long) MAX_QUERY_CELLS * MAX_STEPS_BUDGETED - cells) {
                 return false;
             }
@@ -1880,6 +1945,11 @@ public final class CollisionWitnessTracker {
         }
 
         void add(Body a, Body b, Classification classification, Reason reason, CollisionWitness witness) {
+            if (a.historical() && witness != null && (reason != Reason.MEASURED
+                    || a.removed.stream().anyMatch(cell -> PairScan.distance(cell, witness.bodyA().cell()) <= 1))) {
+                add(Classification.UNAVAILABLE, Reason.HULL_REMOVED, a.after.sample().callback(), a.ship(), null);
+                return;
+            }
             count(reason);
             if (results.size() < MAX_OUTPUTS) {
                 results.add(new Result(classification, reason, a.after.sample().callback(), a.ship(),
