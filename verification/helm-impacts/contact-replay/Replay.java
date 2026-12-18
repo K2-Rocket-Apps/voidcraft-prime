@@ -436,7 +436,7 @@ class Replay {
             c.q.shift.set(triple(vals, 4));
             if (c.q.left == 0) m.failureCount++;
         }
-        boolean vertical = tag.equals("underside") || tag.equals("interlocked");
+        boolean vertical = tag.equals("underside") || tag.equals("interlocked") || tag.equals("peel");
         if (tag.equals("lane100") || vertical) {
             double gravity = vertical ? 10 : 0;
             double[] recorded =
@@ -493,7 +493,12 @@ class Replay {
         if (vertical) {
             // The host moved both bodies between callbacks. Receding surfaces
             // must not be charged through a tensile impulse.
-            if (m.localOverlaps(a, b) != (tag.equals("underside") ? 2 : 1) || m.unresolved(a, b) != 0)
+            int expected = switch (tag) {
+                case "underside" -> 2;
+                case "interlocked" -> 1;
+                default -> 0;
+            };
+            if (m.localOverlaps(a, b) != expected || m.unresolved(a, b) != 0)
                 throw new AssertionError("unresolved contact after the vertical step");
             if (m.nativeOverlaps(a, b) == 0 || Envelope.clearance(m, a, b) > 0)
                 throw new AssertionError("premature release");
@@ -519,6 +524,7 @@ class Replay {
     public static void main(String[] args) throws Exception {
         checkStalledPair();
         checkRotationForecast();
+        run("peel");
         run("interlocked");
         run("underside");
         run("lane100");

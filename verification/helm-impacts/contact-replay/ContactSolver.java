@@ -826,6 +826,46 @@ class ContactSolver {
         else at.set(pressurePoint);
     }
 
+    private final Vector3d leading = new Vector3d();
+
+    // For peeling faces the trailing portion can be opening. A uniform
+    // plastic pressure over the closing portion of a linear speed ramp
+    // acts at its midpoint. Search both leading features and the direction
+    // of maximum speed increase, projected into the common contact region.
+    private void closingPatch(TrialCell x, TrialCell y, double t, double shift, double speed, double peak) {
+        double target = .5 * peak;
+        if (speed >= target || gradient.lengthSquared() <= 1e-12) return;
+        pressurePoint.set(at);
+        leading.set(at);
+        double best = speed;
+        for (int i = 0; i < 3; i++) {
+            if (i < 2) {
+                TrialCell block = i == 0 ? x : y;
+                Pose pose = i == 0 ? u : v;
+                at.set(block.x).lerp(block.y, t);
+                for (int k = 0; k < 3; k++) {
+                    side.set(pose.start[k]).lerp(pose.end[k], t).normalize();
+                    double sign = (i == 0 ? 1 : -1) * Math.signum(side.dot(normal));
+                    at.fma(sign * .5 * block.size.get(k), side);
+                }
+            } else {
+                at.set(pressurePoint).fma(-shift, transport).fma(2 / gradient.length(), gradient);
+            }
+            for (int k = 0; k < 4; k++) {
+                project(y, v, t);
+                project(x, u, t);
+            }
+            at.fma(shift, transport);
+            double candidate = relativeSpeed();
+            if (candidate > best) {
+                best = candidate;
+                leading.set(at);
+            }
+        }
+        at.set(pressurePoint);
+        if (best > speed) at.lerp(leading, Math.min(1, (target - speed) / (best - speed)));
+    }
+
     private double relativeSpeed() {
         slip.set(u.v)
                 .sub(v.v)
@@ -859,6 +899,9 @@ class ContactSolver {
             double normalSpeed = relativeSpeed();
             if (floor) {
                 floorPressure(x, y, t, normalSpeed, depth / ((depart - t) * dt));
+                normalSpeed = relativeSpeed();
+            } else if (!Double.isInfinite(rightBody.mass)) {
+                closingPatch(x, y, t, shift, normalSpeed, depth / ((depart - t) * dt));
                 normalSpeed = relativeSpeed();
             }
             slip.fma(-normalSpeed, normal);

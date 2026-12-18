@@ -285,3 +285,14 @@ external and incoming momenta. The test accounts separately for physical
 work and the discrete integration bias of 20 equal velocity-first substeps.
 For an interval ending at zero that bias is 5% of the incoming kinetic
 energy. This is a prediction, pending confirmation by the next host sample.
+
+The peeling case (drop8, callback 27974) has two separating craft that
+still carry local load. A sliver of upper hull closes at its leading
+edge while most of its face is unloading. The replay tries the leading
+features on both shapes and the direction of increasing normal speed,
+projected back into the pair. For a linear ramp of approach speeds starting
+at zero the midpoint gives the mean under uniform pressure. This trial
+model matters when the initial point is slower than that mean. Each
+iteration recomputes the work and impulse. The full recorded input
+converges in 29 iterations, retains 111 native intersections and has no
+unresolved intersection of the surviving material. No release is allowed.
