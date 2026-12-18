@@ -21,6 +21,29 @@ final class Support {
     }
 
     static boolean carries(ContactSolver solver, Body ship, int floor, Vector3d load, Vector3d torque) {
+        return balance(solver, ship, floor, load, torque, 0);
+    }
+
+    record Arrest(Vector3d impulse, Vector3d moment, double heat, double externalWork, double integrationLoss) {}
+
+    // Candidate applying a uniform reaction over the next host interval.
+    // Caller retains ownership and must compare the next actual velocity.
+    static Arrest arrest(ContactSolver solver, Body ship, int floor, Vector3d force, Vector3d torque, double dt) {
+        if (!(dt > 0 && dt <= .1 && ship.mass > 0 && Double.isFinite(ship.mass))) return null;
+        var impulse = ship.v.mul(-ship.mass, new Vector3d()).fma(-dt, force);
+        var moment = ship.I.transform(ship.spin, new Vector3d()).negate().fma(-dt, torque);
+        // For 20 equal host substeps ending at zero, the mean post-substep
+        // velocity is .475 of the initial value. Report the remaining 5%
+        // kinetic energy separately from work at the contact.
+        double heat = -.475 * (impulse.dot(ship.v) + moment.dot(ship.spin));
+        double external = .475 * dt * (force.dot(ship.v) + torque.dot(ship.spin));
+        if (!(heat >= 0) || !balance(solver, ship, floor,
+                new Vector3d(impulse).div(dt), new Vector3d(moment).div(dt), .475 * dt)) return null;
+        return new Arrest(impulse, moment, heat, external, .05 * ship.energy());
+    }
+
+    private static boolean balance(ContactSolver solver, Body ship, int floor, Vector3d load,
+            Vector3d torque, double travelTime) {
         if (!load.isFinite() || !torque.isFinite() || load.y <= 0) return false;
         var grid = solver.grid;
         if (grid.ny != 1 || grid.ly != floor - 1 || solver.excavate) return false;
@@ -37,7 +60,7 @@ final class Support {
             corner.rotate(ship.q);
             double gap = corner.y + ship.p.y - floor;
             if (gap > 1e-7) continue;
-            if (!(gap >= -1e-7) || !corner.isFinite()) return false;
+            if (!corner.isFinite()) return false;
             int x = (int) Math.floor(ship.p.x + corner.x) - grid.lx;
             int z = (int) Math.floor(ship.p.z + corner.z) - grid.lz;
             if (x < 0 || z < 0 || x >= grid.nx || z >= grid.nz) return false;
@@ -51,6 +74,12 @@ final class Support {
             var trial = new ContactSolver.TrialCell(n);
             trial.left = n.left;
             trial.size.set(n.size);
+            double reload = trial.ramp(width) * projection;
+            if (!(gap >= -reload)) return false;
+            if (travelTime > 0) {
+                var velocity = ship.spin.cross(corner, new Vector3d()).add(ship.v);
+                if (!(velocity.length() * travelTime <= reload + Math.min(0, gap))) return false;
+            }
             double limit = trial.slope(face, projection)
                     * (trial.yieldAt(width) + trial.ramp(width)) * projection;
             feet.add(new Foot(new Vector3d(1, -corner.z, corner.x), limit,

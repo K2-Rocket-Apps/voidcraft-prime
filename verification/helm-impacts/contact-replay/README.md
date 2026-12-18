@@ -278,3 +278,10 @@ when all local support signs on the opposite box remain unchanged, in
 addition to the depth, reload, alignment and side checks above. A changing
 corner, deeper penetration and untracked overlap are negative controls.
 The original cubes still had 604 intersections, so release is forbidden.
+
+The candidate arrest calculation also requires the motion over the host
+interval to fit the reload range. Its impulse and moment must cancel the
+external and incoming momenta. The test accounts separately for physical
+work and the discrete integration bias of 20 equal velocity-first substeps.
+For an interval ending at zero that bias is 5% of the incoming kinetic
+energy. This is a prediction, pending confirmation by the next host sample.

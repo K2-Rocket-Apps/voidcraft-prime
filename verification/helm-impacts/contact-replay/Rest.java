@@ -86,6 +86,21 @@ final class Rest {
                 || Support.carries(m, a, -60, new Vector3d(1e9, demand.y, 0), reduced)
                 || Support.carries(m, a, -60, new Vector3d(demand).negate(), reduced))
             throw new AssertionError("unlimited traction, yaw or tension");
+        // An actual arrest must refuse the first demand, settle when the
+        // load and travel fit the remaining elastic range, and stay still.
+        if (Support.arrest(m, a, -60, force, torque, dt) != null)
+            throw new AssertionError("clamped the measured roll");
+        a.v.mul(.25);
+        a.spin.mul(.25);
+        var momentum = momentum(a);
+        var angular = a.I.transform(a.spin, new Vector3d());
+        double kinetic = a.energy();
+        var stop = Support.arrest(m, a, -60, force, torque, dt);
+        if (stop == null || !(stop.heat() > 0)) throw new AssertionError("failed to settle");
+        check(momentum.add(stop.impulse()).fma(dt, force).length(), 0, .00001);
+        check(angular.add(stop.moment()).fma(dt, torque).length(), 0, .00001);
+        check(kinetic + stop.externalWork(), stop.heat() + stop.integrationLoss(), .00001);
+        if (m.receipts() != work) throw new AssertionError("arrest consumed deformation");
         a.v.zero();
         a.spin.zero();
         a.v.y = -1;
