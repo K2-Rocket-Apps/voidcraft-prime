@@ -2050,7 +2050,7 @@ terrain removals. The flight ended during continued work. The requested
 withdrawal never fired because the external flight view hid the helm
 buttons. This is neither a completed flight nor a successful withdrawal.
 
-### Missing mountain sections in the flight view (#1007)
+### Missing mountain sections in the flight view (#1008)
 
 Run `python3 ridge_visibility.py --details <client.log` with the
 per-section observer enabled. The four samples must still cover the
@@ -2066,3 +2066,25 @@ It estimates arrivals from flight speed and render radius, deducts the
 work already done and stops requesting extra jobs after one millisecond.
 This bounds admission, not the length of a single job. The test checks
 order, time, and invalid input. The experiment is outside the mod JAR.
+
+### Cabin clearance on the mountain (#1008)
+
+Run `python3 ridge_clearance.py <client.log` on a single-pilot trace
+with LAND BOX and LAND BLOCKED. The observer expands the player box by
+4 cm. Match each pending terrain receipt to its later edit and report
+the greatest separating-axis gap relative to the original player box.
+Both a margin violation and an intersection fail. A negative value
+indicates overlap with a voxel envelope. Partial voxel shapes still
+need their own collision test. This audit cannot see between samples.
+
+The door61 flight had two margin violations (ticks 1149 and 1150) at
+3.31 cm above two stone cells. Both were removed at 1150. Air59 had
+actual voxel overlap at ticks 968 and 1005. The two cases require
+different reporting even though both fail the clearance criterion.
+
+Door61 first loaded at 132.865 m/s along Z, with 64.347 GJ of contact
+work through the last observed step. The save verified all 208 hull
+edits and 11,117 rock edits. Work was still ongoing at shutdown. No
+handoff, final balance or performance pass is claimed. None of the
+60 final approach sections was lit. Both door halves opened and closed
+before contact, so this run does not demonstrate a door changing under load.

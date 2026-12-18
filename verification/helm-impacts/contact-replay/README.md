@@ -1120,7 +1120,7 @@ last entry. This leaves the swept time unchanged. RidgeTurn checks both
 linear momentum and angular momentum. Both runs converged on pass six
 and transferred 2.473 MJ. No iteration budget was raised.
 
-### Pressure doors on the moving hull (#1007)
+### Pressure doors on the moving hull (#1008)
 
 The corner60 helm flight stopped at edit 6357. The proposed failure at
 (-28669956,130,12290051) described a closed pressure door. The game
@@ -1134,3 +1134,15 @@ solver. It then projects changes from the server door listener through
 the existing copy-on-write snapshot. This covers transitions before
 the contact step. It does not authorize changes between issuing an edit
 and its acknowledgement. Identity and state checks still apply there.
+
+### Server edit opportunities between ticks (#1008)
+
+The two obstructing receipts in door61 arrived after the last observed
+drain and before the next player sample. Polling only at the two tick
+boundaries can waste some of the edit allowance. The experimental
+EditWindow.Signal posts one server task after a physics publication,
+coalescing bursts. It must use the same EditWindow as both tick hooks.
+The server reads the latest published batch. The physics thread never
+reads Minecraft blocks. ReceiptReplay tests a publication during a
+drain, exhausted budget, queue coalescing and shutdown. Regular tick
+polling remains necessary if a notification cannot run.

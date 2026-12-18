@@ -11,6 +11,39 @@ final class ReceiptReplay {
         if (!condition) throw new AssertionError("receipt order");
     }
 
+    // door61 published two obstructing cells between the last drain
+    // of 1148 and the next player observation. A wakeup may advance
+    // delivery, never reset the shared allowance or force a new tick.
+    private static void latePublication() {
+        var queue = new ArrayDeque<Runnable>();
+        var time = new EditWindow(100);
+        int[] reads = {0};
+        EditWindow.Signal[] wake = new EditWindow.Signal[1];
+        wake[0] = new EditWindow.Signal(queue::add, () -> {
+            time.enter(200);
+            if (time.permits(200)) {
+                reads[0]++;
+                wake[0].publish();
+            }
+            time.leave(245);
+        });
+        time.beginTick();
+        time.enter(20);
+        time.leave(80);
+        for (int i = 0; i < 1000; i++) wake[0].publish();
+        require(reads[0] == 0 && queue.size() == 1);
+        queue.remove().run();
+        require(reads[0] == 1 && queue.size() == 1);
+        queue.remove().run();
+        require(reads[0] == 1 && queue.isEmpty());
+        wake[0].publish();
+        wake[0].close();
+        time.beginTick();
+        queue.remove().run();
+        wake[0].publish();
+        require(reads[0] == 1 && queue.isEmpty());
+    }
+
     private static void sharedTime() {
         var time = new EditWindow(100);
         time.beginTick();
@@ -101,6 +134,7 @@ final class ReceiptReplay {
     }
 
     public static void main(String[] args) throws IOException {
+        latePublication();
         sharedTime();
         occupiedHeight();
         bootHeight();
