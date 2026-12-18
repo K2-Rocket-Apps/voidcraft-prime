@@ -225,3 +225,11 @@ each local voxel's offset, dimensions and remaining work against the
 original before new work is charged. Reconstructing full cubes instead
 would erase 33.87 MJ of partial deformation in this fixture. A changed
 cell, duplicate or missing survivor invalidates the reconstruction.
+
+For compact surveys, the target index also stores a bit per lattice position,
+rounded to 64-bit rows. Set bits are visited in ascending Z order. A confirmed
+failure clears the bit only after a successful solve. The full-cube index
+remains intact for clearance checks. Larger, sparse spans fall back to the
+previous bounded lookup. On the grazing Ridge run 848,413 of 849,493 swept
+cell queries previously found no intact material. The index kept all 1,080
+occupied queries in that run. These counts measure lookup work only.

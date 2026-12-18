@@ -204,6 +204,31 @@ class ContactSolver {
     // sparse fallback when even this directory would span mostly empty space.
     private final TrialCell[][] pages;
     private final int rows, columns;
+
+    // One bit per target lattice site, rounded up at the end of each Z row.
+    // Skip empty runs during sweeps without changing contact order. The native
+    // release check still needs all original cells, including failed ones.
+    private final long[] occupied;
+    private final int stride;
+
+    private void retire(ReplayMaterials.Cell c) {
+        if (occupied == null || c.side() != 1) return;
+        int z = c.z() - grid.lz;
+        int row = (c.x() - grid.lx) * grid.ny + c.y() - grid.ly;
+        occupied[row * stride + (z >>> 6)] &= ~(1L << z);
+    }
+
+    int nextTarget(int x, int y, int first, int last) {
+        if (occupied == null || first > last) return first;
+        int row = (x * grid.ny + y) * stride;
+        int word = first >>> 6;
+        long bits = occupied[row + word] & (-1L << first);
+        while (bits == 0) {
+            if (++word > (last >>> 6)) return last + 1;
+            bits = occupied[row + word];
+        }
+        return (word << 6) + Long.numberOfTrailingZeros(bits);
+    }
     private final Map<Tile, TrialCell[]> tiles = new HashMap<>();
 
     private int pageIndex(int x, int y, int z) {
@@ -280,6 +305,9 @@ class ContactSolver {
         r = Arrays.stream(grid.right).map(TrialCell::new).toArray(TrialCell[]::new);
         lookup = (long) grid.nx * grid.ny <= MAX_REFERENCES / grid.nz
                 ? new TrialCell[grid.nx * grid.ny * grid.nz] : null;
+        stride = 1 + ((grid.nz - 1) >>> 6);
+        occupied = (long) grid.nx * grid.ny <= MAX_REFERENCES / stride
+                ? new long[grid.nx * grid.ny * stride] : null;
         int planes = tilesFor(grid.nx);
         rows = tilesFor(grid.ny);
         columns = tilesFor(grid.nz);
@@ -305,6 +333,8 @@ class ContactSolver {
             }
             if (page[slot] != null) throw new IllegalArgumentException("duplicate target cell");
             page[slot] = c;
+            if (occupied != null)
+                occupied[(i * grid.ny + j) * stride + (k >>> 6)] |= 1L << k;
         }
         all.addAll(Arrays.asList(l));
         all.addAll(Arrays.asList(r));
@@ -593,7 +623,8 @@ class ContactSolver {
                                         (int) Math.floor(Math.max(from.z, to.z) + 1.75 + PAD));
                 for (int i = x0; i <= x1; i++)
                     for (int h = y0; h <= y1; h++)
-                        for (int k = z0; k <= z1; k++) {
+                        for (int k = nextTarget(i, h, z0, z1); k <= z1;
+                                k = nextTarget(i, h, k + 1, z1)) {
                             TrialCell y = at(i, h, k);
                             if (y == null || y.q.left == 0) continue;
                             if (x.prepared != pass) {
@@ -1067,7 +1098,10 @@ class ContactSolver {
             // Only the final set was initialized and permitted to deform on this pass.
             for (TrialCell c : active)
                 if (c.q.left > 0) {
-                    if (c.left == 0) failureCount++;
+                    if (c.left == 0) {
+                        failureCount++;
+                        retire(c.q.c);
+                    }
                     c.q.left = c.left;
                     c.q.shift.set(c.offset);
                     c.q.size.set(c.size);

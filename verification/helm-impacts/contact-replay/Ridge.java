@@ -15,6 +15,25 @@ class Ridge {
         final com.sun.management.ThreadMXBean bean;
         long loadBytes;
         long loads;
+        long queries, wasted;
+        boolean sweeping;
+
+        @Override
+        void pairs(Body a, Body b) {
+            sweeping = true;
+            super.pairs(a, b);
+            sweeping = false;
+        }
+
+        @Override
+        TrialCell at(int i, int j, int k) {
+            var target = super.at(i, j, k);
+            if (sweeping) {
+                queries++;
+                if (target == null || target.q.left == 0) wasted++;
+            }
+            return target;
+        }
 
         TracedSolver(List<ReplayMaterials.Cell> cells) {
             super(cells);
@@ -193,6 +212,8 @@ class Ridge {
             if (m.loads == 0 || m.loadBytes < 0 || m.loadBytes > 128 * m.loads)
                 throw new AssertionError("excess temporary allocation in the pressure loop");
         }
+        System.out.println("swept lookups " + m.queries + " empty or failed " + m.wasted);
+        if (m.queries == 0 || m.wasted > 0) throw new AssertionError("visiting empty or failed terrain");
         if (work <= 0 || m.failureCount == 0)
             throw new AssertionError("no contact in surveyed cells");
     }
