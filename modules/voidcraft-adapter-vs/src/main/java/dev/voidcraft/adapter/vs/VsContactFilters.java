@@ -180,6 +180,20 @@ final class VsContactFilters {
                 && deliver(level, pair, step, dt, impulse, firstMoment, secondMoment, velocity, a, b, true);
     }
 
+    // Impulse and moment use the same sign as react(). The separately
+    // balanced terrain and ejecta ledger has no dynamic second VS body.
+    boolean canReactGround(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
+            Vector3dc moment, VsSurvivor hull) {
+        return hull != null && pair.second() == null
+                && deliver(level, pair, step, dt, impulse, moment, null, null, hull, null, false);
+    }
+
+    boolean reactGround(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
+            Vector3dc moment, VsSurvivor hull) {
+        return hull != null && pair.second() == null
+                && deliver(level, pair, step, dt, impulse, moment, null, null, hull, null, true);
+    }
+
     private boolean deliver(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
             Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc drivenRelativeVelocity,
             VsSurvivor a, VsSurvivor b, boolean submit) {
@@ -202,15 +216,19 @@ final class VsContactFilters {
         var target = terrain ? null : second.getTransform().getPosition();
         if (!centre.isFinite() || !terrain && !target.isFinite()) { return false; }
         var reaction = new Vector3d(force).negate();
+        VsSurvivor.Response left = null;
+        if (a != null) {
+            left = a.map(first, new Vector3d(impulse).negate(), new Vector3d(firstMoment).negate(), 1 / dt);
+            if (left == null) { return false; }
+            reaction = left.force();
+            torque = left.torque();
+        }
         if (!terrain) {
             var arm = new Vector3d(target).sub(centre);
-            if (a != null) {
-                var left = a.map(first, new Vector3d(impulse).negate(), new Vector3d(firstMoment).negate(), 1 / dt);
+            if (left != null) {
                 var right = b.map(second, impulse, secondMoment, 1 / dt);
-                if (left == null || right == null) { return false; }
+                if (right == null) { return false; }
                 arm.add(right.offset()).sub(left.offset());
-                reaction = left.force();
-                torque = left.torque();
                 force = right.force();
                 other = right.torque();
             }

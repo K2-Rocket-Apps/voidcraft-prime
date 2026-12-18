@@ -184,4 +184,24 @@ class VsOwnedResponseTest {
         assertEquals(1, forces.size());
         assertTrue(filters.react(level, pair, 7, .02, impulse, moment, other));
     }
+
+    @Test
+    void groundImpulseActsOnceOnTheRemainingHullEvenBeforeNativeMassCatchesUp() {
+        var hull = new VsSurvivor(8, 50, new Vector3d(), new Vector3d(), new Quaterniond(), new Vector3d());
+        var wrong = new VsSurvivor(11, 50, new Vector3d(), new Vector3d(), new Quaterniond(), new Vector3d());
+        assertFalse(filters.canReactGround(level, floor, 6, .02, impulse, moment, hull));
+        assertTrue(filters.acquire(level, floor, .5));
+        assertFalse(filters.reactGround(level, pair, 6, .02, impulse, moment, hull));
+        assertFalse(filters.reactGround(level, floor, 6, .02, impulse, moment, null));
+        assertFalse(filters.canReactGround(level, floor, 6, .02, impulse, moment, wrong));
+        assertTrue(filters.canReactGround(level, floor, 6, .02, impulse, moment, hull));
+        assertTrue(forces.isEmpty() && torques.isEmpty());
+        assertTrue(filters.reactGround(level, floor, 6, .02, impulse, moment, hull));
+        assertFalse(filters.reactGround(level, floor, 6, .02, impulse, moment, hull));
+        assertFalse(filters.react(level, floor, 6, .02, impulse, moment, null));
+        assertEquals(1, forces.size());
+        assertEquals(1, torques.size());
+        assertEquals(-4.0 / 8, forces.get(0).y * .02 / 10, 1e-10);
+        assertEquals(-8.0 / 50, torques.get(0).z * .02 / 100, 1e-10);
+    }
 }
