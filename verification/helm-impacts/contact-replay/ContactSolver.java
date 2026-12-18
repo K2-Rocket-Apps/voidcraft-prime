@@ -1124,7 +1124,7 @@ class ContactSolver {
     }
 
     private boolean onTop(TrialCell x, TrialCell y) {
-        return continuousFloor && !excavate && Double.isInfinite(rightBody.mass)
+        return continuousFloor
                 && x.x.sub(y.x, lever).dot(v.start[1]) >= .5
                 && insideFloor(x.x, rightBody.p, rightBody.q)
                 && insideFloor(x.y, v.p, v.rot);
@@ -1156,7 +1156,9 @@ class ContactSolver {
             TrialCell x = pair.x, y = pair.y;
             double t = sweep(x, y);
             if (t > 1) continue;
-            boolean plane = onTop(x, y);
+            boolean floor = Double.isInfinite(rightBody.mass)
+                    && (!excavate || y.q.c.state().equals("Block{minecraft:bedrock}"));
+            boolean plane = floor && onTop(x, y);
             double shift = (.475 - t) * dt;
             if (plane) {
                 t = planeContact(x, y);
@@ -1175,8 +1177,6 @@ class ContactSolver {
             }
             // Direction of slip at the common impulse point. The shear component opposes
             // local relative sliding and is limited by the shear/normal flow resistance.
-            boolean floor = Double.isInfinite(rightBody.mass)
-                    && (!excavate || y.q.c.state().equals("Block{minecraft:bedrock}"));
             double normalSpeed = relativeSpeed();
             if (floor && !plane) {
                 floorPressure(x, y, t, normalSpeed, depth / ((depart - t) * dt));
