@@ -1342,3 +1342,28 @@ allowance both at publication and on the server thread. Exhaustion
 can suppress a wake, never a receipt. Polling at the next server tick
 is still required. ReceiptReplay exhausts the allowance while a task
 is queued, then checks 1,000 subsequent requests and the next tick.
+
+### Inertia of the remaining hull on the Classic host
+
+The initial reference and three final censuses in `rebuilt.txt.gz` are from
+ridge102, ridge105 and ridge100. The first line is the physics body's initial
+mass, scalar moment and model centre (XYZ). The next 2,436 lines are the shipyard
+coordinates and kg of the Endeavour 5 blocks, using the recorded block keys,
+the VS weights and the strategic overrides in voidcraft_five_class.json.
+For each run a line with the run name and final observed properties precedes
+the zero-based indices of saved hull removals in server delivery order.
+
+RebuiltInertia replays only membership changes. The old mean diagonal
+subtraction missed the first wreck by 100,689.59 kg m². Keeping all six
+independent tensor components, subtracting the departing cells and applying
+the parallel-axis correction before taking the mean column length reproduced
+all three final moments within 0.26 kg m². This held for both individual edits
+and one batch. The intrinsic moment per kg is inferred from the measured
+intact ship. The model is empirical and specific to these isotropic Classic
+measurements. It does not imply access to the native implementation.
+
+Use `COAST=true bash run.sh` in this directory. Erosion also checks that
+the native body cannot resume with the right mass and centre but the old
+moment of inertia. The projected tensor is used for the scalar response and
+rotational energy export. Applying it to an anisotropic host, incomplete
+census or a different voxel scale would require separate measurement.

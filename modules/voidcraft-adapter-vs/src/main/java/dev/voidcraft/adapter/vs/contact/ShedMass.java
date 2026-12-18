@@ -29,7 +29,8 @@ final class ShedMass {
     // mass census. Charge even accepted origin drift to the clearance margin.
     double originError(ContactSolver solver, int expectedSide, Body host) {
         if (side != expectedSide || solver != owner || !current(solver)
-                || expectedMass != host.mass || !host.origin.isFinite()) return Double.POSITIVE_INFINITY;
+                || expectedMass != host.mass || !host.origin.isFinite()
+                || classic != null && !classic.rebuilt(host)) return Double.POSITIVE_INFINITY;
         double error = host.origin.distance(expectedOrigin);
         return error <= 2e-6 ? error : Double.POSITIVE_INFINITY;
     }
@@ -44,7 +45,17 @@ final class ShedMass {
         });
     }
 
+    private ClassicInertia.Hull classic;
+
+    static ShedMass classic(int side, Map<ContactMaterial.Cell, Double> mass, Body initial) {
+        var ledger = new ShedMass(side, mass);
+        ledger.classic = new ClassicInertia.Hull(ledger.mass, initial);
+        return ledger;
+    }
+
     private static final class Loss {
+        ClassicInertia tensor;
+        ClassicInertia next;
         final Vector3d first = new Vector3d(), r = new Vector3d(), shift = new Vector3d();
         double kg, moment, remaining, inertia;
         int count;
@@ -53,6 +64,10 @@ final class ShedMass {
             Double dm = source.mass.get(cell);
             if (dm == null || !(dm > 0 && Double.isFinite(dm))) return false;
             r.set(cell.x() + .5, cell.y() + .5, cell.z() + .5).sub(body.origin);
+            if (source.classic != null) {
+                if (tensor == null) tensor = new ClassicInertia();
+                tensor.add(dm, r);
+            }
             first.fma(dm, r);
             kg += dm;
             // One third of the trace of a unit cube's inertia about the old origin.
@@ -61,13 +76,20 @@ final class ShedMass {
             return true;
         }
 
-        boolean finish(Body body) {
+        boolean finish(Body body, ShedMass source) {
             if (count == 0) return true;
             remaining = body.mass - kg;
             if (!(remaining > 0 && Double.isFinite(remaining))) return false;
             first.div(-remaining, shift);
             moment += 2. / 3 * remaining * shift.lengthSquared();
             inertia = body.I.m00() - moment;
+            if (tensor != null) {
+                tensor.add(remaining, shift);
+                next = source.classic.remaining(tensor);
+                inertia = source.classic.moment(next, remaining);
+                moment = body.I.m00() - inertia;
+                if (!(moment >= 0)) return false;
+            }
             return inertia > 0 && Double.isFinite(inertia) && shift.isFinite();
         }
     }
@@ -82,7 +104,7 @@ final class ShedMass {
         return cuts.check((cell, prior, remaining) -> permit.allow(cell, prior, remaining)
                 && (remaining != 0 || (cell.side() == 0
                         ? first.add(a, cell, left)
-                        : second.add(b, cell, right)))) && first.finish(a) && second.finish(b);
+                        : second.add(b, cell, right)))) && first.finish(a, left) && second.finish(b, right);
     }
 
     private boolean terminal(ContactSolver solver, Body body, Loss loss) {
@@ -99,7 +121,7 @@ final class ShedMass {
         var loss = new Loss();
         return cuts.check((cell, prior, remaining) -> permit.allow(cell, prior, remaining)
                 && (remaining != 0 || cell.side() != side || loss.add(body, cell, this)))
-                && (terminal(solver, body, loss) || loss.finish(body));
+                && (terminal(solver, body, loss) || loss.finish(body, this));
     }
 
     private boolean current(ContactSolver solver) {
@@ -147,7 +169,7 @@ final class ShedMass {
             finished = true;
             return null;
         }
-        if (!loss.finish(body)) throw new IllegalStateException("invalid surviving mass or inertia");
+        if (!loss.finish(body, this)) throw new IllegalStateException("invalid surviving mass or inertia");
         if (loss.count == 0) {
             observed = end;
             return body;
@@ -162,6 +184,7 @@ final class ShedMass {
         energy += .5 * (kg * body.v.lengthSquared() + moment * body.spin.lengthSquared());
         lost += loss.count;
         observed = end;
+        if (classic != null) classic.commit(loss.next);
         expectedMass = loss.remaining;
         expectedOrigin.set(nextOrigin);
         return new Body(position, nextOrigin, body.q, body.v, body.spin, loss.remaining,

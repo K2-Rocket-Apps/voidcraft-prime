@@ -13,6 +13,7 @@ javac --release 17 -sourcepath "$modules/voidcraft-model/src/main/java:$modules/
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.MaterialTransfer
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.SoilChange
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.ScalarBody
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.RebuiltInertia
 java -Xmx192m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Issued
 java -Xmx192m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Paused
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.FlightSectionsTest

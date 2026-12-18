@@ -16,10 +16,10 @@ final class Erosion {
         var weights = measuredWeights();
         var kg = new IdentityHashMap<ContactMaterial.Cell, Double>();
         for (var c : cells) kg.put(c, weights.get(c.state().substring(6, c.state().indexOf('}'))));
-        var left = new ShedMass(0, kg);
-        var right = new ShedMass(1, kg);
         var a = body(poses.get(0));
         var b = body(poses.get(1));
+        var left = ShedMass.classic(0, kg, a);
+        var right = ShedMass.classic(1, kg, b);
         double dt = 1. / 60;
         for (int i = 0; i < 20 && (left.lost == 0 || right.lost == 0); i++) {
             if (solver.step(a, b, dt, 32) == null) throw new AssertionError("failed setup");
@@ -42,6 +42,11 @@ final class Erosion {
             throw new AssertionError("released after game edits but before native mass uptake");
         if (!(Envelope.release(solver, a, b, applied, dt, 0, left, right) > 0))
             throw new AssertionError("refused acknowledged survivors");
+        double rebuilt = b.I.m00();
+        b.I.scaling(stale.I.m00());
+        if (Envelope.release(solver, a, b, applied, dt, 0, left, right) > 0)
+            throw new AssertionError("released with obsolete inertia");
+        b.I.scaling(rebuilt);
         b.origin.x += 1e-4;
         if (Envelope.release(solver, a, b, applied, dt, 0, left, right) > 0)
             throw new AssertionError("released with an obsolete mass centre");
@@ -243,10 +248,10 @@ final class Erosion {
         var solver = new ContactSolver(cells);
         var kg = new IdentityHashMap<ContactMaterial.Cell,Double>();
         for (var c : cells) kg.put(c, weights.get(c.state().substring(6, c.state().indexOf('}'))));
-        var left = new ShedMass(0, kg);
-        var right = new ShedMass(1, kg);
         var a = body(poses.get(0));
         var b = body(poses.get(1));
+        var left = ShedMass.classic(0, kg, a);
+        var right = ShedMass.classic(1, kg, b);
         b.v.z = speed;
         census(a, solver.grid.left, weights);
         census(b, solver.grid.right, weights);
@@ -294,7 +299,7 @@ final class Erosion {
         // Its reconstructed membership must match the every-step consumer exactly.
         Body[] finalHulls = {a, b};
         for (int side = 0; side < 2; side++) {
-            var delayed = new ShedMass(side, kg);
+            var delayed = ShedMass.classic(side, kg, body(poses.get(side)));
             var bulk = delayed.update(body(poses.get(side)), solver);
             check(bulk.mass, finalHulls[side].mass, 0);
             check(bulk.origin.distance(finalHulls[side].origin), 0, 2e-6);
