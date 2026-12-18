@@ -56,16 +56,28 @@ final class RidgeEntry {
 
     private static void compare(List<ContactMaterial.Cell> stock, ContactSolver lazy, Manifold.Body observed) {
         var eager = new ContactSolver(stock);
-        var pose = new Manifold.Body[2];
+        var dirt = stock.stream().filter(v -> v.side() == 1 && v.state().equals("Block{minecraft:dirt}"))
+                .findFirst().orElseThrow();
+        var grass = new ContactMaterial.Cell(1, dirt.x(), dirt.y(), dirt.z(),
+                "Block{minecraft:grass_block}[snowy=false]", new ContactMaterial.Resistance(160600,.362266500622665));
+        var pose = new Manifold.Body[3];
         StepResult previous = null;
-        for (int i = 0; i < 2; i++) {
-            var solver = i == 0 ? eager : lazy;
+        for (int i = 0; i < 3; i++) {
+            var solver = i == 0 ? eager : i == 1 ? lazy : ContactSolver.terrain(stock, true);
             var a = pose[i] = new Manifold.Body(observed.p, observed.origin, observed.q, observed.v,
                     observed.spin, observed.mass, new Matrix3d().scaling(8.315208029305035e8));
             var ground = new Manifold.Body(new Vector3d(), new Vector3d(), new Quaterniond(),
                     new Vector3d(), new Vector3d(), Double.POSITIVE_INFINITY, new Matrix3d());
             ground.inverse.zero();
-            var step = solver.step(a, ground, 1./60, 32);
+            int[] calls = {0};
+            boolean interrupted = i == 2;
+            var step = solver.step(a, ground, 1./60, 32, work -> {
+                if (++calls[0] == 1 && interrupted) solver.projectSoil(grass);
+                return true;
+            });
+            if (interrupted && (calls[0] != 2 || solver.receiptCount() != eager.receiptCount()
+                    || Arrays.stream(solver.r).noneMatch(t -> t.q.c == grass)))
+                throw new AssertionError("admitted stale soil or duplicate failures");
             if (step == null || step.spent() <= 0) throw new AssertionError("missing first load");
             if (i == 1 && (!step.equals(previous) || !pose[0].p.equals(a.p) || !pose[0].q.equals(a.q)
                     || !pose[0].v.equals(a.v) || !pose[0].spin.equals(a.spin)))

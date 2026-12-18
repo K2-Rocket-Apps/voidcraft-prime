@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.vs.contact.Manifold.Node;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -15,6 +16,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Physics-thread contact solve for one isolated pair. The adapter supplies
@@ -350,6 +352,38 @@ class ContactSolver {
         }
         int receipt = cell == null ? -1 : cell.receiptPlusOne - 1;
         return receipt < end ? receipt : -1;
+    }
+
+    // Single server producer. Detach one finite batch per trial to avoid
+    // following a stream of game-thread changes indefinitely inside a pass.
+    private record SoilChange(ContactMaterial.Cell cell, SoilChange previous) {}
+    private final AtomicReference<SoilChange> pending = new AtomicReference<>();
+    private boolean invalidSurvey;
+
+    void projectSoil(ContactMaterial.Cell sample) {
+        if (!soil(sample)) throw new IllegalArgumentException("invalid soil projection");
+        pending.updateAndGet(head -> new SoilChange(sample, head));
+    }
+
+    private boolean interrupted() {
+        return current != published || pending.get() != null;
+    }
+
+    private boolean refreshSoil() {
+        if (invalidSurvey) return false;
+        if (pending.get() == null) return true;
+        var changes = new ArrayDeque<ContactMaterial.Cell>();
+        for (var item = pending.getAndSet(null); item != null; item = item.previous())
+            changes.push(item.cell());
+        while (!changes.isEmpty()) {
+            if (!reviseSoil(changes.pop())) {
+                // This survey can no longer support a new reaction. Already
+                // published receipts remain valid for server revalidation.
+                invalidSurvey = true;
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean soil(ContactMaterial.Cell cell) {
@@ -1916,10 +1950,11 @@ class ContactSolver {
             int used = 0;
             while (used < budget) {
                 refreshDoors();
+                if (!refreshSoil()) return null;
                 result = local(a, b, dt, budget - used, authorize);
                 if (result != null)
                     return used == 0 ? result : result.afterRetries(used);
-                if (current == published) return null;
+                if (!interrupted()) return null;
                 used += trialPasses;
             }
             return null;
@@ -1994,9 +2029,9 @@ class ContactSolver {
                 active.clear();
                 waiting.clear();
                 close.clear();
-                if (current != published || !u.p.isFinite() || !v.p.isFinite()
+                if (interrupted() || !u.p.isFinite() || !v.p.isFinite()
                         || !u.rot.isFinite() || !v.rot.isFinite()) return null;
-                if (!authorize.test(0) || current != published) return null;
+                if (!authorize.test(0) || interrupted()) return null;
                 a.p.set(u.p);
                 b.p.set(v.p);
                 a.q.set(u.rot);
@@ -2011,7 +2046,7 @@ class ContactSolver {
             routing = true;
             double work = solve(dt);
             routing = false;
-            if (current != published) return null;
+            if (interrupted()) return null;
             // A rolling wreck can lose the last bearing point on a trial.
             // The free pose has no contact stiffness. Bracket the edge with
             // the last loaded trial instead of using a secant across the
@@ -2111,7 +2146,7 @@ class ContactSolver {
             if (intersections(a, b, Geometry.PROPOSED) != 0) return null;
             // A projection during the trial invalidates the proposed impulse and every cut.
             // Until this point both inputs still hold their unmodified pair-frame poses.
-            if (current != published || !authorize.test(work) || current != published) return null;
+            if (interrupted() || !authorize.test(work) || interrupted()) return null;
             var wa = a.inverse.transform(torqueA, new Vector3d());
             var wb = b.inverse.transform(torqueB, new Vector3d());
             a.p.set(u.p);
