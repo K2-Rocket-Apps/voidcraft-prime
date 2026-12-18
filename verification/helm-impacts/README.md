@@ -1778,3 +1778,35 @@ the moving probes outside the player view radius are excluded. A compiled
 section might still be occluded or empty. Inspect the synchronized video
 for a visible approach, impact, penetration and separation. Neither a
 server region audit nor complete chunk residency proves visual acceptance.
+
+### Check measured motion on the experimental protected floor
+
+Run `python3 fall_balance.py capturedrop12 > intervals.csv` on a continuous
+LAND trace ending with the first rejected input. This experiment uses
+60 Hz, six recorder indices per interval and isotropic inertia. A result
+without the next velocity is deliberately an error. A completed CSV
+does not indicate a successful flight. The rejected endpoint supplies
+the last observation only.
+
+* `model` is the solver's work in joules. A static reaction has no crush work.
+* `contact` is the negative work of the applied contact impulse at the
+  measured mean velocity, including angular work. This quantity also
+  includes arrest. Never add it to the modeled work.
+* `external` uses the drive, gravity and air estimate available before the
+  step. `unknown` uses the remaining unexplained linear and angular impulse.
+  It is a residual, not another measured force or energy available to spend.
+* `mass_change` is the kinetic energy difference from revaluing the
+  endpoint velocity at the new mass and moment of inertia. The log does
+  not establish where detached material went or prove debris conservation.
+* `change` is the actual kinetic energy difference. Compare it to external
+  minus contact plus unknown plus mass_change. Errors are magnitudes in
+  m/s and rad/s. Check absolute residuals before summing signed work.
+
+In drop12 the 265 dynamic steps and one brake predicted 477.929 MJ of
+crush. Contact work measured on the host was 478.428 MJ, external work
+44.976 MJ, unexplained work +2.725 MJ (3.858 MJ absolute) and mass change
+−23.374 MJ, for −454.102 MJ of kinetic energy change. The largest linear
+error was 0.05752 m/s. Some of the largest residuals occur during rapid
+deceleration without a mass change. The game-thread air sample can stay
+unchanged for several callbacks. Correlation with lag does not establish
+that air explains all of the difference.

@@ -1,0 +1,101 @@
+"""Compare the protected-floor trial with the next measured host state.
+
+The trial records scalar inertia for an isotropic ship and a 60 Hz callback
+every six recorder steps. Never turn an unexplained impulse into damage.
+"""
+import csv
+import math
+import sys
+from typing import NamedTuple
+
+
+class Interval(NamedTuple):
+    step: int
+    kind: str
+    model: float
+    contact: float
+    external: float
+    unknown: float
+    mass_change: float
+    change: float
+    linear_error: float
+    angular_error: float
+
+
+def compare(a, b, kind, model, applied):
+    # Credit the recorded drive, gravity and the air forecast that was
+    # actually used, without attributing all unexplained work to drag.
+    external = [(a[10+i] + a[19+i]) / 60 for i in range(3)]
+    external[1] -= 10 * a[25] / 60
+    external.extend(a[13+i] / 60 + a[26] * a[22+i] for i in range(3))
+    work, drive, unknown, mass, change, residual = [], [], [], [], [], []
+    for i, (p, q) in enumerate(zip(a[4:10], b[4:10])):
+        j = 25 if i < 3 else 26
+        mean = (p + q) / 2
+        error = a[j] * (q - p) - applied[i] - external[i]
+        work.append(-mean * applied[i])
+        drive.append(mean * external[i])
+        unknown.append(mean * error)
+        mass.append(.5 * (b[j] - a[j]) * q * q)
+        change.append(.5 * (b[j] * q * q - a[j] * p * p))
+        residual.append(error / a[j])
+    row = Interval(int(a[0]), kind, model, *map(math.fsum, (work, drive, unknown, mass, change)),
+                   math.hypot(*residual[:3]), math.hypot(*residual[3:]))
+    if not all(map(math.isfinite, row[2:])) or abs(
+            row.external - row.contact + row.unknown + row.mass_change - row.change) > .01:
+        raise ValueError(f"nonclosing host ledger at {row.step}")
+    return row
+
+
+def audit(lines):
+    lengths = {'INPUT': 34, 'STEP': 16, 'LOAD': 17, 'STATIC': 18}
+    frames = {}
+    for line in lines:
+        fields = line.partition('LAND ')[2].split()
+        if not fields or fields[0] not in lengths:
+            continue
+        kind = fields[0]
+        data = list(map(float, fields[1:]))
+        if (len(data) != lengths[kind] or not all(map(math.isfinite, data)) or not data[0].is_integer()
+                or (kind == 'INPUT' and min(data[25:27]) <= 0)):
+            raise ValueError(f"invalid {kind}")
+        frame = frames.setdefault(data[0], {})
+        if kind in frame:
+            raise ValueError(f"duplicate {kind} at {data[0]}")
+        frame[kind] = data
+    ordered = list(frames)
+    if len(ordered) < 2 or frames[ordered[-1]].keys() != {'INPUT'}:
+        raise ValueError("need the next measured input for every interval")
+    result = []
+    for k, end in zip(ordered, ordered[1:]):
+        frame = frames[k]
+        if end != k + 6 or 'INPUT' not in frames[end]:
+            raise ValueError(f"missing next state for {k}")
+        if frame.keys() == {'STEP', 'LOAD', 'INPUT'}:
+            load = frame['LOAD']
+            model = frame['STEP'][4]
+            if min(load[14:]) < 0 or abs(model - math.fsum(load[14:])) > .01:
+                raise ValueError(f"invalid material balance at {k}")
+            kind = 'dynamic'
+            applied = [-x for x in load[1:7]]
+        elif frame.keys() == {'STATIC', 'INPUT'}:
+            brake = frame['STATIC']
+            a = frame['INPUT']
+            kinetic = .5 * math.fsum(a[25 if i < 3 else 26] * v * v for i, v in enumerate(a[4:10]))
+            if min(brake[7], brake[9]) < 0 or abs(kinetic + brake[8] - brake[7] - brake[9]) > .001:
+                raise ValueError(f"invalid arrest balance at {k}")
+            kind = 'support'
+            model = 0.0
+            applied = brake[1:7]
+        else:
+            raise ValueError(f"incomplete or conflicting frame at {k}")
+        result.append(compare(frame['INPUT'], frames[end]['INPUT'], kind, model, applied))
+    return result
+
+
+if __name__ == '__main__':
+    with open(sys.argv[1], encoding='utf-8') as source:
+        rows = audit(source)
+    writer = csv.writer(sys.stdout)
+    writer.writerow(Interval._fields)
+    writer.writerows(rows)
