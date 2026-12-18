@@ -647,3 +647,11 @@ and all six wrench components. Discard any partial spring limits before
 retrying. The test checks braking energy, impulse, moment and an excessive
 load that must still be rejected. A feasible instantaneous equilibrium does
 not demonstrate lasting support under live load changes.
+
+The independent drop26 flight used the original equal distribution. Its
+826 survivors were still creeping downward at 36404 and the next solve
+failed. The earlier raw pose at 34886 is captured directly in keelrest
+with no extrapolation. One of 37 feet would receive 210.66 kN against a
+104.04 kN limit. Replaying this pose rejects the original distribution
+and accepts the weighted retry with the same conservation checks as berth.
+The later rejection at 36410 is a different frame and remains unverified.

@@ -18,6 +18,7 @@ final class Rest {
         check(ContactSolver.supportSign(0, 1), 1, 1e-12);
         check(ContactSolver.supportSign(-1, 0), -1, 1e-12);
         check(ContactSolver.supportSign(0, 0), 0, 1e-12);
+        run("keelrest", 826);
         run("berth", 651);
         run("rest", 598);
         run("corner", 454);
@@ -43,7 +44,7 @@ final class Rest {
         var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
                 new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(d[26]));
         a.p.add(shift, 0, -shift);
-        boolean live = tag.equals("tumble") || tag.equals("berth");
+        boolean live = tag.equals("tumble") || tag.equals("berth") || tag.equals("keelrest");
         var cells = new ArrayList<ReplayMaterials.Cell>();
         var states = new ArrayList<double[]>();
         try (var reader = new BufferedReader(new InputStreamReader(
@@ -77,7 +78,7 @@ final class Rest {
         var b = new Manifold.Body(zero, zero, new Quaterniond(), zero, zero, Double.POSITIVE_INFINITY,
                 new Matrix3d());
         b.inverse.zero();
-        if (tag.equals("berth")) {
+        if (tag.equals("berth") || tag.equals("keelrest")) {
             a.v.set(triple(d, 4));
             a.spin.set(triple(d, 7));
             var force = triple(d, 10).add(triple(d, 19)).add(0, -10 * a.mass, 0);
