@@ -915,7 +915,8 @@ public final class ContactEpisodeBook {
             return true;
         }
         Continuation continuation = continuations.remove(pair);
-        if (continuation != null && tick <= continuation.untilTick() && removing(continuation)) {
+        if (continuation != null && tick <= continuation.untilTick() && removing(continuation)
+                && !rollingToNewGround(continuation, impacts, selected, sharing)) {
             // Issue #666 (B8): the earlier contact's work took away the cells it touched, the bodies parted by a
             // few centimetres and met again one layer deeper. That is the same crash: the earlier pulse already
             // holds the work of the speed it was admitted at, so only closing speed above it is new work. A change
@@ -946,6 +947,51 @@ public final class ContactEpisodeBook {
         // in that step has no continuing step to admit it in, so its slip is admitted here, as the first slide.
         slide(opened, group, at, config, sharing);
         return true;
+    }
+
+    // After confirmed separation, a rolling hull can land on a different edge.
+    // A new depth on the same column must still use the speed-difference rule.
+    private boolean rollingToNewGround(Continuation previous, List<CollisionWitness> impacts,
+            CollisionWitness selected, ImpactBudget.Limit sharing) {
+        if (!(selected.bodyB() instanceof CollisionWitness.Terrain)
+                || impacts.size() > EpisodeRecord.MAX_PATCHES || sharing.pairs() != 1) {
+            return false;
+        }
+        Diagnostic old = diagnostics.get(previous.episode());
+        if (old == null || old.terrainWave().isEmpty() || old.totalPatches() != old.terrainWave().size()
+                || !old.witness().dimension().equals(selected.dimension())
+                || ImpactBudget.measure(selected, Long.MAX_VALUE, sharing).normal() <= 0) {
+            return false;
+        }
+        for (var first : old.terrainWave()) {
+            for (var next : impacts) {
+                if (!differentGroundBearing(first, next)) { return false; }
+            }
+        }
+        return true;
+    }
+
+    private static boolean differentGroundBearing(CollisionWitness first, CollisionWitness next) {
+        var old = first.bodyA();
+        var body = next.bodyA();
+        var state = body.before().kinematics();
+        if (!old.before().kinematics().ship().equals(state.ship())
+                || old.after().callback() >= body.before().callback()) { return false; }
+
+        // The bounding spheres of both unit cells must be disjoint in the plane
+        // of the first contact, on both the terrain and ship sides.
+        var ground = cellOfB(next).centreInModel().minus(cellOfB(first).centreInModel());
+        var normal = first.normal();
+        var hull = body.cell().centreInModel().minus(old.cell().centreInModel());
+        if (ground.cross(new ModelVector(normal.x(), normal.y(), normal.z())).length() <= Math.sqrt(3)
+                || hull.cross(old.normal()).length() <= Math.sqrt(3)) {
+            return false;
+        }
+        var anchor = body.contactFrame().toWorld(old.point());
+        var offset = anchor.minus(next.point());
+        var velocity = body.preContactPointVelocity().plus(state.angularVelocityRadiansPerSecond().cross(offset));
+        return anchor.minus(first.point()).dot(normal) > SEPARATION_METRES
+                && velocity.dot(normal) > CollisionResponse.REST_SPEED;
     }
 
     private boolean removing(Continuation continuation) {

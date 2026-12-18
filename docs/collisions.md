@@ -406,6 +406,17 @@ joules are released `GATE_OFF` the moment they are admitted.
 * **Separation needs evidence:** on 3 consecutive dimension steps, the poses A2 reports for the watched ships put every
   anchor more than 0.10 m apart along the first contact's normal. A step without a pose (an overrun, a skipped tick,
   an unloaded body) neither separates nor touches. The next validated witness after separation is a new episode.
+  After a measured hit the tracker retains later poses in that same batch, even when
+  the episode did not exist at the start of the server tick.
+* Reaching the backing of a removed layer within the continuation window normally
+  admits only an increase in closing speed. A rotating ship can instead lift the
+  original edge clear and strike new terrain on its opposite edge. After the usual
+  three clearance steps, require every old anchor to be above the separation threshold
+  and moving outwards at the new contact. All old and new cells must be disjoint
+  across the contact plane on both hull and terrain. The response intervals cannot
+  overlap. Require complete retained entry evidence, one responding pair and positive
+  measured normal work. The new episode uses its own measured loss ceiling.
+  A slide or change in mass alone cannot supply that evidence.
 * States are the plan's Appendix B.1 names: `OBSERVED` (opened, no work yet or A3 refused), `VALIDATED`, `PLANNED`,
   `PARTIALLY_PENDING`, `COMMITTED`, `DEFERRED`, `CANCELLED`, `CLOSED`. Each transition has a monotonic sequence, a
   reason, a tick and the physics step that caused it.

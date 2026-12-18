@@ -313,7 +313,7 @@ public final class CollisionWitnessTracker {
             }
             Body body = result.orElseThrow();
             bodies.add(body);
-            if (!body.historical() && watched.contains(ship.ship()) && work.poses.size() < MAX_POSES) {
+            if (!body.historical() && tracking(ship, work) && work.poses.size() < MAX_POSES) {
                 var frame = sample.sample().kinematics().frame();
                 // A swept box predicts forward motion. Clearance requires the actual end pose.
                 Optional<WorldAabb> hull = readiness(body) == null
@@ -467,6 +467,10 @@ public final class CollisionWitnessTracker {
         }
     }
 
+    private boolean tracking(ShipHandle ship, Work work) {
+        return watched.contains(ship.ship()) || work.measured.contains(ship);
+    }
+
     private boolean quarantine(CollisionStepRing.Body sample, List<WorldAabb> output) {
         var observed = sample.sample().kinematics();
         var live = directory.resolve(observed.ship().ship());
@@ -549,7 +553,7 @@ public final class CollisionWitnessTracker {
         if (changed) {
             // A cut can complete between capture and discovery. Retain separation evidence
             // even if the old shape cannot be reconstructed for an independent terrain hit.
-            if (watched.contains(ship.ship()) && work.poses.size() < MAX_POSES
+            if (tracking(ship, work) && work.poses.size() < MAX_POSES
                     && !before.loadFreeze() && !after.loadFreeze()
                     && velocity.length() <= 300.00001 && spin.length() <= CollisionSweep.MAX_STEP_ROTATION) {
                 work.poses.add(new Pose(dimension, callback, step.dimensionStep(), ship, b.frame(), true));
@@ -1875,6 +1879,9 @@ public final class CollisionWitnessTracker {
         long age;
         final List<Long> physicsCaptureCostsNanos = new ArrayList<>();
         final List<Pose> poses = new ArrayList<>();
+        // The episode book first sees new witnesses after this drain. Preserve departure
+        // poses on subsequent steps of the same drain without watching unrelated ships.
+        final Set<ShipHandle> measured = new java.util.HashSet<>();
         Reason queryFailure;
 
         int stepCells;
@@ -1952,6 +1959,10 @@ public final class CollisionWitnessTracker {
             }
             count(reason);
             if (results.size() < MAX_OUTPUTS) {
+                if (reason == Reason.MEASURED && witness != null) {
+                    measured.add(a.ship());
+                    if (b != null) { measured.add(b.ship()); }
+                }
                 results.add(new Result(classification, reason, a.after.sample().callback(), a.ship(),
                         Optional.ofNullable(b).map(Body::ship), Optional.ofNullable(witness)));
             }

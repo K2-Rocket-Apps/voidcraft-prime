@@ -703,6 +703,22 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void anOpeningAtTheStartOfADrainRetainsEverySubsequentDeparturePose() {
+        var book = new ContactEpisodeBook(1, java.util.Set.of());
+        offer(1, 0.8, 10);
+        run();
+        offer(2, 0.99, -4);
+        offer(3, 0.79, -4);
+        offer(4, 0.59, -4);
+        offer(5, 0.39, -4);
+        run();
+        assertEquals(10, onlyWitness().closingSpeed(), 1e-6);
+        book.observe(tracker.latest(), 2, CollisionConfig.GATES_OFF, key -> true);
+        assertTrue(book.snapshot().open().isEmpty(), "the opening hid three retreat steps in the same drain");
+        assertEquals(1, book.snapshot().recent().size());
+    }
+
+    @Test
     void responseCanArriveAtTheFollowingStepAfterFirstContact() {
         offer(1, 0.8, 10);
         offer(2, 1.3, 10);
