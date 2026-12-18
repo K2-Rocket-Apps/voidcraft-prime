@@ -46,6 +46,61 @@ final class VsContactFilters {
         }
     }
 
+    // ContactSolver follows survey order. VS ownership follows engine ID
+    // order. Bind both identities before the trial, never infer a second
+    // endpoint from a single match or reorder the live solver vectors.
+    Response response(Pair pair, long step, double dt, long leftId, long rightId) {
+        return new Response(pair, step, dt, leftId, rightId);
+    }
+
+    final class Response {
+        private final Pair pair;
+        private final long step;
+        private final double dt;
+        private final boolean forward;
+        private final boolean valid;
+        private boolean ready, consumed;
+        private Vector3d impulse, firstMoment, secondMoment, relative;
+        private VsSurvivor first, second;
+
+        private Response(Pair pair, long step, double dt, long leftId, long rightId) {
+            this.pair = pair;
+            this.step = step;
+            this.dt = dt;
+            forward = leftId == pair.firstId() && rightId == pair.secondId();
+            valid = pair.second() != null && (forward
+                    || leftId == pair.secondId() && rightId == pair.firstId());
+        }
+
+        private Vector3d oriented(Vector3dc v) {
+            return new Vector3d(v).mul(forward ? 1 : -1);
+        }
+
+        // Each review supersedes the entire previous trial, even on refusal.
+        boolean review(PhysLevel level, Vector3dc j, Vector3dc leftMoment, Vector3dc rightMoment,
+                Vector3dc drift, VsSurvivor left, VsSurvivor right) {
+            ready = false;
+            if (!valid || consumed || left == null || right == null || j == null
+                    || leftMoment == null || rightMoment == null || drift == null) { return false; }
+            impulse = oriented(j);
+            firstMoment = oriented(forward ? leftMoment : rightMoment);
+            secondMoment = oriented(forward ? rightMoment : leftMoment);
+            relative = oriented(drift);
+            first = (forward ? left : right).snapshot();
+            second = (forward ? right : left).snapshot();
+            ready = canReactSurvivors(level, pair, step, dt, impulse,
+                    firstMoment, secondMoment, relative, first, second);
+            return ready;
+        }
+
+        boolean submit(PhysLevel level) {
+            if (!ready || consumed) { return false; }
+            consumed = true;
+            return reactSurvivors(level, pair, step, dt, impulse,
+                    firstMoment, secondMoment, relative, first, second);
+        }
+    }
+
     private record Filter(String dimension, long low, long high) { }
 
     private final Map<Filter, Pair> active = new HashMap<>();

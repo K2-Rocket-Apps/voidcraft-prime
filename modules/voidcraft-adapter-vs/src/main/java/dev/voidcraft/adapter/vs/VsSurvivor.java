@@ -15,6 +15,11 @@ record VsSurvivor(double mass, double inertia, Vector3dc origin, Vector3dc previ
         Quaterniondc endRotation, Vector3dc endSpin) {
     record Response(Vector3d offset, Vector3d force, Vector3d torque) { }
 
+    VsSurvivor snapshot() {
+        return new VsSurvivor(mass, inertia, new Vector3d(origin), new Vector3d(previousOffset),
+                new org.joml.Quaterniond(endRotation), new Vector3d(endSpin));
+    }
+
     Response map(PhysShip host, Vector3dc impulse, Vector3dc moment, double rate) {
         double nativeMass = host.getMass();
         var tensor = host.getMomentOfInertia();

@@ -76,6 +76,43 @@ class VsOwnedResponseTest {
             });
 
     @Test
+    void reversedSolverOrderMapsEachSurvivorOnceWithoutChangingTheProposal() {
+        assertTrue(filters.acquire(level, pair, .1));
+        var target = new VsSurvivor(10, 100, new Vector3d(), new Vector3d(), new Quaterniond(), new Vector3d());
+        var origin = new Vector3d(1, 0, 0);
+        var hull = new VsSurvivor(8, 50, origin, new Vector3d(), new Quaterniond(), new Vector3d());
+        var backward = new Vector3d(0, -4, 0);
+        var left = new Vector3d(0, 0, 8);
+        var right = new Vector3d(0, 0, -4);
+        var relative = new Vector3d();
+        var response = filters.response(pair, 6, .02, 9, 5);
+        assertFalse(filters.response(pair, 6, .02, 9, 8)
+                .review(level, backward, left, right, relative, target, hull));
+        assertFalse(response.submit(level));
+        assertTrue(response.review(level, backward, left, right, relative, target, hull));
+        assertFalse(response.review(level, backward, left, moment, relative, target, hull));
+        assertFalse(response.submit(level));
+        assertTrue(response.review(level, backward, left, right, relative, target, hull));
+        assertTrue(forces.isEmpty() && torques.isEmpty());
+        assertEquals(-4, backward.y);
+        assertEquals(8, left.z);
+        assertEquals(-4, right.z);
+        // The solver reuses all its mutable vectors for the next trial.
+        backward.zero();
+        left.zero();
+        right.zero();
+        relative.x = 100;
+        origin.zero();
+        assertTrue(response.submit(level));
+        assertFalse(response.submit(level));
+        assertEquals(2, forces.size());
+        assertEquals(-710, forces.get(0).y, 1e-9);
+        assertEquals(200, forces.get(1).y, 1e-9);
+        assertEquals(-400, torques.get(0).z, 1e-9);
+        assertEquals(-400, torques.get(1).z, 1e-9);
+    }
+
+    @Test
     void rotatingOffsetPreservesFreeVelocityWhenContactUnloads() {
         var end = new Quaterniond().rotateZ(Math.PI / 2);
         var offset = new Vector3d(1, 0, 0);
