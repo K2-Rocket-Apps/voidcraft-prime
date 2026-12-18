@@ -1524,3 +1524,30 @@ and 2,436 hull positions from its save. It recovered the same single
 136.93 m/s witness on callback 41156. The three surveyed cells along
 that path contained nonpersistent spruce leaves. Full cube proxies and
 representative inertia still limit the replay.
+
+### A severed fitting is not evidence of a main-hull landing (#1015)
+
+Run `python3 admission.py CLIENT_LOG vertical 30` on the complete log of a
+fresh two-ship tour. Include the upper ship's placement. The disposable
+adapter prints HELMCHANGE with the hull generation before and after each
+applied edit. HELMHIT names the target cell. The check follows the largest
+six-face component rule from ADR-0181 for this stock hull. Breach fields
+do not restore load paths. A gap in the edit history, an unknown anchor or
+a step with only detached anchors fails admission. For older probe logs
+the fallback requires a unique candidate cell at the exact recorded
+contact point and callback. The test only checks recorded block occupancy.
+It cannot prove the native shape, force distribution or lack of a second,
+unwitnessed bearing. Retain the motion and timing checks as well.
+
+Flight bearing27 used automated Survival helm inputs after command setup
+and pressure changes equivalent to 16525a449. The upper Endeavour started
+with 2,388 placements in one component. The first strike removed both
+forward conduits and a camera, leaving the beam mount disconnected. At
+generation 33 there were 2,240 cells in the main hull and two singletons.
+The measured 60.623 m/s ground strike at callback 25562 named the mount.
+Only its removal committed. The driver reported no connected backing.
+Of 4,335,688,122 J generated, 1,600,000 J paid, 220,274,399 J were above
+the measured response limit and 4,113,813,723 J were released as resisted.
+This fails the landing requirement. The air behind the fitting must not
+transmit that work to unrelated material. A later main-hull contact needs
+its own physical proof. See #1015 for the unresolved ownership problem.

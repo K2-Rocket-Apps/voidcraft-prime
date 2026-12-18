@@ -4,6 +4,7 @@ import math
 import re
 
 from impact_ledger import audit
+from hull_audit import landing_support
 
 
 ROCK = {'minecraft:' + material for material in (
@@ -75,7 +76,10 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
     separated = set()
     paid_before_separation = {}
     terrain_paid = {}
+    support = []
     for line in log:
+        if mode == "vertical" and any(key in line for key in ("HELMCHANGE ", "HELMSIDE ", "HELMHIT ")):
+            support.append(line)
         # The game can consume multiple physics callbacks before a single world commit.
         # Preserve the order of the game-thread separation and receipt notifications.
         if 'HELMAPART ' in line:
@@ -198,6 +202,11 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
             continue
         sample, context = max(candidates, key=lambda pair: pair[0][0])
         delta, step, who, before, after, versions = sample
+        if label == "fall":
+            try:
+                landing_support(support, step, versions[0])
+            except ValueError as exc:
+                errors.append(f"fall support check failed: {exc}")
         # The disposable world assigns Voidcraft ids 1 (target) and 2 (pilot).
         # A ground hit in the same physics step must never stand in for a pair.
         is_ground = label in ('fall', 'mountain')

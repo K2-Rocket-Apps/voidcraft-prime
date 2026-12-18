@@ -85,15 +85,46 @@ def vertical(pair_step=88, fall_step=101, target=True, stale=False):
                 f'v[x=0 y={before} z=0] v[x=0 y={after} z=0]')
 
     rows = ['ASCENTTOUR KEY voidcraft.helm.up pressed'] * 2
+    rows.append('HELMCHANGE 1 1 1 2 [' + ', '.join(
+        f'SetBlock[cell=cell({x}, 0, 0), type=voidcraft:hull_plate, facing=Optional.empty]'
+        for x in range(5)) + ']')
     if target:
         rows.append(step(pair_step, 1, 10, 55, 4 if stale else 2))
     rows += [step(pair_step, 2, 77, 58), frame(9, 0, 0), f'HELMHIT {pair_step} MEASURED 67 bodies=1/2',
              frame(10, 2, 0), frame(11, 4, 0), step(fall_step, 1, -35, 1), frame(20, 4, 0),
-             f'HELMHIT {fall_step} MEASURED 35 bodies=1/ground', frame(21, 4, 2), frame(22, 4, 4)]
+             f'HELMHIT {fall_step} MEASURED 35 bodies=1/ground anchor=cell(0, 0, 0)', frame(21, 4, 2), frame(22, 4, 4)]
     return rows
 
 
 class VerticalFlightTest(unittest.TestCase):
+    def test_rebound_paid_by_a_severed_fitting_does_not_prove_a_hull_strike(self):
+        rows = vertical()
+        change = 'HELMCHANGE 3 1 2 3 [RemoveBlock[cell=cell(1, 0, 0)]]'
+        rows.insert(-4, change)
+        rows = [r.replace('101 1 2 2 2', '101 1 3 3 3') for r in rows]
+        with self.assertRaisesRegex(SystemExit, 'fall.*disconnected'):
+            verify(rows, 'vertical', 30)
+
+    def test_a_breach_field_cannot_support_a_landing(self):
+        rows = [r.replace('cell(1, 0, 0), type=voidcraft:hull_plate',
+                          'cell(1, 0, 0), type=voidcraft:breach_field') for r in vertical()]
+        with self.assertRaisesRegex(SystemExit, 'fall.*disconnected'):
+            verify(rows, 'vertical', 30)
+
+    def test_unrecorded_revision_cannot_certify_a_landing(self):
+        rows = [r.replace('101 1 2 2 2', '101 1 3 3 3') for r in vertical()]
+        with self.assertRaisesRegex(SystemExit, 'fall.*revision'):
+            verify(rows, 'vertical', 30)
+
+    def test_a_later_cut_does_not_rewrite_impact_support(self):
+        rows = vertical() + ['HELMCHANGE 3 1 2 3 [RemoveBlock[cell=cell(1, 0, 0)]]']
+        verify(rows, 'vertical', 30)
+
+    def test_missing_contact_cell_is_not_proof(self):
+        rows = [r.replace(' anchor=cell(0, 0, 0)', '') for r in vertical()]
+        with self.assertRaisesRegex(SystemExit, 'fall.*anchor'):
+            verify(rows, 'vertical', 30)
+
     def test_both_impacts_in_order(self):
         verify(vertical(), 'vertical', 30)
 

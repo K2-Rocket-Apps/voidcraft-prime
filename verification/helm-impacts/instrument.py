@@ -171,6 +171,7 @@ inject(file('VoidcraftBootstrap'),anchor,anchor+'''
                                     w.bodyB() instanceof dev.voidcraft.model.collision.CollisionWitness.Body other
                                             ? velocityAfter.apply(other)
                                             : new dev.voidcraft.model.space.WorldVector(0, 0, 0)).dot(w.normal())
+                            + " anchor=" + w.bodyA().cell()
                             + " impulseResidual=" + w.impulseResidual()));
                 }
             }''')
@@ -240,3 +241,12 @@ inject(file('TerrainFracture'), anchor, '''cuts.add(new Cell(() -> {
                     System.out.println("HELMEXCAVATION " + sample.get().type() + " " + cost);
                     return true;
                 }, cost));''')
+
+# Record committed changes for the vertical flight support audit, including temporary fields.
+anchor = '''                record.collisionEdit(onlyFieldPhases, !notifyStructure && removed && !added && !replaced,
+                        oldGeneration, beganRemoval, removedCells);'''
+inject(file('VsShipAdapter'), anchor, '''                long helmGeneration = record.collisionMotionGeneration().get();
+''' + anchor + '''
+                System.out.println("HELMCHANGE " + System.nanoTime() + " " + record.key().value()
+                        + " " + helmGeneration + " " + record.collisionMotionGeneration().get()
+                        + " " + plan.mutations());''')

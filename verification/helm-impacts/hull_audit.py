@@ -95,3 +95,59 @@ if __name__ == '__main__':
     with open(trace_file) as rows:
         counts = reconstruct({p: before[p] for p in upper}, saved, rows)
     print("original hull size", len(upper), "component size -> ground openings", dict(counts))
+
+
+def landing_support(lines, step, revision):
+    """Match the upper body's recorded landing to its pre-write six-face support."""
+    occupied = set()
+    observed = 1
+    anchors = set()
+    candidates = {}
+    for line in lines:
+        if 'HELMCHANGE ' in line:
+            _, ship, old, new, edits = line.split('HELMCHANGE ')[1].strip().split(maxsplit=4)
+            if ship != '1' or anchors:
+                continue
+            if int(old) != observed or int(new) not in (observed, observed + 1):
+                raise ValueError('missing or reordered hull revision')
+            observed = int(new)
+            if not edits.endswith(']]'):
+                raise ValueError('incomplete mutation record')
+            matches = re.findall(r'(Set|Remove)Block\[cell=cell\(([^)]+)\)(?:, type=([^,\]]+))?', edits)
+            if not matches or len(matches) != edits.count('Block[cell='):
+                raise ValueError('unrecognized mutation')
+            for operation, xyz, material in matches:
+                p = tuple(map(int, xyz.split(',')))
+                if len(p) != 3 or operation == 'Set' and not material:
+                    raise ValueError('incomplete hull change')
+                if operation == 'Remove' or material in ('voidcraft:breach_field', 'minecraft:air'):
+                    occupied.discard(p)
+                else:
+                    occupied.add(p)
+        elif f'HELMSIDE {step} ' in line:
+            # Older experimental recordings named the cell on a separate candidate line.
+            match = re.search(r'cell\(([^)]+)\).*?(WorldPoint\[[^]]+\])', line)
+            if match:
+                candidates.setdefault(match[2], set()).add(match[1])
+        elif f'HELMHIT {step} MEASURED ' in line and ' bodies=1/ground ' in line.rstrip() + ' ':
+            anchor = re.search(r' anchor=cell\(([^)]+)\)', line)
+            point = re.search(r'WorldPoint\[[^]]+\]', line)
+            possible = candidates.get(point[0], set()) if point else set()
+            if not anchor and len(possible) != 1:
+                raise ValueError('missing or ambiguous anchor')
+            xyz = anchor[1] if anchor else next(iter(possible))
+            anchors.add(tuple(map(int, xyz.split(','))))
+    if observed != int(revision):
+        raise ValueError('unverified support revision')
+    if not anchors or not anchors <= occupied:
+        raise ValueError('missing occupied anchor')
+    # Match ADR-0181's largest-component rule and deterministic tie break.
+    remaining = occupied.copy()
+    largest = set()
+    while remaining:
+        component = island(next(iter(remaining)), remaining)
+        remaining.difference_update(component)
+        if len(component) > len(largest) or len(component) == len(largest) and min(component) < min(largest):
+            largest = component
+    if not anchors & largest:
+        raise ValueError(f'disconnected contact only, main hull has {len(largest)} of {len(occupied)} cells')

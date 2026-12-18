@@ -16,7 +16,7 @@ class RidgeTest(unittest.TestCase):
             template = 'verification/planet-ascent-helm/PlanetAscentTour.java.txt'
             files = [root / template]
             for name in ['VoidcraftClientBootstrap', 'VoidcraftBootstrap', 'CollisionWitnessTracker',
-                         'TerrainFracture', 'ContactEpisodeBook']:
+                         'VsShipAdapter', 'TerrainFracture', 'ContactEpisodeBook']:
                 file, = (root / 'modules').glob(f'*/src/main/java/**/{name}.java')
                 files.append(file)
             for file in files:
@@ -28,6 +28,7 @@ class RidgeTest(unittest.TestCase):
             subprocess.run([sys.executable, str(Path(__file__).with_name('instrument.py')), tmp, *options],
                            check=True)
             self.book = (target / files[-1].relative_to(root)).read_text()
+            self.adapter = (target / files[-3].relative_to(root)).read_text()
             self.bootstrap = (target / files[2].relative_to(root)).read_text()
             self.fracture = (target / files[-2].relative_to(root)).read_text()
             return (bridge / 'PlanetAscentTour.java').read_text()
@@ -91,3 +92,9 @@ class RidgeTest(unittest.TestCase):
         self.assertIn('minecraft:air replace minecraft:packed_ice', route)
         self.assertIn('voidcraftdev collide shields 2 off', route)
         self.assertNotIn('minecraft:air replace minecraft:packed_ice', self.generate('--space-pair'))
+
+    def test_support_proof_includes_the_contact_cell_and_committed_edits(self):
+        self.generate()
+        self.assertIn('" anchor=" + w.bodyA().cell()', self.bootstrap)
+        self.assertIn('"HELMCHANGE "', self.adapter)
+        self.assertLess(self.adapter.index('record.collisionEdit('), self.adapter.index('"HELMCHANGE "'))
