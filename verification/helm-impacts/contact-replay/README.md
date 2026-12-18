@@ -200,3 +200,21 @@ was 8.55 m. Survey rounds the travel allowance up to 0.45 m and checks
 that a wider sweep or a crossing still fails even after every cell is
 marked failed. This is a coverage check only. Release still requires
 settled edits and a separate positive native clearance check.
+
+### Falling after an underside strike
+
+`Fall` starts from the upper Endeavour in the belly4 integrated flight.
+`fall.txt` combines the last approach at HELMSTEP 30002 (vertical speed
+−39.507 m/s) with the 1,061,400 kg mass, inertia and local centre measured
+after the first impact. `fall.cells.gz` contains the 1,062 surviving blocks
+from the saved world. This isolated replay holds those mass properties fixed
+and starts surviving cells without prior partial strain. It does not verify
+the live transfer of damage between the two contacts.
+
+The same gravity-driven approach is run onto protected grass and onto
+bedrock with ordinary excavation enabled. Across ten loaded callbacks the
+test checks work against hull deformation, reaction impulse and moment
+against changes to ship momentum, and zero displaced soil or debris energy.
+It checks continued crushing and deceleration, without prescribing a block
+count. Return to native physics and the eventual resting pose still need
+live verification.

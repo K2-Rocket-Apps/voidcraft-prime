@@ -236,7 +236,14 @@ class ContactSolver {
     List<TrialCell> all = new ArrayList<>();
     int failureCount;
 
+    private final boolean excavate;
+
     ContactSolver(List<ReplayMaterials.Cell> cells) {
+        this(cells, true);
+    }
+
+    ContactSolver(List<ReplayMaterials.Cell> cells, boolean excavate) {
+        this.excavate = excavate;
         grid = new Manifold(cells);
         before = new Manifold(grid);
         l = Arrays.stream(grid.left).map(TrialCell::new).toArray(TrialCell[]::new);
@@ -822,7 +829,13 @@ class ContactSolver {
                 la = depth - lb;
             }
             double limitA = x.size.get(a) * ca, limitB = y.size.get(b) * cb;
-            if (la >= limitA || lb >= limitB) {
+            // A protected floor can transmit momentum without yielding or ejecting matter.
+            // Once the current hull layer has failed the swept candidates behind it take load.
+            if (Double.isInfinite(rightBody.mass)
+                    && (!excavate || y.q.c.state().equals("Block{minecraft:bedrock}"))) {
+                la = Math.min(limitA, depth);
+                lb = 0;
+            } else if (la >= limitA || lb >= limitB) {
                 if (x.left <= y.left + inertial * limitB * Math.min(1, limitB / depth)
                                 && depth >= limitA
                         || depth < limitB) {
