@@ -628,3 +628,22 @@ Rest replays the original pose plus three lateral shifts across tile boundaries.
 It requires the same outgoing translation and spin, verifies energy, reaction
 and moment, and rejects remaining intersections. The measured interval now
 costs 476,859 J in six iterations. This replay does not prove a stable landing.
+
+## Load sharing as the wreck settles
+
+Drop25 completed 1,078 terrain steps without the earlier rejection. Its
+1,494 upper and 91 lower initial losses were followed by 291 more from
+the upper ship on the ground, all confirmed by the save. Incoming vertical
+speed was 46.663 m/s down. The final velocity still crept down at 0.0109 m/s.
+There was no successful terrain release. At 35516 a weak contact was asked
+to carry 561 kN against its 301 kN limit, although the 28 contacts together
+could balance the force and moment. The berth snapshot uses the actual
+35108 shape and replays the next 68 accepted intervals with the recorded loads.
+
+Keep a feasible pressure distribution. When that fails, retry from the full
+set using inverse bearing capacity to weight squared normal force. Both
+distributions must satisfy nonnegative reactions, per-foot capacity, traction
+and all six wrench components. Discard any partial spring limits before
+retrying. The test checks braking energy, impulse, moment and an excessive
+load that must still be rejected. A feasible instantaneous equilibrium does
+not demonstrate lasting support under live load changes.

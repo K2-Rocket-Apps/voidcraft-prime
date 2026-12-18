@@ -18,6 +18,7 @@ final class Rest {
         check(ContactSolver.supportSign(0, 1), 1, 1e-12);
         check(ContactSolver.supportSign(-1, 0), -1, 1e-12);
         check(ContactSolver.supportSign(0, 0), 0, 1e-12);
+        run("berth", 651);
         run("rest", 598);
         run("corner", 454);
         run("roll", 801);
@@ -42,6 +43,7 @@ final class Rest {
         var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
                 new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(d[26]));
         a.p.add(shift, 0, -shift);
+        boolean live = tag.equals("tumble") || tag.equals("berth");
         var cells = new ArrayList<ReplayMaterials.Cell>();
         var states = new ArrayList<double[]>();
         try (var reader = new BufferedReader(new InputStreamReader(
@@ -49,16 +51,16 @@ final class Rest {
             for (var row : reader.lines().toList()) {
                 var c = row.split(" ");
                 int x = Integer.parseInt(c[0]), y = Integer.parseInt(c[1]), z = Integer.parseInt(c[2]);
-                if (tag.equals("tumble")) {
+                if (live) {
                     var price = new ReplayMaterials.Resistance(Long.parseLong(c[11]), Double.parseDouble(c[12]));
                     cells.add(new ReplayMaterials.Cell(0, x, y, z, c[3], price));
                 } else cells.add(Replay.recordedCell(0, x, y, z, c[3]));
                 states.add(Arrays.stream(c).skip(4).mapToDouble(Double::parseDouble).toArray());
             }
         }
-        int half = tag.equals("tumble") ? 64 : 32;
-        int low = tag.equals("tumble") ? -96 : 0;
-        int high = tag.equals("tumble") ? 256 : 128;
+        int half = live ? 64 : 32;
+        int low = live ? -96 : 0;
+        int high = live ? 256 : 128;
         for (int x = -half; x < half; x++)
             for (int z = low; z < high; z++)
                 cells.add(Replay.recordedCell(1, x, -61, z, "Block{minecraft:grass_block}"));
@@ -75,6 +77,23 @@ final class Rest {
         var b = new Manifold.Body(zero, zero, new Quaterniond(), zero, zero, Double.POSITIVE_INFINITY,
                 new Matrix3d());
         b.inverse.zero();
+        if (tag.equals("berth")) {
+            a.v.set(triple(d, 4));
+            a.spin.set(triple(d, 7));
+            var force = triple(d, 10).add(triple(d, 19)).add(0, -10 * a.mass, 0);
+            var torque = triple(d, 13).fma(60 * a.I.m00(), triple(d, 22));
+            double work = m.receipts();
+            var stop = Support.arrest(m, a, -60, force, torque, 1. / 60);
+            if (stop == null) throw new AssertionError("rejected distributed support");
+            check(a.energy() + stop.externalWork(), stop.heat() + stop.stored() + stop.integrationLoss(), 1e-8);
+            check(momentum(a).add(stop.impulse()).fma(1. / 60, force).length(), 0, 1e-6);
+            check(a.I.transform(a.spin, new Vector3d()).add(stop.moment()).fma(1. / 60, torque).length(), 0, 1e-6);
+            if (Support.carries(m, a, -60, new Vector3d(0, 1e10, 0), zero))
+                throw new AssertionError("unlimited support");
+            if (m.receipts() != work || stop.heat() < 0 || stop.stored() < 0)
+                throw new AssertionError("unsupported energy");
+            return a;
+        }
         if (tag.equals("settle")) {
             // Drop 20. Replay the braking interval and the next actual host
             // sample. Geometry after 63 measured steps from pose 30986.

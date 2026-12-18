@@ -151,13 +151,24 @@ final class Support {
         // Horizontal reaction acts at floor height. Remove its contribution to
         // roll and pitch before distributing normal pressure over the footprint.
         var required = new Vector3d(load.y, torque.x - height * load.z, torque.z + height * load.x);
+        if (distribute(new ArrayList<>(feet), required, load, torque, limits, height, false)) return true;
+        if (limits != null) limits.clear();
+        return distribute(feet, required, load, torque, limits, height, true);
+    }
+
+    private static boolean distribute(ArrayList<Foot> feet, Vector3d required, Vector3d load,
+            Vector3d torque, Map<Node, Double> limits, double height, boolean weighted) {
         var total = new Vector3d();
+        // On retry minimize the sum of squared normal reactions weighted by inverse
+        // bearing capacity. Equal reactions can overload a small remaining
+        // sliver while a stronger neighbouring face still has room to carry
+        // the load. Keep the exact wrench and per-contact limits below.
         while (feet.size() >= 3) {
             var matrix = new Matrix3d().zero();
             for (Foot foot : feet) {
                 var v = foot.column;
                 for (int i = 0; i < 3; i++)
-                    for (int j = 0; j < 3; j++) matrix.set(i, j, matrix.get(i, j) + v.get(i) * v.get(j));
+                    for (int j = 0; j < 3; j++) matrix.set(i, j, matrix.get(i, j) + (weighted ? foot.capacity : 1) * v.get(i) * v.get(j));
             }
             if (!(matrix.determinant() > 0)) return false;
             var solution = matrix.invert().transform(new Vector3d(required));
@@ -165,7 +176,7 @@ final class Support {
             Foot remove = null;
             total.zero();
             for (Foot foot : feet) {
-                double force = foot.column.dot(solution);
+                double force = (weighted ? foot.capacity : 1) * foot.column.dot(solution);
                 if (force < minimum) {
                     minimum = force;
                     remove = foot;
@@ -184,14 +195,14 @@ final class Support {
             double polar = 0;
             for (Foot foot : feet) {
                 double x = foot.column.z - cx, z = -foot.column.y - cz;
-                polar += foot.column.dot(solution) * (x * x + z * z);
+                polar += (weighted ? foot.capacity : 1) * foot.column.dot(solution) * (x * x + z * z);
             }
             if (!(polar > 0)) return false;
             double yaw = (torque.y - cz * load.x + cx * load.z) / polar;
             var force = new Vector3d();
             var moment = new Vector3d();
             for (Foot foot : feet) {
-                double n = foot.column.dot(solution);
+                double n = (weighted ? foot.capacity : 1) * foot.column.dot(solution);
                 double x = foot.column.z, z = -foot.column.y;
                 double fx = n * (load.x / load.y + yaw * (z - cz));
                 double fz = n * (load.z / load.y - yaw * (x - cx));
