@@ -1253,3 +1253,25 @@ This route needs two dynamic survivors. A terminal hull with no remaining
 body needs a separate final transfer before normal gameplay can use this
 path. The full-ship sweep checks the surviving mass, centre, impulse,
 angular momentum and energy after each accepted interval.
+
+### Loss of the last voxel against a fixed foundation
+
+The 300 m/s vertical control in Erosion uses the full Endeavour census
+and a protected bedrock surface. A tiny rotation of a flat face used to
+switch its entire reaction between opposite corners. The first interval
+exhausted all 32 passes. For a fully engaged rectangle the pressure point
+now follows the first moment of a linear distribution across both face
+tangents. Partial support retains the measured approaching feature. The
+rotating bank regression still requires its original withdrawal residual.
+
+The first three 60 Hz steps produced cumulative counts of 0, 1,141 and
+2,436 failures. Of the initial 113.229 GJ, 7.552859 GJ went into material
+work and 105.676141 GJ left the surviving hull with the failed material.
+These numbers are measurements. No failure count is prescribed per step.
+The check balances work, linear momentum and angular momentum after
+every step. Foundation preflight requires complete membership and exact
+remaining mass for retirement. The final export uses the remaining body's
+energy and momentum exactly once and produces no zero-mass rigid body.
+
+This is a solver control. It does not simulate subsequent debris strikes,
+retire a live VS entity or certify a Minecraft mountain impact.

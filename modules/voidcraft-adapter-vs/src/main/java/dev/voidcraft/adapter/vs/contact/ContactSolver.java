@@ -1497,6 +1497,13 @@ class ContactSolver {
                 && insideFloor(x.y, v.p, v.rot);
     }
 
+    // For a fully loaded rectangular face with linear bearing pressure,
+    // the first moment of a tangent divided by load and half-width is
+    // the edge-to-edge rise divided by six times the mean indentation.
+    static double planeCentroid(double rise, double meanDepth) {
+        return rise / (6 * meanDepth);
+    }
+
     private double planeContact(TrialCell x, TrialCell y) {
         normal.set(v.end[1]).negate();
         double start = x.x.sub(y.x, lever).dot(v.start[1]) - .5 - x.radius(v.start[1], u.start);
@@ -1520,12 +1527,19 @@ class ContactSolver {
         depth = -end;
         depart = 1;
         double t = Math.max(0, start / (start - end));
-        // Take the pressure point on the approaching support feature. Clipping
-        // it to the first tile would depend on where the floor grid starts.
+        // Clipping to the first tile would depend on where the floor grid starts.
+        // A flat loaded face cannot jump a full width between opposing
+        // corners in response to infinitesimal changes of angular velocity.
+        int face = x.face(normal, u.end);
+        double spread = 0;
+        for (int k = 0; k < 3; k++) {
+            if (k != face) spread += Math.abs(u.end[k].dot(normal)) * x.size.get(k);
+        }
         at.set(x.x).lerp(x.y, t);
         for (int k = 0; k < 3; k++) {
             side.set(u.start[k]).lerp(u.end[k], t).normalize();
-            double sign = supportSign(side.dot(normal), u.end[k].dot(normal));
+            double sign = k == face || depth <= spread ? supportSign(side.dot(normal), u.end[k].dot(normal))
+                    : planeCentroid(u.end[k].dot(normal) * x.size.get(k), depth - .5 * spread);
             at.fma(.5 * sign * x.size.get(k), side);
         }
         return t;

@@ -20,6 +20,7 @@ final class ShedMass {
     int lost;
     private int observed;
     private ContactSolver owner;
+    private boolean finished;
 
     ShedMass(int side, Map<ContactMaterial.Cell, Double> mass) {
         if (side != 0 && side != 1) throw new IllegalArgumentException("invalid side");
@@ -72,20 +73,63 @@ final class ShedMass {
                         : second.add(b, cell, right)))) && first.finish(a) && second.finish(b);
     }
 
+    private boolean terminal(ContactSolver solver, Body body, Loss loss) {
+        return loss.count > 0 && lost + loss.count == mass.size()
+                && mass.size() == (side == 0 ? solver.l.length : solver.r.length)
+                && loss.kg == body.mass;
+    }
+
+    // The owner must be able to retire a fully destroyed hull. Terrain cuts
+    // still pass through the caller's permission and reservation checks.
+    boolean checkFoundation(ContactSolver solver, ContactSolver.Cuts cuts, ContactSolver.CutCheck permit, Body body) {
+        if (side != 0 || !current(solver) || solver.leftBody != body
+                || solver.rightBody.mass != Double.POSITIVE_INFINITY) return false;
+        var loss = new Loss();
+        return cuts.check((cell, prior, remaining) -> permit.allow(cell, prior, remaining)
+                && (remaining != 0 || cell.side() != side || loss.add(body, cell, this)))
+                && (terminal(solver, body, loss) || loss.finish(body));
+    }
+
     private boolean current(ContactSolver solver) {
-        return (owner == null || owner == solver) && observed == solver.receiptCount();
+        return !finished && (owner == null || owner == solver) && observed == solver.receiptCount();
     }
 
     Body update(Body body, ContactSolver solver) {
+        return consume(body, solver, false);
+    }
+
+    // Only an owner prepared to retire this body may accept its final failure.
+    // An empty result is terminal. Never manufacture a zero-mass rigid body.
+    java.util.Optional<Body> advance(Body body, ContactSolver solver) {
+        return java.util.Optional.ofNullable(consume(body, solver, true));
+    }
+
+    private Body consume(Body body, ContactSolver solver, boolean allowTerminal) {
         if (owner == null) owner = solver;
         if (owner != solver) throw new IllegalArgumentException("wrong contact history");
         int end = solver.receiptCount();
+        if (finished) {
+            if (!allowTerminal) throw new IllegalStateException("body retired");
+            return null;
+        }
         if (observed == end) return body;
         var loss = new Loss();
         for (int i = observed; i < end; i++) {
             var cell = solver.failure(i);
             if (cell.side() == side && !loss.add(body, cell, this))
                 throw new IllegalArgumentException("bad voxel mass");
+        }
+        if (allowTerminal && terminal(solver, body, loss)) {
+            // Export the exact residual rigid-body state. The scalar host tensor
+            // can differ from a fresh sum over distant lattice coordinates.
+            var linear = body.v.mul(body.mass, new Vector3d());
+            momentum.add(linear);
+            angular.add(body.p.cross(linear, new Vector3d())).add(body.I.transform(body.spin, new Vector3d()));
+            energy += body.energy();
+            lost += loss.count;
+            observed = end;
+            finished = true;
+            return null;
         }
         if (!loss.finish(body)) throw new IllegalStateException("invalid surviving mass or inertia");
         if (loss.count == 0) {

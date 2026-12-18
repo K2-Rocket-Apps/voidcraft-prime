@@ -9,6 +9,67 @@ import org.joml.Vector3d;
 
 /** Independent census of both hulls after every loaded interval, before the next impulse. */
 final class Erosion {
+    // Full Endeavour into a fixed foundation. Use the actual survey and masses.
+    static void terminal() throws IOException {
+        var weights = new HashMap<String, Double>();
+        for (String line : Files.readAllLines(Path.of("endeavour-weights.txt"))) {
+            var row = line.split(" ");
+            weights.put(row[0], Double.valueOf(row[1]));
+        }
+        var ship = body(Files.readAllLines(Path.of("approach100.txt")).get(0));
+        ship.v.set(0, -300, 0);
+        var zero = new Vector3d();
+        var ground = new Body(zero, zero, new org.joml.Quaterniond(), zero, zero,
+                Double.POSITIVE_INFINITY, new org.joml.Matrix3d());
+        ground.inverse.zero();
+        var kg = new IdentityHashMap<ContactMaterial.Cell,Double>();
+        var all = new ArrayList<ContactMaterial.Cell>();
+        for (var c : Severity.survey()) {
+            if (c.side() == 1) continue;
+            all.add(c);
+            kg.put(c, weights.get(c.state().substring(6, c.state().indexOf('}'))));
+        }
+        if (kg.size() != 2436) throw new AssertionError("incomplete ship");
+        for (int x = -25; x <= 25; x++) {
+            for (int z = 45; z <= 118; z++) {
+                all.add(recordedCell(1, x, 116, z, "Block{minecraft:bedrock}"));
+            }
+        }
+        var solver = new ContactSolver(all);
+        var ledger = new ShedMass(0, kg);
+        census(ship, solver.grid.left, weights);
+        if (Envelope.clearance(solver, ship, ground) <= 0) throw new AssertionError("starting inside foundation");
+        double initial = ship.energy(), work = 0;
+        var linear = momentum(ship);
+        var spin = angular(ship);
+        for (int n = 0; n < 20; n++) {
+            var before = ship;
+            var step = solver.step(ship, ground, 1. / 60, 32, (paid, cuts) ->
+                    ledger.checkFoundation(solver, cuts, (cell, prior, remaining) -> cell.side() == 0, before));
+            if (step == null) throw new AssertionError("refused fall at " + n);
+            System.out.println("terminal step " + n + " lost " + solver.receiptCount() + " at " + ship.v.y);
+            work += step.spent();
+            linear.sub(solver.groundMomentum);
+            spin.sub(solver.groundMoment);
+            var next = ledger.advance(ship, solver);
+            if (next.isEmpty()) {
+                if (ledger.advance(ship, solver).isPresent()) throw new AssertionError("body resurrected");
+                break;
+            }
+            ship = next.orElseThrow();
+            census(ship, solver.grid.left, weights);
+            check(initial - ship.energy() - ledger.energy, work, .01);
+            check(linear.distance(momentum(ship).add(ledger.momentum)), 0, .001);
+            check(spin.distance(angular(ship).add(ledger.angular)), 0, .01);
+        }
+        if (ledger.lost != kg.size()) throw new AssertionError("missing terminal receipts");
+        System.out.println("terminal work " + work + " exported " + ledger.energy);
+        check(initial - ledger.energy, work, .01);
+        check(solver.receipts(), work, .01);
+        check(linear.distance(ledger.momentum), 0, .001);
+        check(spin.distance(ledger.angular), 0, .01);
+    }
+
     static void census(Body body, Node[] cells, Map<String, Double> weights) {
         double mass = 0;
         var moment = new Vector3d();
@@ -26,6 +87,7 @@ final class Erosion {
 
     public static void main(String[] args) throws IOException {
         retainedVelocity();
+        terminal();
         checkMassAdmission();
         var weights = new HashMap<String,Double>();
         for (var line : Files.readAllLines(Path.of("endeavour-weights.txt"))) {
