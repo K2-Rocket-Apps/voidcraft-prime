@@ -142,6 +142,26 @@ class Replay {
         }
     }
 
+    static void checkEdges() {
+        var a = new Vector3d[6];
+        var b = new Vector3d[6];
+        var rotation = new Quaterniond().rotationXYZ(.4, .5, .7);
+        for (int i = 0; i < 6; i++) {
+            a[i] = new Vector3d().setComponent(i % 3, 1);
+            if (i >= 3) a[i].rotate(rotation);
+            b[i] = new Vector3d(a[i]).rotateY(.001);
+        }
+        for (int axis = 6; axis < 15; axis++) {
+            if (!ContactSolver.sameEdges(axis, a, b)) throw new AssertionError("stable edge changed");
+        }
+        // A half turn about the first body's z axis preserves all endpoint
+        // signs but two interpolated basis vectors collapse at half time.
+        for (int i = 0; i < 6; i++) b[i].set(a[i]).rotateZ(Math.PI);
+        if (ContactSolver.sameEdges(8, a, b)) throw new AssertionError("interior edge switch");
+        for (int i = 0; i < 6; i++) b[i].set(a[i % 3]);
+        if (ContactSolver.sameEdges(6, a, b)) throw new AssertionError("parallel axes");
+    }
+
     static void checkCarry(Body a, Body b, List<ReplayMaterials.Cell> cells) {
         var m = new ContactSolver(cells);
         var x = m.l[0];
@@ -436,7 +456,7 @@ class Replay {
             c.q.shift.set(triple(vals, 4));
             if (c.q.left == 0) m.failureCount++;
         }
-        boolean vertical = tag.equals("underside") || tag.equals("interlocked") || tag.equals("peel");
+        boolean vertical = tag.equals("underside") || tag.equals("interlocked") || tag.equals("peel") || tag.equals("turn");
         if (tag.equals("lane100") || vertical) {
             double gravity = vertical ? 10 : 0;
             double[] recorded =
@@ -495,7 +515,7 @@ class Replay {
             // must not be charged through a tensile impulse.
             int expected = switch (tag) {
                 case "underside" -> 2;
-                case "interlocked" -> 1;
+                case "interlocked", "turn" -> 1;
                 default -> 0;
             };
             if (m.localOverlaps(a, b) != expected || m.unresolved(a, b) != 0)
@@ -524,6 +544,8 @@ class Replay {
     public static void main(String[] args) throws Exception {
         checkStalledPair();
         checkRotationForecast();
+        checkEdges();
+        run("turn");
         run("peel");
         run("interlocked");
         run("underside");

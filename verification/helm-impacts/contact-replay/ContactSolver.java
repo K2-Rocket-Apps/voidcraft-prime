@@ -1294,14 +1294,36 @@ class ContactSolver {
         // centres approach. For a face axis, track the same supporting
         // feature on the opposite box. With unchanged signs the projected
         // support is linear in the swept-axis model. The signed overlap of
-        // that corner already decreased above. Never extend this exception
-        // to a changing feature or a cross-product axis.
-        if (closest >= 6) return false;
+        // that corner already decreased above. For edge axes check that
+        // both supporting edges persist throughout the sweep.
+        if (closest >= 6) return sameEdges(closest, before.axes, grid.axes);
         Pose opposite = closest < 3 ? v : u;
         for (int k = 0; k < 3; k++) {
             double from = axis.dot(opposite.start[k]);
             double to = end.dot(opposite.end[k]);
             if (Math.signum(from) != Math.signum(to)) return false;
+        }
+        return true;
+    }
+
+    // The two generating directions are perpendicular to their cross
+    // product by construction. Each of the other four signs selects one
+    // side of a supporting edge. With linearly interpolated directions
+    // the unnormalized projection is a cubic. Require all four Bernstein
+    // coefficients to have the same strict sign, including the interior
+    // controls, to rule out a switch or parallel edges between endpoints.
+    static boolean sameEdges(int axis, Vector3d[] start, Vector3d[] end) {
+        int a = (axis - 6) / 3, b = 3 + (axis - 6) % 3;
+        var first = start[a].cross(start[b], new Vector3d());
+        var middle = start[a].cross(end[b], new Vector3d()).add(end[a].cross(start[b], new Vector3d()));
+        var last = end[a].cross(end[b], new Vector3d());
+        for (int k = 0; k < 6; k++) {
+            if (k == a || k == b) continue;
+            double p = first.dot(start[k]);
+            double sign = Math.signum(p);
+            if (!(Math.abs(p) > EPS && sign * last.dot(end[k]) > EPS
+                    && sign * (first.dot(end[k]) + middle.dot(start[k])) > 3 * EPS
+                    && sign * (last.dot(start[k]) + middle.dot(end[k])) > 3 * EPS)) return false;
         }
         return true;
     }

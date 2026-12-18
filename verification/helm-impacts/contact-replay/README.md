@@ -330,3 +330,14 @@ endpoint cannot support the continuing load. In this case the dynamic
 solve can continue and accounts for another 1,719.59 J at 31892.
 The predicted pose uses the mean post-substep velocity for uniform
 deceleration. The actual next pose still has to be checked in the host.
+
+In drop13 the pair rejected callback 26876 after 1,658 confirmed hull
+edits. The nearest separating axis was the cross product of the first
+hull's X axis and the other hull's Z axis. Projected centre separation
+decreased, but the overlap of the two supporting edges decreased from
+0.180 mm to 0.045 mm. For this case we require the same two edges to
+support the projection throughout the interpolated sweep. The cubic
+test rejects an intermediate switch even if endpoint signs agree. The
+`turn` replay resolves in nine passes with 353.584 kJ spent across the
+whole manifold. One opening material contact and 77 native intersections
+remain. Returning the pair to the native solver is still prohibited.
