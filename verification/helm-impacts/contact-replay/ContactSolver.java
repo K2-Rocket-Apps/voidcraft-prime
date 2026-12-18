@@ -472,7 +472,7 @@ class ContactSolver {
             normal.set(shallow);
             // Fixed terrain uses its own foundation and ejecta response.
             depth = rightBody != null && Double.isFinite(rightBody.mass)
-                    ? bearingDepth(x, y, -gap, gap - terminal, hi)
+                    ? bearingDepth(x, y, -gap, gap - terminal, hi, 0)
                     : -(gap + (terminal - gap) * hi);
             if (routing && Double.isFinite(rightBody.mass)) {
                 int i = x.face(normal, u.end), j = y.face(normal, v.end);
@@ -500,7 +500,17 @@ class ContactSolver {
             depth = thin;
             normal.set(shearPlane);
         }
-        return Math.max(0, lo);
+        double entry = Math.max(0, lo);
+        if (routing && Double.isFinite(rightBody.mass) && hi > entry)
+            depth = entryStroke(x, y, depth, entry, hi);
+        return entry;
+    }
+
+    // A newly loaded face can slide across an edge before the end of
+    // this interval. Interpolate auxiliary projections from first contact.
+    double entryStroke(TrialCell x, TrialCell y, double stroke, double entry, double exit) {
+        double portion = (exit - entry) / (1 - entry);
+        return bearingDepth(x, y, 0, stroke / portion, portion, entry);
     }
 
     // An inherited contact may change its limiting feature as it turns.
@@ -509,7 +519,7 @@ class ContactSolver {
     // maximum is at exit. While shrinking it bounds the peak at the
     // intersection of the two linear depth histories. Only shorten the
     // stroke, never extend the contact duration or erase the initial gap.
-    private double bearingDepth(TrialCell x, TrialCell y, double initial, double rate, double exit) {
+    private double bearingDepth(TrialCell x, TrialCell y, double initial, double rate, double exit, double entry) {
         double peak = initial + rate * exit;
         var cutX = u.end[x.face(normal, u.end)];
         var cutY = v.end[y.face(normal, v.end)];
@@ -530,6 +540,7 @@ class ContactSolver {
             cosine = Math.min(cosine, guaranteed);
             double start = axis.radius(0, x.size) + axis.radius(3, y.size) - sign * delta.dot(axis.first);
             double end = axis.radius(6, x.size) + axis.radius(9, y.size) - sign * last.dot(axis.last);
+            if (entry > 0) start += (end - start) * entry;
             if (start < initial * cosine) continue;
             double limit;
             if (end >= start) {

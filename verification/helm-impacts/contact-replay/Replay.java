@@ -471,7 +471,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean vertical = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || vertical) {
@@ -585,6 +585,7 @@ class Replay {
                 previous = trim;
             }
         }
+        run("slip");
         run("reload");
         run("oblique");
         run("pressure");

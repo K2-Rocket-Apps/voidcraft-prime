@@ -24,12 +24,21 @@ final class Burst {
         if (cells.size() != 4872 || lines.size() != 21) throw new AssertionError("bad flight");
         int repeats = Integer.getInteger("burst", 1);
         // Retain the original measurement comparison even as the force law evolves.
-        // Run that historical control once, then time only the revised solver.
-        for (int run = -1; run < repeats; run++) {
+        // Keep both earlier laws as controls. The new edge law changes
+        // material carried across steps, even at identical host velocities.
+        double[] revised = {47286606.92720592, 122968407.89365613, 248008265.5373764, 566932796.5404913,
+                671696433.2445053, 364511973.3301477, 362866018.20948815};
+        for (int run = -2; run < repeats; run++) {
+            boolean original = run == -2;
             var solver = run < 0 ? new ContactSolver(cells) {
                 @Override
                 double reloadStroke(double initial, double end, double ramp) {
-                    return end;
+                    return original ? end : super.reloadStroke(initial, end, ramp);
+                }
+
+                @Override
+                double entryStroke(TrialCell x, TrialCell y, double stroke, double entry, double exit) {
+                    return stroke;
                 }
             } : new ContactSolver(cells);
             long peak = 0, total = 0;
@@ -42,15 +51,21 @@ final class Burst {
                 solver.u.drive = forecast(a, d, 0, 10);
                 solver.v.drive = forecast(b, d, 1, 10);
                 double before = a.energy() + b.energy(), paid = solver.receipts();
+                var linear = momentum(a).add(momentum(b));
+                var spin = angular(a).add(angular(b));
                 long start = System.nanoTime();
                 var result = solver.step(a, b, 1. / 60, 32);
                 long elapsed = System.nanoTime() - start;
                 peak = Math.max(elapsed, peak);
                 total += elapsed;
-                if (result == null || solver.failureCount != step[3] || solver.unresolved(a, b) != 0)
+                double count = run >= 0 && i == 18 ? 749 : step[3];
+                if (result == null || solver.failureCount != count || solver.unresolved(a, b) != 0)
                     throw new AssertionError("contact regression at " + step[0]);
-                if (run < 0) check(result.spent(), step[2], .001);
-                else check(result.spent(), step[2], .001 + 1e-9 * step[2]);
+                if (original) check(result.spent(), step[2], .001);
+                else if (run < 0) check(result.spent(), step[2], .001 + 1e-9 * step[2]);
+                else check(result.spent(), revised[i / 3], .001);
+                check(linear.distance(momentum(a).add(momentum(b))), 0, .001);
+                check(spin.distance(angular(a).add(angular(b))), 0, .01);
                 check(before - a.energy() - b.energy(), result.spent(), .001);
                 check(solver.receipts() - paid, result.spent(), .001);
             }

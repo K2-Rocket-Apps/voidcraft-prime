@@ -411,3 +411,20 @@ model with unchanged failure counts and local closure tolerances.
 Comparisons of the revised response to the historical recording also
 allow one part per billion for the change of law. Observed differences
 were below 0.09 J per callback.
+
+In drop19 the same problem occurred on a newly arriving contact. At
+26762 the unconverged trial attempted to assign about 4 kJ to an
+almost stationary sliding point. No impulses from that trial were
+published. Apply the adjacent-axis bearing calculation from the time
+of entry, with the actual remaining duration. The `slip` replay now
+resolves in 10 passes with 375.853 kJ across the manifold. The host
+ended the failed flight with 1,197 of 1,703 previous receipts applied.
+This is a shutdown failure of the test rig. The replay cannot correct
+the missing 506 world edits.
+
+Burst now checks the original and reload-only models separately from
+the new entry law. The latter changes the path of deformation, with
+749 failures compared to 745 at the last recorded input. The revised
+values freeze the new model's behavior for future comparisons. They
+are not measured live outcomes. All three paths must close local
+energy and momentum and leave zero unresolved intersections.
