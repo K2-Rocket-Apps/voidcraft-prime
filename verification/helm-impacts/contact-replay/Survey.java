@@ -40,6 +40,7 @@ final class Survey {
                 throw new AssertionError("invalid travel");
             delayedRelease(m);
             descent(m);
+            east(m);
             for (var node : m.grid.left) node.left = 0;
             ship.p.x -= 15;
             if (Envelope.covered(m.grid.left, ship, .45, min, max))
@@ -93,6 +94,42 @@ final class Survey {
             a.v.y -= 10. / 60;
             a.q.integrate(1. / 60, a.spin.x, a.spin.y, a.spin.z);
             travel += 10. / 3600;
+        }
+    }
+
+    // visit71. Last measured quaternion at 55820, then the centre and
+    // velocity published when the old survey boundary failed at 55826.
+    private static void east(ContactSolver m) {
+        var body = new Manifold.Body(
+                new Vector3d(-2154.6439780103424, 129.34661446998774, -2551.8686352524223),
+                new Vector3d(-28669951.539983977, 132.39471492108942, 12290049.370647257),
+                new Quaterniond(-.09685424198176794, -.8232774050959449, -.059701743615570485, .5561198358968015),
+                new Vector3d(8.515608304333, -1.6725447679846184, 7.136079832162069),
+                new Vector3d(.004252144167454786, .011442257134334364, -.0006064967704388915),
+                6722700, new Matrix3d());
+        body.q.integrate(1. / 60, body.spin.x, body.spin.y, body.spin.z);
+        var old = new Vector3d(-2128, 178, -2240);
+        var min = new Vector3d(-2304, 86, -2736);
+        double travel = .3620730284928695;
+        if (Envelope.covered(m.grid.left, body, travel, min, old))
+            throw new AssertionError("missing east-edge regression");
+        var area = new TerrainColumns(-144, -133, -171, -141);
+        if (area.count() != 192 * 496 || area.x(0) != -2304 || area.z(0) != -2736
+                || area.x(191) != -2113 || area.z(191) != -2736 || area.x(192) != -2304
+                || area.z(192) != -2735 || area.z(area.count() - 1) != -2241)
+            throw new AssertionError("mismatched column traversal");
+        for (int i : new int[]{-1, area.count()}) {
+            try {
+                area.x(i);
+                throw new AssertionError("out of bounds column");
+            } catch (IndexOutOfBoundsException expected) { }
+        }
+        var max = new Vector3d(area.maxX(), 178, area.maxZ());
+        for (int i = 0; i <= 60; i++) {
+            if (!Envelope.covered(m.grid.left, body, travel, min, max))
+                throw new AssertionError("lost coverage during lateral deflection at " + i);
+            body.p.fma(1. / 60, body.v);
+            body.q.integrate(1. / 60, body.spin.x, body.spin.y, body.spin.z);
         }
     }
 }
