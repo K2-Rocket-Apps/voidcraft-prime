@@ -43,7 +43,7 @@ class ContactSolver {
         final Node q;
         int id;
         Object prepared;
-        private boolean active;
+        private boolean active, open;
         double radius;
         final Vector3d x = new Vector3d(),
                 y = new Vector3d(),
@@ -260,6 +260,38 @@ class ContactSolver {
 
     List<TrialCell> all = new ArrayList<>();
     int failureCount;
+
+    // One game-thread producer publishes complete, immutable snapshots. No world
+    // access, locks or per-cell volatile reads inside the physics iterations.
+    private record Door(int side, int x, int y, int z) {}
+    private final Map<Door, Integer> doorIndex = new HashMap<>();
+    private final List<TrialCell> doors = new ArrayList<>();
+    private volatile boolean[] published;
+    private boolean[] current;
+
+    boolean projectDoor(int side, int x, int y, int z, String state) {
+        var slot = doorIndex.get(new Door(side, x, y, z));
+        if (slot == null) return false;
+        var original = doors.get(slot).q.c.state();
+        String type = original.substring(0, original.indexOf('}') + 1);
+        boolean open = state.equals(type + "[open=true]");
+        if (!open && !state.equals(type + "[open=false]")) return false;
+        var old = published;
+        if (old[slot] != open) {
+            var next = old.clone();
+            next[slot] = open;
+            published = next;
+        }
+        return true;
+    }
+
+    private void refreshDoors() {
+        var next = published;
+        if (current == next) return;
+        for (int i = 0; i < next.length; i++) doors.get(i).open = next[i];
+        current = next;
+    }
+
     final Envelope.Box boundsA, boundsB;
 
     final boolean excavate;
@@ -345,7 +377,22 @@ class ContactSolver {
         }
         all.addAll(Arrays.asList(l));
         all.addAll(Arrays.asList(r));
-        for (int i = 0; i < all.size(); i++) all.get(i).id = i;
+        for (int i = 0; i < all.size(); i++) {
+            var cell = all.get(i);
+            cell.id = i;
+            var c = cell.q.c;
+            String state = c.state();
+            if (!state.startsWith("Block{voidcraft:pressure_door}")
+                    && !state.startsWith("Block{voidcraft:blast_door}")) continue;
+            if (doorIndex.put(new Door(c.side(), c.x(), c.y(), c.z()), doors.size()) != null)
+                throw new IllegalArgumentException("duplicate door");
+            doors.add(cell);
+        }
+        var initial = new boolean[doors.size()];
+        for (int i = 0; i < initial.length; i++)
+            initial[i] = doors.get(i).q.c.state().endsWith("[open=true]");
+        published = initial;
+        refreshDoors();
     }
 
     record Pair(TrialCell x, TrialCell y, double toi) {}
@@ -704,7 +751,7 @@ class ContactSolver {
         var from = new Vector3d();
         var to = new Vector3d();
         for (var x : l)
-            if (x.q.left > 0) {
+            if (!x.open && x.q.left > 0) {
 
                 // Candidate set uses original cell centres, never the surviving fraction as a grid
                 // key.
@@ -737,7 +784,7 @@ class ContactSolver {
                         for (int k = nextTarget(i, h, z0, z1); k <= z1;
                                 k = nextTarget(i, h, k + 1, z1)) {
                             TrialCell y = at(i, h, k);
-                            if (y == null || y.q.left == 0) continue;
+                            if (y == null || y.open || y.q.left == 0) continue;
                             if (x.prepared != pass) {
                                 x.set(a, u);
                                 x.prepared = pass;
@@ -1270,8 +1317,16 @@ class ContactSolver {
         b.p.set(offset);
         StepResult result = null;
         try {
-            result = local(a, b, dt, budget);
-            return result;
+            int used = 0;
+            while (used < budget) {
+                refreshDoors();
+                result = local(a, b, dt, budget - used);
+                if (result != null)
+                    return used == 0 ? result : new StepResult(result.spent(), used + result.passes());
+                if (current == published) return null;
+                used += trialPasses;
+            }
+            return null;
         } finally {
             if (result == null) {
                 clearLoads();
@@ -1283,6 +1338,8 @@ class ContactSolver {
             }
         }
     }
+
+    private int trialPasses;
 
     private StepResult local(Body a, Body b, double dt, int budget) {
         if (Double.isInfinite(b.mass)) {
@@ -1303,6 +1360,7 @@ class ContactSolver {
         cached = false;
         before.axes(a, b);
         for (int pass = 1; pass <= budget; pass++) {
+            trialPasses = pass;
             u.set(a, dt, p, q, -1);
             v.set(b, dt, p, z, 1);
             pairs(a, b);
@@ -1313,6 +1371,7 @@ class ContactSolver {
             routing = true;
             double work = solve(dt);
             routing = false;
+            if (current != published) return null;
             if (!Double.isFinite(work)) {
                 if (pass == 1) return null;
                 p.lerp(new Vector3d(lastX[0], lastX[1], lastX[2]), .5);
@@ -1369,6 +1428,9 @@ class ContactSolver {
             // Convergence of the impulse alone does not prove kinematic feasibility.
             // Check all survivors (including missed candidates) before publishing any edits.
             if (intersections(a, b, Geometry.PROPOSED) != 0) return null;
+            // A projection during the trial invalidates the proposed impulse and every cut.
+            // Until this point both inputs still hold their unmodified pair-frame poses.
+            if (current != published) return null;
             var wa = a.inverse.transform(torqueA, new Vector3d());
             var wb = b.inverse.transform(torqueB, new Vector3d());
             a.p.set(u.p);
@@ -1515,7 +1577,7 @@ class ContactSolver {
     // Return the centre of the relevant geometry, or null for a failed cell. An
     // earlier iteration may have populated trial fields outside the final set.
     private Vector3d center(TrialCell c, Body body, Pose pose, Geometry mode) {
-        if (c.q.left <= 0) return null;
+        if (c.q.left <= 0 || c.open) return null;
         if (mode == Geometry.PROPOSED) {
             if (active.contains(c)) return c.left > 0 ? c.y : null;
             return c.q.center.set(c.q.c.x() + .5, c.q.c.y() + .5, c.q.c.z() + .5)

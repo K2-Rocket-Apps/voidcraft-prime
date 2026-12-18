@@ -516,3 +516,21 @@ checks the shared-force solution. Its last frame has 730 failures. The recorded
 underside frame still has four geometric overlaps under the new law. They open
 without consuming reload credit. The old control still requires the credit on
 one pair. Both controls reject unresolved overlap before publishing.
+
+## Moving doors during ownership
+
+On the speed130 flight the server refused edit 1163. The initial pressure door
+at (-28665860, 130, 12290051) was closed but both halves were open in the save.
+The server stopped at 395 and 768 removals against 3,039 modeled failures.
+The pressure door's OPEN property changes its collision shape. An exact match
+failure must not be bypassed by accepting any block of the same type.
+
+DoorImpact uses those coordinates on both full hulls. One server writer
+publishes the projection of a known door by side, shipyard position and exact
+door type. The physics reader takes a snapshot at the step boundary. An open
+door leaves contact without spending work or losing its prior deformation.
+A change during an iteration rejects that trial. A retry uses only the passes
+remaining in the same budget. The test forces the race and checks rollback
+when the retry would exceed the limit. This experiment does not authorize
+a world edit if the target has since changed or been replaced. It also does
+not yet handle a hull surveyed with no block record at the door position.
