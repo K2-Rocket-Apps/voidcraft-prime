@@ -3,8 +3,10 @@ package dev.voidcraft.adapter.vs;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.collision.CollisionGeometryPort.Shape;
 import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
@@ -41,6 +43,20 @@ class VsBlockCollisionShapesTest {
             System.setOut(out);
             System.setErr(err);
         }
+    }
+
+    @Test
+    void reuseStaticClassificationsAcrossShipAndTerrainPositionsWithoutCachingCellContents() {
+        var shapes = new VsCollisionGeometry.StateShapes();
+        var full = Blocks.STONE.defaultBlockState();
+        var first = shapes.of(full, BlockPos.ZERO);
+        assertEquals(Shape.FULL_CELL, first.shape());
+        assertSame(first, shapes.of(full, new BlockPos(-28669954, 134, 12290070)));
+        assertEquals(Shape.EMPTY, shapes.of(Blocks.AIR.defaultBlockState(), BlockPos.ZERO).shape());
+        assertEquals(Shape.EMPTY, shapes.of(Blocks.TORCH.defaultBlockState(), BlockPos.ZERO).shape());
+        assertEquals(Shape.PARTIAL, shapes.of(Blocks.STONE_SLAB.defaultBlockState(), BlockPos.ZERO).shape());
+        assertEquals(Shape.PARTIAL, shapes.of(Blocks.MOVING_PISTON.defaultBlockState(), BlockPos.ZERO).shape());
+        assertEquals(first, shapes.of(full, BlockPos.ZERO));
     }
 
     @Test

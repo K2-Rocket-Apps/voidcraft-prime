@@ -3106,6 +3106,8 @@ public final class VsShipAdapter {
     }
 
     private final class BlockAccess implements ShipBlockPort {
+        private final VsCollisionGeometry.StateShapes removalShapes = new VsCollisionGeometry.StateShapes();
+
 
         @Override
         public boolean prepareConstruction(ShipHandle handle, long occupiedBlocks) {
@@ -3386,7 +3388,7 @@ public final class VsShipAdapter {
             if (!notifyStructure && plan.mutations().size() <= CollisionGeometryPort.MAX_REMOVAL_HISTORY
                     && plan.mutations().size() == before.size()
                     && plan.mutations().stream().allMatch(change -> change instanceof BlockMutation.RemoveBlock
-                            && VsCollisionGeometry.read(level, change.cell()).shape()
+                            && removalShapes.read(level, change.cell()).shape()
                             == CollisionGeometryPort.Shape.FULL_CELL)) {
                 removedCells = plan.mutations().stream().map(BlockMutation::cell).toList();
             }

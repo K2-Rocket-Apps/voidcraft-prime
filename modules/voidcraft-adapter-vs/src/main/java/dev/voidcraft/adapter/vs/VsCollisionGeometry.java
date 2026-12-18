@@ -33,6 +33,7 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
     private static final Cell UNAVAILABLE = new Cell(Shape.UNAVAILABLE, 0);
     private static final ResourceLocation BREACH_FIELD = new ResourceLocation("voidcraft", "breach_field");
     private final VsShipAdapter ships;
+    private final StateShapes shapes = new StateShapes();
 
     public VsCollisionGeometry(VsShipAdapter ships) {
         this.ships = ships;
@@ -96,7 +97,7 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
         if (level == null || ValkyrienSkies.api().isChunkInShipyard(level, cell.x() >> 4, cell.z() >> 4)) {
             return UNAVAILABLE;
         }
-        return read(level, cell);
+        return shapes.read(level, cell);
     }
 
     @Override
@@ -117,7 +118,7 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
     @Override
     public Cell hullCell(ShipHandle ship, BlockCell cell) {
         var dimension = ships.collisionDimension(ship);
-        return dimension == null ? UNAVAILABLE : read(ships.levelOf(dimension), cell);
+        return dimension == null ? UNAVAILABLE : shapes.read(ships.levelOf(dimension), cell);
     }
 
     @Override
@@ -221,30 +222,53 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
         private static final long serialVersionUID = 1L;
     }
 
-    static Cell read(ServerLevel level, BlockCell cell) {
-        if (level == null) {
-            return UNAVAILABLE;
+    /**
+     * Game-thread cache of intrinsic collision shapes only. Never cache the state at a
+     * position, a chunk, or its residency. A slot collision simply recomputes the shape.
+     */
+    static final class StateShapes {
+        private static final int SLOTS = 256;
+        private final BlockState[] states = new BlockState[SLOTS];
+        private final Cell[] cells = new Cell[SLOTS];
+
+        Cell read(ServerLevel level, BlockCell cell) {
+            if (level == null) {
+                return UNAVAILABLE;
+            }
+            if (level.isOutsideBuildHeight(cell.y())) {
+                return EMPTY;
+            }
+            LevelChunk chunk = level.getChunkSource().getChunkNow(cell.x() >> 4, cell.z() >> 4);
+            if (chunk == null) {
+                return UNAVAILABLE;
+            }
+            var pos = new BlockPos(cell.x(), cell.y(), cell.z());
+            return of(chunk.getBlockState(pos), pos);
         }
-        if (level.isOutsideBuildHeight(cell.y())) {
-            return EMPTY;
+
+        Cell of(BlockState state, BlockPos pos) {
+            if (state.isAir()) {
+                return EMPTY;
+            }
+            int id = Block.getId(state);
+            int slot = id & (SLOTS - 1);
+            if (states[slot] == state && cells[slot].stateId() == id) {
+                return cells[slot];
+            }
+            if (BuiltInRegistries.BLOCK.getKey(state.getBlock()).equals(BREACH_FIELD)) {
+                return EMPTY;
+            }
+            if (state.getBlock().hasDynamicShape()) {
+                return new Cell(Shape.PARTIAL, id);
+            }
+            var shape = state.getCollisionShape(EmptyBlockGetter.INSTANCE, pos);
+            if (shape.isEmpty()) {
+                return EMPTY;
+            }
+            var result = new Cell(Block.isShapeFullBlock(shape) ? Shape.FULL_CELL : Shape.PARTIAL, id);
+            cells[slot] = result;
+            states[slot] = state;
+            return result;
         }
-        LevelChunk chunk = level.getChunkSource().getChunkNow(cell.x() >> 4, cell.z() >> 4);
-        if (chunk == null) {
-            return UNAVAILABLE;
-        }
-        var pos = new BlockPos(cell.x(), cell.y(), cell.z());
-        BlockState state = chunk.getBlockState(pos);
-        if (state.isAir() || BuiltInRegistries.BLOCK.getKey(state.getBlock()).equals(BREACH_FIELD)) {
-            return EMPTY;
-        }
-        int id = Block.getId(state);
-        if (state.getBlock().hasDynamicShape()) {
-            return new Cell(Shape.PARTIAL, id);
-        }
-        var shape = state.getCollisionShape(EmptyBlockGetter.INSTANCE, pos);
-        if (shape.isEmpty()) {
-            return EMPTY;
-        }
-        return new Cell(Block.isShapeFullBlock(shape) ? Shape.FULL_CELL : Shape.PARTIAL, id);
     }
 }
