@@ -111,3 +111,20 @@ The second flight passed the conduit guard and stopped at a geometry check after
 The first Flight 35 profile exposed repeated construction of the contact list within a single callback. When the padded candidate set is still valid, retain its ordered entries, retest previously missed candidates, and sort again only after a new entry. Equal entry times follow the original hull and lattice traversal order. The work pass continues to sweep every scheduled pair against current deformed geometry. A broad-phase rebuild discards the schedule.
 
 The test that observes repeated scheduling failed on the previous implementation. A single JVM then alternated both implementations for 16 Flight 35 replays each. Candidate counts, passes and recorded outputs matched throughout. For the first ten steps of the last ten replays per implementation, the median decreased from 22.31 to 17.91 ms and p95 from 56.05 to 51.33 ms under concurrent game testing. The measured tail still exceeds one physics period. These are solver-only samples.
+
+### Transaction boundary on an invalid pose
+
+The underside retry control shifts the lower vessel 0.1 m up at the recorded
+callback, keeping the same spin, drive and material state. This perturbation
+is synthetic. Before the guard the impulse converged in ten passes, counted
+27,573,770.85 J and failed four cells despite 70 unresolved intersections.
+The existing one-pass refusal also exposed nonzero impulse outputs.
+
+The solver now tests the proposed poses and remaining shapes before changing
+either ship or its material. The audit visits surviving source cells and
+looks up nearby target cells independently of the swept candidate cache.
+It preserves the existing opening-contact check. Both rejection paths must
+return no impulse or debris outputs. Retrying the recorded pose on the same
+solver must still agree with the independent replay with remote geometry.
+This protects a single replay step. A live owner still needs a recovery path
+for a rejected step while native shapes are interlocked.

@@ -651,7 +651,7 @@ class ContactSolver {
         }
     }
 
-    double solve(double dt) {
+    private void clearLoads() {
         j.zero();
         torqueA.zero();
         torqueB.zero();
@@ -659,8 +659,12 @@ class ContactSolver {
         groundMomentum.zero();
         rockMoment.zero();
         groundMoment.zero();
-        double paid = 0;
         debrisEnergy = inelastic = sweptMass = 0;
+    }
+
+    double solve(double dt) {
+        clearLoads();
+        double paid = 0;
         for (var pair : pairs) {
             TrialCell x = pair.x, y = pair.y;
             double t = sweep(x, y);
@@ -820,6 +824,7 @@ class ContactSolver {
             return result;
         } finally {
             if (result == null) {
+                clearLoads();
                 a.p.set(pa);
                 b.p.set(pb);
             } else {
@@ -829,7 +834,7 @@ class ContactSolver {
         }
     }
 
-    StepResult local(Body a, Body b, double dt, int budget) {
+    private StepResult local(Body a, Body b, double dt, int budget) {
         if (Double.isInfinite(b.mass)) {
             transport.zero();
         } else {
@@ -913,6 +918,9 @@ class ContactSolver {
                 z.set(point[6], point[7], point[8]).mul(15);
                 continue;
             }
+            // Convergence of the impulse alone does not prove kinematic feasibility.
+            // Check all survivors (including missed candidates) before publishing any edits.
+            if (intersections(a, b, Geometry.PROPOSED) != 0) return null;
             var wa = a.inverse.transform(torqueA, new Vector3d());
             var wb = b.inverse.transform(torqueB, new Vector3d());
             a.p.set(u.p);
@@ -946,18 +954,18 @@ class ContactSolver {
     }
 
     int nativeOverlaps(Body a, Body b) {
-        return intersections(a, b, true);
+        return intersections(a, b, Geometry.NATIVE);
     }
 
     int localOverlaps(Body a, Body b) {
-        return intersections(a, b, false);
+        return intersections(a, b, Geometry.SURVIVING);
     }
 
     int unresolved(Body a, Body b) {
-        return intersections(a, b, false, true);
+        return intersections(a, b, Geometry.UNRESOLVED);
     }
 
-    // Read only after a successful step. Preserve the raw intersection count for
+    // Evaluate only with the final converged poses. Preserve the raw intersection count for
     // audit and native release. A previously compressed pair can remain within
     // its reload strain while opening. Driving it apart or charging its old
     // closure again would inject momentum or spend the same work twice.
@@ -999,55 +1007,74 @@ class ContactSolver {
                 && Math.abs(endDelta.dot(end)) > Math.abs(startDelta.dot(axis));
     }
 
-    int intersections(Body a, Body b, boolean nativeCubes) {
-        return intersections(a, b, nativeCubes, false);
+    private enum Geometry { NATIVE, SURVIVING, UNRESOLVED, PROPOSED }
+
+    // Return the centre of the relevant geometry, or null for a failed cell. An
+    // earlier iteration may have populated trial fields outside the final set.
+    private Vector3d center(TrialCell c, Body body, Pose pose, Geometry mode) {
+        if (c.q.left <= 0) return null;
+        if (mode == Geometry.PROPOSED) {
+            if (active.contains(c)) return c.left > 0 ? c.y : null;
+            return c.q.center.set(c.q.c.x() + .5, c.q.c.y() + .5, c.q.c.z() + .5)
+                    .sub(body.origin).add(c.q.shift).rotate(pose.rot).add(pose.p);
+        }
+        if (mode == Geometry.NATIVE) placeCube(c, body);
+        else c.q.place(body);
+        return c.q.center;
     }
 
-    int intersections(Body a, Body b, boolean nativeCubes, boolean afterStep) {
-        Set<Pair> candidates = afterStep ? new HashSet<>(close) : Set.of();
-        grid.axes(a, b);
+    private double radius(TrialCell c, Vector3d axis, int offset, boolean proposed) {
+        if (proposed && active.contains(c)) return c.radius(axis, offset == 0 ? u.end : v.end);
+        return c.q.radius(axis, grid.axes, offset);
+    }
+
+    private int intersections(Body a, Body b, Geometry mode) {
+        boolean proposed = mode == Geometry.PROPOSED;
+        boolean nativeCubes = mode == Geometry.NATIVE;
+        boolean checkOpening = proposed || mode == Geometry.UNRESOLVED;
+        Set<Pair> candidates = null;
+        // pairs() already set the candidate axes for the final trial.
+        if (!proposed) grid.axes(a, b);
         int count = 0;
         var at = new Vector3d();
-        for (TrialCell y : r)
-            if (y.q.left > 0) {
-                if (nativeCubes) placeCube(y, b);
-                else y.q.place(b);
-            }
-        for (TrialCell x : l)
-            if (x.q.left > 0) {
-                if (nativeCubes) placeCube(x, a);
-                else x.q.place(a);
-                // Any remaining piece is contained by its original cube. Enclose it in B's lattice.
-                x.q.center.sub(b.p, at);
-                b.q.transformInverse(at);
-                at.add(b.origin).sub(grid.lx + .5, grid.ly + .5, grid.lz + .5);
-                int i0 = Math.max(0, (int) Math.ceil(at.x - grid.span[3])),
-                        i1 = Math.min(grid.nx - 1, (int) Math.floor(at.x + grid.span[3]));
-                int j0 = Math.max(0, (int) Math.ceil(at.y - grid.span[4])),
-                        j1 = Math.min(grid.ny - 1, (int) Math.floor(at.y + grid.span[4]));
-                int k0 = Math.max(0, (int) Math.ceil(at.z - grid.span[5])),
-                        k1 = Math.min(grid.nz - 1, (int) Math.floor(at.z + grid.span[5]));
-                for (int i = i0; i <= i1; i++)
-                    for (int j = j0; j <= j1; j++)
-                        next:
-                        for (int k2 = k0; k2 <= k1; k2++) {
-                            TrialCell y = at(i, j, k2);
-                            if (y == null
-                                    || y.q.left <= 0
-                                    || x.q.center.distanceSquared(y.q.center) >= 3) continue;
-                            x.q.center.sub(y.q.center, delta);
-                            for (int k = 0; k < 15; k++)
-                                if (grid.span[k] > 0
-                                        && Math.abs(delta.dot(grid.axes[k]))
-                                                >= (nativeCubes
-                                                        ? grid.span[k] - 1e-9
-                                                        : x.q.radius(grid.axes[k], grid.axes, 0)
-                                                                + y.q.radius(
-                                                                        grid.axes[k], grid.axes, 3)
-                                                                - 1e-7)) continue next;
-                            if (!afterStep || !unloading(x, y, candidates)) count++;
+        for (TrialCell x : l) {
+            var cx = center(x, a, u, mode);
+            if (cx == null) continue;
+            // Any remaining piece is contained by its original cube. Enclose it in B's lattice.
+            cx.sub(proposed ? v.p : b.p, at);
+            (proposed ? v.rot : b.q).transformInverse(at);
+            at.add(b.origin).sub(grid.lx + .5, grid.ly + .5, grid.lz + .5);
+            int i0 = Math.max(0, (int) Math.ceil(at.x - grid.span[3])),
+                    i1 = Math.min(grid.nx - 1, (int) Math.floor(at.x + grid.span[3]));
+            int j0 = Math.max(0, (int) Math.ceil(at.y - grid.span[4])),
+                    j1 = Math.min(grid.ny - 1, (int) Math.floor(at.y + grid.span[4]));
+            int k0 = Math.max(0, (int) Math.ceil(at.z - grid.span[5])),
+                    k1 = Math.min(grid.nz - 1, (int) Math.floor(at.z + grid.span[5]));
+            for (int i = i0; i <= i1; i++)
+                for (int j = j0; j <= j1; j++)
+                    next:
+                    for (int k2 = k0; k2 <= k1; k2++) {
+                        TrialCell y = at(i, j, k2);
+                        if (y == null) continue;
+                        var cy = center(y, b, v, mode);
+                        if (cy == null || cx.distanceSquared(cy) >= 3) continue;
+                        cx.sub(cy, delta);
+                        for (int k = 0; k < 15; k++)
+                            if (grid.span[k] > 0
+                                    && Math.abs(delta.dot(grid.axes[k]))
+                                            >= (nativeCubes
+                                                    ? grid.span[k] - 1e-9
+                                                    : radius(x, grid.axes[k], 0, proposed)
+                                                            + radius(y, grid.axes[k], 3, proposed)
+                                                            - 1e-7)) continue next;
+                        if (checkOpening) {
+                            if (candidates == null) candidates = new HashSet<>(close);
+                            if (unloading(x, y, candidates)) continue;
+                            if (proposed) return 1;
                         }
-            }
+                        count++;
+                    }
+        }
         return count;
     }
 }

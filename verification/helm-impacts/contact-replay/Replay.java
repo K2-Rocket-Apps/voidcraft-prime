@@ -290,6 +290,12 @@ class Replay {
             throw new AssertionError(tag + " remote cells changed the contact");
     }
 
+    static boolean hasImpulse(ContactSolver m) {
+        return m.sweptMass != 0 || m.inelastic != 0 || m.debrisEnergy != 0
+                || List.of(m.j, m.torqueA, m.torqueB, m.groundMomentum, m.groundMoment,
+                        m.rockMomentum, m.rockMoment).stream().anyMatch(v -> v.lengthSquared() != 0);
+    }
+
     static Outcome replay(String tag, boolean remote) throws Exception {
         List<String> lines;
         try (var reader =
@@ -403,13 +409,28 @@ class Replay {
         var impulse = momentum(a).add(momentum(b));
         var spin = angular(a).add(angular(b));
         if (m.step(a, b, 1. / 60, 1) != null
-                || !pa.equals(new BodyState(a))
+                || hasImpulse(m) || !pa.equals(new BodyState(a))
                 || !pb.equals(new BodyState(b))
                 || !stock.equals(m.all.stream().map(MaterialState::new).toList())
                 || initial != m.failureCount
                 || m.receipts() != spent
                 || a.energy() + b.energy() != energy)
             throw new AssertionError("rejected trial changed bodies or material");
+        if (tag.equals("underside") && !remote) {
+            // Displace the recorded lower vessel into the upper hull between callbacks.
+            // The inherited penetration has no matching work or allowed reload history.
+            b.p.y += .1;
+            var displaced = new BodyState(b);
+            int overlaps = m.localOverlaps(a, b);
+            if (overlaps == 0) throw new AssertionError("missing inherited penetration");
+            var bad = m.step(a, b, 1. / 60, 32);
+            if (bad != null || hasImpulse(m) || !pa.equals(new BodyState(a)) || !displaced.equals(new BodyState(b))
+                    || initial != m.failureCount || spent != m.receipts()
+                    || !stock.equals(m.all.stream().map(MaterialState::new).toList()))
+                throw new AssertionError("committed invalid geometry " + bad + " survivors "
+                        + m.unresolved(a, b) + " edits " + (m.failureCount - initial));
+            b.p.set(pb.position());
+        }
         long start = System.nanoTime();
         var result = m.step(a, b, 1. / 60, 32);
         double ms = (System.nanoTime() - start) / 1e6;
