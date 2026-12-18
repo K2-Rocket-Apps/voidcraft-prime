@@ -268,3 +268,13 @@ and measured actuator load. The feasibility check resolves horizontal
 force and yaw about the centre of pressure, checks each contact's shear
 capacity, and rejects tension, excess yaw and lateral overload. It does
 not apply an arbitrary fraction of the demand to a flying ship.
+
+The interlocked vertical flight (drop7, callback 27872) recorded all
+4,872 material states at a rejected solve. The phaser array and strategic
+plate centres approached by 1.210 micrometres along the closest axis.
+Rotation nevertheless reduced the overlap of the same corner from 2.402
+to 0.547 micrometres. For a face normal this opening is admissible only
+when all local support signs on the opposite box remain unchanged, in
+addition to the depth, reload, alignment and side checks above. A changing
+corner, deeper penetration and untracked overlap are negative controls.
+The original cubes still had 604 intersections, so release is forbidden.

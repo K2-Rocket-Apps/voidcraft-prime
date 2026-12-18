@@ -1217,8 +1217,22 @@ class ContactSolver {
         double allowance = x.ramp(x.size.get(i)) * Math.abs(axis.dot(u.start[i]))
                 + y.ramp(y.size.get(j)) * Math.abs(axis.dot(v.start[j]));
         double remaining = x.radius(end, u.end) + y.radius(end, v.end) - Math.abs(endDelta.dot(end));
-        return first <= allowance && remaining < first
-                && Math.abs(endDelta.dot(end)) > Math.abs(startDelta.dot(axis));
+        if (!(first <= allowance && remaining < first)) return false;
+        if (Math.abs(endDelta.dot(end)) > Math.abs(startDelta.dot(axis))) return true;
+        // A rotating corner can withdraw from a face even when the two
+        // centres approach. For a face axis, track the same supporting
+        // feature on the opposite box. With unchanged signs the projected
+        // support is linear in the swept-axis model. The signed overlap of
+        // that corner already decreased above. Never extend this exception
+        // to a changing feature or a cross-product axis.
+        if (closest >= 6) return false;
+        Pose opposite = closest < 3 ? v : u;
+        for (int k = 0; k < 3; k++) {
+            double from = axis.dot(opposite.start[k]);
+            double to = end.dot(opposite.end[k]);
+            if (Math.signum(from) != Math.signum(to)) return false;
+        }
+        return true;
     }
 
     private enum Geometry { NATIVE, SURVIVING, UNRESOLVED, PROPOSED }

@@ -119,6 +119,27 @@ class Replay {
         y.x.z = .9;
         y.y.z = .92;
         if (m.unloading(x, y, Set.copyOf(m.close))) throw new AssertionError("beyond reload strain");
+
+        // Both endpoints overlap less even if the supporting corner switches.
+        // Only the case with the same withdrawing corner qualifies.
+        y.x.z = 1;
+        y.y.z = .9999;
+        b.q.rotationY(.002);
+        m.before.axes(a, b);
+        for (int i = 0; i < 3; i++) {
+            m.u.start[i] = m.before.axes[i];
+            m.v.start[i] = m.before.axes[3 + i];
+        }
+        for (double turn : new double[] {.001, -.001, .003}) {
+            b.q.rotationY(turn);
+            m.grid.axes(a, b);
+            for (int i = 0; i < 3; i++) {
+                m.u.end[i] = m.grid.axes[i];
+                m.v.end[i] = m.grid.axes[3 + i];
+            }
+            if (m.unloading(x, y, Set.copyOf(m.close)) != (turn == .001))
+                throw new AssertionError("incorrect rotating support " + turn);
+        }
     }
 
     static void checkCarry(Body a, Body b, List<ReplayMaterials.Cell> cells) {
@@ -415,8 +436,9 @@ class Replay {
             c.q.shift.set(triple(vals, 4));
             if (c.q.left == 0) m.failureCount++;
         }
-        if (tag.equals("lane100") || tag.equals("underside")) {
-            double gravity = tag.equals("underside") ? 10 : 0;
+        boolean vertical = tag.equals("underside") || tag.equals("interlocked");
+        if (tag.equals("lane100") || vertical) {
+            double gravity = vertical ? 10 : 0;
             double[] recorded =
                     Arrays.stream(lines.get(0).split(" "))
                             .skip(6)
@@ -468,10 +490,10 @@ class Replay {
         check(spin.distance(angular(a).add(angular(b))), 0, .01);
         for (var c : m.all.subList(original, m.all.size()))
             if (!Double.isNaN(c.x.x)) throw new AssertionError("transformed distant target cell");
-        if (tag.equals("underside")) {
-            // The host moved both bodies between callbacks. This step must not pay
-            // for the two receding surface contacts by inventing a tensile impulse.
-            if (m.localOverlaps(a, b) != 2 || m.unresolved(a, b) != 0)
+        if (vertical) {
+            // The host moved both bodies between callbacks. Receding surfaces
+            // must not be charged through a tensile impulse.
+            if (m.localOverlaps(a, b) != (tag.equals("underside") ? 2 : 1) || m.unresolved(a, b) != 0)
                 throw new AssertionError("unresolved contact after the vertical step");
             if (m.nativeOverlaps(a, b) == 0 || Envelope.clearance(m, a, b) > 0)
                 throw new AssertionError("premature release");
@@ -497,6 +519,7 @@ class Replay {
     public static void main(String[] args) throws Exception {
         checkStalledPair();
         checkRotationForecast();
+        run("interlocked");
         run("underside");
         run("lane100");
         run("lift100");
