@@ -100,6 +100,65 @@ final class FullShipContactTest {
     }
 
     @Test
+    void rejectingOneProposedFailurePreservesBothHullsAndTheReceiptPrefix() throws IOException {
+        var poses = Files.readAllLines(FRAMES.resolve("approach100.txt"));
+        var first = body(poses.get(0));
+        var second = body(poses.get(1));
+        var solver = survey();
+        assertNull(solver.step(first, second, 1. / 60, 32, (work, cuts) -> true));
+        var stale = new ContactSolver.Cuts[1];
+        assertNull(solver.step(first, second, 1. / 60, 32, (work, cuts) -> {
+            stale[0] = cuts;
+            return false;
+        }));
+        assertThrows(IllegalStateException.class, () -> stale[0].check((cell, prior, after) -> true));
+        var offered = new ArrayList<ContactMaterial.Cell>();
+        var retained = new ContactSolver.Cuts[1];
+        int prefix = -1;
+        for (int step = 0; step < 12; step++) {
+            var before = new Vector3d(second.p);
+            double energy = first.energy() + second.energy();
+            double priorWork = solver.receipts();
+            prefix = solver.receiptCount();
+            offered.clear();
+            var result = solver.step(first, second, 1. / 60, 32, (work, cuts) -> {
+                retained[0] = cuts;
+                return cuts.check((cell, prior, remaining) -> {
+                    assertTrue(prior > remaining && remaining >= 0);
+                    if (remaining == 0) offered.add(cell);
+                    return offered.size() < 2;
+                });
+            });
+            if (result != null) {
+                assertTrue(offered.size() < 2);
+                continue;
+            }
+            assertEquals(2, offered.size());
+            assertEquals(prefix, solver.receiptCount());
+            assertEquals(priorWork, solver.receipts());
+            assertEquals(energy, first.energy() + second.energy());
+            assertEquals(before, second.p);
+            break;
+        }
+        assertEquals(2, offered.size());
+        assertThrows(IllegalStateException.class, () -> retained[0].check((cell, prior, after) -> true));
+        var paid = new double[1];
+        var failures = new ArrayList<ContactMaterial.Cell>();
+        var accepted = solver.step(first, second, 1. / 60, 32, (work, cuts) ->
+                cuts.check((cell, prior, remaining) -> {
+                    paid[0] += prior - remaining;
+                    if (remaining == 0) failures.add(cell);
+                    return true;
+                }));
+        assertNotNull(accepted);
+        assertEquals(offered, failures.subList(0, offered.size()));
+        assertEquals(accepted.materialWork(), paid[0]);
+        assertEquals(prefix, accepted.firstReceipt());
+        assertEquals(accepted.receiptEnd(), prefix + failures.size());
+        for (int i = 0; i < failures.size(); i++) assertEquals(failures.get(i), solver.failure(prefix + i));
+    }
+
+    @Test
     void twoFullHullsProgressThroughTheBowsAndLoseExactlyTheWorkSpent() throws IOException {
         var poses = Files.readAllLines(FRAMES.resolve("approach100.txt"));
         var first = body(poses.get(0));

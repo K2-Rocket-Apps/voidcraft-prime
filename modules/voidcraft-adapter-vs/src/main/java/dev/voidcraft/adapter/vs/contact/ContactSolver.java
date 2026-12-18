@@ -1724,6 +1724,53 @@ class ContactSolver {
         return step(a, b, dt, budget, work -> true);
     }
 
+    @FunctionalInterface
+    interface CutCheck {
+        boolean allow(ContactMaterial.Cell cell, double before, double remaining);
+    }
+
+    @FunctionalInterface
+    interface Decision {
+        boolean allow(double work, Cuts cuts);
+    }
+
+    /** A read-only, single-pass view of this trial, on the calling physics thread only. */
+    static final class Cuts {
+        private final Thread owner = Thread.currentThread();
+        private ActiveCells cells;
+        private boolean accepted;
+
+        private Cuts(ActiveCells cells) {
+            this.cells = cells;
+        }
+
+        boolean check(CutCheck check) {
+            if (Thread.currentThread() != owner || cells == null)
+                throw new IllegalStateException("expired contact trial");
+            var proposed = cells;
+            cells = null;
+            for (TrialCell c : proposed) {
+                if (c.q.left > 0 && c.left != c.q.left
+                        && !check.allow(c.q.c, c.q.left, c.left)) return false;
+            }
+            accepted = true;
+            return true;
+        }
+    }
+
+    // The predicate must not mutate a world or submit a response. A concurrent
+    // projection can still invalidate the proposal and require a new trial.
+    StepResult step(Body a, Body b, double dt, int budget, Decision decision) {
+        return step(a, b, dt, budget, work -> {
+            var cuts = new Cuts(active);
+            try {
+                return decision.allow(work, cuts) && cuts.accepted;
+            } finally {
+                cuts.cells = null;
+            }
+        });
+    }
+
     // Read-only preflight of the converged proposal. The caller may inspect
     // j, torqueA/B and u/v here, including a coasting interval with no work.
     // Never submit a host command from the predicate. A changed door
