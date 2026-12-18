@@ -45,6 +45,11 @@ final class TerrainIndex {
                     cells.add(new ReplayMaterials.Cell(1, x - 2216, y + 86, z - 2736, "Block{minecraft:stone}"));
         cells.add(new ReplayMaterials.Cell(1, -2129, 177, -2497, "Block{minecraft:stone}"));
         var m = new ContactSolver(cells);
+        // Regional surveys can contain millions of untouched targets.
+        // Do not build a second, mutable shape just to query coverage.
+        for (var target : m.r)
+            if (target.x != null || target.y != null || target.size != null || target.offset != null)
+                throw new AssertionError("trial geometry allocated before first sweep");
         for (var target : m.r) {
             var c = target.q.c;
             if (m.at(c.x() + 2216, c.y() - 86, c.z() + 2736) != target)

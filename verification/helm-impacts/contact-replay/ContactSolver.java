@@ -59,17 +59,27 @@ class ContactSolver {
         Object prepared;
         private boolean active, open;
         double radius;
-        final Vector3d x = new Vector3d(),
-                y = new Vector3d(),
-                size = new Vector3d(),
-                offset = new Vector3d();
+        Vector3d x, y, size, offset;
         double left;
 
         TrialCell(Node q) {
+            this(q, false);
+        }
+
+        TrialCell(Node q, boolean defer) {
             this.q = q;
+            if (!defer) allocate();
+        }
+
+        private void allocate() {
+            x = new Vector3d();
+            y = new Vector3d();
+            size = new Vector3d();
+            offset = new Vector3d();
         }
 
         void set(Body a, Pose k) {
+            if (x == null) allocate();
             q.place(a);
             retry(a, k);
         }
@@ -439,11 +449,15 @@ class ContactSolver {
         boundsB = Envelope.Box.of(grid.right);
         before = new Manifold(grid);
         l = Arrays.stream(grid.left).map(TrialCell::new).toArray(TrialCell[]::new);
-        r = Arrays.stream(grid.right).map(TrialCell::new).toArray(TrialCell[]::new);
+        // A paged survey can contain millions of unvisited terrain cells.
+        // Keep their committed state and receipt index available. Only
+        // the physics thread materializes trial vectors on the first sweep.
+        boolean paged = (long) grid.nx * grid.ny > MAX_REFERENCES / grid.nz;
+        r = Arrays.stream(grid.right).map(n -> new TrialCell(n, paged)).toArray(TrialCell[]::new);
         continuousFloor = grid.ny == 1 && (long) grid.nx * grid.nz == r.length && r.length > 0
                 && Arrays.stream(r).allMatch(c -> r[0].q.c.state().equals(c.q.c.state())
                         && r[0].q.c.resistance().equals(c.q.c.resistance()));
-        lookup = (long) grid.nx * grid.ny <= MAX_REFERENCES / grid.nz
+        lookup = !paged
                 ? new TrialCell[grid.nx * grid.ny * grid.nz] : null;
         stride = 1 + ((grid.nz - 1) >>> 6);
         occupied = (long) grid.nx * grid.ny <= MAX_REFERENCES / stride

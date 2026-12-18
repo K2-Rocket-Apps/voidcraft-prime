@@ -39,6 +39,7 @@ final class Survey {
                     || Envelope.covered(m.grid.left, ship, -1, min, max))
                 throw new AssertionError("invalid travel");
             delayedRelease(m);
+            descent(m);
             for (var node : m.grid.left) node.left = 0;
             ship.p.x -= 15;
             if (Envelope.covered(m.grid.left, ship, .45, min, max))
@@ -67,6 +68,31 @@ final class Survey {
                 throw new AssertionError("lost direct55 refusal");
             if (!Envelope.covered(m.grid.left, a, 1.1, min, extended))
                 throw new AssertionError("uncovered pending handoff at " + i);
+        }
+    }
+
+    // light62, last fully recorded pose before descending out of coverage.
+    // Advance rotation by one step to the measured refusal position.
+    private static void descent(ContactSolver m) {
+        var a = new Manifold.Body(new Vector3d(-2188.646630308061, 114.31630145884684, -2583.100276237544),
+                new Vector3d(-28669951.550917715, 132.4050498398563, 12290049.367033921),
+                new Quaterniond(.06271638611182588, -.9150559193132477, .31074057982098385, .2493583996888378),
+                new Vector3d(-1.5057080452606897, -3.1200605979620377, -2.3366611674646265),
+                new Vector3d(-.016366981475979262, .017384332608566536, .002812157853382403),
+                6681400, new Matrix3d());
+        a.q.integrate(1. / 60, a.spin.x, a.spin.y, a.spin.z);
+        var max = new Vector3d(-2128, 178, -2240);
+        double travel = .2523402097959941;
+        if (Envelope.covered(m.grid.left, a, travel, new Vector3d(-2304, 98, -2736), max))
+            throw new AssertionError("lost light62 descent refusal");
+        var min = new Vector3d(-2304, 86, -2736);
+        for (int i = 0; i <= 60; i++) {
+            if (!Envelope.covered(m.grid.left, a, travel, min, max))
+                throw new AssertionError("uncovered descent at " + i);
+            a.p.fma(1. / 60, a.v);
+            a.v.y -= 10. / 60;
+            a.q.integrate(1. / 60, a.spin.x, a.spin.y, a.spin.z);
+            travel += 10. / 3600;
         }
     }
 }

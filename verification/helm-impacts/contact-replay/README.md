@@ -1156,3 +1156,21 @@ compilation. The one millisecond admission budget is unchanged. Only
 seven of 60 sampled sections were compiled during light62. The physics
 run later left its surveyed volume after 17,112 edits. Every removal
 was present in the save audit, but there was no safe handoff.
+
+### Descent below the mountain survey (#1008)
+
+Survey.descent starts from the last measured orientation before light62
+step 54182 and advances spin once to the refusal position. Even with
+zero pending edits the whole original hull must stay inside the survey.
+The previous lower bound of 98 fails immediately. A survey down to 86
+also covers a second of continuing gravity and rotation with the measured
+initial velocity. This is a replay of the coverage guard only.
+
+For paged surveys, keep the target material, remaining work, committed
+shape, index and receipt from the beginning. Allocate the four trial
+vectors only on first sweep. In a 176,000-cell stone prism (80 by 22
+by 100) the third construction under Java 17 allocated 73,731,864
+bytes before this change and 45,571,880 after, measured on the calling
+thread after preparing the source list. This shifts allocation for the
+touched subset into sweeping. TerrainIndex checks that position queries
+still work without the vectors. RidgeTurn still converged in six passes.
