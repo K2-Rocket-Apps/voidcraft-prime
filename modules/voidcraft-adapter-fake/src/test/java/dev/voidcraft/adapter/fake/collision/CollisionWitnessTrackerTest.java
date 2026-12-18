@@ -601,6 +601,32 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void broadIdleKeelNeedsOnlyOneVerifiedBearingButAFallStillLoadsTheFace() {
+        var hull = new java.util.HashMap<BlockCell, BlockTypeId>();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                hull.put(new BlockCell(x, 0, z), PLATE);
+            }
+        }
+        var handle = world.directory().resolve(world.addShip(frame(0), MASS, hull)).orElseThrow();
+        surfaces.demand(handle.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        geometry.broad = true;
+        geometry.rock = BlockRegion.between(new BlockCell(0, -1, 0), new BlockCell(15, -1, 15));
+        offer(1, List.of(vertical(handle, 1, 0.0001, 0)));
+        offer(2, List.of(vertical(handle, 2, 0.0001, 0)));
+        run();
+        assertReason(Reason.TOUCHING);
+        assertTrue(tracker.latest().sweptTests() <= 4, () -> "idle sweeps " + tracker.latest().sweptTests());
+
+        offer(3, List.of(vertical(handle, 3, 0.0001, -30)));
+        offer(4, List.of(vertical(handle, 4, 0.0001, 3)));
+        run();
+        assertTrue(tracker.latest().counts().containsKey(Reason.MEASURED));
+        assertTrue(tracker.latest().sweptTests() >= 256);
+    }
+
+    @Test
     void denseMountainSectionKeepsTheReversalInsideTheCandidateBudget() {
         var hull = new java.util.HashMap<BlockCell, BlockTypeId>();
         for (int x = 0; x < 16; x++) {

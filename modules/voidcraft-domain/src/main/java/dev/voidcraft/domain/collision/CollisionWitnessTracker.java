@@ -729,6 +729,10 @@ public final class CollisionWitnessTracker {
                 }
             }
             scan.test(modelCells, terrainMotion, world);
+            if (scan.idleBearing) {
+                work.add(a, null, Classification.NON_DAMAGING_REST, Reason.TOUCHING);
+                return;
+            }
             if (scan.failure != null) {
                 break;
             }
@@ -986,6 +990,8 @@ public final class CollisionWitnessTracker {
 
         private final Map<BlockCell, Overlap> hullOverlaps = new HashMap<>();
         private final Map<BlockCell, Overlap> groundOverlaps = new HashMap<>();
+        private final boolean seekingRest;
+        private boolean idleBearing;
         private Cell supportHull;
         /** Issue #676 (C9): the first overlapping cells of a ship pair, where a flank slide is witnessed. */
         private Cell overlapA;
@@ -1008,6 +1014,11 @@ public final class CollisionWitnessTracker {
             this.b = b;
             this.work = work;
             this.matched = matched;
+            // A stationary capital ship can have more simultaneous keel contacts than the
+            // entire tick budget. Only a real full-cell floor bearing can establish support.
+            // Check both ends including tip speed, and never skip a pending response.
+            seekingRest = b == null && !work.predicting && matched.isEmpty() && !a.historical()
+                    && quietOnSupport(a);
             var prior = b == null || work.predicting ? null : loaded.remove(key(a, b));
             if (prior != null && prior.a.after.equals(a.before) && prior.b.after.equals(b.before)
                     && prior.revisionA == hullRevision(a) && prior.revisionB == hullRevision(b)) {
@@ -1070,6 +1081,15 @@ public final class CollisionWitnessTracker {
                         return;
                     }
                     var sweep = sweepPair.first(left.at, right.at);
+                    if (seekingRest && (sweep.status() == CollisionSweep.Status.HIT
+                            || sweep.status() == CollisionSweep.Status.OVERLAP)
+                            && sweep.normal().y() > 0.98 && sweep.separation() > -0.08
+                            && left.geometry.shape() == CollisionGeometryPort.Shape.FULL_CELL
+                            && right.geometry.shape() == CollisionGeometryPort.Shape.FULL_CELL) {
+                        rememberSupport(a, left, right);
+                        idleBearing = true;
+                        return;
+                    }
                     switch (sweep.status()) {
                         case HIT -> {
                             if (left.geometry.shape() != CollisionGeometryPort.Shape.FULL_CELL
