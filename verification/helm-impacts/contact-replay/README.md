@@ -790,3 +790,19 @@ and bound the single-step centre error below 1% of the 2 mm yield ramp.
 Peak error was 6.19 micrometres at 200 m/s. This control excludes host
 forces, delayed origin changes during integration and debris trajectories.
 It does not establish accuracy during a live flight.
+
+### Lateral contact at a nearly severed plate
+
+In cargo130 the Endeavours closed at 130.289 m/s along the flight axis.
+The world retained 302 and 445 losses at rejection 32897. An intermittent
+edit log split a glass cell's size in the dump. Rejoining the two adjacent
+fragments around the edit rows restores all 4,872 records.
+
+During the stalled solve, plate 2279 alternated between sliding on 4697
+and transmitting 1.28 MJ through its remaining 2.57 micrometres of
+thickness. Lateral projection 6 began 1.90 micrometres inside the face
+before actual contact. Allow that closing shear plane on the retry only
+within the quadratic yield resolution. Recompute the entry and the final
+overlap checks. The step spends 341.128 MJ in 18 passes. There are 354
+nominal cube intersections, so handing back native collision here would
+still be unsafe.

@@ -550,10 +550,17 @@ class ContactSolver {
                     shallow.set(k).mul(dir);
                 }
                 int plane = 2 * h + (dir + 1) / 2;
+                // On the stalled two-hull retry a lateral face can start
+                // just inside its reload ramp before longitudinal entry.
+                // Its quadratic work is below the spatial resolution when
+                // penetration² / yield travel <= EPS. Allow it as a shear
+                // plane only while closing. Keep the exact entry test below.
+                boolean shallowEntry = resolveTies && end < begin && begin * begin <= EPS * TrialCell.Y;
                 if (i < 6
                         && end < -EPS
                         && (selected < 0
-                                ? ((begin >= -EPS || end == begin) && Math.max(-begin, -end) < thin)
+                                ? ((begin >= -EPS || end == begin || shallowEntry)
+                                        && Math.max(-begin, -end) < thin)
                                 : plane == selected)) {
                     choice = plane;
                     thin = Math.max(-begin, -end);
