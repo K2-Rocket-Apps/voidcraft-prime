@@ -24,26 +24,43 @@ final class Rest {
         run("plunge", 917);
         run("brake", 564);
         run("settle", 582);
+        var reference = run("tumble", 666, 0);
+        for (double shift : new double[] {-.37, .19, .51}) {
+            var other = run("tumble", 666, shift);
+            check(reference.v.distance(other.v), 0, 1e-8);
+            check(reference.spin.distance(other.spin), 0, 1e-8);
+        }
     }
 
     private static void run(String tag, int count) throws Exception {
+        run(tag, count, 0);
+    }
+
+    private static Manifold.Body run(String tag, int count, double shift) throws Exception {
         var d = Arrays.stream(Files.readAllLines(Path.of(tag + ".txt")).get(0).trim().split(" "))
                 .mapToDouble(Double::parseDouble).toArray();
         var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
                 new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(d[26]));
+        a.p.add(shift, 0, -shift);
         var cells = new ArrayList<ReplayMaterials.Cell>();
         var states = new ArrayList<double[]>();
         try (var reader = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(Files.newInputStream(Path.of(tag + ".cells.gz")))))) {
             for (var row : reader.lines().toList()) {
                 var c = row.split(" ");
-                cells.add(Replay.recordedCell(0, Integer.parseInt(c[0]),
-                        Integer.parseInt(c[1]), Integer.parseInt(c[2]), c[3]));
+                int x = Integer.parseInt(c[0]), y = Integer.parseInt(c[1]), z = Integer.parseInt(c[2]);
+                if (tag.equals("tumble")) {
+                    var price = new ReplayMaterials.Resistance(Long.parseLong(c[11]), Double.parseDouble(c[12]));
+                    cells.add(new ReplayMaterials.Cell(0, x, y, z, c[3], price));
+                } else cells.add(Replay.recordedCell(0, x, y, z, c[3]));
                 states.add(Arrays.stream(c).skip(4).mapToDouble(Double::parseDouble).toArray());
             }
         }
-        for (int x = -32; x < 32; x++)
-            for (int z = 0; z < 128; z++)
+        int half = tag.equals("tumble") ? 64 : 32;
+        int low = tag.equals("tumble") ? -96 : 0;
+        int high = tag.equals("tumble") ? 256 : 128;
+        for (int x = -half; x < half; x++)
+            for (int z = low; z < high; z++)
                 cells.add(Replay.recordedCell(1, x, -61, z, "Block{minecraft:grass_block}"));
         var m = new ContactSolver(cells, false);
         if (m.l.length != count) throw new AssertionError("wrong wreck");
@@ -85,7 +102,7 @@ final class Rest {
                 prior = reaction;
             }
             if (m.receipts() != work) throw new AssertionError("settling consumed material");
-            return;
+            return a;
         }
         if (tag.equals("brake")) {
             a.v.set(triple(d, 4));
@@ -106,11 +123,11 @@ final class Rest {
                 throw new AssertionError("brake would roll off support");
             if (m.receipts() != work) throw new AssertionError("rejected brake consumed material");
             corner(m, a, b, d);
-            return;
+            return a;
         }
         if (!tag.equals("rest")) {
             corner(m, a, b, d);
-            return;
+            return a;
         }
         double work = m.receipts();
         var state = new BodyState(a);
@@ -178,6 +195,7 @@ final class Rest {
         a.origin.add(offset);
         a.p.add(offset.rotate(a.q));
         reject(m, a, b);
+        return a;
     }
 
     // Reconstruct drop6 input 31268 after 77 further removals on the ground.

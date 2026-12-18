@@ -1114,6 +1114,41 @@ class ContactSolver {
         return Math.min(limit, (force - bias) / k);
     }
 
+    // A fixed, unbroken top surface has no vertical faces between its tiles.
+    // Enclose the swept cube at both ends before discarding those internal edges.
+    private boolean insideFloor(Vector3d point, Vector3d position, Quaterniond orientation) {
+        point.sub(position, lever);
+        orientation.transformInverse(lever);
+        lever.add(rightBody.origin).sub(grid.lx, grid.ly, grid.lz);
+        return lever.x >= 1 && lever.z >= 1 && lever.x <= grid.nx - 1 && lever.z <= grid.nz - 1;
+    }
+
+    private boolean onTop(TrialCell x, TrialCell y) {
+        return continuousFloor && !excavate && Double.isInfinite(rightBody.mass)
+                && x.x.sub(y.x, lever).dot(v.start[1]) >= .5
+                && insideFloor(x.x, rightBody.p, rightBody.q)
+                && insideFloor(x.y, v.p, v.rot);
+    }
+
+    private double planeContact(TrialCell x, TrialCell y) {
+        normal.set(v.end[1]).negate();
+        double start = x.x.sub(y.x, lever).dot(v.start[1]) - .5 - x.radius(v.start[1], u.start);
+        double end = x.y.sub(y.y, lever).dot(v.end[1]) - .5 - x.radius(v.end[1], u.end);
+        if (end >= -EPS || end >= start) return 2;
+        depth = -end;
+        depart = 1;
+        double t = Math.max(0, start / (start - end));
+        // Take the pressure point on the approaching support feature. Clipping
+        // it to the first tile would depend on where the floor grid starts.
+        at.set(x.x).lerp(x.y, t);
+        for (int k = 0; k < 3; k++) {
+            side.set(u.start[k]).lerp(u.end[k], t).normalize();
+            double sign = supportSign(side.dot(normal), u.end[k].dot(normal));
+            at.fma(.5 * sign * x.size.get(k), side);
+        }
+        return t;
+    }
+
     double solve(double dt) {
         clearLoads();
         double paid = 0;
@@ -1121,23 +1156,29 @@ class ContactSolver {
             TrialCell x = pair.x, y = pair.y;
             double t = sweep(x, y);
             if (t > 1) continue;
-            at.set(x.x).lerp(x.y, t).mul(.5).fma(.5 * (1 - t), y.x).fma(.5 * t, y.y);
-            for (int k = 0; k < 4; k++) {
-                project(x, u, t);
-                project(y, v, t);
-            }
-            // Transfer load to the approaching side of an angular contact.
-            // The expected secant velocity follows directly from the gap variation.
-            normal.cross(u.w.sub(v.w, spinVelocity), gradient);
+            boolean plane = onTop(x, y);
             double shift = (.475 - t) * dt;
-            at.fma(shift, transport);
-            shiftPressureCenter(x, y, t, gradient, shift, depth / ((depart - t) * dt));
+            if (plane) {
+                t = planeContact(x, y);
+                if (t > 1) continue;
+            } else {
+                at.set(x.x).lerp(x.y, t).mul(.5).fma(.5 * (1 - t), y.x).fma(.5 * t, y.y);
+                for (int k = 0; k < 4; k++) {
+                    project(x, u, t);
+                    project(y, v, t);
+                }
+                // Transfer load to the approaching side of an angular contact.
+                // The expected secant velocity follows directly from the gap variation.
+                normal.cross(u.w.sub(v.w, spinVelocity), gradient);
+                at.fma(shift, transport);
+                shiftPressureCenter(x, y, t, gradient, shift, depth / ((depart - t) * dt));
+            }
             // Direction of slip at the common impulse point. The shear component opposes
             // local relative sliding and is limited by the shear/normal flow resistance.
             boolean floor = Double.isInfinite(rightBody.mass)
                     && (!excavate || y.q.c.state().equals("Block{minecraft:bedrock}"));
             double normalSpeed = relativeSpeed();
-            if (floor) {
+            if (floor && !plane) {
                 floorPressure(x, y, t, normalSpeed, depth / ((depart - t) * dt));
                 normalSpeed = relativeSpeed();
             } else if (!Double.isInfinite(rightBody.mass)) {

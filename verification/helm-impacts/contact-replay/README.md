@@ -607,3 +607,24 @@ the spin error from 0.01544 to 0.000865 rad/s in the recording. This is a
 predictor for a fixed timestep and an isolated pair. Other contacts, missing
 samples or a changed owner invalidate the history. It is not evidence of a
 measured air load and cannot authorize an impulse or any extra damage.
+
+## Tilted wreck crossing a protected floor seam
+
+After the underside fix, drop24 separated the two hulls at 30860. The upper
+ship had lost 1,572 cells and the lower ship 92. The upper wreck reached
+the flat protected floor at 41.26 m/s downward. The server applied another
+198 losses, then the response failed at 34394. The tumble snapshot contains
+all 666 survivors after replaying the 69 accepted terrain intervals. Its
+last two columns give the actual catalog crush work and shear ratio.
+
+One support corner crossed the boundary from one floor tile to another.
+Clipping pressure to the first tile incorrectly sampled a point moving away
+from the ground. Work divided by vanishing travel produced an unstable trial
+impulse. Within a uniform protected layer, calculate closure once against
+the common top plane and follow the leading support of the rotating fragment.
+Both ends of the sweep need room for the complete cube inside the survey.
+Excavation, a broken layer and outlying cells keep their local contact tests.
+Rest replays the original pose plus three lateral shifts across tile boundaries.
+It requires the same outgoing translation and spin, verifies energy, reaction
+and moment, and rejects remaining intersections. The measured interval now
+costs 476,859 J in six iterations. This replay does not prove a stable landing.
