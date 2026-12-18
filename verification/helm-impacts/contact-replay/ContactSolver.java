@@ -1563,7 +1563,12 @@ class ContactSolver {
                 z.lerp(new Vector3d(lastX[6], lastX[7], lastX[8]).mul(15), .5);
                 continue;
             }
-            delta = p.distance(j) + q.distance(torqueA) + z.distance(torqueB);
+            // A fixed foundation receives angular momentum but its moment
+            // cannot change a trial pose. Its lever depends on the arbitrary
+            // terrain origin. Exclude those three dependent components from
+            // the search, retaining the full reaction from the final solve.
+            delta = p.distance(j) + q.distance(torqueA);
+            if (columnsInLoad == 9) delta += z.distance(torqueB);
             if (delta > 1e-5 && (!precise(a, b, dt, p, q, z))) {
                 // If a full correction history makes no progress, restart
                 // once, independently of the remaining iteration budget.
@@ -1615,7 +1620,7 @@ class ContactSolver {
                 for (int i = 0; i < 9; i++) {
                     val[i] = point[i] - val[i];
                     dx[i] = point[i] - lastX[i];
-                    df[i] = val[i] - lastF[i];
+                    df[i] = i < columnsInLoad ? val[i] - lastF[i] : 0;
                     lastX[i] = point[i];
                     lastF[i] = val[i];
                     norm += df[i] * df[i];

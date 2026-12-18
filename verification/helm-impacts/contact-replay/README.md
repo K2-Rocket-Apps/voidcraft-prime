@@ -824,3 +824,11 @@ to the current one in the **same** orientation, otherwise the interval
 rotation is counted twice. The measured residual of this isolated check
 is 1.4e-7 m/s. This correction is specific to the velocity-retention
 convention. It is not resistance or added collision work.
+
+The pivot fixture records tow35 at step 33428 after a second vertical
+strike and ground impact. With 790 surviving cells the previous support
+estimate still exhausted the budget. A fixed world's moment about an
+arbitrary origin cannot affect the trial motion. Leave those three terms
+out of both the residual norm and the inverse update when the foundation
+has zero inverse inertia and infinite mass. Still sum and verify its
+reaction torque. The measured step spends 1,509.618 J in 25 passes.
