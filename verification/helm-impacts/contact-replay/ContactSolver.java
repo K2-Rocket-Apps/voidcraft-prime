@@ -317,6 +317,26 @@ class ContactSolver {
             List<ReplayMaterials.Cell> survey,
             boolean excavate,
             java.util.function.BiPredicate<ReplayMaterials.Cell, String> matches) {
+        var next = new ContactSolver(survey, excavate);
+        restore(survivors, next.grid.left, matches);
+        return next;
+    }
+
+    // The caller associates each source with its new side by ship identity.
+    // No previous impulse, contact planes or failure queue crosses episodes.
+    static ContactSolver resumePair(
+            Node[] first, Node[] second, List<ReplayMaterials.Cell> survey,
+            java.util.function.BiPredicate<ReplayMaterials.Cell, String> matches) {
+        if (first == second) throw new IllegalArgumentException("same source on both sides");
+        var next = new ContactSolver(survey);
+        restore(first, next.grid.left, matches);
+        restore(second, next.grid.right, matches);
+        return next;
+    }
+
+    private static void restore(
+            Node[] survivors, Node[] targets,
+            java.util.function.BiPredicate<ReplayMaterials.Cell, String> matches) {
         record Location(int x, int y, int z) {}
         var byLocation = new HashMap<Location, Node>();
         for (Node node : survivors) {
@@ -325,8 +345,7 @@ class ContactSolver {
             if (byLocation.put(new Location(c.x(), c.y(), c.z()), node) != null)
                 throw new IllegalArgumentException("duplicate source cell");
         }
-        var next = new ContactSolver(survey, excavate);
-        for (Node target : next.grid.left) {
+        for (Node target : targets) {
             var c = target.c;
             var source = byLocation.remove(new Location(c.x(), c.y(), c.z()));
             if (source == null || !source.c.resistance().equals(c.resistance()) || !matches.test(source.c, c.state()))
@@ -336,7 +355,6 @@ class ContactSolver {
             target.size.set(source.size);
         }
         if (!byLocation.isEmpty()) throw new IllegalArgumentException("incomplete survivor survey");
-        return next;
     }
 
     ContactSolver(List<ReplayMaterials.Cell> cells) {

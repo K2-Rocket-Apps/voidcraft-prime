@@ -832,3 +832,14 @@ arbitrary origin cannot affect the trial motion. Leave those three terms
 out of both the residual norm and the inverse update when the foundation
 has zero inverse inertia and infinite mass. Still sum and verify its
 reaction torque. The measured step spends 1,509.618 J in 25 passes.
+
+### Recontact after separation
+
+Underside resamples the two full-sized damaged ships after separation,
+with both the ship order and survey order reversed. Rebuilding just the
+first hull preserved 186.491 MJ of paid work on surviving cells. Both
+hulls carry 231.046 MJ. Restore the local dimensions, offsets and
+remaining work on each side separately. Reject an incomplete survey
+on either side before publishing. Do not alias the old mutable geometry
+or transfer the first episode's impulses or outstanding cuts. The caller
+must identify each ship and drain the original receipts before transfer.

@@ -15,6 +15,45 @@ final class Underside {
         return ContactSolver.resume(previous.grid.left, cells, false, (cell, state) -> cell.state().equals(state));
     }
 
+    // Both damaged ships can meet again. The surveying side and order
+    // can reverse. Transferring only the first hull silently repairs the other.
+    private static void recontact(ContactSolver old) {
+        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var shapes = new HashMap<ReplayMaterials.Cell, MaterialState>();
+        double[] debt = new double[2];
+        for (var item : old.all) {
+            if (item.q.left == 0) continue;
+            var c = item.q.c;
+            var swapped = new ReplayMaterials.Cell(1 - c.side(), c.x(), c.y(), c.z(), c.state(), c.resistance());
+            cells.add(swapped);
+            debt[swapped.side()] += item.q.price - item.q.left;
+            shapes.put(swapped, new MaterialState(item));
+        }
+        Collections.reverse(cells);
+        if (Math.min(debt[0], debt[1]) <= 0) throw new AssertionError("both hulls need prior deformation");
+        var next = ContactSolver.resumePair(old.grid.right, old.grid.left, cells,
+                (cell, state) -> cell.state().equals(state));
+        check(next.receipts(), debt[0] + debt[1], .01);
+        if (next.failureCount != 0 || next.receiptCount() != 0) throw new AssertionError("double charge");
+        for (var item : next.all)
+            if (!new MaterialState(item).equals(shapes.remove(item.q.c)))
+                throw new AssertionError("wrong hull after side reversal");
+        if (!shapes.isEmpty()) throw new AssertionError("missing survivor");
+        var original = old.receipts();
+        cells.removeIf(c -> c.equals(next.r[0].q.c));
+        try {
+            ContactSolver.resumePair(old.grid.right, old.grid.left, cells, (cell, state) -> true);
+            throw new AssertionError("accepted incomplete second hull");
+        } catch (IllegalArgumentException expected) {
+            check(old.receipts(), original, 0);
+        }
+        next.r[0].q.size.zero();
+        next.l[0].q.size.zero();
+        for (var item : old.all)
+            if (item.q.left > 0 && item.q.size.lengthSquared() == 0)
+                throw new AssertionError("shared mutable shape across impacts");
+    }
+
     private static void checkTransfer(ContactSolver previous) {
         var cells = new ArrayList<ReplayMaterials.Cell>();
         var expected = new HashMap<ReplayMaterials.Cell, MaterialState>();
@@ -109,6 +148,7 @@ final class Underside {
                     throw new AssertionError("contact persisted beyond clearance");
                 if (step - released == 10) {
                     checkTransfer(m);
+                    recontact(m);
                     return;
                 }
             } else if (crossed && b.v.y > a.v.y && Envelope.clearance(m, a, b) > 0) {
