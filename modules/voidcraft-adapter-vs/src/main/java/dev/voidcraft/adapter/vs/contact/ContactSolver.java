@@ -76,7 +76,7 @@ class ContactSolver {
 
     static class TrialCell {
         static final double Y = .002;
-        final Node q;
+        Node q;
         int id;
         private int receiptPlusOne;
         Object prepared;
@@ -352,6 +352,33 @@ class ContactSolver {
         return receipt < end ? receipt : -1;
     }
 
+    private static boolean soil(ContactMaterial.Cell cell) {
+        if (cell.side() != 1 || cell.protectedTerrain() || !cell.fullCube()) return false;
+        return switch (cell.state()) {
+            case "Block{minecraft:dirt}", "Block{minecraft:grass_block}[snowy=false]",
+                    "Block{minecraft:grass_block}[snowy=true]" -> true;
+            default -> false;
+        };
+    }
+
+    // Physics thread only, between solves. The server has resampled an existing
+    // terrain cell. Never reprice a partially loaded layer or an issued failure.
+    boolean reviseSoil(ContactMaterial.Cell next) {
+        if (!soil(next)) return false;
+        int i = next.x() - grid.lx, j = next.y() - grid.ly, k = next.z() - grid.lz;
+        if (i < 0 || i >= grid.nx || j < 0 || j >= grid.ny || k < 0 || k >= grid.nz) return false;
+        var cell = at(i, j, k);
+        if (cell == null || !soil(cell.q.c) || cell.receiptPlusOne != 0 || cell.q.left != cell.q.price)
+            return false;
+        if (cell.q.c.equals(next)) return true;
+        // Both separating-axis snapshots share this array. The cell identity
+        // and occupied bits stay fixed because both materials fill one cube.
+        grid.right[cell.id - l.length] = cell.q = new Node(next);
+        cell.prepared = null;
+        continuousFloor = false;
+        return true;
+    }
+
     TrialCell at(int i, int j, int k) {
         if (lookup != null) return lookup[grid.index(i, j, k)];
         int x = i >> 3, y = j >> 3, z = k >> 3;
@@ -421,7 +448,7 @@ class ContactSolver {
     final Envelope.Box boundsA, boundsB;
 
     final boolean excavate;
-    private final boolean continuousFloor;
+    private boolean continuousFloor;
 
     // At handoff only the surviving local material crosses into the next
     // episode. Build a fresh solver before publishing, so a stale or incomplete
