@@ -102,32 +102,43 @@ class ContactSolver {
         }
 
         double yieldAt(double w) {
+            return yieldAt(w, ramp(w));
+        }
+
+        double yieldAt(double w, double ramp) {
             double high = left / q.price;
-            double spare = 2 * w - high - ramp(w);
+            double spare = 2 * w - high - ramp;
             return Math.max(1 - w, (high - w) * w / Math.max(1e-16, spare));
         }
 
         double slope(int k, double proj) {
             double w = size.get(k);
-            return 2 * left / ((w * w + yieldAt(w) * (2 * w - ramp(w))) * proj * proj);
+            double r = ramp(w);
+            return slope(w, proj, r, yieldAt(w, r));
+        }
+
+        double slope(double w, double proj, double ramp, double stress) {
+            return 2 * left / ((w * w + stress * (2 * w - ramp)) * proj * proj);
         }
 
         double trim(int k, Vector3d axis, Pose p, double d, double sign) {
             if (d <= 0) return 0;
-            double len = d / span(k, axis, p);
-            double w = size.get(k);
+            double w = size.get(k), r = ramp(w);
+            return trim(k, axis, p, d, sign, span(k, axis, p), w, r, yieldAt(w, r));
+        }
+
+        double trim(int k, Vector3d axis, Pose p, double d, double sign,
+                    double projection, double w, double ramp, double stress) {
+            if (d <= 0) return 0;
+            double len = d / projection;
             if (len >= w - 1e-12) {
                 double spend = left;
                 left = 0;
                 return spend;
             }
             double shift = -.5 * Math.copySign(len, sign * p.end[k].dot(axis));
-            double work;
-            {
-                double ramp = ramp(w), stress = yieldAt(w);
-                double plastic = len < ramp ? len * len / ramp : 2 * len - ramp;
-                work = left * (plastic * stress + len * len) / (w * w + (2 * w - ramp) * stress);
-            }
+            double plastic = len < ramp ? len * len / ramp : 2 * len - ramp;
+            double work = left * (plastic * stress + len * len) / (w * w + (2 * w - ramp) * stress);
             left -= work;
             size.setComponent(k, w - len);
             offset.setComponent(k, offset.get(k) + shift);
@@ -1456,10 +1467,14 @@ class ContactSolver {
                                     / cb
                             : 0;
             double inertial = perMeter * speed * speed;
-            double ka = x.slope(a, ca), kb = y.slope(b, cb);
-            double ra = x.ramp(x.size.get(a)) * ca, rb = y.ramp(y.size.get(b)) * cb;
-            double flowA = ka * x.yieldAt(x.size.get(a)) * ca;
-            double flowB = kb * y.yieldAt(y.size.get(b)) * cb;
+            // The pressure solve and the cut use exactly the same starting
+            // widths. Recompute after each cut, never across solver retries.
+            double wa = x.size.get(a), wb = y.size.get(b);
+            double rampA = x.ramp(wa), rampB = y.ramp(wb);
+            double stressA = x.yieldAt(wa, rampA), stressB = y.yieldAt(wb, rampB);
+            double ka = x.slope(wa, ca, rampA, stressA), kb = y.slope(wb, cb, rampB, stressB);
+            double ra = rampA * ca, rb = rampB * cb;
+            double flowA = ka * stressA * ca, flowB = kb * stressB * cb;
             double slopeA = ka, slopeB = kb, pa = flowA, pb = flowB;
             {
                 double qa = depth - ra, qb = depth - rb;
@@ -1493,7 +1508,7 @@ class ContactSolver {
                 lb = depth * Math.min(1, fraction);
                 la = depth - lb;
             }
-            double limitA = x.size.get(a) * ca, limitB = y.size.get(b) * cb;
+            double limitA = wa * ca, limitB = wb * cb;
             // A protected floor can transmit momentum without yielding or ejecting matter.
             // Once the current hull layer has failed the swept candidates behind it take load.
             if (floor) {
@@ -1538,7 +1553,8 @@ class ContactSolver {
                         slopeA * la + flowA * Math.min(1, la / ra),
                         slopeB * lb + flowB * Math.min(1, lb / rb) + inertial * ratioB * ratioB);
             }
-            double wx = x.trim(a, normal, u, la, 1), wy = y.trim(b, normal, v, lb, -1);
+            double wx = x.trim(a, normal, u, la, 1, ca, wa, rampA, stressA);
+            double wy = y.trim(b, normal, v, lb, -1, cb, wb, rampB, stressB);
             // Split the impulse into the foundation reaction and momentum of ejecta.
             // Only the latter carries kinetic energy. Impact losses and irreversible
             // work in the solid materials are distinct entries.

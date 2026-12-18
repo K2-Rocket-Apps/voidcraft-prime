@@ -49,6 +49,26 @@ final class ReceiptReplay {
         }
     }
 
+    // reach57, tick 941. Fifteen removals went through before the
+    // next sample. Rock at boot height lost to the extra fall margin.
+    private static void bootHeight() {
+        var rocks = new HashMap<Rock, Integer>();
+        int[][] rows = {
+            {1040,7,124,8}, {1037,8,124,8}, {1041,7,124,7}, {1206,7,124,6},
+            {1208,7,125,5}, {1196,8,124,5}, {1207,7,124,5}, {1195,8,123,6},
+            {1341,8,123,5}, {1205,7,123,6}, {1359,7,123,5}, {1345,8,125,4},
+            {1210,7,125,4}, {1342,8,123,4}, {1360,7,123,4}, {1343,8,124,4}, {1209,7,124,4}
+        };
+        for (var r : rows) rocks.put(new Rock(-2170-r[1], r[2], -2600-r[3]), r[0]);
+        var edits = new ReceiptOrder((x, y, z) -> rocks.getOrDefault(new Rock(x, y, z), -1));
+        edits.begin(1968);
+        edits.project(-2176.4804330281913, 124.15287554015231, -2608.5658536003903,
+                -12.035179758969301, -.8415958059917561, 92.393320155346, .34, 1.8);
+        for (int i = 0; i < 15; i++) edits.confirm(edits.next());
+        if (!edits.done(1209) || !edits.done(1343))
+            throw new AssertionError("boot cells behind fall margin");
+    }
+
     private static void guards() {
         var q = new ReceiptOrder((x, y, z) -> x == -2 && y == -1 ? 4 - z : -1);
         q.begin(3);
@@ -83,6 +103,7 @@ final class ReceiptReplay {
     public static void main(String[] args) throws IOException {
         sharedTime();
         occupiedHeight();
+        bootHeight();
         guards();
         var path = new HashMap<Rock, Integer>();
         int issued = 0;

@@ -27,7 +27,32 @@ final class MaterialTransfer {
         throw new AssertionError("assigned crush work to " + state);
     }
 
+    private static void singleEvaluation() {
+        var rock = new ReplayMaterials.Cell(1, 0, 0, 0, "Block{minecraft:stone}");
+        var original = new ContactSolver(List.of(rock)).r[0];
+        var face = new ContactSolver.TrialCell(original.q) {
+            int evaluations;
+
+            @Override
+            double ramp(double width) {
+                evaluations++;
+                return super.ramp(width);
+            }
+        };
+        face.size.set(1, 1, 1);
+        face.left = face.q.price;
+        var pose = new ContactSolver.Pose();
+        pose.start[0] = pose.end[0] = new org.joml.Vector3d(1, 0, 0);
+        for (double d : new double[]{.00005, .1, .03}) {
+            face.evaluations = 0;
+            if (!(face.slope(0, 1) > 0 && face.trim(0, pose.end[0], pose, d, 1) > 0))
+                throw new AssertionError("unloaded face");
+            if (face.evaluations > 2) throw new AssertionError("redundant ramp " + face.evaluations);
+        }
+    }
+
     public static void main(String[] args) {
+        singleEvaluation();
         // At first failure a second, stronger layer can still be below its reload
         // knee. Check both inverses against the integral's piecewise derivative.
         for (double travel : new double[]{0, .0001, .002, .01, .99, 1}) {

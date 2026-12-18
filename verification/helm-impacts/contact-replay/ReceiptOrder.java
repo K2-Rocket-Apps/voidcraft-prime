@@ -65,10 +65,13 @@ public final class ReceiptOrder {
             int hz = (int) Math.floor(Math.max(z, z + dz) + radius);
             // Keep the nearest half-step first. Within that slice protect
             // the centre of the body before the fringe and fall allowance.
-            int middle = (int) Math.floor(y + .5 * (height + dy));
-            for (int j = 0; j <= hy - ly; j++) {
-                int b = j == 0 ? middle : ly + j - 1;
-                if (j != 0 && b >= middle) b++;
+            double middle = y + .5 * (height + dy);
+            int up = (int) Math.floor(middle), down = up - 1;
+            while (down >= ly || up <= hy) {
+                // Merge the two runs in order of distance to the
+                // torso. The fall allowance must not precede the feet.
+                int b = down < ly || up <= hy && up + .5 - middle <= middle - (down + .5)
+                        ? up++ : down--;
                 for (int a = lx; a <= hx; a++)
                     for (int c = lz; c <= hz; c++) {
                         int id = lookup.find(a, b, c);
