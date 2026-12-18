@@ -8,10 +8,11 @@ Each gzipped snapshot holds a refused physics step, the input states of both shi
 * arm100 met at 101.073 m/s and stopped at step 31247. Most of the applied force during approach was forward.
 * stable100 met at 100.874 m/s and stopped at step 31385. A separating edge previously dropped the entire active portion of a contact.
 * slide100 met at 101.073 m/s and stopped at step 31139. Nearly parallel rotating faces had an unstable load point.
+* press100 met at 101.073 m/s and stopped at step 36155, well after all 1,839 planned edits were applied. The deeply compressed layers could jump to full resistance at arbitrarily small approach speeds.
 
 The checks first force exhaustion of a one-pass budget and verify no net committed change. A 32-pass solve must transfer positive work, balance energy and momentum, and leave zero intersections of the compressed shapes. Full Minecraft cubes must still intersect, making immediate return to native rigid contact unsafe.
 
-This is an isolated test of four specific difficult states. The model uses a small material catalog and fallback work, and assumes a 60 Hz outer step with 20 native substeps. It does not apply edits to any world, perform shield checks or prove live release, frame times, repeatability, or multiplayer safety. The single-step duration includes JVM warmup and is diagnostic only.
+This is an isolated test of five specific difficult states. The model uses a small material catalog and fallback work, and assumes a 60 Hz outer step with 20 native substeps. It does not apply edits to any world, perform shield checks or prove live release, frame times, repeatability, or multiplayer safety. The single-step duration includes JVM warmup and is diagnostic only.
 
 ## What a replay decides
 
@@ -24,3 +25,11 @@ The checks allow 0.001 J for kinetic and material ledgers, 0.001 kg m/s for net 
 ## Limits
 
 The broad phase has a bounded dense grid for the second hull. Interpolating projected gaps is an approximation for large rotations. The pressure calculation uses the smaller projected second moment of the two boxes as a face approximation. The energy checks exclude subsequent mass changes and the integration of external forces by Minecraft. Zero intersections of reduced cells does not authorize release while uncompressed cubes could still collide. No release timeout, fallback impulse or extra block erasure is part of these tests.
+
+## Locked wrecks and replay provenance
+
+Run `COAST=true bash run.sh` to include 720 unpowered, fixed-mass steps each from the two approach poses. These reuse the intact stock coordinates and identities in slide100. The first attempted reload fix shortened the whole load curve and stalled at step 26 of the faster approach. The regression checks each intermediate solve and ledger. Native intersections are reported even when a run succeeds. An entangled pair may stay entangled without a separating force. The test cannot authorize restoring native contact.
+
+All five refused states use model inertia recorded at the relevant mass change in HELMNATIVE. Earlier versions reconstructed inertia from the diagonal of an already rotated tensor. That introduced rounding error large enough to hide a later failure. Replaying each original trial with model inertia reproduced identical double values for impulse and material work across 1,177 accepted callbacks before the five stops. These are reconstructions of compressed material at the refusal, independent of Minecraft's delayed block removals.
+
+For press100, 1,564 blocks were already removed at the first outward step. The final saved losses were 730 and 1,109 including 176 buried cells. The last accepted step still had 646 native cube intersections. The separate native motion reconstruction reached 0.01294 J maximum discrepancy, above its 0.01 J check. These facts preclude declaring the live flight accepted.

@@ -59,7 +59,9 @@ class ContactSolver {
 
         double ramp(double w) {
             double headroom = Math.max(0, 2 * w - left / q.price);
-            return Math.min(Y, .5 * headroom);
+            // Keep the reload interval at least one yield strain of the surviving layer.
+            // The work integral below still terminates exactly at the remaining joules.
+            return Math.max(w * Y, Math.min(Y, .5 * headroom));
         }
 
         double yieldAt(double w) {
