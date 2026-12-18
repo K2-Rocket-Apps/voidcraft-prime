@@ -100,3 +100,14 @@ LAND RETURN true 47 2.26"""
         settlement, end = early[1].split('LAND OWNED 23')
         with self.assertRaises(ValueError):
             audit((early[0] + 'LAND OWNED 23' + end + '\nLAND CREW 6' + settlement).splitlines())
+
+    def test_crew_failure_does_not_hide_game_thread_accounting(self):
+        from ridge_receipts import delivery
+        occupied = self.trace.replace('0 0 3 0 20', '1 1 3 0 20')
+        report = delivery(occupied.splitlines())
+        self.assertEqual((5,), report.obstructed_ticks)
+        self.assertEqual(2, report.receipts.terrain)
+        with self.assertRaisesRegex(ValueError, 'obstructed'):
+            audit(occupied.splitlines())
+        with self.assertRaisesRegex(ValueError, 'publication'):
+            delivery(occupied.replace('1 1 3 0 20', '1 1 2 0 20').splitlines())

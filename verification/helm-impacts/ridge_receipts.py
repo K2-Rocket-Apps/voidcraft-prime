@@ -56,7 +56,19 @@ def materials(lines):
     return counts[0], counts[1], partial
 
 
+class Delivery(NamedTuple):
+    receipts: Result
+    obstructed_ticks: tuple[int, ...]
+
+
 def audit(lines):
+    report = delivery(lines)
+    require(not report.obstructed_ticks, 'obstructed pilot')
+    return report.receipts
+
+
+def delivery(lines):
+    obstructed = []
     events = defaultdict(list)
     journal = []
     transitions = []
@@ -133,7 +145,9 @@ def audit(lines):
             if kind == 'CREW':
                 require(len(row) >= 8, 'incomplete crew sample')
                 tick, occupied, limit, done = (int(row[i]) for i in (0, 4, 6, 7))
-                require(tick > prior and occupied == 0, 'repeated tick or obstructed pilot')
+                require(tick > prior and 0 <= occupied <= int(row[5]), 'repeated tick or bad occupancy')
+                if occupied:
+                    obstructed.append(tick)
             else:
                 # A first impact between drains need not have had a start-tick sample.
                 require(len(row) == 3, 'incomplete end-tick sample')
@@ -157,14 +171,18 @@ def audit(lines):
     require(0 < len(terrain) < issued and seen == set(range(issued)), 'missing terrain or hull')
     require(Counter(int(row[0]) for row in events['PERMITTED'] if row) == Counter(terrain)
             and len(events['PERMITTED']) == len(terrain), 'terrain permission mismatch')
-    return Result(issued - len(terrain), len(terrain), peak, *map(math.fsum, zip(*totals)))
+    receipts = Result(issued - len(terrain), len(terrain), peak, *map(math.fsum, zip(*totals)))
+    return Delivery(receipts, tuple(obstructed))
 
 
 if __name__ == '__main__':
     with open(sys.argv[1]) as source:
-        result = audit(source)._asdict()
+        report = delivery(source)
+        result = report.receipts._asdict()
+        result['obstructed_ticks'] = report.obstructed_ticks
         if '--materials' in sys.argv[2:]:
             source.seek(0)
             hull, terrain, partial = materials(source)
             result.update(surveyed_hull=hull, surveyed_terrain=terrain, non_cubes=partial)
         print(json.dumps(result))
+        require(not report.obstructed_ticks, 'obstructed pilot')
