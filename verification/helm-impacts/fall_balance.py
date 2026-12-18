@@ -3,6 +3,7 @@
 The trial records scalar inertia for an isotropic ship and a 60 Hz callback
 every six recorder steps. Never turn an unexplained impulse into damage.
 """
+from collections import namedtuple
 import csv
 import math
 import sys
@@ -22,13 +23,51 @@ class Interval(NamedTuple):
     angular_error: float
 
 
+GroundInterval = namedtuple('GroundInterval', Interval._fields + (
+    'integration_work', 'unexplained_work', 'predicted_spin_error'))
+
+
+def cross(a, b):
+    return [a[i-2] * b[i-1] - a[i-1] * b[i-2] for i in range(3)]
+
+
+def integrated_spin(a, moment):
+    """Apply the measured drive and contact to the host's isotropic 20-step rotation."""
+    omega, lever = a[7:10], a[16:19]
+    force = [f / (60 * a[26]) for f in a[10:13]]
+    torque = [t / (60 * a[26]) - m for t, m in zip(a[13:16], cross(lever, force))]
+    for _ in range(20):
+        arm = cross(lever, force)
+        raw = [w + (arm[i] + torque[i] + moment[i] / a[26]) / 20 for i, w in enumerate(omega)]
+        half = [w / 2400 for w in raw]
+        norm2 = 1 + math.fsum(v*v for v in half)
+        omega = [w / math.sqrt(norm2) for w in raw]
+        # Rotate body-fixed vectors by the normalized (half, 1) quaternion.
+        for vector in (lever, torque):
+            once = cross(half, vector)
+            twice = cross(half, once)
+            for i in range(3):
+                vector[i] += 2 * (once[i] + twice[i]) / norm2
+    return omega
+
+
 def compare(a, b, kind, model, applied):
     # Credit the recorded drive, gravity and the air forecast that was
     # actually used, without attributing all unexplained work to drag.
     external = [(a[10+i] + a[19+i]) / 60 for i in range(3)]
     external[1] -= 10 * a[25] / 60
     external.extend(a[13+i] / 60 + a[26] * a[22+i] for i in range(3))
-    return reconcile(a, b, kind, model, applied, external)
+    row = reconcile(a, b, kind, model, applied, external)
+    # Preserve the direct ledger, then split its residual. Air is a forecast,
+    # never a measured drive. Do not fit the integration term to the next state.
+    spin = integrated_spin(a, applied[3:])
+    direct = [a[7+i] + (a[13+i] / 60 + applied[3+i]) / a[26] for i in range(3)]
+    correction = math.fsum(.5 * (a[7+i] + b[7+i]) * a[26] * (spin[i] - direct[i])
+                           for i in range(3))
+    error = math.dist(b[7:10], [spin[i] + a[22+i] for i in range(3)])
+    if not math.isfinite(correction) or not math.isfinite(error):
+        raise ValueError('invalid rotation forecast')
+    return GroundInterval(*row, correction, row.unknown - correction, error)
 
 
 def reconcile(a, b, kind, model, applied, external):
@@ -109,5 +148,5 @@ if __name__ == '__main__':
     with open(sys.argv[1], encoding='utf-8') as source:
         rows = audit(source)
     writer = csv.writer(sys.stdout)
-    writer.writerow(Interval._fields)
+    writer.writerow(GroundInterval._fields)
     writer.writerows(rows)

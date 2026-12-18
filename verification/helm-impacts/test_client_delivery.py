@@ -1,0 +1,51 @@
+import base64
+import unittest
+from client_delivery import survey, require_timely
+
+
+def frame(k, speed, left, right):
+    def mask(bits):
+        return base64.b64encode(bytes([bits])).decode()
+    return f'HELMHULL {k} {speed} {mask(left)} {mask(right)}'
+
+
+class ClientDelivery(unittest.TestCase):
+    def test_probe_only_installs_once_in_an_existing_pair_tour(self):
+        from client_delivery import instrument
+        source = """    private static void watch(Minecraft client) {
+        watchTicks++;
+    }"""
+        result = instrument(source)
+        self.assertEqual(1, result.count("if (pair() && second) replicatedHulls(client);"))
+        self.assertIn("getChunkNow", result)
+        self.assertNotIn("KiteAxial", result)
+        for invalid in (source + source, result, ""):
+            with self.assertRaises(ValueError):
+                instrument(invalid)
+
+    losses = ['VCERODE LOSS 4 0 0 -28669965 128 12290026',
+              'VCERODE LOSS 4 1 1 -28665869 128 12290027',
+              'VCERODE LOSS 10 2 1 -28665869 128 12290026']
+
+    def test_later_scrape_and_receipts_arriving_after_frames(self):
+        rows = [frame(1, 80, 3, 3), frame(2, 10, 2, 1), frame(3, -1, 2, 0)]
+        result = survey(rows + self.losses, 2, 2)
+        self.assertEqual((result.visible, result.pending, result.at_turn, result.final), (2, 0, 3, 3))
+        require_timely(result)
+
+    def test_final_census_cannot_erase_late_loss(self):
+        rows = [frame(1, 80, 3, 3), frame(2, -1, 3, 1), frame(3, -2, 2, 0)]
+        result = survey(self.losses + rows, 2, 2)
+        self.assertEqual((result.visible, result.pending, result.final), (1, 1, 3))
+        with self.assertRaises(ValueError):
+            require_timely(result)
+
+    def test_no_credit_for_missing_chunk_changed_identity_or_wrong_cell(self):
+        start = frame(1, 80, 3, 3)
+        end = frame(3, -1, 2, 0)
+        for frames in [[end], [start, 'HELMHULL 2 10 missing', end], [start, frame(2, -1, 1, 0)],
+                       [start, end, frame(4, -2, 3, 0)], [start, frame(2, 2, 2, 0)],
+                       [start, frame(2, -1, 2, 1)], [start, frame(2, -1, 6, 0)],
+                       [start, frame(1, -1, 2, 0)], [start, frame(2, 'nan', 2, 0)]]:
+            with self.subTest(frames=frames), self.assertRaises(ValueError):
+                survey(self.losses + frames, 2, 2)

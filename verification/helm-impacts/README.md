@@ -1954,3 +1954,31 @@ The earlier tow36 probe deliberately pulled the wreck upward after the
 first hold. It reached support again after a second claim. It does not
 pass this unassisted test. Two contiguous series gave peak unexplained
 linear changes of 0.008739 and 0.002637 m/s respectively.
+
+### Client delivery and ground integration audit
+
+Set `HELM_REPLICA=1` when installing the disposable space or free-pair
+tour to survey both stock Endeavours on each client tick within the
+approach window. Run `python3 client_delivery.py client.log` on the
+combined console capture from an isolated solver flight. The detector
+requires a complete intact baseline, continuous samples and exact cell
+matches to paid failures through the final observation. Server loss,
+client block state and the mesh drawn in a frame are separate events.
+A missing or unloaded ship cannot count as destroyed.
+
+In view100 (99.62 m/s), only 940 of the first 1,669 paid cells had
+changed on the server at reversal. Those same 940 were absent at the
+first outward client tick, 613. The saved hulls eventually lost 515 and
+1,166 blocks including subsequent contacts. This is a **failed** run.
+One client hull was unavailable for ticks 551–555 and a ship left tracking
+after tick 783. The partial observation used the intact tick 556 and a
+continuous sequence through 613. One console EDIT record was split at
+its prefix by a MODEL line. Neither the incomplete capture nor the
+185 intersecting native cube pairs at shutdown qualify for acceptance.
+
+The ground ledger keeps its original direct impulse residual. It also
+reports the signed `integration_work` component from a rotating actuator
+arm and normalized host spin, the remaining `unexplained_work`, and
+`predicted_spin_error` in rad/s. The integration estimate uses only the
+initial state and applied load. The angular forecast is credited separately.
+Never add the two residual components to the original residual a second time.

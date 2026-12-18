@@ -58,3 +58,36 @@ class FallBalanceTest(unittest.TestCase):
                 audit(trace[:5] + ['LAND SPRING ' + bad] + trace[6:])
         with self.assertRaises(ValueError):
             audit(trace[:5] + trace[6:])
+
+    def test_native_normalization_is_not_contact_or_air_work(self):
+        # Unassisted ground spin from air41 at recorder steps 30854 and 30860.
+        from fall_balance import compare
+        a = [0.] * 34
+        a[0] = 30854
+        a[7:10] = -1.7548096595277316, -.14189134085434105, 1.306694501421452
+        a[25:27] = 731400., 9.538555501858972e7
+        b = list(a)
+        b[5] -= 10 / 60
+        b[7:10] = -1.0804449663881373, -.12824894146790322, 1.3327295197825493
+        impulse = [0., 0., 0., 6.432376108253367e7, 1301203.5708539162, 2484186.558331104]
+        row = compare(a, b, "dynamic", 0, impulse)
+        self.assertGreater(row.angular_error, 1e-5)
+        self.assertLess(row.predicted_spin_error, 1e-9)
+        self.assertLess(row.integration_work, -1000.)
+        self.assertAlmostEqual(row.unknown, row.integration_work + row.unexplained_work, places=5)
+        self.assertLess(abs(row.unexplained_work), .3)
+        a[22] = 1.0
+        forecast = compare(a, b, "dynamic", 0, impulse)
+        self.assertEqual(row.integration_work, forecast.integration_work)
+        self.assertGreater(forecast.predicted_spin_error, .99)
+
+    def test_lever_rotates_under_fixed_force(self):
+        from fall_balance import integrated_spin
+        a = [0.] * 34
+        a[26] = 1.
+        a[9], a[11], a[15], a[16] = 10., 60., 60., 1.
+        driven = integrated_spin(a, [0., 0., 0.])
+        a[16] = 0.
+        direct = integrated_spin(a, [0., 0., 0.])
+        self.assertLess(driven[2], direct[2] - .003)
+        self.assertGreater(driven[2], 10.98)

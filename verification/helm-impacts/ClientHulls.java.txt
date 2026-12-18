@@ -1,0 +1,47 @@
+    // Diagnostic for the two fixed 2,436-cell surveys only. Read the client
+    // replica on its own tick. Do not query the server or the edit queue.
+    private static boolean samplingHulls;
+
+    private static String occupancy(Minecraft client, int baseX) {
+        var found = new java.util.BitSet(12960);
+        var pos = new net.minecraft.core.BlockPos.MutableBlockPos();
+        for (int cx = baseX >> 4; cx <= (baseX + 26) >> 4; cx++) {
+            for (int cz = 12290026 >> 4; cz <= 12290073 >> 4; cz++) {
+                var chunk = client.level.getChunkSource().getChunkNow(cx, cz);
+                if (chunk == null) return null;
+                for (int x = Math.max(cx * 16, baseX); x <= Math.min(cx * 16 + 15, baseX + 26); x++) {
+                    for (int z = Math.max(cz * 16, 12290026); z <= Math.min(cz * 16 + 15, 12290073); z++) {
+                        for (int y = 128; y <= 137; y++) {
+                            if (!chunk.getBlockState(pos.set(x, y, z)).isAir()) {
+                                found.set(((x - baseX) * 10 + y - 128) * 48 + z - 12290026);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (found.isEmpty()) return null;
+        return java.util.Base64.getEncoder().encodeToString(found.toByteArray());
+    }
+
+    private static void replicatedHulls(Minecraft client) {
+        Ship a = null;
+        Ship b = null;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(-3000, -120, -3900, 3000, 2500, 3000))) {
+            if (ship.getId() == first) a = ship;
+            if (ship.getId() == endeavourId) b = ship;
+        }
+        if (a == null || b == null || first == endeavourId) {
+            if (samplingHulls) LOGGER.info("HELMHULL {} missing", watchTicks);
+            return;
+        }
+        var delta = new org.joml.Vector3d(b.getTransform().getPositionInWorld())
+                .sub(a.getTransform().getPositionInWorld());
+        if (!samplingHulls && delta.lengthSquared() > 130 * 130) return;
+        samplingHulls = true;
+        double closing = new org.joml.Vector3d(a.getVelocity()).sub(b.getVelocity()).dot(delta) / delta.length();
+        var left = occupancy(client, -28669965);
+        var right = occupancy(client, -28665869);
+        LOGGER.info("HELMHULL {} {} {} {}", watchTicks, closing, left, right);
+    }
