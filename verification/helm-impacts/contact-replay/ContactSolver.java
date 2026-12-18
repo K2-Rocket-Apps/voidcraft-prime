@@ -56,10 +56,17 @@ class ContactSolver {
         }
 
         void set(Body a, Pose k) {
+            q.place(a);
+            retry(a, k);
+        }
+
+        // During one cached candidate search the starting pose and committed
+        // shape stay fixed. Restore every trial cut and recompute the moving
+        // endpoint. A new candidate search always calls set() first.
+        void retry(Body a, Pose k) {
             left = q.left;
             size.set(q.size);
             offset.set(q.shift);
-            q.place(a);
             x.set(q.center);
             y.set(q.c.x() + .5, q.c.y() + .5, q.c.z() + .5)
                     .sub(a.origin)
@@ -893,7 +900,7 @@ class ContactSolver {
         prepare();
         boolean reuse = cached && bound(pa, qa, u, radiusA) + bound(pb, qb, v, radiusB) <= PAD;
         if (reuse) {
-            for (var c : active) c.set(c.q.c.side() == 0 ? a : b, c.q.c.side() == 0 ? u : v);
+            for (var c : active) c.retry(c.q.c.side() == 0 ? a : b, c.q.c.side() == 0 ? u : v);
             int oldSize = pairs.size();
             int keep = 0;
             for (int i = 0; i < waiting.size(); i++) {

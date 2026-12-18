@@ -53,6 +53,25 @@ class Replay {
         }
     }
 
+    static void checkRetry(Body a, List<ReplayMaterials.Cell> cells) {
+        var m = new ContactSolver(cells);
+        var x = m.l[0];
+        var zero = new Vector3d();
+        m.u.set(a, 1. / 60, zero, zero, -1);
+        x.set(a, m.u);
+        var expected = new ContactSolver.TrialCell(x.q);
+        for (int i = 0; i < 3; i++) {
+            if (!(x.trim(i, m.u.end[i], m.u, .15, 1) > 0))
+                throw new AssertionError("unloaded retry fixture");
+            m.u.set(a, 1. / 60, new Vector3d(300, -120, 0), new Vector3d(i, 70, 0), -1);
+            x.retry(a, m.u);
+            expected.set(a, m.u);
+            if (!x.x.equals(expected.x) || !x.y.equals(expected.y) || x.left != expected.left
+                    || !x.offset.equals(expected.offset) || !x.size.equals(expected.size))
+                throw new AssertionError("stale cut on repeated projection");
+        }
+    }
+
     static void checkPressure(Body a, Body b, List<ReplayMaterials.Cell> cells) {
         var m = new ContactSolver(cells);
         a.q.identity();
@@ -450,6 +469,7 @@ class Replay {
                 coast(fresh, 30);
                 coast(fresh, 100);
             }
+            checkRetry(body(lines.get(1)), cells);
             checkPressure(body(lines.get(1)), body(lines.get(2)), cells);
             checkGrazing(body(lines.get(1)), body(lines.get(2)), cells);
             checkCarry(body(lines.get(1)), body(lines.get(2)), cells);
