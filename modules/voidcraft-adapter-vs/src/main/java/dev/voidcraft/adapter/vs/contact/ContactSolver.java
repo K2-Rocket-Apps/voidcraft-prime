@@ -1717,7 +1717,7 @@ class ContactSolver {
         j.set(groundMomentum);
         a.p.sub(b.p, groundMoment).cross(groundMomentum);
         torqueB.set(groundMoment);
-        return new StepResult(0, 0);
+        return new StepResult(0, 0, 0, receiptCount(), receiptCount());
     }
 
     StepResult step(Body a, Body b, double dt, int budget) {
@@ -1746,7 +1746,7 @@ class ContactSolver {
                 refreshDoors();
                 result = local(a, b, dt, budget - used, authorize);
                 if (result != null)
-                    return used == 0 ? result : new StepResult(result.spent(), used + result.passes());
+                    return used == 0 ? result : result.afterRetries(used);
                 if (current == published) return null;
                 used += trialPasses;
             }
@@ -1829,7 +1829,7 @@ class ContactSolver {
                 b.p.set(v.p);
                 a.q.set(u.rot);
                 b.q.set(v.rot);
-                return new StepResult(0, pass);
+                return new StepResult(0, pass, 0, receiptCount(), receiptCount());
             }
             pairs(a, b);
             for (int i = 0; i < 9; i++) {
@@ -1947,6 +1947,8 @@ class ContactSolver {
             b.spin.add(wb);
             // A failed iteration can leave tentative values outside the rebuilt candidate set.
             // Only the final set was initialized and permitted to deform on this pass.
+            int firstReceipt = receiptCount();
+            double materialWork = 0;
             for (TrialCell c : active)
                 if (c.q.left > 0) {
                     if (c.left == 0) {
@@ -1955,11 +1957,12 @@ class ContactSolver {
                         failureCount++;
                         retire(c.q.c);
                     }
+                    materialWork += c.q.left - c.left;
                     c.q.left = c.left;
                     c.q.shift.set(c.offset);
                     c.q.size.set(c.size);
                 }
-            return new StepResult(work, pass);
+            return new StepResult(work, pass, materialWork, firstReceipt, receiptCount());
         }
         return null;
     }

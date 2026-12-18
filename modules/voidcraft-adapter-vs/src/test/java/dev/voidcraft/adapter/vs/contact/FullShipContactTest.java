@@ -90,9 +90,14 @@ final class FullShipContactTest {
         for (int i = 0; i < 12; i++) {
             int before = solver.receiptCount();
             double initial = first.energy() + second.energy();
+            double previouslyPaid = solver.receipts();
             var result = solver.step(first, second, 1.0 / 60, 32);
             assertNotNull(result);
             assertTrue(result.spent() >= 0);
+            assertEquals(solver.receipts() - previouslyPaid, result.materialWork(), .01);
+            assertEquals(before, result.firstReceipt());
+            assertEquals(solver.receiptCount(), result.receiptEnd());
+            assertEquals(result.spent(), result.materialWork() + solver.debrisEnergy + solver.inelastic, .01);
             spent += result.spent();
             assertEquals(initial - result.spent(), first.energy() + second.energy(), .01);
             if (solver.receiptCount() > before) advances++;
