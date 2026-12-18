@@ -855,3 +855,21 @@ That left a measured 0.58 micrometre intersection, which the survivor
 check rejected. Average actual depths at departure instead. Replaying
 the two full hulls now charges 10.635 MJ in 23 passes with no unresolved
 survivor overlap. The 651 nominal intersections still prevent release.
+
+## Server delivery during the first compression
+
+The seated space trial recorded 1,657 paid failures and 1,657 server edits
+at the first outward callback in prepared100. The next 100 m/s approach
+recorded 1,663 and 1,479 at that boundary, even though all 1,670 eventual
+failures reached the save. The latter fails the timing check in delivery.py.
+Both still had nominal cube intersections at shutdown. Centre distance
+increasing for one sample does not imply separation of the material.
+
+EditWindow shares a single elapsed-time allowance between server-thread
+drains. Call beginTick once. A drain enters before examining the published
+prefix, checks permits before each new edit, then leaves in a finally block
+after the normal neighbour updates and receipts. Elapsed time between drains
+is outside the charge. One non-interruptible update can still overrun.
+Neither exhaustion nor the tick boundary cancels a paid edit, grants
+permission to re-enable native contacts or authorizes a physics-thread
+world mutation. ReceiptReplay checks the shared allowance and clock wrap.

@@ -11,6 +11,28 @@ final class ReceiptReplay {
         if (!condition) throw new AssertionError("receipt order");
     }
 
+    private static void sharedTime() {
+        var time = new EditWindow(100);
+        time.beginTick();
+        long start = Long.MAX_VALUE - 5;
+        time.enter(start);
+        require(time.permits(start + 54));
+        time.leave(start + 55);
+        // At tick end a new publication may use only what remains.
+        time.enter(1000);
+        require(time.permits(1044));
+        require(!time.permits(1045));
+        // A single slow notification may run long. Never admit another edit.
+        time.leave(1500);
+        time.enter(2000);
+        require(!time.permits(2000));
+        time.leave(2000);
+        time.beginTick();
+        time.enter(2100);
+        require(time.permits(2199));
+        time.leave(2200);
+    }
+
     private static void guards() {
         var q = new ReceiptOrder((x, y, z) -> x == -2 && y == -1 ? 4 - z : -1);
         q.begin(3);
@@ -43,6 +65,7 @@ final class ReceiptReplay {
     }
 
     public static void main(String[] args) throws IOException {
+        sharedTime();
         guards();
         var path = new HashMap<Rock, Integer>();
         int issued = 0;
