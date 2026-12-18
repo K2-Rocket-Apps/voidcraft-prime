@@ -451,7 +451,10 @@ class ContactSolver {
         if (gap < -EPS) {
             if (terminal >= gap) return 2;
             normal.set(shallow);
-            depth = -(gap + (terminal - gap) * hi);
+            // Fixed terrain uses its own foundation and ejecta response.
+            depth = rightBody != null && Double.isFinite(rightBody.mass)
+                    ? bearingDepth(x, y, -gap, gap - terminal, hi)
+                    : -(gap + (terminal - gap) * hi);
             return 0;
         }
         if (lo < -1e250) return 2;
@@ -467,6 +470,45 @@ class ContactSolver {
             normal.set(shearPlane);
         }
         return Math.max(0, lo);
+    }
+
+    // An inherited contact may change its limiting feature as it turns.
+    // Retain the original normal. Project the displacement needed to clear
+    // each other axis onto it. While the other overlap is growing its
+    // maximum is at exit. While shrinking it bounds the peak at the
+    // intersection of the two linear depth histories. Only shorten the
+    // stroke, never extend the contact duration or erase the initial gap.
+    private double bearingDepth(TrialCell x, TrialCell y, double initial, double rate, double exit) {
+        double peak = initial + rate * exit;
+        for (int index = 0; index < directions; index++) {
+            var axis = axes[index];
+            double projection = axis.last.dot(normal);
+            double cosine = Math.abs(projection);
+            if (cosine <= EPS || cosine >= 1 - EPS) continue;
+            double sign = Math.signum(projection);
+            double start = axis.radius(0, x.size) + axis.radius(3, y.size) - sign * delta.dot(axis.first);
+            double end = axis.radius(6, x.size) + axis.radius(9, y.size) - sign * last.dot(axis.last);
+            if (start < initial * cosine) continue;
+            double limit;
+            if (end >= start) {
+                limit = (start + (end - start) * exit) / cosine;
+            } else {
+                double crossing = (start - initial * cosine) / (start - end + rate * cosine);
+                limit = initial + rate * crossing;
+            }
+            peak = Math.min(peak, limit);
+        }
+        double full = initial + rate * exit;
+        if (peak >= full) return full;
+        // The shared edge supports a fraction of the face pressure on
+        // the same linear reload ramp used by trim. Once the two layers
+        // bear full pressure the original plastic stroke is unchanged.
+        int i = x.face(normal, u.start);
+        int j = y.face(normal, v.start);
+        double reload = x.ramp(x.size.get(i)) * Math.abs(normal.dot(u.start[i]))
+                + y.ramp(y.size.get(j)) * Math.abs(normal.dot(v.start[j]));
+        if (peak >= reload) return full;
+        return peak + (peak / reload) * (full - peak);
     }
 
     final Vector3d j = new Vector3d(), torqueA = new Vector3d(), torqueB = new Vector3d();

@@ -456,7 +456,7 @@ class Replay {
             c.q.shift.set(triple(vals, 4));
             if (c.q.left == 0) m.failureCount++;
         }
-        boolean vertical = tag.equals("underside") || tag.equals("interlocked") || tag.equals("peel") || tag.equals("turn");
+        boolean vertical = tag.equals("underside") || tag.equals("interlocked") || tag.equals("peel") || tag.equals("turn") || tag.equals("grazing");
         if (tag.equals("lane100") || vertical) {
             double gravity = vertical ? 10 : 0;
             double[] recorded =
@@ -545,6 +545,7 @@ class Replay {
         checkStalledPair();
         checkRotationForecast();
         checkEdges();
+        run("grazing");
         run("turn");
         run("peel");
         run("interlocked");

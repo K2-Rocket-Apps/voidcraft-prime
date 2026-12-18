@@ -341,3 +341,18 @@ test rejects an intermediate switch even if endpoint signs agree. The
 `turn` replay resolves in nine passes with 353.584 kJ spent across the
 whole manifold. One opening material contact and 77 native intersections
 remain. Returning the pair to the native solver is still prohibited.
+
+In drop14 the pair stayed engaged through 695 loaded callbacks. Step
+30152 failed with 1,600 edits applied. The straight-line estimate for
+one inherited contact reached 3.24 mm while an adjacent separating axis
+showed under 0.10 mm and opening in the same failed iteration. Dividing
+the resulting work by a nearly zero approach speed destabilized the
+impulse iteration. The two deformable hulls now also use the projected
+overlap on adjacent axes. Below full bearing pressure, interpolate between
+the shared edge stroke and the full face stroke using the fraction of
+the two layers' combined reload interval. This is a constitutive
+approximation. It retains the previous fully loaded face calculation and
+does not change the fixed foundation law. Clipping every contact to the
+smallest projection broke the earlier peeling replay. Keep both tests.
+The recorded `grazing` step converges in 11 passes, spends 36.783 kJ,
+and retains 88 native intersections with no unresolved material contact.
