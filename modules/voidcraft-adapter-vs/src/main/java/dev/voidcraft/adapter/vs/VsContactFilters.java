@@ -127,6 +127,23 @@ final class VsContactFilters {
         return bindings.add(current);
     }
 
+    // An isolated solver cannot deliver two independent reactions to the
+    // same moving body. Leave the second contact native at admission, before
+    // disabling a pair that deliver() would necessarily reject.
+    boolean acquireIsolated(PhysLevel level, Pair current, long step, double gap) {
+        if (!current.dimension().equals(level.getDimension()) || !isolated(current)
+                || !available(current, step) || !liveBody(level.getShipById(current.firstId()), current.firstId())
+                || current.second() != null && !liveBody(level.getShipById(current.secondId()), current.secondId())) {
+            return false;
+        }
+        return acquire(level, current, gap);
+    }
+
+    private boolean available(Pair pair, long step) {
+        return step > 0 && (step > reactionStep || step == reactionStep && !reacted.contains(pair.firstId())
+                && (pair.second() == null || !reacted.contains(pair.secondId())));
+    }
+
     boolean acquire(PhysLevel level, Pair current, double gap) {
         if (!current.dimension().equals(level.getDimension()) || !Double.isFinite(gap) || gap <= 0) {
             return false;
@@ -198,13 +215,11 @@ final class VsContactFilters {
             Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc drivenRelativeVelocity,
             VsSurvivor a, VsSurvivor b, boolean submit) {
         boolean terrain = pair.second() == null;
-        if (!owns(pair) || !pair.dimension().equals(level.getDimension()) || step <= 0 || step < reactionStep
+        if (!owns(pair) || !pair.dimension().equals(level.getDimension()) || !available(pair, step)
                 || !(dt > 0 && dt <= .1) || impulse == null || firstMoment == null
                 || terrain != (secondMoment == null) || !isolated(pair)) {
             return false;
         }
-        if (step == reactionStep && (reacted.contains(pair.firstId())
-                || !terrain && reacted.contains(pair.secondId()))) { return false; }
         PhysShip first = level.getShipById(pair.firstId());
         PhysShip second = terrain ? null : level.getShipById(pair.secondId());
         if (!liveBody(first, pair.firstId()) || !terrain && !liveBody(second, pair.secondId())) { return false; }

@@ -171,6 +171,26 @@ class VsOwnedResponseTest {
     }
 
     @Test
+    void isolatedEntryMustBeAbleToRespondBeforeDisablingTheHost() {
+        missing = true;
+        assertFalse(filters.acquireIsolated(level, pair, 6, .1));
+        assertTrue(filters.empty());
+        missing = false;
+        assertTrue(filters.acquireIsolated(level, floor, 6, .1));
+        assertFalse(filters.acquireIsolated(level, pair, 6, .1));
+        assertFalse(filters.owns(pair));
+        var secondFloor = new VsContactFilters.Pair("space", 9, b, 0, null);
+        assertTrue(filters.acquireIsolated(level, secondFloor, 6, .1));
+        assertTrue(filters.release(level, secondFloor, .2, true));
+        assertTrue(filters.react(level, floor, 6, .02, impulse, moment, null));
+        assertTrue(filters.release(level, floor, .2, true));
+        assertFalse(filters.acquireIsolated(level, pair, 6, .1));
+        assertFalse(filters.acquireIsolated(level, pair, 5, .1));
+        assertTrue(filters.empty());
+        assertTrue(filters.acquireIsolated(level, pair, 7, .1));
+    }
+
+    @Test
     void releaseAndReacquisitionCannotSpendTheSameBodyTwice() {
         assertTrue(filters.acquire(level, floor, 1));
         assertTrue(filters.acquire(level, pair, 1));
