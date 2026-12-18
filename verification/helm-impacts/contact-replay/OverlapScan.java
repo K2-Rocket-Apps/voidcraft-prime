@@ -11,7 +11,18 @@ import org.joml.Vector3d;
 
 /** Compare the repeated handoff checks on two stock hulls against the separate scans. */
 final class OverlapScan extends ContactSolver {
-    private long probes, walks;
+    private long probes, walks, targetPlacements;
+    private final java.util.Set<TrialCell> visited = new java.util.HashSet<>();
+
+    @Override
+    Vector3d center(TrialCell c, Manifold.Body body, Pose pose, Geometry mode) {
+        if (c.q.c.side() == 1) {
+            targetPlacements++;
+            visited.add(c);
+        }
+        return super.center(c, body, pose, mode);
+    }
+
 
     private static final class CountingAxis extends Vector3d {
         long projections;
@@ -174,16 +185,22 @@ final class OverlapScan extends ContactSolver {
         swept(cells);
         for (int i = 0; i < 15; i++) indexed.grid.axes[i] = new CountingAxis();
         int hits = 0;
+        long distinct = 0;
         for (int i = 0; i < 40; i++) {
             int count = full.localOverlaps(a, b);
             int unresolved = full.unresolved(a, b);
+            indexed.visited.clear();
             var combined = indexed.inspect(a, b);
+            distinct += indexed.visited.size();
             if (combined.raw() != count || combined.unresolved() != unresolved)
                 throw new AssertionError("missed intersection at " + i);
             hits += count;
             b.p.fma(1. / 60, b.v);
             b.q.rotateAxis(.017, new Vector3d(1, 2, 3).normalize());
         }
+        System.out.println("target placements " + indexed.targetPlacements + " for " + distinct);
+        if (indexed.targetPlacements != distinct)
+            throw new AssertionError("repeated target transform inside a fixed pose scan");
         long projections = 0;
         for (var axis : indexed.grid.axes) projections += ((CountingAxis) axis).projections;
         // The two body bases are fixed during a scan, even when many voxel pairs meet.

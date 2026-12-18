@@ -2140,11 +2140,11 @@ class ContactSolver {
         return true;
     }
 
-    private enum Geometry { NATIVE, SURVIVING, UNRESOLVED, PROPOSED }
+    enum Geometry { NATIVE, SURVIVING, UNRESOLVED, PROPOSED }
 
     // Return the centre of the relevant geometry, or null for a failed cell. An
     // earlier iteration may have populated trial fields outside the final set.
-    private Vector3d center(TrialCell c, Body body, Pose pose, Geometry mode) {
+    Vector3d center(TrialCell c, Body body, Pose pose, Geometry mode) {
         if (c.q.left <= 0 || c.open) return null;
         if (mode == Geometry.PROPOSED) {
             if (active.contains(c)) return c.left > 0 ? c.y : null;
@@ -2192,6 +2192,9 @@ class ContactSolver {
         if (!proposed && separated(a, b, 0)) return new OverlapCounts(0, 0);
         if (!proposed) grid.axes(a, b);
         if (!nativeCubes) projectScanAxes(proposed);
+        // All candidate pairs in this scan share one target pose. Use a
+        // fresh identity, independent of the preparation pass in pairs().
+        Object placement = new Object();
         int count = 0, raw = 0;
         var at = new Vector3d();
         for (TrialCell x : l) {
@@ -2214,8 +2217,16 @@ class ContactSolver {
                             k2 = nextTarget(i, j, k2 + 1, k1)) {
                         TrialCell y = at(i, j, k2);
                         if (y == null) continue;
-                        var cy = center(y, b, v, mode);
-                        if (cy == null || cx.distanceSquared(cy) >= 3) continue;
+                        Vector3d cy;
+                        if (y.prepared == placement) {
+                            // A proposed cut moves the trial centre, never the committed one.
+                            cy = proposed && active.contains(y) ? y.y : y.q.center;
+                        } else {
+                            cy = center(y, b, v, mode);
+                            if (cy == null) continue;
+                            y.prepared = placement;
+                        }
+                        if (cx.distanceSquared(cy) >= 3) continue;
                         cx.sub(cy, delta);
                         for (int k = 0; k < 15; k++)
                             if (grid.span[k] > 0
