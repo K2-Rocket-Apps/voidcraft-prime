@@ -2217,3 +2217,18 @@ The straight81 flight with the refused final step is excluded and fails
 the complete audit. Host velocity and energy errors remain separate
 measurements. For example straight84 had a net survivor energy residual
 of about -4.33 kJ over the measured transitions.
+
+Use the original client log for `owned_receipts.py`. A filtered STEP log
+can omit the MPART census of partial work. For deferred ECPU observations
+the audit checks each completion against its original tick and drain,
+requires the entire ordered batch prefix before RETURN and requires
+the final physics acknowledgement as well. A late print does not
+authorize a late mutation. Legacy inline traces still need all edits
+before RETURN.
+
+In straight85 the nine failed cells accounted for 14.4 MJ. The 82
+surviving cells with partial work accounted for 87.637309 MJ. In
+straight87 the same number of failures again accounted for 14.4 MJ,
+with another 88.442272 MJ spread over 93 survivors. In each case the
+two sums agree with the host work within a hundredth of a joule. This
+is an in-memory material census at release, not evidence of persistence.

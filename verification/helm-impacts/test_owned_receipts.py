@@ -70,3 +70,22 @@ class OwnedReceipts(unittest.TestCase):
                        ' VCERODE STEP 23 -1 0 2 2 0 0 1 5000']:
             with self.assertRaises(ValueError):
                 audit_drain((recovered + suffix).splitlines(), (1, 1))
+
+    def test_shutdown_trace_requires_original_timers_and_acknowledged_batches(self):
+        rows = self.trace.splitlines()
+        tail = [' VCERODE ECPU 0 180 plate', rows[2], ' VCERODE ECPU 1 220 plate', rows[6]]
+        rows[2] = ' VCERODE BATCH 0 1 204'
+        rows[6] = ' VCERODE BATCH 1 2 380'
+        rows[4] = rows[4].replace('0 2 1', '0 2 2')
+        rows[5] = rows[5].replace('0 2 1', '0 2 2')
+        data = rows + [' VCERODE TICK 7 100 1000 500 1 1 1',
+                       ' VCERODE TICK 8 1200 1000 500 1 2 2',
+                       ' VCERODE TICK 9 2300 1000 500 1 2 2'] + tail
+        self.assertEqual(audit(self.trace.splitlines()), audit(data))
+        for old, new in [('ECPU 1', 'SKIP 1'), ('BATCH 0', 'SKIP 0'), ('0 2 2','0 2 1'),
+                         ('EDIT 2000','EDIT 2500'), ('BATCH 1 2 380','BATCH 1 2 110'),
+                         ('ECPU 0', 'ECPU 1'), ('RETURN true', 'SKIP true')]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                audit([line.replace(old, new) for line in data])
+        with self.assertRaises(ValueError):
+            audit(data[:6] + data[7:] + data[6:7])

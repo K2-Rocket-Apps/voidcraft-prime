@@ -42,6 +42,14 @@ def audit_drain(lines, saved_losses):
 
 
 def _audit(lines, saved_losses):
+    lines = list(lines)
+    deferred = any('VCERODE ECPU ' in row for row in lines)
+    batched = 0
+    if deferred:
+        # The game thread prints per-cell observations on shutdown. Check
+        # their original clocks against the server ticks and drain ranges.
+        from contact_cost import summarize
+        summarize(lines)
     stopped = None
     drained = False
     losses = [0, 0]
@@ -89,9 +97,13 @@ def _audit(lines, saved_losses):
         elif kind == 'CUBES':
             cubes = tuple(map(int, v))
             require(claimed and not released and len(cubes) == 4, 'invalid native geometry sample')
+        elif kind == 'BATCH' and deferred:
+            start, end, _ = map(int, v)
+            require(claimed and not released and start == batched and end > start, 'late or missing batch')
+            batched = end
         elif kind == 'EDIT':
             ns, index, a, b, cost, tick, elapsed = map(int, v)
-            require(claimed and not released and index == len(edits), 'out of order edit')
+            require(claimed and (not released or deferred) and index == len(edits), 'out of order edit')
             require((a, b) in ((1, 0), (0, 1)) and cost > 0 and elapsed >= 0, 'invalid edit')
             require(not edits or ns >= edits[-1][0] and tick >= edits[-1][1], 'clock reversal')
             edits.append((ns, tick))
@@ -105,7 +117,10 @@ def _audit(lines, saved_losses):
             # The server can apply the tail after the last physics sample. Require the
             # complete ordered edit stream before release, including any intervening tail.
             require(cubes == (last, 0, failed, applied), 'inconsistent final native geometry')
-            require(len(edits) == failed and failed > 0, 'incomplete edits')
+            if deferred:
+                require(batched == applied == failed and failed > 0, 'unconfirmed shutdown receipts')
+            else:
+                require(len(edits) == failed and failed > 0, 'incomplete edits')
             released = True
         elif kind == 'MPART':
             key = tuple(map(int, v[:4]))
@@ -117,6 +132,7 @@ def _audit(lines, saved_losses):
         require(drained and loaded is not None and saved_losses == tuple(losses), 'incomplete saved edits')
         return Drain(failed, stopped, removed)
     require(released and loaded is not None, 'incomplete impact or no release')
+    require(len(edits) == failed, "missing edit observations")
     total = math.fsum(work)
     carried = math.fsum(partial.values())
     require(abs(total - removed - carried) <= .01, 'unreconciled material work')
