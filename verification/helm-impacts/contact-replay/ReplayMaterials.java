@@ -31,9 +31,16 @@ public final class ReplayMaterials {
         }
     }
 
-    public record Cell(int side, int x, int y, int z, String state, Resistance resistance) {
+    public record Cell(int side, int x, int y, int z, String state, Resistance resistance,
+                       boolean protectedTerrain) {
         public Cell {
+            if (side != 1 && protectedTerrain) throw new IllegalArgumentException("not a terrain target");
+            protectedTerrain |= side == 1 && state.equals("Block{minecraft:bedrock}");
             Objects.requireNonNull(resistance);
+        }
+
+        public Cell(int side, int x, int y, int z, String state, Resistance resistance) {
+            this(side, x, y, z, state, resistance, false);
         }
 
         public Cell(int side, int x, int y, int z, String state) {

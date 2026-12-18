@@ -42,13 +42,26 @@ public final class FabricTerrainFracture implements TerrainFracture.World {
             BlockState state = level.getBlockState(pos);
             var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
             if (!id.getNamespace().equals(expected.type().namespace()) || !id.getPath().equals(expected.type().path())
-                    || persistentFoliage(state) || state.hasBlockEntity() || !state.getFluidState().isEmpty()
-                    || !(state.getDestroySpeed(level, pos) >= 0)) {
+                    || !eligibleState(state, state.getDestroySpeed(level, pos))) {
                 return Optional.empty();
             }
             return Optional.of(() -> remove(level, pos, state));
         }
         return Optional.empty();
+    }
+
+    /**
+     * State-only veto for surveying the ground before ownership. A positive
+     * answer is not permission to excavate. Position checks, break events
+     * and the final identity check still belong to prepare and remove.
+     *
+     * @param state current server block
+     * @param hardness measured destroy speed at that position
+     * @return true if the state can be considered for an edit
+     */
+    public static boolean eligibleState(BlockState state, double hardness) {
+        return !persistentFoliage(state) && !state.hasBlockEntity() && state.getFluidState().isEmpty()
+                && hardness >= 0 && Double.isFinite(hardness);
     }
 
     static boolean persistentFoliage(BlockState state) {

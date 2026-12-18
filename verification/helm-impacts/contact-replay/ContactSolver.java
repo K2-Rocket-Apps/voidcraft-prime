@@ -456,6 +456,7 @@ class ContactSolver {
         r = Arrays.stream(grid.right).map(n -> new TrialCell(n, paged)).toArray(TrialCell[]::new);
         continuousFloor = grid.ny == 1 && (long) grid.nx * grid.nz == r.length && r.length > 0
                 && Arrays.stream(r).allMatch(c -> r[0].q.c.state().equals(c.q.c.state())
+                        && r[0].q.c.protectedTerrain() == c.q.c.protectedTerrain()
                         && r[0].q.c.resistance().equals(c.q.c.resistance()));
         lookup = !paged
                 ? new TrialCell[grid.nx * grid.ny * grid.nz] : null;
@@ -758,7 +759,7 @@ class ContactSolver {
         }
         double entry = Math.max(0, lo);
         if (routing && selected < 0 && excavate && Double.isInfinite(rightBody.mass)
-                && entry > 0 && hi == 1 && !y.q.c.state().equals("Block{minecraft:bedrock}"))
+                && entry > 0 && hi == 1 && !y.q.c.protectedTerrain())
             terrainCorner(x, y, entry);
         if (routing && resolveTies && selected < 0 && depth < 2 * TrialCell.Y
                 && Double.isFinite(rightBody.mass) && entry > 0 && hi > entry)
@@ -1472,7 +1473,7 @@ class ContactSolver {
             double t = sweep(x, y);
             if (t > 1) continue;
             boolean floor = Double.isInfinite(rightBody.mass)
-                    && (!excavate || y.q.c.state().equals("Block{minecraft:bedrock}"));
+                    && (!excavate || y.q.c.protectedTerrain());
             boolean plane = floor && onTop(x, y);
             double shift = (.475 - t) * dt;
             if (plane) {

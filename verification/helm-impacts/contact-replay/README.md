@@ -1174,3 +1174,21 @@ bytes before this change and 45,571,880 after, measured on the calling
 thread after preparing the source list. This shifts allocation for the
 touched subset into sweeping. TerrainIndex checks that position queries
 still work without the vectors. RidgeTurn still converged in six passes.
+
+### Waterlogged cave contact (#1008)
+
+The react65 flight reached a waterlogged pointed dripstone at
+(-2203,99,-2610). Server edit 17011 was refused even though its block
+state still matched. The state-only veto in FabricTerrainFracture
+disallows fluid-bearing cells. The solver had already admitted an
+excavation. The survey can now mark this cell as protected before
+solving. Protected cells carry load without an excavation receipt,
+ground material loss or ejecta. A positive eligibility check still
+requires live position, access, identity and break-event checks.
+
+Fall exercises the actual 1,062-cell surviving hull from belly4 on
+protected dripstone with excavation globally on and off. Previously
+the former charged excavation. Both now lose 194 additional hull cells
+over ten loaded steps, with 686.001 MJ paid by the hull. The surface is
+a full voxel envelope. This does not verify partial dripstone geometry
+or the interrupted mountain flight.

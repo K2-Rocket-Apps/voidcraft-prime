@@ -14,6 +14,7 @@ import org.joml.Vector3d;
 final class Fall {
     public static void main(String[] args) throws Exception {
         check(replay("grass_block", false), replay("bedrock", true), .01);
+        check(replay("pointed_dripstone", false), replay("pointed_dripstone", true), .01);
     }
 
     private static double replay(String floor, boolean excavate) throws Exception {
@@ -34,7 +35,15 @@ final class Fall {
         if (cells.size() != 1062 || a.v.y > -38) throw new AssertionError("wrong falling hull");
         for (int x = -48; x < 48; x++)
             for (int z = 32; z < 128; z++)
-                cells.add(Replay.recordedCell(1, x, -61, z, "Block{minecraft:" + floor + "}"));
+                if (floor.equals("pointed_dripstone")) {
+                    // react65 edit 17011, a cave tip excluded by Fabric's fluid guard.
+                    var state = "Block{minecraft:pointed_dripstone}[thickness=tip_merge,"
+                            + "vertical_direction=down,waterlogged=true]";
+                    cells.add(new ReplayMaterials.Cell(1, x, -61, z, state,
+                            new ReplayMaterials.Resistance(253000, .3395256916996047), true));
+                } else {
+                    cells.add(Replay.recordedCell(1, x, -61, z, "Block{minecraft:" + floor + "}"));
+                }
         var m = new ContactSolver(cells, excavate);
         if (Envelope.clearance(m, a, b) <= 0) throw new AssertionError("initial overlap");
         int loaded = 0;
