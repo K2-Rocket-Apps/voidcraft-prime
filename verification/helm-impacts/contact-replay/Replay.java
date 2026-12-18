@@ -424,13 +424,15 @@ class Replay {
         var cells = new ArrayList<ReplayMaterials.Cell>();
         for (String line : lines.subList(3, lines.size())) {
             String[] v = line.split(" ");
-            cells.add(
-                    recordedCell(
-                            Integer.parseInt(v[0]),
-                            Integer.parseInt(v[1]),
-                            Integer.parseInt(v[2]),
-                            Integer.parseInt(v[3]),
-                            v[4]));
+            int side = Integer.parseInt(v[0]), x = Integer.parseInt(v[1]);
+            int y = Integer.parseInt(v[2]), z = Integer.parseInt(v[3]);
+            if (tag.equals("keel23")) {
+                if (v.length != 14) throw new AssertionError("missing live resistance");
+                var r = new ReplayMaterials.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
+                cells.add(new ReplayMaterials.Cell(side, x, y, z, v[4], r));
+            } else {
+                cells.add(recordedCell(side, x, y, z, v[4]));
+            }
         }
         if (tag.equals("slide100") && !remote) {
             checkInputFence(cells);
@@ -516,7 +518,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean measuredContact = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel23" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || measuredContact) {
@@ -580,13 +582,31 @@ class Replay {
             int expected = switch (tag) {
                 case "underside" -> historical ? 2 : 4;
                 case "reload" -> 9;
-                case "interlocked", "turn", "seam" -> 1;
+                case "interlocked", "turn", "seam", "keel23" -> 1;
                 default -> 0;
             };
             var audit = m.inspect(a, b);
             if (audit.raw() != expected || audit.unresolved() != 0
                     || m.localOverlaps(a, b) != audit.raw() || m.unresolved(a, b) != audit.unresolved())
-                throw new AssertionError("unresolved contact after the measured step");
+                throw new AssertionError("unresolved contact after the measured step " + audit);
+            if (tag.equals("keel23")) {
+                var x = m.all.get(1845);
+                var y = m.all.get(4244);
+                var candidates = Set.copyOf(m.close);
+                if (!m.unloading(x, y, candidates)) throw new AssertionError("lost receding edges");
+                for (var edge : List.of(x, y)) {
+                    double saved = edge.q.left;
+                    edge.q.left = edge.q.price;
+                    if (m.unloading(x, y, candidates))
+                        throw new AssertionError("accepted previously intact edge");
+                    edge.q.left = saved;
+                }
+                var end = new Vector3d(y.y);
+                y.y.set(y.x).sub(x.x).add(x.y);
+                if (m.unloading(x, y, candidates))
+                    throw new AssertionError("accepted unsupported withdrawal");
+                y.y.set(end);
+            }
             if (!historical && (tag.equals("reload") || tag.equals("underside") || tag.equals("seam"))) {
                 // No blanket permission for overlapped material. Remove
                 // this step's evidence and require the guard to reject.
@@ -638,6 +658,7 @@ class Replay {
             }
         }
         run("bearing100");
+        run("keel23");
         run("sky100");
         run("seam");
         run("slip");

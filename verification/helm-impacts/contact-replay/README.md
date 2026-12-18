@@ -570,3 +570,23 @@ once at commit. A delayed consumer reconstructs mass, centre and inertia from
 the complete list. Its membership must match the per-step reconstruction.
 Only that per-step reconstruction drives the next interval. This in-memory
 list is scoped to one solve episode and supplies no restart durability.
+
+## Vertical spin after the underside strike
+
+The drop23 flight used both stock builds and two successive helm lift inputs.
+The Endeavour weighed 2,516,200 kg and the Endeavour 5 weighed 7,265,200 kg.
+Relative vertical speed at first load was 83.350 m/s. Centre-line closure
+was 59.288 m/s. Damage persisted on 1,723 upper and 102 lower cells. At
+26402 the response failed before the lower ship's brake or the subsequent
+ground strike. This is a failed gameplay run.
+
+The keel23 snapshot keeps the live catalog's crush and shear values after
+the 12 original fields on every cell. The last trial converged in nine passes
+but failed validation. One pair of already crushed edges started with
+4.446 mm overlap and withdrew to 3.691 mm. Their separating motion alone
+recovered the excess above the 4.000 mm reload interval. The new check
+requires both surfaces to have previously yielded, stable supporting edges
+throughout the sweep, increasing projected centre separation sufficient to
+recover the excess and a final overlap inside the interval. Removing either
+surface's damage history or removing the separating motion must fail.
+The residual stays visible to the overlap audit and blocks native release.

@@ -1569,7 +1569,19 @@ class ContactSolver {
         double allowance = x.ramp(x.size.get(i)) * Math.abs(axis.dot(u.start[i]))
                 + y.ramp(y.size.get(j)) * Math.abs(axis.dot(v.start[j]));
         double remaining = x.radius(end, u.end) + y.radius(end, v.end) - Math.abs(endDelta.dot(end));
-        if (!(first <= allowance && remaining < first)) return 0;
+        if (!(remaining < first)) return 0;
+        if (first > allowance) {
+            // An interlocked edge can arrive above the ramp while both crushed
+            // faces are withdrawing. Do not turn old penetration into a tensile
+            // impulse. Require the SAME edge features through the entire sweep.
+            // Centre separation alone must recover the excess, independently
+            // of any reduction in projected width caused by neighbouring cuts.
+            double separation = Math.abs(endDelta.dot(end)) - Math.abs(startDelta.dot(axis));
+            if (closest < 6 || !(x.q.left < x.q.price && y.q.left < y.q.price)
+                    || !(remaining <= allowance && first - separation <= allowance)
+                    || !sameEdges(closest, before.axes, grid.axes)) return 0;
+            return lastDepth;
+        }
         if (Math.abs(endDelta.dot(end)) > Math.abs(startDelta.dot(axis))) return lastDepth;
         // A rotating corner can withdraw from a face even when the two
         // centres approach. For a face axis, track the same supporting
