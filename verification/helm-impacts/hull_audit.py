@@ -74,15 +74,20 @@ def reconstruct(hull, saved, lines):
     return Counter(len(island(p, at_landing)) for p in ground)
 
 
-def census(path):
+def census_states(path):
     result = {}
     for row in Path(path).read_text().splitlines():
         xyz, value = row.split('=Block{', 1)
         p = tuple(map(int, xyz.split(',')))
         if p in result or len(p) != 3:
             raise ValueError("invalid census")
-        result[p] = value.split('}')[0]
+        name, properties = value.split('}', 1)
+        result[p] = name, properties
     return result
+
+
+def census(path):
+    return {p: state[0] for p, state in census_states(path).items()}
 
 
 def _plate(line, hulls):

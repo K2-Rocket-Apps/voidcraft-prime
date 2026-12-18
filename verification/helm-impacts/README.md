@@ -1695,3 +1695,26 @@ spent 666,668 J without breaking another cell. The saved target and attacker
 lost 103 and 52 cells. The target lost a reactor. The attacker lost a
 launcher and two magazines. Axial separation was 9.029 m/s and the run
 had 131 stale frames. The first episode failed both payment timing checks.
+
+### Directional propulsion after contact (#995)
+
+Run the physical inventory after verifying coverage of both shipyards. Use
+a recording with one initial fit per hull (revision 1 to 2), a complete
+saved census with block properties, and no construction or relocation.
+
+    python3 propulsion.py client.log census.txt
+
+Each row gives ship, engine type, local thrust direction and surviving
+count over installed count. Exhaust faces the opposite direction (ADR-0046).
+Count each original location once. A survivor may be unpowered, isolated
+from the helm or attached to a fragment. Verify commanded motion separately.
+
+In the experimental back30 Survival flight, two full Endeavours met at
+30.469 m/s. The pilot sent Back through the flight view on the first
+failures. The piloted hull lost both north-pushing thrusters, retained
+five of eight east-pushing ones and retained all eight west-pushing ones.
+The target lost all four south-pushing main engines. All 155 removals
+were applied by the first outward movement and verified on disk (66 and
+89). The pair still had 40 native cube intersections at the end of the
+recording. This run fails the handoff requirement. These figures come
+from a separate prototype with the regular damage path disabled.
