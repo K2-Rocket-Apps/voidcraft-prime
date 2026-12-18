@@ -151,17 +151,22 @@ class ContactSolver {
                 rot.set(body.q).integrate(dt, w.x, w.y, w.z).normalize();
                 return;
             }
+            var change = body.inverse.transform(angularImpulse, new Vector3d()).mul(sign);
+            endSpin(drive, change, dt, rot.set(body.q));
+        }
+
+        // Predict the native rate as well as the pose. A direct angular
+        // impulse sum omits normalization and the moving drive lever.
+        static Vector3d endSpin(Drive drive, Vector3d change, double dt, Quaterniond rot) {
             var omega = new Vector3d(drive.initialSpin());
             var lever = new Vector3d(drive.lever());
             var force = drive.scaledForce();
             var torque =
                     new Vector3d(drive.angularChange()).sub(lever.cross(force, new Vector3d()));
-            var change = body.inverse.transform(angularImpulse, new Vector3d()).mul(sign);
             var sum = new Vector3d();
             var step = new Quaterniond();
             int substeps = 20;
             double halfStep = dt / (2 * substeps);
-            rot.set(body.q);
             for (int k = 0; k < substeps; k++) {
                 omega.fma(1.0 / substeps, lever.cross(force, sum).add(torque).add(change));
                 step.set(halfStep * omega.x, halfStep * omega.y, halfStep * omega.z, 1).normalize();
@@ -171,6 +176,7 @@ class ContactSolver {
                 step.transform(torque);
             }
             rot.normalize();
+            return omega;
         }
 
         void set(Body h, double dt, Vector3d j, Vector3d spin, double sign) {
@@ -1574,6 +1580,7 @@ class ContactSolver {
         // estimate is reserved for one restart. Neither is applied.
         boolean supported = continuousFloor && Double.isInfinite(b.mass)
                 && j.lengthSquared() > 0 && j.isFinite() && torqueA.isFinite();
+        boolean wasLoaded = false;
         boolean bearing = supported && j.y < 0 && a.v.y <= .525 * j.y / a.mass;
         Vector3d previousImpulse = supported ? new Vector3d(j) : null;
         Vector3d previousMoment = supported ? new Vector3d(torqueA) : null;
@@ -1613,13 +1620,19 @@ class ContactSolver {
             double work = solve(dt);
             routing = false;
             if (current != published) return null;
-            if (!Double.isFinite(work)) {
+            // A rolling wreck can lose the last bearing point on a trial.
+            // The free pose has no contact stiffness. Bracket the edge with
+            // the last loaded trial instead of using a secant across the
+            // discontinuity. A genuinely free first prediction still exits.
+            boolean lostSupport = supported && wasLoaded && work == 0 && pass >= firstSecant;
+            if (!Double.isFinite(work) || lostSupport) {
                 if (pass < firstSecant) return null;
                 p.lerp(new Vector3d(lastX[0], lastX[1], lastX[2]), .5);
                 q.lerp(new Vector3d(lastX[3], lastX[4], lastX[5]).mul(15), .5);
                 z.lerp(new Vector3d(lastX[6], lastX[7], lastX[8]).mul(15), .5);
                 continue;
             }
+            wasLoaded = work > 0;
             // A fixed foundation receives angular momentum but its moment
             // cannot change a trial pose. Its lever depends on the arbitrary
             // terrain origin. Exclude those three dependent components from

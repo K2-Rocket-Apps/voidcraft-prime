@@ -14,6 +14,18 @@ final class ForecastCheck {
     }
 
     public static void main(String[] args) throws IOException {
+        // Air-off diagnostic, ground steps 30854 to 30860. No helm load.
+        var start = new Vector3d(-1.7548096595277316, -0.14189134085434105, 1.306694501421452);
+        var recorded = new Vector3d(-1.0804449663881373, -0.12824894146790322, 1.3327295197825493);
+        var moment = new Vector3d(-6.432376108253367E7, -1301203.5708539162, -2484186.558331104);
+        var transfer = moment.mul(-1.0 / 9.538555501858972E7);
+        if (start.add(transfer, new Vector3d()).distance(recorded) < 1e-5)
+            throw new AssertionError("lost the measured spin discrepancy");
+        var zero = new Vector3d();
+        var drive = new ContactSolver.Pose.Drive(start, zero, zero, zero);
+        var predicted = ContactSolver.Pose.endSpin(drive, transfer, 1. / 60, new org.joml.Quaterniond());
+        if (!(predicted.distance(recorded) < 1e-8))
+            throw new AssertionError("normalization attributed to outside torque");
         var test = new LoadHistory();
         var previous = new Vector3d(8, 1, 3);
         if (test.forecast(previous) || previous.x != 8) throw new AssertionError("missing fallback");

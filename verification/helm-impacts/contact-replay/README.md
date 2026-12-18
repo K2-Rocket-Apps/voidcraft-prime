@@ -904,3 +904,23 @@ broke the 100 m/s severity sweep at interval 31. Restricting the early
 change to two thin layers reduced it to seven passes but failed at 300 m/s
 at interval 7. Both optimizations were discarded. The validated retry is
 too expensive to count as a real-time performance pass.
+
+### Corner unloading during rollover
+
+The `wreck` fixture preserves the 528 surviving cells at recorder step
+34400 of air41. The target had lost 1,348 cells in the underside hit and
+560 on the protected floor. For this diagnostic only, aerodynamic forces
+were disabled on the target after ship separation. This isolates ground
+contact and cannot qualify normal flight.
+
+The loaded corner disappeared in a trial pose. Using that unloaded trial
+to estimate contact stiffness made the next trial cross the edge again.
+The replay now bisects toward the last loaded pose after losing support.
+A free initial trial can still lift off. The recorded case settles in 15
+of the same 32 passes, spending 61.30 J without material intersection.
+
+The control also isolates a spin prediction error. At 30854, adding
+angular impulse directly differed from the next measured rate by
+1.27e-5 rad/s. Predicting the end rate with the same twenty normalized
+rotation increments as the pose reduced that difference below 1e-9 rad/s.
+This corrects the forecast only. It adds no impulse or material work.
