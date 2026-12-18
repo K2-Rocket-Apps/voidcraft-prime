@@ -1289,3 +1289,20 @@ round-off in those centres is included in the swept clearance margin.
 Original-cube clearance still guards delayed shape rebuilds. This check
 does not certify the host's inertia tensor or replace a native rebuild
 notification.
+
+### Stalled host observations
+
+A frozen ship can still gain velocity from thrust. The recorded
+stalled.txt pair now includes a replay that perturbs the reported
+velocity of the frozen ship by 0.1 m/s without advancing its pose.
+The original velocity equality check admitted this as new travel.
+The detector compares physical pose, treating opposite quaternion signs
+as equivalent. With surveyed bounds, the two-centimetre travel test
+includes rotation about the mass centre. This is a conservative guard,
+not a measurement of contact work. It cannot make a missing pose valid.
+
+For a failed flight, owned_receipts.audit_drain reconciles the issued
+prefix with timed server drains and independently counted saved losses.
+The input must still fail the normal handoff audit. A 298.46 m/s flight
+stalled after 2,604 issued failures. The interrupted save held losses
+of 670 and 370, so that flight fails both checks.

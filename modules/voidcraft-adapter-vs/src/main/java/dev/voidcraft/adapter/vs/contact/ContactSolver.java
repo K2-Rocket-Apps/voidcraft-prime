@@ -57,11 +57,19 @@ class ContactSolver {
     // A stale pose is a break in the measured trajectory. Do not feed the
     // other ship's intervening travel into the crush work equation.
     static boolean stalled(Body previous, Body current, double dt) {
-        return previous.v.length() * dt > .02
-                && previous.p.equals(current.p)
-                && previous.q.equals(current.q)
-                && previous.v.equals(current.v)
-                && previous.spin.equals(current.spin);
+        return stalled(previous, current, dt, null);
+    }
+
+    static boolean stalled(Body previous, Body current, double dt, Envelope.Box hull) {
+        // Load freezes can keep integrating forces. Neither thrust nor a
+        // quaternion sign change proves a new sample of swept material.
+        if (!previous.p.equals(current.p)) return false;
+        var a = previous.q;
+        var b = current.q;
+        if (!a.equals(b) && !(a.x == -b.x && a.y == -b.y && a.z == -b.z && a.w == -b.w))
+            return false;
+        double rotation = hull == null ? 0 : hull.turn(previous, dt);
+        return previous.v.length() * dt + rotation > .02;
     }
 
     static final double EPS = 1e-8;

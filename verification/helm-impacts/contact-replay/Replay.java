@@ -222,9 +222,26 @@ class Replay {
         first.spin.zero();
         if (ContactSolver.stalled(first, first, 1. / 60))
             throw new AssertionError("rest marked stale");
+        // The host can continue to apply thrust during a load freeze.
+        // A velocity change by itself is not evidence of any motion.
+        afterB.v.z += .1;
+        if (!ContactSolver.stalled(second, afterB, 1. / 60))
+            throw new AssertionError("frozen ship gained travel from thrust");
+        afterB.v.set(second.v);
         afterB.q.rotateY(.002);
         if (ContactSolver.stalled(second, afterB, 1. / 60))
             throw new AssertionError("rotation was integrated");
+        var hull = new Envelope.Box(first.origin, new Vector3d(13.5, 5, 24));
+        first.spin.set(0, .4, 0);
+        if (!ContactSolver.stalled(first, first, 1. / 60, hull))
+            throw new AssertionError("frozen rotating bow admitted as fresh crush");
+        first.spin.set(0, .0001, 0);
+        if (ContactSolver.stalled(first, first, 1. / 60, hull))
+            throw new AssertionError("noise marked stale");
+        second.q.set(-second.q.x, -second.q.y, -second.q.z, -second.q.w);
+        afterB.q.set(-second.q.x, -second.q.y, -second.q.z, -second.q.w);
+        if (!ContactSolver.stalled(second, afterB, 1. / 60, hull))
+            throw new AssertionError("quaternion sign flip credited as motion");
     }
 
     static void checkInputFence(List<ContactMaterial.Cell> cells) throws IOException {
