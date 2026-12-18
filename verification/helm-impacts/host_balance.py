@@ -28,12 +28,51 @@ def cross(a, b):
     return [a[i-2]*b[i-1] - a[i-1]*b[i-2] for i in range(3)]
 
 
+def rotate(q, v):
+    twice = [2*x for x in cross(q[:3], v)]
+    return [a + q[3]*b + c for a,b,c in zip(v, twice, cross(q[:3], twice))]
+
+
+def coast_sweep(f, side, mass, inertia):
+    # Preserve the velocity at the rotating survivor centre while native
+    # geometry still carries removed mass. Reconstruct the twenty Classic
+    # orientation increments from the pre-contact drive, never from MAPPED.
+    i = 3 * side
+    start, drive, pose = f['INPUT'], f['DRIVE'], f['ACTIVE']
+    arm = [start[1+i+t] - f['HOST'][1+i+t] for t in range(3)]
+    if not any(arm):
+        return arm
+    q = start[19+4*side:23+4*side]
+    if abs(math.hypot(*q)-1) > 1e-8:
+        raise ValueError('invalid survivor rotation')
+    initial = current = rotate(q, arm)
+    omega = drive[7+i:10+i]
+    change = [(start[13+i+t] - omega[t]) / .525 for t in range(3)]
+    lever = f.get('OFFSET', [0.]*13)[1+i:4+i]
+    air = f.get('AIR', [0.]*7)[1+i:4+i]
+    offset = cross(change, initial)
+    force = [((start[7+i+t]-pose[9+i+t])/.525 - offset[t]) * mass/inertia
+             - air[t]/(60*inertia) for t in range(3)]
+    torque = [a-b for a,b in zip(change, cross(lever, force))]
+    for _ in range(20):
+        omega = [x+(y+z)/20 for x,y,z in zip(omega, torque, cross(lever, force))]
+        scale = math.hypot(2400., *omega)
+        step = [x/scale for x in omega] + [2400./scale]
+        current, lever, torque = (rotate(step, vec) for vec in (current, lever, torque))
+        omega = [x*step[3] for x in omega]
+    return cross(f['SPIN'][1+i:4+i], [a-b for a,b in zip(initial, current)])
+
+
 def audit(lines):
     lines = list(lines)
     timing = mass_timing.audit(lines)
     sizes = dict(ACTIVE=21, DRIVE=19, INPUT=29, HOST=9, SPIN=7, EXPORTED=17, STEP=26, MAPPED=13)
     if any(line.partition('VCERODE ')[2].startswith('REBASE ') for line in lines):
         sizes['REBASE'] = 7
+    if any('VCERODE OFFSET ' in line for line in lines):
+        sizes['OFFSET'] = 13
+    if any('VCERODE AIR ' in line for line in lines):
+        sizes['AIR'] = 7
     frames = {}
     parity, responses = set(), set()
     preflight = {}
@@ -96,8 +135,11 @@ def audit(lines):
         k = first.step
         f, nxt = frames[k], frames.get(k + 6)
         correction = f.get('REBASE', [0.] * 7)
-        needs_command = first.work > 0 or any(correction[1:])
-        if sizes.keys() - {'MAPPED'} - f.keys() or ('MAPPED' in f) != needs_command:
+        if sizes.keys() - {'MAPPED'} - f.keys():
+            raise ValueError(f'incomplete frame at {k}')
+        displaced = f['INPUT'][1:7] != f['HOST'][1:7]
+        needs_command = first.work > 0 or any(correction[1:]) or displaced
+        if ('MAPPED' in f) != needs_command:
             raise ValueError(f'incomplete frame or wrong command count at {k}')
         if nxt and not {'INPUT', 'DRIVE', 'ACTIVE'} <= nxt.keys():
             raise ValueError(f'missing next measurement at {k}')
@@ -123,9 +165,10 @@ def audit(lines):
             if outgoing < 0 or (sample.after == mass and outgoing != 0):
                 raise ValueError(f'invalid exported energy at {k}')
             if first.work == 0:
+                sweep = coast_sweep(f, side, sample.host, native)
                 for t in range(3):
-                    change = sample.host * correction[1+i+t]
-                    if target[1+i+t] != change or target[7+i+t] != 0:
+                    change = sample.host * (correction[1+i+t] + sweep[t])
+                    if abs(target[1+i+t] - change) > 1e-6 or target[7+i+t] != 0:
                         raise ValueError(f'unexplained coast command at {k}')
             if not nxt:
                 continue

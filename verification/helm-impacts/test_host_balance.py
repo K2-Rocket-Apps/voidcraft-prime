@@ -1,3 +1,4 @@
+import math
 import unittest
 
 from host_balance import audit
@@ -88,6 +89,31 @@ class HostBalance(unittest.TestCase):
             audit(data[:-1] + ['VCERODE MAPPED 12 4 ' + '0 ' * 11])
         with self.assertRaises(ValueError):
             audit(data[0:-3] + data[-2:])
+
+    def test_coasting_with_a_rotating_survivor_arm(self):
+        # A 1 m centre offset turns about Z at 1 rad/s. No mass changes
+        # in this interval. The moving centre needs a linear correction
+        # but no extra work or angular impulse.
+        data = []
+        for line in pair():
+            row = line.split()
+            if row[2] == '12':
+                if row[1] == 'INPUT':
+                    row[3], row[17], row[24] = '1', '1', '1'
+                if row[1] in ('DRIVE', 'SPIN', 'ACTIVE'):
+                    row[{'DRIVE': 11, 'SPIN': 5, 'ACTIVE': 19}[row[1]]] = '1'
+            data.append(' '.join(row))
+        omega = 1.
+        angle = 0.
+        for _ in range(20):
+            angle += 2 * math.atan(omega/2400)
+            omega /= math.hypot(1, omega/2400)
+        x, y = 2 * math.sin(angle), 2 * (1 - math.cos(angle))
+        command = f'VCERODE MAPPED 12 {x} {y} ' + '0 ' * 10
+        self.assertEqual(audit(data + [command])[-1].work, 0)
+        for other in ([], [command.replace(str(x), '0')], [command[:-2] + '1']):
+            with self.assertRaises(ValueError):
+                audit(data + other)
 
     def test_native_residual_is_visible(self):
         rows = audit([l.replace('DRIVE 12 1', 'DRIVE 12 0') for l in pair()])
