@@ -151,3 +151,21 @@ LAND RETURN true 47 2.26"""
                     rows.replace("RESPONSE 11", "REMOVED 11"), rows.replace("true 11", "false 11")):
             with self.assertRaises(ValueError):
                 reactions(bad.splitlines())
+
+class GroundShutdown(unittest.TestCase):
+    def test_issued_after_coverage_stop(self):
+        from ridge_receipts import audit_stop
+        rows = RidgeReceipts.trace.split('LAND OWNED 23')[0]
+        rows = rows.replace('LAND CREW 6', 'LAND STOP boundary 23 4 2\nLAND CREW 6')
+        rows += 'LAND DRAINED 6 4\n'
+        self.assertEqual(audit_stop(rows.splitlines(), (2, 2)), 4)
+        for bad in (rows.split('LAND DRAINED')[0],
+                    rows.replace('LAND DRAINED 6 4', 'LAND DRAINED 6 2'),
+                    rows.replace('LAND EDIT 6 0 3', 'LAND EDIT 6 0 0'),
+                    rows.replace('LAND PERMITTED 1', ''),
+                    rows.replace('LAND PERMITTED 1', 'LAND RESPONSE 23 6 0\nLAND PERMITTED 1'),
+                    rows.replace('LAND EDIT 6 1 1', 'LAND EDIT 6 1 4')):
+            with self.assertRaises(ValueError):
+                audit_stop(bad.splitlines(), (2, 2))
+        with self.assertRaises(ValueError):
+            audit_stop(rows.splitlines(), (3,1))

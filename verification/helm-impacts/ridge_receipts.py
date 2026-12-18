@@ -170,6 +170,49 @@ def delivery(lines, *, responses=False):
     if responses or events['RESPONSE']:
         _submissions(response_events)
 
+    terrain = _confirm(journal, events, released, issued, obstructed)
+    receipts = Result(issued - len(terrain), len(terrain), peak, *map(math.fsum, zip(*totals)))
+    return Delivery(receipts, tuple(obstructed))
+
+
+def audit_stop(lines, saved):
+    """Recovery after a coverage fault. Never use this as a successful contact pass."""
+    events = defaultdict(list)
+    journal = []
+    stopped = drained = False
+    count = issued = 0
+    for line in lines:
+        fields = line.partition('LAND ')[2].split()
+        if not fields:
+            continue
+        key, row = fields[0], fields[1:]
+        require(key not in ('FAULT', 'MISSING'), 'failed server recovery')
+        if stopped:
+            require(key not in ('CLAIM', 'RETURN', 'STEP', 'RESPONSE', 'LOAD', 'STOP'), 'response after stop')
+        if key in ('STEP', 'CREW', 'DRAIN', 'SIGNAL', 'EDIT'):
+            journal.append((key,row))
+        events[key].append(row)
+        if key == 'STEP':
+            require(len(row) == 16 and int(row[11]) >= issued, 'invalid step')
+            issued = int(row[11])
+        elif key == 'EDIT':
+            require(not drained, 'edit after drain')
+            count += 1
+        elif key == 'STOP':
+            require(len(row) == 4 and row[0] in ('boundary', 'stale') and int(row[2]) == issued
+                    and 0 <= int(row[3]) <= issued, 'invalid stop')
+            stopped = True
+        elif key == 'DRAINED':
+            require(stopped and not drained and len(row) == 2 and int(row[1]) == issued == count,
+                    'unsettled recovery')
+            drained = True
+    require(drained, 'missing recovery')
+    terrain = _confirm(journal, events, deque(), issued, [])
+    require((issued-len(terrain), len(terrain)) == tuple(saved), 'save mismatch')
+    return issued
+
+
+def _confirm(journal, events, released, issued, obstructed):
     # A notification logs its completion after the drain. Associate it
     # with exactly one preceding batch. A wakeup without budget may do
     # nothing, but it can never authorize an edit by itself.
@@ -241,8 +284,7 @@ def delivery(lines, *, responses=False):
     require(0 < len(terrain) < issued and seen == set(range(issued)), 'missing terrain or hull')
     require(Counter(int(row[0]) for row in events['PERMITTED'] if row) == Counter(terrain)
             and len(events['PERMITTED']) == len(terrain), 'terrain permission mismatch')
-    receipts = Result(issued - len(terrain), len(terrain), peak, *map(math.fsum, zip(*totals)))
-    return Delivery(receipts, tuple(obstructed))
+    return terrain
 
 
 if __name__ == '__main__':

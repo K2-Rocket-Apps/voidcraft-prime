@@ -31,6 +31,7 @@ java -Dburst="${BURST:-1}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.adapter.v
 java -Xmx384m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Ridge
 java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Underside
 java -Xmx160m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.TerrainIndex
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.TerrainBuildTest
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.ReceiptReplay
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.PairIndex
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Compliance
