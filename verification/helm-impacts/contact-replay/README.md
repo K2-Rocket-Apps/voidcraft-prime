@@ -463,3 +463,25 @@ refused-step replays keep their original assertions. Fresh coast runs rebuild al
 4,872 cells using current materials. MaterialTransfer checks the price, traction
 limit and total work of a complete cut for armor grades, hull, trim, glass and
 landing gear. It also rejects air and breach fields.
+
+## Lateral miss and validation work
+
+A space test requested the second Endeavour too close to the first spawn pad.
+The spawner moved the pad 40 m sideways. At callback 24155 the two enclosing
+spheres were less than 5 m apart and approaching at 15.77 m/s. The flight rig
+disabled normal pair contact, found zero work, and released at 24815.
+This was a miss, so it provides no low-speed impact measurement.
+
+The two transforms in miss.txt are the measured inputs at 24155. OverlapScan
+advances the relative position at constant velocity across the encounter.
+The swept box check uses the projections of both original hull bounds onto
+common axes. Each axis must admit contact within the same time window.
+Rotation adds an arc length allowance about each body's current mass centre,
+capped by the diameter. Flight callers supply prediction duration and a margin
+for host acceleration and filter lead. Passing this check only admits a candidate.
+The current velocity forecast cannot bound an unforeseen thrust or teleport.
+
+The combined audit counts both raw overlaps and those still requiring resolution
+in the same pass. The test compares its output and lattice probes with separate
+scans at 40 poses of two full ships. A separate native cube scan remains necessary
+because deformed cells can be clear while unmodified host colliders still intersect.

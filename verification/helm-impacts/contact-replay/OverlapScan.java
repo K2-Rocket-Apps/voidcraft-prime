@@ -24,6 +24,34 @@ final class OverlapScan extends ContactSolver {
         return cell;
     }
 
+    private static void checkApproaches(ContactSolver solver) throws Exception {
+        var lines = Files.readAllLines(Path.of("miss.txt"));
+        var a = Replay.body(lines.get(0));
+        var b = Replay.body(lines.get(1));
+        if (!(a.p.distance(b.p) < 2 * 27.721 + 5)) throw new AssertionError("not a sphere candidate");
+        for (int step = 0; step < 220; step++) {
+            if (Envelope.mayMeet(solver, a, b, 3. / 60, 5))
+                throw new AssertionError("claimed the measured 40 m lateral miss");
+            b.p.fma(1. / 60, b.v);
+        }
+        for (int speed : new int[]{30, 100}) {
+            lines = Files.readAllLines(Path.of("approach" + speed + ".txt"));
+            a = Replay.body(lines.get(0));
+            b = Replay.body(lines.get(1));
+            if (!Envelope.mayMeet(solver, a, b, 3. / 60, 5))
+                throw new AssertionError("lost the approaching hulls");
+            b.p.set(a.p).add(-40, 0, 0);
+            a.v.zero();
+            b.v.set(300, 0, 0);
+            if (!Envelope.mayMeet(solver, a, b, .15, 0))
+                throw new AssertionError("missed fast crossing");
+            b.v.zero();
+            b.spin.set(0, 10, 0);
+            if (!Envelope.mayMeet(solver, a, b, .25, 0))
+                throw new AssertionError("missed a rotating bow");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         var cells = new ArrayList<ReplayMaterials.Cell>();
         try (var input = new BufferedReader(new InputStreamReader(
@@ -39,6 +67,7 @@ final class OverlapScan extends ContactSolver {
         var b = Replay.body(lines.get(1));
         var full = new OverlapScan(cells);
         var indexed = new OverlapScan(cells);
+        checkApproaches(full);
         int hits = 0;
         for (int i = 0; i < 40; i++) {
             int count = full.localOverlaps(a, b);

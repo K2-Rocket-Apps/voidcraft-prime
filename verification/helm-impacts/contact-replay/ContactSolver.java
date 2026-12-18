@@ -260,6 +260,7 @@ class ContactSolver {
 
     List<TrialCell> all = new ArrayList<>();
     int failureCount;
+    final Envelope.Box boundsA, boundsB;
 
     final boolean excavate;
     private final boolean continuousFloor;
@@ -301,6 +302,8 @@ class ContactSolver {
     ContactSolver(List<ReplayMaterials.Cell> cells, boolean excavate) {
         this.excavate = excavate;
         grid = new Manifold(cells);
+        boundsA = Envelope.Box.of(grid.left);
+        boundsB = Envelope.Box.of(grid.right);
         before = new Manifold(grid);
         l = Arrays.stream(grid.left).map(TrialCell::new).toArray(TrialCell[]::new);
         r = Arrays.stream(grid.right).map(TrialCell::new).toArray(TrialCell[]::new);

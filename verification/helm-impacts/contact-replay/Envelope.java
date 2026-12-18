@@ -25,6 +25,63 @@ final class Envelope {
         return true;
     }
 
+    record Box(Vector3d middle, Vector3d half) {
+        static Box of(Node[] cells) {
+            var lo = new Vector3d(Double.POSITIVE_INFINITY);
+            var hi = new Vector3d(Double.NEGATIVE_INFINITY);
+            var cell = new Vector3d();
+            for (Node n : cells) {
+                cell.set(n.c.x(), n.c.y(), n.c.z());
+                lo.min(cell);
+                hi.max(cell.add(1, 1, 1));
+            }
+            return new Box(lo.lerp(hi, .5, new Vector3d()), hi.sub(lo).mul(.5));
+        }
+
+        double project(Vector3d axis, Vector3d[] basis, int start) {
+            return half.x * Math.abs(axis.dot(basis[start]))
+                    + half.y * Math.abs(axis.dot(basis[start + 1]))
+                    + half.z * Math.abs(axis.dot(basis[start + 2]));
+        }
+
+        double turn(Body body, double seconds) {
+            // Every material point moves at most the arc length about the current centre of mass.
+            double radius = middle.distance(body.origin) + half.length();
+            return Math.min(2, seconds * body.spin.length()) * radius;
+        }
+    }
+
+    // Reject only on a separating axis for the whole prediction window. The caller
+    // supplies the margin for changes of velocity and contact-filter lead time.
+    // Passing this broad phase alone never authorizes an impulse or material work.
+    static boolean mayMeet(ContactSolver solver, Body a, Body b, double seconds, double margin) {
+        if (!valid(a) || !valid(b) || solver.l.length == 0 || solver.r.length == 0
+                || !(seconds >= 0 && margin >= 0 && Double.isFinite(seconds + margin))) return false;
+        Box x = solver.boundsA, y = solver.boundsB;
+        var offset = y.middle.sub(b.origin, new Vector3d()).rotate(b.q).add(b.p)
+                .sub(x.middle.sub(a.origin, new Vector3d()).rotate(a.q).add(a.p));
+        var travel = b.v.sub(a.v, new Vector3d()).mul(seconds);
+        double pad = margin + x.turn(a, seconds) + y.turn(b, seconds) + 1e-7;
+        var grid = solver.grid;
+        grid.axes(a, b);
+        double enter = 0, leave = 1;
+        for (int i = 0; i < grid.axes.length; i++) {
+            if (grid.span[i] == 0) continue;
+            var axis = grid.axes[i];
+            double span = x.project(axis, grid.axes, 0) + y.project(axis, grid.axes, 3) + pad;
+            double start = offset.dot(axis), delta = travel.dot(axis);
+            if (delta == 0) {
+                if (Math.abs(start) > span) return false;
+                continue;
+            }
+            double first = (-span - start) / delta, last = (span - start) / delta;
+            enter = Math.max(enter, Math.min(first, last));
+            leave = Math.min(leave, Math.max(first, last));
+            if (enter > leave) return false;
+        }
+        return true;
+    }
+
     // The admission spheres were centred on the original mass centres.
     // Losing a section can move those centres independently of the hulls.
     // Recheck all original cubes at the actual pose before restoring the
