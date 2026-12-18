@@ -959,3 +959,25 @@ deletes the specific pair's evidence and verifies that the overlap then
 fails validation. The recorded interval spends 77.19 J over 20 passes.
 Eleven raw geometric intersections remain, all accounted for by
 unloading or recorded reload. Native contact is still unsafe.
+
+### Crew delivery under terrain pressure
+
+The lower seed 659 pass (peak47) reached first material work at
+135.095 m/s. The save verified 191 hull losses and 18,461 terrain
+losses, including 13,977 stone. The input ledger spans continued powered
+motion and a turn. Its 70.374 GJ of work over 601 loaded intervals
+must not be read as a single pre-impact kinetic energy.
+
+At tick 911 only one removal fit. The projected path visited dirt at
+(-2176,129,-2608) before the snow at y=130. The pilot's inflated box
+overlapped the still-pending snow on the next tick. ReceiptReplay
+retains that ordering failure. Within a half-step of the sweep we
+now prioritize the middle of the body. That cannot prevent exposure
+when the server lacks time for the whole volume. An additional end
+drain may consume the remainder of the same tick's time budget.
+The independent receipt audit checks each publication in sequence,
+including a first impact between the two drains.
+
+Peak47 is a failed control. The peak backlog was 4,281 and the turn
+left survey coverage at step 52778 with 79 edits still pending.
+No filter return was confirmed. There is no gameplay opt-in here.

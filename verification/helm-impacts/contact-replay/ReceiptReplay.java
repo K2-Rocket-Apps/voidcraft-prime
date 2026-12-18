@@ -33,6 +33,22 @@ final class ReceiptReplay {
         time.leave(2200);
     }
 
+    // peak47, tick 911. Only one server removal fit before the pilot
+    // reached the snow and dirt at the same distance along the flight path.
+    private static void occupiedHeight() {
+        var rocks = Map.of(new Rock(-2176, 129, -2608), 295, new Rock(-2176, 130, -2608), 297,
+                new Rock(-2176, 129, -2607), 296, new Rock(-2176, 130, -2607), 298);
+        var edits = new ReceiptOrder((x, y, z) -> rocks.getOrDefault(new Rock(x, y, z), -1));
+        edits.begin(446);
+        edits.project(-2174.9475590996444, 129.71415443703881, -2614.0044054258615,
+                -1.8908152041992257, -.12316225265548397, 134.600744220, .34, 1.8);
+        for (int expected : new int[] {297, 295, 298, 296, 0}) {
+            if (edits.next() != expected)
+                throw new AssertionError("crew protection order " + edits.next() + " instead of " + expected);
+            edits.confirm(expected);
+        }
+    }
+
     private static void guards() {
         var q = new ReceiptOrder((x, y, z) -> x == -2 && y == -1 ? 4 - z : -1);
         q.begin(3);
@@ -66,6 +82,7 @@ final class ReceiptReplay {
 
     public static void main(String[] args) throws IOException {
         sharedTime();
+        occupiedHeight();
         guards();
         var path = new HashMap<Rock, Integer>();
         int issued = 0;

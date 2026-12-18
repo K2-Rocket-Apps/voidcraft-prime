@@ -54,3 +54,20 @@ LAND RETURN true 29 0.26"""
                     rows[:-1] + [rows[-1].replace('110100', '0')], [rows[0], rows[1]]]:
             with self.assertRaises(ValueError):
                 materials(bad)
+
+    def test_end_tick_publication_cannot_authorize_earlier_edits(self):
+        split = self.trace.replace('0 0 3 0 20', '0 0 1 0 20').replace(
+            'LAND PERMITTED 2', 'LAND DRAIN 5 3 0\nLAND PERMITTED 2')
+        self.assertEqual(audit(split.splitlines()).terrain, 2)
+        for bad in (split.replace('DRAIN 5 3 0', 'DRAIN 5 3 1'),
+                    split.replace('DRAIN 5 3 0', 'DRAIN 5 2 0'),
+                    split.replace('DRAIN 5 3 0', 'DRAIN 5 3 0\nLAND DRAIN 5 3 0'),
+                    split.replace('DRAIN 5 3 0\nLAND ', '').replace('LAND OWNED 17', 'LAND DRAIN 5 3 2\nLAND OWNED 17')):
+            with self.assertRaises(ValueError):
+                audit(bad.splitlines())
+
+    def test_first_publication_at_tick_end(self):
+        split = self.trace.replace('CREW 5 0 0 0 0 0 3 0 20 false HelmConsoleMenu', 'DRAIN 5 3 0')
+        self.assertEqual(audit(split.splitlines()).terrain, 2)
+        with self.assertRaises(ValueError):
+            audit(split.replace('CREW 6 0 0 0 0 0 4 2 20 false HelmConsoleMenu', 'DRAIN 6 4 2').splitlines())

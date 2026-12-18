@@ -58,10 +58,13 @@ def materials(lines):
 
 def audit(lines):
     events = defaultdict(list)
+    journal = []
     for line in lines:
         fields = line.partition('LAND ')[2].split()
         if fields:
             events[fields[0]].append(fields[1:])
+            if fields[0] in ('CREW', 'DRAIN', 'EDIT'):
+                journal.append((fields[0], fields[1:]))
     require(not any(events[k] for k in ('FAULT', 'MISSING', 'UNCOVERED')), 'lost control or coverage')
     require(len(events['CLAIM']) == len(events['RETURN']) == 1, 'need one acquisition and release')
     start, end = events['CLAIM'][0], events['RETURN'][0]
@@ -91,38 +94,39 @@ def audit(lines):
 
     # Crew samples precede the drain on the game thread. Receipt order can
     # prioritize an occupied volume. The published prefix limits each tick.
-    crew = {}
-    prior = -1
-    for row in events['CREW']:
-        require(len(row) >= 8, 'incomplete crew sample')
-        tick, occupied, available, done = (int(row[i]) for i in (0, 4, 6, 7))
-        require(tick > prior and occupied == 0, 'repeated tick or obstructed pilot')
-        crew[tick] = available, done
-        prior = tick
-    require(crew, 'missing server ticks')
-    edits = defaultdict(list)
+    require(events['CREW'], 'missing server ticks')
+    prior, late = -1, False
+    available = accepted = 0
     terrain = set()
     seen = set()
     cells = set()
     last = None
-    for row in events['EDIT']:
+    for kind, row in journal:
+        if kind != 'EDIT':
+            if kind == 'CREW':
+                require(len(row) >= 8, 'incomplete crew sample')
+                tick, occupied, limit, done = (int(row[i]) for i in (0, 4, 6, 7))
+                require(tick > prior and occupied == 0, 'repeated tick or obstructed pilot')
+            else:
+                # A first impact between drains need not have had a start-tick sample.
+                require(len(row) == 3, 'incomplete end-tick sample')
+                tick, limit, done = map(int, row)
+                require(not late and (tick == prior or prior == -1), 'unexpected second drain')
+            require(available <= limit <= issued and done == accepted, 'incorrect game thread counter')
+            prior, late, available = tick, kind == 'DRAIN', limit
+            continue
         require(len(row) >= 8, 'incomplete edit')
         tick, side, index, ns, x, y, z = map(int, row[:7])
-        require(tick in crew and side in (0, 1) and 0 <= index < crew[tick][0],
+        require(tick == prior and side in (0, 1) and 0 <= index < available,
                 'edit before publication')
         require(last is None or tick >= last[0] and ns >= last[1], 'backward edit clock')
         last = tick, ns
         require(index not in seen and (side, x, y, z) not in cells, 'duplicate receipt')
         seen.add(index)
         cells.add((side, x, y, z))
-        edits[tick].append(index)
+        accepted += 1
         if side:
             terrain.add(index)
-    previous = accepted = 0
-    for tick, (available, done) in crew.items():
-        require(previous <= available <= issued and done == accepted, 'incorrect game thread counter')
-        accepted += len(edits[tick])
-        previous = available
     require(0 < len(terrain) < issued and seen == set(range(issued)), 'missing terrain or hull')
     require(Counter(int(row[0]) for row in events['PERMITTED'] if row) == Counter(terrain)
             and len(events['PERMITTED']) == len(terrain), 'terrain permission mismatch')

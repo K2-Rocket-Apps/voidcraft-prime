@@ -63,8 +63,13 @@ public final class ReceiptOrder {
             int hx = (int) Math.floor(Math.max(x, x + dx) + radius);
             int hy = (int) Math.floor(Math.max(y, y + dy) + height + .04);
             int hz = (int) Math.floor(Math.max(z, z + dz) + radius);
-            for (int a = lx; a <= hx; a++)
-                for (int b = ly; b <= hy; b++)
+            // Keep the nearest half-step first. Within that slice protect
+            // the centre of the body before the fringe and fall allowance.
+            int middle = (int) Math.floor(y + .5 * (height + dy));
+            for (int j = 0; j <= hy - ly; j++) {
+                int b = j == 0 ? middle : ly + j - 1;
+                if (j != 0 && b >= middle) b++;
+                for (int a = lx; a <= hx; a++)
                     for (int c = lz; c <= hz; c++) {
                         int id = lookup.find(a, b, c);
                         if (id < 0 || id >= end || applied.get(id) || queued.get(id)) continue;
@@ -72,6 +77,7 @@ public final class ReceiptOrder {
                         urgent[size++] = id;
                         queued.set(id);
                     }
+            }
         }
     }
 }
