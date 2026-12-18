@@ -42,6 +42,7 @@ class ContactSolver {
         static final double Y = .002;
         final Node q;
         int id;
+        Object prepared;
         double radius;
         final Vector3d x = new Vector3d(),
                 y = new Vector3d(),
@@ -417,6 +418,10 @@ class ContactSolver {
         pairs.add(new Pair(x, y, entry));
     }
 
+    private static double extent(double origin, int low, int count) {
+        return Math.max(Math.abs(low - origin), Math.abs((double) low + count - origin));
+    }
+
     void pairs(Body a, Body b) {
         pairs.clear();
         var ra = new Quaterniond(a.q);
@@ -434,7 +439,6 @@ class ContactSolver {
             pairs.sort(Comparator.comparingDouble(Pair::toi));
             return;
         }
-        for (var c : active) c.set(c.q.c.side() == 0 ? a : b, c.q.c.side() == 0 ? u : v);
         cached = true;
         close.clear();
         active.clear();
@@ -442,21 +446,23 @@ class ContactSolver {
         qa.set(u.rot);
         pb.set(v.p);
         qb.set(v.rot);
-        radiusA = radiusB = leverA = leverB = 0;
-        for (var y : r)
-            if (y.q.left > 0) {
-                y.set(b, v);
-                radiusB = Math.max(radiusB, y.x.distance(b.p) + 2);
-            }
+        radiusA = leverA = leverB = 0;
+        // An enclosing box provides a conservative rotation bound without transforming
+        // untouched target cells (including an entire stationary terrain volume).
+        radiusB = new Vector3d(
+                extent(b.origin.x, grid.lx, grid.nx),
+                extent(b.origin.y, grid.ly, grid.ny),
+                extent(b.origin.z, grid.lz, grid.nz)).length();
+        Object pass = new Object();
         var from = new Vector3d();
         var to = new Vector3d();
         for (var x : l)
             if (x.q.left > 0) {
-                x.set(a, u);
-                radiusA = Math.max(radiusA, x.x.distance(a.p) + 2);
+
                 // Candidate set uses original cell centres, never the surviving fraction as a grid
                 // key.
                 from.set(x.q.c.x() + .5, x.q.c.y() + .5, x.q.c.z() + .5).sub(a.origin);
+                radiusA = Math.max(radiusA, from.length() + 2);
                 to.set(from);
                 from.rotate(a.q).add(a.p).sub(b.p);
                 b.q.transformInverse(from);
@@ -484,6 +490,14 @@ class ContactSolver {
                         for (int k = z0; k <= z1; k++) {
                             TrialCell y = at(i, h, k);
                             if (y == null || y.q.left == 0) continue;
+                            if (x.prepared != pass) {
+                                x.set(a, u);
+                                x.prepared = pass;
+                            }
+                            if (y.prepared != pass) {
+                                y.set(b, v);
+                                y.prepared = pass;
+                            }
                             if (!near(x, y)) continue;
                             leverA = Math.max(leverA, x.x.distance(a.p) + 2);
                             leverB = Math.max(leverB, y.x.distance(b.p) + 2);
@@ -888,7 +902,9 @@ class ContactSolver {
             b.v.fma(1 / b.mass, j);
             a.spin.sub(wa);
             b.spin.add(wb);
-            for (TrialCell c : all)
+            // A failed iteration can leave tentative values outside the rebuilt candidate set.
+            // Only the final set was initialized and permitted to deform on this pass.
+            for (TrialCell c : active)
                 if (c.q.left > 0) {
                     if (c.left == 0) failureCount++;
                     c.q.left = c.left;

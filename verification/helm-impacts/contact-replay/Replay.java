@@ -347,6 +347,8 @@ class Replay {
             m.u.drive = forecast(a, recorded, 0);
             m.v.drive = forecast(b, recorded, 1);
         }
+        // A remote target must not even be transformed while solving this contact.
+        for (var c : m.all.subList(original, m.all.size())) c.x.set(Double.NaN);
         int initial = m.failureCount;
         double spent = m.receipts(), energy = a.energy() + b.energy();
         var pa = new BodyState(a);
@@ -371,6 +373,8 @@ class Replay {
         check(m.receipts() - spent, result.spent(), .001);
         check(impulse.distance(momentum(a).add(momentum(b))), 0, .001);
         check(spin.distance(angular(a).add(angular(b))), 0, .01);
+        for (var c : m.all.subList(original, m.all.size()))
+            if (!Double.isNaN(c.x.x)) throw new AssertionError("transformed distant target cell");
         if (m.localOverlaps(a, b) != 0 || m.nativeOverlaps(a, b) <= 0)
             throw new AssertionError("bad clearance");
         System.out.println(
