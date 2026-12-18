@@ -93,6 +93,13 @@ final class CollisionWitnessTrackerTest {
         var first = pairBody(ship, 1, 0, 0, 10, 0);
         var combined = first.withOwnedPeer(other).withOwnedTerrain().withOwnedPeer(third);
         assertEquals(new CollisionStepRing.Ownership(true, java.util.Set.of(other, third)), combined.ownership());
+        var all = combined.ownership();
+        org.junit.jupiter.api.Assertions.assertSame(all, first.withConfirmedFilters(all).ownership());
+        assertEquals(combined, first.withOwnedPeer(third).withConfirmedFilters(
+                new CollisionStepRing.Ownership(true, java.util.Set.of(other))));
+        assertEquals(combined, combined.withConfirmedFilters(CollisionStepRing.Ownership.NONE));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                first.withConfirmedFilters(new CollisionStepRing.Ownership(false, java.util.Set.of(ship))));
         assertEquals(combined, first.withOwnedTerrain().withOwnedPeer(third).withOwnedPeer(other));
         assertEquals(combined, combined.withOwnedPeer(other).withOwnedTerrain());
         assertEquals(CollisionStepRing.Ownership.NONE, first.ownership());

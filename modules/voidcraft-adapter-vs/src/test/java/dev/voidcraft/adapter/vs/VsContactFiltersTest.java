@@ -8,6 +8,8 @@ import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import java.lang.reflect.Proxy;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.valkyrienskies.core.api.world.PhysLevel;
 
@@ -77,5 +79,39 @@ class VsContactFiltersTest {
         assertTrue(book.owns(ground));
         assertFalse(book.release(level, pair, .2, true));
         assertEquals(2, enables);
+    }
+
+    @Test
+    void ringClaimsFollowConfirmedBindingsAcrossAcquisitionAndRelease() {
+        var live = Map.of(6L, a, 7L, b);
+        assertFalse(book.acquire(level, pair, .3));
+        assertTrue(book.claims("space", live).orElseThrow().isEmpty());
+        allowed = true;
+        assertTrue(book.acquire(level, reversed, .3));
+        assertTrue(book.acquire(level, ground, .4));
+        var before = book.claims("space", live).orElseThrow();
+        assertTrue(before.get(a).terrain());
+        assertEquals(Set.of(b), before.get(a).peers());
+        assertFalse(before.get(b).terrain());
+        assertEquals(Set.of(a), before.get(b).peers());
+        assertTrue(book.claims("elsewhere", live).orElseThrow().isEmpty());
+
+        // Neither a missing endpoint nor an engine ID rebound to a
+        // new incarnation should turn suppressed contact into native work.
+        assertTrue(book.claims("space", Map.of(6L, a)).isEmpty());
+        assertTrue(book.claims("space", Map.of(6L, b, 7L, a)).isEmpty());
+        var replacement = new ShipHandle(b.ship(), new ShipEpoch(2));
+        assertTrue(book.claims("space", Map.of(6L, a, 7L, replacement)).isEmpty());
+        assertTrue(book.claims("space", Map.of(6L, a, 7L, b, 0L, replacement)).isEmpty());
+        allowed = false;
+        assertFalse(book.release(level, pair, .2, true));
+        assertEquals(before, book.claims("space", live).orElseThrow());
+        allowed = true;
+        assertTrue(book.release(level, pair, .2, true));
+        var after = book.claims("space", live).orElseThrow();
+        assertEquals(Set.of(a), after.keySet());
+        assertTrue(after.get(a).terrain());
+        assertTrue(after.get(a).peers().isEmpty());
+        assertEquals(Set.of(b), before.get(a).peers());
     }
 }

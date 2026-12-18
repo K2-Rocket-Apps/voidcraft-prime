@@ -24,7 +24,13 @@ The physics callback retires any matching older forecast before testing
 the load, even for a frozen participant. The handoff cannot revive it.
 A claim must be present on the samples passed to both resistance and the
 ring writer. These guards do not grant ownership, journal edits or switch
-on a production solver. Today's released adapter supplies no claims.
+on a production solver. The adapter now builds both uses from the same snapshot
+of its confirmed filters after acquisition or release. With no filters it
+keeps the existing capture path. A missing, reassigned or duplicate
+binding refuses the whole sample before either use. The snapshot uses
+the dimension and the full ship incarnation and includes both ends of
+a ship pair. Multiple peers share one immutable set per body. Acquisition
+itself is still limited to the disposable flight rig.
 
 ## Physical interaction
 
@@ -66,7 +72,7 @@ a filter that still belongs to an earlier binding. Ground is represented
 by the actual ground body ID and no second ship handle. A rejected disable
 leaves no record. A rejected enable leaves the record intact. This table
 does not own engine objects, decide eligibility, or certify geometry.
-Only the disposable flight rig calls it so far.
+The normal callback reads this table but does not yet disable contacts.
 
 In the filter44 integrated test the first acquisition succeeded at
 4.181 m positive clearance. Release succeeded at 0.208 m, followed by a

@@ -60,6 +60,20 @@ public final class CollisionStepRing {
             return ownership.terrain() ? this : withOwnership(new Ownership(true, ownership.peers()));
         }
 
+        /** Reuse a whole confirmed snapshot instead of copying a growing peer set once per contact. */
+        public Body withConfirmedFilters(Ownership confirmed) {
+            if (confirmed.equals(Ownership.NONE)) { return this; }
+            for (var peer : confirmed.peers()) {
+                if (sample.kinematics().ship().ship().equals(peer.ship())) {
+                    throw new IllegalArgumentException("self collision filter");
+                }
+            }
+            if (ownership.equals(Ownership.NONE)) { return withOwnership(confirmed); }
+            var peers = new HashSet<>(ownership.peers());
+            peers.addAll(confirmed.peers());
+            return withOwnership(new Ownership(ownership.terrain() || confirmed.terrain(), peers));
+        }
+
         private Body withOwnership(Ownership confirmed) {
             return new Body(sample, deltaSeconds, fixed, sleeping, loadFreeze, unmodelledForces,
                     motionGeneration, knownLinearAcceleration, confirmed);

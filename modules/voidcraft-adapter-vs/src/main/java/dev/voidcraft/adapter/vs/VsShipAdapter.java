@@ -347,6 +347,7 @@ public final class VsShipAdapter {
     }
 
     private final VsCollisionSettings collisionEngine;
+    private final VsContactFilters contactFilters = new VsContactFilters();
     private final CollisionStepRing witnessSteps = new CollisionStepRing(CollisionStepRing.CAPACITY);
     private Set<CollisionDimension> witnessDimensions = Set.of();
     private volatile Map<String, DimensionKey> witnessLevels = Map.of();
@@ -2142,6 +2143,11 @@ public final class VsShipAdapter {
             witnessProducer.refuseStep();
         } else if (witnessBodies != null) {
             long began = System.nanoTime();
+            if (!contactFilters.empty()
+                    && !markOwnedIntervals(level.getDimension(), witnessDimension, views, witnessBodies)) {
+                witnessProducer.refuseStep();
+                return;
+            }
             for (var resistance : witnessSteps.resistance(witnessBodies)) {
                 PhysShip a = contactBody(level, views, resistance.a());
                 PhysShip b = resistance.b() == null ? null : contactBody(level, views, resistance.b());
@@ -2161,6 +2167,28 @@ public final class VsShipAdapter {
                     witnessDimension, collisionStep, dimensionStep, capturedAt, witnessBodies,
                     collisionEngine.engine(), witnessCaptureNanos));
         }
+    }
+
+    private boolean markOwnedIntervals(String dimension, DimensionKey key, List<PhysicsShipView> views,
+            List<CollisionStepRing.Body> bodies) {
+        var observed = new HashMap<ShipHandle, Integer>();
+        for (int i = 0; i < bodies.size(); i++) {
+            if (observed.put(bodies.get(i).sample().kinematics().ship(), i) != null) { return false; }
+        }
+        var live = new HashMap<Long, ShipHandle>();
+        for (var view : views) {
+            if (!key.equals(view.dimension())) { continue; }
+            ShipHandle ship = view.bridge().incarnation().ship();
+            if (observed.containsKey(ship) && live.put(view.engineId(), ship) != null) { return false; }
+        }
+        if (live.size() != observed.size()) { return false; }
+        var claims = contactFilters.claims(dimension, live);
+        if (claims.isEmpty()) { return false; }
+        claims.orElseThrow().forEach((ship, ownership) -> {
+            int index = observed.get(ship);
+            bodies.set(index, bodies.get(index).withConfirmedFilters(ownership));
+        });
+        return true;
     }
 
     private static PhysShip contactBody(PhysLevel level, List<PhysicsShipView> views, CollisionStepRing.Body body) {
