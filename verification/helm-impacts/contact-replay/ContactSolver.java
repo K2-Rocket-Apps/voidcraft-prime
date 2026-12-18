@@ -221,10 +221,10 @@ class ContactSolver {
     // One bit per target lattice site, rounded up at the end of each Z row.
     // Skip empty runs during sweeps without changing contact order. The native
     // release check still needs all original cells, including failed ones.
-    private final long[] occupied;
+    private final long[] occupied, original;
     private final int stride;
 
-    private void retire(ReplayMaterials.Cell c) {
+    void retire(ReplayMaterials.Cell c) {
         if (occupied == null || c.side() != 1) return;
         int z = c.z() - grid.lz;
         int row = (c.x() - grid.lx) * grid.ny + c.y() - grid.ly;
@@ -232,13 +232,21 @@ class ContactSolver {
     }
 
     int nextTarget(int x, int y, int first, int last) {
-        if (occupied == null || first > last) return first;
+        return next(occupied, x, y, first, last);
+    }
+
+    int nextOriginal(int x, int y, int first, int last) {
+        return next(original, x, y, first, last);
+    }
+
+    private int next(long[] bitsByRow, int x, int y, int first, int last) {
+        if (bitsByRow == null || first > last) return first;
         int row = (x * grid.ny + y) * stride;
         int word = first >>> 6;
-        long bits = occupied[row + word] & (-1L << first);
+        long bits = bitsByRow[row + word] & (-1L << first);
         while (bits == 0) {
             if (++word > (last >>> 6)) return last + 1;
-            bits = occupied[row + word];
+            bits = bitsByRow[row + word];
         }
         return (word << 6) + Long.numberOfTrailingZeros(bits);
     }
@@ -418,6 +426,7 @@ class ContactSolver {
             if (occupied != null)
                 occupied[(i * grid.ny + j) * stride + (k >>> 6)] |= 1L << k;
         }
+        original = occupied == null ? null : occupied.clone();
         all.addAll(Arrays.asList(l));
         all.addAll(Arrays.asList(r));
         for (int i = 0; i < all.size(); i++) {

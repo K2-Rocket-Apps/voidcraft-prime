@@ -998,3 +998,16 @@ release query remains unchanged. No positive clearance is certified
 for invalid inputs or sweeps beyond the six-metre test envelope.
 This still requires a complete terrain survey and a conservative
 motion bound supplied by the adapter before it can own a ground pair.
+
+The approach and return queries skip empty Z runs with a separate
+immutable copy of the surveyed occupancy bits. Retiring a simulated
+cell must not remove an obstacle from the native clearance query.
+The extra storage is bounded by the existing 131,072-word index limit.
+An unindexed sparse region still takes the exhaustive path.
+
+On west50, three alternating CPU runs of 48 measured passes following
+48 warmups each (-Xbatch, one active processor) produced the same sum
+of separations. Median CPU time for 576 queries fell from 1,000 ms to
+232 ms. The individual runs varied from 968 to 1,323 ms before and
+227 to 416 ms after. These are isolated query costs, excluding world
+sampling, solving, editing and replication.

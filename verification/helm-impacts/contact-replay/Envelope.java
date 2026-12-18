@@ -168,7 +168,8 @@ final class Envelope {
             int z1 = Math.min(grid.nz - 1, (int) Math.floor(centre.z + grid.span[5] + gap));
             for (int i = x0; i <= x1; i++)
                 for (int j = y0; j <= y1; j++)
-                    for (int k = z0; k <= z1; k++) {
+                    for (int k = solver.nextOriginal(i, j, z0, z1); k <= z1;
+                            k = solver.nextOriginal(i, j, k + 1, z1)) {
                         if (solver.at(i, j, k) == null) continue;
                         // The lattice key already gives the original target centre.
                         delta.set(centre.x - i, centre.y - j, centre.z - k).rotate(b.q);

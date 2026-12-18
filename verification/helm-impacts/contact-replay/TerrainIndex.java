@@ -51,6 +51,16 @@ final class TerrainIndex {
                 throw new AssertionError("missing terrain cell");
         }
         if (m.at(87, 91, 238) != null || m.at(82, 91, 224) != null) throw new AssertionError("ghost terrain");
+        // A torn target still blocks native re-entry until world edits
+        // and the host shape rebuild are confirmed.
+        for (int k : new int[] {0, 63, 126, 192, 237}) {
+            var hit = m.at(0, 0, k);
+            m.retire(hit.q.c);
+            if (m.nextTarget(0, 0, k, k) == k || m.nextOriginal(0, 0, k, k) != k)
+                throw new AssertionError("retired cell lost at " + k);
+        }
+        if (m.nextOriginal(0, 0, 64, 66) != 66 || m.nextOriginal(0, 0, 239, 238) != 239)
+            throw new AssertionError("native gap traversal");
         for (var c : m.r) m.active.add(c);
         activate(m);
         int expected = query(m);
