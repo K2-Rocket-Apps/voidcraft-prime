@@ -687,6 +687,11 @@ class ContactSolver {
         debrisEnergy = inelastic = sweptMass = 0;
     }
 
+    // The solver owns these three vectors for the duration of a contact evaluation.
+    private final Vector3d gradient = new Vector3d();
+    private final Vector3d lever = new Vector3d();
+    private final Vector3d spinVelocity = new Vector3d();
+
     double solve(double dt) {
         clearLoads();
         double paid = 0;
@@ -701,16 +706,16 @@ class ContactSolver {
             }
             // Transfer load to the approaching side of an angular contact.
             // The expected secant velocity follows directly from the gap variation.
-            Vector3d grad = normal.cross(u.w.sub(v.w, new Vector3d()), new Vector3d());
+            normal.cross(u.w.sub(v.w, spinVelocity), gradient);
             double shift = (.475 - t) * dt;
             at.fma(shift, transport);
-            shiftPressureCenter(x, y, t, grad, shift, depth / ((depart - t) * dt));
+            shiftPressureCenter(x, y, t, gradient, shift, depth / ((depart - t) * dt));
             // Direction of slip at the common impulse point. The shear component opposes
             // local relative sliding and is limited by the shear/normal flow resistance.
             slip.set(u.v)
                     .sub(v.v)
-                    .add(u.w.cross(at.sub(u.arm, new Vector3d()), new Vector3d()))
-                    .sub(v.w.cross(at.sub(v.arm, new Vector3d()), new Vector3d()));
+                    .add(u.w.cross(at.sub(u.arm, lever), spinVelocity))
+                    .sub(v.w.cross(at.sub(v.arm, lever), spinVelocity));
             double normalSpeed = slip.dot(normal);
             slip.fma(-normalSpeed, normal);
             double ratio = Math.min(shear(x), shear(y));

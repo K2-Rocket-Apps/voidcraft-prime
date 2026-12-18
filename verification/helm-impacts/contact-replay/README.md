@@ -143,3 +143,11 @@ the same 8,634 hits. The directory uses at most the existing dense index's
 reference budget and retains the sparse path for widely separated targets.
 On JVMs without per-thread allocation accounting the address checks still
 run and the harness reports the unavailable measurement.
+
+The lower ridge replay also counts allocations inside the pressure loop,
+including retries. With OpenJDK 17 and escape analysis disabled, the same
+43,525 evaluations went from 12,097,984 to 1,651,984 allocated bytes when
+the solver reused three private scratch vectors. On JVMs with allocation
+accounting, the regression allows 128 bytes per evaluation averaged over
+the run. This limit detects temporary vector churn. It has no effect on
+the contact count, transferred impulse, failure work or edit budget.

@@ -11,6 +11,35 @@ import java.nio.file.*;
 import java.util.*;
 
 class Ridge {
+    private static final class TracedSolver extends ContactSolver {
+        final com.sun.management.ThreadMXBean bean;
+        long loadBytes;
+        long loads;
+
+        TracedSolver(List<ReplayMaterials.Cell> cells) {
+            super(cells);
+            var runtime = java.lang.management.ManagementFactory.getThreadMXBean();
+            bean = runtime instanceof com.sun.management.ThreadMXBean b && b.isThreadAllocatedMemoryEnabled()
+                    ? b : null;
+        }
+
+        @Override
+        void preconditionContact(double scale, double ratio) {
+            loads++;
+            super.preconditionContact(scale, ratio);
+        }
+
+        @Override
+        double solve(double dt) {
+            if (bean == null) return super.solve(dt);
+            long id = Thread.currentThread().getId();
+            long start = bean.getThreadAllocatedBytes(id);
+            double answer = super.solve(dt);
+            loadBytes += bean.getThreadAllocatedBytes(id) - start;
+            return answer;
+        }
+    }
+
     static double inventory(ContactSolver m) {
         double mass = 0;
         for (var c : m.r)
@@ -86,7 +115,7 @@ class Ridge {
                         Double.POSITIVE_INFINITY,
                         new Matrix3d());
         b.inverse.zero();
-        var m = new ContactSolver(cells);
+        var m = new TracedSolver(cells);
         // Acquiring a ground pair must only visit terrain within reach of this hull.
         var far = Arrays.stream(m.r)
                 .max(Comparator.comparingDouble(t -> t.q.c.z())).orElseThrow();
@@ -159,6 +188,11 @@ class Ridge {
             throw new AssertionError("missing rock, hull or braking");
         if (!lower && a.v.z < 130)
             throw new AssertionError("excessive braking on the grazing track");
+        if (lower && m.bean != null) {
+            System.out.println("load pass " + m.loadBytes + " bytes for " + m.loads + " evaluations");
+            if (m.loads == 0 || m.loadBytes < 0 || m.loadBytes > 128 * m.loads)
+                throw new AssertionError("excess temporary allocation in the pressure loop");
+        }
         if (work <= 0 || m.failureCount == 0)
             throw new AssertionError("no contact in surveyed cells");
     }
