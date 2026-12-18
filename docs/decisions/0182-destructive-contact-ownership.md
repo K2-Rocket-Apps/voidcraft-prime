@@ -8,6 +8,24 @@ Keep ordinary movement, gravity, propulsion, unloaded-body handling and unrelate
 
 A positive gap before first load, matching dimension, two live body identities, current geometry, authoritative material and defense data, write permissions and reserved journal capacity are prerequisites. Failure before ownership leaves the pair native. A false return from disableCollisionBetween does not grant ownership. Never enable somebody else's filter. Never deliver an ordinary resistance command, post-response damage pulse or second native reaction for an owned interval.
 
+## Interval ownership in the step ring
+
+The adapter can attach confirmed terrain and peer claims to each immutable
+body sample. The default is empty. These claims describe the integration
+interval **starting** at that sample. The game thread checks the earlier
+sample when interpreting a measured change in velocity. It checks the latest
+sample when forecasting resistance. An earlier native impact survives a
+later acquisition, and the first sample after release cannot reissue damage
+for the last owned interval. Ship handles include the incarnation. Either
+endpoint can identify the pair, independent of traversal order. Claiming
+the ground leaves ship contacts visible and vice versa.
+
+The physics callback retires any matching older forecast before testing
+the load, even for a frozen participant. The handoff cannot revive it.
+A claim must be present on the samples passed to both resistance and the
+ring writer. These guards do not grant ownership, journal edits or switch
+on a production solver. Today's released adapter supplies no claims.
+
 ## Physical interaction
 
 1. Gather swept pairs of occupied cells. Include rotational point velocity, oriented boxes and the full time of travel. A bounding sphere can reject a distant pair. Overlapping spheres alone cannot diagnose existing contact. Two stock hulls at the recorded approach have overlapping spheres by 11.74 m but positive voxel separation.

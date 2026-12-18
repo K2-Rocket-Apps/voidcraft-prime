@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.collision;
 
 import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -8,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /** P1's bounded handoff of whole dimension steps. One physics writer and one game-thread reader. */
@@ -18,10 +20,35 @@ public final class CollisionStepRing {
     /** Keep the previous per-tick bound on capture traversal, pose reporting and narrow phase. */
     static final int MAX_DRAIN = 32;
 
+    /** Confirmed filters in force for the interval STARTING at this sample, never a prediction. */
+    public record Ownership(boolean terrain, Set<ShipHandle> peers) {
+        public static final Ownership NONE = new Ownership(false, Set.of());
+
+        public Ownership {
+            peers = Set.copyOf(peers);
+            if (peers.size() >= MAX_BODIES) {
+                throw new IllegalArgumentException("too many peers in a collision step");
+            }
+        }
+    }
+
     public record Body(CollisionWitness.Sample sample, double deltaSeconds, boolean fixed, boolean sleeping,
             boolean loadFreeze, boolean unmodelledForces, long motionGeneration,
-            Optional<WorldVector> knownLinearAcceleration) {
+            Optional<WorldVector> knownLinearAcceleration, Ownership ownership) {
+        public Body(CollisionWitness.Sample sample, double deltaSeconds, boolean fixed, boolean sleeping,
+                boolean loadFreeze, boolean unmodelledForces, long motionGeneration,
+                Optional<WorldVector> knownLinearAcceleration) {
+            this(sample, deltaSeconds, fixed, sleeping, loadFreeze, unmodelledForces, motionGeneration,
+                    knownLinearAcceleration, Ownership.NONE);
+        }
+
+        boolean ownsPairWith(Body other) {
+            return ownership.peers().contains(other.sample.kinematics().ship())
+                    || other.ownership.peers().contains(sample.kinematics().ship());
+        }
+
         public Body {
+            Objects.requireNonNull(ownership);
             Objects.requireNonNull(sample);
             Objects.requireNonNull(knownLinearAcceleration);
             if (!(deltaSeconds > 0 && deltaSeconds <= 0.1) || motionGeneration <= 0) {

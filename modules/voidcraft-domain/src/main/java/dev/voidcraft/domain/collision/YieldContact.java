@@ -33,8 +33,8 @@ final class YieldContact {
 
         Optional<Load> solve(List<Body> now) {
             if (claimed.get() || faces.isEmpty()) { return Optional.empty(); }
-            var left = current(a, now);
-            var right = b == null ? null : current(b, now);
+            var left = current(a, b, now, claimed);
+            var right = b == null ? null : current(b, a, now, claimed);
             if (left == null || b != null && right == null) { return Optional.empty(); }
             var first = motion(left);
             var other = right != null ? motion(right) : ground(first.start());
@@ -88,11 +88,18 @@ final class YieldContact {
         return Math.min(1, normalTravel * (sweep.exitBound() - sweep.fraction())) / full;
     }
 
-    private static Body current(Body wanted, List<Body> now) {
+    private static Body current(Body wanted, Body peer, List<Body> now, AtomicBoolean claimed) {
         var before = wanted.sample();
         for (var candidate : now) {
             var sample = candidate.sample();
             if (!sample.kinematics().ship().equals(before.kinematics().ship())) { continue; }
+            // A stale forecast can outlive a brief claim. Retire it even if this body is frozen
+            // or the other participant is unavailable for this particular callback.
+            if (peer == null ? candidate.ownership().terrain()
+                    : candidate.ownership().peers().contains(peer.sample().kinematics().ship())) {
+                claimed.set(true);
+                return null;
+            }
             long age = sample.capturedNanos() - before.capturedNanos();
             if (age < 0 || age > 200_000_000L || candidate.loadFreeze() || candidate.unmodelledForces()
                     || candidate.motionGeneration() != wanted.motionGeneration()

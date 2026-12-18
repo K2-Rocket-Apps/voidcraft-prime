@@ -65,6 +65,87 @@ final class CollisionWitnessTrackerTest {
         surfaces.tick(new TickStamp(1));
     }
 
+    private static CollisionStepRing.Body owned(CollisionStepRing.Body b, ShipHandle peer) {
+        var ownership = new CollisionStepRing.Ownership(peer == null,
+                peer == null ? java.util.Set.of() : java.util.Set.of(peer));
+        return new CollisionStepRing.Body(b.sample(), b.deltaSeconds(), b.fixed(), b.sleeping(), b.loadFreeze(),
+                b.unmodelledForces(), b.motionGeneration(), b.knownLinearAcceleration(), ownership);
+    }
+
+    @Test
+    void ownedRidgeIntervalDoesNotReissueDamageWhenNativeContactResumes() {
+        offer(1, List.of(owned(body(ship, 1, .8, 130), null)));
+        offer(2, .99, -1);
+        run();
+        assertTrue(tracker.latest().results().stream().noneMatch(row -> row.witness().isPresent()));
+    }
+
+    @Test
+    void ownershipStartingAfterAnImpactCannotEraseIt() {
+        offer(1, .8, 130);
+        offer(2, List.of(owned(body(ship, 2, .99, -1), null)));
+        run();
+        assertEquals(130, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void ownedFlankDoesNotBecomeAnotherSlidingWitnessWhenPairOrderReverses() {
+        var other = world.directory().resolve(world.addShip(pairFrame(.98, 0), MASS, Map.of(HULL, PLATE)))
+                .orElseThrow();
+        surfaces.demand(other.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        offer(1, List.of(owned(pairBody(other, 1, .98, 0, 0, 0), ship), pairBody(ship, 1, 0, 0, 10, 0)));
+        offer(2, List.of(pairBody(ship, 2, 0, .5, 10, -.1), pairBody(other, 2, .98, 0, 0, .1)));
+        run();
+        assertTrue(tracker.latest().results().stream().noneMatch(row -> row.witness().isPresent()));
+    }
+
+    @Test
+    void shipPairOwnershipDoesNotHideANativeRidgeHit() {
+        var other = world.directory().resolve(world.addShip(frame(400), MASS, Map.of(HULL, PLATE))).orElseThrow();
+        offer(1, List.of(owned(body(ship, 1, .8, 130), other)));
+        offer(2, .99, -1);
+        run();
+        assertEquals(130, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void terrainOwnershipStillObservesAnUnrelatedHullSlide() {
+        var other = world.directory().resolve(world.addShip(pairFrame(.98, 0), MASS, Map.of(HULL, PLATE)))
+                .orElseThrow();
+        surfaces.demand(other.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        offer(1, List.of(owned(pairBody(ship, 1, 0, 0, 10, 0), null), pairBody(other, 1, .98, 0, 0, 0)));
+        offer(2, List.of(pairBody(ship, 2, 0, .5, 10, -.1), pairBody(other, 2, .98, 0, 0, .1)));
+        run();
+        assertInstanceOf(CollisionWitness.Body.class, onlyWitness().bodyB());
+    }
+
+    @Test
+    void aFrozenOwnedSampleStillInvalidatesAnEarlierForecast() {
+        tracker.useResistance((who, cell) -> 400);
+        offer(1, -.2, 10);
+        offer(2, .3, 10);
+        tracker.ingest();
+        tracker.discover(new TickStamp(2), CollisionConfig.DEFAULTS, 11);
+        var b = owned(body(ship, 3, .8, 10), null);
+        var frozen = new CollisionStepRing.Body(b.sample(), b.deltaSeconds(), b.fixed(), b.sleeping(), true,
+                b.unmodelledForces(), b.motionGeneration(), b.knownLinearAcceleration(), b.ownership());
+        assertTrue(ring.resistance(List.of(frozen)).isEmpty());
+        assertTrue(ring.resistance(List.of(body(ship, 4, .8, 10))).isEmpty());
+    }
+
+    @Test
+    void aForecastCannotPushAnOwnedHullOrSurviveTheHandoff() {
+        tracker.useResistance((who, cell) -> 400);
+        offer(1, -.2, 10);
+        offer(2, .3, 10);
+        tracker.ingest();
+        tracker.discover(new TickStamp(2), CollisionConfig.DEFAULTS, 11);
+        assertTrue(ring.resistance(List.of(owned(body(ship, 3, .8, 10), null))).isEmpty());
+        assertTrue(ring.resistance(List.of(body(ship, 4, .8, 10))).isEmpty());
+    }
+
     @Test
     void approachSuppliesOnlyOneLoadAtTheActualSubstepAndNeverOnRemovedGeometry() {
         tracker.useResistance((who, cell) -> 400);

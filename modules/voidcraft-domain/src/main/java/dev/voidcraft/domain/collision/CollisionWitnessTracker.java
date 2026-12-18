@@ -370,12 +370,13 @@ public final class CollisionWitnessTracker {
                 .thenComparingLong(body -> body.ship().ship().value()));
         for (int i = 0; i < bodies.size(); i++) {
             Body a = bodies.get(i);
-            if (a.historical()) {
+            // The previous sample starts this interval. A handoff at the end cannot change
+            // which solver supplied the impulse that the tracker would otherwise measure.
+            if (a.before.ownership().terrain()) {
+                supports.remove(a.ship());
+            } else if (a.historical()) {
                 terrain(a, tick, config, work, matchProvisional(a, null, config, work));
-                continue;
-            }
-            boolean lostSupport = supportLost(a, work);
-            if (!lostSupport) {
+            } else if (!supportLost(a, work)) {
                 List<Patch> matched = matchProvisional(a, null, config, work);
                 if (matched.isEmpty() && supports.containsKey(a.ship()) && quietOnSupport(a)) {
                     work.add(a, null, Classification.NON_DAMAGING_REST, Reason.TOUCHING);
@@ -383,6 +384,7 @@ public final class CollisionWitnessTracker {
                     terrain(a, tick, config, work, matched);
                 }
             }
+            if (a.historical()) { continue; }
             for (int j = i + 1; j < bodies.size(); j++) {
                 Body b = bodies.get(j);
                 if (b.historical()) { continue; }
@@ -401,6 +403,7 @@ public final class CollisionWitnessTracker {
                 }
                 Body first = a.ship().ship().value() < b.ship().ship().value() ? a : b;
                 Body second = first == a ? b : a;
+                if (first.before.ownsPairWith(second.before)) { continue; }
                 List<Patch> matched = matchProvisional(first, second, config, work);
                 if ((moving(a) || moving(b)) && intersects(a.bounds, b.bounds)) {
                     ships(first, second, tick, config, work, matched);
@@ -434,12 +437,14 @@ public final class CollisionWitnessTracker {
                         k.angularVelocityRadiansPerSecond().scaled(duration));
                 var body = new Body(current.before, last, current.extent, motion, motion.bounds(current.extent),
                         WorldVector.ZERO, current.engine, List.of());
-                if (world && motion.travel().length() > 2 * duration && probe.pairChecks++ < MAX_PAIRS) {
+                if (world && !last.ownership().terrain() && motion.travel().length() > 2 * duration
+                        && probe.pairChecks++ < MAX_PAIRS) {
                     terrain(body, tick, config, probe, List.of());
                 }
                 if (!pairs) { continue; }
                 for (var other : future) {
                     if (probe.pairChecks++ >= MAX_PAIR_CHECKS) { break; }
+                    if (last.ownsPairWith(other.after)) { continue; }
                     if (intersects(body.bounds, other.bounds) && (moving(body) || moving(other))) {
                         ships(body, other, tick, config, probe, List.of());
                     }
