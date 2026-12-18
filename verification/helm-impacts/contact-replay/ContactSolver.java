@@ -1713,7 +1713,8 @@ class ContactSolver {
             for (int i = i0; i <= i1; i++)
                 for (int j = j0; j <= j1; j++)
                     next:
-                    for (int k2 = k0; k2 <= k1; k2++) {
+                    for (int k2 = nextTarget(i, j, k0, k1); k2 <= k1;
+                            k2 = nextTarget(i, j, k2 + 1, k1)) {
                         TrialCell y = at(i, j, k2);
                         if (y == null) continue;
                         var cy = center(y, b, v, mode);

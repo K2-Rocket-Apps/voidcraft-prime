@@ -655,3 +655,15 @@ with no extrapolation. One of 37 feet would receive 210.66 kN against a
 104.04 kN limit. Replaying this pose rejects the original distribution
 and accepts the weighted retry with the same conservation checks as berth.
 The later rejection at 36410 is a different frame and remains unverified.
+
+### Reusing the occupancy index during overlap checks
+
+After convergence, visit only occupied positions in the target Z row.
+Retire a position only when the failure commits. The separate native
+clearance proof in Envelope still visits the original cubes. Compare the
+combined scan against two exhaustive scans for each of 40 measured-approach
+poses with added rotation. All paths found 38,703 intersections. The combined
+scan took 249,691 lattice lookups before indexing and 52,103 afterwards.
+Alternating the two combined scans in one JVM gave median thread CPU times
+of 0.486 and 0.478 ms per pose over 24 batches each. This small difference
+does not establish a live server improvement.

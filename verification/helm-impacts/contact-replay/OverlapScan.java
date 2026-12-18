@@ -12,6 +12,12 @@ import org.joml.Vector3d;
 /** Compare the repeated handoff checks on two stock hulls against the separate scans. */
 final class OverlapScan extends ContactSolver {
     private long probes, walks;
+    private boolean exhaustive;
+
+    @Override
+    int nextTarget(int x, int y, int first, int last) {
+        return exhaustive ? first : super.nextTarget(x, y, first, last);
+    }
 
     @Override
     void pairs(Manifold.Body a, Manifold.Body b) {
@@ -98,6 +104,7 @@ final class OverlapScan extends ContactSolver {
         var b = Replay.body(lines.get(1));
         var full = new OverlapScan(cells);
         var indexed = new OverlapScan(cells);
+        full.exhaustive = true;
         checkApproaches(full);
         new OverlapScan(cells).checkSeparated();
         int hits = 0;
@@ -113,6 +120,7 @@ final class OverlapScan extends ContactSolver {
         }
         if (hits == 0 || full.probes == 0) throw new AssertionError("incomplete exercise");
         System.out.println(hits + " hits, lattice probes " + full.probes + " vs " + indexed.probes);
-        if (indexed.probes * 2 != full.probes) throw new AssertionError("duplicate audit traversal");
+        if (hits != 38703 || indexed.probes * 3 >= full.probes)
+            throw new AssertionError("still visiting empty lattice positions");
     }
 }
