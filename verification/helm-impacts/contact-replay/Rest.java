@@ -21,6 +21,7 @@ final class Rest {
         run("keelrest", 826);
         run("lean", 754);
         run("bank", 896);
+        run("heel", 756);
         run("berth", 651);
         run("rest", 598);
         run("corner", 454);
@@ -43,7 +44,7 @@ final class Rest {
     private static Manifold.Body run(String tag, int count, double shift) throws Exception {
         var d = Arrays.stream(Files.readAllLines(Path.of(tag + ".txt")).get(0).trim().split(" "))
                 .mapToDouble(Double::parseDouble).toArray();
-        boolean history = tag.equals("lean") || tag.equals("bank");
+        boolean history = tag.equals("heel") || tag.equals("lean") || tag.equals("bank");
         var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
                 new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(history ? d[34] : d[26]));
         a.p.add(shift, 0, -shift);

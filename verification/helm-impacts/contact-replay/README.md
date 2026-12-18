@@ -806,3 +806,12 @@ within the quadratic yield resolution. Recompute the entry and the final
 overlap checks. The step spends 341.128 MJ in 18 passes. There are 354
 nominal cube intersections, so handing back native collision here would
 still be unsafe.
+
+The heel fixture records tow34 after a 76.820 m/s vertical strike and
+47.546 m/s descent. This left 756 surviving cells after 395 further
+failures on the ground. At callback 36140 the cold solve was improving
+but still exhausted the 32-pass budget. On the continuous protected floor
+start from the last measured reaction if that force opposes descent
+without predicting lift. Keep zero load as the alternative in that case.
+This is a starting estimate only. Resolve all contacts and test work and
+momentum again. Heel now converges in 12 passes, lean in 10, bank in 10.

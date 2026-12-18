@@ -1511,13 +1511,21 @@ class ContactSolver {
         resolveTies = false;
         double best = Double.POSITIVE_INFINITY;
         int improved = 0, firstSecant = 2;
-        // A rolling wreck can have stable bearing loads even when it cannot
-        // yet rest. Reserve the previous measured reaction as an alternative
-        // initial estimate only. No old work, slip planes or impulse is applied.
+        // A rolling wreck can still carry most of its weight. Start from
+        // the last measured reaction only if it opposes downward motion
+        // without predicting lift over the integrated step. The other
+        // estimate is reserved for one restart. Neither is applied.
         boolean supported = continuousFloor && Double.isInfinite(b.mass)
                 && j.lengthSquared() > 0 && j.isFinite() && torqueA.isFinite();
+        boolean bearing = supported && j.y < 0 && a.v.y <= .525 * j.y / a.mass;
         Vector3d previousImpulse = supported ? new Vector3d(j) : null;
         Vector3d previousMoment = supported ? new Vector3d(torqueA) : null;
+        if (bearing) {
+            p.set(previousImpulse);
+            q.set(previousMoment);
+            previousImpulse.zero();
+            previousMoment.zero();
+        }
         contacts.clear();
         cached = false;
         before.axes(a, b);
@@ -1525,7 +1533,7 @@ class ContactSolver {
             trialPasses = pass;
             u.set(a, dt, p, q, -1);
             v.set(b, dt, p, z, 1);
-            if (pass == 1 && separated(a, b, dt)) {
+            if (pass == 1 && !bearing && separated(a, b, dt)) {
                 clearLoads();
                 pairs.clear();
                 active.clear();
