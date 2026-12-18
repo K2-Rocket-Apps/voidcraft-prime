@@ -1194,3 +1194,28 @@ the former charged excavation. Both now lose 194 additional hull cells
 over ten loaded steps, with 686.001 MJ paid by the hull. The surface is
 a full voxel envelope. This does not verify partial dripstone geometry
 or the interrupted mountain flight.
+
+### Forward-only interlock after the first reversal
+
+The straight81 seated helm run held forward thrust without the extra Up
+input used by earlier response probes. Both 2,436-cell Endeavours were
+unshielded, in space, with the ordinary damage path disabled. At 100.15 m/s
+the saved ships lost 482 and 1,183 blocks. Only 492 edits had reached the
+server by the first reversal. The host then refused step 32027. This is a
+failed flight, including an incomplete host energy audit.
+
+`straight100.real.frame.gz` preserves both poses, drives, inertias, resistance
+quotes and 4,872 cell states entering that step. During the failed solve the
+residual oscillated between bearing planes. One improved trial postponed
+the single restart until pass 22, too late to settle within 32 passes.
+For two moving hulls the solver now checks after a full correction history
+whether the most recent half has made any progress. If stalled it restarts
+once using the existing tie resolution. Foundation support keeps its own
+restart criterion. Neither the budget nor the acceptance tolerances change.
+
+The replay takes 25 passes and charges about 13.57 J of further material
+work without repeating any of the 1,665 prior failures. Offsetting one ship
+laterally by plus or minus one micrometre also has to converge and conserve
+momentum and work. The 389 original box intersections still prevent return
+to native physics. Resolving this one step does not certify safe handoff,
+timely client delivery or gameplay performance.

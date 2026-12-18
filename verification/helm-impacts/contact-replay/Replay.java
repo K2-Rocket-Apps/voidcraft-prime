@@ -435,6 +435,11 @@ class Replay {
     }
 
     static Outcome replay(String tag, boolean remote, boolean historical, boolean retain) throws Exception {
+        return replay(tag, remote, historical, retain, 0);
+    }
+
+    static Outcome replay(String tag, boolean remote, boolean historical, boolean retain, double lateral)
+            throws Exception {
         List<String> lines;
         try (var reader =
                 new BufferedReader(
@@ -446,12 +451,13 @@ class Replay {
         if (lines.size() != 4875) throw new AssertionError("incomplete sample");
         var a = body(lines.get(1));
         var b = body(lines.get(2));
+        b.p.x += lateral;
         var cells = new ArrayList<ContactMaterial.Cell>();
         for (String line : lines.subList(3, lines.size())) {
             String[] v = line.split(" ");
             int side = Integer.parseInt(v[0]), x = Integer.parseInt(v[1]);
             int y = Integer.parseInt(v[2]), z = Integer.parseInt(v[3]);
-            if (tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100")) {
+            if (tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
                 if (v.length != 14) throw new AssertionError("missing live resistance");
                 var r = new ContactMaterial.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
                 cells.add(new ContactMaterial.Cell(side, x, y, z, v[4], r));
@@ -544,11 +550,11 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean measuredContact = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || measuredContact) {
-            double gravity = measuredContact && !tag.equals("sky100") && !tag.equals("bearing100") && !tag.equals("cargo130") && !(tag.equals("window100") || tag.equals("cpu100")) ? 10 : 0;
+            double gravity = measuredContact && !tag.equals("sky100") && !tag.equals("bearing100") && !tag.equals("cargo130") && !(tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) ? 10 : 0;
             double[] recorded =
                     Arrays.stream(lines.get(0).split(" "))
                             .skip(6)
@@ -726,6 +732,14 @@ class Replay {
         check(ContactSolver.departingFraction(0, 0, 1), 0, 1e-12);
         run("window100");
         run("cpu100");
+        run("straight100");
+        // A micrometre of lateral displacement after the same 1,665 failures
+        // exhausted all 32 trials even after the nominal replay converged.
+        for (double dx : new double[] {-1e-6, 1e-6}) {
+            var nearby = replay("straight100", false, false, true, dx);
+            if (!(nearby.result().materialWork() > 0) || nearby.result().receiptEnd() != 0)
+                throw new AssertionError("lost bearing reaction or duplicate failure");
+        }
         run("keel23");
         run("sky100");
         run("seam");

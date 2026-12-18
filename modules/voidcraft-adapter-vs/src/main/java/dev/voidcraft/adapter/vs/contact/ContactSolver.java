@@ -1925,8 +1925,13 @@ class ContactSolver {
                 if (delta < best) {
                     best = delta;
                     improved = pass;
-                } else if (firstSecant == 2 && pass - improved >= H.length
-                        && (supported || Double.isFinite(b.mass))) {
+                } else if (firstSecant == 2
+                        && ((supported && pass - improved >= H.length)
+                                || (Double.isFinite(b.mass) && pass >= H.length && pass - improved > H.length / 2))) {
+                    // Interlocked hulls can alternate between bearing faces. A single
+                    // better trial between oscillations can reset the stall counter.
+                    // After a full history, restart if the entire recent half failed
+                    // to improve. Keep the original budget and tolerances intact.
                     if (supported) {
                         p.set(previousImpulse);
                         q.set(previousMoment);
