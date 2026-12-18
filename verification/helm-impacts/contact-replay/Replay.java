@@ -132,6 +132,25 @@ class Replay {
         }
     }
 
+    static void checkStalledPair() throws IOException {
+        var input = Files.readAllLines(Path.of("stalled.txt"));
+        var first = body(input.get(0));
+        var second = body(input.get(1));
+        var afterA = body(input.get(2));
+        var afterB = body(input.get(3));
+        if (ContactSolver.stalled(first, afterA, 1. / 60))
+            throw new AssertionError("moving partner marked stale");
+        if (!ContactSolver.stalled(second, afterB, 1. / 60))
+            throw new AssertionError("frozen pose admitted as fresh crush");
+        first.v.zero();
+        first.spin.zero();
+        if (ContactSolver.stalled(first, first, 1. / 60))
+            throw new AssertionError("rest marked stale");
+        afterB.q.rotateY(.002);
+        if (ContactSolver.stalled(second, afterB, 1. / 60))
+            throw new AssertionError("rotation was integrated");
+    }
+
     static void checkReload(List<ReplayMaterials.Cell> cells) {
         var c = new ContactSolver(cells).l[0];
         // A surviving sliver with a nearly exhausted hardening range.
@@ -260,6 +279,7 @@ class Replay {
     }
 
     public static void main(String[] args) throws Exception {
+        checkStalledPair();
         run("lift100");
         run("arm100");
         run("stable100");

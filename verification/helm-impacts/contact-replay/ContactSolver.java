@@ -9,6 +9,17 @@ import java.util.*;
 
 class ContactSolver {
 
+    // The same 2 cm travel floor as CollisionWitnessTracker.
+    // A stale pose is a break in the measured trajectory. Do not feed the
+    // other ship's intervening travel into the crush work equation.
+    static boolean stalled(Body previous, Body current, double dt) {
+        return previous.v.length() * dt > .02
+                && previous.p.equals(current.p)
+                && previous.q.equals(current.q)
+                && previous.v.equals(current.v)
+                && previous.spin.equals(current.spin);
+    }
+
     static final double EPS = 1e-8;
 
     static class TrialCell {

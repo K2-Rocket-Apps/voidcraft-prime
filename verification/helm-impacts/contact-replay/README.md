@@ -33,3 +33,9 @@ Run `COAST=true bash run.sh` to include 720 unpowered, fixed-mass steps each fro
 All five refused states use model inertia recorded at the relevant mass change in HELMNATIVE. Earlier versions reconstructed inertia from the diagonal of an already rotated tensor. That introduced rounding error large enough to hide a later failure. Replaying each original trial with model inertia reproduced identical double values for impulse and material work across 1,177 accepted callbacks before the five stops. These are reconstructions of compressed material at the refusal, independent of Minecraft's delayed block removals.
 
 For press100, 1,564 blocks were already removed at the first outward step. The final saved losses were 730 and 1,109 including 176 buried cells. The last accepted step still had 646 native cube intersections. The separate native motion reconstruction reached 0.01294 J maximum discrepancy, above its 0.01 J check. These facts preclude declaring the live flight accepted.
+
+## Stale pose during sustained contact
+
+`stalled.txt` contains both body rows at physics steps 33137 and 33143 of reload100. These are the effective inputs, with external drive forecast. Both callbacks have the same forecast on ship 2. Its last measured speed was about 49 m/s, but its position, orientation and velocity repeated exactly. Ship 1 moved roughly 0.84 m. The second row pair must fail the continuity check before attempted compression. Treating the intervening travel as sudden plastic failure would charge kinetic work for a missing integration step. The guard distinguishes this case from rest and actual rotation. This test covers detection only. Recovery while the pair is still filtered remains open.
+
+At the first outward callback, 0.90 s after load began at 101.073 m/s, all 1,914 predicted failures had been applied. Final saved losses were 749 and 1,165. At 33137 there were still 590 intersecting full cubes. Release would have been unsafe.
