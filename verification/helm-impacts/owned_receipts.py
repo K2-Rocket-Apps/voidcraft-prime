@@ -25,7 +25,26 @@ def require(ok, message):
         raise ValueError(message)
 
 
+@dataclass(frozen=True)
+class Drain:
+    failures: int
+    applied_before_fault: int
+    removed: int
+
+
 def audit(lines):
+    return _audit(lines, None)
+
+
+def audit_drain(lines, saved_losses):
+    """Confirm stale-stop delivery only. Counts come from the two independent saved hull censuses."""
+    return _audit(lines, tuple(saved_losses))
+
+
+def _audit(lines, saved_losses):
+    stopped = None
+    drained = False
+    losses = [0, 0]
     claimed = released = False
     last = cubes = loaded = None
     failed = applied = removed = 0
@@ -38,8 +57,19 @@ def audit(lines):
             continue
         kind = marker[1] or 'MPART'
         v = line[marker.end():].split()
+        if stopped is not None:
+            require(not drained and kind in ('EDIT', 'DRAIN'), 'activity after stop')
         if kind == 'FAULT':
-            raise ValueError('solver fault')
+            require(saved_losses is not None and len(v) == 7 and v[0] == 'stale', 'solver fault')
+            require(claimed and not released and last is not None and int(v[1]) == last + 6
+                    and int(v[2]) == failed and applied <= int(v[3]) <= failed
+                    and math.isfinite(float(v[4])) and set(v[5:]) <= {'true', 'false'}
+                    and 'true' in v[5:], 'invalid stale sample')
+            stopped = int(v[3])
+        elif kind == 'DRAIN':
+            require(stopped is not None and len(v) == 2 and int(v[0]) == failed == len(edits)
+                    and failed > 0 and int(v[1]) >= edits[-1][1], 'incomplete drain')
+            drained = True
         if kind == 'CLAIM':
             require(not claimed and v[0] == 'true', 'expected one successful claim')
             claimed = True
@@ -66,6 +96,7 @@ def audit(lines):
             require(not edits or ns >= edits[-1][0] and tick >= edits[-1][1], 'clock reversal')
             edits.append((ns, tick))
             removed += cost
+            losses[b] += 1
         elif kind == 'RETURN':
             require(claimed and last is not None and not released, 'unexpected release')
             gap = float(v[2])
@@ -82,6 +113,9 @@ def audit(lines):
             require(released and key[0] in (0, 1) and key not in partial, 'invalid surviving cell')
             require(math.isfinite(value) and value > 0, 'invalid partial work')
             partial[key] = value
+    if saved_losses is not None:
+        require(drained and loaded is not None and saved_losses == tuple(losses), 'incomplete saved edits')
+        return Drain(failed, stopped, removed)
     require(released and loaded is not None, 'incomplete impact or no release')
     total = math.fsum(work)
     carried = math.fsum(partial.values())

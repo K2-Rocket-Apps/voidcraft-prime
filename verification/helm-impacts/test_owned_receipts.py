@@ -44,3 +44,29 @@ class OwnedReceipts(unittest.TestCase):
             audit(rows)
         with self.assertRaises(ValueError):
             audit(self.trace.splitlines() * 2)
+
+    def test_stale_motion_requires_every_previously_issued_cut(self):
+        from owned_receipts import audit_drain
+        interrupted = self.trace.split(' VCERODE EDIT 2000')[0] + (
+            ' VCERODE FAULT stale 23 2 1 -274.21 false true\n')
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            audit_drain(interrupted.splitlines(), (1, 0))
+        recovered = interrupted + ' VCERODE EDIT 2000 1 0 1 50 8 300\n VCERODE DRAIN 2 9\n'
+        with self.assertRaisesRegex(ValueError, 'solver fault'):
+            audit(recovered.splitlines())
+        result = audit_drain(recovered.splitlines(), (1, 1))
+        self.assertEqual((2, 350, 1), (result.failures, result.removed, result.applied_before_fault))
+        with self.assertRaises(ValueError):
+            audit_drain(recovered.splitlines(), (0, 2))
+        for old, new in (
+            ('23 2 1', '23 1 1'), ('23 2 1', '23 2 0'), ('stale', 'convergence'),
+            ('DRAIN 2 9', 'DRAIN 1 9'), ('DRAIN 2 9', 'DRAIN 2 6'),
+            ('EDIT 2000 1', 'EDIT 2000 0'), ('false true', 'false false'),
+            ('DRAIN', 'NO_CONFIRMATION'), ('23 2 1', '29 2 1'),
+        ):
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                audit_drain(recovered.replace(old, new).splitlines(), (1, 1))
+        for suffix in [' VCERODE RETURN true 23 .1', ' VCERODE DRAIN 2 10',
+                       ' VCERODE STEP 23 -1 0 2 2 0 0 1 5000']:
+            with self.assertRaises(ValueError):
+                audit_drain((recovered + suffix).splitlines(), (1, 1))

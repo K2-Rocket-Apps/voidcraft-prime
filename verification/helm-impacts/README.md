@@ -1829,3 +1829,22 @@ can follow a final game-thread edit batch. The mat130 capture had 34 such edits
 after the last geometry sample. It still failed the timing check, with 1,575 of
 2,834 world edits pending at the end of loaded contact. 8,410,117,600 J paid for
 whole cells, and 853,876,856.788 J went into 678 partially crushed survivors.
+
+### Stale sample after through-penetration (#995)
+
+In far300 two full Endeavours closed at 298.599 m/s along the axis. The
+experimental solver recorded 8.735 GJ in 18 loaded callbacks. The centres
+passed each other at over 278 m/s relative speed. Of 2,718 predicted
+failures, 236 edits were acknowledged at final work. A repeated pose on
+the departing hull stopped the experiment at 48869 with 866 edits acknowledged.
+A further 496 landed before shutdown. The saved hulls lost 763 and 599 cells.
+The other 1,356 were never confirmed. A convergence rejection already waited
+for the queue, but the stale motion rejection did not.
+
+For the separate stale-stop experiment, run `audit_drain(lines, saved_losses)`
+from owned_receipts.py on a single pair log. Supply the independent before
+and after census differences in target and incoming order. A successful
+drain requires every issued edit exactly once, a matching server completion
+marker and both saved counts. It does not verify cell identity, timely
+delivery, motion, surviving material work or safe release. The full audit
+continues to reject every physics fault even if all edits were delivered.
