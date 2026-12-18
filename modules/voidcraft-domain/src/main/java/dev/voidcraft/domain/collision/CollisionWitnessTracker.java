@@ -117,6 +117,7 @@ public final class CollisionWitnessTracker {
             CollisionSweep.Motion motion, WorldAabb bounds, WorldVector deltaVelocity, CollisionWitness.Engine engine,
             List<BlockCell> removed) {
         boolean historical() { return !removed.isEmpty(); }
+        boolean crossesCut() { return historical() && before.motionGeneration() != after.motionGeneration(); }
         ShipHandle ship() { return before.sample().kinematics().ship(); }
     }
 
@@ -338,7 +339,8 @@ public final class CollisionWitnessTracker {
         // Quarantine both participants, including when one was already unavailable.
         List<WorldAabb> conflicts = new ArrayList<>();
         for (Body priorBody : bodies) {
-            if (!priorBody.historical()) { continue; }
+            var pending = provisional.get(key(priorBody, null));
+            if (!priorBody.historical() && (pending == null || !pending.a.crossesCut())) { continue; }
             for (Body other : bodies) {
                 if (other == priorBody) { continue; }
                 if (work.pairChecks++ >= MAX_PAIR_CHECKS) {
@@ -346,7 +348,11 @@ public final class CollisionWitnessTracker {
                     return;
                 }
                 if (intersects(priorBody.bounds, other.bounds)) {
-                    conflicts.add(priorBody.bounds);
+                    if (priorBody.historical()) {
+                        conflicts.add(priorBody.bounds);
+                    } else {
+                        provisional.remove(key(priorBody, null));
+                    }
                     break;
                 }
             }
@@ -563,6 +569,11 @@ public final class CollisionWitnessTracker {
             if (watched.contains(ship.ship()) && before.motionGeneration() == after.motionGeneration()
                     && after.motionGeneration() == liveGeneration - 1) {
                 removed = geometry.removedFullCells(ship, before.motionGeneration(), after.sample().capturedNanos());
+            } else if (watched.contains(ship.ship()) && before.motionGeneration() == liveGeneration - 1
+                    && after.motionGeneration() == liveGeneration
+                    && afterVelocity.minus(velocity).minus(expected).length() < CollisionResponse.RESPONSE_FLOOR) {
+                // The edit spans the entry. Only a subsequent, stable step can supply the impulse.
+                removed = geometry.removedFullCells(ship, before.motionGeneration(), before.sample().capturedNanos());
             }
             if (removed.isEmpty() || removed.size() > CollisionGeometryPort.MAX_REMOVAL_HISTORY) {
                 return refused(work, Reason.HULL_REMOVED, callback, ship);
@@ -1467,11 +1478,47 @@ public final class CollisionWitnessTracker {
         return surfaces.bounds(body.ship().ship()).map(bounds -> bounds.revision()).orElse(-1L);
     }
 
+    /** Reject even a possible terrain reaction on a cut cell, on both the free and the observed paths. */
+    private boolean clearOfTerrain(Body body, List<BlockCell> removed, Work work) {
+        var motion = body.motion;
+        var observed = body.after.sample().kinematics().frame();
+        var frames = List.of(motion.start(), motion.frame(1), observed);
+        double arc = Math.max(motion.spin().length(), angle(motion.start().rotation(), observed.rotation()));
+        for (var cell : removed) {
+            // For a linear pivot and constant angular rate the error from the chord is at most
+            // max |d²x/dt²| / 8 on [0,1]. Bound every corner even for a rotating, distant bow.
+            double radius = cell.centreInModel().minus(motion.pivot()).length() + Math.sqrt(0.75);
+            double pad = radius * arc * arc / 8;
+            var margin = new WorldVector(pad, pad, pad);
+            BlockRegion cover = null;
+            for (var frame : frames) {
+                var box = new CollisionSweep.Motion(frame, motion.pivot(), WorldVector.ZERO, WorldVector.ZERO)
+                        .bounds(BlockRegion.of(cell));
+                var part = grid(new WorldAabb(frame.dimension(), box.min().plus(margin.scaled(-1)),
+                        box.max().plus(margin)));
+                cover = cover == null ? part : BlockRegion.between(BlockRegion.between(cover.min(), part.min()).min(),
+                        BlockRegion.between(cover.max(), part.max()).max());
+            }
+            if (!work.read(cover) || !visit(cover, p -> geometry.terrainCell(body.bounds.dimension(), p).shape()
+                    == CollisionGeometryPort.Shape.EMPTY)) { return false; }
+        }
+        return true;
+    }
+
     private List<Patch> matchProvisional(Body a, Body b, CollisionConfig config, Work work) {
         var contact = provisional.remove(key(a, b));
-        if (contact == null || !contact.a.after.equals(a.before) || !contact.a.removed.equals(a.removed)
+        if (contact == null || a.crossesCut() || !contact.a.after.equals(a.before)
                 || contact.revisionA != hullRevision(a)
                 || b != null && (!contact.b.after.equals(b.before) || contact.revisionB != hullRevision(b))) {
+            return List.of();
+        }
+        if (contact.a.crossesCut()) {
+            if (b != null || a.historical() || !clearOfTerrain(contact.a, contact.a.removed, work)
+                    || !clearOfTerrain(a, contact.a.removed, work)) {
+                work.add(a, b, Classification.UNAVAILABLE, Reason.HULL_REMOVED);
+                return List.of();
+            }
+        } else if (!contact.a.removed.equals(a.removed)) {
             return List.of();
         }
         var patches = contact.patches;
@@ -1498,7 +1545,7 @@ public final class CollisionWitnessTracker {
             Reason reason = admit(contact.a, contact.b, a, b, patch, config, work);
             if (reason == Reason.MEASURED) {
                 validated.add(patch);
-            } else if (b == null && reason == Reason.NO_RESPONSE) {
+            } else if (b == null && !contact.a.crossesCut() && reason == Reason.NO_RESPONSE) {
                 nextRock(contact.a, a, patch, work).ifPresent(advancing::add);
             }
         }

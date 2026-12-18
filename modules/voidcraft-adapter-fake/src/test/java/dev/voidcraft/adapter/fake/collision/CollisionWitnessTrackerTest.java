@@ -1098,6 +1098,50 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void aCutAboveTheFloorCannotHideAnUnchangedKeelEntryBeforeBraking() {
+        crossing(new BlockCell(3, 2, 0), -30.163444);
+        var hit = onlyWitness();
+        assertEquals(HULL, hit.bodyA().cell());
+        assertEquals(2, hit.bodyA().beforeResponse().kinematics().physTickIndex());
+        assertEquals(3, hit.bodyA().after().kinematics().physTickIndex());
+    }
+
+    @Test
+    void aRemovedCellSweepingTheFloorMayHaveCausedTheResponse() {
+        crossing(new BlockCell(3, 0, 0), -30.163444);
+        assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+    }
+
+    @Test
+    void aReactionDuringTheCutCannotBeAttributedToEitherLayout() {
+        crossing(new BlockCell(3, 2, 0), -15);
+        assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+    }
+
+    @Test
+    void aCutAlreadyInProgressAtCaptureCannotAuthorizeANewEntry() {
+        crossing(new BlockCell(3, 2, 0), -30.163444, 1);
+        assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+    }
+
+    private void crossing(BlockCell cut, double speed) {
+        crossing(cut, speed, 2);
+    }
+
+    private void crossing(BlockCell cut, double speed, long firstWrite) {
+        tracker.watch(java.util.Set.of(ship.ship()));
+        geometry.floor = true;
+        offer(1, List.of(vertical(ship, 1, 0.3, -30)));
+        geometry.removalsOnly = true;
+        geometry.motionGeneration++;
+        geometry.removed = List.of(cut);
+        geometry.removalStart = firstWrite;
+        offer(2, List.of(vertical(ship, 2, -0.2, speed)));
+        offer(3, List.of(vertical(ship, 3, -0.16, 3)));
+        run();
+    }
+
+    @Test
     void aKeelEntryAndItsNextStepResponseCanBothPrecedeADistantCut() {
         delayedKeel(new BlockCell(3, 2, 0), 4);
         var hit = onlyWitness();
