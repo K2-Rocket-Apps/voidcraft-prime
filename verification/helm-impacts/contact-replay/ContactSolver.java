@@ -485,6 +485,47 @@ class ContactSolver {
         return end - initial * remaining * remaining;
     }
 
+    private boolean resolveTies;
+    private final Vector3d blendedNormal = new Vector3d();
+
+    // At first touch a face and an edge can reach the same pair of
+    // bearing surfaces together. A difference d in their approach
+    // takes d^2 / ramp equivalent plastic travel on the rising curve.
+    // Share their normals until the difference is resolvable. Keep the
+    // latest actual entry, and never merge distinct cutting faces.
+    private void shareEntry(TrialCell x, TrialCell y, double entry) {
+        int i = x.face(normal, u.end), j = y.face(normal, v.end);
+        double sx = normal.dot(u.end[i]), sy = normal.dot(v.end[j]);
+        double ramp = x.ramp(x.size.get(i)) * Math.abs(sx) + y.ramp(y.size.get(j)) * Math.abs(sy);
+        if (depth >= ramp) return;
+        double band = Math.sqrt(EPS * ramp);
+        blendedNormal.zero();
+        double stroke = 0, total = 0;
+        boolean independent = false;
+        for (int n = 0; n < directions; n++) {
+            var axis = axes[n];
+            double s = delta.dot(axis.first);
+            double begin = Math.abs(s) - axis.radius(0, x.size) - axis.radius(3, y.size);
+            if (begin < 0) continue;
+            double sign = Math.copySign(1, s);
+            double end = sign * last.dot(axis.last) - axis.radius(6, x.size) - axis.radius(9, y.size);
+            if (end >= -EPS) continue;
+            double interval = begin - end;
+            double diff = Math.max(0, entry * interval - begin);
+            if (diff >= band || x.face(axis.last, u.end) != i || y.face(axis.last, v.end) != j
+                    || sign * sx * axis.last.dot(u.end[i]) <= 0 || sign * sy * axis.last.dot(v.end[j]) <= 0) continue;
+            double weight = 1 - diff / band;
+            independent |= Math.abs(normal.dot(axis.last)) < 1 - EPS;
+            total += weight;
+            blendedNormal.fma(weight * sign, axis.last);
+            stroke += weight * interval;
+        }
+        if (independent && total > 1) {
+            normal.set(blendedNormal).normalize();
+            depth = stroke / total * (depart - entry);
+        }
+    }
+
     double sweep(TrialCell x, TrialCell y) {
         if (x.left == 0 || y.left == 0) return 2;
         y.x.sub(x.x, delta);
@@ -564,6 +605,9 @@ class ContactSolver {
             normal.set(shearPlane);
         }
         double entry = Math.max(0, lo);
+        if (routing && resolveTies && selected < 0 && depth < 2 * TrialCell.Y
+                && Double.isFinite(rightBody.mass) && entry > 0 && hi > entry)
+            shareEntry(x, y, entry);
         if (routing && Double.isFinite(rightBody.mass) && hi > entry)
             depth = entryStroke(x, y, depth, entry, hi);
         return entry;
@@ -1443,6 +1487,9 @@ class ContactSolver {
         for (int i = 0; i < 9; i++) H[i][i] = 1;
         beginLoads(a, b);
         double delta = 0;
+        resolveTies = false;
+        double best = Double.POSITIVE_INFINITY;
+        int improved = 0, firstSecant = 2;
         contacts.clear();
         cached = false;
         before.axes(a, b);
@@ -1482,6 +1529,22 @@ class ContactSolver {
             }
             delta = p.distance(j) + q.distance(torqueA) + z.distance(torqueB);
             if (delta > 1e-5 && (!precise(a, b, dt, p, q, z))) {
+                // A single supporting plane normally suffices. If a complete
+                // basis of corrections cannot reduce the residual, retry with
+                // co-bearing faces. Old secants cross the change of normal and
+                // must not steer the new solve. Keep the same pass budget.
+                if (delta < best) {
+                    best = delta;
+                    improved = pass;
+                } else if (!resolveTies && pass - improved >= H.length && Double.isFinite(b.mass)) {
+                    resolveTies = true;
+                    firstSecant = pass + 2;
+                    for (int i = 0; i < H.length; i++) {
+                        Arrays.fill(H[i], 0);
+                        H[i][i] = 1;
+                    }
+                    continue;
+                }
                 double[] point = {
                     p.x, p.y, p.z, q.x / 15, q.y / 15, q.z / 15, z.x / 15, z.y / 15, z.z / 15
                 };
@@ -1512,7 +1575,7 @@ class ContactSolver {
                     lastF[i] = val[i];
                     norm += df[i] * df[i];
                 }
-                if (pass > 1 && norm > 1e-22) {
+                if (pass >= firstSecant && norm > 1e-22) {
                     for (int i = 0; i < 9; i++) {
                         double change = dx[i];
                         for (int h = 0; h < 9; h++) change -= H[i][h] * df[h];

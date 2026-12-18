@@ -724,3 +724,21 @@ The ordered 482,317 near pairs and 264,469 sweep entries agree exactly,
 including the entry times. An alternating thread CPU measurement over eight
 warm batches per variant gave medians of 11.20 and 10.44 ms per pose for
 candidate collection. This excludes the nonlinear solve and world edits.
+
+### A face competing with an edge during continued rotation
+
+The next underside flight, tow31, delivered 1,548 removals. At step 30188
+cells 303 and 2625 changed their limiting projection between the target
+face and a cross axis on successive trials. The implied normals differed by
+about 6.4 degrees. The force residual repeated every four iterations. Merely
+halving the later corrections failed. Applying a shared normal on every
+contact changed the pressure door trajectory and caused an earlier failure.
+
+If an entire nine-dimensional correction history makes no progress, discard
+the old inverse approximation once. On that retry, resolve competing entry
+directions within the same pair of loaded faces while pressure is rising.
+The unresolved travel interval follows from the quadratic work in trim.
+Keep actual entry and departure, recheck motion and work, and charge every
+pass against the same budget. The lock31 capture takes 24 passes, pays
+14,097.757 J and retains 583 nominal cube overlaps. Using the last two
+iterations as a new impulse without convergence would violate the ledger.
