@@ -1,0 +1,120 @@
+"""Compare surviving hull work and outgoing energy to the measured VS response.
+
+The live probe replaces a contact command while native mass is stale. HOST
+and DRIVE describe the native body. ACTIVE describes the survivor before
+external loads, INPUT after .525 of the forecast. Never combine native
+command work with physical work. The final sample has no measured successor.
+"""
+import csv
+import math
+import sys
+from typing import NamedTuple
+
+import mass_timing
+
+
+class Result(NamedTuple):
+    step: int
+    work: float
+    exported: float
+    excess: float
+    velocity_error: float | None
+    spin_error: float | None
+    survivor_error: float | None
+    energy_error: float | None
+
+
+def cross(a, b):
+    return [a[i-2]*b[i-1] - a[i-1]*b[i-2] for i in range(3)]
+
+
+def audit(lines):
+    lines = list(lines)
+    timing = mass_timing.audit(lines)
+    sizes = dict(ACTIVE=21, DRIVE=19, INPUT=29, HOST=9, SPIN=7, EXPORTED=17, STEP=26, MAPPED=13)
+    frames = {}
+    for line in lines:
+        fields = line.partition('VCERODE ')[2].split()
+        if not fields or fields[0] not in sizes:
+            continue
+        name = fields[0]
+        data = list(map(float, fields[1:]))
+        if len(data) != sizes[name] or not all(map(math.isfinite, data)) or not data[0].is_integer():
+            raise ValueError(f'invalid {name}')
+        frame = frames.setdefault(int(data[0]), {})
+        if name in frame:
+            raise ValueError(f'duplicate {name}')
+        frame[name] = data
+    if frames.keys() != {r.step for r in timing}:
+        raise ValueError('uncommitted or missing frame')
+    results = []
+    energy = [0., 0.]
+    for first, second in zip(timing[::2], timing[1::2]):
+        k = first.step
+        f, nxt = frames[k], frames.get(k + 6)
+        if sizes.keys() - {'MAPPED'} - f.keys() or ('MAPPED' in f) != (first.work > 0):
+            raise ValueError(f'incomplete frame or wrong command count at {k}')
+        if nxt and not {'INPUT', 'DRIVE', 'ACTIVE'} <= nxt.keys():
+            raise ValueError(f'missing next measurement at {k}')
+        target = f.get('MAPPED', [0.] * 13)
+        pose, host, start = f['ACTIVE'], f['DRIVE'], f['INPUT']
+        work = exported = dv = dw = drift = error = 0.
+        for sample in (first, second):
+            side = sample.side
+            i = 3 * side
+            mass, moment, native = sample.before, start[27+side], f['HOST'][7+side]
+            if (mass != pose[1+side] or sample.after != f['EXPORTED'][1+side]
+                    or not 0 < mass <= sample.host or min(moment, native) <= 0):
+                raise ValueError(f'inconsistent survivor at {k}')
+            v = start[7+i:10+i]
+            spin = start[13+i:16+i]
+            final_spin = f['SPIN'][1+i:4+i]
+            final_v = [u + (2*side-1)*j/mass for u, j in zip(v, f['STEP'][-3:])]
+            work += .5 * (mass * (math.hypot(*v)**2 - math.hypot(*final_v)**2)
+                          + moment * (math.hypot(*spin)**2 - math.hypot(*final_spin)**2))
+            outgoing = f['EXPORTED'][3+side] - energy[side]
+            energy[side] += outgoing
+            exported += outgoing
+            if outgoing < 0 or (sample.after == mass and outgoing != 0):
+                raise ValueError(f'invalid exported energy at {k}')
+            if not nxt:
+                continue
+            lost = .5 * ((mass-sample.after) * math.hypot(*final_v)**2
+                         + (moment-nxt['INPUT'][27+side]) * math.hypot(*final_spin)**2)
+            if abs(lost - outgoing) > .01:
+                raise ValueError(f'export mismatch at {k}')
+            # A correct native response can still leave a stale centre or
+            # a body moving with the wrong retained velocity after a cut.
+            # Advance the remaining fraction of the external impulse. Compare
+            # at next measured mass and inertia to isolate transfer error.
+            remain = (1 - .525) / .525
+            expected = [final_v[t] + remain*(v[t]-pose[9+i+t]) for t in range(3)]
+            expected_w = [final_spin[t] + remain*(spin[t]-pose[15+i+t]) for t in range(3)]
+            observed = nxt['ACTIVE'][9+i:12+i]
+            observed_w = nxt['ACTIVE'][15+i:18+i]
+            drift = max(drift, math.dist(expected, observed))
+            error += .5 * (sample.after * (math.hypot(*observed)**2 - math.hypot(*expected)**2)
+                           + nxt['INPUT'][27+side] * (math.hypot(*observed_w)**2 - math.hypot(*expected_w)**2))
+            # Transform the external velocity forecast back to the old centre.
+            arm = [pose[3+i+t] - host[13+i+t] for t in range(3)]
+            turn = [(spin[t] - pose[15+i+t]) / .525 for t in range(3)]
+            offset = cross(turn, arm)
+            linear = [(v[t] - pose[9+i+t]) / .525 - offset[t] for t in range(3)]
+            predicted = [host[1+i+t] + linear[t] + target[1+i+t]/sample.host for t in range(3)]
+            angular = [host[7+i+t] + turn[t] + target[7+i+t]/native for t in range(3)]
+            dv = max(dv, math.dist(predicted, nxt['DRIVE'][1+i:4+i]))
+            dw = max(dw, math.dist(angular, nxt['DRIVE'][7+i:10+i]))
+        if abs(work - first.work) > .01:
+            raise ValueError(f'contact mismatch at {k}')
+        results.append(Result(k, first.work, exported, first.excess + second.excess,
+                              dv if nxt else None, dw if nxt else None,
+                              drift if nxt else None, error if nxt else None))
+    return results
+
+
+if __name__ == '__main__':
+    with open(sys.argv[1]) as source:
+        rows = audit(source)
+    out = csv.writer(sys.stdout)
+    out.writerow(Result._fields)
+    out.writerows(rows)

@@ -1,0 +1,57 @@
+import unittest
+
+from host_balance import audit
+
+
+def pair():
+    # A 4 Ns contact between two 2 kg bodies exports the kinetic energy of one
+    # detached kg. The second command must accelerate that survivor through
+    # a host that still carries the failed cell.
+    lines = [
+        'VCERODE STOCK 0 0 0 0', 'VCERODE MASS 0 0 0 1 plate',
+        'VCERODE STOCK 0 1 0 0', 'VCERODE MASS 1 0 0 1 plate',
+        'VCERODE STOCK 1 2 0 0', 'VCERODE MASS 2 0 0 2 plate',
+        'VCERODE LOSS 0 0 0 0 0 0']
+    for k, a, b, m, j, work in [(0, 5, -5, 2, 4, 32), (6, 3, -3, 1, 2, 9), (12, 1, -2, 1, 0, 0)]:
+        speed = f'{a} 0 0 {b} 0 0 '
+        lines.extend([
+            f'VCERODE DRIVE {k} ' + speed + '0 ' * 12,
+            f'VCERODE ACTIVE {k} {m} 2 ' + '0 ' * 6 + speed + '0 ' * 6,
+            f'VCERODE HOST {k} ' + '0 ' * 6 + '2 2',
+            f'VCERODE INPUT {k} ' + '0 ' * 6 + speed + '0 ' * 14 + f'{m} 2',
+            f'VCERODE SPIN {k} ' + '0 ' * 6,
+            f'VCERODE EXPORTED {k} 1 2 4.5 0 3 0 0 ' + '0 ' * 9,
+            f'VCERODE STEP {k} {a-b} {work} 1 0 0 0 3 100 2 2 ' + '0 ' * 12 + f'{j} 0 0'])
+        if j:
+            lines.append(f'VCERODE MAPPED {k} -4 0 0 {j} 0 0 ' + '0 ' * 6)
+    return lines
+
+
+class HostBalance(unittest.TestCase):
+    def test_physical_work_and_single_replacement(self):
+        rows = audit(pair())
+        self.assertEqual([r.work for r in rows], [32, 9, 0])
+        self.assertEqual([r.exported for r in rows], [4.5, 0, 0])
+        self.assertEqual([r.velocity_error for r in rows], [0, 0, None])
+        self.assertEqual(rows[1].excess, 1)
+
+    def test_survivor_drift_is_not_hidden_by_perfect_native_response(self):
+        rows = audit([l.replace('ACTIVE 12 1 2 ' + '0 ' * 6 + '1 0 0',
+                                'ACTIVE 12 1 2 ' + '0 ' * 6 + '2 0 0') for l in pair()])
+        self.assertEqual(rows[1].velocity_error, 0)
+        self.assertEqual(rows[1].survivor_error, 1)
+        self.assertEqual(rows[1].energy_error, 1.5)
+        self.assertIsNone(rows[-1].energy_error)
+
+    def test_native_residual_is_visible(self):
+        rows = audit([l.replace('DRIVE 12 1', 'DRIVE 12 0') for l in pair()])
+        self.assertEqual(rows[1].velocity_error, 1)
+
+    def test_inconsistent_receipts_and_duplicate_or_missing_commands(self):
+        for old, new in [('ACTIVE 6 1', 'ACTIVE 6 2'), ('6 9 1', '6 11 1'),
+                         ('EXPORTED 0 1 2 4.5', 'EXPORTED 0 1 2 5.5'),
+                         ('MAPPED 0', 'SKIP 0'), ('MAPPED 6 -4', 'MAPPED 6 nan')]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                audit([l.replace(old, new) for l in pair()])
+        with self.assertRaises(ValueError):
+            audit(pair() + [next(l for l in pair() if 'MAPPED' in l)])

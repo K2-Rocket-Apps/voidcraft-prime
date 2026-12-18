@@ -1892,3 +1892,34 @@ ADR-0080. Hand only valkyrienskies:vs_packet to vanilla PacketUtils before
 Fabric dispatches it. Preserve packet order, disconnection checks, and
 Fabric's buffer ownership. Keep the server guard and all other channels
 unchanged. The probe is excluded from release JARs.
+
+### Live host replacement audit
+
+For a dual-centre trace, run `python3 host_balance.py flight.log > balance.csv`.
+This reads stock weights and loss coordinates from the same run as the
+per-callback physics measurements. For each ACTIVE step, the current hulls
+must agree with the failure history. EXPORTED gives the surviving masses
+and cumulative energy, linear and angular momentum removed by both hulls.
+MAPPED gives the two commands at native centres in place of the physical
+contact impulse. Require one such record for a positive-work step and
+none for a coast. Match physical impulse work to the material ledger.
+Compare kinetic energy exported at the cut against the observed change
+in inertia and mass. The last row lacks a following sample and its
+endpoint errors must be left blank.
+
+Report the measured velocity and spin errors at the native body and the
+velocity and energy errors at the surviving hull independently. The latter
+compare against retained linear velocity and spin after failure. These
+residuals include changes in the relative centre and unmodelled external
+loads. Never count the equivalent host commands a second time as physical
+work.
+
+In the isolated active130 flight, 905 callbacks recorded 7.83153 GJ of
+structural work and 9.28917 GJ of exported kinetic energy. At peak the
+native bodies still counted 1,071,000 kg of failed material between them.
+Over 904 measurable intervals the maximum native speed error was below
+1.4e-9 m/s. Surviving hull error reached 0.4433 m/s. The signed kinetic
+residual summed to -0.779 MJ, with 19.35 MJ in absolute deviations.
+The save confirmed 1,036 and 1,373 cells lost. Nominal shapes still had
+318 intersecting pairs. Neither a clean native handoff nor conservation
+of the whole live system follows from the material ledger alone.
