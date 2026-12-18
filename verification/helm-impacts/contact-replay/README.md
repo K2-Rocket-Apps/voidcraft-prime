@@ -1146,3 +1146,13 @@ The server reads the latest published batch. The physics thread never
 reads Minecraft blocks. ReceiptReplay tests a publication during a
 drain, exhausted budget, queue coalescing and shutdown. Regular tick
 polling remains necessary if a notification cannot run.
+
+The light62 measurements also exercise FlightSectionsTest. In the last
+frame before ownership, normal light polling ran 31 of 315 jobs. This
+was faster than the estimated new arrivals but too slow to clear old
+jobs before impact. The FIFO experiment now also estimates how many
+jobs must run within half the view distance, leaving the rest for
+compilation. The one millisecond admission budget is unchanged. Only
+seven of 60 sampled sections were compiled during light62. The physics
+run later left its surveyed volume after 17,112 edits. Every removal
+was present in the save audit, but there was no safe handoff.

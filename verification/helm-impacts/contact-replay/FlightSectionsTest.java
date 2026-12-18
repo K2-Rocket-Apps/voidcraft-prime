@@ -50,6 +50,12 @@ final class FlightSectionsTest {
         require(path.lighting(jobs, 10, .2, 10, () -> time[0]) == 3);
         require(done.equals(java.util.List.of(0, 1, 2)));
         require(jobs.size() == 57);
+        // light62, last frame before claim. Normal polling kept pace
+        // with new chunks but left the old light queue over a second behind.
+        var pending = new java.util.ArrayDeque<Runnable>();
+        for (int i = 0; i < 315-31; i++) pending.add(() -> {});
+        require(path.lighting(pending, 10, .158781205, 31, () -> 0) == 54);
+        require(pending.size() == 230);
         // If tasks add more work, do not drain it in the same pass.
         jobs.clear();
         jobs.add(() -> jobs.add(() -> done.add(4)));

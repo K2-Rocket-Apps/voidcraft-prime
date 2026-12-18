@@ -28,8 +28,12 @@ public record FlightSections(double x, double y, double z, double vx, double vy,
         double travel = (Math.abs(vx) + Math.abs(vz)) * Math.min(.25, seconds);
         // Crossing one column admits at most a strip of 2r+1 chunks.
         double arriving = travel * (2.0 * radius + 1) / 16;
-        if (!Double.isFinite(arriving) || arriving <= processed) return 0;
-        int count = Math.min(jobs.size(), (int) Math.ceil(arriving) - processed);
+        // Existing jobs must also fit in the travel time to half the
+        // view radius. The other half is for mesh compilation and upload.
+        double backlog = (jobs.size() + (double) processed) * travel / (8.0 * radius);
+        double demand = Math.max(arriving, backlog);
+        if (!Double.isFinite(demand) || demand <= processed) return 0;
+        int count = Math.min(jobs.size(), (int) Math.ceil(demand) - processed);
         long started = clock.getAsLong();
         int done = 0;
         while (done < count && clock.getAsLong() - started < 1_000_000L) {
