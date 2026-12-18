@@ -20,6 +20,23 @@ final class TerrainIndex {
         return matches;
     }
 
+    private static void activate(ContactSolver solver) {
+        solver.active.clear();
+        for (int i = 0; i < solver.r.length; i += 2) {
+            solver.active.add(solver.r[i]);
+            solver.active.add(solver.r[i]);
+        }
+        int index = 0;
+        for (var c : solver.active) {
+            if (solver.r[index] != c) throw new AssertionError("changed failure order");
+            index += 2;
+        }
+        if (index != (solver.r.length + 1) / 2 * 2) throw new AssertionError("lost active cell");
+        solver.active.clear();
+        for (var c : solver.r)
+            if (solver.active.contains(c)) throw new AssertionError("stale candidate");
+    }
+
     public static void main(String[] args) {
         var cells = new ArrayList<ReplayMaterials.Cell>();
         for (int x = 0; x < 88; x += 5)
@@ -34,6 +51,8 @@ final class TerrainIndex {
                 throw new AssertionError("missing terrain cell");
         }
         if (m.at(87, 91, 238) != null || m.at(82, 91, 224) != null) throw new AssertionError("ghost terrain");
+        for (var c : m.r) m.active.add(c);
+        activate(m);
         int expected = query(m);
         if (expected == 0 || expected == QUERIES) throw new AssertionError("missing hits or misses");
         var runtime = ManagementFactory.getThreadMXBean();
@@ -42,6 +61,11 @@ final class TerrainIndex {
             return;
         }
         long id = Thread.currentThread().getId();
+        long prior = bean.getThreadAllocatedBytes(id);
+        activate(m);
+        long activation = bean.getThreadAllocatedBytes(id) - prior;
+        System.out.println("active set allocation " + activation);
+        if (activation < 0 || activation > 4096) throw new AssertionError("allocating per active cell");
         long start = System.nanoTime();
         long before = bean.getThreadAllocatedBytes(id);
         int actual = query(m);

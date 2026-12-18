@@ -43,6 +43,7 @@ class ContactSolver {
         final Node q;
         int id;
         Object prepared;
+        private boolean active;
         double radius;
         final Vector3d x = new Vector3d(),
                 y = new Vector3d(),
@@ -401,7 +402,33 @@ class ContactSolver {
     final Vector3d j = new Vector3d(), torqueA = new Vector3d(), torqueB = new Vector3d();
     static final double PAD = .12;
     final List<Pair> close = new ArrayList<>();
-    final Set<TrialCell> active = new LinkedHashSet<>();
+    // Each trial cell belongs to exactly one solver. Keep insertion order for identical
+    // receipt IDs without allocating a linked map node on every candidate rebuild.
+    static final class ActiveCells implements Iterable<TrialCell> {
+        private final List<TrialCell> ordered = new ArrayList<>();
+
+        void add(TrialCell cell) {
+            if (cell.active) return;
+            ordered.add(cell);
+            cell.active = true;
+        }
+
+        boolean contains(TrialCell cell) {
+            return cell.active;
+        }
+
+        void clear() {
+            for (TrialCell cell : ordered) cell.active = false;
+            ordered.clear();
+        }
+
+        @Override
+        public Iterator<TrialCell> iterator() {
+            return ordered.iterator();
+        }
+    }
+
+    final ActiveCells active = new ActiveCells();
     double radiusA, radiusB, leverA, leverB;
     boolean cached;
     final Vector3d pa = new Vector3d(), pb = new Vector3d();
