@@ -115,6 +115,28 @@ final class Envelope {
         return true;
     }
 
+    // A stale, already separated pair can retain its filter without doing
+    // more work. Include the complete original surveys at all orientations.
+    // The caller bounds additional travel from loads and changes of centre.
+    // This is never clearance for a release, a solve or an extrapolated pose.
+    static boolean canPause(ContactSolver solver, Body priorA, Body priorB, Body a, Body b,
+            double dt, double margin) {
+        if (!(dt > 0 && dt <= .1 && margin >= 0 && Double.isFinite(margin))
+                || !valid(priorA) || !valid(priorB) || !valid(a) || !valid(b)
+                || solver.l.length == 0 || solver.r.length == 0) return false;
+        double radius = sweepRadius(solver.boundsA, priorA, a) + sweepRadius(solver.boundsB, priorB, b);
+        // Cover the observed chord in reverse, then the next host interval.
+        // Either host may stop, so common translation cannot cancel.
+        double back = a.p.distance(priorA.p) + b.p.distance(priorB.p);
+        double ahead = (a.v.length() + b.v.length()) * dt;
+        double needed = radius * (1 + 2e-6) + Math.max(back, ahead) + margin + 1e-7;
+        return Double.isFinite(needed) && a.p.distance(b.p) > needed;
+    }
+
+    private static double sweepRadius(Box box, Body before, Body now) {
+        return box.half.length() + Math.max(box.middle.distance(before.origin), box.middle.distance(now.origin));
+    }
+
     // The admission spheres were centred on the original mass centres.
     // Losing a section can move those centres independently of the hulls.
     // Recheck all original cubes at the actual pose before restoring the

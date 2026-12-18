@@ -1316,3 +1316,22 @@ is unreadable until its accepted interval is published. Replaying a
 range, acknowledging the wrong cell, or publishing after the stop
 is an error. The bound is the size of the survey. This in-memory
 transfer does not itself persist data across a restart.
+
+### Stale samples after a through pass
+
+At 287.21 m/s, the last two moving samples before a host stall
+had no intersecting native cubes. The last moving centres were
+80.61 m apart. At the fault only 928 of 2,607 issued failures were
+acknowledged. The stopped server drain then completed all 2,607
+edits. The saved hull surveys independently counted 1,449 and 1,158
+missing cells. First to last delivery took 3.492 seconds. This fails
+real-time delivery and the flight aborted without a native handoff.
+
+Paused uses both stock surveys and the measured terminal spacing and
+speeds to exercise a conservative exclusion check. It rejects a
+crossing between disjoint endpoints and common fast motion where one
+body can stop. Only an already owned, unloaded, separating pair may
+use this bound while waiting for fresh host data. It must keep its
+filter and continue to service already issued edits. A caller must
+supply a bound on additional travel including mass-centre changes.
+No pose is advanced and no additional contact work is authorized.
