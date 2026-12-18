@@ -798,10 +798,41 @@ class ContactSolver {
         debrisEnergy = inelastic = sweptMass = 0;
     }
 
-    // The solver owns these three vectors for the duration of a contact evaluation.
+    // The solver owns these vectors for the duration of a contact evaluation.
     private final Vector3d gradient = new Vector3d();
     private final Vector3d lever = new Vector3d();
     private final Vector3d spinVelocity = new Vector3d();
+
+    private final Vector3d pressurePoint = new Vector3d();
+
+    // The rotating hull can load a floor through a corner while the nominal
+    // centre of pressure is already lifting. Project the leading support point
+    // into the common footprint. Move only as far as the observed gap closure
+    // requires. Never turn vanishing tangential slip into a normal load.
+    private void floorPressure(TrialCell x, TrialCell y, double t, double speed, double goal) {
+        if (!(speed < goal)) return;
+        pressurePoint.set(at);
+        at.set(x.x).lerp(x.y, t);
+        for (int k = 0; k < 3; k++) {
+            side.set(u.start[k]).lerp(u.end[k], t).normalize();
+            at.fma(Math.signum(side.dot(normal)) * .5 * x.size.get(k), side);
+        }
+        for (int k = 0; k < 4; k++) {
+            project(y, v, t);
+            project(x, u, t);
+        }
+        double gain = gradient.dot(at.sub(pressurePoint, lever));
+        if (gain > 0) at.lerp(pressurePoint, 1 - Math.min(1, (goal - speed) / gain));
+        else at.set(pressurePoint);
+    }
+
+    private double relativeSpeed() {
+        slip.set(u.v)
+                .sub(v.v)
+                .add(u.w.cross(at.sub(u.arm, lever), spinVelocity))
+                .sub(v.w.cross(at.sub(v.arm, lever), spinVelocity));
+        return slip.dot(normal);
+    }
 
     double solve(double dt) {
         clearLoads();
@@ -823,11 +854,13 @@ class ContactSolver {
             shiftPressureCenter(x, y, t, gradient, shift, depth / ((depart - t) * dt));
             // Direction of slip at the common impulse point. The shear component opposes
             // local relative sliding and is limited by the shear/normal flow resistance.
-            slip.set(u.v)
-                    .sub(v.v)
-                    .add(u.w.cross(at.sub(u.arm, lever), spinVelocity))
-                    .sub(v.w.cross(at.sub(v.arm, lever), spinVelocity));
-            double normalSpeed = slip.dot(normal);
+            boolean floor = Double.isInfinite(rightBody.mass)
+                    && (!excavate || y.q.c.state().equals("Block{minecraft:bedrock}"));
+            double normalSpeed = relativeSpeed();
+            if (floor) {
+                floorPressure(x, y, t, normalSpeed, depth / ((depart - t) * dt));
+                normalSpeed = relativeSpeed();
+            }
             slip.fma(-normalSpeed, normal);
             double ratio = Math.min(shear(x), shear(y));
             direction(normalSpeed, ratio);
@@ -892,8 +925,7 @@ class ContactSolver {
             double limitA = x.size.get(a) * ca, limitB = y.size.get(b) * cb;
             // A protected floor can transmit momentum without yielding or ejecting matter.
             // Once the current hull layer has failed the swept candidates behind it take load.
-            if (Double.isInfinite(rightBody.mass)
-                    && (!excavate || y.q.c.state().equals("Block{minecraft:bedrock}"))) {
+            if (floor) {
                 la = Math.min(limitA, depth);
                 lb = 0;
             } else if (la >= limitA || lb >= limitB) {

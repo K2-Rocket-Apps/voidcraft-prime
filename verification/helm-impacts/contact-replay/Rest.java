@@ -13,14 +13,19 @@ import org.joml.Vector3d;
 /** Test static equilibrium using the surviving material before drop5 callback 30416. */
 final class Rest {
     public static void main(String[] args) throws Exception {
-        var d = Arrays.stream(Files.readString(Path.of("rest.txt")).trim().split(" "))
+        run("rest", 598);
+        run("corner", 454);
+    }
+
+    private static void run(String tag, int count) throws Exception {
+        var d = Arrays.stream(Files.readString(Path.of(tag + ".txt")).trim().split(" "))
                 .mapToDouble(Double::parseDouble).toArray();
         var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
                 new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(d[26]));
         var cells = new ArrayList<ReplayMaterials.Cell>();
         var states = new ArrayList<double[]>();
         try (var reader = new BufferedReader(new InputStreamReader(
-                new GZIPInputStream(Files.newInputStream(Path.of("rest.cells.gz")))))) {
+                new GZIPInputStream(Files.newInputStream(Path.of(tag + ".cells.gz")))))) {
             for (var row : reader.lines().toList()) {
                 var c = row.split(" ");
                 cells.add(new ReplayMaterials.Cell(0, Integer.parseInt(c[0]),
@@ -32,7 +37,7 @@ final class Rest {
             for (int z = 48; z < 128; z++)
                 cells.add(new ReplayMaterials.Cell(1, x, -61, z, "Block{minecraft:grass_block}"));
         var m = new ContactSolver(cells, false);
-        if (m.l.length != 598) throw new AssertionError("wrong wreck");
+        if (m.l.length != count) throw new AssertionError("wrong wreck");
         for (int i = 0; i < m.l.length; i++) {
             var q = m.l[i].q;
             var s = states.get(i);
@@ -44,6 +49,10 @@ final class Rest {
         var b = new Manifold.Body(zero, zero, new Quaterniond(), zero, zero, Double.POSITIVE_INFINITY,
                 new Matrix3d());
         b.inverse.zero();
+        if (tag.equals("corner")) {
+            corner(m, a, b, d);
+            return;
+        }
         double work = m.receipts();
         var state = new BodyState(a);
         for (int i = 0; i < 60; i++) {
@@ -72,6 +81,33 @@ final class Rest {
         a.origin.add(offset);
         a.p.add(offset.rotate(a.q));
         reject(m, a, b);
+    }
+
+    // Reconstruct drop6 input 31268 after 77 further removals on the ground.
+    private static void corner(ContactSolver m, Manifold.Body a, Manifold.Body b, double[] d) {
+        double dt = 1. / 60;
+        b.p.set(0, -60, 80);
+        b.origin.set(b.p);
+        var spin = triple(d, 7);
+        var change = a.inverse.transform(triple(d, 13)).mul(dt).add(triple(d, 22));
+        var force = triple(d, 10);
+        a.v.set(triple(d, 4)).fma(.525, new Vector3d(force).mul(dt / a.mass).add(0, -10 * dt, 0))
+                .fma(.525 * dt / a.mass, triple(d, 19));
+        a.spin.set(spin).fma(.525, change);
+        m.u.drive = new ContactSolver.Pose.Drive(spin, triple(d, 16), force.mul(dt / a.I.m00()), change);
+        double energy = a.energy();
+        double work = m.receipts();
+        var p = momentum(a);
+        var h = angular(a);
+        var result = m.step(a, b, dt, 32);
+        if (result == null || !(result.spent() > 0) || m.localOverlaps(a, b) != 0)
+            throw new AssertionError("rotating corner did not resolve");
+        check(energy - a.energy(), result.spent(), .01);
+        check(m.receipts() - work, result.spent(), .01);
+        check(p.sub(momentum(a)).distance(m.groundMomentum), 0, .001);
+        check(h.sub(angular(a)).sub(b.p.cross(m.groundMomentum, new Vector3d()))
+                .distance(m.groundMoment), 0, .01);
+        System.out.println("rotating contact " + result);
     }
 
     private static void reject(ContactSolver solver, Manifold.Body a, Manifold.Body b) {

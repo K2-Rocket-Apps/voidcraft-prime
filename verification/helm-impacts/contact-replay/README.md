@@ -247,3 +247,16 @@ The resultant has to carry the load and balance both overturning moments
 within the reload capacity. A failed equilibrium test requires a dynamic
 solve. This test does not establish the transition from sliding to rest,
 native filter release or behavior on arbitrary terrain.
+
+`corner.txt` contains the drop6 LAND INPUT row at callback 31268.
+`corner.cells.gz` contains the reconstructed deformed blocks after 77
+ground removals. Replaying the earlier recorded inputs checked work within
+0.01 J and cumulative failures before capturing this geometry. Although
+the centre was rising, rotation drove a corner into the floor. At one
+trial point the estimated normal speed was negative while the corner
+was closing. Charging normal work through vanishing slip made the impulse
+iteration diverge. For a protected floor the solver now projects the
+leading corner onto the contact region and moves the pressure point
+toward it only as far as required by the measured rate of closure. Rest
+checks energy, deformation, linear impulse and the reaction moment for
+this frame independently of the static equilibrium test.
