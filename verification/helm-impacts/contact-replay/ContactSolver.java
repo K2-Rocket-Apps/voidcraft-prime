@@ -205,7 +205,7 @@ class ContactSolver {
         return ((i & 7) << 6) | ((j & 7) << 3) | (k & 7);
     }
 
-    private TrialCell at(int i, int j, int k) {
+    TrialCell at(int i, int j, int k) {
         if (lookup != null) return lookup[grid.index(i, j, k)];
         int x = i >> 3, y = j >> 3, z = k >> 3;
         if (x != tx || y != ty || z != tz) {

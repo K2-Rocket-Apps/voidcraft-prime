@@ -191,6 +191,27 @@ class Replay {
         check(peak, 0, 1e-10);
     }
 
+    static void checkEnvelope(List<ReplayMaterials.Cell> cells) throws IOException {
+        var lines = Files.readAllLines(Path.of("approach30.txt"));
+        for (var rotation : List.of(new Quaterniond(), new Quaterniond().rotateX(Math.PI / 2),
+                new Quaterniond().rotateXYZ(.7, .2, .8))) {
+            var a = body(lines.get(0));
+            var b = body(lines.get(1));
+            var solver = new ContactSolver(cells);
+            b.p.sub(a.p).rotate(rotation).add(a.p);
+            a.q.premul(rotation);
+            b.q.premul(rotation);
+            double gap = Envelope.clearance(solver, a, b);
+            if (!(gap > .5 && gap < .8) || solver.nativeOverlaps(a, b) != 0)
+                throw new AssertionError("missed pre-contact handoff, gap " + gap);
+            b.p.add(new Vector3d(0, 0, 1).rotate(rotation));
+            if (solver.nativeOverlaps(a, b) == 0) throw new AssertionError("bad overlap fixture");
+            for (var c : solver.all) c.q.left = 0;
+            if (!(Envelope.clearance(solver, a, b) < 0))
+                throw new AssertionError("pending removals cannot clear native geometry");
+        }
+    }
+
     static void checkReload(List<ReplayMaterials.Cell> cells) {
         var c = new ContactSolver(cells).l[0];
         // A surviving sliver with a nearly exhausted hardening range.
@@ -277,6 +298,7 @@ class Replay {
                             v[4]));
         }
         if (tag.equals("slide100") && !remote) {
+            checkEnvelope(cells);
             checkReload(cells);
             if (Boolean.getBoolean("coast")) {
                 coast(cells, 30);
