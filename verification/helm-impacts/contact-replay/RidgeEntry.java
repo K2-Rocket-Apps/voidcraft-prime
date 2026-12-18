@@ -60,9 +60,9 @@ final class RidgeEntry {
                 .findFirst().orElseThrow();
         var grass = new ContactMaterial.Cell(1, dirt.x(), dirt.y(), dirt.z(),
                 "Block{minecraft:grass_block}[snowy=false]", new ContactMaterial.Resistance(160600,.362266500622665));
-        var pose = new Manifold.Body[3];
+        var pose = new Manifold.Body[4];
         StepResult previous = null;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             var solver = i == 0 ? eager : i == 1 ? lazy : ContactSolver.terrain(stock, true);
             var a = pose[i] = new Manifold.Body(observed.p, observed.origin, observed.q, observed.v,
                     observed.spin, observed.mass, new Matrix3d().scaling(8.315208029305035e8));
@@ -71,10 +71,25 @@ final class RidgeEntry {
             ground.inverse.zero();
             int[] calls = {0};
             boolean interrupted = i == 2;
-            var step = solver.step(a, ground, 1./60, 32, work -> {
+            int[] submitted = {0};
+            boolean refuse = i == 3;
+            var step = solver.step(a, ground, 1./60, 32, (work, cuts) -> {
                 if (++calls[0] == 1 && interrupted) solver.projectSoil(grass);
-                return true;
+                return cuts.check((cell, before, remaining) -> before > remaining);
+            }, work -> {
+                if (++submitted[0] != 1 || solver.receiptCount() != 0 || solver.receipts() != 0)
+                    throw new AssertionError("duplicate or premature commit");
+                // A new sample after the command boundary belongs to the next interval.
+                if (interrupted || refuse) solver.projectSoil(dirt);
+                return !refuse;
             });
+            if (submitted[0] != 1) throw new AssertionError("no response attempted");
+            if (refuse) {
+                if (step != null || solver.receipts() != 0 || solver.receiptCount() != 0
+                        || !a.p.equals(observed.p) || !a.v.equals(observed.v) || !a.spin.equals(observed.spin))
+                    throw new AssertionError("paid damage for rejected host response");
+                continue;
+            }
             if (interrupted && (calls[0] != 2 || solver.receiptCount() != eager.receiptCount()
                     || Arrays.stream(solver.r).noneMatch(t -> t.q.c == grass)))
                 throw new AssertionError("admitted stale soil or duplicate failures");

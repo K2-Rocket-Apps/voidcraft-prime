@@ -1920,14 +1920,37 @@ class ContactSolver {
     // The predicate must not mutate a world or submit a response. A concurrent
     // projection can still invalidate the proposal and require a new trial.
     StepResult step(Body a, Body b, double dt, int budget, Decision decision) {
-        return step(a, b, dt, budget, work -> {
+        return step(a, b, dt, budget, decision, work -> true);
+    }
+
+    // Submit once after the last revision check. A refusal terminates this
+    // callback with no deformation, receipt or pose change. Later projections
+    // belong to the next interval, including those arriving during submission.
+    StepResult step(Body a, Body b, double dt, int budget, Decision decision,
+            java.util.function.DoublePredicate submit) {
+        return solveStep(a, b, dt, budget, work -> {
             var cuts = new Cuts(active);
             try {
                 return decision.allow(work, cuts) && cuts.accepted;
             } finally {
                 cuts.cells = null;
             }
-        });
+        }, new Submission(submit));
+    }
+
+    private static final class Submission {
+        private final java.util.function.DoublePredicate send;
+        private boolean attempted;
+
+        Submission(java.util.function.DoublePredicate send) {
+            this.send = send;
+        }
+
+        boolean accept(double work) {
+            if (attempted) throw new IllegalStateException("duplicate contact response");
+            attempted = true;
+            return send.test(work);
+        }
     }
 
     // Read-only preflight of the converged proposal. The caller may inspect
@@ -1935,6 +1958,11 @@ class ContactSolver {
     // Never submit a host command from the predicate. A changed door
     // projection can invalidate it and force another trial.
     StepResult step(Body a, Body b, double dt, int budget, java.util.function.DoublePredicate authorize) {
+        return solveStep(a, b, dt, budget, authorize, null);
+    }
+
+    private StepResult solveStep(Body a, Body b, double dt, int budget,
+            java.util.function.DoublePredicate authorize, Submission submission) {
         // Bad host state can turn all separating-axis comparisons into misses. Reject
         // before transforming the work set, even when the two bodies appear far apart.
         if (!(dt > 0 && Double.isFinite(dt)) || !usable(a, u.drive, false) || !usable(b, v.drive, true)) {
@@ -1951,10 +1979,10 @@ class ContactSolver {
             while (used < budget) {
                 refreshDoors();
                 if (!refreshSoil()) return null;
-                result = local(a, b, dt, budget - used, authorize);
+                result = local(a, b, dt, budget - used, authorize, submission);
                 if (result != null)
                     return used == 0 ? result : result.afterRetries(used);
-                if (!interrupted()) return null;
+                if ((submission != null && submission.attempted) || !interrupted()) return null;
                 used += trialPasses;
             }
             return null;
@@ -1982,7 +2010,8 @@ class ContactSolver {
 
     private int trialPasses;
 
-    private StepResult local(Body a, Body b, double dt, int budget, java.util.function.DoublePredicate authorize) {
+    private StepResult local(Body a, Body b, double dt, int budget,
+            java.util.function.DoublePredicate authorize, Submission submission) {
         if (Double.isInfinite(b.mass)) {
             transport.zero();
         } else {
@@ -2032,6 +2061,7 @@ class ContactSolver {
                 if (interrupted() || !u.p.isFinite() || !v.p.isFinite()
                         || !u.rot.isFinite() || !v.rot.isFinite()) return null;
                 if (!authorize.test(0) || interrupted()) return null;
+                if (submission != null && !submission.accept(0)) return null;
                 a.p.set(u.p);
                 b.p.set(v.p);
                 a.q.set(u.rot);
@@ -2147,6 +2177,7 @@ class ContactSolver {
             // A projection during the trial invalidates the proposed impulse and every cut.
             // Until this point both inputs still hold their unmodified pair-frame poses.
             if (interrupted() || !authorize.test(work) || interrupted()) return null;
+            if (submission != null && !submission.accept(work)) return null;
             var wa = a.inverse.transform(torqueA, new Vector3d());
             var wb = b.inverse.transform(torqueB, new Vector3d());
             a.p.set(u.p);
