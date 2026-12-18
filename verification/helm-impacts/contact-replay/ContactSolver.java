@@ -160,7 +160,13 @@ class ContactSolver {
             w.set(h.spin).fma(sign * .525, h.inverse.transform(spin, new Vector3d()));
             p.set(h.p).fma(dt, v);
             predictOrientation(h, dt, spin, sign);
+            // Angular momentum uses the orbital arm at the complementary integration weight.
             arm.set(h.p).fma(.475 * dt, h.v);
+            // For quadratic kinetic energy the impulse works against the mean of
+            // incoming and outgoing velocities. Do not bill the native position
+            // integrator's right-endpoint bias as additional heat.
+            v.set(h.v).fma(sign * .5 / h.mass, j);
+            w.set(h.spin).fma(sign * .5, h.inverse.transform(spin, new Vector3d()));
             for (int k = 0; k < 3; k++) {
                 start[k] = new Vector3d().setComponent(k, 1).rotate(h.q);
                 end[k] = new Vector3d().setComponent(k, 1).rotate(rot);
@@ -758,11 +764,6 @@ class ContactSolver {
             }
             var wa = a.inverse.transform(torqueA, new Vector3d());
             var wb = b.inverse.transform(torqueB, new Vector3d());
-            double loss =
-                    .025
-                            * (j.lengthSquared() * (1 / a.mass + 1 / b.mass)
-                                    + torqueA.dot(wa)
-                                    + torqueB.dot(wb));
             a.p.set(u.p);
             b.p.set(v.p);
             a.q.set(u.rot);
@@ -778,7 +779,7 @@ class ContactSolver {
                     c.q.shift.set(c.offset);
                     c.q.size.set(c.size);
                 }
-            return new StepResult(work, 0, loss, pass);
+            return new StepResult(work, pass);
         }
         return null;
     }

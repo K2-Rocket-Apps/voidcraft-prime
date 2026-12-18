@@ -206,7 +206,7 @@ class Replay {
         var a = body(lines.get(0));
         var b = body(lines.get(1));
         var solver = new ContactSolver(cells);
-        double energy = a.energy() + b.energy(), work = 0, damping = 0;
+        double energy = a.energy() + b.energy(), work = 0;
         var linear = momentum(a).add(momentum(b));
         var spin = angular(a).add(angular(b));
         boolean outward = false;
@@ -214,8 +214,7 @@ class Replay {
             var result = solver.step(a, b, 1. / 60, 32);
             if (result == null) throw new AssertionError("rejected at " + i + " for " + speed);
             work += result.spent();
-            damping += result.numerical();
-            check(energy - a.energy() - b.energy(), work + damping, .01);
+            check(energy - a.energy() - b.energy(), work, .01);
             check(solver.receipts(), work, .01);
             check(linear.distance(momentum(a).add(momentum(b))), 0, .001);
             check(spin.distance(angular(a).add(angular(b))), 0, .01);
@@ -234,6 +233,16 @@ class Replay {
                         + " failures and "
                         + solver.nativeOverlaps(a, b)
                         + " remaining native cube intersections");
+    }
+
+    static ContactSolver.Pose.Drive forecast(Body b, double[] recorded, int offset) {
+        int index = 3 * offset;
+        var initial = triple(recorded, 6 + index);
+        return new ContactSolver.Pose.Drive(
+                initial,
+                triple(recorded, 18 + index),
+                b.v.sub(triple(recorded, index), new Vector3d()).mul(b.mass / .525 / b.I.m00()),
+                b.spin.sub(initial, new Vector3d()).div(.525));
     }
 
     static void run(String tag) throws Exception {
@@ -281,6 +290,15 @@ class Replay {
             c.q.shift.set(triple(vals, 4));
             if (c.q.left == 0) m.failureCount++;
         }
+        if (tag.equals("lane100")) {
+            double[] recorded =
+                    Arrays.stream(lines.get(0).split(" "))
+                            .skip(6)
+                            .mapToDouble(Double::parseDouble)
+                            .toArray();
+            m.u.drive = forecast(a, recorded, 0);
+            m.v.drive = forecast(b, recorded, 1);
+        }
         int initial = m.failureCount;
         double spent = m.receipts(), energy = a.energy() + b.energy();
         var pa = new BodyState(a);
@@ -301,7 +319,7 @@ class Replay {
         double ms = (System.nanoTime() - start) / 1e6;
         if (result == null || !(result.spent() > 0))
             throw new AssertionError("failed physical solve at " + lines.get(0));
-        check(energy - a.energy() - b.energy(), result.spent() + result.numerical(), .001);
+        check(energy - a.energy() - b.energy(), result.spent(), .001);
         check(m.receipts() - spent, result.spent(), .001);
         check(impulse.distance(momentum(a).add(momentum(b))), 0, .001);
         check(spin.distance(angular(a).add(angular(b))), 0, .01);
@@ -321,6 +339,7 @@ class Replay {
     public static void main(String[] args) throws Exception {
         checkStalledPair();
         checkRotationForecast();
+        run("lane100");
         run("lift100");
         run("arm100");
         run("stable100");
