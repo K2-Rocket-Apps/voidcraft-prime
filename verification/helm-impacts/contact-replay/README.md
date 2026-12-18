@@ -1335,3 +1335,10 @@ use this bound while waiting for fresh host data. It must keep its
 filter and continue to service already issued edits. A caller must
 supply a bound on additional travel including mass-centre changes.
 No pose is advanced and no additional contact work is authorized.
+
+The 296.94 m/s diagnostic recorded ten server wakeups with no
+confirmed progress. The window-bound signal checks the remaining
+allowance both at publication and on the server thread. Exhaustion
+can suppress a wake, never a receipt. Polling at the next server tick
+is still required. ReceiptReplay exhausts the allowance while a task
+is queued, then checks 1,000 subsequent requests and the next tick.

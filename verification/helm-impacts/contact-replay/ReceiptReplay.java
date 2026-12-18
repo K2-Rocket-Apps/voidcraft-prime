@@ -79,6 +79,29 @@ final class ReceiptReplay {
         require(reads[0] == 1 && queue.isEmpty());
     }
 
+    private static void noWakeAfterExhaustion() {
+        var queue = new ArrayDeque<Runnable>();
+        var window = new EditWindow(100);
+        var calls = new int[1];
+        var signal = window.signal(queue::add, () -> calls[0]++);
+        window.beginTick();
+        signal.publish();
+        window.enter(20);
+        window.leave(121);
+        queue.remove().run();
+        for (int i = 0; i < 1000; i++) signal.publish();
+        require(calls[0] == 0 && queue.isEmpty());
+        window.beginTick();
+        signal.publish();
+        signal.publish();
+        queue.remove().run();
+        require(calls[0] == 1 && queue.isEmpty());
+        signal.publish();
+        signal.close();
+        queue.remove().run();
+        require(calls[0] == 1);
+    }
+
     private static void sharedTime() {
         var time = new EditWindow(100);
         time.beginTick();
@@ -193,6 +216,7 @@ final class ReceiptReplay {
         sharedWakeup();
         latePublication();
         sharedTime();
+        noWakeAfterExhaustion();
         occupiedHeight();
         bootHeight();
         guards();

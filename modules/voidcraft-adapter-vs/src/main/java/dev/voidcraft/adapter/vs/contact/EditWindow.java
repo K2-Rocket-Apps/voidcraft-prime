@@ -7,13 +7,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Server thread only. Share one tick's edit budget across separate drain opportunities. */
 public final class EditWindow {
     private final long budget;
-    private long remaining;
+    private volatile long remaining;
     private long start;
     private boolean entered;
 
     public EditWindow(long budgetNanos) {
         if (budgetNanos <= 0) throw new IllegalArgumentException("invalid budget");
         budget = budgetNanos;
+    }
+
+    // The producer may skip an advisory wake after this server tick
+    // exhausts its allowance. The next tick still polls the published tail.
+    public Signal signal(Executor server, Runnable drain) {
+        return new Signal(server, drain, this);
     }
 
     public void beginTick() {
@@ -53,24 +59,34 @@ public final class EditWindow {
      * hooks. This signal is advisory. Those hooks still poll on rejection.
      */
     public static final class Signal implements AutoCloseable {
+        private final EditWindow window;
         private final Executor server;
         private final Runnable drain;
         private final AtomicBoolean pending = new AtomicBoolean();
         private volatile boolean closed;
 
         public Signal(Executor server, Runnable drain) {
+            this(server, drain, null);
+        }
+
+        private Signal(Executor server, Runnable drain, EditWindow window) {
+            this.window = window;
             this.server = server;
             this.drain = drain;
         }
 
+        private boolean ready() {
+            return !closed && (window == null || window.remaining > 0);
+        }
+
         public void publish() {
-            if (closed || !pending.compareAndSet(false, true)) return;
+            if (!ready() || !pending.compareAndSet(false, true)) return;
             try {
                 server.execute(() -> {
                     // A new batch can arrive while draining. Release the
                     // flag before sampling so that it can wake us again.
                     pending.set(false);
-                    if (!closed) drain.run();
+                    if (ready()) drain.run();
                 });
             } catch (RejectedExecutionException stopped) {
                 pending.set(false);
