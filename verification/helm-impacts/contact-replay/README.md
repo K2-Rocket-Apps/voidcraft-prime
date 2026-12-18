@@ -356,3 +356,13 @@ does not change the fixed foundation law. Clipping every contact to the
 smallest projection broke the earlier peeling replay. Keep both tests.
 The recorded `grazing` step converges in 11 passes, spends 36.783 kJ,
 and retains 88 native intersections with no unresolved material contact.
+
+Drop16 failed at 29018 after 1,612 blocks were removed. For the
+1960/4244 contact the sign of the difference between the secant speed
+and the speed at the contact changed across passes. Additional
+projection iterations moved the application point by 57 mm even as the
+requested shift approached zero. Bound the projected shift by the
+original pressure moment. The `pressure` replay now uses 10 passes,
+accounts for 24.762 kJ and retains 74 native intersections. The earlier
+pass counts and work totals describe the implementations at the time of
+the respective tests. In particular plunge now takes five passes.

@@ -743,13 +743,20 @@ class ContactSolver {
             double g2 = grad.lengthSquared();
             double v2 = Math.min(projectedVariance(x, u, grad), projectedVariance(y, v, grad));
             double move = vn > 0 ? v2 / vn : goal - vn;
-            at.fma(Math.min(2 / grad.length(), Math.min(move, goal - vn) / g2), grad);
+            pressurePoint.set(at);
+            double distance = Math.min(2, Math.min(move, goal - vn) / Math.sqrt(g2));
+            at.fma(distance / Math.sqrt(g2), grad);
             at.fma(-shift, transport);
             for (int k = 0; k < 3; k++) {
                 project(x, u, t);
                 project(y, v, t);
             }
             at.fma(shift, transport);
+            // Projection onto two almost parallel faces can continue to
+            // drift even for zero requested shift. Bound the resulting
+            // lever change by the pressure moment that requested it.
+            double moved = at.distance(pressurePoint);
+            if (moved > distance) at.lerp(pressurePoint, 1 - distance / moved);
         }
     }
 
