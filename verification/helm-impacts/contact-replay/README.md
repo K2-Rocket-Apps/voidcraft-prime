@@ -485,3 +485,34 @@ The combined audit counts both raw overlaps and those still requiring resolution
 in the same pass. The test compares its output and lattice probes with separate
 scans at 40 poses of two full ships. A separate native cube scan remains necessary
 because deformed cells can be clear while unmodified host colliders still intersect.
+
+## First material failure during a shared stroke
+
+The gentle5 flight surveyed 4,872 cells using the live server registry and material
+catalog. Each row of endeavour-materials.txt contains the block identifier, profile,
+crush joules, traction limit and number of collision boxes. The full hull solver
+still uses bounding cubes. Exact partial-block geometry remains open.
+
+With COAST=true, Severity uses these quotes with the two full Endeavours from
+slide100 and the initial transforms from approach100. Only the second ship's axial
+speed changes. Each control runs for 240 physics steps. The bodies retain their
+mass and inertia. No active thrust, native filter, defense or world edit is present.
+The check requires the impulse, torque, kinetic energy loss and material work to
+balance on each step. It rejects unresolved contact, dry reversal and a flat
+damage response up to 100 m/s. Faster impacts can carry kinetic energy through
+the other hull, so the block count need not rise after perforation.
+
+At 300 m/s the earlier solve oscillated on step 9 after 2,291 failures. On one
+iteration a 550 kJ panel yielded completely, which reset deformation on the
+opposing hull plate. On another the panel retained a sliver and the plate
+absorbed about 75 kJ. That discontinuity changed which later cells met.
+The two moving faces now follow the common force up to the first failure.
+Invert the surviving face's force curve at that load, including its reload
+ramp, and keep the corresponding displacement and work. The terrain branch
+has a different momentum flux law and is unchanged.
+
+Burst retains the previous seven-frame measurements as controls and separately
+checks the shared-force solution. Its last frame has 730 failures. The recorded
+underside frame still has four geometric overlaps under the new law. They open
+without consuming reload credit. The old control still requires the credit on
+one pair. Both controls reject unresolved overlap before publishing.

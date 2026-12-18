@@ -26,6 +26,12 @@ final class MaterialTransfer {
     }
 
     public static void main(String[] args) {
+        // At first failure a second, stronger layer can still be below its reload
+        // knee. Check both inverses against the integral's piecewise derivative.
+        for (double travel : new double[]{0, .0001, .002, .01, .99, 1}) {
+            double force = 3000 * travel + 200 * Math.min(1, travel / .002);
+            Replay.check(ContactSolver.strokeAt(force, 3000, 200, .002, 1), travel, 1e-12);
+        }
         rejectEmpty("Block{minecraft:air}");
         rejectEmpty("Block{voidcraft:breach_field}");
         check("belt_armor", 20_000_000, 8_000_000, .5);

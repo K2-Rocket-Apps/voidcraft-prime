@@ -1045,6 +1045,16 @@ class ContactSolver {
         return slip.dot(normal);
     }
 
+    // Historical replay controls override this only to compare previously measured work.
+    boolean retainMateWork() {
+        return true;
+    }
+
+    static double strokeAt(double force, double k, double bias, double ramp, double limit) {
+        if (force < k * ramp + bias) return force / (k + bias / ramp);
+        return Math.min(limit, (force - bias) / k);
+    }
+
     double solve(double dt) {
         clearLoads();
         double paid = 0;
@@ -1101,11 +1111,11 @@ class ContactSolver {
                             : 0;
             double inertial = perMeter * speed * speed;
             double ka = x.slope(a, ca), kb = y.slope(b, cb);
-            double pa = ka * (1 - x.size.get(a)) * ca, pb = kb * (1 - y.size.get(b)) * cb;
+            double ra = x.ramp(x.size.get(a)) * ca, rb = y.ramp(y.size.get(b)) * cb;
+            double flowA = ka * x.yieldAt(x.size.get(a)) * ca;
+            double flowB = kb * y.yieldAt(y.size.get(b)) * cb;
+            double slopeA = ka, slopeB = kb, pa = flowA, pb = flowB;
             {
-                double ra = x.ramp(x.size.get(a)) * ca, rb = y.ramp(y.size.get(b)) * cb;
-                pa = ka * x.yieldAt(x.size.get(a)) * ca;
-                pb = kb * y.yieldAt(y.size.get(b)) * cb;
                 double qa = depth - ra, qb = depth - rb;
                 boolean lowA =
                         ka * ra + pa
@@ -1143,6 +1153,18 @@ class ContactSolver {
             if (floor) {
                 la = Math.min(limitA, depth);
                 lb = 0;
+            } else if (Double.isFinite(rightBody.mass) && retainMateWork()
+                    && (la >= limitA || lb >= limitB)) {
+                // Follow common force up to first failure. The opposite face has
+                // already deformed at that load, possibly still on its reload ramp.
+                double forceA = slopeA * limitA + flowA, forceB = slopeB * limitB + flowB;
+                if (forceA <= forceB) {
+                    la = limitA;
+                    lb = strokeAt(forceA, slopeB, flowB, rb, limitB);
+                } else {
+                    lb = limitB;
+                    la = strokeAt(forceB, slopeA, flowA, ra, limitA);
+                }
             } else if (la >= limitA || lb >= limitB) {
                 if (x.left <= y.left + inertial * limitB * Math.min(1, limitB / depth)
                                 && depth >= limitA

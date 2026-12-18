@@ -406,10 +406,10 @@ class Replay {
     }
 
     static Outcome replay(String tag, boolean remote) throws Exception {
-        return replay(tag, remote, false);
+        return replay(tag, remote, false, true);
     }
 
-    static Outcome replay(String tag, boolean remote, boolean historical) throws Exception {
+    static Outcome replay(String tag, boolean remote, boolean historical, boolean retain) throws Exception {
         List<String> lines;
         try (var reader =
                 new BufferedReader(
@@ -458,6 +458,11 @@ class Replay {
         var m =
                 new ContactSolver(cells) {
                     final Set<Long> scheduled = new HashSet<>();
+
+                    @Override
+                    boolean retainMateWork() {
+                        return retain;
+                    }
 
                     @Override
                     double reloadStroke(double initial, double end, double ramp) {
@@ -584,7 +589,10 @@ class Replay {
                 // No blanket permission for overlapped material. Remove
                 // this step's evidence and require the guard to reject.
                 m.reloading.clear();
-                if (m.unresolved(a, b) != (tag.equals("reload") ? 4 : 1))
+                // Under shared loading the four underside contacts are receding
+                // even without reload credit. Keep the prior paid case as a control.
+                int remaining = tag.equals("reload") ? 4 : tag.equals("underside") && retain ? 0 : 1;
+                if (m.unresolved(a, b) != remaining)
                     throw new AssertionError("lost pair-specific reload guard");
             }
             if (m.nativeOverlaps(a, b) == 0 || Envelope.clearance(m, a, b) > 0)
@@ -638,7 +646,8 @@ class Replay {
         run("turn");
         run("peel");
         run("interlocked");
-        replay("underside", false, true);
+        replay("underside", false, true, false);
+        replay("underside", false, false, false);
         run("underside");
         run("lane100");
         run("lift100");
