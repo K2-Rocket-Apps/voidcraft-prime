@@ -1236,3 +1236,20 @@ All 67,086 work sweeps remained. The 14 final step results matched exactly.
 Replay independently repeats a full sweep behind each successful shortcut
 and fails if a hit was omitted. Counts exclude those verification calls.
 This measures work in the search, not end-to-end server tick time.
+
+### Mass admission before host submission
+
+The scalar mass ledger now lives alongside the VS contact solver. For
+a two-survivor response, `ShedMass.check` runs inside the read-only cut
+decision. It checks both histories, the exact surveyed cell identities,
+the frozen per-cell masses and the remaining scalar inertia of both
+bodies before either side can commit. A partial compression carries
+material work but does not export a whole voxel's mass. The update uses
+the same parallel-axis calculation after commit. The replay verifies
+that an invalid mass on the second ship leaves both bodies, their work
+and the published failure prefix unchanged.
+
+This route needs two dynamic survivors. A terminal hull with no remaining
+body needs a separate final transfer before normal gameplay can use this
+path. The full-ship sweep checks the surviving mass, centre, impulse,
+angular momentum and energy after each accepted interval.

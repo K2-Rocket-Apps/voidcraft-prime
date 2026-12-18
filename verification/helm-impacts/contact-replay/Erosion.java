@@ -26,6 +26,7 @@ final class Erosion {
 
     public static void main(String[] args) throws IOException {
         retainedVelocity();
+        checkMassAdmission();
         var weights = new HashMap<String,Double>();
         for (var line : Files.readAllLines(Path.of("endeavour-weights.txt"))) {
             var fields = line.split(" ");
@@ -91,6 +92,49 @@ final class Erosion {
         return gap;
     }
 
+    static void checkMassAdmission() throws IOException {
+        var poses = Files.readAllLines(Path.of("approach100.txt"));
+        var cells = Severity.survey();
+        for (double invalid : new double[] {Double.NaN, 3e6, 2.4e6}) {
+            var solver = new ContactSolver(cells);
+            var kg = new IdentityHashMap<ContactMaterial.Cell, Double>();
+            var a = body(poses.get(0));
+            var b = body(poses.get(1));
+            for (var c : cells) kg.put(c, c.side() == 0 ? 1000. : invalid);
+            var left = new ShedMass(0, kg);
+            var right = new ShedMass(1, kg);
+            boolean refused = false;
+            kg.replaceAll((cell, weight) -> 1000.);
+            for (int step = 0; step < 12; step++) {
+                var before = new BodyState(a);
+                var other = new BodyState(b);
+                var first = a;
+                var second = b;
+                double paid = solver.receipts();
+                int count = solver.failureCount;
+                boolean[] failing = {false};
+                var out = solver.step(a, b, 1. / 60, 32, (work, cuts) ->
+                        ShedMass.check(solver, cuts, (cell, prior, remaining) -> {
+                            if (cell.side() == 1 && remaining == 0) failing[0] = true;
+                            return true;
+                        }, first, second, left, right));
+                if (!failing[0]) {
+                    if (out == null) throw new AssertionError("unexpected refusal before first cut");
+                    a = left.update(a, solver);
+                    b = right.update(b, solver);
+                    continue;
+                }
+                if (out != null || solver.failureCount != count || solver.receipts() != paid
+                        || !before.equals(new BodyState(a)) || !other.equals(new BodyState(b))
+                        || left.lost + right.lost != count || hasImpulse(solver))
+                    throw new AssertionError("invalid mass admitted before the host could apply the reaction");
+                refused = true;
+                break;
+            }
+            if (!refused) throw new AssertionError("did not exercise a real failure");
+        }
+    }
+
     private static void sweep(int speed, Map<String, Double> weights) throws IOException {
         var poses = Files.readAllLines(Path.of("approach100.txt"));
         var cells = Severity.survey();
@@ -121,7 +165,10 @@ final class Erosion {
             int before = solver.failureCount;
             var priorA = new BodyState(a);
             var priorB = new BodyState(b);
-            var result = solver.step(a, b, 1. / 60, 32);
+            var first = a;
+            var second = b;
+            var result = solver.step(a, b, 1. / 60, 32, (paid, cuts) ->
+                    ShedMass.check(solver, cuts, (cell, prior, remaining) -> true, first, second, left, right));
             if (result == null) throw new AssertionError("rejected at " + i);
             work += result.spent();
             peak = Math.max(peak, checkResponse(intactA, a, priorA,
