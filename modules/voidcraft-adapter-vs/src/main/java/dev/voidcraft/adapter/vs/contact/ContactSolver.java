@@ -597,7 +597,10 @@ class ContactSolver {
         lookup = !paged
                 ? new TrialCell[grid.nx * grid.ny * grid.nz] : null;
         stride = 1 + ((grid.nz - 1) >>> 6);
-        occupied = (long) grid.nx * grid.ny <= MAX_REFERENCES / stride
+        // Keep both row masks when their combined size is at most 16 bytes
+        // per measured target, even beyond the small-survey allowance.
+        // Divide first so sparse, distant cells cannot overflow the product.
+        occupied = (long) grid.nx * grid.ny <= Math.max(MAX_REFERENCES, r.length) / stride
                 ? new long[grid.nx * grid.ny * stride] : null;
         int planes = tilesFor(grid.nx);
         rows = tilesFor(grid.ny);

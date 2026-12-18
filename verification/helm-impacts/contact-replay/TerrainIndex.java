@@ -37,7 +37,25 @@ final class TerrainIndex {
             if (solver.active.contains(c)) throw new AssertionError("stale candidate");
     }
 
+    // A deeper survey of the mountain must still skip air, independent of
+    // the size limit for a dense Java reference array.
+    private static void deepRidge() {
+        var cells = new ArrayList<ContactMaterial.Cell>();
+        for (int x = 0; x < 192; x++)
+            for (int y = 0; y < 120; y++)
+                for (int z : new int[] {0, 1, 2, 3, 4, 5, 6, 495})
+                    cells.add(ReplayMaterials.recorded(1, x - 2304, y + 48, z - 2736, "Block{minecraft:stone}"));
+        var m = ContactSolver.terrain(cells, true);
+        for (int x : new int[] {0, 191}) {
+            if (m.nextTarget(x, 119, 7, 495) != 495) throw new AssertionError("scanning empty ridge");
+            m.retire(m.at(x, 119, 495).q.c);
+            if (m.nextTarget(x, 119, 7, 495) != 496 || m.nextOriginal(x, 119, 7, 495) != 495)
+                throw new AssertionError("stale or missing native ridge shape");
+        }
+    }
+
     public static void main(String[] args) {
+        deepRidge();
         var cells = new ArrayList<ContactMaterial.Cell>();
         for (int x = 0; x < 88; x += 5)
             for (int y = 0; y < 92; y += 9)
