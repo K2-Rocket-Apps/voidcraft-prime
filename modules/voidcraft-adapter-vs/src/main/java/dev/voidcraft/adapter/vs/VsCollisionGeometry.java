@@ -25,10 +25,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.shapes.Shapes;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /** Game-thread-only geometry for the witness tracker. Chunk reads never request loading. */
 public final class VsCollisionGeometry implements CollisionGeometryPort, CollisionMaterialPort {
+    private static final List<BlockCollisionBox> UNIT_BOX = List.of(BlockCollisionBox.FULL_CELL);
     private static final Cell EMPTY = new Cell(Shape.EMPTY, 0);
     private static final Cell UNAVAILABLE = new Cell(Shape.UNAVAILABLE, 0);
     private static final ResourceLocation BREACH_FIELD = new ResourceLocation("voidcraft", "breach_field");
@@ -158,18 +160,26 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
         if (state.isAir() || id.equals(BREACH_FIELD)) {
             return Sample.EMPTY;
         }
+        var nativeShape = state.getCollisionShape(blocks, pos);
+        if (nativeShape.isEmpty()) {
+            return Sample.EMPTY;
+        }
+        // Reuse only the canonical cube. Query shape and material at the live
+        // position even for repeated states, including neighbour-dependent ones.
+        List<BlockCollisionBox> shape = nativeShape == Shapes.block() ? UNIT_BOX : boxes(nativeShape);
+        return new Sample(new BlockTypeId(id.getNamespace(), id.getPath()), true,
+                state.getDestroySpeed(blocks, pos), state.getBlock().getExplosionResistance(), shape);
+    }
+
+    private static List<BlockCollisionBox> boxes(net.minecraft.world.phys.shapes.VoxelShape nativeShape) {
         List<BlockCollisionBox> shape = new ArrayList<>();
-        state.getCollisionShape(blocks, pos).forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> {
+        nativeShape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> {
             if (shape.size() == Sample.MAX_SHAPE_BOXES) {
                 throw new UnresolvedMaterialShape();
             }
             shape.add(new BlockCollisionBox(minX, minY, minZ, maxX, maxY, maxZ));
         });
-        if (shape.isEmpty()) {
-            return Sample.EMPTY;
-        }
-        return new Sample(new BlockTypeId(id.getNamespace(), id.getPath()), true,
-                state.getDestroySpeed(blocks, pos), state.getBlock().getExplosionResistance(), shape);
+        return shape;
     }
 
     /** Some native and modded shapes read their neighbors. Restrict that context to nearby resident blocks. */

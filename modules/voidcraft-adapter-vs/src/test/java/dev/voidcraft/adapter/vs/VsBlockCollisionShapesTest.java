@@ -12,6 +12,7 @@ import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Barrier;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Deformable;
+import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.gravity.DeckSupport;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
@@ -67,6 +68,17 @@ class VsBlockCollisionShapesTest {
         assertTrue(DeckSupport.supports(new ModelPoint(0.5, 0.5, 0.5), new BlockCell(0, 0, 0), slab.get(0)));
         assertTrue(VsBlockCollisionShapes.at(blocks(Blocks.TORCH.defaultBlockState()), BlockPos.ZERO).isEmpty());
         assertTrue(VsBlockCollisionShapes.at(blocks(Blocks.WATER.defaultBlockState()), BlockPos.ZERO).isEmpty());
+    }
+
+    @Test
+    void fullBlockMaterialReadsShareOnlyTheCanonicalBoxList() {
+        var stone = material(Blocks.STONE.defaultBlockState());
+        var glass = material(Blocks.GLASS.defaultBlockState());
+        assertSame(stone.shape(), glass.shape());
+        assertSame(BlockCollisionBox.FULL_CELL, stone.shape().get(0));
+        assertTrue(stone.hardness() > glass.hardness());
+        assertEquals(0.5, material(Blocks.STONE_SLAB.defaultBlockState()).shape().get(0).maxY());
+        assertTrue(material(Blocks.AIR.defaultBlockState()).shape().isEmpty());
     }
 
     @Test
