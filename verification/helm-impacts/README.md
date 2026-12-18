@@ -1848,3 +1848,20 @@ drain requires every issued edit exactly once, a matching server completion
 marker and both saved counts. It does not verify cell identity, timely
 delivery, motion, surviving material work or safe release. The full audit
 continues to reject every physics fault even if all edits were delivered.
+
+### Failure sequence and host mass lag
+
+Use `python3 mass_timing.py captured.log >mass.csv` on a full two-ship
+instrumented log. MASS quotes weight at a shipyard coordinate. STOCK adds
+the side and coordinates. LOSS identifies the physics step, zero-based
+receipt index, side and coordinates in the same order as EDIT. STEP supplies
+the native mass at entry, cumulative losses at exit and a concurrent count
+of acknowledged edits. Do not sum the per-step work twice across sides.
+
+In the interrupted weigh130 flight, at 32879 the target still weighed
+2,340,800 kg in the host against 2,131,400 kg of surviving cells on entry.
+The incoming ship weighed 2,220,200 kg against 1,773,600 kg. The first 603
+acknowledged edits accounted for 222 + 381 saved removals when the client
+crashed (#1019). The solver had reported 1,190 failures. Neither the
+host mass nor the edit count is a replacement for the structural census.
+This diagnostic measures discrepancies. It does not repair a lost queue.
