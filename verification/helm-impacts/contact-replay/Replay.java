@@ -132,6 +132,51 @@ class Replay {
         }
     }
 
+    static void checkReload(List<ReplayMaterials.Cell> cells) {
+        var c = new ContactSolver(cells).l[0];
+        // A surviving sliver with a nearly exhausted hardening range.
+        double w = .3256250557502243;
+        c.left = c.q.price * 2 * w;
+        c.size.set(1, 1, w);
+        if (!(c.ramp(w) > 0 && c.slope(2, 1) > 0 && Double.isFinite(c.slope(2, 1))))
+            throw new AssertionError("instant full load at vanishing speed");
+    }
+
+    static void coast(List<ReplayMaterials.Cell> cells, int speed) throws IOException {
+        var lines = Files.readAllLines(Path.of("approach" + speed + ".txt"));
+        var a = body(lines.get(0));
+        var b = body(lines.get(1));
+        var solver = new ContactSolver(cells);
+        double energy = a.energy() + b.energy(), work = 0, damping = 0;
+        var linear = momentum(a).add(momentum(b));
+        var spin = angular(a).add(angular(b));
+        boolean outward = false;
+        for (int i = 0; i < 720; i++) {
+            var result = solver.step(a, b, 1. / 60, 32);
+            if (result == null) throw new AssertionError("rejected at " + i + " for " + speed);
+            work += result.spent();
+            damping += result.numerical();
+            check(energy - a.energy() - b.energy(), work + damping, .01);
+            check(solver.receipts(), work, .01);
+            check(linear.distance(momentum(a).add(momentum(b))), 0, .001);
+            check(spin.distance(angular(a).add(angular(b))), 0, .01);
+            if (solver.localOverlaps(a, b) != 0)
+                throw new AssertionError("residual overlap at " + i);
+            if (!outward && b.v.z < a.v.z) {
+                if (solver.failureCount == 0 || work <= 0) throw new AssertionError("dry reversal");
+                outward = true;
+            }
+        }
+        if (!outward) throw new AssertionError("no reversal in control run");
+        System.out.println(
+                speed
+                        + " m/s coast after 720 steps, "
+                        + solver.failureCount
+                        + " failures and "
+                        + solver.nativeOverlaps(a, b)
+                        + " remaining native cube intersections");
+    }
+
     static void run(String tag) throws Exception {
         List<String> lines;
         try (var reader =
@@ -156,6 +201,11 @@ class Replay {
                             v[4]));
         }
         if (tag.equals("slide100")) {
+            checkReload(cells);
+            if (Boolean.getBoolean("coast")) {
+                coast(cells, 30);
+                coast(cells, 100);
+            }
             checkPressure(body(lines.get(1)), body(lines.get(2)), cells);
             checkGrazing(body(lines.get(1)), body(lines.get(2)), cells);
             checkCarry(body(lines.get(1)), body(lines.get(2)), cells);
@@ -214,5 +264,6 @@ class Replay {
         run("arm100");
         run("stable100");
         run("slide100");
+        run("press100");
     }
 }
