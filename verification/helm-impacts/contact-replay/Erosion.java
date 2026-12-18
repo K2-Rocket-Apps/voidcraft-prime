@@ -25,6 +25,7 @@ final class Erosion {
     }
 
     public static void main(String[] args) throws IOException {
+        retainedVelocity();
         var weights = new HashMap<String,Double>();
         for (var line : Files.readAllLines(Path.of("endeavour-weights.txt"))) {
             var fields = line.split(" ");
@@ -36,6 +37,33 @@ final class Erosion {
 
     // Freeze just the host mass properties to the intact hull. The two
     // velocities must still agree at every surviving point under a load.
+    // active130 at 33155. Native centre moved over a metre with no
+    // further loss on this side. Keep the actual host acceleration.
+    private static void retainedVelocity() throws IOException {
+        Map<String, double[]> frames = new HashMap<>();
+        for (var line : Files.readAllLines(Path.of("offset.txt"))) {
+            String[] fields = line.split(" ");
+            frames.put(fields[0] + fields[1], Arrays.stream(fields).skip(1)
+                    .mapToDouble(Double::parseDouble).toArray());
+        }
+        var input = frames.get("INPUT33155");
+        var after = frames.get("INPUT33161");
+        var step = frames.get("STEP33155");
+        var start = frames.get("ACTIVE33155");
+        var before = triple(input, 1).sub(triple(frames.get("HOST33155"), 1));
+        var current = triple(after, 1).sub(triple(frames.get("HOST33161"), 1));
+        var measured = frames.get("ACTIVE33161");
+        var rot = new org.joml.Quaterniond(after[19], after[20], after[21], after[22]);
+        var expected = triple(start, 9).fma(1 / .525, triple(input, 7).sub(triple(start, 9)))
+                .fma(-1 / start[1], triple(step, 23));
+        check(expected.distance(triple(measured, 9)), .4432549502763938, 1e-8);
+        var spin = triple(measured, 15);
+        var shift = HostResponse.rebase(before, current, rot, spin);
+        check(expected.distance(triple(measured, 9).add(shift)), 0, 1e-6);
+        check(HostResponse.rebase(current, current, rot, spin).length(), 0, 0);
+        check(HostResponse.rebase(current, before, rot, spin).add(shift).length(), 0, 1e-12);
+    }
+
     private static double checkResponse(Body host, Body hull, BodyState start, Vector3d impulse, Vector3d moment) {
         var arm = hull.origin.sub(host.origin, new Vector3d()).rotate(start.orientation());
         var angularChange = hull.inverse.transform(moment, new Vector3d());

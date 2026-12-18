@@ -815,3 +815,12 @@ start from the last measured reaction if that force opposes descent
 without predicting lift. Keep zero load as the alternative in that case.
 This is a starting estimate only. Resolve all contacts and test work and
 momentum again. Heel now converges in 12 passes, lean in 10, bank in 10.
+
+The two rows of callbacks in offset.txt come from the active130 trace at
+33155 and 33161. The native centre on side 0 moved 1.026 m without a
+further change in surviving mass. Rotation of the change in model origins
+explains 0.443255 m/s of drift. Rebase from the previous relative offset
+to the current one in the **same** orientation, otherwise the interval
+rotation is counted twice. The measured residual of this isolated check
+is 1.4e-7 m/s. This correction is specific to the velocity-retention
+convention. It is not resistance or added collision work.

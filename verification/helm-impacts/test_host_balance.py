@@ -43,6 +43,18 @@ class HostBalance(unittest.TestCase):
         self.assertEqual(rows[1].energy_error, 1.5)
         self.assertIsNone(rows[-1].energy_error)
 
+    def test_coast_rebase_requires_one_disclosed_command(self):
+        data = pair() + ['VCERODE REBASE ' + str(k) + ' ' + '0 ' * 6 for k in (0, 6)]
+        data += ['VCERODE REBASE 12 1 0 0 0 0 0']
+        with self.assertRaises(ValueError):
+            audit(data)
+        data += ['VCERODE MAPPED 12 2 ' + '0 ' * 11]
+        self.assertEqual(audit(data)[-1].work, 0)
+        with self.assertRaises(ValueError):
+            audit(data[:-1] + ['VCERODE MAPPED 12 4 ' + '0 ' * 11])
+        with self.assertRaises(ValueError):
+            audit(data[0:-3] + data[-2:])
+
     def test_native_residual_is_visible(self):
         rows = audit([l.replace('DRIVE 12 1', 'DRIVE 12 0') for l in pair()])
         self.assertEqual(rows[1].velocity_error, 1)

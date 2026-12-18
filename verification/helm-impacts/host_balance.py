@@ -32,6 +32,8 @@ def audit(lines):
     lines = list(lines)
     timing = mass_timing.audit(lines)
     sizes = dict(ACTIVE=21, DRIVE=19, INPUT=29, HOST=9, SPIN=7, EXPORTED=17, STEP=26, MAPPED=13)
+    if any(line.partition('VCERODE ')[2].startswith('REBASE ') for line in lines):
+        sizes['REBASE'] = 7
     frames = {}
     for line in lines:
         fields = line.partition('VCERODE ')[2].split()
@@ -52,7 +54,9 @@ def audit(lines):
     for first, second in zip(timing[::2], timing[1::2]):
         k = first.step
         f, nxt = frames[k], frames.get(k + 6)
-        if sizes.keys() - {'MAPPED'} - f.keys() or ('MAPPED' in f) != (first.work > 0):
+        correction = f.get('REBASE', [0.] * 7)
+        needs_command = first.work > 0 or any(correction[1:])
+        if sizes.keys() - {'MAPPED'} - f.keys() or ('MAPPED' in f) != needs_command:
             raise ValueError(f'incomplete frame or wrong command count at {k}')
         if nxt and not {'INPUT', 'DRIVE', 'ACTIVE'} <= nxt.keys():
             raise ValueError(f'missing next measurement at {k}')
@@ -77,6 +81,11 @@ def audit(lines):
             exported += outgoing
             if outgoing < 0 or (sample.after == mass and outgoing != 0):
                 raise ValueError(f'invalid exported energy at {k}')
+            if first.work == 0:
+                for t in range(3):
+                    change = sample.host * correction[1+i+t]
+                    if target[1+i+t] != change or target[7+i+t] != 0:
+                        raise ValueError(f'unexplained coast command at {k}')
             if not nxt:
                 continue
             lost = .5 * ((mass-sample.after) * math.hypot(*final_v)**2

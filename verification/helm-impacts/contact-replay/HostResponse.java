@@ -13,6 +13,17 @@ import org.joml.Vector3dc;
  * isolated calculation does not integrate the two centres across a step.
  */
 record HostResponse(Vector3d impulse, Vector3d torque) {
+    // Native and solver mass edits both retain centre velocity and spin.
+    // Re-express the *old* relative offset at the new orientation. Only
+    // subtract the jump in model origins. A rotation with no change of
+    // origin has already been handled by atEnd.
+    static Vector3d rebase(Vector3dc before, Vector3dc now, Quaterniondc rotation, Vector3dc spin) {
+        var displacement = before.sub(now, new Vector3d()).rotate(rotation);
+        var adjustment = spin.cross(displacement, new Vector3d());
+        if (!adjustment.isFinite()) throw new IllegalArgumentException("invalid change of centre");
+        return adjustment;
+    }
+
     static HostResponse equivalent(Body host, Body survivor, Quaterniondc orientation, Vector3dc impulse, Vector3dc torque) {
         if (!(survivor.mass > 0 && survivor.mass <= host.mass && Double.isFinite(host.mass))
                 || !impulse.isFinite() || !torque.isFinite())
