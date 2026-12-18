@@ -42,6 +42,38 @@ class HostBalance(unittest.TestCase):
                 audit(pair() + bad)
 
 
+    def test_acceptance_precedes_publication_with_identical_prefixes(self):
+        rows = []
+        for line in pair():
+            if ' MAPPED ' in line:
+                k = int(line.split()[2])
+                start, end, work = (0, 1, 32) if k == 0 else (1, 1, 9)
+                step = rows.pop()
+                rows.extend([f'VCERODE PRECHECK {k} true {work} {start}',
+                             f'VCERODE SENT {k} true {start} {start}',
+                             f'VCERODE REVIEWED {k} {start} {end} {work}', line,
+                             f'VCERODE PARITY {k} 0 0 0 0', f'VCERODE RESPONSE {k} mapped', step])
+            else:
+                if ' STEP 12 ' in line:
+                    rows.append('VCERODE REVIEWED 12 1 1 0')
+                rows.append(line)
+        self.assertEqual(audit(rows), audit(pair()))
+        i = rows.index('VCERODE SENT 0 true 0 0')
+        for replacement in ('', '0 false 0 0', '0 true 1 0', '0 true 0 1', '6 true 0 0', '0 true 0'):
+            changed = rows.copy()
+            changed[i] = 'VCERODE SENT ' + replacement if replacement else ''
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                audit(changed)
+        for pos in (i-1, i+1):
+            changed = rows.copy()
+            changed[i], changed[pos] = changed[pos], changed[i]
+            with self.assertRaises(ValueError):
+                audit(changed)
+        with self.assertRaises(ValueError):
+            audit(rows + [rows[i]])
+        with self.assertRaises(ValueError):
+            audit([s for s in rows if " SENT " not in s], require_submission=True)
+
     def test_rejected_or_late_preflight_cannot_certify_an_impulse(self):
         before = 'VCERODE PRECHECK 0 true 32 0'
         other = 'VCERODE PRECHECK 6 true 9 1'

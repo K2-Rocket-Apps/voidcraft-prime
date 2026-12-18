@@ -63,7 +63,7 @@ def coast_sweep(f, side, mass, inertia):
     return cross(f['SPIN'][1+i:4+i], [a-b for a,b in zip(initial, current)])
 
 
-def audit(lines):
+def audit(lines, *, require_submission=False):
     lines = list(lines)
     timing = mass_timing.audit(lines)
     sizes = dict(ACTIVE=21, DRIVE=19, INPUT=29, HOST=9, SPIN=7, EXPORTED=17, STEP=26, MAPPED=13)
@@ -76,6 +76,8 @@ def audit(lines):
     frames = {}
     parity, responses = set(), set()
     preflight = {}
+    submitted = set()
+    strict = require_submission or any('VCERODE SENT ' in line for line in lines)
     checked = any('VCERODE PRECHECK ' in line for line in lines)
     reviews = any('VCERODE REVIEWED ' in line for line in lines)
     pending = None
@@ -84,10 +86,21 @@ def audit(lines):
         fields = line.partition('VCERODE ')[2].split()
         if not fields:
             continue
+        if fields[0] == 'SENT':
+            if len(fields) != 5 or fields[2] != 'true':
+                raise ValueError('incomplete or rejected host submission')
+            step, published, failed = map(int, (fields[1], fields[3], fields[4]))
+            if (pending is not None or step not in preflight or step in submitted
+                    or published != prior_losses or failed != prior_losses):
+                raise ValueError('unapproved, late or repeated host submission')
+            submitted.add(step)
+            continue
         if fields[0] == 'REVIEWED':
             if len(fields) != 5 or pending is not None:
                 raise ValueError('missing or repeated cut decision')
             step, start, end = map(int, fields[1:4])
+            if strict and step in preflight and step not in submitted:
+                raise ValueError('cuts committed before host acceptance')
             material = float(fields[4])
             if (start != prior_losses or end < start or not math.isfinite(material)
                     or material < 0 or end > start and material == 0):
@@ -146,6 +159,8 @@ def audit(lines):
         raise ValueError('uncommitted cut decision')
     if frames.keys() != {r.step for r in timing}:
         raise ValueError('uncommitted or missing frame')
+    if strict and (not checked or not reviews or submitted != preflight.keys()):
+        raise ValueError('missing host submission proof')
     if checked or parity or responses:
         expected = {k for k, frame in frames.items() if 'MAPPED' in frame}
         if checked and preflight.keys() != expected:
@@ -230,7 +245,7 @@ def audit(lines):
 
 if __name__ == '__main__':
     with open(sys.argv[1]) as source:
-        rows = audit(source)
+        rows = audit(source, require_submission="--submitted" in sys.argv[2:])
     out = csv.writer(sys.stdout)
     out.writerow(Result._fields)
     out.writerows(rows)
