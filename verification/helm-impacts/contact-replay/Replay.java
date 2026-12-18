@@ -370,6 +370,12 @@ class Replay {
         // Aerodynamic force contributes to velocity but does not act at
         // the drive lever. New captures append both world-space readings.
         if (recorded.length == 36) force.fma(-1. / 60 / b.I.m00(), triple(recorded, 30 + index));
+        if (recorded.length == 40) {
+            // The host still applies drive to its last acknowledged mass properties.
+            double mass = recorded[36 + offset], inertia = recorded[38 + offset];
+            force.set(b.v).sub(triple(recorded, index)).mul(mass / .525 / inertia)
+                    .fma(-1. / 60 / inertia, triple(recorded, 30 + index));
+        }
         return new ContactSolver.Pose.Drive(
                 initial,
                 triple(recorded, 18 + index),
@@ -426,7 +432,7 @@ class Replay {
             String[] v = line.split(" ");
             int side = Integer.parseInt(v[0]), x = Integer.parseInt(v[1]);
             int y = Integer.parseInt(v[2]), z = Integer.parseInt(v[3]);
-            if (tag.equals("keel23") || tag.equals("lock30") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130")) {
+            if (tag.equals("keel23") || tag.equals("lock30") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100")) {
                 if (v.length != 14) throw new AssertionError("missing live resistance");
                 var r = new ReplayMaterials.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
                 cells.add(new ReplayMaterials.Cell(side, x, y, z, v[4], r));
@@ -518,11 +524,11 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean measuredContact = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel23", "lock30", "lock31", "fall37", "cargo130" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel23", "lock30", "lock31", "fall37", "cargo130", "window100" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || measuredContact) {
-            double gravity = measuredContact && !tag.equals("sky100") && !tag.equals("bearing100") && !tag.equals("cargo130") ? 10 : 0;
+            double gravity = measuredContact && !tag.equals("sky100") && !tag.equals("bearing100") && !tag.equals("cargo130") && !tag.equals("window100") ? 10 : 0;
             double[] recorded =
                     Arrays.stream(lines.get(0).split(" "))
                             .skip(6)
@@ -662,6 +668,12 @@ class Replay {
         run("lock31");
         run("fall37");
         run("cargo130");
+        check(ContactSolver.departingFraction(.02, 0, 1), .01, 1e-12);
+        check(ContactSolver.departingFraction(.02, 0, .04), .25, 1e-12);
+        check(ContactSolver.departingFraction(2, 0, 1), .75, 1e-12);
+        check(ContactSolver.departingFraction(1, 1, 1), 1, 1e-12);
+        check(ContactSolver.departingFraction(0, 0, 1), 0, 1e-12);
+        run("window100");
         run("keel23");
         run("sky100");
         run("seam");

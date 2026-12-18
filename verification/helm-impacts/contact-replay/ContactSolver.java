@@ -648,7 +648,40 @@ class ContactSolver {
     // this interval. Interpolate auxiliary projections from first contact.
     double entryStroke(TrialCell x, TrialCell y, double stroke, double entry, double exit) {
         double portion = (exit - entry) / (1 - entry);
-        return bearingDepth(x, y, 0, stroke / portion, portion, entry);
+        double cut = bearingDepth(x, y, 0, stroke / portion, portion, entry);
+        if (!resolveTies || exit >= 1) return cut;
+
+        // During the stalled retry a departing edge can alternate between a complete
+        // face cut and a miss. Bound the stroke by the strip still carrying
+        // pressure over the contact lifetime. Only a transverse face that
+        // actually clears in this step qualifies. Keep the full check on
+        // surviving geometry before publishing the solution.
+        int i = x.face(normal, u.end), j = y.face(normal, v.end);
+        for (int k = 0; k < 6; k++) {
+            if (k == i || k == 3 + j) continue;
+            var axis = axes[k];
+            double sign = Math.signum(last.dot(axis.last));
+            double end = axis.radius(6, x.size) + axis.radius(9, y.size) - sign * last.dot(axis.last);
+            if (end >= 0) continue;
+            double ax = axis.radius(0, x.size), by = axis.radius(3, y.size);
+            double start = ax + by - sign * delta.dot(axis.first);
+            if (start <= 0) continue;
+            double first = start + entry * (end - start);
+            double remaining = start + exit * (end - start);
+            double strip = departingFraction(first, remaining, 2 * Math.min(ax, by));
+            cut = Math.min(cut, stroke * strip);
+        }
+        return cut;
+    }
+
+    // Integrate a linearly narrowing strip, capped at the smaller projected
+    // face width. A full-width interval can precede the triangular taper.
+    static double departingFraction(double first, double last, double width) {
+        if (last >= width) return 1;
+        last = Math.max(0, last);
+        if (first <= width) return (Math.max(0, first) + last) / (2 * width);
+        double missing = width - last;
+        return 1 - .5 * (missing / width) * (missing / (first - last));
     }
 
     // An inherited contact may change its limiting feature as it turns.

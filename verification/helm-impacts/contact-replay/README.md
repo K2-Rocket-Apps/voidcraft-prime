@@ -873,3 +873,34 @@ is outside the charge. One non-interruptible update can still overrun.
 Neither exhaustion nor the tick boundary cancels a paid edit, grants
 permission to re-enable native contacts or authorizes a physics-thread
 world mutation. ReceiptReplay checks the shared allowance and clock wrap.
+
+## When a thin edge leaves during compression
+
+The 100.151 m/s window100 helm flight rejected step 30293 with 608 paid
+failures. The save contained 245 and 363 losses. This frame includes all
+4,872 cells. After the header placeholders, the initial velocities, spins
+and positions refer to the remaining ship material. The final four entries
+give the two host masses and scalar moments used for propulsion while VS
+was processing edits. The host origins were unchanged from step 30287.
+The measured positions of the remaining material differ from the host
+centres by more than a metre. Replaying the host centres as the remaining
+hulls would change the incoming contact.
+
+At one edge, the plates were down to about 5 and 35 micrometres. They
+ceased to overlap sideways very close to first touch. Charging a full
+cross section for that sliver alternated between exhausting it and leaving
+it to bear a different plate. The work oscillated by about 2 MJ.
+
+On the existing stalled retry, bound the stroke by the mean fraction
+of the narrower projected face that remains in contact as a transverse
+face departs. Integrate the full-width part and the taper separately.
+Do not shorten contact for a face still intersecting at the end. Check
+the same state with distant geometry, a one-pass refusal, all survivor
+intersections and the energy and momentum ledgers. Step 30293 now spends
+223.902 MJ in 25 passes. The 352 nominal cube intersections forbid release.
+
+Applying this from the first pass reduced the replay to six passes but
+broke the 100 m/s severity sweep at interval 31. Restricting the early
+change to two thin layers reduced it to seven passes but failed at 300 m/s
+at interval 7. Both optimizations were discarded. The validated retry is
+too expensive to count as a real-time performance pass.
