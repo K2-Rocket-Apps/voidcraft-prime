@@ -193,18 +193,54 @@ class ContactSolver {
     Manifold grid, before;
     final Pose u = new Pose(), v = new Pose();
     final TrialCell[] l, r, lookup;
+
+    // Dense indexing for compact contacts. For sparse hulls keep the same visitation order
+    // but allocate only occupied 8x8x8 tiles. Do not multiply the entire world volume.
+    record Tile(int x, int y, int z) {}
+    final Map<Tile, TrialCell[]> tiles = new HashMap<>();
+    private int tx = -1, ty = -1, tz = -1;
+    private TrialCell[] lastTile;
+
+    private static int offset(int i, int j, int k) {
+        return ((i & 7) << 6) | ((j & 7) << 3) | (k & 7);
+    }
+
+    private TrialCell at(int i, int j, int k) {
+        if (lookup != null) return lookup[grid.index(i, j, k)];
+        int x = i >> 3, y = j >> 3, z = k >> 3;
+        if (x != tx || y != ty || z != tz) {
+            tx = x;
+            ty = y;
+            tz = z;
+            lastTile = tiles.get(new Tile(x, y, z));
+        }
+        return lastTile == null ? null : lastTile[offset(i, j, k)];
+    }
+
     List<TrialCell> all = new ArrayList<>();
     int failureCount;
 
     ContactSolver(List<ReplayMaterials.Cell> cells) {
         grid = new Manifold(cells);
-        before = new Manifold(cells);
+        before = new Manifold(grid);
         l = Arrays.stream(grid.left).map(TrialCell::new).toArray(TrialCell[]::new);
         r = Arrays.stream(grid.right).map(TrialCell::new).toArray(TrialCell[]::new);
-        lookup = new TrialCell[grid.grid.length];
+        lookup = (long) grid.nx * grid.ny <= 131072 / grid.nz
+                ? new TrialCell[grid.nx * grid.ny * grid.nz] : null;
         for (TrialCell c : r) {
             var t = c.q.c;
-            lookup[grid.index(t.x() - grid.lx, t.y() - grid.ly, t.z() - grid.lz)] = c;
+            int i = t.x() - grid.lx, j = t.y() - grid.ly, k = t.z() - grid.lz;
+            TrialCell[] page = lookup;
+            int slot;
+            if (page != null) {
+                slot = grid.index(i, j, k);
+            } else {
+                var key = new Tile(i >> 3, j >> 3, k >> 3);
+                page = tiles.computeIfAbsent(key, ignored -> new TrialCell[512]);
+                slot = offset(i, j, k);
+            }
+            if (page[slot] != null) throw new IllegalArgumentException("duplicate target cell");
+            page[slot] = c;
         }
         all.addAll(Arrays.asList(l));
         all.addAll(Arrays.asList(r));
@@ -341,7 +377,7 @@ class ContactSolver {
     static final double PAD = .12;
     final List<Pair> close = new ArrayList<>();
     final Set<TrialCell> active = new LinkedHashSet<>();
-    double radiusA, radiusB;
+    double radiusA, radiusB, leverA, leverB;
     boolean cached;
     final Vector3d pa = new Vector3d(), pb = new Vector3d();
     final Quaterniond qa = new Quaterniond(), qb = new Quaterniond();
@@ -406,7 +442,7 @@ class ContactSolver {
         qa.set(u.rot);
         pb.set(v.p);
         qb.set(v.rot);
-        radiusA = radiusB = 0;
+        radiusA = radiusB = leverA = leverB = 0;
         for (var y : r)
             if (y.q.left > 0) {
                 y.set(b, v);
@@ -446,9 +482,11 @@ class ContactSolver {
                 for (int i = x0; i <= x1; i++)
                     for (int h = y0; h <= y1; h++)
                         for (int k = z0; k <= z1; k++) {
-                            TrialCell y = lookup[grid.index(i, h, k)];
+                            TrialCell y = at(i, h, k);
                             if (y == null || y.q.left == 0) continue;
                             if (!near(x, y)) continue;
+                            leverA = Math.max(leverA, x.x.distance(a.p) + 2);
+                            leverB = Math.max(leverB, y.x.distance(b.p) + 2);
                             close.add(new Pair(x, y, 0));
                             active.add(x);
                             active.add(y);
@@ -716,15 +754,17 @@ class ContactSolver {
     }
 
     // An angular impulse cannot be added to a linear impulse. Test the actual
-    // integrated pose at either tip and the defect in the work equation.
+    // integrated pose across the entire padded contact set and the defect in the work equation.
+    // Keep the full hull radii for invalidating the broad phase above. Remote non-candidates
+    // must not dictate the precision of this local solve.
     boolean precise(Body a, Body b, double dt, Vector3d p, Vector3d q, Vector3d z) {
         Vector3d dv = j.sub(p, new Vector3d());
         Vector3d da = a.inverse.transform(torqueA.sub(q, new Vector3d()));
         Vector3d db = b.inverse.transform(torqueB.sub(z, new Vector3d()));
         double motion =
                 dv.length() * (1 / a.mass + 1 / b.mass)
-                        + da.length() * radiusA
-                        + db.length() * radiusB;
+                        + da.length() * leverA
+                        + db.length() * leverB;
         double work =
                 Math.abs(j.dot(dv)) * (1 / a.mass + 1 / b.mass)
                         + Math.abs(torqueA.dot(da))
@@ -903,7 +943,7 @@ class ContactSolver {
                     for (int j = j0; j <= j1; j++)
                         next:
                         for (int k2 = k0; k2 <= k1; k2++) {
-                            TrialCell y = lookup[grid.index(i, j, k2)];
+                            TrialCell y = at(i, j, k2);
                             if (y == null
                                     || y.q.left <= 0
                                     || x.q.center.distanceSquared(y.q.center) >= 3) continue;

@@ -245,7 +245,15 @@ class Replay {
                 b.spin.sub(initial, new Vector3d()).div(.525));
     }
 
+    record Outcome(BodyState a, BodyState b, StepResult result, List<MaterialState> cells, int overlaps) {}
+
     static void run(String tag) throws Exception {
+        var reference = replay(tag, false);
+        if (!reference.equals(replay(tag, true)))
+            throw new AssertionError(tag + " remote cells changed the contact");
+    }
+
+    static Outcome replay(String tag, boolean remote) throws Exception {
         List<String> lines;
         try (var reader =
                 new BufferedReader(
@@ -268,7 +276,7 @@ class Replay {
                             Integer.parseInt(v[3]),
                             v[4]));
         }
-        if (tag.equals("slide100")) {
+        if (tag.equals("slide100") && !remote) {
             checkReload(cells);
             if (Boolean.getBoolean("coast")) {
                 coast(cells, 30);
@@ -277,6 +285,15 @@ class Replay {
             checkPressure(body(lines.get(1)), body(lines.get(2)), cells);
             checkGrazing(body(lines.get(1)), body(lines.get(2)), cells);
             checkCarry(body(lines.get(1)), body(lines.get(2)), cells);
+        }
+        // Keep mass properties fixed and vary only the size of the geometry index.
+        int original = cells.size();
+        if (remote) {
+            for (var c : List.copyOf(cells)) {
+                if (c.side() == 1)
+                    cells.add(new ReplayMaterials.Cell(
+                            1, c.x() - 8193, c.y() + 132, c.z() + 32769, c.state()));
+            }
         }
         var m =
                 new ContactSolver(cells) {
@@ -288,7 +305,7 @@ class Replay {
                         return super.sweep(x, y);
                     }
                 };
-        for (var c : m.all) {
+        for (var c : m.all.subList(0, original)) {
             var vals =
                     Arrays.stream(lines.get(c.id + 3).split(" "))
                             .skip(5)
@@ -343,6 +360,12 @@ class Replay {
                         + " ms, "
                         + m.nativeOverlaps(a, b)
                         + " native intersections");
+        for (var c : m.all.subList(original, m.all.size()))
+            if (!stock.get(c.id).equals(new MaterialState(c)))
+                throw new AssertionError("distant geometry was crushed");
+        return new Outcome(new BodyState(a), new BodyState(b), result,
+                m.all.subList(0, original).stream().map(MaterialState::new).toList(),
+                m.nativeOverlaps(a, b));
     }
 
     public static void main(String[] args) throws Exception {

@@ -68,7 +68,7 @@ final class Manifold {
         }
     }
 
-    final Node[] left, right, grid;
+    final Node[] left, right;
     final int lx, ly, lz, nx, ny, nz;
     final Vector3d[] axes = new Vector3d[15];
     final double[] span = new double[15];
@@ -83,13 +83,23 @@ final class Manifold {
         lx = xs.getMin();
         ly = ys.getMin();
         lz = zs.getMin();
-        nx = xs.getMax() - lx + 1;
-        ny = ys.getMax() - ly + 1;
-        nz = zs.getMax() - lz + 1;
-        if (nx <= 0 || ny <= 0 || nz <= 0 || (long) nx * ny * nz > 131072)
-            throw new IllegalArgumentException();
-        grid = new Node[nx * ny * nz];
-        for (Node r : right) grid[index(r.c.x() - lx, r.c.y() - ly, r.c.z() - lz)] = r;
+        if (right.length == 0) throw new IllegalArgumentException("missing second body");
+        nx = Math.toIntExact((long) xs.getMax() - lx + 1);
+        ny = Math.toIntExact((long) ys.getMax() - ly + 1);
+        nz = Math.toIntExact((long) zs.getMax() - lz + 1);
+        for (int i = 0; i < 15; i++) axes[i] = new Vector3d();
+    }
+
+    // The start and end separating axes need independent scratch, not duplicate cells.
+    Manifold(Manifold original) {
+        left = original.left;
+        right = original.right;
+        lx = original.lx;
+        ly = original.ly;
+        lz = original.lz;
+        nx = original.nx;
+        ny = original.ny;
+        nz = original.nz;
         for (int i = 0; i < 15; i++) axes[i] = new Vector3d();
     }
 
