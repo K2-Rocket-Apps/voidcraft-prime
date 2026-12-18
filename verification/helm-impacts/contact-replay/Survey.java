@@ -40,12 +40,38 @@ final class Survey {
                 throw new AssertionError("invalid travel");
             delayedRelease(m);
             descent(m);
+            rotatingDescent(m);
             east(m);
             for (var node : m.grid.left) node.left = 0;
             ship.p.x -= 15;
             if (Envelope.covered(m.grid.left, ship, .45, min, max))
                 throw new AssertionError("west face outside survey");
         }
+    }
+
+    // Ridge101, last complete step before a descending corner left the
+    // survey. Include all hull cells until the host confirms a rebuild.
+    private static void rotatingDescent(ContactSolver m) {
+        var body = new Manifold.Body(
+                new Vector3d(-2178.867857080956,108.6240682426974,-2488.9520854207767),
+                new Vector3d(-28669951.479521997,132.40395883525395,12290049.302712657),
+                new Quaterniond(-.08153224749669148,-.8650196979441136,.47485123210522273,-.140034717677313),
+                new Vector3d(-.4909044144369546,-22.055620951903165,.5316626267813263),
+                new Vector3d(.32786926891139595,-.11946877362313255,.004895098504476002),
+                6724200, new Matrix3d().scaling(7.476037722750801e8));
+        var needed = Envelope.forecast(m.grid.left, body, 1, 10, .79);
+        if (needed.minY() >= 86 || needed.minY() % 16 != 0 || needed.maxZ() % 16 != 0)
+            throw new AssertionError("missed vertical prefetch");
+        var lo = new Vector3d(needed.minX(),needed.minY(),needed.minZ());
+        var hi = new Vector3d(needed.maxX(),needed.maxY(),needed.maxZ());
+        for (int i = 0; i <= 60; i++) {
+            if (!Envelope.covered(m.grid.left,body,.79,lo,hi)) throw new AssertionError("miss at " + i);
+            body.p.fma(1./60,body.v);
+            body.p.y -= 5./3600;
+            body.v.y -= 10./60;
+            body.q.integrate(1./60,body.spin.x,body.spin.y,body.spin.z);
+        }
+        System.out.println("rotating descent " + needed);
     }
 
     // Direct55, step 54284, 503 acknowledgments outstanding. Project the

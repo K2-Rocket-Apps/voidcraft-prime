@@ -41,6 +41,46 @@ final class Envelope {
         return .5 * (Math.abs(axis.x) + Math.abs(axis.y) + Math.abs(axis.z));
     }
 
+    /** Section-aligned advisory survey, with exclusive upper bounds. */
+    record Region(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {}
+
+    private static int section(double x, boolean upper) {
+        double end = (upper ? Math.ceil(x / 16) : Math.floor(x / 16)) * 16;
+        if (!(end >= Integer.MIN_VALUE && end <= Integer.MAX_VALUE))
+            throw new IllegalArgumentException("invalid survey extent");
+        return (int) end;
+    }
+
+    // Prefetch only. The caller bounds additional point acceleration from
+    // loads and changes of spin. A collision can change both bounds, so
+    // covered() must still check the live step against the acquired region.
+    static Region forecast(Node[] hull, Body body, double seconds, double acceleration, double margin) {
+        if (hull.length == 0 || !valid(body) || !(seconds >= 0 && acceleration >= 0 && margin >= 0)
+                || !Double.isFinite(seconds + acceleration + margin))
+            throw new IllegalArgumentException("invalid survey forecast");
+        var lo = new Vector3d(Double.POSITIVE_INFINITY);
+        var hi = new Vector3d(Double.NEGATIVE_INFINITY);
+        var start = new Vector3d();
+        var end = new Vector3d();
+        double halfTimeSquared = .5 * seconds * seconds;
+        double base = Math.sqrt(.75) + margin + halfTimeSquared * acceleration + 2e-7;
+        double turn = halfTimeSquared * body.spin.lengthSquared();
+        for (var node : hull) {
+            var c = node.c;
+            start.set(c.x() + .5, c.y() + .5, c.z() + .5).sub(body.origin).rotate(body.q);
+            double pad = base + start.length() * turn;
+            body.spin.cross(start, end).add(body.v);
+            start.add(body.p);
+            end.mul(seconds).add(start);
+            for (int k = 0; k < 3; k++) {
+                lo.setComponent(k, Math.min(lo.get(k), Math.min(start.get(k), end.get(k)) - pad));
+                hi.setComponent(k, Math.max(hi.get(k), Math.max(start.get(k), end.get(k)) + pad));
+            }
+        }
+        return new Region(section(lo.x, false), section(lo.y, false), section(lo.z, false),
+                section(hi.x, true), section(hi.y, true), section(hi.z, true));
+    }
+
     static boolean covered(Node[] hull, Body body, double travel, Vector3d min, Vector3d max) {
         if (hull.length == 0 || !(travel >= 0 && Double.isFinite(travel))
                 || !min.isFinite() || !max.isFinite()) return false;
