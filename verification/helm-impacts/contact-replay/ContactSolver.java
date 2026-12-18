@@ -1839,9 +1839,27 @@ class ContactSolver {
         return c.q.center;
     }
 
-    private double radius(TrialCell c, Vector3d axis, int offset, boolean proposed) {
-        if (proposed && active.contains(c)) return c.radius(axis, offset == 0 ? u.end : v.end);
-        return c.q.radius(axis, grid.axes, offset);
+    private final Axis[] scanAxes = new Axis[15];
+
+    private void projectScanAxes(boolean proposed) {
+        if (scanAxes[0] == null) Arrays.setAll(scanAxes, i -> new Axis());
+        for (int i = 0; i < scanAxes.length; i++) {
+            if (grid.span[i] <= 0) continue;
+            var axis = grid.axes[i];
+            var weights = scanAxes[i];
+            for (int k = 0; k < 6; k++) weights.weight[k] = Math.abs(axis.dot(grid.axes[k]));
+            // Preserve the trial's own basis for active cells. The grid axes
+            // have been normalized separately, which can change a grazing test.
+            if (proposed) {
+                weights.row(6, axis, u.end);
+                weights.row(9, axis, v.end);
+            }
+        }
+    }
+
+    private double radius(TrialCell c, int k, int offset, boolean proposed) {
+        if (proposed && active.contains(c)) return scanAxes[k].radius(6 + offset, c.size);
+        return scanAxes[k].radius(offset, c.q.size);
     }
 
     private int intersections(Body a, Body b, Geometry mode) {
@@ -1856,6 +1874,7 @@ class ContactSolver {
         // pairs() already set the candidate axes for the final trial.
         if (!proposed && separated(a, b, 0)) return new OverlapCounts(0, 0);
         if (!proposed) grid.axes(a, b);
+        if (!nativeCubes) projectScanAxes(proposed);
         int count = 0, raw = 0;
         var at = new Vector3d();
         for (TrialCell x : l) {
@@ -1886,8 +1905,8 @@ class ContactSolver {
                                     && Math.abs(delta.dot(grid.axes[k]))
                                             >= (nativeCubes
                                                     ? grid.span[k] - 1e-9
-                                                    : radius(x, grid.axes[k], 0, proposed)
-                                                            + radius(y, grid.axes[k], 3, proposed)
+                                                    : radius(x, k, 0, proposed)
+                                                            + radius(y, k, 3, proposed)
                                                             - 1e-7)) continue next;
                         // Count geometry before applying the unloading exemption.
                         // The proposed mode only needs a single counterexample.

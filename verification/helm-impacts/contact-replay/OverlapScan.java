@@ -12,6 +12,16 @@ import org.joml.Vector3d;
 /** Compare the repeated handoff checks on two stock hulls against the separate scans. */
 final class OverlapScan extends ContactSolver {
     private long probes, walks;
+
+    private static final class CountingAxis extends Vector3d {
+        long projections;
+
+        @Override
+        public double dot(org.joml.Vector3dc other) {
+            projections++;
+            return super.dot(other);
+        }
+    }
     private boolean exhaustive;
 
     @Override
@@ -162,6 +172,7 @@ final class OverlapScan extends ContactSolver {
         checkApproaches(full);
         new OverlapScan(cells).checkSeparated();
         swept(cells);
+        for (int i = 0; i < 15; i++) indexed.grid.axes[i] = new CountingAxis();
         int hits = 0;
         for (int i = 0; i < 40; i++) {
             int count = full.localOverlaps(a, b);
@@ -173,6 +184,11 @@ final class OverlapScan extends ContactSolver {
             b.p.fma(1. / 60, b.v);
             b.q.rotateAxis(.017, new Vector3d(1, 2, 3).normalize());
         }
+        long projections = 0;
+        for (var axis : indexed.grid.axes) projections += ((CountingAxis) axis).projections;
+        // The two body bases are fixed during a scan, even when many voxel pairs meet.
+        if (projections > 40 * 15 * 6 * 2)
+            throw new AssertionError("per-cell basis reprojection " + projections);
         if (hits == 0 || full.probes == 0) throw new AssertionError("incomplete exercise");
         System.out.println(hits + " hits, lattice probes " + full.probes + " vs " + indexed.probes);
         if (hits != 38703 || indexed.probes * 3 >= full.probes)
