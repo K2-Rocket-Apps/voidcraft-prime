@@ -172,3 +172,11 @@ also checks rejection, duplicate requests, negative coordinates, future
 IDs and exactly-once confirmation. Timing and live player response require
 separate tests. This replay cannot grant permission, guarantee future
 server throughput, or establish that a client has rendered the terrain.
+
+PairIndex exercises the contact cache through growth, reuse after a shorter
+callback and collisions between keys with common low bits. The measured
+20,000 entry times and 6,667 sliding planes allocated 3,893,208 bytes with
+boxed hash maps and zero after warmup with the shared primitive table
+(OpenJDK 17, escape analysis disabled). The table preserves a first hit
+only for ordering. The solver still sweeps each candidate at its current
+dimensions before computing resistance and work.

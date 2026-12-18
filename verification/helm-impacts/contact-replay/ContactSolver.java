@@ -277,12 +277,11 @@ class ContactSolver {
 
     final List<Pair> pairs = new ArrayList<>();
     final Vector3d delta = new Vector3d(), last = new Vector3d(), normal = new Vector3d();
-    final Map<Long, Integer> slidingPlanes = new HashMap<>();
+    final ContactIndex contacts = new ContactIndex();
     boolean routing;
     final Vector3d shearPlane = new Vector3d();
     double depth, depart;
     final Vector3d shallow = new Vector3d();
-    final Map<Long, Double> entryTimes = new HashMap<>();
 
     static final class Axis {
         Vector3d first, last;
@@ -338,7 +337,7 @@ class ContactSolver {
         y.x.sub(x.x, delta);
         y.y.sub(x.y, last);
         long key = ((long) x.id << 32) | y.id;
-        Integer selected = routing ? slidingPlanes.get(key) : null;
+        int selected = routing ? contacts.plane(key) : -1;
         int choice = -1;
         double thin = Double.MAX_VALUE;
         double lo = -1e300, hi = 1, gap = -Double.MAX_VALUE, terminal = 0;
@@ -359,7 +358,7 @@ class ContactSolver {
                 int plane = 2 * h + (dir + 1) / 2;
                 if (i < 6
                         && end < -EPS
-                        && (selected == null
+                        && (selected < 0
                                 ? ((begin >= -EPS || end == begin) && Math.max(-begin, -end) < thin)
                                 : plane == selected)) {
                     choice = plane;
@@ -386,13 +385,13 @@ class ContactSolver {
         }
         if (lo < -1e250) return 2;
         if (hi < 1) depth *= 1 - (1 - hi) / (1 - lo);
-        if (routing && selected == null && thin < Math.min(1, depth)) {
+        if (routing && selected < 0 && thin < Math.min(1, depth)) {
             selected = choice;
-            slidingPlanes.put(key, selected);
+            contacts.slide(key, selected);
         }
-        if (selected == null
+        if (selected < 0
                 ? thin < Math.min(1, depth)
-                : selected >= 0 && thin < Double.MAX_VALUE) {
+                : thin < Double.MAX_VALUE) {
             depth = thin;
             normal.set(shearPlane);
         }
@@ -433,12 +432,12 @@ class ContactSolver {
         // Entry times only fix the ordering within a single physics callback.
         // The work pass must always sweep again against the latest clipped cells.
         long key = ((long) x.id << 32) | y.id;
-        Double entry = entryTimes.get(key);
-        if (entry == null) {
+        double entry = contacts.time(key);
+        if (Double.isNaN(entry)) {
             double toi = sweep(x, y);
             if (toi > 1) return;
             entry = toi;
-            entryTimes.put(key, entry);
+            contacts.enter(key, entry);
         }
         pairs.add(new Pair(x, y, entry));
     }
@@ -898,8 +897,7 @@ class ContactSolver {
         leftBody = a;
         rightBody = b;
         double delta = 0;
-        entryTimes.clear();
-        slidingPlanes.clear();
+        contacts.clear();
         cached = false;
         before.axes(a, b);
         for (int pass = 1; pass <= budget; pass++) {

@@ -13,3 +13,4 @@ java -Xmx384m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Ridge
 java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Underside
 java -Xmx160m -ea -cp "build:$jar" dev.voidcraft.verification.contact.TerrainIndex
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.ReceiptReplay
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.PairIndex
