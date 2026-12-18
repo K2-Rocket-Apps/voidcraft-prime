@@ -278,7 +278,16 @@ class Replay {
             checkGrazing(body(lines.get(1)), body(lines.get(2)), cells);
             checkCarry(body(lines.get(1)), body(lines.get(2)), cells);
         }
-        var m = new ContactSolver(cells);
+        var m =
+                new ContactSolver(cells) {
+                    @Override
+                    double sweep(TrialCell x, TrialCell y) {
+                        long key = ((long) x.id << 32) | y.id;
+                        if (!routing && entryTimes.containsKey(key))
+                            throw new AssertionError("sorting repeated a known sweep");
+                        return super.sweep(x, y);
+                    }
+                };
         for (var c : m.all) {
             var vals =
                     Arrays.stream(lines.get(c.id + 3).split(" "))

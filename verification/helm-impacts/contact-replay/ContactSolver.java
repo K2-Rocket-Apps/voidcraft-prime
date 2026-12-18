@@ -352,12 +352,17 @@ class ContactSolver {
     }
 
     void sample(TrialCell x, TrialCell y) {
-        double toi = sweep(x, y);
-        if (toi <= 1) {
-            long id = ((long) x.id << 32) | y.id;
-            entryTimes.putIfAbsent(id, toi);
-            pairs.add(new Pair(x, y, entryTimes.get(id)));
+        // Entry times only fix the ordering within a single physics callback.
+        // The work pass must always sweep again against the latest clipped cells.
+        long key = ((long) x.id << 32) | y.id;
+        Double entry = entryTimes.get(key);
+        if (entry == null) {
+            double toi = sweep(x, y);
+            if (toi > 1) return;
+            entry = toi;
+            entryTimes.put(key, entry);
         }
+        pairs.add(new Pair(x, y, entry));
     }
 
     void pairs(Body a, Body b) {
