@@ -2027,3 +2027,25 @@ and gravity, residual impulse work and changes from revaluing the mass.
 There is no integration through a gap in ownership. The chronological
 receipt audit is still required separately. Older traces that stop
 without a final measured velocity fail this check by design.
+
+### Checking the load estimate without using the next state
+
+Run `python3 fall_balance.py capture --compare-forecast` for a single
+dynamic ridge claim with LAND REPORTED rows. The checker reconstructs
+the force estimate from earlier samples, measured mass, gravity, drive
+and actual contact impulse. It then writes two CSV series against the
+same host measurements. One uses the game-thread force reading, the
+other the prior-motion forecast. They must share an identical model
+and identical host contact impulses. Neither series identifies the
+unmeasured external force. For an incomplete claim the command prints
+the measured intervals, names the missing interval and exits nonzero.
+The ordinary `--ridge` check continues to require a complete handoff.
+
+In air59 the measurements through the input of step 56540 supported
+1,359 intervals. Raw p95 velocity error was 0.001051 m/s and peak
+0.015099 m/s. With the forecast these were 0.000049 and 0.009213 m/s.
+Net residual work changed from 80.27 to 4.46 MJ, absolute residual from
+123.18 to 14.16 MJ. The game thread acknowledged 187 hull and 25,066
+terrain removals. The flight ended during continued work. The requested
+withdrawal never fired because the external flight view hid the helm
+buttons. This is neither a completed flight nor a successful withdrawal.

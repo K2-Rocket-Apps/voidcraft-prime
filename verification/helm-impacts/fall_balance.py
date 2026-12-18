@@ -176,8 +176,90 @@ def ridge(lines):
     return rows
 
 
+class ForecastComparison(NamedTuple):
+    reported: list
+    forecast: list
+    released: bool
+    unmeasured: int | None
+
+
+def _trend(history):
+    if len(history) < 3:
+        return history[-1]
+    result = []
+    for a, b, c in zip(*history):
+        slope = min(abs(c-b), abs(b-a)) if (c-b) * (b-a) > 0 else 0
+        result.append(c + math.copysign(slope, c-b))
+    return result
+
+
+def forecast_comparison(lines):
+    """Score a single acquisition. An unfinished tail is diagnostic only."""
+    events = []
+    for line in lines:
+        row = line.partition('LAND ')[2].split()
+        if not row:
+            continue
+        if row[0] in ('FAULT', 'MISSING', 'UNCOVERED', 'STATIC', 'SPRING'):
+            raise ValueError('not an isolated dynamic claim')
+        if row[0] in ('CLAIM', 'INPUT', 'LOAD', 'STEP', 'REPORTED', 'RETURN'):
+            events.append(row)
+    if not events or events[0][:2] != ['CLAIM', 'true'] or len(events[0]) < 3:
+        raise ValueError('missing acquisition')
+    step = int(events[0][2])
+    history, reported, forecast = [], [], []
+    previous = None
+    i = 1
+    while i < len(events):
+        if i + 1 >= len(events) or events[i][:2] != ['REPORTED', str(step)] or (
+                events[i+1][:2] != ['INPUT', str(step)]):
+            raise ValueError('incomplete host sample')
+        raw = list(map(float, events[i][2:]))
+        state = list(map(float, events[i+1][1:]))
+        if len(raw) != 3 or not all(map(math.isfinite, raw)) or len(state) != 34:
+            raise ValueError('invalid host measurement')
+        if previous is not None:
+            prior, load = previous
+            residual = [((state[4+j] - prior[4+j]) * prior[25] + load[1+j]) * 60
+                        - prior[10+j] + (10 * prior[25] if j == 1 else 0) for j in range(3)]
+            history = history[-2:] + [residual]
+        estimate = _trend(history) if history else raw
+        if not math.dist(state[19:22], estimate) < .001:
+            raise ValueError('forecast differs from prior motion')
+        forecast.append('LAND ' + ' '.join(events[i+1]))
+        reported.append('LAND INPUT ' + ' '.join(map(str, state[:19] + raw + state[22:])))
+        i += 2
+        if i == len(events):
+            break
+        if events[i][0] == 'RETURN':
+            if events[i][:3] != ['RETURN', 'true', str(step)] or i+1 != len(events):
+                raise ValueError('invalid return or another claim')
+            return ForecastComparison(audit(reported), audit(forecast), True, None)
+        if i + 1 >= len(events) or events[i][:2] != ['STEP', str(step)] or (
+                events[i+1][:2] != ['LOAD', str(step)] or len(events[i+1]) != 18):
+            raise ValueError('incomplete contact load')
+        if i+2 == len(events):
+            break
+        previous = state, list(map(float, events[i+1][1:]))
+        for row in events[i:i+2]:
+            reported.append('LAND ' + ' '.join(row))
+            forecast.append(reported[-1])
+        step += 6
+        i += 2
+    return ForecastComparison(audit(reported), audit(forecast), False, step)
+
+
 if __name__ == '__main__':
     with open(sys.argv[1], encoding='utf-8') as source:
+        if '--compare-forecast' in sys.argv[2:]:
+            result = forecast_comparison(source)
+            writer = csv.writer(sys.stdout)
+            writer.writerow(('source', *GroundInterval._fields))
+            for label, intervals in [('reported', result.reported), ('forecast', result.forecast)]:
+                writer.writerows((label, *row) for row in intervals)
+            if not result.released:
+                raise SystemExit(f"incomplete claim at {result.unmeasured}, diagnostic intervals only")
+            raise SystemExit(0)
         rows = ridge(source) if '--ridge' in sys.argv[2:] else audit(source)
     writer = csv.writer(sys.stdout)
     writer.writerow(GroundInterval._fields)

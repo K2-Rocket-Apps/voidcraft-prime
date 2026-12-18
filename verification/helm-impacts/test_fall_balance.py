@@ -105,3 +105,31 @@ class FallBalanceTest(unittest.TestCase):
                     first + [sample(12, 7)], first + second[:-1] + ['LAND RETURN true 30 2.3']]:
             with self.assertRaises(ValueError):
                 ridge(bad)
+
+    def test_forecast_must_only_use_previous_motion_and_measured_drive(self):
+        from fall_balance import forecast_comparison
+        # 5 -> 2 after an impulse of -4 at mass 2 leaves an observed
+        # residual of -120 N. Carry force across the mass change.
+        end = sample(6, 2, 1).split()
+        end[2 + 19] = '-120'
+        rows = ['LAND CLAIM true 0 1 0 6', 'LAND REPORTED 0 0 0 0', *flight(2, 1)[:-1],
+                'LAND REPORTED 6 0 0 0', ' '.join(end),
+                'LAND STEP 6 0 0 0 0 0 0 0 0 0 0 1 1 0 4 120',
+                'LAND LOAD 6 ' + '0 ' * 16,
+                'LAND REPORTED 12 0 0 0', ' '.join(end).replace('INPUT 6', 'INPUT 12').replace('0 0 0 2 ', '0 0 0 0 ', 1),
+                'LAND RETURN true 12 1']
+        comparison = forecast_comparison(rows)
+        self.assertTrue(comparison.released)
+        self.assertEqual((1, 0), tuple(row.linear_error for row in comparison.forecast))
+        self.assertEqual((1, 2), tuple(row.linear_error for row in comparison.reported))
+        partial = forecast_comparison(rows[:-3])
+        self.assertFalse(partial.released)
+        self.assertEqual(1, len(partial.reported))
+        self.assertEqual(6, partial.unmeasured)
+        for bad in (rows[0:1] + rows[2:], rows[:2] + rows[1:], rows[:-2] + [sample(12, 0, 1), rows[-1]],
+                    rows[:5] + ['LAND REPORTED 6 nan 0 0'] + rows[6:],
+                    [s.replace('INPUT 6 ', 'INPUT 9 ') for s in rows],
+                    [s.replace('-120', '-100') for s in rows],
+                    [s.replace('RETURN true', 'RETURN false') for s in rows]):
+            with self.assertRaises(ValueError):
+                forecast_comparison(bad)
