@@ -11,6 +11,41 @@ final class ReceiptReplay {
         if (!condition) throw new AssertionError("receipt order");
     }
 
+    // A server task may run recursively from an edit listener. It
+    // cannot open a second editing interval or reset the shared clock.
+    private static void sharedWakeup() {
+        var window = new EditWindow(100);
+        long[] clock = {5};
+        java.util.function.LongSupplier now = () -> clock[0];
+        int[] runs = {0};
+        Runnable batch = () -> {
+            runs[0]++;
+            require(window.permits(clock[0]));
+            window.drain(now, () -> { throw new AssertionError("recursive"); });
+            clock[0] += 51;
+        };
+        window.drain(now, batch);
+        window.beginTick();
+        window.drain(now, batch);
+        clock[0] += 1000;
+        window.drain(now, batch);
+        window.drain(now, batch);
+        require(runs[0] == 2);
+        window.beginTick();
+        try {
+            window.drain(now, () -> {
+                clock[0] += 101;
+                throw new IllegalArgumentException("edit failed");
+            });
+            throw new AssertionError("swallowed edit failure");
+        } catch (IllegalArgumentException expected) {
+            window.drain(now, batch);
+        }
+        window.beginTick();
+        window.drain(now, batch);
+        require(runs[0] == 3);
+    }
+
     // door61 published two obstructing cells between the last drain
     // of 1148 and the next player observation. A wakeup may advance
     // delivery, never reset the shared allowance or force a new tick.
@@ -134,6 +169,7 @@ final class ReceiptReplay {
     }
 
     public static void main(String[] args) throws IOException {
+        sharedWakeup();
         latePublication();
         sharedTime();
         occupiedHeight();

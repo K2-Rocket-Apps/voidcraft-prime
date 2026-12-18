@@ -10,6 +10,16 @@ final class FlightSectionsTest {
         FlightSections path = new FlightSections(-2172, 131, -2780, -.3, .1, 135);
         require(path.near(-2176, 128, -2624));
         checkLight(path);
+        // Wet67. Tick transforms returned 16.54 m/s during a much faster
+        // approach. The ridge was still outside the prioritized corridor.
+        var previous = new FlightSections(-2172.083, 130.333, -2783.513, -.055, .023, 22.487);
+        var current = new FlightSections(-2172.117, 130.347, -2770.424, -.043, .017, 16.538);
+        require(current.tracked(previous, .10).near(-2176, 128, -2624));
+        require(!current.tracked(null, .10).near(-2176, 128, -2624));
+        require(!current.tracked(previous, Double.NaN).near(-2176, 128, -2624));
+        require(!current.tracked(previous, 0).near(-2176, 128, -2624));
+        require(!current.tracked(previous, .0001).near(-2176, 128, -2624));
+        require(!current.tracked(previous, .9).near(-2176, 128, -2624));
         // Mesh52 had a moving camera about 90 m astern. Normal camera
         // distance kept approaching terrain behind thousands of older jobs.
         double distance = 247 * 247;

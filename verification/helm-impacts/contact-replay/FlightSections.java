@@ -7,6 +7,23 @@ public record FlightSections(double x, double y, double z, double vx, double vy,
     private static final double LOOKAHEAD = 192;
     private static final double SECONDS = 1.5;
 
+    public FlightSections tracked(FlightSections previous, double seconds) {
+        // Client tick transforms can coincide while the interpolated ship
+        // still crosses several sections. Use measured render displacement
+        // only to extend a short prediction, never to change ship motion.
+        if (previous == null || !(seconds > 0 && seconds <= .5)) return this;
+        double dx = (x - previous.x) / seconds;
+        double dy = (y - previous.y) / seconds;
+        double dz = (z - previous.z) / seconds;
+        double speed2 = dx * dx + dy * dy + dz * dz;
+        // A jump of an entire lookahead in one simulation tick cannot
+        // establish a continuous path between the two render samples.
+        if (!(speed2 > vx * vx + vy * vy + vz * vz
+                && speed2 * .05 * .05 < LOOKAHEAD * LOOKAHEAD
+                && speed2 * seconds * seconds < LOOKAHEAD * LOOKAHEAD)) return this;
+        return new FlightSections(x, y, z, dx, dy, dz);
+    }
+
     public boolean near(int originX, int originY, int originZ) {
         return separationSquared(originX, originY, originZ) <= RADIUS * RADIUS;
     }

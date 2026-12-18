@@ -21,6 +21,16 @@ public final class EditWindow {
         remaining = budget;
     }
 
+    public void drain(java.util.function.LongSupplier clock, Runnable work) {
+        if (entered || remaining <= 0) return;
+        enter(clock.getAsLong());
+        try {
+            work.run();
+        } finally {
+            leave(clock.getAsLong());
+        }
+    }
+
     public void enter(long now) {
         if (entered) throw new IllegalStateException("recursive drain");
         start = now;
