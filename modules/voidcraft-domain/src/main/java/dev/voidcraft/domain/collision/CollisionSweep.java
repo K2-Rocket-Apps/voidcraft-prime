@@ -25,9 +25,11 @@ final class CollisionSweep {
 
     enum Status { HIT, MISS, OVERLAP, TOUCHING, UNSUPPORTED }
 
-    record Result(Status status, double fraction, WorldPoint point, WorldVector normal, double separation) {
+    /** Translation gives an exact exit. Rotating sweeps bound exit using the maximum remaining angular travel. */
+    record Result(Status status, double fraction, WorldPoint point, WorldVector normal, double separation,
+            double exitBound) {
         static Result of(Status status) {
-            return new Result(status, 0, null, null, 0);
+            return new Result(status, 0, null, null, 0, 0);
         }
     }
 
@@ -161,13 +163,14 @@ final class CollisionSweep {
                 boxA = box(a.frame(fraction), regionA);
                 boxB = box(b.frame(fraction), regionB);
             }
-            Separation separation = separation(boxA, boxB,
-                    step == 0 ? initialAxes : axes(boxA.axes, boxB.axes));
+            WorldVector[] currentAxes = step == 0 ? initialAxes : axes(boxA.axes, boxB.axes);
+            Separation separation = separation(boxA, boxB, currentAxes);
             if (separation.gap <= EPSILON) {
                 if (step == 0 && separation.gap < -EPSILON) {
-                    return new Result(Status.OVERLAP, 0, null, separation.normal, separation.gap);
+                    return new Result(Status.OVERLAP, 0, null, separation.normal, separation.gap, 0);
                 }
-                Result contact = contact(boxA, boxB, fraction, separation.normal);
+                double until = exitBound(boxA, boxB, currentAxes, relativeTravel, angularTravel, fraction);
+                Result contact = contact(boxA, boxB, fraction, separation.normal, until);
                 if (step == 0 && contact.status == Status.HIT) {
                     WorldVector atA = contact.point.minus(a.start.toWorld(a.pivot));
                     WorldVector atB = contact.point.minus(b.start.toWorld(b.pivot));
@@ -194,6 +197,23 @@ final class CollisionSweep {
         return Result.of(Status.UNSUPPORTED);
     }
 
+    /** On any fixed axis, rotational point motion can oppose translation by at most the sum of both arcs. */
+    private static double exitBound(Box a, Box b, WorldVector[] axes, WorldVector relative,
+            double angularTravel, double fraction) {
+        double until = 1;
+        WorldVector delta = a.centre.minus(b.centre);
+        for (var axis : axes) {
+            if (axis == null) { continue; }
+            double speed = relative.dot(axis);
+            double minimum = Math.abs(speed) - angularTravel;
+            if (minimum <= AXIS_EPSILON) { continue; }
+            // Once the trailing support has crossed, even the fastest rotating corner cannot return.
+            double remaining = a.radius(axis) + b.radius(axis) - Math.signum(speed) * delta.dot(axis);
+            until = Math.min(until, fraction + Math.max(0, remaining + EPSILON) / minimum);
+        }
+        return until;
+    }
+
     private static Result translate(Box a, Box b, WorldVector travelA, WorldVector travelB,
             WorldVector relative, WorldVector[] initialAxes) {
         WorldVector delta = a.centre.minus(b.centre);
@@ -203,7 +223,7 @@ final class CollisionSweep {
         boolean continuouslyTangent = false;
         Separation starts = separation(a, b, initialAxes);
         if (starts.gap < -EPSILON) {
-            return new Result(Status.OVERLAP, 0, null, starts.normal, starts.gap);
+            return new Result(Status.OVERLAP, 0, null, starts.normal, starts.gap, 0);
         }
         for (WorldVector axis : initialAxes) {
             if (axis == null) {
@@ -236,7 +256,7 @@ final class CollisionSweep {
         }
         double fraction = Math.max(0, enter);
         return contact(new Box(a.centre.plus(travelA.scaled(fraction)), a.axes, a.half),
-                new Box(b.centre.plus(travelB.scaled(fraction)), b.axes, b.half), fraction, normal);
+                new Box(b.centre.plus(travelB.scaled(fraction)), b.axes, b.half), fraction, normal, Math.min(1, exit));
     }
 
     private static WorldVector negate(WorldVector vector) {
@@ -313,7 +333,7 @@ final class CollisionSweep {
                 + gradient.length() * radius(box, pivot) * angle * (1 - fraction);
     }
 
-    private static Result contact(Box a, Box b, double fraction, WorldVector normal) {
+    private static Result contact(Box a, Box b, double fraction, WorldVector normal, double exitBound) {
         // At first contact the clipped edges span the actual contact polygon (or edge/point).
         // Work relative to A's centre to retain precision at the world border.
         Intersection points = new Intersection();
@@ -326,7 +346,7 @@ final class CollisionSweep {
         double plane = (b.centre.minus(a.centre).dot(normal) + b.radius(normal) - a.radius(normal)) / 2;
         WorldPoint point = a.centre.plus(offset.plus(normal.scaled(plane - offset.dot(normal))));
         double gap = a.centre.minus(b.centre).dot(normal) - a.radius(normal) - b.radius(normal);
-        return new Result(Status.HIT, fraction, point, normal, gap);
+        return new Result(Status.HIT, fraction, point, normal, gap, exitBound);
     }
 
     private static final class Intersection {

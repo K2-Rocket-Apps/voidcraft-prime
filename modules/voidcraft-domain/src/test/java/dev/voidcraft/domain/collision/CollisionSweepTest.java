@@ -19,6 +19,28 @@ final class CollisionSweepTest {
     private static final double EPSILON = 2.0e-7;
 
     @Test
+    void rotatingGlanceBoundsTheLastPossibleContactOnTheSeparatingAxis() {
+        var a = motion(0, 0, 0, new WorldVector(.5, 2, 0), new WorldVector(0, 0, .01));
+        var b = motion(1, 0, 0, WorldVector.ZERO, WorldVector.ZERO);
+        var hit = CollisionSweep.first(a, CELL, b, CELL);
+        assertEquals(CollisionSweep.Status.HIT, hit.status());
+        // The lower edge cannot clear before half a step minus the rotational displacement.
+        // At .51 even the farthest corner has moved at least 1.02 - sqrt(3) * .01 > 1.
+        assertTrue(hit.exitBound() > .49 && hit.exitBound() < .51);
+        assertEquals(hit.exitBound(), CollisionSweep.first(b, CELL, a, CELL).exitBound(), EPSILON);
+    }
+
+    @Test
+    void translatingGlanceClipsBothEndsOfTheContactWindow() {
+        var a = motion(0, 0, 0, new WorldVector(1, 1.25, 0), WorldVector.ZERO);
+        var b = motion(1.5, -.25, 0, WorldVector.ZERO, WorldVector.ZERO);
+        var hit = CollisionSweep.first(a, CELL, b, CELL);
+        assertEquals(CollisionSweep.Status.HIT, hit.status());
+        assertEquals(.5, hit.fraction(), EPSILON);
+        assertEquals(.6, hit.exitBound(), EPSILON);
+    }
+
+    @Test
     void translationAndNormalAreAccurateAtWorldScale() {
         for (double origin : new double[] {0, 40_000, 2_000_000, 29_999_000}) {
             var a = motion(origin, 0, origin, new WorldVector(5, 0, 0), WorldVector.ZERO);

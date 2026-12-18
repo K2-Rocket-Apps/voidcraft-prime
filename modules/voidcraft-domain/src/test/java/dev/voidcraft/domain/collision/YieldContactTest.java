@@ -3,12 +3,62 @@ package dev.voidcraft.domain.collision;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.physics.ActuatorGeneration;
+import dev.voidcraft.model.ship.MassProperties;
+import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 final class YieldContactTest {
+    private static CollisionStepRing.Body sliding(int id, double x, double y, double speed, double lateral) {
+        var k = new ShipKinematics(EpisodeFixtures.ship(id), EpisodeFixtures.frame(EpisodeFixtures.SPACE, x, y, 0),
+                new MassProperties(1000, new ModelPoint(.5, .5, .5)), EpisodeFixtures.INERTIA,
+                new WorldVector(speed, lateral, 0), WorldVector.ZERO, new TickStamp(1), 10);
+        var sample = new CollisionWitness.Sample(k, ActuatorGeneration.INITIAL, 1, 10, 10);
+        return new CollisionStepRing.Body(sample, 1.0 / 60, false, false, false, false, id,
+                Optional.of(WorldVector.ZERO));
+    }
+
+    @Test
+    void crossingAFullMetreBeforeExitStillPaysForTheEntireLayer() {
+        var a = sliding(1, 0, 0, 150, 120);
+        var b = sliding(2, 1, 0, 0, 0);
+        var cell = new BlockCell(0, 0, 0);
+        var plan = new YieldContact.Plan(a, b, List.of(new YieldContact.Face(cell, cell, 100_000)));
+        double j = -plan.solve(List.of(a, b)).orElseThrow().onA().x();
+        assertEquals(100_000, j * (150 - j / 1000), 1e-6);
+    }
+
+    @Test
+    void glancingContactStopsPayingAtTheSideExit() {
+        var a = sliding(1, 0, 0, 30, 120);
+        var b = sliding(2, 1, 0, 0, 0);
+        var cell = new BlockCell(0, 0, 0);
+        var plan = new YieldContact.Plan(a, b, List.of(new YieldContact.Face(cell, cell, 100_000)));
+        double j = -plan.solve(List.of(a, b)).orElseThrow().onA().x();
+        // Two metres of lateral travel. The faces separate halfway through a half-metre normal stroke.
+        assertEquals(25_000, j * (30 - j / 1000), 1e-6);
+    }
+
+    @Test
+    void simultaneousSlidingFacesWeightTheLeverByTheirIndividualStrokes() {
+        var a = sliding(1, 0, 0, 30, 120);
+        var b = sliding(2, 1, -.25, 0, 0);
+        var low = new YieldContact.Face(new BlockCell(0, 0, 0), new BlockCell(0, 0, 0), 1000);
+        var high = new YieldContact.Face(new BlockCell(0, 1, 0), new BlockCell(0, 2, 0), 1000);
+        var one = new YieldContact.Plan(a, b, List.of(low, high)).solve(List.of(a, b)).orElseThrow();
+        var two = new YieldContact.Plan(a, b, List.of(high, low)).solve(List.of(a, b)).orElseThrow();
+        // Contact centres .375 and 1.875 exit after .75 and 1.75 metres respectively.
+        assertEquals(1.425, one.at().y(), 1e-6);
+        assertEquals(one.at().y(), two.at().y(), 1e-9);
+    }
+
     @Test
     void onlyTheSweptActivePairReceivesAnOpposingLoadAndItCannotReplay() {
         var w = EpisodeFixtures.shipOnShip(EpisodeFixtures.ship(1), EpisodeFixtures.ship(2),

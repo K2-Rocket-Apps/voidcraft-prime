@@ -38,20 +38,25 @@ final class YieldContact {
             if (left == null || b != null && right == null) { return Optional.empty(); }
             var first = motion(left);
             var other = right != null ? motion(right) : ground(first.start());
+            WorldVector relative = first.travel().minus(other.travel());
             CollisionSweep.Result hit = null;
             WorldPoint centre = null;
             double force = 0;
             for (var face : faces) {
                 var sweep = CollisionSweep.first(first, BlockRegion.of(face.a), other, BlockRegion.of(face.b));
                 if (sweep.status() != CollisionSweep.Status.HIT) { continue; }
+                // A glancing pair can lose lateral overlap while other faces are still loaded.
+                // Weight both the integrated load and its lever by the stroke each face actually sees.
+                double weight = face.force * strokeShare(sweep, relative, first, other);
+                if (!(weight > 0)) { continue; }
                 if (hit == null || sweep.fraction() < hit.fraction() - 1e-6) {
                     hit = sweep;
                     centre = sweep.point();
-                    force = face.force;
+                    force = weight;
                 } else if (Math.abs(hit.fraction() - sweep.fraction()) <= 1e-6
                         && hit.normal().dot(sweep.normal()) > .999) {
-                    force += face.force;
-                    centre = centre.plus(sweep.point().minus(centre).scaled(face.force / force));
+                    force += weight;
+                    centre = centre.plus(sweep.point().minus(centre).scaled(weight / force));
                 }
             }
             if (hit == null) { return Optional.empty(); }
@@ -68,6 +73,19 @@ final class YieldContact {
             if (!(j > 0 && speed <= speedLimit) || !claimed.compareAndSet(false, true)) { return Optional.empty(); }
             return Optional.of(new Load(left, right, centre, hit.normal().scaled(j)));
         }
+    }
+
+    private static double strokeShare(CollisionSweep.Result sweep, WorldVector relative,
+            CollisionSweep.Motion a, CollisionSweep.Motion b) {
+        if (sweep.exitBound() >= 1) { return 1; }
+        var armA = sweep.point().minus(a.start().toWorld(a.pivot()));
+        var armB = sweep.point().minus(b.start().toWorld(b.pivot()));
+        double normalTravel = -relative.plus(a.spin().cross(armA)).minus(b.spin().cross(armB)).dot(sweep.normal());
+        double full = Math.min(1, normalTravel * (1 - sweep.fraction()));
+        if (!(full > 0)) { return 0; }
+        // Apply the single-voxel cap before taking the ratio. A fast crossing can still traverse
+        // a whole layer even if the two cubes separate before the callback ends.
+        return Math.min(1, normalTravel * (sweep.exitBound() - sweep.fraction())) / full;
     }
 
     private static Body current(Body wanted, List<Body> now) {
