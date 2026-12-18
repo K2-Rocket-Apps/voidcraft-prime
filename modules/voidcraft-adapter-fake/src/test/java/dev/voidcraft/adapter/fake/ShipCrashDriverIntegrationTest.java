@@ -99,6 +99,79 @@ class ShipCrashDriverIntegrationTest {
     }
 
     @Test
+    void unreadableMaterialBeyondTheFirstPageCannotTransferTheLoad() {
+        var c = CollisionConfig.GATES_OFF.caps();
+        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), 1,
+                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
+        var cfg = new CollisionConfig(config(true).gates(), config(true).dimensions(), caps, Optional.of(CALIBRATION));
+        Rig rig = new Rig(cfg, PLATE, PLATE, 180, 0);
+        rig.crash();
+        long work = rig.episode().ledger().pending();
+        assertTrue(work > 0);
+        rig.missingFace = true;
+        rig.tick();
+        assertTrue(rig.pressures.isEmpty(), rig.driver.recent().toString());
+        assertEquals(work, rig.episode().ledger().pending());
+        rig.missingFace = false;
+        rig.tick();
+        assertEquals(2, rig.pressures.size());
+        assertEquals(rig.pressures.get(0), rig.pressures.get(1), 1e-5);
+    }
+
+    @Test
+    void aSmallPageCannotMultiplyScrapePressure() {
+        assertEquals(scrapePressure(9), scrapePressure(1), 1e-5);
+    }
+
+    private static double scrapePressure(int cells) {
+        var base = new CollisionConfig(EnumSet.of(CollisionGate.SHIP_SHIP_DAMAGE, CollisionGate.SCRAPE_DAMAGE),
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
+        var c = base.caps();
+        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), cells,
+                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
+        var cfg = new CollisionConfig(base.gates(), base.dimensions(), caps, Optional.of(CALIBRATION));
+        Rig rig = new Rig(cfg, PLATE, PLATE, 2, 0);
+        rig.crash();
+        for (int i = 0; i < 4; i++) {
+            rig.tick();
+        }
+        rig.pressures.clear();
+        for (int step = 0; step < 20 && rig.pressures.isEmpty(); step++) {
+            rig.graze(rig.callback + 2 + 2L * step, 30 - step, 29 - step, rig.mass * 9.81 * 12 / 60);
+            rig.tick();
+        }
+        assertTrue(!rig.pressures.isEmpty(), rig.driver.recent().toString());
+        return rig.pressures.get(0);
+    }
+
+    @Test
+    void buriedNeighboursDoNotCarryTheOpeningForce() {
+        // Only the middle of three rows can bear. The common force now acts on a third of the area.
+        assertEquals(3 * openingPressure(9, false), openingPressure(9, true), 1e-5);
+    }
+
+    @Test
+    void aSmallerPlanningPageDoesNotConcentrateTheOpeningForce() {
+        assertEquals(openingPressure(9, false), openingPressure(1, false), 1e-5);
+        assertEquals(openingPressure(9, true), openingPressure(1, true), 1e-5);
+    }
+
+    private static double openingPressure(int cells, boolean recessed) {
+        var base = config(true);
+        var c = base.caps();
+        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), cells,
+                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
+        var cfg = new CollisionConfig(base.gates(), base.dimensions(), caps, Optional.of(CALIBRATION));
+        Rig rig = new Rig(cfg, PLATE, PLATE, 180, 0);
+        rig.recessed = recessed;
+        rig.crash();
+        rig.tick();
+        assertEquals(2, rig.pressures.size(), rig.driver.recent().toString());
+        assertEquals(rig.pressures.get(0), rig.pressures.get(1), 1e-5);
+        return rig.pressures.get(0);
+    }
+
+    @Test
     void identicalOuterPlatesCanTransferLoadIntoDifferentBackingAreas() {
         Rig rig = new Rig(config(true), PLATE, PLATE, 180, 0);
         // Behind B's three-by-three face, only a single central strut connects.
@@ -334,6 +407,8 @@ class ShipCrashDriverIntegrationTest {
         Optional<String> defenseB = Optional.empty();
         boolean protectB;
         boolean recessed;
+        boolean missingFace;
+        final List<Double> pressures = new java.util.ArrayList<>();
         final List<dev.voidcraft.model.damage.ContactSource> asked = new ArrayList<>();
 
         Rig(CollisionConfig config, BlockTypeId hullA, BlockTypeId hullB, double speed, double away) {
@@ -416,6 +491,7 @@ class ShipCrashDriverIntegrationTest {
 
                         @Override
                         public DamageResult<DamagePlan> admit(ContactDamageRequest request) {
+                            pressures.add(request.plan().patch().pressurePa());
                             return engine.admitContact(DamageOrigin.SERVER, request);
                         }
 
@@ -567,6 +643,9 @@ class ShipCrashDriverIntegrationTest {
 
         @Override
         public ShipResult<Cell> sample(ShipHandle target, Revision expected, BlockCell cell, TickStamp tick) {
+            if (missingFace && target.equals(handleB) && cell.equals(new BlockCell(-2, 2, 1))) {
+                return ShipResult.unavailable(dev.voidcraft.model.fault.FaultCode.REGION_NOT_RESIDENT);
+            }
             ShipKey ship = key(target);
             return world.blocks().sample(world.handleOf(ship), cell).map(block -> {
                 Sample material = block.solid() ? material(block.type()) : Sample.EMPTY;

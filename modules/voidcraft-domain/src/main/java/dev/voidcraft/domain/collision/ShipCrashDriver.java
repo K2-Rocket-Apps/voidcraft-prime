@@ -224,8 +224,14 @@ public final class ShipCrashDriver {
             return scrapeMiss("no slide work left");
         }
         var caps = config.get().caps();
-        Optional<Patched> trackA = track(episode, witness, true, slide, caps);
-        Optional<Patched> trackB = track(episode, witness, false, slide, caps);
+        var faceA = ContactPatch.exposed(columns.measure(witness, true), view.get(), a, revA.orElseThrow(), tick);
+        var faceB = ContactPatch.exposed(columns.measure(witness, false), view.get(), b, revB.orElseThrow(), tick);
+        if (faceA.isEmpty() || faceB.isEmpty()) {
+            scraped.remove(id);
+            return scrapeMiss("track unavailable");
+        }
+        Optional<Patched> trackA = track(episode, witness, a, slide, caps, faceA.get(), revA.orElseThrow());
+        Optional<Patched> trackB = track(episode, witness, b, slide, caps, faceB.get(), revB.orElseThrow());
         if (trackA.isEmpty() && trackB.isEmpty()) {
             long spent = slideSpent.getOrDefault(id, 0L);
             if (gone(anchorA.orElseThrow()) || gone(anchorB.orElseThrow())) {
@@ -288,34 +294,15 @@ public final class ShipCrashDriver {
     }
 
     /** One hull's surface track: the measured columns, one layer deep, under the slide's own contact pressure. */
-    private Optional<Patched> track(EpisodeRecord episode, CollisionWitness witness, boolean targetIsA,
-            SlideMeasure slide, dev.voidcraft.model.collision.CollisionCaps caps) {
-        List<ContactPatch.Column> measured = columns.measure(witness, targetIsA);
-        if (measured.isEmpty()) {
-            return Optional.empty();
-        }
-        List<ContactPatch.Column> surface = new ArrayList<>();
-        for (ContactPatch.Column column : measured) {
-            if (surface.size() == caps.maxCellsPerPatch()) {
-                break;
-            }
-            surface.add(new ContactPatch.Column(column.exterior(), column.centroid(), column.areaSquareMetres(),
-                    Math.min(1.0, column.depthMetres()), column.firstFraction()));
-        }
-        ShipHandle target = targetIsA ? episode.a() : episode.b().orElseThrow();
-        var view = damage.view();
-        if (view.isEmpty()) {
-            return Optional.empty();
-        }
-        var revision = view.get().revision(target);
-        if (!revision.isAvailable()) {
-            return Optional.empty();
-        }
-        double area = surface.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
+    private static Optional<Patched> track(EpisodeRecord episode, CollisionWitness witness, ShipHandle target,
+            SlideMeasure slide, dev.voidcraft.model.collision.CollisionCaps caps, List<ContactPatch.Column> face,
+            ContactCrushView.Revision revision) {
+        if (face.isEmpty()) { return Optional.empty(); }
+        double area = face.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
         double pressure = Math.min(2.0 * MechanicalMaterialProfile.MAX_YIELD_PA, slide.normalForceNewtons() / area);
         try {
-            return Optional.of(new Patched(ContactPatch.scrape(episode, target, witness, pressure, surface, caps),
-                    revision.orElseThrow()));
+            return Optional.of(new Patched(ContactPatch.scrape(episode, target, witness, pressure,
+                    ContactPatch.track(face, caps), caps), revision));
         } catch (IllegalArgumentException refused) {
             return Optional.empty();
         }
@@ -519,8 +506,8 @@ public final class ShipCrashDriver {
         }
         final int patchOrdinal = ordinal;
         var caps = config.get().caps();
-        Optional<Bound> sideA = bind(episode, ordinal, witness, true, view, caps);
-        Optional<Bound> sideB = bind(episode, ordinal, witness, false, view, caps);
+        var sideA = columns.measure(witness, true);
+        var sideB = columns.measure(witness, false);
         if (sideA.isEmpty() && sideB.isEmpty()) {
             finish(id, now, "no measured footprint on either hull");
             return false;
@@ -531,12 +518,10 @@ public final class ShipCrashDriver {
                 .orElseGet(() -> reduced(witness.bodyA().before().kinematics().mass().massKg(),
                         ((CollisionWitness.Body) witness.bodyB()).before().kinematics().mass().massKg()));
         double force = mass * witness.closingSpeed() / GroundContactColumns.STEP_SECONDS;
-        double ceiling = 2.0 * MechanicalMaterialProfile.MAX_YIELD_PA;
-        Optional<Patched> patchedA = sideA.flatMap(side -> patch(episode, patchOrdinal, witness, side, tick,
-                Math.min(ceiling, force / side.area), caps));
-        Optional<Patched> patchedB = sideB.flatMap(side -> patch(episode, patchOrdinal, witness, side, tick,
-                Math.min(ceiling, force / side.area), caps));
-        if (sideA.isPresent() && patchedA.isEmpty() || sideB.isPresent() && patchedB.isEmpty()) {
+        Optional<Patched> patchedA = patch(episode, patchOrdinal, witness, episode.a(), sideA, tick, force, caps, view);
+        Optional<Patched> patchedB = patch(episode, patchOrdinal, witness, episode.b().orElseThrow(), sideB, tick,
+                force, caps, view);
+        if (!sideA.isEmpty() && patchedA.isEmpty() || !sideB.isEmpty() && patchedB.isEmpty()) {
             return false;
         }
         // Issue #670 (C3): a hull the server protects from this contact stands as an unyielding front, so the hull
@@ -618,50 +603,25 @@ public final class ShipCrashDriver {
         return true;
     }
 
-    private record Bound(List<ContactPatch.Column> columns, ShipHandle target, double area) { }
-
     private record Patched(ContactPatch patch, ContactCrushView.Revision revision) { }
 
-    private Optional<Bound> bind(EpisodeRecord episode, int ordinal, CollisionWitness witness, boolean targetIsA,
-            ContactCrushView view, dev.voidcraft.model.collision.CollisionCaps caps) {
-        List<ContactPatch.Column> measured = columns.measure(witness, targetIsA);
-        if (measured.isEmpty()) {
-            return Optional.empty();
-        }
-        var kept = measured.size() > caps.maxCellsPerPatch() ? measured.subList(0, caps.maxCellsPerPatch())
-                : measured;
-        ShipHandle target = targetIsA ? episode.a() : episode.b().orElseThrow();
-        double area = kept.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
-        return area > 0 ? Optional.of(new Bound(kept, target, area)) : Optional.empty();
-    }
-
-    private Optional<Patched> patch(EpisodeRecord episode, int ordinal, CollisionWitness witness, Bound bound,
-            TickStamp tick, double pressure, dev.voidcraft.model.collision.CollisionCaps caps) {
-        var view = damage.view();
-        if (view.isEmpty()) {
-            return Optional.empty();
-        }
-        var revision = view.get().revision(bound.target);
-        if (!revision.isAvailable()) {
-            return Optional.empty();
-        }
-        // The projected neighbourhood can include buried cells on a stepped hull. They bear
-        // only after the exterior opens. Quoting them here invalidates the entire first page
-        // when the planner rechecks its exterior precondition.
-        var exposed = new ArrayList<ContactPatch.Column>();
-        for (var column : bound.columns) {
-            var read = view.get().sample(bound.target, revision.orElseThrow(), column.exterior(), tick);
-            if (!read.isAvailable()) { return Optional.empty(); }
-            if (read.orElseThrow().surface() == dev.voidcraft.domain.surface.SurfaceCellState.EXTERIOR) {
-                exposed.add(column);
-            }
-        }
-        if (exposed.isEmpty()) { return Optional.empty(); }
+    private Optional<Patched> patch(EpisodeRecord episode, int ordinal, CollisionWitness witness, ShipHandle target,
+            List<ContactPatch.Column> measured, TickStamp tick, double force,
+            dev.voidcraft.model.collision.CollisionCaps caps, ContactCrushView view) {
+        if (measured.isEmpty()) { return Optional.empty(); }
+        var revision = view.revision(target);
+        if (!revision.isAvailable()) { return Optional.empty(); }
+        var face = ContactPatch.exposed(measured, view, target, revision.orElseThrow(), tick);
+        if (face.isEmpty() || face.get().isEmpty()) { return Optional.empty(); }
+        var exposed = face.get();
+        double area = exposed.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
+        double pressure = Math.min(2.0 * MechanicalMaterialProfile.MAX_YIELD_PA, force / area);
+        var kept = exposed.subList(0, Math.min(exposed.size(), caps.maxCellsPerPatch()));
         try {
-            return Optional.of(new Patched(ContactPatch.capture(episode, ordinal, bound.target, witness, pressure,
-                    exposed, caps), revision.orElseThrow()));
+            return Optional.of(new Patched(ContactPatch.capture(episode, ordinal, target, witness, pressure,
+                    kept, caps), revision.orElseThrow()));
         } catch (IllegalArgumentException refused) {
-            lastRefusal = "patch on " + bound.target + " refused: " + refused.getMessage();
+            lastRefusal = "patch on " + target + " refused: " + refused.getMessage();
             return Optional.empty();
         }
     }

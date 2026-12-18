@@ -363,15 +363,10 @@ public final class GroundCrashDriver {
             return scrapeMiss("no measured footprint");
         }
         var caps = config.get().caps();
-        List<ContactPatch.Column> surface = new ArrayList<>();
-        for (ContactPatch.Column column : measured) {
-            if (surface.size() == caps.maxCellsPerPatch()) {
-                break;
-            }
-            surface.add(new ContactPatch.Column(column.exterior(), column.centroid(), column.areaSquareMetres(),
-                    Math.min(1.0, column.depthMetres()), column.firstFraction()));
-        }
-        double area = surface.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
+        var face = ContactPatch.exposed(measured, view.get(), episode.a(), revision.orElseThrow(), tick);
+        if (face.isEmpty() || face.get().isEmpty()) { return scrapeMiss("track unavailable"); }
+        double area = face.get().stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
+        var surface = ContactPatch.track(face.get(), caps);
         // A surface wears when the contact pressure drives its asperities past their shear yield; what it can spend
         // is the friction work the book admitted, never more.
         double pressure = Math.min(MechanicalWorkCeiling.PRESSURE, slide.normalForceNewtons() / area);
@@ -591,21 +586,9 @@ public final class GroundCrashDriver {
         if (!revision.isAvailable()) {
             return null;
         }
-        // The terrain projection can cross a recessed hull at an oblique angle. A lateral
-        // neighbour in that plane may be interior, even when the witnessed cell is exterior.
-        // Filter independently before apportionment. Never bypass the planner's exposure check.
-        var exposed = new ArrayList<ContactPatch.Column>();
-        for (var column : measured) {
-            var read = view.sample(episode.a(), revision.orElseThrow(), column.exterior(), tick);
-            if (!read.isAvailable()) { return null; }
-            var data = read.orElseThrow();
-            if (data.surface() == dev.voidcraft.domain.surface.SurfaceCellState.EXTERIOR
-                    && data.material().contact()) {
-                exposed.add(column);
-            }
-        }
-        measured = exposed;
-        if (measured.isEmpty()) { return null; }
+        var face = ContactPatch.exposed(measured, view, episode.a(), revision.orElseThrow(), tick);
+        if (face.isEmpty() || face.get().isEmpty()) { return null; }
+        measured = face.get();
         double area = measured.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
         double mass = diagnostic.get().trace().map(trace -> trace.effectiveNormalMassKg())
                 .filter(value -> value > 0 && Double.isFinite(value))

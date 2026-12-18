@@ -14,6 +14,7 @@ import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -28,6 +29,32 @@ public final class ContactPatch {
     static final double MAX_RADIUS_METRES = 128;
     static final Comparator<BlockCell> CELL_ORDER = Comparator.comparingInt(BlockCell::x)
             .thenComparingInt(BlockCell::y).thenComparingInt(BlockCell::z);
+
+    /**
+     * Resolve the whole measured face against one revision before imposing a page limit. A buried
+     * neighbour cannot share the force. An unreadable one must delay the survey, since ignoring
+     * it could increase pressure on every other column.
+     */
+    static Optional<List<Column>> exposed(List<Column> measured, ContactCrushView view, ShipHandle target,
+            ContactCrushView.Revision revision, TickStamp tick) {
+        var exposed = new ArrayList<Column>();
+        for (var column : measured) {
+            var read = view.sample(target, revision, column.exterior(), tick);
+            if (!read.isAvailable()) { return Optional.empty(); }
+            var cell = read.orElseThrow();
+            if (cell.surface() == dev.voidcraft.domain.surface.SurfaceCellState.EXTERIOR
+                    && cell.material().contact()) {
+                exposed.add(column);
+            }
+        }
+        return Optional.of(List.copyOf(exposed));
+    }
+
+    /** A scrape only wears the first metre of the surface that can be processed this tick. */
+    static List<Column> track(List<Column> exposed, CollisionCaps caps) {
+        return exposed.stream().limit(caps.maxCellsPerPatch()).map(c -> new Column(c.exterior(), c.centroid(),
+                c.areaSquareMetres(), Math.min(1.0, c.depthMetres()), c.firstFraction())).toList();
+    }
 
     /**
      * One disjoint portion of the measured manifold. The geometry producer clips the contact area and travel to

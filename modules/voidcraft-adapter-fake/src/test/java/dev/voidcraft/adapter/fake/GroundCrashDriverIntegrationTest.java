@@ -589,6 +589,30 @@ class GroundCrashDriverIntegrationTest {
     }
 
     @Test
+    void aSmallPageCannotMultiplyScrapePressure() {
+        assertEquals(scrapePressure(9), scrapePressure(1), 1e-5);
+    }
+
+    private static double scrapePressure(int cells) {
+        var base = scrapes();
+        var c = base.caps();
+        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), cells,
+                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
+        var cfg = new CollisionConfig(base.gates(), base.dimensions(), caps, Optional.of(CALIBRATION));
+        Rig rig = new Rig(cfg, 1.5, 20_000);
+        rig.crash();
+        for (int i = 0; i < 4; i++) {
+            rig.tick();
+        }
+        for (int step = 0; step < 20 && rig.scrapePressures.isEmpty(); step++) {
+            rig.slide(30 - step, 29 - step, 20_000 * 9.81 * 0.05 * 12);
+            rig.tick();
+        }
+        assertTrue(!rig.scrapePressures.isEmpty(), rig.driver.recent().toString());
+        return rig.scrapePressures.get(0);
+    }
+
+    @Test
     void aBellySlideWearsTheKeelLayerAndNothingAboveIt() {
         Rig rig = new Rig(scrapes(), 1.5, 20_000);
         var cues = new dev.voidcraft.domain.collision.CollisionCueBook();
@@ -813,6 +837,7 @@ class GroundCrashDriverIntegrationTest {
     }
 
     private static final class Rig implements ContactCrushView, CollisionMaterialPort {
+        final List<Double> scrapePressures = new java.util.ArrayList<>();
         final Map<BlockCell, Sample> geology = new LinkedHashMap<>();
         final List<BlockCell> dug = new ArrayList<>();
         final Set<BlockCell> denied = new java.util.HashSet<>();
@@ -930,6 +955,9 @@ class GroundCrashDriverIntegrationTest {
 
                         @Override
                         public DamageResult<DamagePlan> admit(ContactDamageRequest request) {
+                            if (request.plan().patch().scrape()) {
+                                scrapePressures.add(request.plan().patch().pressurePa());
+                            }
                             return engine.admitContact(DamageOrigin.SERVER, request);
                         }
 
