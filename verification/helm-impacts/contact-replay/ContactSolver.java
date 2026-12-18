@@ -346,6 +346,12 @@ class ContactSolver {
     private volatile boolean[] published;
     private boolean[] current;
 
+    // Read once when binding the moving hull to the server projection
+    // listener. Never read trial geometry on the game thread.
+    List<ReplayMaterials.Cell> movingDoors() {
+        return doors.stream().map(c -> c.q.c).filter(c -> c.side() == 0).toList();
+    }
+
     boolean projectDoor(int side, int x, int y, int z, String state) {
         var slot = doorIndex.get(new Door(side, x, y, z));
         if (slot == null) return false;

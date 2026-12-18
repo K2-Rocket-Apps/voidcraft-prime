@@ -1119,3 +1119,18 @@ last entry. This leaves the swept time unchanged. RidgeTurn checks both
 32 and 48 passes, material plus ejecta and inelastic work, swept mass,
 linear momentum and angular momentum. Both runs converged on pass six
 and transferred 2.473 MJ. No iteration budget was raised.
+
+### Pressure doors on the moving hull (#1007)
+
+The corner60 helm flight stopped at edit 6357. The proposed failure at
+(-28669956,130,12290051) described a closed pressure door. The game
+thread found the same door open. Treating this as a successful removal
+would charge work for empty space. DoorImpact now binds all six moving
+doors in the 2,436-cell Endeavour 5 survey and checks that stone in the
+open aperture costs no work, occupies no solid pair and issues no edit.
+
+The flight harness reads the mapped door states before publishing its
+solver. It then projects changes from the server door listener through
+the existing copy-on-write snapshot. This covers transitions before
+the contact step. It does not authorize changes between issuing an edit
+and its acknowledgement. Identity and state checks still apply there.

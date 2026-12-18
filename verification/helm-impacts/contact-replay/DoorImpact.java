@@ -12,6 +12,7 @@ final class DoorImpact {
     static final String CLOSED = TYPE + "[open=false]", OPEN = TYPE + "[open=true]";
 
     public static void main(String[] args) throws Exception {
+        checkGround();
         var cells = new ArrayList<ReplayMaterials.Cell>();
         for (var c : Severity.survey()) {
             cells.add(!c.state().equals(TYPE) ? c : new ReplayMaterials.Cell(
@@ -77,5 +78,36 @@ final class DoorImpact {
         var out = solver.step(a, b, 1. / 60, 32);
         if (out == null || out.passes() != target.passes() + 1 || out.spent() != target.spent())
             throw new AssertionError("did not retry after projection within original pass budget");
+    }
+
+    // The terrain flight encountered this door on the moving (left) hull.
+    static void checkGround() throws Exception {
+        var cells = new ArrayList<ReplayMaterials.Cell>();
+        try (var file = new java.util.zip.GZIPInputStream(Files.newInputStream(Path.of("hull.txt.gz")));
+                var reader = new java.io.BufferedReader(new java.io.InputStreamReader(file))) {
+            for (String row; (row = reader.readLine()) != null; ) {
+                var xyz = row.substring(0, row.indexOf('=')).split(",");
+                cells.add(Replay.recordedCell(0, Integer.parseInt(xyz[0]), Integer.parseInt(xyz[1]),
+                        Integer.parseInt(xyz[2]), row.substring(row.indexOf('=') + 1)));
+            }
+        }
+        cells.add(Replay.recordedCell(1, -2180, 124, -2604, "Block{minecraft:stone}"));
+        var solver = new ContactSolver(cells);
+        var doors = solver.movingDoors();
+        if (solver.l.length != 2436 || doors.size() != 6 || doors.stream().anyMatch(c -> c.side() != 0))
+            throw new AssertionError("incomplete moving door survey");
+        int x = -28669956, y = 130, z = 12290051;
+        if (!solver.projectDoor(0, x, y, z, OPEN) || solver.projectDoor(0, x, y, z, "Block{minecraft:stone}"))
+            throw new AssertionError("untracked door change");
+        var stationary = new org.joml.Vector3d();
+        var centre = new org.joml.Vector3d(-2179.5, 124.5, -2603.5);
+        var a = new Manifold.Body(centre, new org.joml.Vector3d(x+.5, y+.5, z+.5),
+                new org.joml.Quaterniond(), stationary, stationary, 7265200, new org.joml.Matrix3d().scaling(8e8));
+        var b = new Manifold.Body(centre, centre, new org.joml.Quaterniond(), stationary, stationary,
+                Double.POSITIVE_INFINITY, new org.joml.Matrix3d());
+        b.inverse.zero();
+        var out = solver.step(a, b, 1. / 60, 32);
+        if (out == null || out.spent() != 0 || solver.localOverlaps(a, b) != 0 || solver.receiptCount() != 0)
+            throw new AssertionError("rock charged an open aperture");
     }
 }
