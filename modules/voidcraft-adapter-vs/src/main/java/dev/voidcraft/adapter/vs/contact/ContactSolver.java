@@ -2290,15 +2290,16 @@ class ContactSolver {
         double remaining = x.radius(end, u.end) + y.radius(end, v.end) - Math.abs(endDelta.dot(end));
         if (!(remaining < first)) return 0;
         if (first > allowance) {
-            // An interlocked edge can arrive above the ramp while both crushed
+            // A previously crushed contact can arrive above the ramp while both crushed
             // faces are withdrawing. Do not turn old penetration into a tensile
-            // impulse. Require the SAME edge features through the entire sweep.
+            // impulse. Require the same support features through the entire sweep.
             // Centre separation alone must recover the excess, independently
             // of any reduction in projected width caused by neighbouring cuts.
             double separation = Math.abs(endDelta.dot(end)) - Math.abs(startDelta.dot(axis));
-            if (closest < 6 || !(x.q.left < x.q.price && y.q.left < y.q.price)
+            if (!(x.q.left < x.q.price && y.q.left < y.q.price)
                     || !(remaining <= allowance && first - separation <= allowance)
-                    || !sameEdges(closest, before.axes, grid.axes)) return 0;
+                    || !(closest < 6 ? sameCorner(closest, before.axes, grid.axes)
+                            : sameEdges(closest, before.axes, grid.axes))) return 0;
             return lastDepth;
         }
         if (Math.abs(endDelta.dot(end)) > Math.abs(startDelta.dot(axis))) return lastDepth;
@@ -2316,6 +2317,22 @@ class ContactSolver {
             if (Math.signum(from) != Math.signum(to)) return 0;
         }
         return lastDepth;
+    }
+
+    // A receding face must keep the same opposing corner. Both the
+    // normal and the opposite basis rotate. Their dot products are
+    // quadratic in the swept-axis interpolation, so checking just the
+    // endpoints can miss an intermediate sign reversal.
+    static boolean sameCorner(int face, Vector3d[] start, Vector3d[] end) {
+        int other = face < 3 ? 3 : 0;
+        for (int k = other; k < other + 3; k++) {
+            double a = start[face].dot(start[k]);
+            double sign = Math.signum(a);
+            double middle = start[face].dot(end[k]) + end[face].dot(start[k]);
+            if (!(Math.abs(a) > EPS && sign * middle > 2 * EPS
+                    && sign * end[face].dot(end[k]) > EPS)) return false;
+        }
+        return true;
     }
 
     // The two generating directions are perpendicular to their cross

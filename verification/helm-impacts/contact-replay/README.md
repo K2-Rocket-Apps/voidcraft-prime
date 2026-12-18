@@ -1367,3 +1367,29 @@ the native body cannot resume with the right mass and centre but the old
 moment of inertia. The projected tensor is used for the scalar response and
 rotational energy export. Applying it to an anisotropic host, incomplete
 census or a different voxel scale would require separate measurement.
+
+### Underside impact with both mass centres changing (#995)
+
+In the isolated integrated run keel112, both stock full-size ships took off
+under helm input. The Endeavour 5 struck the Endeavour from underneath at
+55.43 m/s closing speed. All 1,127 paid losses matched the saved world.
+The flight **failed** before the fall. The first unresolved step was 26120.
+
+Run `java -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Replay keel112`
+after compiling with run.sh. The recording includes both native masses and
+moments plus six extra components of survivor velocity before the drive
+and gravity. This separates native linear motion from the velocity at the
+remaining hull centre when reconstructing the moving thrust lever.
+
+The contact solve converged in 11 iterations. The final geometry check
+rejected an already damaged hull plate withdrawing from strategic plating.
+Penetration along the limiting face decreased from 4.101 to 2.570 mm.
+The two centres opened by 10.538 mm. The old withdrawal check required
+an edge pair whenever initial compression exceeded the 3.995 mm ramp.
+For a face, require the same supporting corner throughout the swept
+interpolation, both plates previously damaged, the excess recovered by
+centre motion and the final separation deficit within the ramp. Keep
+the raw intersections for release. No extra impulse drives them apart.
+The replay accounts for 27.311 MJ and 18 new failures. Ten residual
+overlaps have unloading evidence. The 995 intersections of full cubes
+still prohibit returning the pair to native collision.

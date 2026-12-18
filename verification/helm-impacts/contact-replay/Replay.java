@@ -173,9 +173,14 @@ class Replay {
         for (int axis = 6; axis < 15; axis++) {
             if (!ContactSolver.sameEdges(axis, a, b)) throw new AssertionError("stable edge changed");
         }
+        for (int axis = 0; axis < 6; axis++) {
+            if (!ContactSolver.sameCorner(axis, a, b)) throw new AssertionError("stable corner changed");
+        }
         // A half turn about the first body's z axis preserves all endpoint
         // signs but two interpolated basis vectors collapse at half time.
         for (int i = 0; i < 6; i++) b[i].set(a[i]).rotateZ(Math.PI);
+        if (ContactSolver.sameCorner(0, a, b) || ContactSolver.sameCorner(3, a, b))
+            throw new AssertionError("interior corner switch");
         if (ContactSolver.sameEdges(8, a, b)) throw new AssertionError("interior edge switch");
         for (int i = 0; i < 6; i++) b[i].set(a[i % 3]);
         if (ContactSolver.sameEdges(6, a, b)) throw new AssertionError("parallel axes");
@@ -412,6 +417,14 @@ class Replay {
             force.set(b.v).sub(triple(recorded, index)).mul(mass / .525 / inertia)
                     .fma(-1. / 60 / inertia, triple(recorded, 30 + index));
         }
+        if (recorded.length == 46) {
+            double mass = recorded[36 + offset], inertia = recorded[38 + offset];
+            var lever = b.p.sub(triple(recorded, 12 + index), new Vector3d());
+            var extra = b.spin.sub(initial, new Vector3d()).cross(lever);
+            force.set(b.v).sub(triple(recorded, 40 + index)).sub(extra)
+                    .add(0, gravity * .525 / 60, 0).mul(mass / .525 / inertia)
+                    .fma(-1. / 60 / inertia, triple(recorded, 30 + index));
+        }
         return new ContactSolver.Pose.Drive(
                 initial,
                 triple(recorded, 18 + index),
@@ -474,7 +487,7 @@ class Replay {
             String[] v = line.split(" ");
             int side = Integer.parseInt(v[0]), x = Integer.parseInt(v[1]);
             int y = Integer.parseInt(v[2]), z = Integer.parseInt(v[3]);
-            if (tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
+            if (tag.equals("keel112") || tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
                 if (v.length != 14) throw new AssertionError("missing live resistance");
                 var r = new ContactMaterial.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
                 cells.add(new ContactMaterial.Cell(side, x, y, z, v[4], r));
@@ -577,7 +590,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean measuredContact = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel112", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || measuredContact) {
@@ -667,6 +680,7 @@ class Replay {
                 case "reload" -> 9;
                 case "cpu100" -> 11;
                 case "interlocked", "turn", "seam", "keel23" -> 1;
+                case "keel112" -> 10;
                 default -> 0;
             };
             var audit = m.inspect(a, b);
@@ -683,9 +697,9 @@ class Replay {
                     throw new AssertionError("uncertified residual on overloaded plate");
                 m.reloading.put(key, residual);
             }
-            if (tag.equals("keel23")) {
-                var x = m.all.get(1845);
-                var y = m.all.get(4244);
+            if (tag.equals("keel23") || tag.equals("keel112")) {
+                var x = m.all.get(tag.equals("keel112") ? 946 : 1845);
+                var y = m.all.get(tag.equals("keel112") ? 3523 : 4244);
                 var candidates = Set.copyOf(m.close);
                 if (!m.unloading(x, y, candidates)) throw new AssertionError("lost receding edges");
                 for (var edge : List.of(x, y)) {
@@ -733,6 +747,7 @@ class Replay {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 1) { checkEdges(); run(args[0]); return; }
         checkStalledPair();
         checkRotationForecast();
         checkEdges();
@@ -773,6 +788,7 @@ class Replay {
                 throw new AssertionError("lost bearing reaction or duplicate failure");
         }
         run("keel23");
+        run("keel112");
         run("sky100");
         run("seam");
         run("slip");
