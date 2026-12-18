@@ -2088,3 +2088,22 @@ edits and 11,117 rock edits. Work was still ongoing at shutdown. No
 handoff, final balance or performance pass is claimed. None of the
 60 final approach sections was lit. Both door halves opened and closed
 before contact, so this run does not demonstrate a door changing under load.
+
+### Auditing a server notification or owned reaction (#995, #1008)
+
+The experimental client can publish several batches within a single
+game tick. A LAND SIGNAL after a drain identifies a server notification,
+with the number applied at entry and exit. A notification never grants
+permission to edit. Its preceding DRAIN must report the real prefix
+available at that point. The checker also compares this prefix with
+the already logged physics step. A notification without spare budget
+can leave the count unchanged. Only one ordinary end drain is allowed.
+
+For a build with the adapter reaction hook run
+`python3 ridge_receipts.py capture --materials --responses`. Each
+positive-work interval requires one matching submission, after the
+step and before the next interval, with the claimed ship and ground
+in that order. The separate `reactions(lines)` diagnostic reports
+count and work even in an interrupted run. The full audit still
+requires a clean return. Submission does not establish that the host
+integrated the expected velocity change. Run the motion audit too.

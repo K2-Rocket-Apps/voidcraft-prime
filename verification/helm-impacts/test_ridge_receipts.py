@@ -111,3 +111,43 @@ LAND RETURN true 47 2.26"""
             audit(occupied.splitlines())
         with self.assertRaisesRegex(ValueError, 'publication'):
             delivery(occupied.replace('1 1 3 0 20', '1 1 2 0 20').splitlines())
+
+    def test_signalled_edits_require_real_publication_and_batch_counters(self):
+        rows = self.trace.replace("LAND PERMITTED 1", "LAND DRAIN 6 4 2\nLAND PERMITTED 1").replace(
+            "LAND EDIT 6 0", "LAND DRAIN 6 4 3\nLAND EDIT 6 0").replace(
+            "LAND OWNED 23", "LAND SIGNAL 6 3 4\nLAND SIGNAL 6 4 4\nLAND OWNED 23")
+        self.assertEqual(audit(rows.splitlines()).terrain, 2)
+        for bad in (rows.replace("LAND SIGNAL 6 3 4\n", ""),
+                    rows.replace("SIGNAL 6 3 4", "SIGNAL 6 2 4"),
+                    rows.replace("SIGNAL 6 3 4", "SIGNAL 6 3 3"),
+                    rows.replace("SIGNAL 6 3 4", "SIGNAL 7 3 4"),
+                    rows.replace("SIGNAL 6 4 4", "SIGNAL 6 3 4"),
+                    rows.replace("DRAIN 6 4 3", "DRAIN 6 3 3"),
+                    rows.replace("LAND OWNED 11", "LAND CREW 4 0 0 0 0 0 2 0 20 false HelmConsoleMenu\nLAND OWNED 11")):
+            with self.assertRaises(ValueError):
+                audit(bad.splitlines())
+
+    def test_reaction_must_match_each_paid_interval_when_observed(self):
+        rows = self.trace.replace('LAND CREW 5', 'LAND RESPONSE 11 6 0\nLAND CREW 5').replace(
+            'LAND CREW 6', 'LAND RESPONSE 17 6 0\nLAND CREW 6')
+        self.assertEqual(audit(rows.splitlines(), responses=True).work, 42)
+        for bad in (self.trace, rows.replace("RESPONSE 17", "RESPONSE 11"),
+                    rows.replace("RESPONSE 17", "RESPONSE 23"),
+                    rows.replace("RESPONSE 11 6 0", "RESPONSE 11 7 0"),
+                    rows.replace("RESPONSE 11 6 0", "RESPONSE 11 6 3")):
+            with self.assertRaises(ValueError):
+                audit(bad.splitlines(), responses=True)
+
+    def test_load_delivery_can_be_inspected_even_if_exit_fails(self):
+        from ridge_receipts import reactions
+        rows = self.trace.replace('LAND CREW 5', 'LAND RESPONSE 11 6 0\nLAND CREW 5').replace(
+            'LAND CREW 6', 'LAND RESPONSE 17 6 0\nLAND CREW 6').replace('LAND RETURN true 29 0.26', 'LAND FAULT boundary')
+        self.assertEqual(reactions(rows.splitlines()), (2, 42))
+        with self.assertRaises(ValueError):
+            audit(rows.splitlines(), responses=True)
+        for bad in (rows.replace("LAND STEP 11", "LAND RESPONSE 11 6 0\nLAND STEP 11").replace(
+                "LAND RESPONSE 11 6 0\nLAND CREW", "LAND CREW"),
+                    rows.replace("RESPONSE 17", "RESPONSE 11"), rows.replace("RESPONSE 17 6 0", "RESPONSE 17 0 6"),
+                    rows.replace("RESPONSE 11", "REMOVED 11"), rows.replace("true 11", "false 11")):
+            with self.assertRaises(ValueError):
+                reactions(bad.splitlines())

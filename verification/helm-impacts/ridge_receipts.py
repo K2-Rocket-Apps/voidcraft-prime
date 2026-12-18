@@ -61,24 +61,63 @@ class Delivery(NamedTuple):
     obstructed_ticks: tuple[int, ...]
 
 
-def audit(lines):
-    report = delivery(lines)
+def audit(lines, *, responses=False):
+    report = delivery(lines, responses=responses)
     require(not report.obstructed_ticks, 'obstructed pilot')
     return report.receipts
 
 
-def delivery(lines):
+def reactions(lines):
+    """Inspect host submissions separately. Does not authorize a missing release."""
+    return _submissions(line.partition("LAND ")[2].split() for line in lines)
+
+
+def _submissions(records):
+    binding = pending = None
+    last = -1
+    work = []
+    for fields in records:
+        if not fields:
+            continue
+        kind, *row = fields
+        if kind == 'CLAIM':
+            require(binding is None and len(row) >= 5 and row[0] == 'true' and row[3] != row[4],
+                    'invalid reaction claim')
+            binding = row[4], row[3]
+        elif kind == 'STEP':
+            require(binding and pending is None and len(row) == 16 and int(row[0]) > last,
+                    'unpaired reaction step')
+            last = int(row[0])
+            amount = float(row[4])
+            require(math.isfinite(amount) and amount >= 0, 'invalid reaction work')
+            if amount:
+                pending = [row[0], *binding]
+                work.append(amount)
+        elif kind == 'RESPONSE':
+            require(row == pending, 'missing or duplicate owned reaction')
+            pending = None
+        elif kind == 'RETURN':
+            require(binding and pending is None and row and row[0] == 'true', 'unpaid reaction at release')
+            binding = None
+    require(work and pending is None, 'missing paid response')
+    return len(work), math.fsum(work)
+
+
+def delivery(lines, *, responses=False):
     obstructed = []
     events = defaultdict(list)
+    response_events = []
     journal = []
     transitions = []
     for line in lines:
         fields = line.partition('LAND ')[2].split()
         if fields:
             events[fields[0]].append(fields[1:])
+            if fields[0] in ('CLAIM', 'STEP', 'RESPONSE', 'RETURN'):
+                response_events.append(fields)
             if fields[0] in ('CLAIM', 'STEP', 'LOAD', 'OWNED', 'RETURN'):
                 transitions.append((fields[0], fields[1:]))
-            if fields[0] in ('CREW', 'DRAIN', 'EDIT', 'RETURN'):
+            if fields[0] in ('STEP', 'CREW', 'DRAIN', 'SIGNAL', 'EDIT', 'RETURN'):
                 journal.append((fields[0], fields[1:]))
     require(not any(events[k] for k in ('FAULT', 'MISSING', 'UNCOVERED')), 'lost control or coverage')
     # One ground filter can be released between ridges. Do not carry
@@ -128,16 +167,44 @@ def delivery(lines):
         peak = max(peak, issued - applied)
     require(issued == applied == len(events['EDIT']) > 0, 'unsettled edits at release')
 
+    if responses or events['RESPONSE']:
+        _submissions(response_events)
+
+    # A notification logs its completion after the drain. Associate it
+    # with exactly one preceding batch. A wakeup without budget may do
+    # nothing, but it can never authorize an edit by itself.
+    marker = None
+    for pos, (kind, row) in enumerate(journal):
+        if kind == 'DRAIN':
+            marker = pos
+        elif kind == 'CREW':
+            marker = None
+        elif kind == 'SIGNAL':
+            require(len(row) == 3, 'incomplete wakeup')
+            tick, before, after = map(int, row)
+            matching = marker is not None and journal[marker][1][::2] == [row[0], row[1]]
+            require(before == after or matching, 'missing wakeup batch')
+            if matching:
+                journal[marker] = ('WAKE', journal[marker][1])
+            marker = None
+
     # Crew samples precede the drain on the game thread. Receipt order can
     # prioritize an occupied volume. The published prefix limits each tick.
     require(events['CREW'], 'missing server ticks')
     prior, late = -1, False
-    available = accepted = 0
+    available = accepted = published = 0
     terrain = set()
     seen = set()
     cells = set()
     last = None
     for kind, row in journal:
+        if kind == 'STEP':
+            published = int(row[11])
+            continue
+        if kind == 'SIGNAL':
+            tick, before, after = map(int, row)
+            require(tick == prior and 0 <= before <= after == accepted, 'mismatched wakeup')
+            continue
         if kind == 'RETURN':
             require(accepted == released.popleft(), 'release ahead of server receipts')
             continue
@@ -152,9 +219,12 @@ def delivery(lines):
                 # A first impact between drains need not have had a start-tick sample.
                 require(len(row) == 3, 'incomplete end-tick sample')
                 tick, limit, done = map(int, row)
-                require(not late and (tick == prior or prior == -1), 'unexpected second drain')
-            require(available <= limit <= issued and done == accepted, 'incorrect game thread counter')
-            prior, late, available = tick, kind == 'DRAIN', limit
+                require((kind == 'WAKE' or not late) and (tick == prior or prior == -1),
+                        'unexpected second drain')
+            require(available <= limit <= published and done == accepted, 'incorrect game thread counter')
+            if kind != 'WAKE':
+                late = kind == 'DRAIN'
+            prior, available = tick, limit
             continue
         require(len(row) >= 8, 'incomplete edit')
         tick, side, index, ns, x, y, z = map(int, row[:7])
@@ -177,7 +247,7 @@ def delivery(lines):
 
 if __name__ == '__main__':
     with open(sys.argv[1]) as source:
-        report = delivery(source)
+        report = delivery(source, responses='--responses' in sys.argv[2:])
         result = report.receipts._asdict()
         result['obstructed_ticks'] = report.obstructed_ticks
         if '--materials' in sys.argv[2:]:
