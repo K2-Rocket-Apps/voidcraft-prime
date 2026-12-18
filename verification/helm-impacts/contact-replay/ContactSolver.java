@@ -480,12 +480,23 @@ class ContactSolver {
     // stroke, never extend the contact duration or erase the initial gap.
     private double bearingDepth(TrialCell x, TrialCell y, double initial, double rate, double exit) {
         double peak = initial + rate * exit;
+        var cutX = u.end[x.face(normal, u.end)];
+        var cutY = v.end[y.face(normal, v.end)];
+        double scaleX = cutX.dot(normal), scaleY = cutY.dot(normal);
         for (int index = 0; index < directions; index++) {
             var axis = axes[index];
             double projection = axis.last.dot(normal);
             double cosine = Math.abs(projection);
             if (cosine <= EPS || cosine >= 1 - EPS) continue;
             double sign = Math.signum(projection);
+            // trim moves each surface along its own local face axis.
+            // The projected clearance must hold even if either side
+            // takes the entire stroke. An orthogonal cut cannot unload
+            // this constraint at all.
+            double guaranteed = Math.min(sign * cutX.dot(axis.last) / scaleX,
+                    sign * cutY.dot(axis.last) / scaleY);
+            if (guaranteed <= EPS) continue;
+            cosine = Math.min(cosine, guaranteed);
             double start = axis.radius(0, x.size) + axis.radius(3, y.size) - sign * delta.dot(axis.first);
             double end = axis.radius(6, x.size) + axis.radius(9, y.size) - sign * last.dot(axis.last);
             if (start < initial * cosine) continue;

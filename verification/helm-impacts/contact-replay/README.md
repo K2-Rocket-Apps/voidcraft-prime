@@ -366,3 +366,25 @@ original pressure moment. The `pressure` replay now uses 10 passes,
 accounts for 24.762 kJ and retains 74 native intersections. The earlier
 pass counts and work totals describe the implementations at the time of
 the respective tests. In particular plunge now takes five passes.
+
+Drop17 failed at step 26522. The local cut on a shield emitter was
+orthogonal to a competing separation direction. A scalar projection
+of the normal overstated clearance by 0.306 mm. Limit that estimate
+by the projection of *each* possible cut. The `oblique` replay now
+spends 439.549 kJ over eight passes and retains 146 native intersections
+with no unresolved material contact. Its body header includes the two
+air readings so their forces do not also act at the drive lever. One
+block line was interrupted in the log by an edit message. Its exact
+suffix followed on the next line and was rejoined for this replay.
+
+`Burst` uses the two original hulls from the same flight and carries
+material changes over seven consecutive recorded inputs, 24986 to
+25022 inclusive. It checks cumulative failures (11 through 745),
+recorded work and local energy closure within 0.001 J, including the
+slowest step. It resets motion from the host at each input. This is a
+material replay, not a free flight. Step 25028 diverged by about 201 J
+in a longer replay and is outside this verified prefix. Run
+`BURST=20 bash run.sh` to compare cold and warmed solver calls. The
+timer excludes the audit and Minecraft. In the live instrumented
+flight, callback 25022 took 260.61 ms including 247.92 ms inside the
+solver (87.94 ms thread CPU). These measurements fail the live budget.

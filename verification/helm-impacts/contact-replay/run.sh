@@ -9,6 +9,7 @@ test -f "$jar" || { echo "Set JOML_JAR to the 1.10.5 jar"; exit 1; }
 mkdir -p build
 javac --release 17 -cp "$jar" -d build *.java
 java -Dcoast="${COAST:-false}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Replay
+java -Dburst="${BURST:-1}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Burst
 java -Xmx384m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Ridge
 java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Underside
 java -Xmx160m -ea -cp "build:$jar" dev.voidcraft.verification.contact.TerrainIndex

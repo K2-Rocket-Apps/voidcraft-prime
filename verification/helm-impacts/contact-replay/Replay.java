@@ -341,10 +341,15 @@ class Replay {
     static ContactSolver.Pose.Drive forecast(Body b, double[] recorded, int offset, double gravity) {
         int index = 3 * offset;
         var initial = triple(recorded, 6 + index);
+        var force = b.v.sub(triple(recorded, index), new Vector3d())
+                .add(0, gravity * .525 / 60, 0).mul(b.mass / .525 / b.I.m00());
+        // Aerodynamic force contributes to velocity but does not act at
+        // the drive lever. New captures append both world-space readings.
+        if (recorded.length == 36) force.fma(-1. / 60 / b.I.m00(), triple(recorded, 30 + index));
         return new ContactSolver.Pose.Drive(
                 initial,
                 triple(recorded, 18 + index),
-                b.v.sub(triple(recorded, index), new Vector3d()).add(0, gravity * .525 / 60, 0).mul(b.mass / .525 / b.I.m00()),
+                force,
                 b.spin.sub(initial, new Vector3d()).div(.525));
     }
 
@@ -457,7 +462,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean vertical = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || vertical) {
@@ -548,6 +553,7 @@ class Replay {
         checkStalledPair();
         checkRotationForecast();
         checkEdges();
+        run("oblique");
         run("pressure");
         run("grazing");
         run("turn");

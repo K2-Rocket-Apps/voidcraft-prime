@@ -1,0 +1,52 @@
+package dev.voidcraft.verification.contact;
+
+import static dev.voidcraft.verification.contact.Replay.*;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.zip.GZIPInputStream;
+
+/** First seven loaded frames of drop17, up to the slowest callback. */
+final class Burst {
+    public static void main(String[] args) throws Exception {
+        var cells = new ArrayList<ReplayMaterials.Cell>();
+        // Take only original cell identity, never the later deformation.
+        try (var reader = new BufferedReader(new InputStreamReader(
+                new GZIPInputStream(Files.newInputStream(Path.of("oblique.real.frame.gz")))))) {
+            for (String line : reader.lines().skip(3).toList()) {
+                var c = line.split(" ");
+                cells.add(new ReplayMaterials.Cell(Integer.parseInt(c[0]), Integer.parseInt(c[1]),
+                        Integer.parseInt(c[2]), Integer.parseInt(c[3]), c[4]));
+            }
+        }
+        var lines = Files.readAllLines(Path.of("burst.txt"));
+        if (cells.size() != 4872 || lines.size() != 21) throw new AssertionError("bad flight");
+        int repeats = Integer.getInteger("burst", 1);
+        for (int run = 0; run < repeats; run++) {
+            var solver = new ContactSolver(cells);
+            long peak = 0, total = 0;
+            for (int i = 0; i < lines.size(); i += 3) {
+                var a = body(lines.get(i + 1));
+                var b = body(lines.get(i + 2));
+                var step = Arrays.stream(lines.get(i).split(" ")).mapToDouble(Double::parseDouble).toArray();
+                if (step[0] != 24986 + 2 * i || step.length != 42) throw new AssertionError("missing input");
+                var d = Arrays.copyOfRange(step, 6, step.length);
+                solver.u.drive = forecast(a, d, 0, 10);
+                solver.v.drive = forecast(b, d, 1, 10);
+                double before = a.energy() + b.energy(), paid = solver.receipts();
+                long start = System.nanoTime();
+                var result = solver.step(a, b, 1. / 60, 32);
+                long elapsed = System.nanoTime() - start;
+                peak = Math.max(elapsed, peak);
+                total += elapsed;
+                if (result == null || solver.failureCount != step[3] || solver.unresolved(a, b) != 0)
+                    throw new AssertionError("contact regression at " + step[0]);
+                check(result.spent(), step[2], .001);
+                check(before - a.energy() - b.energy(), result.spent(), .001);
+                check(solver.receipts() - paid, result.spent(), .001);
+            }
+            System.out.println("burst " + run + " total ms " + total / 1e6 + " peak ms " + peak / 1e6);
+        }
+    }
+}
