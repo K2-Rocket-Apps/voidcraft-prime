@@ -1,0 +1,41 @@
+package dev.voidcraft.verification.contact;
+
+import java.util.List;
+
+/** Test the work and slip actually used by the same cell path as the flight rig. */
+final class MaterialTransfer {
+    private static void check(String id, long crush, long shear, double friction) {
+        var block = new ReplayMaterials.Cell(1, 0, 0, 0, "Block{voidcraft:" + id + "}[facing=north]");
+        var face = new ContactSolver(List.of(block)).r[0];
+        Replay.check(face.q.price, crush, 0);
+        Replay.check(ContactSolver.shear(face), Math.min(friction, (double) shear / crush), 1e-14);
+        face.left = face.q.left;
+        var pose = new ContactSolver.Pose();
+        pose.start[0] = pose.end[0] = new org.joml.Vector3d(1, 0, 0);
+        double work = face.trim(0, pose.end[0], pose, 1, 1);
+        Replay.check(work, crush, 1e-7);
+    }
+
+    private static void rejectEmpty(String state) {
+        try {
+            new ReplayMaterials.Cell(1, 0, 0, 0, state);
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
+        throw new AssertionError("assigned crush work to " + state);
+    }
+
+    public static void main(String[] args) {
+        rejectEmpty("Block{minecraft:air}");
+        rejectEmpty("Block{voidcraft:breach_field}");
+        check("belt_armor", 20_000_000, 8_000_000, .5);
+        check("capital_armor", 80_000_000, 32_000_000, .5);
+        check("strategic_armor", 320_000_000, 128_000_000, .5);
+        check("strategic_hull_plate", 48_000_000, 18_000_000, .45);
+        check("hull_slope", 4_000_000, 1_600_000, .45);
+        check("spall_liner", 950_000, 450_000, .6);
+        check("wall_panel", 550_000, 180_000, .45);
+        check("landing_gear", 800_000, 350_000, .85);
+        check("viewport", 850_000, 240_000, .25);
+    }
+}

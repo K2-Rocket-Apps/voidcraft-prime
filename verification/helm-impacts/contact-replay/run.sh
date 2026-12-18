@@ -7,7 +7,9 @@ if [[ -z "$jar" ]]; then
 fi
 test -f "$jar" || { echo "Set JOML_JAR to the 1.10.5 jar"; exit 1; }
 mkdir -p build
-javac --release 17 -cp "$jar" -d build *.java
+modules=../../../modules
+javac --release 17 -sourcepath "$modules/voidcraft-model/src/main/java:$modules/voidcraft-domain/src/main/java" -cp "$jar" -d build *.java
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.MaterialTransfer
 java -Dcoast="${COAST:-false}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Replay
 java -Dburst="${BURST:-1}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Burst
 java -Xmx384m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Ridge

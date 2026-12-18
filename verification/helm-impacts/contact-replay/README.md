@@ -13,7 +13,7 @@ Each .real.frame.gz snapshot holds a refused physics step, the input states of b
 
 The checks first force exhaustion of a one-pass budget and verify no net committed change. A 32-pass solve must transfer positive work, balance energy and momentum, and leave zero intersections of the compressed shapes. Full Minecraft cubes must still intersect, making immediate return to native rigid contact unsafe.
 
-This is an isolated test of six specific difficult states. The model uses a small material catalog and fallback work, and assumes a 60 Hz outer step with 20 native substeps. It does not apply edits to any world, perform shield checks or prove live release, frame times, repeatability, or multiplayer safety. The single-step duration includes JVM warmup and is diagnostic only.
+This is an isolated test of six specific difficult states. The replay uses the domain material catalog with fallback work for incomplete samples, and assumes a 60 Hz outer step with 20 native substeps. It does not apply edits to any world, perform shield checks or prove live release, frame times, repeatability, or multiplayer safety. The single-step duration includes JVM warmup and is diagnostic only.
 
 ## What a replay decides
 
@@ -438,3 +438,28 @@ At 35345, cancellation in an interpolated separation changed the result between 
 Use `python3 ../pair_balance.py PATH_TO_LOG` for the two-sided ledger of a recording ending with one additional measured input after the final accepted step. Each row describes one body. Sum both rows to distinguish internal transfer from total work. A positive contact value removes kinetic energy. Mass change includes the change of rotational inertia and records energy leaving the represented body separately. It does not establish the fate of debris. Unknown work is the measured motion left over after applying the recorded loads. Never credit it to hull failure.
 
 The repeat at 101.07 m/s reached callback 46097 after 2,530 accepted intervals. Its first reversal followed 1,742 acknowledged failures. The saved loss was 666 cells on the target and 1,083 on the attacker. At the disputed step two candidate points about 13 cm apart had almost identical normal travel. Picking a single fastest point alternated the torque. The bearing100 replay tests pressure sharing at the sweep resolution with all 602 original overlaps still blocking release.
+
+
+## How material work reaches the contact
+
+The standalone build compiles the project's domain and model material types from source.
+Each newly surveyed cell carries an immutable crush cost in joules and a limit on
+tangential traction. The limit is the smaller of the friction coefficient and the
+shear-to-crush work ratio for a unit stroke. The solve uses those numbers directly.
+Changing either invalidates transfer of a deformed cell, even with identical block text.
+No Minecraft state lookup is required on the physics thread.
+
+For an authoritative survey, resolve a loaded sample with the populated component
+catalog and protection policy first. Only a deformable result can produce a
+Resistance. A missing or rigid result cannot authorize excavation. The standalone
+state-only constructor has no hardness, blast resistance, protection context or
+discovery rules for dynamically registered equipment. It uses the original terrain
+estimates and machinery fallback for those records. Never use this fallback to
+authorize an edit. A block with a partial shape still needs its actual geometry.
+
+The recordedCell reader preserves the viewport alias price and tangential law
+used when collecting the historical traces. The seven-frame work comparison and
+refused-step replays keep their original assertions. Fresh coast runs rebuild all
+4,872 cells using current materials. MaterialTransfer checks the price, traction
+limit and total work of a complete cut for armor grades, hull, trim, glass and
+landing gear. It also rejects air and breach fields.

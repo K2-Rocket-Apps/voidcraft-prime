@@ -27,7 +27,7 @@ final class Underside {
         }
         if (carried <= 0) throw new AssertionError("no partial work to resume");
         Collections.reverse(cells);
-        cells.add(new ReplayMaterials.Cell(1, 0, -61, 0, "Block{minecraft:bedrock}"));
+        cells.add(Replay.recordedCell(1, 0, -61, 0, "Block{minecraft:bedrock}"));
         var next = resume(previous, cells);
         check(carried, next.receipts(), .01);
         if (next.failureCount != 0) throw new AssertionError("duplicated first impact");
@@ -40,7 +40,11 @@ final class Underside {
         reject(previous, cells);
         cells.add(cells.get(0));
         reject(previous, cells);
-        cells.set(cells.size() - 1, new ReplayMaterials.Cell(
+        // Same appearance and crush energy do not imply the same tangential response.
+        cells.set(cells.size() - 1, new ReplayMaterials.Cell(first.side(), first.x(), first.y(),
+                first.z(), first.state(), new ReplayMaterials.Resistance(first.cost(), 0)));
+        reject(previous, cells);
+        cells.set(cells.size() - 1, Replay.recordedCell(
                 0, first.x(), first.y(), first.z(), "Block{minecraft:gold_block}"));
         reject(previous, cells);
     }
@@ -62,7 +66,7 @@ final class Underside {
                 new GZIPInputStream(Files.newInputStream(Path.of("below.cells.gz")))))) {
             for (String line : input.lines().toList()) {
                 var s = line.split(" ");
-                cells.add(new ReplayMaterials.Cell(Integer.parseInt(s[0]), Integer.parseInt(s[1]),
+                cells.add(Replay.recordedCell(Integer.parseInt(s[0]), Integer.parseInt(s[1]),
                         Integer.parseInt(s[2]), Integer.parseInt(s[3]), s[4]));
             }
         }

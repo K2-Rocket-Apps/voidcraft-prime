@@ -27,14 +27,14 @@ final class Fall {
                 new GZIPInputStream(Files.newInputStream(Path.of("fall.cells.gz")))))) {
             for (String line : input.lines().toList()) {
                 var s = line.split(" ");
-                cells.add(new ReplayMaterials.Cell(0, Integer.parseInt(s[0]), Integer.parseInt(s[1]),
+                cells.add(Replay.recordedCell(0, Integer.parseInt(s[0]), Integer.parseInt(s[1]),
                         Integer.parseInt(s[2]), s[3]));
             }
         }
         if (cells.size() != 1062 || a.v.y > -38) throw new AssertionError("wrong falling hull");
         for (int x = -48; x < 48; x++)
             for (int z = 32; z < 128; z++)
-                cells.add(new ReplayMaterials.Cell(1, x, -61, z, "Block{minecraft:" + floor + "}"));
+                cells.add(Replay.recordedCell(1, x, -61, z, "Block{minecraft:" + floor + "}"));
         var m = new ContactSolver(cells, excavate);
         if (Envelope.clearance(m, a, b) <= 0) throw new AssertionError("initial overlap");
         int loaded = 0;

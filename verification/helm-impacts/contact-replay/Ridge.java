@@ -92,7 +92,7 @@ class Ridge {
                             .mapToInt(Integer::parseInt)
                             .toArray();
             cells.add(
-                    new ReplayMaterials.Cell(
+                    Replay.recordedCell(
                             0, c[0], c[1], c[2], row.substring(row.indexOf('=') + 1)));
         }
         for (var row : compressed("terrain.tsv")) {
@@ -102,7 +102,7 @@ class Ridge {
                     || x > -2153
                     || (lower ? (y < 118 || y > 146) : y < 140)
                     || Set.of("grass", "water", "glow_lichen").contains(s[3])) continue;
-            cells.add(new ReplayMaterials.Cell(1, x, y, z, "Block{minecraft:" + s[3] + "}"));
+            cells.add(Replay.recordedCell(1, x, y, z, "Block{minecraft:" + s[3] + "}"));
         }
         // Input pose and velocity at the start of HELMSTEP 40946 of ridge flight 17.
         var a =

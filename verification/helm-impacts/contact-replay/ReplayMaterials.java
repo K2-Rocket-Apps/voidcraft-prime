@@ -1,15 +1,58 @@
 package dev.voidcraft.verification.contact;
 
+import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
+import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
+import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
+import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Deformable;
+import dev.voidcraft.model.block.BlockTypeId;
+import java.util.Objects;
+
 public final class ReplayMaterials {
-    public record Cell(int side, int x, int y, int z, String state) {
+    private static final MechanicalMaterialCatalog CATALOG =
+            new MechanicalMaterialCatalog(new ComponentDiscoveryCatalog());
+
+    public record Resistance(long crush, double slip) {
+        public Resistance {
+            if (crush <= 0 || !Double.isFinite(slip) || slip < 0)
+                throw new IllegalArgumentException("invalid contact material");
+        }
+
+        public static Resistance from(Deformable material) {
+            var profile = material.profile();
+            long crush = profile.crushWork().value();
+            return new Resistance(crush, Math.min(profile.frictionCoefficient(),
+                    (double) profile.shearWork().value() / crush));
+        }
+    }
+
+    public record Cell(int side, int x, int y, int z, String state, Resistance resistance) {
+        public Cell {
+            Objects.requireNonNull(resistance);
+        }
+
+        public Cell(int side, int x, int y, int z, String state) {
+            this(side, x, y, z, state, fromState(state));
+        }
+
         public long cost() {
-            String k = state.substring(state.indexOf(':') + 1, state.indexOf('}'));
+            return resistance.crush();
+        }
+
+        // Historic dumps contain neither hardness nor the component registry. Keep their
+        // original terrain estimates and machinery fallback out of the sampled live path.
+        private static Resistance fromState(String state) {
+            int split = state.indexOf(':');
+            var type = new BlockTypeId(state.substring(state.indexOf('{') + 1, split),
+                    state.substring(split + 1, state.indexOf('}')));
+            var material = CATALOG.resolve(new Sample(type, true, Double.NaN, Double.NaN), false);
+            if (!(material instanceof Deformable row))
+                throw new IllegalArgumentException("not deformable: " + type);
+            if (!row.profile().id().path().equals("hardness_fallback")) return Resistance.from(row);
+            return new Resistance(type.namespace().equals("minecraft") ? terrain(type.path()) : 1_600_000, .375);
+        }
+
+        private static long terrain(String k) {
             return switch (k) {
-                case "hull_plate", "hull_plating" -> 4000000;
-                case "structural_rib", "bulkhead_plating" -> 6500000;
-                case "light_strip", "wall_panel" -> 550000;
-                case "viewport_panel" -> 850000;
-                case "strategic_hull_plate" -> 48000000;
                 case "stone", "granite", "diorite", "andesite" -> 256000;
                 case "snow", "snow_block", "oak_leaves", "spruce_leaves", "birch_leaves" -> 120200;
                 case "packed_ice", "ice", "dirt" -> 150500;

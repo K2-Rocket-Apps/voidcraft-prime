@@ -16,7 +16,7 @@ final class Burst {
                 new GZIPInputStream(Files.newInputStream(Path.of("oblique.real.frame.gz")))))) {
             for (String line : reader.lines().skip(3).toList()) {
                 var c = line.split(" ");
-                cells.add(new ReplayMaterials.Cell(Integer.parseInt(c[0]), Integer.parseInt(c[1]),
+                cells.add(Replay.recordedCell(Integer.parseInt(c[0]), Integer.parseInt(c[1]),
                         Integer.parseInt(c[2]), Integer.parseInt(c[3]), c[4]));
             }
         }

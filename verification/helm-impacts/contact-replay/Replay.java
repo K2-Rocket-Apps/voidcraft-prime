@@ -377,6 +377,20 @@ class Replay {
                 b.spin.sub(initial, new Vector3d()).div(.525));
     }
 
+    // A partially crushed capture is an initial-value problem. Its remaining joules,
+    // footprint and incoming motion were measured under the old slip law.
+    static ReplayMaterials.Cell recordedCell(int side, int x, int y, int z, String state) {
+        var cell = new ReplayMaterials.Cell(side, x, y, z, state);
+        double slip = .375;
+        if (state.contains("structural_rib") || state.contains("bulkhead_plating")) slip = 2300. / 6500;
+        else if (state.contains("hull_plat")) slip = .4;
+        else if (state.contains("viewport_panel")) slip = 240. / 850;
+        // The old sampler missed the viewport alias (the viewport_panel row was present).
+        long cost = state.startsWith("Block{voidcraft:viewport}") ? 1_600_000 : cell.cost();
+        return new ReplayMaterials.Cell(side, x, y, z, state,
+                new ReplayMaterials.Resistance(cost, slip));
+    }
+
     record Outcome(BodyState a, BodyState b, StepResult result, List<MaterialState> cells, int overlaps) {}
 
     static void run(String tag) throws Exception {
@@ -411,7 +425,7 @@ class Replay {
         for (String line : lines.subList(3, lines.size())) {
             String[] v = line.split(" ");
             cells.add(
-                    new ReplayMaterials.Cell(
+                    recordedCell(
                             Integer.parseInt(v[0]),
                             Integer.parseInt(v[1]),
                             Integer.parseInt(v[2]),
@@ -423,8 +437,10 @@ class Replay {
             checkEnvelope(cells);
             checkReload(cells);
             if (Boolean.getBoolean("coast")) {
-                coast(cells, 30);
-                coast(cells, 100);
+                var fresh = cells.stream().map(c -> new ReplayMaterials.Cell(
+                        c.side(), c.x(), c.y(), c.z(), c.state())).toList();
+                coast(fresh, 30);
+                coast(fresh, 100);
             }
             checkPressure(body(lines.get(1)), body(lines.get(2)), cells);
             checkGrazing(body(lines.get(1)), body(lines.get(2)), cells);
@@ -436,7 +452,7 @@ class Replay {
             for (var c : List.copyOf(cells)) {
                 if (c.side() == 1)
                     cells.add(new ReplayMaterials.Cell(
-                            1, c.x() - 8193, c.y() + 132, c.z() + 32769, c.state()));
+                            1, c.x() - 8193, c.y() + 132, c.z() + 32769, c.state(), c.resistance()));
             }
         }
         var m =

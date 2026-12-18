@@ -284,7 +284,7 @@ class ContactSolver {
         for (Node target : next.grid.left) {
             var c = target.c;
             var source = byLocation.remove(new Location(c.x(), c.y(), c.z()));
-            if (source == null || source.price != target.price || !matches.test(source.c, c.state()))
+            if (source == null || !source.c.resistance().equals(c.resistance()) || !matches.test(source.c, c.state()))
                 throw new IllegalArgumentException("changed survivor " + c);
             target.left = source.left;
             target.shift.set(source.shift);
@@ -305,7 +305,8 @@ class ContactSolver {
         l = Arrays.stream(grid.left).map(TrialCell::new).toArray(TrialCell[]::new);
         r = Arrays.stream(grid.right).map(TrialCell::new).toArray(TrialCell[]::new);
         continuousFloor = grid.ny == 1 && (long) grid.nx * grid.nz == r.length && r.length > 0
-                && Arrays.stream(r).allMatch(c -> r[0].q.c.state().equals(c.q.c.state()));
+                && Arrays.stream(r).allMatch(c -> r[0].q.c.state().equals(c.q.c.state())
+                        && r[0].q.c.resistance().equals(c.q.c.resistance()));
         lookup = (long) grid.nx * grid.ny <= MAX_REFERENCES / grid.nz
                 ? new TrialCell[grid.nx * grid.ny * grid.nz] : null;
         stride = 1 + ((grid.nz - 1) >>> 6);
@@ -761,11 +762,7 @@ class ContactSolver {
     final Vector3d slip = new Vector3d(), dir = new Vector3d();
 
     static double shear(TrialCell c) {
-        String key = c.q.c.state();
-        if (key.contains("structural_rib") || key.contains("bulkhead_plating")) return 2300. / 6500;
-        if (key.contains("hull_plat")) return .4;
-        if (key.contains("viewport_panel")) return 240. / 850;
-        return .375;
+        return c.q.c.resistance().slip();
     }
 
     final Vector3d pos = new Vector3d(), ux = new Vector3d(), side = new Vector3d();

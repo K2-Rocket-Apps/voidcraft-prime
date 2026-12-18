@@ -37,14 +37,14 @@ final class Rest {
                 new GZIPInputStream(Files.newInputStream(Path.of(tag + ".cells.gz")))))) {
             for (var row : reader.lines().toList()) {
                 var c = row.split(" ");
-                cells.add(new ReplayMaterials.Cell(0, Integer.parseInt(c[0]),
+                cells.add(Replay.recordedCell(0, Integer.parseInt(c[0]),
                         Integer.parseInt(c[1]), Integer.parseInt(c[2]), c[3]));
                 states.add(Arrays.stream(c).skip(4).mapToDouble(Double::parseDouble).toArray());
             }
         }
         for (int x = -32; x < 32; x++)
             for (int z = 0; z < 128; z++)
-                cells.add(new ReplayMaterials.Cell(1, x, -61, z, "Block{minecraft:grass_block}"));
+                cells.add(Replay.recordedCell(1, x, -61, z, "Block{minecraft:grass_block}"));
         var m = new ContactSolver(cells, false);
         if (m.l.length != count) throw new AssertionError("wrong wreck");
         for (int i = 0; i < m.l.length; i++) {
