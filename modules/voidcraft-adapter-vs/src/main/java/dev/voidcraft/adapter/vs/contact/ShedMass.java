@@ -5,6 +5,7 @@ import static dev.voidcraft.adapter.vs.contact.Manifold.*;
 import java.util.Map;
 import org.joml.Matrix3d;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
  * Classic scalar-inertia accounting. Track the linear and rotational kinetic energy
@@ -46,12 +47,45 @@ final class ShedMass {
     }
 
     private ClassicInertia.Hull classic;
+    private double initialMass, expectedInertia;
+
+    // Keep the model-space arm only after the host accepts this trial.
+    // A refused reaction may be retried without advancing any ledger state.
+    record Frame(Body body, Vector3d arm, Vector3d jump) {}
+
+    Frame frame(ContactSolver solver, Body host, Vector3dc velocity, Vector3dc spin, Vector3dc previousArm) {
+        if (classic == null || !current(solver) || !(host.mass >= expectedMass && host.mass <= initialMass)
+                || !host.p.isFinite() || !host.origin.isFinite() || !host.spin.isFinite()
+                || !(Math.abs(host.q.lengthSquared() - 1) < 1e-8)
+                || !host.I.isFinite() || !(host.I.m00() > 0)
+                || !host.I.equals(new Matrix3d().scaling(host.I.m00()))
+                || host.mass == expectedMass && (host.origin.distance(expectedOrigin) > 2e-6
+                        || !classic.rebuilt(host))) {
+            throw new IllegalArgumentException("inconsistent surviving hull sample");
+        }
+
+        var arm = expectedOrigin.sub(host.origin, new Vector3d());
+        var offset = arm.rotate(host.q, new Vector3d());
+        // The host retains centre velocity during a rebuild. Cancel only
+        // the instantaneous lever change at the pre-drive angular speed.
+        // Steering acts on the new lever for the rest of the interval.
+        var shift = previousArm.sub(arm, new Vector3d()).rotate(host.q);
+        var jump = host.spin.cross(shift, new Vector3d());
+        var v = spin.cross(offset, new Vector3d()).add(velocity).add(jump);
+        var center = offset.add(host.p);
+        if (!center.isFinite() || !v.isFinite() || !spin.isFinite())
+            throw new IllegalArgumentException("invalid surviving hull motion");
+        return new Frame(new Body(center, expectedOrigin, host.q, v, spin, expectedMass,
+                new Matrix3d().scaling(expectedInertia)), arm, jump);
+    }
 
     static ShedMass classic(int side, Map<ContactMaterial.Cell, Double> mass, Body initial) {
         var ledger = new ShedMass(side, mass);
         ledger.classic = new ClassicInertia.Hull(ledger.mass, initial);
         ledger.expectedOrigin.set(initial.origin);
         ledger.expectedMass = initial.mass;
+        ledger.initialMass = initial.mass;
+        ledger.expectedInertia = initial.I.m00();
         return ledger;
     }
 
@@ -198,6 +232,7 @@ final class ShedMass {
         observed = end;
         if (classic != null) classic.commit(loss.next);
         expectedMass = loss.remaining;
+        expectedInertia = loss.inertia;
         expectedOrigin.set(nextOrigin);
         return new Body(position, nextOrigin, body.q, body.v, body.spin, loss.remaining,
                 new Matrix3d().scaling(loss.inertia));
