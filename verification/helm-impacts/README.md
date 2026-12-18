@@ -1810,3 +1810,22 @@ error was 0.05752 m/s. Some of the largest residuals occur during rapid
 deceleration without a mass change. The game-thread air sample can stay
 unchanged for several callbacks. Correlation with lag does not establish
 that air explains all of the difference.
+
+### Two-ship work and edit audit
+
+Run `python3 owned_receipts.py capture` on a full server log with the VCERODE and
+MPART records for one isolated, initially undamaged experimental pair. The
+instrumentation reports a step every sixth native callback. A loaded pair must
+have one successful claim, complete steps, acknowledged native clearance, all
+sequential edit records before release, and a unique side and coordinate for each
+partially crushed survivor. Whole-cell work and residual deformation work must
+sum to the physical work to within 0.01 J. This check is separate from kinetic
+energy removed with mass, shield work, debris and the independent save census.
+
+The command prints a ledger but returns a failure status if the world was still
+missing any edits at the final loaded sample. This is a strict timing diagnostic,
+not proof of client rendering or persistence. A release between physics steps
+can follow a final game-thread edit batch. The mat130 capture had 34 such edits
+after the last geometry sample. It still failed the timing check, with 1,575 of
+2,834 world edits pending at the end of loaded contact. 8,410,117,600 J paid for
+whole cells, and 853,876,856.788 J went into 678 partially crushed survivors.
