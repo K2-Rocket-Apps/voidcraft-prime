@@ -1,0 +1,56 @@
+import unittest
+
+from ridge_receipts import audit
+
+
+class RidgeReceipts(unittest.TestCase):
+    trace = """LAND CLAIM true 11 1 0 6 1 2 3
+LAND OWNED 11
+LAND STEP 11 130 121 0 30 0 0 0 0 0 0 3 0 0 3 140
+LAND LOAD 11 1 2 3 4 5 6 7 8 9 10 11 12 0 20 5 5
+LAND CREW 5 0 0 0 0 0 3 0 20 false HelmConsoleMenu
+LAND PERMITTED 2
+LAND EDIT 5 1 2 50 4 5 6 stone
+LAND EDIT 5 0 0 52 1 2 3 plate
+LAND OWNED 17
+LAND STEP 17 121 110 1 12 0 0 0 0 0 0 4 2 0 3 148
+LAND LOAD 17 1 2 3 4 5 6 7 8 9 10 11 12 0 10 1 1
+LAND CREW 6 0 0 0 0 0 4 2 20 false HelmConsoleMenu
+LAND PERMITTED 1
+LAND EDIT 6 1 1 55 1 2 4 dirt
+LAND EDIT 6 0 3 57 1 3 3 plate
+LAND OWNED 23
+LAND STEP 23 110 110 2 0 0 0 0 0 0 0 4 4 0 2 44
+LAND LOAD 23 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+LAND RETURN true 29 0.26"""
+
+    def test_permitted_terrain_can_move_ahead_of_ship_edits(self):
+        result = audit(self.trace.splitlines())
+        self.assertEqual((result.hull, result.terrain, result.peak_pending), (2, 2, 3))
+        self.assertEqual((result.work, result.material, result.inelastic, result.ejecta), (42, 30, 6, 6))
+
+    def test_rejects_incomplete_authority_and_bad_work(self):
+        for old, new in [
+            ('PERMITTED 2', 'PERMITTED 3'), ('PERMITTED 2', 'PERMITTED 2\nLAND PERMITTED 2'),
+            ('2 50 4', '1 50 4'), ('52 1 2 3', '52 1 3 3'),
+            ('3 0 20 false', '2 0 20 false'), ('4 2 20 false', '4 1 20 false'),
+            ('0 0 3 0 20', '1 0 3 0 20'), ('OWNED 17', 'OWNED 11'),
+            ('0 20 5 5', '0 20 6 5'), ('0 20 5 5', '0 20 -1 11'),
+            ('0 20 5 5', '0 20 nan 5'), ('RETURN true', 'RETURN false'),
+            ('true 29', 'true 30'), ('4 4 0 2', '4 3 0 2'), ('OWNED 23', 'FAULT gone'),
+            ('true 11 1', 'true 11 0'), ('1 2 4 dirt', '1 2 4 dirt\nLAND MISSING 17')]:
+            with self.subTest(change=old), self.assertRaises(ValueError):
+                self.assertIn(old, self.trace)
+                audit(self.trace.replace(old, new).splitlines())
+
+    def test_survey_requires_material_for_every_occupied_cell(self):
+        from ridge_receipts import materials
+        rows = ['LAND SURVEY 70', 'LAND READY 2506',
+                'LAND MATERIAL 0 2436 voidcraft:hull_plating 4 6 true 4000000 0.4',
+                'LAND MATERIAL 1 65 minecraft:stone 1.5 6 true 256000 0.3390625',
+                'LAND MATERIAL 1 5 minecraft:snow 0.1 0.1 false 110100 0.39']
+        self.assertEqual((2436, 70, 5), materials(rows))
+        for bad in [rows[:-1], rows + rows[2:3], rows[1:], rows[:-1] + [rows[-1].replace('0.39', 'nan')],
+                    rows[:-1] + [rows[-1].replace('110100', '0')], [rows[0], rows[1]]]:
+            with self.assertRaises(ValueError):
+                materials(bad)

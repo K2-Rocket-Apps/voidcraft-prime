@@ -1982,3 +1982,31 @@ arm and normalized host spin, the remaining `unexplained_work`, and
 `predicted_spin_error` in rad/s. The integration estimate uses only the
 initial state and applied load. The angular forecast is credited separately.
 Never add the two residual components to the original residual a second time.
+
+### Mountain receipt audit
+
+Use `python3 ridge_receipts.py capture` on an isolated full Endeavour 5
+mountain flight. Add `--materials` when recording LAND MATERIAL rows.
+Each row lists side, count, type, hardness, blast resistance, full-cube
+flag, crush joules and slip coefficient. The audit checks coverage and
+reports how many sampled positions are non-cubes. The reference solver
+still treats non-cube placements as cells. Coverage does not establish
+shape accuracy.
+
+Require each 60 Hz callback to have an ownership record, step and load,
+between one positive-gap claim and its confirmed release. Compare
+per-step work with material work, inelastic losses and ejecta energy
+separately. The server can apply cells out of order near the pilot. Require
+current publication, unique positions, and exactly one permission receipt
+for each terrain edit. Test the saved world, input path, response, visual
+coverage and tick cost independently.
+
+In peak46 the automated helm flight crossed the high flank at 139.25 m/s
+and altitude 153. The save confirmed 37 ship cells and 458 terrain cells
+missing. These included 222 packed ice, 123 spruce leaves and 48 stone.
+The model recorded 5.053 GJ across 33 loaded intervals. Material work
+was 0.393 GJ, inelastic loss 2.998 GJ and ejecta energy 1.663 GJ. The
+maximum measured linear error was 0.01570 m/s and the slowest loaded
+callback took 78.72 ms. This failed motion and performance checks.
+It used historic material estimates and does not qualify as a direct
+strike into solid rock.

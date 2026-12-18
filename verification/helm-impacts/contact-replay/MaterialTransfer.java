@@ -1,5 +1,7 @@
 package dev.voidcraft.verification.contact;
 
+import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
+import dev.voidcraft.model.block.BlockTypeId;
 import java.util.List;
 
 /** Test the work and slip actually used by the same cell path as the flight rig. */
@@ -31,6 +33,23 @@ final class MaterialTransfer {
         for (double travel : new double[]{0, .0001, .002, .01, .99, 1}) {
             double force = 3000 * travel + 200 * Math.min(1, travel / .002);
             Replay.check(ContactSolver.strokeAt(force, 3000, 200, .002, 1), travel, 1e-12);
+        }
+        // Same fallback type at different positions can have different hardness.
+        var mineral = new BlockTypeId("minecraft", "andesite");
+        var soft = new Sample(mineral, true, 1.5, 6);
+        var hard = new Sample(mineral, true, 3, 6);
+        var a = ReplayMaterials.Resistance.sampled(soft, false);
+        var b = ReplayMaterials.Resistance.sampled(hard, false);
+        Replay.check(a.crush(), 256000, 0);
+        Replay.check(a.slip(), 86800. / 256000, 1e-14);
+        Replay.check(b.crush(), 406000, 0);
+        for (var blocked : List.of(Sample.EMPTY, new Sample(mineral, true, -1, 6), soft)) {
+            try {
+                ReplayMaterials.Resistance.sampled(blocked, blocked == soft);
+                throw new AssertionError("non-deformable sample entered survey");
+            } catch (IllegalArgumentException expected) {
+                // A rigid contact needs a separate boundary in the solver.
+            }
         }
         rejectEmpty("Block{minecraft:air}");
         rejectEmpty("Block{voidcraft:breach_field}");

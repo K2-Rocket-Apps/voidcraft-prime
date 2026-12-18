@@ -17,6 +17,12 @@ public final class ReplayMaterials {
                 throw new IllegalArgumentException("invalid contact material");
         }
 
+        /** Resolve the measured position, including its live hardness and blast resistance. */
+        public static Resistance sampled(Sample sample, boolean protectedCell) {
+            if (CATALOG.resolve(sample, protectedCell) instanceof Deformable material) return from(material);
+            throw new IllegalArgumentException("not a deformable contact: " + sample.type());
+        }
+
         public static Resistance from(Deformable material) {
             var profile = material.profile();
             long crush = profile.crushWork().value();
