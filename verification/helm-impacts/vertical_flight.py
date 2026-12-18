@@ -1,0 +1,93 @@
+"""Strict check for an uninterrupted, untowed, seated underside strike and fall.
+
+Checks measured intervals only. The final support command has no successor.
+The world census and client video remain independent acceptance checks.
+"""
+import json
+import math
+import sys
+
+import fall_balance
+import owned_receipts
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def ground(lines):
+    measured = []
+    last = None
+    last_static = None
+    for line in lines:
+        p = line.partition('LAND ')[2].split()
+        if not p:
+            continue
+        require(p[0] not in ('TOW', 'MISSING', 'FAULT', 'RETURN'), 'interrupted or assisted fall')
+        if p[0] == 'INPUT':
+            last = int(p[1])
+        elif p[0] == 'STATIC':
+            last_static = int(p[1])
+        if p[0] in ('INPUT', 'STEP', 'SPRING', 'LOAD', 'STATIC'):
+            measured.append((p[0], int(p[1]), line))
+    require(last is not None and last_static == last, 'missing terminal support')
+    require([kind for kind, step, _ in measured if step == last] == ['INPUT', 'SPRING', 'STATIC'],
+            'incomplete final support sample')
+    rows = fall_balance.audit(line for kind, step, line in measured if step != last or kind == 'INPUT')
+    require(len(rows) >= 120 and all(r.kind == 'support' for r in rows[-120:]),
+            'need two continuous seconds of measured support')
+    return rows
+
+
+def require_motion(rows):
+    for name in ('linear_error', 'angular_error'):
+        worst = max(rows, key=lambda r: getattr(r, name))
+        require(getattr(worst, name) < 1e-6,
+                f'{name} {getattr(worst, name)} at {worst.step}')
+
+
+def audit(lines):
+    def event(name):
+        return [line.partition(name+' ')[2].split() for line in lines if name+' ' in line]
+
+    require(len(event('KEY voidcraft.helm.up')) >= 2 and any('HELM X brake handled=true' in l for l in lines),
+            'missing helm or brake')
+    require(any('All dimensions are saved' in l for l in lines) and any('ASCENTTOUR DONE' in l for l in lines)
+            and not any('ASCENTTOUR FAILED' in l or 'ASCENTTOUR DONE aborted' in l for l in lines), 'unfinished flight')
+    pair = owned_receipts.audit(lines)
+    counts = [sum(int(r[i]) for r in event('VCERODE EDIT')) for i in (2,3)]
+    require(min(counts) > 0 and sum(counts) == pair.failures, 'missing damage on one hull')
+    require(len(event('LAND HULL')) == 2436-counts[0], 'missing surviving material')
+    claims = event('LAND CLAIM')
+    require(len(claims) == 1 and claims[0][0] == 'true' and
+            int(claims[0][1]) > int(event('VCERODE RETURN')[0][1]), 'missing independent ground claim')
+    first = next((s for s in event('VCERODE STEP') if float(s[2]) > 0), None)
+    require(first is not None, 'no ship strike')
+    drive = next(r for r in event('VCERODE DRIVE') if r[0] == first[0])
+    require(float(drive[5]) > float(drive[2]) and float(drive[17]) < float(drive[14]),
+            'no ascending lower ship')
+    rows = ground(lines)
+    steps = event('LAND STEP')
+    active = [r for r in rows if r.model > 0]
+    require(len(active) > 2, 'no progressive fall damage')
+    y = next(float(r[5]) for r in event('LAND INPUT') if int(r[0]) == active[0].step)
+    require(y < -10, 'missing high-speed descent')
+    hits = event('LAND EDIT')
+    require(len(hits) == int(steps[-1][11]) > 0 and len({r[0] for r in hits}) > 1 and
+            all(int(r[2]) == i and r[1] == '0' for i,r in enumerate(hits))
+            and len({tuple(r[4:7]) for r in hits}) == len(hits), 'invalid ground removals')
+    require(all(abs(float(r[i])) < tol for r in steps for i,tol in enumerate((.01,.01,.001,.01),5)),
+            'unbalanced contact')
+    result = dict(pair_losses=counts, ground_losses=len(hits), descent=y,
+                  work=math.fsum(r.model for r in active), completed_intervals=len(rows),
+                  max_dv=max(r.linear_error for r in rows), max_dw=max(r.angular_error for r in rows))
+    print(json.dumps(result))
+    require_motion(rows)
+    require(not pair.pending_at_last_load, 'pair still had pending edits')
+    return result
+
+
+if __name__ == '__main__':
+    with open(sys.argv[1]) as source:
+        audit(source.read().splitlines())

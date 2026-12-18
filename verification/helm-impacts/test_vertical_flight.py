@@ -1,0 +1,35 @@
+import unittest
+
+from vertical_flight import ground, require_motion
+
+
+def supported():
+    trace = []
+    for k in range(0, 726, 6):
+        # The 120 measured intervals support a stationary 6 kg load. The last
+        # row provides the final measured input. These are parser controls only.
+        trace.append(f'LAND INPUT {k} ' + '0 '*24 + '6 4 ' + '0 '*6 + '1')
+        trace.append(f'LAND SPRING {k} 0 0 0')
+        trace.append(f'LAND STATIC {k} 0 1 ' + '0 '*15)
+    return trace
+
+
+class Ground(unittest.TestCase):
+    def test_recheck_support_from_next_measurement(self):
+        rows = ground(supported())
+        self.assertEqual((len(rows), rows[-1].kind), (120, 'support'))
+        require_motion(rows)
+
+    def test_tow_or_incomplete_hold_does_not_count(self):
+        for trace in [supported() + ['LAND TOW 6 0 100 0'], supported()[:-3],
+                      supported()[:5] + supported()[6:], supported() + ['LAND FAULT stale']]:
+            with self.assertRaises(ValueError):
+                ground(trace)
+
+    def test_missing_measurement_and_unexplained_impulse(self):
+        trace = supported()
+        with self.assertRaises(ValueError):
+            ground(trace[3:6] + trace[3:])
+        trace[3] = trace[3].replace('6 0 0 0 0', '6 0 0 0 1', 1)
+        with self.assertRaises(ValueError):
+            require_motion(ground(trace))

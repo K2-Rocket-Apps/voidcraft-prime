@@ -1923,3 +1923,34 @@ residual summed to -0.779 MJ, with 19.35 MJ in absolute deviations.
 The save confirmed 1,036 and 1,373 cells lost. Nominal shapes still had
 318 intersecting pairs. Neither a clean native handoff nor conservation
 of the whole live system follows from the material ledger alone.
+
+### First reversal and unassisted fall checks
+
+Run `python3 delivery.py flight.log` on one isolated head-on pair with
+complete STEP and EDIT rows. The read of the applied counter at the first
+outward step is a server-side observation. It cannot establish the client
+render time. Count only the losses paid **before** this sample. Additional
+shearing in a later interval is a separate event. The command deliberately
+fails if any of the earlier losses were still pending, even if every
+coordinate eventually disappeared from the save. This is a strict
+diagnostic for these test flights, never a quota for material failure.
+
+| Trial | Paid before outward travel | Observed applied | Pending | Largest queue | Longest observed edit batch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| centre100 | 1,658 | 748 | 910 | 1,231 | 20.32 ms |
+| centre130 | 2,388 | 1,040 | 1,348 | 1,497 | 31.93 ms |
+
+Run `python3 vertical_flight.py client.log` against the complete log of
+the isolated two-ship underside test with a protected floor and no tow.
+Check simultaneous damage on both sides, transfer of the surviving upper
+hull, a separate claim while falling, distinct ground edits and two
+seconds of continuous support. Compare each measured response with its
+successor, retaining the external-load prediction errors separately. One
+final input closes the last measured interval. Do not claim the response
+to the final command without another observation. Independently compare
+both saved hulls and inspect the video.
+
+The earlier tow36 probe deliberately pulled the wreck upward after the
+first hold. It reached support again after a second claim. It does not
+pass this unassisted test. Two contiguous series gave peak unexplained
+linear changes of 0.008739 and 0.002637 m/s respectively.
