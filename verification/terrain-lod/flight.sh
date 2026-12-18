@@ -25,6 +25,10 @@ fi
 for file in options.txt config/voidcraft-graphics.json; do
     [[ ! -f "run/${file}" ]] || cp "run/${file}" "${out}/${file##*/}.backup"
 done
+shopt -s nullglob
+for shot in run/screenshots/terrain-check-*.png; do
+    mv "${shot}" "${out}/previous-${shot##*/}"
+done
 run_pid=
 video_pid=
 profile_started=0
@@ -147,11 +151,28 @@ if [[ -n "${video_pid}" ]]; then
     wait "${video_pid}" || true
     video_pid=
 fi
-rg 'TERRAIN FLIGHT|ASCENTTOUR WATCH' "${out}/client.log" > "${out}/flight.txt"
+finish_deadline=$((SECONDS + 120))
+while kill -0 "${run_pid}" 2>/dev/null; do
+    if (( SECONDS >= finish_deadline )); then
+        tail -60 "${out}/client.log" >&2
+        exit 1
+    fi
+    sleep 0.5
+done
 wait "${run_pid}"
 run_pid=
+rg 'TERRAIN (FLIGHT|CHECK)|ASCENTTOUR WATCH' "${out}/client.log" > "${out}/flight.txt"
 if [[ -s run/screenshots/terrain-flight-final.png ]]; then
     cp run/screenshots/terrain-flight-final.png "${out}/"
 fi
 mv run/saves/terrain-lod-flight "${out}/save"
+if [[ "${TERRAIN_VIDEO:-0}" == 1 ]]; then
+    test -s "${out}/endeavour.mp4"
+    for label in blindness reloaded disabled reenabled; do
+        cp "run/screenshots/terrain-check-${label}.png" "${out}/"
+    done
+    rg -q 'TERRAIN CHECK blindness active=true' "${out}/client.log"
+    rg -q 'TERRAIN CHECK reload successful=true' "${out}/client.log"
+    rg -q 'TERRAIN CHECK reenabled=true vanillaView=true simulation=true' "${out}/client.log"
+fi
 cat "${out}/flight.txt"
