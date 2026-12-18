@@ -762,3 +762,12 @@ of unsuccessful corrections, restart from those loads once. Invalidate the
 candidate cache and old secants. Work and both impulses still come from
 the final trial. This step now spends 975.883 J in 31 passes, without
 increasing the budget or releasing a partially crushed wreck.
+
+The bank fixture begins at callback 29930 of tow33. The wreck has 896
+surviving cells. Its loaded corner crosses the seam between two protected
+ground tiles while lifting. Compression falls from 0.354 mm to 0.024 mm.
+The new tile has no pair history. On this continuous floor only, allow
+withdrawal up to the smaller of the measured face loss and the yield
+ramp. Require strict separation progress with no fresh cut to that cell.
+The replay rejects the remaining overlap again if its withdrawal record
+is erased. This does not license releasing native collision inside a cube.

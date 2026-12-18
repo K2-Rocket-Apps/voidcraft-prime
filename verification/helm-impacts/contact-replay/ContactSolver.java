@@ -1202,7 +1202,21 @@ class ContactSolver {
         normal.set(v.end[1]).negate();
         double start = x.x.sub(y.x, lever).dot(v.start[1]) - .5 - x.radius(v.start[1], u.start);
         double end = x.y.sub(y.y, lever).dot(v.end[1]) - .5 - x.radius(v.end[1], u.end);
-        if (end >= -EPS || end >= start) return 2;
+        if (end >= -EPS) return 2;
+        if (end >= start) {
+            // A compressed corner can cross an internal seam while it
+            // lifts. The next tile has no previous overlap, but the same
+            // continuous bearing plane does. Retain only the measured
+            // residual within this cell's previously loaded yield ramp.
+            int face = x.face(v.start[1], u.start);
+            double projection = v.start[1].dot(u.start[face]);
+            double width = x.size.get(face);
+            double paid = .5 * (1 - width) + Math.signum(projection) * x.q.shift.get(face);
+            double allowance = Math.min(paid, x.ramp(width)) * Math.abs(projection);
+            if (end > start && -start <= allowance && x.q.left < x.q.price && x.left == x.q.left)
+                reloading.put(new Pair(x, y, 0), -end);
+            return 2;
+        }
         depth = -end;
         depart = 1;
         double t = Math.max(0, start / (start - end));

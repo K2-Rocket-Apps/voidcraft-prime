@@ -20,6 +20,7 @@ final class Rest {
         check(ContactSolver.supportSign(0, 0), 0, 1e-12);
         run("keelrest", 826);
         run("lean", 754);
+        run("bank", 896);
         run("berth", 651);
         run("rest", 598);
         run("corner", 454);
@@ -42,10 +43,11 @@ final class Rest {
     private static Manifold.Body run(String tag, int count, double shift) throws Exception {
         var d = Arrays.stream(Files.readAllLines(Path.of(tag + ".txt")).get(0).trim().split(" "))
                 .mapToDouble(Double::parseDouble).toArray();
+        boolean history = tag.equals("lean") || tag.equals("bank");
         var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
-                new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(tag.equals("lean") ? d[34] : d[26]));
+                new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(history ? d[34] : d[26]));
         a.p.add(shift, 0, -shift);
-        boolean live = tag.equals("lean") || tag.equals("tumble") || tag.equals("berth") || tag.equals("keelrest");
+        boolean live = history || tag.equals("tumble") || tag.equals("berth") || tag.equals("keelrest");
         var cells = new ArrayList<ReplayMaterials.Cell>();
         var states = new ArrayList<double[]>();
         try (var reader = new BufferedReader(new InputStreamReader(
@@ -79,7 +81,7 @@ final class Rest {
         var b = new Manifold.Body(zero, zero, new Quaterniond(), zero, zero, Double.POSITIVE_INFINITY,
                 new Matrix3d());
         b.inverse.zero();
-        if (tag.equals("lean")) {
+        if (history) {
             check(a.I.m00(), d[26], 1e-7);
             m.j.set(triple(d, 35));
             m.torqueA.set(triple(d, 38));
@@ -148,11 +150,11 @@ final class Rest {
             if (Support.arrest(m, a, -60, force, torque, 1. / 60) != null)
                 throw new AssertionError("brake would roll off support");
             if (m.receipts() != work) throw new AssertionError("rejected brake consumed material");
-            corner(m, a, b, d);
+            corner(m, a, b, d, tag.equals("bank"));
             return a;
         }
         if (!tag.equals("rest")) {
-            corner(m, a, b, d);
+            corner(m, a, b, d, tag.equals("bank"));
             return a;
         }
         double work = m.receipts();
@@ -225,7 +227,7 @@ final class Rest {
     }
 
     // Reconstruct drop6 input 31268 after 77 further removals on the ground.
-    private static void corner(ContactSolver m, Manifold.Body a, Manifold.Body b, double[] d) {
+    private static void corner(ContactSolver m, Manifold.Body a, Manifold.Body b, double[] d, boolean seam) {
         double dt = 1. / 60;
         b.p.set(0, -60, 80);
         b.origin.set(b.p);
@@ -241,8 +243,19 @@ final class Rest {
         var p = momentum(a);
         var h = angular(a);
         var result = m.step(a, b, dt, 32);
-        if (result == null || !(result.spent() > 0) || m.localOverlaps(a, b) != 0)
+        if (result == null || !(result.spent() > 0) || m.localOverlaps(a, b) != (seam ? 1 : 0))
             throw new AssertionError("rotating corner did not resolve");
+        if (seam) {
+            var plate = m.l[517];
+            var tile = m.r[26067 - m.l.length];
+            var residual = m.reloading.get(new ContactSolver.Pair(plate, tile, 0));
+            if (residual == null || m.unresolved(a, b) != 0)
+                throw new AssertionError("lost continuous floor withdrawal");
+            check(residual, .0000241479167995, 1e-9);
+            check(plate.q.left, 639775.9317195457, 0);
+            m.reloading.clear();
+            if (m.unresolved(a, b) != 1) throw new AssertionError("accepted without withdrawal proof");
+        }
         check(energy - a.energy(), result.spent(), .01);
         check(m.receipts() - work, result.spent(), .01);
         check(p.sub(momentum(a)).distance(m.groundMomentum), 0, .001);
