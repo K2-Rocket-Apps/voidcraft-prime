@@ -42,6 +42,7 @@ class ContactSolver {
         static final double Y = .002;
         final Node q;
         int id;
+        private int receiptPlusOne;
         Object prepared;
         private boolean active, open;
         double radius;
@@ -265,6 +266,25 @@ class ContactSolver {
 
     private static int offset(int i, int j, int k) {
         return ((i & 7) << 6) | ((j & 7) << 3) | (k & 7);
+    }
+
+    // Read only the immutable directory and a write-once receipt. Never
+    // use at() here: its last-tile cache belongs to the physics thread.
+    // The consumer must first acquire the published batch and use its
+    // exclusive end. That publication also makes the preceding writes visible.
+    int terrainReceipt(int x, int y, int z, int end) {
+        int i = x - grid.lx, j = y - grid.ly, k = z - grid.lz;
+        if (i < 0 || i >= grid.nx || j < 0 || j >= grid.ny || k < 0 || k >= grid.nz) return -1;
+        TrialCell cell;
+        if (lookup != null) {
+            cell = lookup[grid.index(i, j, k)];
+        } else {
+            int a = i >> 3, b = j >> 3, c = k >> 3;
+            var page = pages != null ? pages[pageIndex(a, b, c)] : tiles.get(new Tile(a, b, c));
+            cell = page == null ? null : page[offset(i, j, k)];
+        }
+        int receipt = cell == null ? -1 : cell.receiptPlusOne - 1;
+        return receipt < end ? receipt : -1;
     }
 
     TrialCell at(int i, int j, int k) {
@@ -1782,6 +1802,7 @@ class ContactSolver {
                 if (c.q.left > 0) {
                     if (c.left == 0) {
                         failed.add(c.q.c);
+                        c.receiptPlusOne = failed.size();
                         failureCount++;
                         retire(c.q.c);
                     }

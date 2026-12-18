@@ -1011,3 +1011,20 @@ of separations. Median CPU time for 576 queries fell from 1,000 ms to
 232 ms. The individual runs varied from 968 to 1,323 ms before and
 227 to 416 ms after. These are isolated query costs, excluding world
 sampling, solving, editing and replication.
+
+### Looking up a pending terrain edit
+
+In step53 the server observed pending terrain in the pilot box on
+four ticks. On the first it had to search 6,727 published failures
+for three occupied positions. The old diagnostic could consume edit
+time just by walking the backlog. A committed cell now stores a
+write-once receipt number. The game-thread lookup uses the immutable
+terrain directory and the acquired batch limit. It must never hit the
+mutable physics-thread tile cache or use a later batch to authorize
+an earlier removal. No world mutation, permission or retry occurs in
+this query.
+
+The ridge replays verify lookup at every terrain failure against
+the ordered solver log, both before and after its publication. The
+lower run produced 107 ship and 2,248 terrain losses. Constant lookup
+cost cannot ensure that world edits fit the available time.

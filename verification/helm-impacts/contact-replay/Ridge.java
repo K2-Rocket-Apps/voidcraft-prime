@@ -205,6 +205,21 @@ class Ridge {
                         || Arrays.stream(m.r)
                                 .noneMatch(c -> c.q.left == 0 && c.q.c.state().contains("stone}"))))
             throw new AssertionError("missing rock, hull or braking");
+        for (int id = 0; id < m.receiptCount(); id++) {
+            var cell = m.failure(id);
+            if (cell.side() == 0) continue;
+            if (m.terrainReceipt(cell.x(), cell.y(), cell.z(), id) != -1
+                    || m.terrainReceipt(cell.x(), cell.y(), cell.z(), id + 1) != id)
+                throw new AssertionError("wrong publication boundary at " + id);
+        }
+        for (var target : m.r) {
+            var cell = target.q.c;
+            int index = m.terrainReceipt(cell.x(), cell.y(), cell.z(), m.receiptCount());
+            if (index >= 0 ? m.failure(index) != cell : target.q.left == 0)
+                throw new AssertionError("wrong terrain receipt");
+        }
+        if (m.terrainReceipt(Integer.MAX_VALUE, 0, Integer.MIN_VALUE, m.receiptCount()) != -1)
+            throw new AssertionError("overflow aliased a terrain cell");
         if (!lower && a.v.z < 130)
             throw new AssertionError("excessive braking on the grazing track");
         if (lower && m.bean != null) {
