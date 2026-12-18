@@ -1643,3 +1643,55 @@ camera remained together at their original coordinates. The experiment
 does not demonstrate a safe transfer to an independent body. The run
 dropped 722 steps and failed both impact checks. Default settings remain
 unchanged.
+
+### What the helm sees before the rest of a pair impact is paid (#995)
+
+The disposable client logs HELMSPLIT for the ship driver's outcomes and
+HELMPAGE for the stopping condition on each side of a plan. Split amounts
+are offers. Compare committed amounts with HELMPAID on the same server
+tick and the same two sides. The ledger audit does this for instrumented
+runs and exposes the front history and the two cell counts. A crushed
+cell counter alone cannot prove a block was removed. Compare both permanent
+hull maps with a clean save.
+
+Run helmFront100 used two stock Endeavours with pads cleared and shields
+down. Normal helm input after setup produced a 101.012 m/s impact at
+31331. Measured loss including external work was 6,384,550,014 J. The
+episode admitted 6,332,236,844 J. At tick 1810 the first two columns
+each hit a layer boundary. One block per hull and 5,408,000 J had
+committed by the outward tick. The hulls separated axially at 5.385 m/s.
+When separation was confirmed, 17 and 14 cells had been crushed for
+101,600,003 J. The episode continued to pay slices for moving ships
+that were already apart.
+
+The last of 260 payments came at tick 2215. The driver reported no
+connected backing at tick 2221. The two receipts totalled 3,188,408,671 J
+and 3,143,682,683 J. The remaining 145,490 J were resisted. The final
+material maps matched both saved hulls, with 995 and 1,035 blocks missing.
+Four reactors and four main engines were missing on the target. The
+attacker lost its helm. The run failed for delayed payment, 864 stale
+frames and 60 dropped steps. It establishes that this one-block opening
+continued after separation. It cannot qualify the physical response.
+
+### Terrain scan reuse in bearing35 (#1007)
+
+A synchronous discovery can inspect the same resident terrain section
+several times for consecutive poses. Cache only completed queries with the
+same dimension and clipped region, discard them after discovery, and
+charge each logical read against the original step and tick budgets.
+The 60.27 m/s ground run avoided 748,251 of 1,120,448 logical terrain
+reads. It still had 276 stale frames and three lost steps. Of 4,301,822,807 J
+admitted on first landing, 22,933,334 J had paid by the next tick. Capture
+ended with 2,880,216,665 J paid and 1,421,606,142 J pending. The upper hull
+lost 31 blocks before landing and another 912 by clean exit. The attacker
+lost two plates. Most work followed rebound. This run also fails.
+
+The companion helmFront30 run measured 30.469 m/s. Each hull lost one cell
+on the outward tick (6,112,000 J total). At confirmed separation three and
+five cells had gone for 16 MJ. The initial episode admitted 574,503,961 J,
+limited 41,630,565 J against the measured response and paid 532,733,343 J.
+Both sides recorded NO_PROGRESS on the last 140,053 J. A later contact
+spent 666,668 J without breaking another cell. The saved target and attacker
+lost 103 and 52 cells. The target lost a reactor. The attacker lost a
+launcher and two magazines. Axial separation was 9.029 m/s and the run
+had 131 stale frames. The first episode failed both payment timing checks.

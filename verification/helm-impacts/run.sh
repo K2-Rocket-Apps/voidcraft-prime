@@ -43,5 +43,5 @@ fi
 wait "$launcher" || { tail -28 "$out/client.log"; exit 1; }
 test -s "run/saves/helm-crash-$CRASH_TAG/level.dat"
 grep -q "All dimensions are saved" "$out/client.log"
-grep -E 'ASCENTTOUR|plate centre cell|HELMTRACE|HELMHIT|HELMSTEP|HELMNATIVE|HELMCUT|HELMCHANGE|HELMENERGY|HELMBALANCE|HELMPAID' "$out/client.log" >"$out/trace.log"
+grep -E 'ASCENTTOUR|plate centre cell|HELMTRACE|HELMHIT|HELMSTEP|HELMNATIVE|HELMCUT|HELMCHANGE|HELMPAGE|HELMSPLIT|HELMENERGY|HELMBALANCE|HELMPAID' "$out/client.log" >"$out/trace.log"
 grep 'ASCENTTOUR DONE' "$out/client.log"

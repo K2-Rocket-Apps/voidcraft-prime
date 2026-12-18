@@ -260,3 +260,15 @@ inject(file('VsShipAdapter'), anchor, '''                long helmGeneration = r
                 System.out.println("HELMCHANGE " + System.nanoTime() + " " + record.key().value()
                         + " " + helmGeneration + " " + record.collisionMotionGeneration().get()
                         + " " + plan.mutations());''')
+
+# Track individual plans as well as the driver's final outcome. A split
+# describes offers to each hull. Only HELMPAID proves a committed debit.
+anchor = '        Outcome outcome = new Outcome(now, id, what, a, b, crushedA, crushedB);'
+inject(file('ShipCrashDriver'), anchor, anchor + '''
+        System.out.println("HELMSPLIT " + id + " " + now + " " + a + " " + b + " "
+                + crushedA + " " + crushedB + " " + what);''')
+anchor = '        if (stale(planA) || stale(planB)) {'
+inject(file('ShipCrashDriver'), anchor, '''        System.out.println("HELMPAGE " + id + " " + now + " "
+                + (planA == null ? "absent" : planA.stop()) + " "
+                + (planB == null ? "absent" : planB.stop()));
+''' + anchor)

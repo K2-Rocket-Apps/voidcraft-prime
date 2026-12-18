@@ -399,3 +399,11 @@ class TerrainPaymentTest(unittest.TestCase):
         for cost, tick, other in ((0, 9, 1), (1, 10, 0), (2, 9, 0), (0, 9, 0)):
             with self.subTest(cost=cost, tick=tick, other=other), self.assertRaisesRegex(SystemExit, 'rock payment'):
                 verify(self.rock(cost, tick, other), 'mountain', 90, require_excavation=True)
+
+
+class FrontReceiptTest(unittest.TestCase):
+    def test_a_split_offer_cannot_hide_an_inconsistent_front(self):
+        rows = vertical_ledger(spend=3, late=1) + ['HELMPAGE ce-1-1 9 LAYER_BOUNDARY LAYER_BOUNDARY']
+        with self.assertRaisesRegex(SystemExit, 'front does not match paid slices'):
+            verify(rows + ['HELMSPLIT ce-1-1 9 3 1 1 1 committed APPLIED'], 'vertical', 30)
+        verify(rows + ['HELMSPLIT ce-1-1 9 2 2 1 1 committed APPLIED'], 'vertical', 30)

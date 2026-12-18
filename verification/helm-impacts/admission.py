@@ -95,7 +95,8 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
                 terrain_paid[slot] = terrain_paid.get(slot, 0) + int(b)
             if key not in separated:
                 paid_before_separation[key] = paid_before_separation.get(key, 0) + int(a) + int(b)
-        if 'HELMBALANCE ' in line or 'HELMPAID ' in line or 'HELMENERGY ' in line:
+        if any(marker in line for marker in ('HELMBALANCE ', 'HELMPAID ', 'HELMENERGY ',
+                                             'HELMSPLIT ', 'HELMPAGE ', 'HELMSUPPRESSED ')):
             receipts.append(line)
         if require_clear_pads:
             if 'HELMHIT ' in line and '/ground' in line:

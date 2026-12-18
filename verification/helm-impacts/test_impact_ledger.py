@@ -90,3 +90,34 @@ class LedgerTest(unittest.TestCase):
             rows[2] = rows[2].replace('COMMITTED', outcome)
             with self.subTest(outcome=outcome), self.assertRaisesRegex(ValueError, 'payment'):
                 audit(rows)
+
+
+class HullProgressTest(unittest.TestCase):
+    def pair(self):
+        return [s.replace('1 ground', '1 2') for s in log()] + [
+            'HELMSPLIT ce-1-1 5 100 50 0 0 split yielded retained=0 pressure=9/4',
+            'HELMPAGE ce-1-1 5 LAYER_BOUNDARY LAYER_BOUNDARY',
+            'HELMSPLIT ce-1-1 5 30 1 1 1 committed on both',
+            'HELMSPLIT ce-1-1 7 20 0 2 0 committed on A',
+            'HELMSPLIT ce-1-1 8 0 0 0 0 no connected backing']
+
+    def test_paid_cells_exclude_offers_and_preserve_stop_reason(self):
+        record, = audit(self.pair())
+        self.assertEqual((3, 1), (record['crushed_a'], record['crushed_b']))
+        self.assertEqual(51, record['consumed'])
+        self.assertEqual('no connected backing', record['front'][-1]['detail'])
+        self.assertEqual('LAYER_BOUNDARY LAYER_BOUNDARY', record['front'][1]['detail'])
+
+    def test_front_cannot_lie_about_timing_sides_or_cells(self):
+        for old, new in [('5 30 1 1 1 committed', '5 1 30 1 1 committed'),
+                         ('7 20 0 2 0 committed', '6 20 0 2 0 committed'),
+                         ('7 20 0 2 0 committed', '7 20 0 2 1 committed'),
+                         ('100 50 0 0 split', '100 50 4 0 split')]:
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                audit([s.replace(old, new) for s in self.pair()])
+
+    def test_no_lost_or_duplicate_front_receipt(self):
+        rows = self.pair()
+        for changed in (rows[:-2], rows + [rows[-2]], rows + ['HELMPAGE ce-9-2 9 absent STOP']):
+            with self.assertRaises(ValueError):
+                audit(changed)

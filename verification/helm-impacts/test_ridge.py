@@ -16,7 +16,7 @@ class RidgeTest(unittest.TestCase):
             template = 'verification/planet-ascent-helm/PlanetAscentTour.java.txt'
             files = [root / template]
             for name in ['VoidcraftClientBootstrap', 'VoidcraftBootstrap', 'CollisionWitnessTracker',
-                         'VsShipAdapter', 'TerrainFracture', 'ContactEpisodeBook']:
+                         'ShipCrashDriver', 'VsShipAdapter', 'TerrainFracture', 'ContactEpisodeBook']:
                 file, = (root / 'modules').glob(f'*/src/main/java/**/{name}.java')
                 files.append(file)
             for file in files:
@@ -28,6 +28,7 @@ class RidgeTest(unittest.TestCase):
             subprocess.run([sys.executable, str(Path(__file__).with_name('instrument.py')), tmp, *options],
                            check=True)
             self.book = (target / files[-1].relative_to(root)).read_text()
+            self.driver = (target / files[-4].relative_to(root)).read_text()
             self.tracker = (target / files[3].relative_to(root)).read_text()
             self.adapter = (target / files[-3].relative_to(root)).read_text()
             self.bootstrap = (target / files[2].relative_to(root)).read_text()
@@ -110,3 +111,11 @@ class RidgeTest(unittest.TestCase):
     def test_finished_client_stops_through_minecraft(self):
         route = self.generate()
         self.assertIn('client.stop()', route[route.index('LOGGER.info("{} DONE"'):])
+
+    def test_explain_why_the_pair_stopped_against_an_unspent_balance(self):
+        self.generate()
+        self.assertIn('"HELMSPLIT " + id + " " + now', self.driver)
+        self.assertIn('crushedA + " " + crushedB + " " + what', self.driver)
+        self.assertIn('"HELMPAGE " + id + " " + now', self.driver)
+        self.assertIn('planA.stop()', self.driver)
+        self.assertIn('planB.stop()', self.driver)

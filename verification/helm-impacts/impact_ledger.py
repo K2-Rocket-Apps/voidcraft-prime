@@ -13,6 +13,7 @@ RELEASES = {'GATE_OFF', 'EPISODE_CAP', 'BACKPRESSURE', 'REFUSED', 'CANCELLED',
 def audit(lines):
     energy = {}
     books = {}
+    fronts = collections.defaultdict(list)
     suppressed = collections.defaultdict(dict)
     slices = collections.defaultdict(dict)
     for line in lines:
@@ -55,6 +56,16 @@ def audit(lines):
                                                  dict(before=before, after=after, patches=0, max_normal=0))
             window['patches'] += 1
             window['max_normal'] = max(window['max_normal'], normal)
+        if 'HELMSPLIT ' in line:
+            key, tick, a, b, ca, cb, detail = line.split('HELMSPLIT ')[1].strip().split(maxsplit=6)
+            a, b, ca, cb = map(int, (a, b, ca, cb))
+            if (min(a, b, ca, cb) < 0 or ca and not a or cb and not b
+                    or (ca or cb) and not detail.startswith('committed ')):
+                raise ValueError(f'{key} invalid crush counts')
+            fronts[key].append(dict(tick=int(tick), detail=detail, a=a, b=b, cells_a=ca, cells_b=cb))
+        if 'HELMPAGE ' in line:
+            key, tick, a, b = line.split('HELMPAGE ')[1].split()
+            fronts[key].append(dict(tick=int(tick), detail=f'{a} {b}'))
         if 'HELMPAID ' in line:
             key, seq, tick, a, b, outcome = line.split('HELMPAID ')[1].split()
             if seq in slices[key]:
@@ -63,7 +74,7 @@ def audit(lines):
                     or outcome != 'COMMITTED' and (int(a) or int(b))):
                 raise ValueError(f'{key} invalid payment')
             slices[key][seq] = int(tick), int(a), int(b)
-    if not books or slices.keys() - books.keys():
+    if not books or (slices.keys() | fronts.keys()) - books.keys():
         raise ValueError('missing episode balances')
     result = []
     for key, (first, record) in books.items():
@@ -76,6 +87,15 @@ def audit(lines):
             raise ValueError(f'{key} receipts do not match the ledger')
         if not record['reserved'] and sorted(map(int, slices[key])) != list(range(1, len(payments) + 1)):
             raise ValueError(f'{key} missing slice sequence')
+        if fronts and b != 'ground':
+            trace = fronts[key]
+            commits = [event for event in trace if event['detail'].startswith('committed ')]
+            # A proposed split offers work. Only a committed receipt can explain a crushed cell.
+            actual = [(e['tick'], e['a'], e['b']) for e in commits if e['a'] or e['b']]
+            if sorted(actual) != sorted(p for p in payments if p[1] or p[2]):
+                raise ValueError(f'{key} front does not match paid slices')
+            record.update(front=trace, crushed_a=sum(e['cells_a'] for e in commits),
+                          crushed_b=sum(e['cells_b'] for e in commits))
         if key in suppressed:
             record['suppressed_responses'] = [suppressed[key][w] for w in sorted(suppressed[key])]
         result.append(dict(record, kinetic_drop=None if None in changes else sum(changes),
