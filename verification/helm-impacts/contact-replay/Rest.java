@@ -65,6 +65,29 @@ final class Rest {
             check(a.p.distance(state.position()), 0, 1e-9);
             check(a.v.length() + a.spin.length(), 0, 1e-9);
         }
+        // Resolve the actual endpoint wrench needed to stop this moving wreck.
+        double dt = 1. / 60;
+        var force = triple(d, 10).add(triple(d, 19)).add(0, -10 * a.mass, 0);
+        var torque = triple(d, 13);
+        a.v.set(triple(d, 4));
+        a.spin.set(triple(d, 7));
+        var arrest = a.v.mul(-a.mass / dt, new Vector3d()).sub(force);
+        var moment = a.I.transform(a.spin, new Vector3d()).div(-dt).sub(torque);
+        // The full stopping moment needs a resultant outside the measured
+        // contact polygon. A smaller brake while gravity continues to act
+        // is feasible. Check both before attempting an actual arrest.
+        if (Support.carries(m, a, -60, arrest, moment))
+            throw new AssertionError("ground cannot arrest the recorded motion in one step");
+        var demand = arrest.lerp(new Vector3d(force).negate(), .75, new Vector3d());
+        var reduced = moment.lerp(new Vector3d(torque).negate(), .75, new Vector3d());
+        if (!Support.carries(m, a, -60, demand, reduced))
+            throw new AssertionError("lost feasible braking load");
+        if (Support.carries(m, a, -60, demand, new Vector3d(0, 1e10, 0))
+                || Support.carries(m, a, -60, new Vector3d(1e9, demand.y, 0), reduced)
+                || Support.carries(m, a, -60, new Vector3d(demand).negate(), reduced))
+            throw new AssertionError("unlimited traction, yaw or tension");
+        a.v.zero();
+        a.spin.zero();
         a.v.y = -1;
         reject(m, a, b);
         a.v.zero();

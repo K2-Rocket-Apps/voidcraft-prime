@@ -260,3 +260,11 @@ leading corner onto the contact region and moves the pressure point
 toward it only as far as required by the measured rate of closure. Rest
 checks energy, deformation, linear impulse and the reaction moment for
 this frame independently of the static equilibrium test.
+
+For the same footprint the full measured braking demand at 30416
+requires an overturning moment outside the available support. The test
+also checks a quarter of the velocity change, while carrying all gravity
+and measured actuator load. The feasibility check resolves horizontal
+force and yaw about the centre of pressure, checks each contact's shear
+capacity, and rejects tension, excess yaw and lateral overload. It does
+not apply an arbitrary fraction of the demand to a flying ship.
