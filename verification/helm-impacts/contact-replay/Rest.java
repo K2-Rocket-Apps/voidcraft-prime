@@ -13,6 +13,7 @@ import org.joml.Vector3d;
 /** Test static equilibrium using the surviving material before drop5 callback 30416. */
 final class Rest {
     public static void main(String[] args) throws Exception {
+        run("floor113", 758);
         check(ContactSolver.supportSign(1, -1), -.5, 1e-12);
         check(ContactSolver.supportSign(-1, 1), .5, 1e-12);
         check(ContactSolver.supportSign(0, 1), 1, 1e-12);
@@ -46,7 +47,7 @@ final class Rest {
     private static Manifold.Body run(String tag, int count, double shift) throws Exception {
         var d = Arrays.stream(Files.readAllLines(Path.of(tag + ".txt")).get(0).trim().split(" "))
                 .mapToDouble(Double::parseDouble).toArray();
-        boolean history = tag.equals("wreck") || tag.equals("pivot") || tag.equals("heel") || tag.equals("lean") || tag.equals("bank");
+        boolean history = tag.equals("floor113") || tag.equals("wreck") || tag.equals("pivot") || tag.equals("heel") || tag.equals("lean") || tag.equals("bank");
         var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
                 new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(history ? d[34] : d[26]));
         a.p.add(shift, 0, -shift);
@@ -68,9 +69,13 @@ final class Rest {
         int half = live ? 64 : 32;
         int low = live ? -96 : 0;
         int high = live ? 256 : 128;
+        var grass = ContactMaterial.Resistance.sampled(new dev.voidcraft.domain.collision.CollisionMaterialPort.Sample(
+                new dev.voidcraft.model.block.BlockTypeId("minecraft", "grass_block"), true, .6f, .6f), false);
         for (int x = -half; x < half; x++)
             for (int z = low; z < high; z++)
-                cells.add(Replay.recordedCell(1, x, -61, z, "Block{minecraft:grass_block}"));
+                cells.add(tag.equals("floor113")
+                        ? new ContactMaterial.Cell(1, x, -61, z, "Block{minecraft:grass_block}[snowy=false]", grass)
+                        : Replay.recordedCell(1, x, -61, z, "Block{minecraft:grass_block}"));
         var m = new ContactSolver(cells, false);
         if (m.l.length != count) throw new AssertionError("wrong wreck");
         for (int i = 0; i < m.l.length; i++) {

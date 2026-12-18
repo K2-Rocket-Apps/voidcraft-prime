@@ -2167,8 +2167,13 @@ class ContactSolver {
                         for (int h = 0; h < 9; h++) H[i][h] += change * df[h] / norm;
                     }
                 }
+                // The previous bearing impulse can move a rolling corner
+                // entirely out of load on the first correction. Bisect that
+                // trial until we have a measured secant. This changes only
+                // the search point, never the converged impulse or work.
+                double relaxation = bearing && pass == 1 ? .5 : 1;
                 for (int i = 0; i < 9; i++)
-                    for (int h = 0; h < 9; h++) point[i] -= H[i][h] * val[h];
+                    for (int h = 0; h < 9; h++) point[i] -= relaxation * H[i][h] * val[h];
                 p.set(point[0], point[1], point[2]);
                 q.set(point[3], point[4], point[5]).mul(15);
                 z.set(point[6], point[7], point[8]).mul(15);

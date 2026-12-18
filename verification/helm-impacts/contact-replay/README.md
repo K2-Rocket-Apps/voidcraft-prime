@@ -1409,3 +1409,18 @@ ShipContact is an isolated pair boundary. The caller must acquire and
 retain native exclusion, supply current loads and permissions, confirm
 server edits, and arrange a safe release or recovery. Adding the boundary
 does not activate it for normal worlds.
+
+### Rolling after the second impact (#995)
+
+Keel113 completed 67 loaded pair intervals and returned native ship
+collision with all 1,444 removals applied. The upper wreck fell at
+42.46 m/s and lost another 323 blocks. At physics step 31856, the solver
+ran out of iterations while rolling. The floor113 fixture carries the
+758 remaining cells, gravity, measured loads, scalar inertia and last
+support impulse. The legacy grass estimate gave a false pass at 828.74 J.
+Reconstructing the grass quote from hardness and blast resistance of
+0.6 each reproduces the live failure. The previous bearing force and a
+full first correction alternate between a high load and no contact.
+Bisect only that first trial correction on the loaded support path.
+The converged reaction delivers 814.07 J of partial work in 20 passes,
+with no unaccounted overlap or new failure. The 32-pass cap is unchanged.
