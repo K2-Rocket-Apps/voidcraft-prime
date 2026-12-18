@@ -2232,3 +2232,54 @@ straight87 the same number of failures again accounted for 14.4 MJ,
 with another 88.442272 MJ spread over 93 survivors. In each case the
 two sums agree with the host work within a hundredth of a joule. This
 is an in-memory material census at release, not evidence of persistence.
+
+### Ground response and terrain delivery (#995, PR #996)
+
+The integrated-client mountain rig isolates an Endeavour 5 and one native
+terrain body. It preloads the test area on seed 659 and automates the
+Survival helm controls after command setup. It bypasses the normal damage
+observer for this pair. Its results do not certify production activation,
+multiplayer, natural chunk streaming, shields or an unmodified JAR.
+
+| Flight | First loaded z speed (m/s) | Ship removals in save | Terrain removals in save | Result |
+| --- | ---: | ---: | ---: | --- |
+| ridge97 | 133.69 | 184 | 9,689 | Refused changed terrain at receipt 9873 |
+| ridge98 | 132.41 | 218 | 15,391 | No safe handoff, two crew samples obstructed |
+| ridge99 | 124.97 | 156 | 9,716 | Partly crushed soil changed at step 60266, rejected at receipt 9872 |
+
+Ridge98 spent 66.854 GJ over the full run under thrust. Material work,
+inelastic loss and ejected ground kinetic energy were 4.517, 32.096 and
+30.241 GJ respectively. Removed ship mass separately carried 3.035 GJ.
+The first backward sample had 7,827 of 9,049 issued edits applied. A full
+save census therefore cannot stand in for delivery at impact.
+
+Run `python3 ridge_balance.py client.log` on the unfiltered trace from
+the instrumented rig with SURVIVOR records. It checks per-step mass and
+scalar inertia continuity, contact work, terrain momentum, kinetic export,
+force and torque sent to the host and the count of submitted reactions.
+Only an observed successful release may have INPUT without a solve. Verification of
+the next measured host velocity, ownership, pilot clearance, world save,
+client delivery and release remains separate. Ridge99 failed strict
+inertia continuity at 56204. The solver now preserves scalar inertia
+exactly instead of transforming the same isotropic tensor each callback.
+
+The server publishes measured dirt and grass transitions for the physics
+thread to apply between solves. Only eligible full soil cubes can change
+quote in place. The residual is the new price minus the already spent
+work. Keep the biased shape, never resurrect issued terrain and refuse
+a transition that would itself cross the failure threshold. Server
+permission, identity and readback still apply to every edit. The journal
+publishes immutable receipt pages after the host reaction. Prioritizing
+the pilot changes delivery order only within the acquired publication.
+
+Ridge100 had two distinct claims. After the first load at 135.59 m/s,
+control returned at 50828 with 0.997 m of clearance and 5,103 applied
+edits. It was reacquired at 52016 with 0.261 m of clearance. The second
+load began at −19.38 m/s. Across 1,543 intervals the command reconstruction
+matched 64.642 GJ of work and 2.451 GJ of hull kinetic export. The save
+confirmed 152 ship and 10,241 terrain removals, with no pending obstacle
+in 762 pilot observations. The latest episode remained owned at shutdown,
+the longest solve took 121 ms, and the native velocity prediction still
+missed by up to 0.00728 m/s. Full acceptance failed. The command audit
+permits gaps only between a recorded release and a fresh claim on the
+same body pair. It preserves survivor continuity across those gaps.

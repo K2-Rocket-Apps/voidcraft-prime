@@ -23,3 +23,20 @@ class GroundBalance(unittest.TestCase):
                          ('LAND RESPONSE', 'LAND RESPONSE 24 1 6\nLAND RESPONSE')]:
             with self.subTest(old=old, new=new), self.assertRaises(ValueError):
                 measure(TRACE.replace(old,new).splitlines())
+
+    def test_explicit_release_and_recontact(self):
+        # The rig released control at 50828 and claimed the terrain again
+        # at 52016. A gap is legal only between successful ownership events.
+        b = TRACE.replace(' 24 ', ' 48 ').replace('10 8 6 4', '10 6 4 8').replace('0 8 0 0', '0 6 0 0')
+        b = b.replace('0 6 0 0 0 1', '0 4 0 0 0 1').replace('0 16 0', '0 12 0')
+        b = b.replace('0 10 2 30', '0 6 2 18').replace('2 0 48', '2 0 36')
+        gap = TRACE.splitlines()[0].replace(' 24 ', ' 30 ')
+        source = ['LAND CLAIM true 24 1 0 6 0 0 0', *TRACE.splitlines(), 'LAND OWNED 24', gap,
+                  'LAND RETURN true 30 1', 'LAND CLAIM true 48 1 0 6 0 0 0', *b.splitlines(), 'LAND OWNED 48']
+        result = measure(source)
+        self.assertEqual((result.steps, result.exported, result.work), (2,8,84))
+        for missing in ('RETURN', 'CLAIM true 48', 'OWNED 24', 'INPUT 30'):
+            with self.assertRaises(ValueError):
+                measure([line for line in source if missing not in line])
+        with self.assertRaises(ValueError):
+            measure([line.replace('RETURN true', 'RETURN false') for line in source])

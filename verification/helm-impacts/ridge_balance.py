@@ -21,8 +21,21 @@ def sub(a, b):
 def measure(lines):
     width = dict(INPUT=33, STEP=15, LOAD=16, MAPPED=13, RESPONSE=2, SURVIVOR=24)
     frames = {}
+    claims, returns, owned = {}, {}, set()
     for line in lines:
         row = line.partition('LAND ')[2].split()
+        if row and row[0] in ('CLAIM', 'RETURN'):
+            start = row[0] == 'CLAIM'
+            values = numeric(row[2:], 7 if start else 2)
+            require(row[1] == 'true' and values[1] > 0, 'invalid ownership event')
+            mark = int(row[2])
+            require(mark not in claims and mark not in returns, 'duplicate ownership event')
+            (claims if start else returns)[mark] = values
+            continue
+        if row and row[0] == 'OWNED':
+            require(len(row) == 2 and int(row[1]) not in owned, 'duplicate ownership')
+            owned.add(int(row[1]))
+            continue
         if not row or row[0] not in width:
             continue
         require(len(row) >= 2, 'empty measurement')
@@ -33,9 +46,28 @@ def measure(lines):
     require(frames, 'no ownership samples')
     mass = inertia = previous = None
     spent = exported = 0.
+    marked = bool(claims or owned or returns)
+    if marked:
+        require(owned == {k for k,f in frames.items() if 'STEP' in f}, 'missing ownership proof')
+        require(claims.keys() <= owned and returns.keys() <= frames.keys(), 'unpaired transition')
+    active = False
+    identity = last = None
     for k,f in frames.items():
-        if set(f) == {'INPUT'} and k == max(frames):
-            continue  # release probe without a trial
+        require(last is None or k > last, 'backwards sample')
+        last = k
+        if k in claims:
+            require(not active, 'claim without release')
+            current = claims[k][2:4]
+            require(identity is None or identity == current, 'different body on reentry')
+            identity = current
+            active = True
+        if k in returns:
+            require(active and set(f) == {'INPUT'} and previous is not None and k == previous+6,
+                    'invalid release frame')
+            active = False
+            previous = None
+            continue
+        require(active or not marked, 'sample outside ownership')
         require(set(f) >= width.keys()-{'RESPONSE'}, f'unpaired sample {k}')
         require(previous is None or previous+6 == k, f'missing sample before {k}')
         previous = k
