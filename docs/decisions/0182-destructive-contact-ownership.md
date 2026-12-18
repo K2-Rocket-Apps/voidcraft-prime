@@ -1,0 +1,40 @@
+# ADR-0182. Ownership of destructive contacts
+
+Proposed for #995 under #643. This records the experimental design. Released gameplay still follows [ADR-0180](0180-measured-collision-loads.md).
+
+## Decision
+
+Keep ordinary movement, gravity, propulsion, unloaded-body handling and unrelated contact pairs with Valkyrien Skies. A server physics callback may acquire exclusive responsibility for a destructive pair through the VS adapter. The acquisition unit is a whole engine body pair. The adapter must be able to solve **every** contact that disabling that pair suppresses.
+
+A positive gap before first load, matching dimension, two live body identities, current geometry, authoritative material and defense data, write permissions and reserved journal capacity are prerequisites. Failure before ownership leaves the pair native. A false return from disableCollisionBetween does not grant ownership. Never enable somebody else's filter. Never deliver an ordinary resistance command, post-response damage pulse or second native reaction for an owned interval.
+
+## Physical interaction
+
+1. Gather swept pairs of occupied cells. Include rotational point velocity, oriented boxes and the full time of travel. A bounding sphere can reject a distant pair. Overlapping spheres alone cannot diagnose existing contact. Two stock hulls at the recorded approach have overlapping spheres by 11.74 m but positive voxel separation.
+2. Iterate the changes to the two bodies' relative velocity and spin together with material deformation. For each candidate move, recompute pressure and work against the current exposed material. Apply a common force at the same world point. Opposing contact impulses and their moments preserve total linear and angular momentum. Shear opposes local slip. The material integral cannot exceed the remaining work of the solid. Repeated numerical trials do not commit damage.
+3. Use the accepted impulse to calculate force and torque over the callback interval. The adapter submits them once. VS integrates position and rotation. Each subsequent solve begins at the measured poses. On the measured Classic configuration with twenty substeps, pose integration weights the velocity increment by 0.525. The kinetic work uses the mean velocity. Propulsion, gravity, moving mass and numerical residuals need separate ledger entries.
+4. Reduced material shapes expose the next layers immediately. Only authorized, recoverable edits can become visible to the solver. An authoritative edit records the affected cells, reserved energy, defense payments, resulting motion and pending mass changes. The server verifies expected block states and reconciles actual receipts. The committed work of one failed cell cannot be reassigned on retry.
+5. A cleared opening can permit passage. Classify exit from separated geometry and relative motion. Reversal of one velocity component is insufficient. Conversely, if the estimated reduced shapes separate but original engine cubes still overlap, retain ownership. A release also requires settled edits, correct mass and trustworthy native shape evidence. There is no timeout that makes overlapping solids safe.
+
+## What the measurements permit
+
+The [contact replays](../../verification/helm-impacts/contact-replay/README.md) cover the numerical model and its limitations. Live experimental filters in an isolated server did allow unrelated pairs to interact. Disabling a ship against the ground body also suppressed a second wall. A terrain owner therefore needs a complete conservative working set covering every possible ground contact, including support at the opposite end of the hull. Suppressing one mountain contact while leaving the same body's floor contact native is unavailable through this interface.
+
+In a dedicated-server edit probe, mass changed by the second scan (23.52 ms). Rays still saw old geometry through the fourth scan. The first consistent reading was the fifth scan (70.83 ms). Neither delay provides a safe timeout. A single ray cannot certify a ship's entire collision shape.
+
+The current adapter experiment directly edits disposable worlds with normal gates disabled. It cannot be enabled for gameplay. Unresolved cases include stale or disappearing bodies, prolonged interlocking, unloaded terrain, simultaneous contacts on a shared body, external impulses, emitter failure during a solve, changed permissions and restart before shape acknowledgement. A restart must reconcile durable ownership and block receipts before either body can resume integration. Independent pairs sharing a ship need a joint solve to prevent double spending its kinetic energy.
+
+## Backend decision
+
+Use Java 17 for the reference implementation. A native library cannot acquire narrower contacts through this API. The [benchmark](../../verification/helm-impacts/contact-replay/languages/compare.sh) compares the same one-dimensional loading curve using 50 iterations, including one JNI direct-buffer exchange per native batch. It checks the outputs before timing. The quiet four-CPU Linux run gave these p95 costs in milliseconds.
+
+| Independent evaluations | Java | C++ | Rust |
+|---|---:|---:|---:|
+| 1 | 0.00113 | 0.00095 | 0.00153 |
+| 64 | 0.0904 | 0.0426 | 0.1183 |
+| 1,024 | 1.373 | 0.985 | 1.689 |
+| 16,384 | 20.646 | 14.901 | 26.581 |
+
+The fastest large batch already consumes most of a 60 Hz step before geometry, coupled rotation, edits or replication. The comparison does not benchmark a complete collision engine. Prioritize reducing the active set and sharing work across each connected group of bodies. If a full profile justifies a native kernel, use a single buffered call per group and test numerical parity and fallback on each OS and CPU architecture.
+
+C++ supports [Jolt](https://github.com/jrouwe/JoltPhysics/blob/master/LICENSE) (MIT) and [Bullet](https://github.com/bulletphysics/bullet3/blob/master/LICENSE.txt) (zlib with exceptions). Rust supports [Parry](https://github.com/dimforge/parry/blob/master/LICENSE) and [Rapier](https://github.com/dimforge/rapier/blob/master/LICENSE) (Apache 2.0). A query library might reduce bespoke geometry code. Running another rigid-body world would require synchronizing mass, constraints, stepping and every third-body interaction. Neither native approach eliminates the need for a server journal, cross-platform build and loading tests, or a supported filter. No new native runtime dependency is selected.
