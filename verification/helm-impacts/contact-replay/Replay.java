@@ -558,7 +558,10 @@ class Replay {
             m.v.drive = forecast(b, recorded, 1, gravity);
         }
         // A remote target must not even be transformed while solving this contact.
-        for (var c : m.all.subList(original, m.all.size())) c.x.set(Double.NaN);
+        for (var c : m.all.subList(original, m.all.size())) {
+            if (c.x != null) throw new AssertionError("eager trial for distant target");
+            c.q.center.set(Double.NaN);
+        }
         int initial = m.failureCount;
         double spent = m.receipts(), energy = a.energy() + b.energy();
         var pa = new BodyState(a);
@@ -601,7 +604,8 @@ class Replay {
         check(impulse.distance(momentum(a).add(momentum(b))), 0, .001);
         check(spin.distance(angular(a).add(angular(b))), 0, .01);
         for (var c : m.all.subList(original, m.all.size()))
-            if (!Double.isNaN(c.x.x)) throw new AssertionError("transformed distant target cell");
+            if (c.x != null || !Double.isNaN(c.q.center.x))
+                throw new AssertionError("transformed distant target cell");
         if (measuredContact) {
             // The host moved both bodies between callbacks. Receding surfaces
             // must not be charged through a tensile impulse.
