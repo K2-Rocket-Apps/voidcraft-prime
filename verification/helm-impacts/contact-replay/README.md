@@ -1306,3 +1306,13 @@ prefix with timed server drains and independently counted saved losses.
 The input must still fail the normal handoff audit. A 298.46 m/s flight
 stalled after 2,604 issued failures. The interrupted save held losses
 of 670 and 370, so that flight fails both checks.
+
+### Ordered edit handoff
+
+Issued uses both full surveys at 100 m/s. It stops the producer after
+multiple advances and just one server confirmation. Retained cells
+must match the solver's receipt list by identity and order. A cell
+is unreadable until its accepted interval is published. Replaying a
+range, acknowledging the wrong cell, or publishing after the stop
+is an error. The bound is the size of the survey. This in-memory
+transfer does not itself persist data across a restart.

@@ -11,6 +11,7 @@ modules=../../../modules
 kernel=$modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact
 javac --release 17 -sourcepath "$modules/voidcraft-model/src/main/java:$modules/voidcraft-domain/src/main/java" -cp "$jar" -d build "$kernel"/*.java *.java
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.MaterialTransfer
+java -Xmx192m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Issued
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.FlightSectionsTest
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.RidgeEntry
 java -Xmx192m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.RidgeTurn
