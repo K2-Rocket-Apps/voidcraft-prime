@@ -133,6 +133,10 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
                 failure = 'kinetic shields active during isolated run'
                 if failure not in errors:
                     errors.append(failure)
+        if mode == 'pair' and ('ASCENTTOUR HELM UP ' in line or controls and
+                               ('ASCENTTOUR KEY ' in line or 'ASCENTTOUR SLIDER ' in line)):
+            if 'extra helm input in straight pair flight' not in errors:
+                errors.append('extra helm input in straight pair flight')
         if 'ASCENTTOUR KEY ' in line and ' pressed' in line and 'not pressed' not in line:
             if require_clear_pads and not controls:
                 starts = {z for z, _ in pads}

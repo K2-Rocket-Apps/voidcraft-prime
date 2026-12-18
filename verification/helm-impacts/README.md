@@ -2159,3 +2159,21 @@ contact brought the total to 1,659. Across 68 ticks the median hook duration
 was 16.74 ms, p95 was 105.17 ms and maximum was 150.24 ms. Twelve exceeded
 50 ms. The longest interval between starts was 281.48 ms. This is a failed
 performance run with increased tracking distance and 560 forced chunks.
+
+### Separate helm control probes from straight flight
+
+In stock75, guard77, watch74, late76, timed78 and normal79 the client
+pressed Space in the helm flight view on receiving a signal after the
+first modeled block failure. The log records this as `ASCENTTOUR HELM UP
+true`, separately from the forward key. These runs probe continued control
+under load, not a straight unassisted collision. In particular the later
+vertical acceleration in stock75 followed this Up command. It must not be
+counted as rebound energy. The straight pair acceptance check now rejects
+the extra input even if a key was refused. Leave both the signal and the
+key handler out of straight trials.
+
+Normal79 reduced forced loading from 560 chunks to eight. At 99.89 m/s
+the server still had 508 of 1,677 paid failures pending at the first
+outward motion. Client delivery was incomplete. The maximum server hook
+duration was 176.62 ms and p95 was 110.99 ms. This single comparison
+cannot establish a causal performance change.

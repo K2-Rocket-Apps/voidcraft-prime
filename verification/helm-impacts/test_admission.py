@@ -351,6 +351,14 @@ class ShieldsDownTest(unittest.TestCase):
             with self.subTest(prefix=prefix), self.assertRaisesRegex(SystemExit, 'shields'):
                 verify(prefix + trace() + [a, b], 'pair', 90, require_shields_down=True)
 
+    def test_a_control_probe_is_not_a_straight_pair_flight(self):
+        verify(trace(), 'pair', 90)
+        for event in ('HELM UP true at watch 172', 'HELM UP false at watch 172',
+                      'KEY voidcraft.helm.up pressed', 'KEY voidcraft.helm.forward pressed',
+                      'KEY voidcraft.helm.all_stop pressed', 'SLIDER click at 0.5 handled=true'):
+            with self.subTest(event=event), self.assertRaisesRegex(SystemExit, 'extra helm input'):
+                verify(trace() + ['ASCENTTOUR ' + event], 'pair', 90)
+
     def test_later_shield_activity_invalidates_the_flight(self):
         ack = 'ASCENTTOUR reply overlay=false: collision shields ship={} up=false'
         for log in ('kinetic shields #672: held=0 overloaded=2', 'kinetic shields #672: held=1 overloaded=0',
