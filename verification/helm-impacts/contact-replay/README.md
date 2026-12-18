@@ -534,3 +534,30 @@ remaining in the same budget. The test forces the race and checks rollback
 when the retry would exceed the limit. This experiment does not authorize
 a world edit if the target has since changed or been replaced. It also does
 not yet handle a hull surveyed with no block record at the door position.
+
+## Mass carried away during contact
+
+The mass100 flight recorded 4,872 calls to the VS block mass lookup at assembly.
+`endeavour-weights.txt` contains the unique type and kg pairs. Both original
+censuses reproduce the measured 2,516,200 kg per body and its model centre.
+These values belong to this survey only. Other packs can change the weights.
+
+`COAST=true bash run.sh` also runs Erosion. After each accepted interval, ShedMass
+subtracts newly failed cells once, translates the origin to the surviving centre
+without moving any voxel and reduces the scalar moment using the parallel-axis
+theorem. The control keeps the host's measured starting inertia, then uses the
+mean diagonal moment of the removed unit cubes. The angular flux accounts for
+the lost moment and the orbital contribution at the actual exit positions.
+The model retains body velocity and spin on a membership change. This scalar
+approximation does not establish the trajectory of independent debris or the
+exact VS inertia after native rebuilds. Never apply this correction on top of
+a native mass update.
+
+The pre-fix 101 m/s replay still weighed 2,516,200 kg with only 2,514,200 kg
+of surviving cells. The sweep now checks per-body census, total energy,
+linear and angular momentum and duplicate updates independently. The fixed
+mass sweep remains a control. Both runs coast without thrust. In live mass100
+at 101.074 m/s, 557 and 1,376 saved blocks were lost. Of those 1,933 changes,
+only 1,606 were visible to the game at the last full failure. The ships
+remained interlocked with 530 surviving full-cube overlaps in the prediction
+at 39695. No safe return to the host was demonstrated.

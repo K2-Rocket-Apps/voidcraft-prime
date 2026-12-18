@@ -14,6 +14,7 @@ java -Xmx128m -ea -cp "build:$jar" dev.voidcraft.verification.contact.OverlapSca
 java -Xmx160m -ea -cp "build:$jar" dev.voidcraft.verification.contact.DoorImpact
 if [[ "${COAST:-false}" == true ]]; then
     java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Severity
+    java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Erosion
 fi
 java -Dcoast="${COAST:-false}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Replay
 java -Dburst="${BURST:-1}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Burst
