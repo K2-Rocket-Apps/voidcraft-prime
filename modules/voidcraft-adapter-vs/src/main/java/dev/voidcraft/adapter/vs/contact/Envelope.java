@@ -122,6 +122,18 @@ final class Envelope {
     // The caller bounds additional point travel due to unmodelled loads over
     // the interval to the next opportunity to acquire a native filter.
     static double release(ContactSolver solver, Body a, Body b, int applied, double dt, double margin) {
+        if (solver.receiptCount() != 0) return Double.NEGATIVE_INFINITY;
+        return clearForRelease(solver, a, b, applied, dt, margin);
+    }
+
+    static double release(ContactSolver solver, Body a, Body b, int applied, double dt, double margin,
+            ShedMass left, ShedMass right) {
+        if (!(margin >= 0)) return Double.NEGATIVE_INFINITY;
+        double drift = left.originError(solver, 0, a) + right.originError(solver, 1, b);
+        return clearForRelease(solver, a, b, applied, dt, margin + drift);
+    }
+
+    private static double clearForRelease(ContactSolver solver, Body a, Body b, int applied, double dt, double margin) {
         if (applied != solver.failureCount || !valid(a) || !valid(b)
                 || solver.l.length == 0 || solver.r.length == 0
                 || !(dt > 0 && margin >= 0 && Double.isFinite(dt + margin)))

@@ -9,13 +9,47 @@ import org.joml.Vector3d;
 
 /** Independent census of both hulls after every loaded interval, before the next impulse. */
 final class Erosion {
+    static void checkHandoff() throws IOException {
+        var poses = Files.readAllLines(Path.of("approach100.txt"));
+        var cells = Severity.survey();
+        var solver = new ContactSolver(cells);
+        var weights = measuredWeights();
+        var kg = new IdentityHashMap<ContactMaterial.Cell, Double>();
+        for (var c : cells) kg.put(c, weights.get(c.state().substring(6, c.state().indexOf('}'))));
+        var left = new ShedMass(0, kg);
+        var right = new ShedMass(1, kg);
+        var a = body(poses.get(0));
+        var b = body(poses.get(1));
+        double dt = 1. / 60;
+        for (int i = 0; i < 20 && (left.lost == 0 || right.lost == 0); i++) {
+            if (solver.step(a, b, dt, 32) == null) throw new AssertionError("failed setup");
+            a = left.update(a, solver);
+            b = right.update(b, solver);
+        }
+        if (left.lost == 0 || right.lost == 0) throw new AssertionError("no two-sided failure");
+        // Isolate readiness from geometric separation and the direction of travel.
+        b.p.set(a.p).add(0, 0, 200);
+        a.v.zero();
+        b.v.set(0, 0, 1);
+        var stale = body(poses.get(1));
+        stale.origin.set(b.origin);
+        stale.v.set(b.v);
+        stale.p.set(b.p);
+        int applied = solver.receiptCount();
+        if (Envelope.release(solver, a, stale, applied, dt, 0) > 0
+                || Envelope.release(solver, a, stale, applied, dt, 0, left, right) > 0
+                || Envelope.release(solver, a, b, applied, dt, 0, right, left) > 0)
+            throw new AssertionError("released after game edits but before native mass uptake");
+        if (!(Envelope.release(solver, a, b, applied, dt, 0, left, right) > 0))
+            throw new AssertionError("refused acknowledged survivors");
+        b.origin.x += 1e-4;
+        if (Envelope.release(solver, a, b, applied, dt, 0, left, right) > 0)
+            throw new AssertionError("released with an obsolete mass centre");
+    }
+
     // Full Endeavour into a fixed foundation. Use the actual survey and masses.
     static void terminal() throws IOException {
-        var weights = new HashMap<String, Double>();
-        for (String line : Files.readAllLines(Path.of("endeavour-weights.txt"))) {
-            var row = line.split(" ");
-            weights.put(row[0], Double.valueOf(row[1]));
-        }
+        var weights = measuredWeights();
         var ship = body(Files.readAllLines(Path.of("approach100.txt")).get(0));
         ship.v.set(0, -300, 0);
         var zero = new Vector3d();
@@ -89,13 +123,19 @@ final class Erosion {
         retainedVelocity();
         terminal();
         checkMassAdmission();
+        checkHandoff();
+        var weights = measuredWeights();
+        for (int speed : new int[] {2, 5, 10, 30, 50, 100, 130, 200, 300}) sweep(speed, weights);
+    }
+
+    private static Map<String, Double> measuredWeights() throws IOException {
         var weights = new HashMap<String,Double>();
         for (var line : Files.readAllLines(Path.of("endeavour-weights.txt"))) {
             var fields = line.split(" ");
             if (weights.put(fields[0], Double.valueOf(fields[1])) != null)
                 throw new AssertionError("duplicate mass");
         }
-        for (int speed : new int[] {2, 5, 10, 30, 50, 100, 130, 200, 300}) sweep(speed, weights);
+        return weights;
     }
 
     // Freeze just the host mass properties to the intact hull. The two

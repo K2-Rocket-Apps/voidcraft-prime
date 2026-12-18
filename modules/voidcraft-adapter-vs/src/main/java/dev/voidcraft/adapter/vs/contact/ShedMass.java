@@ -21,6 +21,18 @@ final class ShedMass {
     private int observed;
     private ContactSolver owner;
     private boolean finished;
+    private double expectedMass;
+    private final Vector3d expectedOrigin = new Vector3d();
+
+    // A game-thread block edit and a native mass update are different events.
+    // Use the same two-micrometre shipyard precision as the independent
+    // mass census. Charge even accepted origin drift to the clearance margin.
+    double originError(ContactSolver solver, int expectedSide, Body host) {
+        if (side != expectedSide || solver != owner || !current(solver)
+                || expectedMass != host.mass || !host.origin.isFinite()) return Double.POSITIVE_INFINITY;
+        double error = host.origin.distance(expectedOrigin);
+        return error <= 2e-6 ? error : Double.POSITIVE_INFINITY;
+    }
 
     ShedMass(int side, Map<ContactMaterial.Cell, Double> mass) {
         if (side != 0 && side != 1) throw new IllegalArgumentException("invalid side");
@@ -105,7 +117,11 @@ final class ShedMass {
     }
 
     private Body consume(Body body, ContactSolver solver, boolean allowTerminal) {
-        if (owner == null) owner = solver;
+        if (owner == null) {
+            owner = solver;
+            expectedMass = body.mass;
+            expectedOrigin.set(body.origin);
+        }
         if (owner != solver) throw new IllegalArgumentException("wrong contact history");
         int end = solver.receiptCount();
         if (finished) {
@@ -146,6 +162,8 @@ final class ShedMass {
         energy += .5 * (kg * body.v.lengthSquared() + moment * body.spin.lengthSquared());
         lost += loss.count;
         observed = end;
+        expectedMass = loss.remaining;
+        expectedOrigin.set(nextOrigin);
         return new Body(position, nextOrigin, body.q, body.v, body.spin, loss.remaining,
                 new Matrix3d().scaling(loss.inertia));
     }

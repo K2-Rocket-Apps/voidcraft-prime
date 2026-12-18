@@ -1275,3 +1275,17 @@ energy and momentum exactly once and produces no zero-mass rigid body.
 
 This is a solver control. It does not simulate subsequent debris strikes,
 retire a live VS entity or certify a Minecraft mountain impact.
+
+### Native uptake after a two-sided cut
+
+A server edit acknowledgement alone cannot release a pair with new
+failure receipts. In the regression, both hulls have failed cells and are
+separated by 200 metres. The second host sample retains its original
+mass even though every edit is acknowledged and its origin is correct.
+Returning control then used to succeed. Both mass ledgers now have to
+belong to this solver and side, cover the full receipt prefix, and agree
+with the observed masses and local mass centres. Even the accepted
+round-off in those centres is included in the swept clearance margin.
+Original-cube clearance still guards delayed shape rebuilds. This check
+does not certify the host's inertia tensor or replace a native rebuild
+notification.
