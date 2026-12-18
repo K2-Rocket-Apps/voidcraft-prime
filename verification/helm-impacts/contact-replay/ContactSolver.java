@@ -536,11 +536,14 @@ class ContactSolver {
             independent |= Math.abs(normal.dot(axis.last)) < 1 - EPS;
             total += weight;
             blendedNormal.fma(weight * sign, axis.last);
-            stroke += weight * interval;
+            // diff is the closure already present on this secondary
+            // projection at the latest entry. Average actual depth at
+            // departure, or the earlier edge's closure is lost.
+            stroke += weight * ((depart - entry) * interval + diff);
         }
         if (independent && total > 1) {
             normal.set(blendedNormal).normalize();
-            depth = stroke / total * (depart - entry);
+            depth = stroke / total;
         }
     }
 
@@ -574,7 +577,10 @@ class ContactSolver {
                 // penetration² / yield travel <= EPS. Allow it as a shear
                 // plane only while closing. Keep the exact entry test below.
                 boolean shallowEntry = resolveTies && end < begin && begin * begin <= EPS * TrialCell.Y;
-                if (i < 6
+                // An edge cross axis can be the only closing lateral
+                // feature. Admit it on the retry only inside both the
+                // entry resolution and the rising part of the yield law.
+                if ((i < 6 || (shallowEntry && -end < TrialCell.Y))
                         && end < -EPS
                         && (selected < 0
                                 ? ((begin >= -EPS || end == begin || shallowEntry)

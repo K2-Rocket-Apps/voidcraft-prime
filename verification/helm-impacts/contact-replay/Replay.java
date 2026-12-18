@@ -426,7 +426,7 @@ class Replay {
             String[] v = line.split(" ");
             int side = Integer.parseInt(v[0]), x = Integer.parseInt(v[1]);
             int y = Integer.parseInt(v[2]), z = Integer.parseInt(v[3]);
-            if (tag.equals("keel23") || tag.equals("lock30") || tag.equals("lock31") || tag.equals("cargo130")) {
+            if (tag.equals("keel23") || tag.equals("lock30") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130")) {
                 if (v.length != 14) throw new AssertionError("missing live resistance");
                 var r = new ReplayMaterials.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
                 cells.add(new ReplayMaterials.Cell(side, x, y, z, v[4], r));
@@ -518,7 +518,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean measuredContact = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel23", "lock30", "lock31", "cargo130" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel23", "lock30", "lock31", "fall37", "cargo130" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || measuredContact) {
@@ -660,6 +660,7 @@ class Replay {
         run("bearing100");
         run("lock30");
         run("lock31");
+        run("fall37");
         run("cargo130");
         run("keel23");
         run("sky100");

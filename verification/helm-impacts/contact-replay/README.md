@@ -843,3 +843,15 @@ remaining work on each side separately. Reject an incomplete survey
 on either side before publishing. Do not alias the old mutable geometry
 or transfer the first episode's impulses or outstanding cuts. The caller
 must identify each ship and drain the original receipts before transfer.
+
+The fall37 underside strike reached 77.530 m/s vertically. At 25904,
+after 1,191 upper and 86 lower failures, one edge alternated between
+a 0.39 mm slide and a 44.82 mm face cut. In the stalled retry accept
+a shallow closing cross axis as a shear candidate when its initial gap
+is below the quadratic work resolution and it stays inside the yield
+ramp. Do not change first-touch time. Averaging approach rates from the
+last entry discarded closure on the earlier axis of another contact.
+That left a measured 0.58 micrometre intersection, which the survivor
+check rejected. Average actual depths at departure instead. Replaying
+the two full hulls now charges 10.635 MJ in 23 passes with no unresolved
+survivor overlap. The 651 nominal intersections still prevent release.
