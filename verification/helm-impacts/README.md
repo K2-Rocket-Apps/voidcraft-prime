@@ -2010,3 +2010,12 @@ maximum measured linear error was 0.01570 m/s and the slowest loaded
 callback took 78.72 ms. This failed motion and performance checks.
 It used historic material estimates and does not qualify as a direct
 strike into solid rock.
+
+Run `python3 ridge_visibility.py < client.log` on the original combined
+client and integrated server log. Use the last four five-tick probes
+before the first positive LAND STEP work. Each must see the same ship
+and all 15 forward sections resident and compiled. On peak47 the first
+of these probes saw 15 resident and zero compiled sections. The
+FlightSections experiment ranks only already scheduled mesh jobs along
+a bounded flight path. This does not change server simulation or prove
+the resulting meshes were drawn.

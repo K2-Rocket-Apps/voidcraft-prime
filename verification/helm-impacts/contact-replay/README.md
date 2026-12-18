@@ -981,3 +981,20 @@ including a first impact between the two drains.
 Peak47 is a failed control. The peak backlog was 4,281 and the turn
 left survey coverage at step 52778 with 79 edits still pending.
 No filter return was confirmed. There is no gameplay opt-in here.
+
+### Ridge admission after a change in altitude
+
+The west50 helm pass reached 133.24 m/s on approach. Its coordinate
+trigger refused ownership at 48212 with no edits. The regression stores
+15 pre-step poses, the full 2,436-block Endeavour 5 survey and saved
+terrain near the bow. It uses the measured undeformed model centre
+of the same stock variant from peak47, excluding grass and single snow
+layers. It checks nominal collision geometry only.
+
+The replay finds 0.717 m of separation at 48182, then 0.102 m and
+a 0.067 m intersection. The new query compares the separating lower
+bound with the caller's travel bound. The original one-metre native
+release query remains unchanged. No positive clearance is certified
+for invalid inputs or sweeps beyond the six-metre test envelope.
+This still requires a complete terrain survey and a conservative
+motion bound supplied by the adapter before it can own a ground pair.

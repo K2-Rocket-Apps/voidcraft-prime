@@ -4,7 +4,7 @@ import static dev.voidcraft.verification.contact.Manifold.*;
 
 import org.joml.Vector3d;
 
-/** Conservative lower bound on native separation up to one metre. */
+/** Conservative lower bounds for native separation and one-step approach. */
 final class Envelope {
     private Envelope() {}
 
@@ -132,6 +132,21 @@ final class Envelope {
     }
 
     static double clearance(ContactSolver solver, Body a, Body b) {
+        return clearance(solver, a, b, 1);
+    }
+
+    // Entry and release have different questions. A one-metre lower bound
+    // proves separation but cannot rule out contact two metres ahead.
+    // The caller certifies survey coverage and supplies an upper bound on
+    // relative point travel (translation, rotation and external loads).
+    // Outside the tested search radius return no proof, never a truncated sweep.
+    static double approach(ContactSolver solver, Body a, Body b, double travel) {
+        if (!(travel > 0 && travel <= 6) || !valid(a) || !valid(b))
+            return Double.NEGATIVE_INFINITY;
+        return clearance(solver, a, b, travel + 2e-7);
+    }
+
+    private static double clearance(ContactSolver solver, Body a, Body b, double limit) {
         Manifold grid = solver.grid;
         if (grid.left.length == 0 || grid.right.length == 0) return Double.NEGATIVE_INFINITY;
         grid.axes(a, b);
@@ -139,7 +154,7 @@ final class Envelope {
         // full original cubes, including cells with zero remaining material work.
         var centre = new Vector3d();
         var delta = new Vector3d();
-        double gap = 1;
+        double gap = limit;
         for (var x : solver.l) {
             ContactSolver.placeCube(x, a);
             x.q.center.sub(b.p, centre);

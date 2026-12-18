@@ -10,6 +10,8 @@ mkdir -p build
 modules=../../../modules
 javac --release 17 -sourcepath "$modules/voidcraft-model/src/main/java:$modules/voidcraft-domain/src/main/java" -cp "$jar" -d build *.java
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.MaterialTransfer
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.FlightSectionsTest
+java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.RidgeEntry
 java -Xmx128m -ea -cp "build:$jar" dev.voidcraft.verification.contact.OverlapScan
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.ForecastCheck
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Reentry
