@@ -362,18 +362,26 @@ class ContactSolver {
     }
 
     // Physics thread only, between solves. The server has resampled an existing
-    // terrain cell. Never reprice a partially loaded layer or an issued failure.
+    // terrain cell. Retain plastic work and shape. No new failure can be
+    // authorized here and an issued failure can never be resurrected.
     boolean reviseSoil(ContactMaterial.Cell next) {
         if (!soil(next)) return false;
         int i = next.x() - grid.lx, j = next.y() - grid.ly, k = next.z() - grid.lz;
         if (i < 0 || i >= grid.nx || j < 0 || j >= grid.ny || k < 0 || k >= grid.nz) return false;
         var cell = at(i, j, k);
-        if (cell == null || !soil(cell.q.c) || cell.receiptPlusOne != 0 || cell.q.left != cell.q.price)
-            return false;
-        if (cell.q.c.equals(next)) return true;
+        if (cell == null || !soil(cell.q.c) || cell.receiptPlusOne != 0) return false;
+        var prior = cell.q;
+        if (!(prior.left > 0 && prior.left <= prior.price)) return false;
+        if (prior.c.equals(next)) return true;
+        double remaining = prior.left + (next.cost() - prior.c.cost());
+        if (!(remaining > 0 && remaining <= next.cost())) return false;
+        var updated = new Node(next);
+        updated.left = remaining;
+        updated.size.set(prior.size);
+        updated.shift.set(prior.shift);
         // Both separating-axis snapshots share this array. The cell identity
         // and occupied bits stay fixed because both materials fill one cube.
-        grid.right[cell.id - l.length] = cell.q = new Node(next);
+        grid.right[cell.id - l.length] = cell.q = updated;
         cell.prepared = null;
         continuousFloor = false;
         return true;

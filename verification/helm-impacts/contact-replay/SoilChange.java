@@ -23,8 +23,18 @@ final class SoilChange {
                 || trial.reviseSoil(new Cell(1, soil.x(), soil.y(), soil.z(), "Block{minecraft:stone}", soil.resistance()))
                 || trial.reviseSoil(new Cell(1, soil.x(), soil.y(), soil.z()+1, soil.state(), soil.resistance())))
             throw new AssertionError("replaced unsurveyed or protected geometry");
-        face.q.left -= 1000;
-        if (trial.reviseSoil(soil) || face.q.left != 159600) throw new AssertionError("reset partial work");
+        // At step 60266 of the next flight grass grew over a partly
+        // crushed layer. Preserve its work and biased surface in both directions.
+        face.q.left -= 60000;
+        face.q.size.y = .75;
+        face.q.shift.y = -.125;
+        if (!trial.reviseSoil(soil) || face.q.left != 90500 || face.q.size.y != .75 || face.q.shift.y != -.125)
+            throw new AssertionError("partial softening lost plastic work or geometry");
+        if (!trial.reviseSoil(turf) || face.q.left != 100600 || face.q.size.y != .75 || face.q.shift.y != -.125)
+            throw new AssertionError("partial hardening lost plastic work or geometry");
+        face.q.left = 500;
+        if (trial.reviseSoil(soil) || face.q.left != 500 || face.q.c != turf)
+            throw new AssertionError("invalidated paid work without a receipt");
         face.q.left = 0;
         if (trial.reviseSoil(soil) || face.q.left != 0) throw new AssertionError("revived failed terrain");
         var locked = new Cell(1, soil.x(), soil.y(), soil.z(), soil.state(), soil.resistance(), true);
