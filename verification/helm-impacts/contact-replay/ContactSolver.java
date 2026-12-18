@@ -422,8 +422,16 @@ class ContactSolver {
         return Math.max(Math.abs(low - origin), Math.abs((double) low + count - origin));
     }
 
+    private final List<Pair> waiting = new ArrayList<>();
+    // A previously missed pair can enter at a time already occupied by another.
+    // Restore exactly the original x-array, then y-lattice order for ties.
+    private static final Comparator<Pair> ENTRY_ORDER = Comparator.comparingDouble(Pair::toi)
+            .thenComparingInt(pair -> pair.x.id)
+            .thenComparingInt(pair -> pair.y.q.c.x())
+            .thenComparingInt(pair -> pair.y.q.c.y())
+            .thenComparingInt(pair -> pair.y.q.c.z());
+
     void pairs(Body a, Body b) {
-        pairs.clear();
         var ra = new Quaterniond(a.q);
         var rb = new Quaterniond(b.q);
         a.q.set(u.rot);
@@ -435,11 +443,21 @@ class ContactSolver {
         boolean reuse = cached && bound(pa, qa, u, radiusA) + bound(pb, qb, v, radiusB) <= PAD;
         if (reuse) {
             for (var c : active) c.set(c.q.c.side() == 0 ? a : b, c.q.c.side() == 0 ? u : v);
-            for (var pair : close) sample(pair.x, pair.y);
-            pairs.sort(Comparator.comparingDouble(Pair::toi));
+            int oldSize = pairs.size();
+            int keep = 0;
+            for (int i = 0; i < waiting.size(); i++) {
+                Pair pair = waiting.get(i);
+                int count = pairs.size();
+                sample(pair.x, pair.y);
+                if (pairs.size() == count) waiting.set(keep++, pair);
+            }
+            if (keep < waiting.size()) waiting.subList(keep, waiting.size()).clear();
+            if (pairs.size() != oldSize) pairs.sort(ENTRY_ORDER);
             return;
         }
         cached = true;
+        pairs.clear();
+        waiting.clear();
         close.clear();
         active.clear();
         pa.set(u.p);
@@ -501,10 +519,13 @@ class ContactSolver {
                             if (!near(x, y)) continue;
                             leverA = Math.max(leverA, x.x.distance(a.p) + 2);
                             leverB = Math.max(leverB, y.x.distance(b.p) + 2);
-                            close.add(new Pair(x, y, 0));
+                            Pair candidate = new Pair(x, y, 0);
+                            close.add(candidate);
                             active.add(x);
                             active.add(y);
+                            int count = pairs.size();
                             sample(x, y);
+                            if (pairs.size() == count) waiting.add(candidate);
                         }
             }
         pairs.sort(Comparator.comparingDouble(Pair::toi));

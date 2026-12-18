@@ -335,6 +335,35 @@ class Replay {
         }
         var m =
                 new ContactSolver(cells) {
+                    final Set<Long> scheduled = new HashSet<>();
+
+                    @Override
+                    void pairs(Body left, Body right) {
+                        super.pairs(left, right);
+                        Map<Pair, Integer> order = new HashMap<>();
+                        for (int i = 0; i < close.size(); i++) order.put(close.get(i), i);
+                        for (int i = 1; i < pairs.size(); i++) {
+                            var previous = pairs.get(i - 1);
+                            var current = pairs.get(i);
+                            if (previous.toi() > current.toi())
+                                throw new AssertionError("out of order");
+                            if (previous.toi() == current.toi() && order.get(new Pair(
+                                    previous.x(), previous.y(), 0)) >= order.get(new Pair(
+                                    current.x(), current.y(), 0)))
+                                throw new AssertionError("unstable tied contact order");
+                        }
+                    }
+
+                    @Override
+                    void sample(TrialCell x, TrialCell y) {
+                        if (close.size() == 1) scheduled.clear();
+                        long key = ((long) x.id << 32) | y.id;
+                        if (scheduled.contains(key)) throw new AssertionError("rebuilt a scheduled pair");
+                        int size = pairs.size();
+                        super.sample(x, y);
+                        if (pairs.size() > size) scheduled.add(key);
+                    }
+
                     @Override
                     double sweep(TrialCell x, TrialCell y) {
                         long key = ((long) x.id << 32) | y.id;
