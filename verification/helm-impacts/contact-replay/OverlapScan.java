@@ -89,6 +89,60 @@ final class OverlapScan extends ContactSolver {
         }
     }
 
+    private boolean wide;
+
+    @Override
+    double sweepPad(double support, double drift, double range) {
+        return wide ? 1.75 + PAD : super.sweepPad(support, drift, range);
+    }
+
+    private void collect(Manifold.Body a, Manifold.Body b) {
+        var zero = new Vector3d();
+        cached = false;
+        contacts.clear();
+        before.axes(a, b);
+        u.set(a, 1. / 60, zero, zero, -1);
+        v.set(b, 1. / 60, zero, zero, 1);
+        pairs(a, b);
+    }
+
+    private static void same(List<Pair> first, List<Pair> second) {
+        if (first.size() != second.size()) throw new AssertionError("different sweep count");
+        for (int i = 0; i < first.size(); i++) {
+            var a = first.get(i);
+            var b = second.get(i);
+            if (a.x().id != b.x().id || a.y().id != b.y().id || a.toi() != b.toi())
+                throw new AssertionError("changed swept order or entry time at " + i);
+        }
+    }
+
+    private static void swept(List<ReplayMaterials.Cell> cells) throws Exception {
+        var lines = Files.readAllLines(Path.of("approach100.txt"));
+        var a = Replay.body(lines.get(0));
+        var b = Replay.body(lines.get(1));
+        var solver = new OverlapScan(cells);
+        var baseline = new OverlapScan(cells);
+        baseline.wide = true;
+        long candidates = 0, contacts = 0;
+        for (int i = 0; i < 40; i++) {
+            b.p.set(a.p).add(.1, i % 3 - 1, -46 + 2.35 * i);
+            b.v.z = i % 2 == 0 ? 300 : -100;
+            if (i == 17) b.spin.set(4, 2, -1);
+            if (i == 21) b.spin.set(.3, -.4, .9);
+            if (i >= 23) a.q.rotateX(-.025);
+            if (i >= 12) b.q.rotateAxis(.043, new Vector3d(1, 2, 3).normalize());
+            solver.collect(a, b);
+            baseline.collect(a, b);
+            same(baseline.close, solver.close);
+            same(baseline.pairs, solver.pairs);
+            candidates += solver.close.size();
+            contacts += solver.pairs.size();
+        }
+        System.out.println("swept " + candidates + " " + contacts + " " + baseline.probes + " probes vs " + solver.probes);
+        if (candidates == 0 || contacts == 0 || 4 * solver.probes >= 3 * baseline.probes)
+            throw new AssertionError("loose swept bounds");
+    }
+
     public static void main(String[] args) throws Exception {
         var cells = new ArrayList<ReplayMaterials.Cell>();
         try (var input = new BufferedReader(new InputStreamReader(
@@ -107,6 +161,7 @@ final class OverlapScan extends ContactSolver {
         full.exhaustive = true;
         checkApproaches(full);
         new OverlapScan(cells).checkSeparated();
+        swept(cells);
         int hits = 0;
         for (int i = 0; i < 40; i++) {
             int count = full.localOverlaps(a, b);

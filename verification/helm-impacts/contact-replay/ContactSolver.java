@@ -719,6 +719,20 @@ class ContactSolver {
             .thenComparingInt(pair -> pair.y.q.c.y())
             .thenComparingInt(pair -> pair.y.q.c.z());
 
+    // near() compares both endpoints along the initial target axes. A full
+    // cube contains every clipped survivor, including its centre offset.
+    // At the end the lattice axes have rotated. For any point in the old
+    // search box, its distance from "to" is at most the segment length
+    // plus the box padding diagonal. Cauchy-Schwarz bounds the difference
+    // between its initial-axis projection and its final grid coordinate.
+    double sweepPad(double support, double drift, double range) {
+        return Math.min(1.75, support + drift * range + 1e-5) + PAD;
+    }
+
+    private final Vector3d cube = new Vector3d(1);
+    private final Vector3d supportWidth = new Vector3d();
+    private final Vector3d axisDrift = new Vector3d();
+
     void pairs(Body a, Body b) {
         var ra = new Quaterniond(a.q);
         var rb = new Quaterniond(b.q);
@@ -762,6 +776,13 @@ class ContactSolver {
         Object pass = new Object();
         var from = new Vector3d();
         var to = new Vector3d();
+        for (int i = 0; i < 3; i++) {
+            Axis axis = axes[33 + i];
+            supportWidth.setComponent(i, Math.max(
+                    axis.radius(0, cube) + axis.radius(3, cube),
+                    axis.radius(6, cube) + axis.radius(9, cube)));
+            axisDrift.setComponent(i, axis.first.distance(v.end[i]));
+        }
         for (var x : l)
             if (!x.open && x.q.left > 0) {
 
@@ -776,21 +797,16 @@ class ContactSolver {
                 to.rotate(u.rot).add(u.p).sub(v.p);
                 v.rot.transformInverse(to);
                 to.add(b.origin).sub(grid.lx + .5, grid.ly + .5, grid.lz + .5);
-                int x0 = Math.max(0, (int) Math.ceil(Math.min(from.x, to.x) - 1.75 - PAD)),
-                        x1 =
-                                Math.min(
-                                        grid.nx - 1,
-                                        (int) Math.floor(Math.max(from.x, to.x) + 1.75 + PAD));
-                int y0 = Math.max(0, (int) Math.ceil(Math.min(from.y, to.y) - 1.75 - PAD)),
-                        y1 =
-                                Math.min(
-                                        grid.ny - 1,
-                                        (int) Math.floor(Math.max(from.y, to.y) + 1.75 + PAD));
-                int z0 = Math.max(0, (int) Math.ceil(Math.min(from.z, to.z) - 1.75 - PAD)),
-                        z1 =
-                                Math.min(
-                                        grid.nz - 1,
-                                        (int) Math.floor(Math.max(from.z, to.z) + 1.75 + PAD));
+                double range = from.distance(to) + Math.sqrt(3) * (1.75 + PAD);
+                double dx = sweepPad(supportWidth.x, axisDrift.x, range);
+                int x0 = Math.max(0, (int) Math.ceil(Math.min(from.x, to.x) - dx));
+                int x1 = Math.min(grid.nx - 1, (int) Math.floor(Math.max(from.x, to.x) + dx));
+                double dy = sweepPad(supportWidth.y, axisDrift.y, range);
+                int y0 = Math.max(0, (int) Math.ceil(Math.min(from.y, to.y) - dy));
+                int y1 = Math.min(grid.ny - 1, (int) Math.floor(Math.max(from.y, to.y) + dy));
+                double dz = sweepPad(supportWidth.z, axisDrift.z, range);
+                int z0 = Math.max(0, (int) Math.ceil(Math.min(from.z, to.z) - dz));
+                int z1 = Math.min(grid.nz - 1, (int) Math.floor(Math.max(from.z, to.z) + dz));
                 for (int i = x0; i <= x1; i++)
                     for (int h = y0; h <= y1; h++)
                         for (int k = nextTarget(i, h, z0, z1); k <= z1;

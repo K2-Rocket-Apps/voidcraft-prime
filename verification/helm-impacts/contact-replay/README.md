@@ -709,3 +709,18 @@ The 400 nominal cube intersections still preclude a native handoff.
 Repeat with remote geometry and require identical results. The old Burst
 controls retain their original corner choice and work tolerances. This
 replay establishes convergence on one step, not separation of the wrecks.
+
+### Tighter bounds before sweeping
+
+The target grid rotates between the ends of a callback. Use the projections
+of two uncut unit cubes along the three initial target axes, including the
+change of basis over the search volume. Keep the prior 1.75 m margin as an
+upper bound and preserve the extra 0.12 m for trial reuse. Every surviving
+cuboid stays inside its original cell.
+
+OverlapScan compares 40 rotating and crossing poses from the two full hulls.
+The original scan took 1,391,085 lattice probes and the revised one 861,156.
+The ordered 482,317 near pairs and 264,469 sweep entries agree exactly,
+including the entry times. An alternating thread CPU measurement over eight
+warm batches per variant gave medians of 11.20 and 10.44 ms per pose for
+candidate collection. This excludes the nonlinear solve and world edits.
