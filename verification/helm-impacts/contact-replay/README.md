@@ -296,3 +296,26 @@ model matters when the initial point is slower than that mean. Each
 iteration recomputes the work and impulse. The full recorded input
 converges in 29 iterations, retains 111 native intersections and has no
 unresolved intersection of the surviving material. No release is allowed.
+
+Drop10 reached ground after both ships separated. It recorded 234 more
+upper failures before a rejection at LAND INPUT 32240. `roll.txt` and
+`roll.cells.gz` replay the 801 survivors at that callback. The initial
+corner and the one supporting the end of a rotating face can differ.
+Choosing only the final corner resolved this callback but broke the
+earlier fall replay. Instead, integrate a linearly increasing pressure
+over both parts of the interval. On an unbroken, uniform, protected plane
+the support can cross an internal tile seam. Preserve the departure time
+limit at the survey edge and for interrupted or mixed surfaces. This
+resolves the recorded step in 18 iterations. Keep the unchanged corner
+in drop6 and both earlier ten-load fall series as regressions.
+
+Drop11 used the intermediate final-corner approach. After pair release
+it removed two more blocks on the ground before rejecting callback
+30626. Replay the 917 remaining blocks from `plunge.cells.gz` against
+`plunge.txt`. The old selection still rejects that frame. The integrated
+pressure gives 15.092 MJ in six iterations on the recorded input.
+As for drop6, both cases were reconstructed by replaying each previous
+ground callback with its original solver, checking work to 0.01 J and
+cumulative failure counts. A successful isolated step does not establish
+a stable landing, permission to release the collision filter, or agreement
+with the next live host velocity.

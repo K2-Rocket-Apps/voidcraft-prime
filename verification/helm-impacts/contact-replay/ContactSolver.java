@@ -262,6 +262,7 @@ class ContactSolver {
     int failureCount;
 
     final boolean excavate;
+    private final boolean continuousFloor;
 
     // At handoff only the surviving local material crosses into the next
     // episode. Build a fresh solver before publishing, so a stale or incomplete
@@ -303,6 +304,8 @@ class ContactSolver {
         before = new Manifold(grid);
         l = Arrays.stream(grid.left).map(TrialCell::new).toArray(TrialCell[]::new);
         r = Arrays.stream(grid.right).map(TrialCell::new).toArray(TrialCell[]::new);
+        continuousFloor = grid.ny == 1 && (long) grid.nx * grid.nz == r.length && r.length > 0
+                && Arrays.stream(r).allMatch(c -> r[0].q.c.state().equals(c.q.c.state()));
         lookup = (long) grid.nx * grid.ny <= MAX_REFERENCES / grid.nz
                 ? new TrialCell[grid.nx * grid.ny * grid.nz] : null;
         stride = 1 + ((grid.nz - 1) >>> 6);
@@ -805,6 +808,16 @@ class ContactSolver {
 
     private final Vector3d pressurePoint = new Vector3d();
 
+    // Projected support changes side at the zero of the interpolated
+    // axis. Integrating a linearly rising pressure over the loaded interval
+    // puts fraction^2 of the impulse on the initial corner.
+    static double supportSign(double first, double last) {
+        if (first == 0) return Math.signum(last);
+        if (last == 0 || Math.signum(first) == Math.signum(last)) return Math.signum(first);
+        double fraction = first / (first - last);
+        return Math.signum(first) * (2 * fraction * fraction - 1);
+    }
+
     // The rotating hull can load a floor through a corner while the nominal
     // centre of pressure is already lifting. Project the leading support point
     // into the common footprint. Move only as far as the observed gap closure
@@ -812,10 +825,25 @@ class ContactSolver {
     private void floorPressure(TrialCell x, TrialCell y, double t, double speed, double goal) {
         if (!(speed < goal)) return;
         pressurePoint.set(at);
+        boolean onPlane = false;
+        if (continuousFloor && depart < 1 && Math.abs(normal.dot(v.end[1])) > 1 - EPS) {
+            // The deformed cell stays within its initial one-metre cube.
+            // Allow for its full radius when checking the edge of the survey.
+            x.y.sub(v.p, lever);
+            v.rot.transformInverse(lever);
+            lever.add(rightBody.origin).sub(grid.lx, grid.ly, grid.lz);
+            onPlane = lever.x >= 1 && lever.z >= 1 && lever.x <= grid.nx - 1 && lever.z <= grid.nz - 1;
+        }
         at.set(x.x).lerp(x.y, t);
         for (int k = 0; k < 3; k++) {
             side.set(u.start[k]).lerp(u.end[k], t).normalize();
-            at.fma(Math.signum(side.dot(normal)) * .5 * x.size.get(k), side);
+            double first = side.dot(normal);
+            // On a uniform protected plane leaving one tile does not unload
+            // the face at an internal seam. Stop at departure on broken terrain.
+            double last = u.end[k].dot(normal);
+            if (depart < 1 && !onPlane) last = first + (depart - t) / (1 - t) * (last - first);
+            double sign = supportSign(first, last);
+            at.fma(sign * .5 * x.size.get(k), side);
         }
         for (int k = 0; k < 4; k++) {
             project(y, v, t);

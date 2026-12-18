@@ -13,8 +13,15 @@ import org.joml.Vector3d;
 /** Test static equilibrium using the surviving material before drop5 callback 30416. */
 final class Rest {
     public static void main(String[] args) throws Exception {
+        check(ContactSolver.supportSign(1, -1), -.5, 1e-12);
+        check(ContactSolver.supportSign(-1, 1), .5, 1e-12);
+        check(ContactSolver.supportSign(0, 1), 1, 1e-12);
+        check(ContactSolver.supportSign(-1, 0), -1, 1e-12);
+        check(ContactSolver.supportSign(0, 0), 0, 1e-12);
         run("rest", 598);
         run("corner", 454);
+        run("roll", 801);
+        run("plunge", 917);
     }
 
     private static void run(String tag, int count) throws Exception {
@@ -34,7 +41,7 @@ final class Rest {
             }
         }
         for (int x = -32; x < 32; x++)
-            for (int z = 48; z < 128; z++)
+            for (int z = 0; z < 128; z++)
                 cells.add(new ReplayMaterials.Cell(1, x, -61, z, "Block{minecraft:grass_block}"));
         var m = new ContactSolver(cells, false);
         if (m.l.length != count) throw new AssertionError("wrong wreck");
@@ -49,7 +56,7 @@ final class Rest {
         var b = new Manifold.Body(zero, zero, new Quaterniond(), zero, zero, Double.POSITIVE_INFINITY,
                 new Matrix3d());
         b.inverse.zero();
-        if (tag.equals("corner")) {
+        if (!tag.equals("rest")) {
             corner(m, a, b, d);
             return;
         }
