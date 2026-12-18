@@ -25,6 +25,23 @@ final class Envelope {
         return true;
     }
 
+    // The admission spheres were centred on the original mass centres.
+    // Losing a section can move those centres independently of the hulls.
+    // Recheck all original cubes at the actual pose before restoring the
+    // native filter, even if the game thread has acknowledged every edit.
+    static double release(ContactSolver solver, Body a, Body b, int applied) {
+        if (applied != solver.failureCount || !valid(a) || !valid(b)) return Double.NEGATIVE_INFINITY;
+        var separation = b.p.sub(a.p, new Vector3d());
+        var relative = b.v.sub(a.v, new Vector3d());
+        if (!(separation.dot(relative) > 0)) return Double.NEGATIVE_INFINITY;
+        return clearance(solver, a, b);
+    }
+
+    private static boolean valid(Body b) {
+        return b.p.isFinite() && b.origin.isFinite() && b.v.isFinite() && b.spin.isFinite()
+                && Math.abs(b.q.lengthSquared() - 1) < 1e-6;
+    }
+
     static double clearance(ContactSolver solver, Body a, Body b) {
         Manifold grid = solver.grid;
         if (grid.left.length == 0 || grid.right.length == 0) return Double.NEGATIVE_INFINITY;
