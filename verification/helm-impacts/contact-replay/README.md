@@ -1058,3 +1058,35 @@ coasting with the additional seven loaded chunk rows. This is a
 bounded experiment. The general case requires moving, revision-checked
 coverage even while the server is behind. Restoring native collisions
 inside an unacknowledged cut remains unsafe.
+
+### Replaying reach57
+
+The stock Endeavour 5 reached the lower mountain at 132.393 m/s.
+The wider survey included 1,789,159 colliding terrain cells. Release
+succeeded with 0.863 m clearance. The independent save check matched
+230 hull and 23,359 terrain edits. There were 8,598 pending edits at
+peak and pilot obstruction on 24 ticks. Loaded callback p95 was 39.94 ms.
+None of these measurements satisfies the overall live gate.
+
+ReceiptReplay recreates the fifteen edit opportunities on tick 941.
+On tick 942 the pilot reached cells 1209 and 1343 at boot height.
+Six cells in the lower fall allowance had taken precedence. Within
+each sweep segment the server now visits heights by increasing
+distance to the torso. Every edit still needs a published receipt.
+
+The profile of mate56 showed repeated evaluation of the same reload
+curve for one face within a single cut. Reuse the unprojected ramp
+and stress only for the current cut. All fourteen executions of the
+50-step Ridge control on each build gave identical physical output.
+Over the last eight, median thread CPU time was 201.44 ms before and
+197.89 ms after. The ranges overlap. This does not resolve long frames.
+
+The 779 rows of ridge-load.txt.gz come from reach57. Fields are callback,
+mass, measured XYZ velocity, game-thread air force estimate, effective
+unmodelled force from the next host measurement, and velocity after drive,
+gravity and contact alone. ForecastCheck only reveals the effective force
+for scoring after predicting each step. GroundPrediction uses previous
+motion and clears its history at handoff or a callback gap. The p95 linear
+error in this replay fell from 0.002169 to 0.000143 m/s. Neither estimate
+is an extra force or a new source of work. The experiment assumes an
+isolated pair, and does not distinguish other contact from air load.

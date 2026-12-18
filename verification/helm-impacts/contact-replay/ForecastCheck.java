@@ -14,6 +14,7 @@ final class ForecastCheck {
     }
 
     public static void main(String[] args) throws IOException {
+        ridge();
         // Air-off diagnostic, ground steps 30854 to 30860. No helm load.
         var start = new Vector3d(-1.7548096595277316, -0.14189134085434105, 1.306694501421452);
         var recorded = new Vector3d(-1.0804449663881373, -0.12824894146790322, 1.3327295197825493);
@@ -66,5 +67,44 @@ final class ForecastCheck {
         System.out.println("residual forecast p95 velocity " + p95(linear) + " spin " + p95(angular));
         if (p95(linear) >= .02 || p95(angular) >= .002)
             throw new AssertionError("stale force or missing torque on the underside approach");
+    }
+
+    // The air reading is from the server tick. Reveal the residual of
+    // each integrated interval only after making the prediction.
+    private static void ridge() throws IOException {
+        var predictor = new GroundPrediction();
+        var fallback = new Vector3d(2, 1, -3);
+        var v = new Vector3d(1, 2, 3);
+        if (!predictor.start(1, v, fallback).equals(fallback)) throw new AssertionError("initial air");
+        predictor.end(1, 60, v, 1. / 60);
+        if (!predictor.start(7, v, fallback).equals(new Vector3d())) throw new AssertionError("zero residual");
+        predictor.end(7, 60, v, 1. / 60);
+        if (!predictor.start(19, v, fallback).equals(fallback)) throw new AssertionError("gap");
+        predictor.end(19, 60, v, 1. / 60);
+        predictor.reset();
+        if (!predictor.start(25, v, fallback).equals(fallback)) throw new AssertionError("new claim");
+        predictor.reset();
+        var errors = new double[779];
+        var raw = new double[errors.length];
+        int n = 0;
+        try (var in = new BufferedReader(new InputStreamReader(
+                new GZIPInputStream(new FileInputStream("ridge-load.txt.gz"))))) {
+            for (String line; (line = in.readLine()) != null; ) {
+                double[] r = Arrays.stream(line.split(" ")).mapToDouble(Double::parseDouble).toArray();
+                if (r[0] != 50798 + n * 6 || r.length != 14) throw new AssertionError("gap");
+                var reported = Replay.triple(r, 5);
+                var velocity = Replay.triple(r, 2);
+                var prediction = predictor.start((long) r[0], velocity, reported);
+                var measured = Replay.triple(r, 8);
+                raw[n] = measured.distance(reported) / (60 * r[1]);
+                errors[n++] = measured.distance(prediction) / (60 * r[1]);
+                var expected = Replay.triple(r, 11);
+                predictor.end((long) r[0], r[1], expected, 1. / 60);
+                expected.zero();
+            }
+        }
+        if (n != errors.length || !(p95(errors) < .0003 && p95(errors) < .25 * p95(raw)))
+            throw new AssertionError("stale ridge forecast " + p95(errors));
+        System.out.println("ridge forecast p95 " + p95(errors) + " versus " + p95(raw));
     }
 }
