@@ -187,3 +187,16 @@ still receive the reaction moment. Compliance compares every coefficient
 to the full nine-column rank-one update after each of 200 loads, both
 for two finite ships and for immovable terrain. Ship pairs continue to
 use all nine columns.
+
+### Survey coverage near a ridge edge
+
+The edge fixture is the full 2,436-cell Endeavour 5 from rock12, physics
+callback 59240. Its first line gives the centre, linear velocity, spin,
+shipyard origin and quaternion. The test projects one more 60 Hz interval
+west from that measurement. The previous enclosing sphere extended about
+3 cm beyond the west survey limit with the measured 0.414 m motion pad.
+The minimum margin using circumscribed spheres for the individual cubes
+was 8.55 m. Survey rounds the travel allowance up to 0.45 m and checks
+that a wider sweep or a crossing still fails even after every cell is
+marked failed. This is a coverage check only. Release still requires
+settled edits and a separate positive native clearance check.

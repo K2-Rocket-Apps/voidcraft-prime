@@ -8,6 +8,23 @@ import org.joml.Vector3d;
 final class Envelope {
     private Envelope() {}
 
+    static boolean covered(Node[] hull, Body body, double travel, Vector3d min, Vector3d max) {
+        if (hull.length == 0 || !(travel >= 0 && Double.isFinite(travel))
+                || !min.isFinite() || !max.isFinite()) return false;
+        // Bound every original cube independently. A hull-wide sphere charges the entire
+        // bow lever against lateral clearance. Never omit failed cells awaiting native rebuild.
+        double pad = Math.sqrt(.75) + travel + 1e-7;
+        var center = new Vector3d();
+        for (var n : hull) {
+            center.set(n.c.x() + .5, n.c.y() + .5, n.c.z() + .5)
+                    .sub(body.origin).rotate(body.q).add(body.p);
+            if (!(center.x - pad >= min.x && center.x + pad <= max.x
+                    && center.y - pad >= min.y && center.y + pad <= max.y
+                    && center.z - pad >= min.z && center.z + pad <= max.z)) return false;
+        }
+        return true;
+    }
+
     static double clearance(ContactSolver solver, Body a, Body b) {
         Manifold grid = solver.grid;
         if (grid.left.length == 0 || grid.right.length == 0) return Double.NEGATIVE_INFINITY;
