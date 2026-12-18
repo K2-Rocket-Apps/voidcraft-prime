@@ -162,18 +162,26 @@ final class VsContactFilters {
      */
     boolean react(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
             Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc drivenRelativeVelocity) {
-        return deliver(level, pair, step, dt, impulse, firstMoment, secondMoment, drivenRelativeVelocity, null, null);
+        return deliver(level, pair, step, dt, impulse, firstMoment, secondMoment, drivenRelativeVelocity, null, null, true);
+    }
+
+    // Trial checks have no delivery side effects. Revalidate at submission,
+    // as either body or its ownership may have changed in the meantime.
+    boolean canReactSurvivors(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
+            Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc velocity, VsSurvivor a, VsSurvivor b) {
+        return a != null && b != null && velocity != null && pair.second() != null
+                && deliver(level, pair, step, dt, impulse, firstMoment, secondMoment, velocity, a, b, false);
     }
 
     boolean reactSurvivors(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
             Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc velocity, VsSurvivor a, VsSurvivor b) {
         return a != null && b != null && velocity != null && pair.second() != null
-                && deliver(level, pair, step, dt, impulse, firstMoment, secondMoment, velocity, a, b);
+                && deliver(level, pair, step, dt, impulse, firstMoment, secondMoment, velocity, a, b, true);
     }
 
     private boolean deliver(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
             Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc drivenRelativeVelocity,
-            VsSurvivor a, VsSurvivor b) {
+            VsSurvivor a, VsSurvivor b, boolean submit) {
         boolean terrain = pair.second() == null;
         if (!owns(pair) || !pair.dimension().equals(level.getDimension()) || step <= 0 || step < reactionStep
                 || !(dt > 0 && dt <= .1) || impulse == null || firstMoment == null
@@ -216,6 +224,7 @@ final class VsContactFilters {
                     .cross(impulse).add(secondMoment).sub(firstMoment);
             if (!(residual.length() < .01)) { return false; }
         }
+        if (!submit) { return true; }
         if (step > reactionStep) {
             reacted.clear();
             reactionStep = step;

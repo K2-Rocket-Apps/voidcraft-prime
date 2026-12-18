@@ -1697,6 +1697,14 @@ class ContactSolver {
     }
 
     StepResult step(Body a, Body b, double dt, int budget) {
+        return step(a, b, dt, budget, work -> true);
+    }
+
+    // Read-only preflight of the converged proposal. The caller may inspect
+    // j, torqueA/B and u/v here, including a coasting interval with no work.
+    // Never submit a host command from the predicate. A changed door
+    // projection can invalidate it and force another trial.
+    StepResult step(Body a, Body b, double dt, int budget, java.util.function.DoublePredicate authorize) {
         // Bad host state can turn all separating-axis comparisons into misses. Reject
         // before transforming the work set, even when the two bodies appear far apart.
         if (!(dt > 0 && Double.isFinite(dt)) || !usable(a, u.drive, false) || !usable(b, v.drive, true)) {
@@ -1712,7 +1720,7 @@ class ContactSolver {
             int used = 0;
             while (used < budget) {
                 refreshDoors();
-                result = local(a, b, dt, budget - used);
+                result = local(a, b, dt, budget - used, authorize);
                 if (result != null)
                     return used == 0 ? result : new StepResult(result.spent(), used + result.passes());
                 if (current == published) return null;
@@ -1743,7 +1751,7 @@ class ContactSolver {
 
     private int trialPasses;
 
-    private StepResult local(Body a, Body b, double dt, int budget) {
+    private StepResult local(Body a, Body b, double dt, int budget, java.util.function.DoublePredicate authorize) {
         if (Double.isInfinite(b.mass)) {
             transport.zero();
         } else {
@@ -1792,6 +1800,7 @@ class ContactSolver {
                 close.clear();
                 if (current != published || !u.p.isFinite() || !v.p.isFinite()
                         || !u.rot.isFinite() || !v.rot.isFinite()) return null;
+                if (!authorize.test(0) || current != published) return null;
                 a.p.set(u.p);
                 b.p.set(v.p);
                 a.q.set(u.rot);
@@ -1901,7 +1910,7 @@ class ContactSolver {
             if (intersections(a, b, Geometry.PROPOSED) != 0) return null;
             // A projection during the trial invalidates the proposed impulse and every cut.
             // Until this point both inputs still hold their unmodified pair-frame poses.
-            if (current != published) return null;
+            if (current != published || !authorize.test(work) || current != published) return null;
             var wa = a.inverse.transform(torqueA, new Vector3d());
             var wb = b.inverse.transform(torqueB, new Vector3d());
             a.p.set(u.p);

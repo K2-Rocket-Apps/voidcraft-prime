@@ -100,6 +100,14 @@ class VsOwnedResponseTest {
         var invalid = new VsSurvivor(11, 100, new Vector3d(), new Vector3d(), new Quaterniond(), new Vector3d());
         assertFalse(filters.reactSurvivors(level, pair, 6, .02, impulse, aMoment, bMoment, relative, hull, invalid));
         assertTrue(forces.isEmpty() && torques.isEmpty());
+        assertFalse(filters.canReactSurvivors(level, pair, 6, .02, impulse, moment, bMoment, relative, hull, target));
+        assertTrue(filters.canReactSurvivors(level, pair, 6, .02, impulse, aMoment, bMoment, relative, hull, target));
+        assertTrue(filters.canReactSurvivors(level, pair, 6, .02, impulse, aMoment, bMoment, relative, hull, target));
+        assertTrue(forces.isEmpty() && torques.isEmpty());
+        missing = true;
+        assertFalse(filters.reactSurvivors(level, pair, 6, .02, impulse, aMoment, bMoment, relative, hull, target));
+        assertTrue(forces.isEmpty() && torques.isEmpty());
+        missing = false;
         assertTrue(filters.reactSurvivors(level, pair, 6, .02, impulse, aMoment, bMoment, relative, hull, target));
         assertFalse(filters.react(level, pair, 6, .02, impulse, moment, bMoment));
         assertEquals(2, forces.size());

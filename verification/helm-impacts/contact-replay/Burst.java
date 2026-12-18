@@ -68,6 +68,20 @@ final class Burst {
                 double before = a.energy() + b.energy(), paid = solver.receipts();
                 var linear = momentum(a).add(momentum(b));
                 var spin = angular(a).add(angular(b));
+                if (run == 0 && i == 0) {
+                    // Refuse a proposal that would remove eleven actual bow
+                    // cells. Retrying below must reproduce the original burst.
+                    int[] proposed = {0};
+                    var refused = solver.step(a, b, 1. / 60, 32, work -> {
+                        check(work, shared[0], .001);
+                        for (var c : solver.active)
+                            if (c.q.left > 0 && c.left == 0) proposed[0]++;
+                        return false;
+                    });
+                    if (refused != null || proposed[0] != counts[0] || solver.receiptCount() != 0
+                            || solver.failureCount != 0 || solver.receipts() != paid || a.energy() + b.energy() != before)
+                        throw new AssertionError("refused bow cuts escaped");
+                }
                 long start = System.nanoTime();
                 var result = solver.step(a, b, 1. / 60, 32);
                 long elapsed = System.nanoTime() - start;

@@ -577,6 +577,21 @@ class Replay {
                 || m.receipts() != spent
                 || a.energy() + b.energy() != energy)
             throw new AssertionError("rejected trial changed bodies or material");
+        if (tag.equals("cpu100")) {
+            // dual66 rejected the adapter response after convergence. A
+            // refusal must leave the whole pre-impact state available.
+            int[] calls = {0};
+            var refused = m.step(a, b, 1. / 60, 32, work -> {
+                if (!(work > 0 && hasImpulse(m))) throw new AssertionError("unfinished proposal");
+                calls[0]++;
+                return false;
+            });
+            if (refused != null || calls[0] != 1 || hasImpulse(m)
+                    || !pa.equals(new BodyState(a)) || !pb.equals(new BodyState(b))
+                    || !stock.equals(m.all.stream().map(MaterialState::new).toList())
+                    || m.receiptCount() != 0 || initial != m.failureCount || spent != m.receipts())
+                throw new AssertionError("adapter refusal committed a collision");
+        }
         if (tag.equals("underside") && !remote) {
             // Displace the recorded lower vessel into the upper hull between callbacks.
             // The inherited penetration has no matching work or allowed reload history.
