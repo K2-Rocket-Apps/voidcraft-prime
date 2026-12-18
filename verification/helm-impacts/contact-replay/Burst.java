@@ -36,6 +36,12 @@ final class Burst {
             boolean edge = run == -1;
             var solver = run < 0 ? new ContactSolver(cells) {
                 @Override
+                double resolvedFraction(double extraTravel) {
+                    // Historical snapshots gave the entire load to any faster feature.
+                    return 1;
+                }
+
+                @Override
                 boolean retainMateWork() {
                     return false;
                 }

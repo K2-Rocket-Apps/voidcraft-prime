@@ -691,3 +691,21 @@ trajectory with spin removed must be clear at 31520. This only schedules
 a fresh contact test on a previously surveyed horizontal floor. The
 allowance belongs to this test, not to an arbitrary ship or propulsion
 system. No force, work or terrain edits follow from the forecast alone.
+
+### Pressure at the end of an interlocked underside impact
+
+The tow30 helm flight reached callback 31262 with all 1,257 ordered
+removals acknowledged. The rotating hulls were still in contact. The
+recorded state in `lock30.real.frame.gz` failed the 32-pass solve, even
+with no edits waiting. In trials 27 and 28 the fastest projected corner
+of cells 2433 and 4825 went from 4.59e-8 m/s faster than the existing
+pressure point to 1.14e-8 m/s slower. The lever switched by about 0.30 m
+despite less than a nanometre of additional normal travel.
+
+Scale the available shift continuously over the existing sweep resolution.
+A resolved edge keeps its full travel. The captured step now takes 14
+passes and accounts for 6,720.399 J with no unresolved deformed contact.
+The 400 nominal cube intersections still preclude a native handoff.
+Repeat with remote geometry and require identical results. The old Burst
+controls retain their original corner choice and work tolerances. This
+replay establishes convergence on one step, not separation of the wrecks.

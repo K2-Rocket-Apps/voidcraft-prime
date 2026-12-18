@@ -1093,7 +1093,15 @@ class ContactSolver {
             else leading.lerp(features[i], weight / total);
             gain += weight * (featureSpeeds[i] - speed);
         }
-        if (gain > 0) at.lerp(leading, Math.min(1, (target - speed) * total / gain));
+        double resolved = resolvedFraction((best - speed) * duration);
+        if (gain > 0) at.lerp(leading, Math.min(resolved, (target - speed) * total / gain));
+    }
+
+    double resolvedFraction(double extraTravel) {
+        // Include the current pressure point in the tie. If the fastest
+        // projected corner gains less than the sweep resolution, moving the
+        // entire load there would give a finite torque jump at zero gain.
+        return Math.min(1, extraTravel / EPS);
     }
 
     private double relativeSpeed() {
