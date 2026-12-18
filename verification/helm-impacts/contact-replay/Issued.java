@@ -11,6 +11,7 @@ final class Issued {
         var b = Replay.body(poses.get(1));
         var solver = new ContactSolver(Severity.survey());
         var edits = new ContactEdits(solver);
+        var clocks = new java.util.ArrayList<Long>();
         int advances = 0;
         for (int i = 0; i < 12; i++) {
             var result = solver.step(a, b, 1. / 60, 32);
@@ -19,8 +20,11 @@ final class Issued {
             advances++;
             int before = edits.issued();
             reject(() -> edits.cell(before));
-            edits.publish(result);
-            reject(() -> edits.publish(result));
+            long step = 30L + 6 * i;
+            if (advances > 1) reject(() -> edits.publish(clocks.get(before - 1), result));
+            edits.publish(step, result);
+            reject(() -> edits.publish(step + 1, result));
+            while (clocks.size() < result.receiptEnd()) clocks.add(step);
             if (edits.issued() != result.receiptEnd()) throw new AssertionError();
         }
         if (advances < 2 || edits.issued() < 3) throw new AssertionError();
@@ -30,10 +34,11 @@ final class Issued {
         edits.seal();
         if (edits.drained()) throw new AssertionError("interrupted prefix");
         reject(() -> edits.confirm(0, edits.cell(0)));
-        reject(() -> edits.publish(new StepResult(0, 0, 0, edits.issued(), edits.issued())));
+        reject(() -> edits.publish(200, new StepResult(0, 0, 0, edits.issued(), edits.issued())));
         for (int i = 1; i < solver.receiptCount(); i++) {
             if (edits.drained() || edits.applied() != i || edits.cell(i) != solver.failure(i))
                 throw new AssertionError("lost sealed receipt " + i);
+            if (edits.step(i) != clocks.get(i)) throw new AssertionError("lost failure time");
             edits.confirm(i, edits.cell(i));
         }
         if (!edits.drained()) throw new AssertionError("unconfirmed tail");

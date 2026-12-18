@@ -9,6 +9,8 @@ package dev.voidcraft.adapter.vs.contact;
 final class ContactEdits {
     private final ContactSolver source;
     private final ContactMaterial.Cell[] cells;
+    private final long[] steps;
+    private long previousStep = Long.MIN_VALUE;
     private volatile int issued;
     private volatile int applied;
     private volatile boolean sealed;
@@ -17,15 +19,20 @@ final class ContactEdits {
         if (source.receiptCount() != 0) throw new IllegalStateException("late binding");
         this.source = source;
         cells = new ContactMaterial.Cell[source.all.size()];
+        steps = new long[cells.length];
     }
 
     // Physics thread only, after the corresponding reaction is accepted.
-    void publish(StepResult result) {
+    void publish(long step, StepResult result) {
         int start = issued;
         int end = result.receiptEnd();
-        if (sealed || start != result.firstReceipt() || end < start || end > cells.length
+        if (sealed || step <= previousStep || start != result.firstReceipt() || end < start || end > cells.length
                 || end != source.receiptCount()) throw new IllegalStateException("invalid receipt range");
-        for (int i = start; i < end; i++) cells[i] = source.failure(i);
+        for (int i = start; i < end; i++) {
+            cells[i] = source.failure(i);
+            steps[i] = step;
+        }
+        previousStep = step;
         issued = end;
     }
 
@@ -48,6 +55,11 @@ final class ContactEdits {
     ContactMaterial.Cell cell(int index) {
         if (index < 0 || index >= issued) throw new IllegalStateException("unpublished cell");
         return cells[index];
+    }
+
+    long step(int index) {
+        if (index < 0 || index >= issued) throw new IllegalStateException("unpublished step");
+        return steps[index];
     }
 
     // Server thread only, after revalidation, mutation and readback.
