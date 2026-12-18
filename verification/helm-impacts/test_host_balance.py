@@ -28,6 +28,19 @@ def pair():
 
 
 class HostBalance(unittest.TestCase):
+    def test_owned_commands_must_match_the_adapter_and_be_submitted_once(self):
+        replies = ['VCERODE PARITY 0 1e-9 0 0 0', 'VCERODE RESPONSE 0 balanced',
+                   'VCERODE PARITY 6 0 0 0 5.76e-9', 'VCERODE RESPONSE 6 mapped']
+        self.assertEqual(audit(pair()), audit(pair() + replies))
+        for bad in (replies[1:], replies[:-1], replies + replies[:1], replies + replies[-1:],
+                    replies + ['VCERODE RESPONSE 12 mapped'], replies + ['VCERODE INVALID 12'],
+                    replies[:-1] + ['VCERODE RESPONSE 6 fallback'],
+                    replies[1:] + ['VCERODE PARITY 0 0 nan 0 0'],
+                    replies[1:] + ['VCERODE PARITY 0 0 0 1e-4 0']):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                audit(pair() + bad)
+
+
     def test_physical_work_and_single_replacement(self):
         rows = audit(pair())
         self.assertEqual([r.work for r in rows], [32, 9, 0])

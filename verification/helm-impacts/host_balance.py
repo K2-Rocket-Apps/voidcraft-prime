@@ -35,9 +35,27 @@ def audit(lines):
     if any(line.partition('VCERODE ')[2].startswith('REBASE ') for line in lines):
         sizes['REBASE'] = 7
     frames = {}
+    parity, responses = set(), set()
     for line in lines:
         fields = line.partition('VCERODE ')[2].split()
-        if not fields or fields[0] not in sizes:
+        if not fields:
+            continue
+        if fields[0] == 'INVALID':
+            raise ValueError('rejected survivor mapping')
+        if fields[0] in ('PARITY', 'RESPONSE'):
+            if len(fields) < 3:
+                raise ValueError('short adapter receipt')
+            step = int(fields[1])
+            if fields[0] == 'PARITY':
+                if step in parity or len(fields) != 6 or not all(0 <= float(d) < 1e-6 for d in fields[2:]):
+                    raise ValueError('invalid or duplicate mapping comparison')
+                parity.add(step)
+            else:
+                if step in responses or len(fields) != 3 or fields[2] not in ('mapped', 'balanced'):
+                    raise ValueError('invalid or duplicate response')
+                responses.add(step)
+            continue
+        if fields[0] not in sizes:
             continue
         name = fields[0]
         data = list(map(float, fields[1:]))
@@ -49,6 +67,10 @@ def audit(lines):
         frame[name] = data
     if frames.keys() != {r.step for r in timing}:
         raise ValueError('uncommitted or missing frame')
+    if parity or responses:
+        expected = {k for k, frame in frames.items() if 'MAPPED' in frame}
+        if expected != parity or expected != responses:
+            raise ValueError('missing or unsolicited adapter response')
     results = []
     energy = [0., 0.]
     for first, second in zip(timing[::2], timing[1::2]):
