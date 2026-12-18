@@ -136,7 +136,6 @@ import org.joml.primitives.AABBic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.event.RegisteredListener;
-import org.valkyrienskies.core.api.ships.DragController;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.core.api.ships.ServerShip;
@@ -319,7 +318,7 @@ public final class VsShipAdapter {
             AtomicLong collisionMotionGeneration,
             long collisionActiveAtNanos,
             /** The ship's aerodynamics, read only by Issue #599's flight recorder; may be null. */
-            DragController aerodynamics) {
+            VsAirSample aerodynamics) {
     }
 
     private record DiagnosticForceAt(ModelVector force, ModelPoint at) {
@@ -2024,7 +2023,7 @@ public final class VsShipAdapter {
                     Math.max(1L, publishedFrameVersions),
                     record.collisionMotionGeneration(),
                     record.collisionActiveAtNanos(),
-                    flightRecorder == null ? null : ship.getDragController()));
+                    flightRecorder == null ? null : VsAirSample.capture(ship.getDragController(), System.nanoTime())));
         }
         // One immutable list, published through one atomic write. The physics thread reads the
         // reference once per callback and never sees a half-built working set.
@@ -2210,18 +2209,6 @@ public final class VsShipAdapter {
             }
         }
         double gravity = -DimensionGravity.metresPerSecondSquared(view.dimension());
-        double[] drag = new double[3];
-        double[] lift = new double[3];
-        if (view.aerodynamics() != null) {
-            Vector3dc dragForce = view.aerodynamics().getDragForce();
-            Vector3dc liftForce = view.aerodynamics().getLiftForce();
-            if (dragForce != null && VsConversions.finite(dragForce)) {
-                drag = new double[] {dragForce.x(), dragForce.y(), dragForce.z()};
-            }
-            if (liftForce != null && VsConversions.finite(liftForce)) {
-                lift = new double[] {liftForce.x(), liftForce.y(), liftForce.z()};
-            }
-        }
         flightRecorder.record(view.engineId(), incarnation.ship().epoch().value(), step, System.nanoTime(), delta,
                 new double[] {position.x(), position.y(), position.z()},
                 new double[] {velocity.x(), velocity.y(), velocity.z()},
@@ -2231,7 +2218,7 @@ public final class VsShipAdapter {
                 new double[] {torque.x, torque.y, torque.z},
                 frame == null ? 0L : frame.frameVersion(),
                 frame == null ? -1L : frame.sourceTick().tick(),
-                physShip.isStatic(), drag, lift);
+                physShip.isStatic(), view.aerodynamics());
     }
 
     /**

@@ -1647,9 +1647,14 @@ with more force or torque than that frame gave) until the game thread publishes 
 Two developer instruments come with it:
 
 - `-Dvoidcraft.flightTrace=true` (forwarded by `runServer`) turns on `VsFlightRecorder`, a three-second history of
-  every physics step per ship. Each step's *residual* is the velocity change that neither Voidcraft's applied force,
-  gravity nor Valkyrien Skies' own drag and lift (read from the ship's drag controller) explains: contact and solver
-  alone. A step whose residual passes `-Dvoidcraft.flightTrace.residual` (m/s, default 2), a speed past
+  every physics step per ship. Each step's *residual* estimates the velocity change left after subtracting
+  applied force, gravity and the most recent game-thread observation of VS drag and lift. Several physics
+  steps can share a reading. The residual may include changes in air loads. Do not count it as collision work.
+  On the row for the applied force, `aero_read_age_ms` measures time from the game-thread read to the callback
+  that evaluated the interval. VS does not expose when the underlying force was applied. Missing drag or lift
+  contributes zero and sets `drag_known=false` or `lift_known=false`. A final row with `aero_source=pending`
+  has no following observation yet.
+  A step whose residual passes `-Dvoidcraft.flightTrace.residual` (m/s, default 2), a speed past
   `...speed` (default 150), a frame older than 500 ms (`cause=stale`) or a pose held while the engine reports
   velocity (`cause=held`, Valkyrien Skies' load freeze) writes a `FLIGHTTRACE INCIDENT` block on
   `voidcraft/flight-trace`, and every ship gets a `FLIGHTTRACE SUMMARY` line every 20 s. A hull at rest on the ground
