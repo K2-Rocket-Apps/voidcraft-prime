@@ -77,10 +77,22 @@ def audit(lines):
     parity, responses = set(), set()
     preflight = {}
     checked = any('VCERODE PRECHECK ' in line for line in lines)
+    reviews = any('VCERODE REVIEWED ' in line for line in lines)
+    pending = None
     prior_losses = 0
     for line in lines:
         fields = line.partition('VCERODE ')[2].split()
         if not fields:
+            continue
+        if fields[0] == 'REVIEWED':
+            if len(fields) != 5 or pending is not None:
+                raise ValueError('missing or repeated cut decision')
+            step, start, end = map(int, fields[1:4])
+            material = float(fields[4])
+            if (start != prior_losses or end < start or not math.isfinite(material)
+                    or material < 0 or end > start and material == 0):
+                raise ValueError('stale cut decision')
+            pending = step, end, material
             continue
         if fields[0] == 'PRECHECK':
             if len(fields) != 5 or fields[2] != 'true':
@@ -116,11 +128,22 @@ def audit(lines):
             raise ValueError(f'duplicate {name}')
         if checked and name == 'MAPPED' and data[0] not in preflight:
             raise ValueError('mapping before authorization')
-        if checked and name == 'STEP':
-            if data[0] in preflight and (data[0] not in responses or data[2] != preflight[data[0]]):
+        if reviews and name in ('MAPPED', 'STEP'):
+            if pending is None or pending[0] != data[0]:
+                raise ValueError('missing prior cut review')
+            # The ship-pair solver has no terrain or ejecta work channel.
+            # Its reviewed material sum must explain all the proposed work.
+            if name == 'STEP':
+                if pending[1] != data[3] or not math.isclose(pending[2], data[2], rel_tol=1e-12, abs_tol=1e-5):
+                    raise ValueError('commit differs from reviewed cuts')
+                pending = None
+        if name == 'STEP':
+            if checked and data[0] in preflight and (data[0] not in responses or data[2] != preflight[data[0]]):
                 raise ValueError('commit differs from authorization')
             prior_losses = data[3]
         frame[name] = data
+    if pending is not None:
+        raise ValueError('uncommitted cut decision')
     if frames.keys() != {r.step for r in timing}:
         raise ValueError('uncommitted or missing frame')
     if checked or parity or responses:

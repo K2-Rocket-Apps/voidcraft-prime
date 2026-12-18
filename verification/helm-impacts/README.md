@@ -2177,3 +2177,43 @@ the server still had 508 of 1,677 paid failures pending at the first
 outward motion. Client delivery was incomplete. The maximum server hook
 duration was 176.62 ms and p95 was 110.99 ms. This single comparison
 cannot establish a causal performance change.
+
+### Forward-only ledger and delivery checks
+
+The straight runs removed the Up trigger and its key handler. These are
+automated seated flights in an instrumented integrated Minecraft server
+with two full 2,436-block Endeavours in space, no shields, increased
+tracking distance, eight forced target chunks and ordinary damage off.
+They exercise the experimental owner outside both distributed development
+JARs. Quote80, like the earlier control probes, had the additional Up input.
+
+| Run | Closing m/s | Losses A / B | Deepest A / B | Work GJ | Export GJ | Server edits by reversal | Native return |
+| --- | ---: | --- | --- | ---: | ---: | --- | --- |
+| straight85 | 10.86 | 4 / 5 | 5 / 2 | 0.10204 | 0.00032 | 9 / 9 | Yes |
+| straight87 | 10.86 | 4 / 5 | 5 / 2 | 0.10284 | 0.00032 | 9 / 9 | Yes |
+| straight82 | 30.47 | 54 / 101 | 9 / 12 | 0.62411 | 0.03226 | 155 / 155 | No |
+| straight83 | 49.74 | 177 / 277 | 15 / 17 | 1.56569 | 0.24793 | 393 / 449 | No |
+| straight84 | 99.75 | 541 / 1,120 | 32 / 36 | 5.31176 | 4.07267 | 1,298 / 1,660 | No |
+
+Deepest means an affected coordinate measured from the struck end. It
+does not imply a continuous cleared channel. Work includes later loading
+under helm thrust. Export is the kinetic energy carried out of the hull
+by failed material. Neither quantity alone measures initial kinetic energy.
+Straight83 had five later failures and incomplete client sampling.
+Straight84 had one later failure. Its sampled client had 1,539 of the
+initial 1,660 removals at its own reversal. The pilot died in vacuum
+after impact. The final census recorded 211 conduits, four reactor cores,
+eight main engines and 17 lift engines missing. Surviving functionality
+still requires a separate test. Across 20 affected ticks the median
+server hook took 80.27 ms and p95 was 111.81 ms on this shared machine.
+This fails the budget.
+
+For logs with REVIEWED rows, host_balance.py requires exactly one
+preflight cut range per step, before the mapped reaction. Its starting
+ordinal must match the previously published prefix, its end must match
+the current failures and the independently summed material work must
+agree with the ship-pair work. All 5,290 intervals in the table matched.
+The straight81 flight with the refused final step is excluded and fails
+the complete audit. Host velocity and energy errors remain separate
+measurements. For example straight84 had a net survivor energy residual
+of about -4.33 kJ over the measured transitions.

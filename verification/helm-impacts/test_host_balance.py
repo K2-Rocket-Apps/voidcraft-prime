@@ -127,3 +127,28 @@ class HostBalance(unittest.TestCase):
                 audit([l.replace(old, new) for l in pair()])
         with self.assertRaises(ValueError):
             audit(pair() + [next(l for l in pair() if 'MAPPED' in l)])
+
+    def test_reviewed_work_and_failure_prefix_must_reach_the_same_host_step(self):
+        data = []
+        reviews = {0: '0 1 32', 6: '1 1 9', 12: '1 1 0'}
+        for line in pair():
+            if ' STEP ' in line:
+                k = int(line.split()[2])
+                data.append(f'VCERODE REVIEWED {k} {reviews[k]}')
+            data.append(line)
+        # The live adapter maps the reaction before publishing STEP.
+        for i, row in enumerate(data):
+            if " MAPPED " in row:
+                data[i-1], data[i] = row, data[i-1]
+        self.assertEqual(audit(data), audit(pair()))
+        first = 'VCERODE REVIEWED 0 0 1 32'
+        index = data.index(first)
+        for replacement in ('', '0 0 0 32', '0 1 1 32', '0 0 1 nan', '0 0 1 33', '6 0 1 32'):
+            changed = data.copy()
+            changed[index] = 'VCERODE REVIEWED ' + replacement if replacement else ''
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                audit(changed)
+        for bad in (data + [first], data + ['VCERODE REVIEWED 18 1 1 0'],
+                    data[:index] + data[index+1:] + [first]):
+            with self.assertRaises(ValueError):
+                audit(bad)
