@@ -211,7 +211,45 @@ final class ReceiptReplay {
         }
     }
 
+    // The pilot advanced 15 m between 1098 and 1099 as the hull yawed.
+    // Only 26 edits fit before observation. Replay the published subset
+    // within the sweep, excluding terrain already delivered before 1098.
+    private static void rotatingDeck() throws IOException {
+        var path = new HashMap<Rock, Integer>();
+        var blocked = new HashSet<Integer>();
+        var q = new ReceiptOrder((x,y,z) -> path.getOrDefault(new Rock(x,y,z), -1));
+        q.begin(916);
+        double[] pose = null, box = null;
+        for (String line : java.nio.file.Files.readAllLines(java.nio.file.Path.of("turn-crew.txt"))) {
+            String[] s = line.split(" ");
+            switch (s[0]) {
+                case "pose" -> pose = Arrays.stream(s).skip(1).mapToDouble(Double::parseDouble).toArray();
+                case "box" -> box = Arrays.stream(s).skip(1).mapToDouble(Double::parseDouble).toArray();
+                case "rock" -> path.put(new Rock(Integer.parseInt(s[2]), Integer.parseInt(s[3]),
+                        Integer.parseInt(s[4])), Integer.parseInt(s[1]));
+                case "blocked" -> blocked.add(Integer.parseInt(s[1]));
+                default -> throw new AssertionError(line);
+            }
+        }
+        require(pose.length == 16 && box.length == 9 && blocked.size() == 6 && path.size() == 176);
+        q.project((box[0]+box[3])/2, box[1]+.04, (box[2]+box[5])/2, 0, 0, 0, .34, 1.8);
+        // Local foot position used to enter the helm, transformed by the recorded body.
+        q.deck(new org.joml.Vector3d(-28669953.5, 130, 12290062.2),
+                new org.joml.Vector3d(pose[9],pose[10],pose[11]),
+                new org.joml.Quaterniond(pose[12],pose[13],pose[14],pose[15]),
+                new org.joml.Vector3d(pose[0],pose[1],pose[2]),
+                new org.joml.Vector3d(pose[3],pose[4],pose[5]),
+                new org.joml.Vector3d(pose[6],pose[7],pose[8]), .34, 1.8);
+        q.project((box[0]+box[3])/2, box[1]+.04, (box[2]+box[5])/2, box[6],box[7],box[8],.34,1.8);
+        for (int i = 0; i < 26; i++) {
+            blocked.remove(q.next());
+            q.confirm(q.next());
+        }
+        if (!blocked.isEmpty()) throw new AssertionError("ridge97 pilot intersects " + blocked);
+    }
+
     public static void main(String[] args) throws IOException {
+        rotatingDeck();
         delayedTrace();
         sharedWakeup();
         latePublication();

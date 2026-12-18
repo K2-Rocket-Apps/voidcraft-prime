@@ -45,6 +45,18 @@ public final class ReceiptOrder {
         if (head == id) head = applied.nextClearBit(head);
     }
 
+    /** Predict from a known place on deck when the server player pose trails
+     * the physics callback. Angular velocity is expressed in world space. */
+    public void deck(org.joml.Vector3dc local, org.joml.Vector3dc origin, org.joml.Quaterniondc rotation,
+                     org.joml.Vector3dc center, org.joml.Vector3dc linear, org.joml.Vector3dc spin,
+                     double radius, double height) {
+        if (head >= end) return;
+        var arm = local.sub(origin, new org.joml.Vector3d()).rotate(rotation);
+        var velocity = spin.cross(arm, new org.joml.Vector3d()).add(linear);
+        var at = arm.add(center);
+        project(at.x, at.y, at.z, velocity.x, velocity.y, velocity.z, radius, height);
+    }
+
     // Walk the next three game ticks in half-block increments. A forecast only changes
     // commit order. It never creates an edit, authorizes removal or pays damage.
     public void project(double x, double y, double z, double vx, double vy, double vz,
