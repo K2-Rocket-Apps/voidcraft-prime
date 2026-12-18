@@ -151,6 +151,46 @@ class Replay {
             throw new AssertionError("rotation was integrated");
     }
 
+    static void checkRotationForecast() throws IOException {
+        List<String> rows;
+        try (var reader =
+                new BufferedReader(
+                        new InputStreamReader(
+                                new GZIPInputStream(
+                                        Files.newInputStream(Path.of("spin.txt.gz")))))) {
+            rows = reader.lines().toList();
+        }
+        if (rows.size() != 3 * 1772) throw new AssertionError("incomplete rotation sample");
+        double peak = 0;
+        for (int k = 0; k < rows.size(); k += 3) {
+            var loads =
+                    Arrays.stream(rows.get(k).split(" "))
+                            .mapToDouble(Double::parseDouble)
+                            .toArray();
+            var ship = body(rows.get(k + 1));
+            var rotation =
+                    Arrays.stream(rows.get(k + 2).split(" "))
+                            .mapToDouble(Double::parseDouble)
+                            .toArray();
+            var expected = new Quaterniond(rotation[0], rotation[1], rotation[2], rotation[3]);
+            var pose = new ContactSolver.Pose();
+            pose.drive =
+                    new ContactSolver.Pose.Drive(
+                            triple(loads, 2),
+                            triple(loads, 5),
+                            triple(loads, 8),
+                            triple(loads, 11));
+            pose.set(ship, 1. / 60, new Vector3d(), ship.I.transform(triple(loads, 14)), 1);
+            var diff = pose.rot.difference(expected);
+            peak =
+                    Math.max(
+                            peak,
+                            2 * Math.sqrt(diff.x * diff.x + diff.y * diff.y + diff.z * diff.z));
+        }
+        System.out.println("peak rotation forecast error (radians) " + peak);
+        check(peak, 0, 1e-10);
+    }
+
     static void checkReload(List<ReplayMaterials.Cell> cells) {
         var c = new ContactSolver(cells).l[0];
         // A surviving sliver with a nearly exhausted hardening range.
@@ -280,6 +320,7 @@ class Replay {
 
     public static void main(String[] args) throws Exception {
         checkStalledPair();
+        checkRotationForecast();
         run("lift100");
         run("arm100");
         run("stable100");

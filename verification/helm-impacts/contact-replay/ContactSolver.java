@@ -116,11 +116,50 @@ class ContactSolver {
         Vector3d p = new Vector3d(), v = new Vector3d(), w = new Vector3d(), arm = new Vector3d();
         Quaterniond rot = new Quaterniond();
 
+        // Effective velocity alone suffices for the work equation, but not for swept orientation.
+        // The native Classic mode integrates the turning lever and normalizes every substep.
+        record Drive(
+                Vector3d initialSpin,
+                Vector3d lever,
+                Vector3d scaledForce,
+                Vector3d angularChange) {}
+
+        Drive drive;
+
+        private void predictOrientation(
+                Body body, double dt, Vector3d angularImpulse, double sign) {
+            if (drive == null) {
+                // Historical trials and the isolated fixed-mass control used a single mean spin.
+                rot.set(body.q).integrate(dt, w.x, w.y, w.z).normalize();
+                return;
+            }
+            var omega = new Vector3d(drive.initialSpin());
+            var lever = new Vector3d(drive.lever());
+            var force = drive.scaledForce();
+            var torque =
+                    new Vector3d(drive.angularChange()).sub(lever.cross(force, new Vector3d()));
+            var change = body.inverse.transform(angularImpulse, new Vector3d()).mul(sign);
+            var sum = new Vector3d();
+            var step = new Quaterniond();
+            int substeps = 20;
+            double halfStep = dt / (2 * substeps);
+            rot.set(body.q);
+            for (int k = 0; k < substeps; k++) {
+                omega.fma(1.0 / substeps, lever.cross(force, sum).add(torque).add(change));
+                step.set(halfStep * omega.x, halfStep * omega.y, halfStep * omega.z, 1).normalize();
+                rot.premul(step);
+                omega.mul(1 / Math.sqrt(1 + halfStep * halfStep * omega.lengthSquared()));
+                step.transform(lever);
+                step.transform(torque);
+            }
+            rot.normalize();
+        }
+
         void set(Body h, double dt, Vector3d j, Vector3d spin, double sign) {
             v.set(h.v).fma(sign * .525 / h.mass, j);
             w.set(h.spin).fma(sign * .525, h.inverse.transform(spin, new Vector3d()));
             p.set(h.p).fma(dt, v);
-            rot.set(h.q).integrate(dt, w.x, w.y, w.z).normalize();
+            predictOrientation(h, dt, spin, sign);
             arm.set(h.p).fma(.475 * dt, h.v);
             for (int k = 0; k < 3; k++) {
                 start[k] = new Vector3d().setComponent(k, 1).rotate(h.q);
