@@ -56,6 +56,11 @@ final class FlightSectionsTest {
         for (int i = 0; i < 315-31; i++) pending.add(() -> {});
         require(path.lighting(pending, 10, .158781205, 31, () -> 0) == 54);
         require(pending.size() == 230);
+        // A frame can cover several client ticks and end with identical
+        // current and previous tick transforms on the last tick.
+        var last = new FlightSections(0, 80, -32, 0, 0, 0);
+        require(stopped.lighting(pending, 10, .25, 25, () -> 0, last) == 77);
+        require(pending.size() == 153);
         // If tasks add more work, do not drain it in the same pass.
         jobs.clear();
         jobs.add(() -> jobs.add(() -> done.add(4)));

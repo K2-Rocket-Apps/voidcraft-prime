@@ -24,8 +24,17 @@ public record FlightSections(double x, double y, double z, double vx, double vy,
     // FIFO order and never schedule a second propagation pass.
     public int lighting(java.util.Deque<Runnable> jobs, int radius, double seconds, int processed,
                         java.util.function.LongSupplier clock) {
+        return lighting(jobs, radius, seconds, processed, clock, null);
+    }
+
+    public int lighting(java.util.Deque<Runnable> jobs, int radius, double seconds, int processed,
+                        java.util.function.LongSupplier clock, FlightSections previous) {
         if (radius < 1 || processed < 0 || !Double.isFinite(seconds) || seconds <= 0) return 0;
         double travel = (Math.abs(vx) + Math.abs(vz)) * Math.min(.25, seconds);
+        if (previous != null) {
+            double motion = Math.abs(x - previous.x) + Math.abs(z - previous.z);
+            if (motion <= radius * 16.0) travel = Math.max(travel, motion);
+        }
         // Crossing one column admits at most a strip of 2r+1 chunks.
         double arriving = travel * (2.0 * radius + 1) / 16;
         // Existing jobs must also fit in the travel time to half the
