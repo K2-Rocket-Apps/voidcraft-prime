@@ -11,7 +11,38 @@ import org.joml.Vector3d;
 
 /** Compare the repeated handoff checks on two stock hulls against the separate scans. */
 final class OverlapScan extends ContactSolver {
-    private long probes;
+    private long probes, walks;
+
+    @Override
+    void pairs(Manifold.Body a, Manifold.Body b) {
+        walks++;
+        super.pairs(a, b);
+    }
+
+    private void checkSeparated() throws Exception {
+        var lines = Files.readAllLines(Path.of("approach30.txt"));
+        var a = Replay.body(lines.get(0));
+        var b = Replay.body(lines.get(1));
+        b.p.set(a.p).add(0, 0, 300);
+        a.v.zero();
+        b.v.set(0, 0, 100);
+        var start = new Vector3d(b.p);
+        var sentinel = new Vector3d(-99, -99, -99);
+        l[0].q.center.set(sentinel);
+        j.set(33, 0, -1);
+        var step = step(a, b, 1. / 60, 1);
+        if (step == null || step.spent() != 0 || j.lengthSquared() != 0
+                || b.p.distance(start.fma(1. / 60, b.v)) > 1e-8)
+            throw new AssertionError("free flight changed during drainage");
+        if (inspect(a, b).raw() != 0 || nativeOverlaps(a, b) != 0)
+            throw new AssertionError("invented overlap");
+        if (walks != 0 || !l[0].q.center.equals(sentinel))
+            throw new AssertionError("still visiting separated hulls during drainage");
+        b.p.set(a.p).add(0, 0, 75);
+        b.v.set(0, 0, -300);
+        step(a, b, .5, 1);
+        if (walks == 0) throw new AssertionError("skipped crossing with disjoint endpoints");
+    }
 
     private OverlapScan(List<ReplayMaterials.Cell> cells) {
         super(cells);
@@ -68,6 +99,7 @@ final class OverlapScan extends ContactSolver {
         var full = new OverlapScan(cells);
         var indexed = new OverlapScan(cells);
         checkApproaches(full);
+        new OverlapScan(cells).checkSeparated();
         int hits = 0;
         for (int i = 0; i < 40; i++) {
             int count = full.localOverlaps(a, b);

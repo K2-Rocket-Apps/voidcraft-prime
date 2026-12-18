@@ -1339,6 +1339,16 @@ class ContactSolver {
         }
     }
 
+    // While waiting for native geometry to catch up, keep checking for renewed
+    // contact. Enclose even the original, unbroken cells at every rotation about
+    // the current mass centres. End-point disjointness alone would miss crossings.
+    private boolean separated(Body a, Body b, double dt) {
+        double range = boundsA.middle().distance(a.origin) + boundsA.half().length()
+                + boundsB.middle().distance(b.origin) + boundsB.half().length();
+        double reach = range * (1 + 2e-6) + a.v.distance(b.v) * dt + 1e-7;
+        return a.p.distance(b.p) > reach && Double.isFinite(reach);
+    }
+
     private int trialPasses;
 
     private StepResult local(Body a, Body b, double dt, int budget) {
@@ -1363,6 +1373,20 @@ class ContactSolver {
             trialPasses = pass;
             u.set(a, dt, p, q, -1);
             v.set(b, dt, p, z, 1);
+            if (pass == 1 && separated(a, b, dt)) {
+                clearLoads();
+                pairs.clear();
+                active.clear();
+                waiting.clear();
+                close.clear();
+                if (current != published || !u.p.isFinite() || !v.p.isFinite()
+                        || !u.rot.isFinite() || !v.rot.isFinite()) return null;
+                a.p.set(u.p);
+                b.p.set(v.p);
+                a.q.set(u.rot);
+                b.q.set(v.rot);
+                return new StepResult(0, pass);
+            }
             pairs(a, b);
             for (int i = 0; i < 9; i++) {
                 Arrays.fill(matrix[i], 0);
@@ -1603,6 +1627,7 @@ class ContactSolver {
         boolean checkOpening = proposed || mode == Geometry.UNRESOLVED;
         Set<Pair> candidates = null;
         // pairs() already set the candidate axes for the final trial.
+        if (!proposed && separated(a, b, 0)) return new OverlapCounts(0, 0);
         if (!proposed) grid.axes(a, b);
         int count = 0, raw = 0;
         var at = new Vector3d();
