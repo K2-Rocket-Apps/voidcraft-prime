@@ -8,6 +8,22 @@ import org.joml.Vector3d;
 import java.util.*;
 
 class ContactSolver {
+    // Trial bulk mass per cubic metre. Valid only for the surveyed terrain catalog.
+    static double density(String name) {
+        if (name.contains("_leaves")) return 10;
+        if (name.contains("_log")) return 600;
+        if (name.contains("snow")) return 100;
+        if (name.contains("ice")) return 950;
+        if (name.contains("dirt") || name.contains("grass_block") || name.contains("gravel"))
+            return 1600;
+        return 2700;
+    }
+
+    final Vector3d rockMomentum = new Vector3d(),
+            groundMomentum = new Vector3d(),
+            rockMoment = new Vector3d(),
+            groundMoment = new Vector3d();
+    double debrisEnergy, inelastic, sweptMass;
 
     // The same 2 cm travel floor as CollisionWitnessTracker.
     // A stale pose is a break in the measured trajectory. Do not feed the
@@ -566,7 +582,12 @@ class ContactSolver {
         j.zero();
         torqueA.zero();
         torqueB.zero();
+        rockMomentum.zero();
+        groundMomentum.zero();
+        rockMoment.zero();
+        groundMoment.zero();
         double paid = 0;
+        debrisEnergy = inelastic = sweptMass = 0;
         for (var pair : pairs) {
             TrialCell x = pair.x, y = pair.y;
             double t = sweep(x, y);
@@ -601,6 +622,18 @@ class ContactSolver {
             int a = x.face(normal, u.end), b = y.face(normal, v.end);
             double ca = x.span(a, normal, u), cb = y.span(b, normal, v);
 
+            // A cut of length lb sweeps perMeter*lb kg of stationary material.
+            // Its interface travels a fraction lb/depth of the incident displacement.
+            // With no terrain body, the original two-hull pressure law is unchanged.
+            double speed = travel / dt;
+            double perMeter =
+                    Double.isInfinite(rightBody.mass)
+                            ? density(y.q.c.state())
+                                    * y.size.get((b + 1) % 3)
+                                    * y.size.get((b + 2) % 3)
+                                    / cb
+                            : 0;
+            double inertial = perMeter * speed * speed;
             double ka = x.slope(a, ca), kb = y.slope(b, cb);
             double pa = ka * (1 - x.size.get(a)) * ca, pb = kb * (1 - y.size.get(b)) * cb;
             {
@@ -608,8 +641,14 @@ class ContactSolver {
                 pa = ka * x.yieldAt(x.size.get(a)) * ca;
                 pb = kb * y.yieldAt(y.size.get(b)) * cb;
                 double qa = depth - ra, qb = depth - rb;
-                boolean lowA = ka * ra + pa >= kb * qa + pb * Math.min(1, qa / rb);
-                boolean lowB = kb * rb + pb >= ka * qb + pa * Math.min(1, qb / ra);
+                boolean lowA =
+                        ka * ra + pa
+                                >= kb * qa
+                                        + pb * Math.min(1, qa / rb)
+                                        + inertial * Math.pow(Math.max(0, qa) / depth, 2);
+                boolean lowB =
+                        kb * rb + pb + inertial * Math.pow(Math.min(1, rb / depth), 2)
+                                >= ka * qb + pa * Math.min(1, qb / ra);
                 if (ra > 0 && lowA) {
                     ka += pa / ra;
                     pa = 0;
@@ -621,9 +660,22 @@ class ContactSolver {
             }
             double la = Math.max(0, Math.min(depth, (kb * depth + pb - pa) / (ka + kb))),
                     lb = depth - la;
+            if (inertial > 0) {
+                // Balance face forces with the terrain momentum flux. Solve for the
+                // fraction f of closure on the terrain side using the positive root
+                // of inertial*f^2 + rate*f = deficit, avoiding cancellation.
+                double deficit = Math.max(0, ka * depth + pa - pb);
+                double rate = (ka + kb) * depth;
+                double fraction =
+                        2 * deficit / (rate + Math.sqrt(rate * rate + 4 * inertial * deficit));
+                lb = depth * Math.min(1, fraction);
+                la = depth - lb;
+            }
             double limitA = x.size.get(a) * ca, limitB = y.size.get(b) * cb;
             if (la >= limitA || lb >= limitB) {
-                if (x.left <= y.left && depth >= limitA || depth < limitB) {
+                if (x.left <= y.left + inertial * limitB * Math.min(1, limitB / depth)
+                                && depth >= limitA
+                        || depth < limitB) {
                     la = limitA;
                     lb = 0;
                 } else {
@@ -632,12 +684,27 @@ class ContactSolver {
                 }
             }
             double wx = x.trim(a, normal, u, la, 1), wy = y.trim(b, normal, v, lb, -1);
-            double amount = dt * (wx + wy) / travel;
+            // Split the impulse into the foundation reaction and momentum of ejecta.
+            // Only the latter carries kinetic energy. Impact losses and irreversible
+            // work in the solid materials are distinct entries.
+            double swept = perMeter * lb;
+            double interfaceSpeed = swept > 0 ? speed * (lb / depth) : 0;
+            double momentum = swept * interfaceSpeed;
+            double kinetic = .5 * swept * interfaceSpeed * interfaceSpeed * dir.lengthSquared();
+            double extraction = momentum * speed;
+            sweptMass += swept;
+            debrisEnergy += kinetic;
+            inelastic += extraction - kinetic;
+            rockMomentum.fma(momentum, dir);
+            rockMoment.fma(momentum, ab);
+            groundMomentum.fma((wx + wy) / speed, dir);
+            groundMoment.fma((wx + wy) / speed, ab);
+            double amount = dt * (wx + wy + extraction) / travel;
             if (amount > 0) preconditionContact(.525 * dt * amount / travel, ratio);
             j.fma(amount, dir);
             torqueA.fma(amount, aa);
             torqueB.fma(amount, ab);
-            paid += wx + wy;
+            paid += wx + wy + extraction;
         }
         return paid;
     }
@@ -688,7 +755,11 @@ class ContactSolver {
     }
 
     StepResult local(Body a, Body b, double dt, int budget) {
-        transport.set(a.v).mul(a.mass).fma(b.mass, b.v).div(a.mass + b.mass);
+        if (Double.isInfinite(b.mass)) {
+            transport.zero();
+        } else {
+            transport.set(a.v).mul(a.mass).fma(b.mass, b.v).div(a.mass + b.mass);
+        }
 
         var p = new Vector3d();
         var q = new Vector3d();
