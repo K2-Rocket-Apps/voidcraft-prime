@@ -56,3 +56,24 @@ Use Java 17 for the reference implementation. A native library cannot acquire na
 The fastest large batch already consumes most of a 60 Hz step before geometry, coupled rotation, edits or replication. The comparison does not benchmark a complete collision engine. Prioritize reducing the active set and sharing work across each connected group of bodies. If a full profile justifies a native kernel, use a single buffered call per group and test numerical parity and fallback on each OS and CPU architecture.
 
 C++ supports [Jolt](https://github.com/jrouwe/JoltPhysics/blob/master/LICENSE) (MIT) and [Bullet](https://github.com/bulletphysics/bullet3/blob/master/LICENSE.txt) (zlib with exceptions). Rust supports [Parry](https://github.com/dimforge/parry/blob/master/LICENSE) and [Rapier](https://github.com/dimforge/rapier/blob/master/LICENSE) (Apache 2.0). A query library might reduce bespoke geometry code. Running another rigid-body world would require synchronizing mass, constraints, stepping and every third-body interaction. Neither native approach eliminates the need for a server journal, cross-platform build and loading tests, or a supported filter. No new native runtime dependency is selected.
+
+## Filter lifetime in the adapter experiment
+
+`VsContactFilters` records successful changes to the engine filter for
+a dimension and an unordered pair of body IDs. It retains each participating
+ship incarnation. A different ship incarnation cannot release or reacquire
+a filter that still belongs to an earlier binding. Ground is represented
+by the actual ground body ID and no second ship handle. A rejected disable
+leaves no record. A rejected enable leaves the record intact. This table
+does not own engine objects, decide eligibility, or certify geometry.
+Only the disposable flight rig calls it so far.
+
+In the filter44 integrated test the first acquisition succeeded at
+4.181 m positive clearance. Release succeeded at 0.208 m, followed by a
+distinct ground acquisition. The save confirmed 1,508 upper ship losses
+plus 244 during the fall and 91 lower ship losses. At first outward
+movement the physics callback had observed only 212 of 1,419 then reported
+cells on the server. The ground audit also failed the measured linear
+response check at step 30368 (0.00348 m/s). Successful filter calls do
+not qualify this for gameplay. Session teardown and recovery after a
+missing body still require an explicit ownership protocol.
