@@ -24,7 +24,7 @@ def ground(lines):
         p = line.partition('LAND ')[2].split()
         if not p:
             continue
-        require(p[0] not in ('TOW', 'MISSING', 'FAULT', 'RETURN'), 'interrupted or assisted fall')
+        require(p[0] not in ('TOW', 'MISSING', 'FAULT', 'RETURN', 'AIR_DISABLED'), 'interrupted, assisted or modified fall')
         if p[0] == 'INPUT':
             last = int(p[1])
         elif p[0] == 'STATIC':

@@ -20,6 +20,10 @@ class Ground(unittest.TestCase):
         self.assertEqual((len(rows), rows[-1].kind), (120, 'support'))
         require_motion(rows)
 
+    def test_disabled_aerodynamics_is_only_a_diagnostic(self):
+        with self.assertRaises(ValueError):
+            ground(["LAND AIR_DISABLED 1"] + supported())
+
     def test_tow_or_incomplete_hold_does_not_count(self):
         for trace in [supported() + ['LAND TOW 6 0 100 0'], supported()[:-3],
                       supported()[:5] + supported()[6:], supported() + ['LAND FAULT stale']]:
