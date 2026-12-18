@@ -492,6 +492,7 @@ class Replay {
         var m =
                 new ContactSolver(cells) {
                     final Set<Long> scheduled = new HashSet<>();
+                    int sortSweeps;
 
                     @Override
                     boolean retainMateWork() {
@@ -521,6 +522,14 @@ class Replay {
                     }
 
                     @Override
+                    boolean stillSeparate(TrialCell x, TrialCell y, int index) {
+                        boolean skip = super.stillSeparate(x, y, index);
+                        if (skip && super.sweep(x, y) <= 1)
+                            throw new AssertionError("cached plane hid a swept contact");
+                        return skip;
+                    }
+
+                    @Override
                     void sample(TrialCell x, TrialCell y) {
                         if (close.size() == 1) scheduled.clear();
                         long key = ((long) x.id << 32) | y.id;
@@ -533,6 +542,7 @@ class Replay {
                     @Override
                     double sweep(TrialCell x, TrialCell y) {
                         long key = ((long) x.id << 32) | y.id;
+                        if (!routing) sortSweeps++;
                         if (!routing && !Double.isNaN(contacts.time(key)))
                             throw new AssertionError("sorting repeated a known sweep");
                         return super.sweep(x, y);
@@ -614,7 +624,12 @@ class Replay {
             b.p.set(pb.position());
         }
         long start = System.nanoTime();
+        m.sortSweeps = 0;
         var result = m.step(a, b, 1. / 60, 32);
+        // The unoptimized interlock repeatedly swept empty gaps for ordering.
+        // Allow a fresh search plus one change of separating plane on average.
+        if (tag.equals("straight100") && m.sortSweeps > 2 * m.close.size())
+            throw new AssertionError(m.sortSweeps + " ordering sweeps for " + m.close.size() + " candidates");
         double ms = (System.nanoTime() - start) / 1e6;
         if (result == null || !(result.spent() > 0))
             throw new AssertionError("failed physical solve at " + lines.get(0));

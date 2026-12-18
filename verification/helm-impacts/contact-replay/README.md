@@ -1219,3 +1219,20 @@ laterally by plus or minus one micrometre also has to converge and conserve
 momentum and work. The 389 original box intersections still prevent return
 to native physics. Resolving this one step does not certify safe handoff,
 timely client delivery or gameplay performance.
+
+### Rechecking empty gaps
+
+In the straight100 interlock, 323 candidate pairs required 7,811 full
+ordering sweeps in the final solve. A pending pair now remembers the axis
+that last separated its boxes. On retry it recomputes the projections
+and supports at both endpoints using the current axes. If that single
+axis no longer rules out the contact, the complete sweep runs again.
+The check does not replace a scheduled contact's work calculation.
+
+Across straight100, cpu100, press100, slide100, lock30, bearing100 and
+window100, including their remote geometry variants and refusal probes,
+the instrumented full ordering sweep count fell from 105,019 to 32,010.
+All 67,086 work sweeps remained. The 14 final step results matched exactly.
+Replay independently repeats a full sweep behind each successful shortcut
+and fails if a hit was omitted. Counts exclude those verification calls.
+This measures work in the search, not end-to-end server tick time.

@@ -710,7 +710,10 @@ class ContactSolver {
                     thin = Math.max(-begin, -end);
                     shearPlane.set(k).mul(dir);
                 }
-                if (begin >= -EPS && end >= -EPS) return 2;
+                if (begin >= -EPS && end >= -EPS) {
+                    if (!routing) rejectedAxis = index;
+                    return 2;
+                }
                 if (end >= -EPS) hi = Math.min(hi, begin / (begin - end));
                 else if (begin > end && begin / (begin - end) > lo) {
                     lo = begin / (begin - end);
@@ -986,6 +989,7 @@ class ContactSolver {
         long key = ((long) x.id << 32) | y.id;
         double entry = contacts.time(key);
         if (Double.isNaN(entry)) {
+            rejectedAxis = -1;
             double toi = sweep(x, y);
             if (toi > 1) return;
             entry = toi;
@@ -999,6 +1003,22 @@ class ContactSolver {
     }
 
     private final List<Pair> waiting = new ArrayList<>();
+    private byte[] separators = new byte[64];
+    private int rejectedAxis;
+
+    // Recheck one plane before repeating the full ordering sweep. The index is
+    // only a hint. Rotation can change which axes exist and their order, so
+    // use both endpoints and both radii from this trial, exactly as in sweep.
+    // No scheduled pair or material work sweep can bypass the full test.
+    boolean stillSeparate(TrialCell x, TrialCell y, int index) {
+        if (index < 0 || index >= directions) return false;
+        var axis = axes[index];
+        double s = y.x.sub(x.x, delta).dot(axis.first);
+        double e = y.y.sub(x.y, last).dot(axis.last);
+        double w = axis.radius(0, x.size) + axis.radius(3, y.size);
+        double z = axis.radius(6, x.size) + axis.radius(9, y.size);
+        return (s - w >= -EPS && e - z >= -EPS) || (-s - w >= -EPS && -e - z >= -EPS);
+    }
     // A previously missed pair can enter at a time already occupied by another.
     // Restore exactly the original x-array, then y-lattice order for ties.
     private static final Comparator<Pair> ENTRY_ORDER = Comparator.comparingDouble(Pair::toi)
@@ -1037,9 +1057,15 @@ class ContactSolver {
             int keep = 0;
             for (int i = 0; i < waiting.size(); i++) {
                 Pair pair = waiting.get(i);
-                int count = pairs.size();
-                sample(pair.x, pair.y);
-                if (pairs.size() == count) waiting.set(keep++, pair);
+                int index = separators[i];
+                if (!stillSeparate(pair.x, pair.y, index)) {
+                    int count = pairs.size();
+                    sample(pair.x, pair.y);
+                    if (pairs.size() != count) continue;
+                    index = rejectedAxis;
+                }
+                separators[keep] = (byte) index;
+                waiting.set(keep++, pair);
             }
             if (keep < waiting.size()) waiting.subList(keep, waiting.size()).clear();
             if (pairs.size() != oldSize) pairs.sort(ENTRY_ORDER);
@@ -1118,7 +1144,12 @@ class ContactSolver {
                             active.add(y);
                             int count = pairs.size();
                             sample(x, y);
-                            if (pairs.size() == count) waiting.add(candidate);
+                            if (pairs.size() == count) {
+                                if (waiting.size() == separators.length)
+                                    separators = Arrays.copyOf(separators, separators.length * 2);
+                                separators[waiting.size()] = (byte) rejectedAxis;
+                                waiting.add(candidate);
+                            }
                         }
             }
         pairs.sort(Comparator.comparingDouble(Pair::toi));
