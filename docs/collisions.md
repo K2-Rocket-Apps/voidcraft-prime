@@ -203,6 +203,14 @@ inferring the active native backend from the configuration.
 
 The initial speed limits in ADR-0166 apply before any contact leaves the tracker. The maximum is 300 m/s at a
 three-cell axial wall or against another ship, and 30 m/s at a one-cell wall. The server may set a lower cap.
+Above the thin-wall limit, a measured response can also qualify with local evidence of loading.
+For the adjacent-step compression case, revalidate the swept hull and terrain cells, verify
+solid backing through the start of the response, and track the same material point. If the point
+keeps moving inward, it must slow down and advance inside that same solid voxel. Its normal
+travel must lie between the distances allowed by the final and initial speeds with the existing
+contact tolerance. Keep the independent reaction test and the operator's speed cap. An overlap
+without an earlier sweep, an air gap or a through-pass does not meet this test.
+
 The tracker makes no block, shield, force or network changes. The damage gate in ADR-0166 D5 remains in force
 while #599 is open.
 

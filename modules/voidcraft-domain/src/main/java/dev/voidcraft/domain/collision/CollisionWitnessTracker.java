@@ -1545,7 +1545,8 @@ public final class CollisionWitnessTracker {
     /**
      * On a thin or oblique surface, require same-step evidence that the struck point stayed in
      * the witnessed solid, or rebounded within the available time. For an adjacent-step
-     * response recheck that the same hull point reversed within continuous solid backing.
+     * response require the same hull point to reverse within continuous backing or slow
+     * while still advancing inside the same full cell.
      * The measured reaction test and configured ceiling still apply.
      */
     private boolean loadedAtFace(Body swept, Body response, Patch patch, Work work) {
@@ -1566,10 +1567,20 @@ public final class CollisionWitnessTracker {
             // Trace the very same material point. A change to centre velocity alone is insufficient.
             ModelPoint local = swept.motion.frame(hit.fraction()).toModel(hit.point());
             var end = response.after.sample().kinematics().frame().toWorld(local);
-            if (observedPointVelocity(response, end).dot(hit.normal()) <= CollisionResponse.REST_SPEED) {
-                return false;
-            }
             var last = new BlockCell(floor(end.x()), floor(end.y()), floor(end.z()));
+            double inward = -observedPointVelocity(response, end).dot(hit.normal());
+            if (inward >= -CollisionResponse.REST_SPEED) {
+                // Crushing need not reverse motion. Both endpoints of the response must
+                // still be in the same solid voxel. Neither a through-pass nor braking
+                // after slipping off the side can qualify from the earlier entry alone.
+                if (inward < 0 || !last.equals(inside)) { return false; }
+                double incoming = -observedPointVelocity(swept, point).dot(hit.normal());
+                double advance = point.minus(end).dot(hit.normal());
+                double dt = response.before.deltaSeconds();
+                return incoming - inward >= CollisionResponse.RESPONSE_FLOOR
+                        && advance > 0 && advance + CONTACT_REACH_SLOP_METRES >= inward * dt
+                        && advance <= incoming * dt + CONTACT_REACH_SLOP_METRES;
+            }
             return last.equals(inside) || solidCover(response, inside, last, work)
                     || reboundedOffSide(response, hit.normal(), point, end, inside, last, work);
         }

@@ -1471,3 +1471,23 @@ The next Survival flight on 7be27376b missed the impact earlier. At callback
 41156, forward speed fell from 136.895 to 50.547 m/s. Mass stayed at
 7,265,200 kg. No witness reached the driver at that callback. This still
 fails the mandatory live mountain check.
+
+### Braking inside the same terrain voxel (#1008)
+
+Ridge 17, callback 41156. The 18-sample replay used the measured positions,
+orientations and velocities from the flight, an earlier same-seed terrain
+survey, 2,436 occupied stock positions with full cubes, and representative
+inertia. Each HELMSTEP carries the ending callback number and the starting
+pose. Offset the starting poses by one dimension step. This reconstruction
+cannot identify the exact live contact surface.
+
+On 225c4e94d the replay refused all three candidates at 41156. A point on
+the prior sweep advanced 0.106 m farther into solid backing. Its final
+inward speed was 4.72 m/s. The old condition required a reversal. Two new
+CollisionWitnessTrackerTest cases failed with OUT_OF_ENVELOPE. After
+allowing measured compression within the same solid backing voxel, the
+replay found one 136.93 m/s witness at 41156. The other two candidates
+remained outside the envelope. Four later budget failures remain. The
+wrong direction, implausibly short travel, air gap, side exit without
+reversal and through-pass controls all reject. No new work source or post-
+response speed is used to pay a slice. This is still a replay result.

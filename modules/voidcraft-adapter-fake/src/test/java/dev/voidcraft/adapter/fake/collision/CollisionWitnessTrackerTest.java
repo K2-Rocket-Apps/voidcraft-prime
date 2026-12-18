@@ -135,6 +135,47 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void aDelayedLoadCanSlowTheSamePointInsideSolidBackingWithoutReversingIt() {
+        // Ridge 17, 41156. The point advanced another 0.106 m, still inside the
+        // second full voxel, at 4.72 m/s. Use the fixture's longer 50 ms step.
+        geometry.backing = 3;
+        offer(1, -4.35, 140);
+        offer(2, 2.65, 140);
+        run();
+        assertReason(Reason.NO_RESPONSE);
+        offer(3, 2.90, 4.72);
+        run();
+        var hit = onlyWitness();
+        assertEquals(140, hit.closingSpeed(), 1e-6);
+        assertEquals(2, hit.bodyA().beforeResponse().kinematics().physTickIndex());
+        assertEquals(3, hit.bodyA().after().kinematics().physTickIndex());
+    }
+
+    @Test
+    void aDelayedLoadCanCompressTheEntryCellWithoutARebound() {
+        enterRidge();
+        offer(3, 1.9, 4.72);
+        run();
+        assertEquals(140, onlyWitness().closingSpeed(), 1e-6);
+    }
+
+    @Test
+    void motionBackThroughTheEntryCannotExplainAnInwardVelocity() {
+        enterRidge();
+        offer(3, 1.31, 4.72);
+        run();
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
+    void anUnexplainedShortAdvanceAtHighSpeedIsNotEvidenceOfCompression() {
+        enterRidge();
+        offer(3, 1.67, 70);
+        run();
+        assertReason(Reason.OUT_OF_ENVELOPE);
+    }
+
+    @Test
     void aDelayedReversalInsideTheSameRidgeCarriesOneMeasuredImpulse() {
         enterRidge();
         offer(3, 1.31, -20);
