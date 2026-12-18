@@ -932,7 +932,58 @@ class ContactSolver {
         return intersections(a, b, false);
     }
 
+    int unresolved(Body a, Body b) {
+        return intersections(a, b, false, true);
+    }
+
+    // Read only after a successful step. Preserve the raw intersection count for
+    // audit and native release. A previously compressed pair can remain within
+    // its reload strain while opening. Driving it apart or charging its old
+    // closure again would inject momentum or spend the same work twice.
+    boolean unloading(TrialCell x, TrialCell y, Set<Pair> candidates) {
+        if (!candidates.contains(new Pair(x, y, 0))) return false;
+        if (!active.contains(x) || !active.contains(y)) return false;
+        var startDelta = y.x.sub(x.x, new Vector3d());
+        var endDelta = y.y.sub(x.y, new Vector3d());
+        double first = Double.POSITIVE_INFINITY;
+        double lastDepth = Double.POSITIVE_INFINITY;
+        int closest = -1;
+        for (int i = 0; i < 15; i++) {
+            if (before.span[i] > 0) {
+                var n = before.axes[i];
+                double distance = x.radius(n, u.start) + y.radius(n, v.start)
+                        - Math.abs(startDelta.dot(n));
+                if (distance < first) {
+                    first = distance;
+                    closest = i;
+                }
+            }
+            if (grid.span[i] > 0) {
+                var n = grid.axes[i];
+                lastDepth = Math.min(lastDepth, x.radius(n, u.end) + y.radius(n, v.end)
+                        - Math.abs(endDelta.dot(n)));
+            }
+        }
+        if (!(first > lastDepth && lastDepth > 0) || closest < 0 || grid.span[closest] == 0)
+            return false;
+        var axis = before.axes[closest];
+        var end = grid.axes[closest];
+        if (axis.dot(end) < .99 || startDelta.dot(axis) * endDelta.dot(end) <= 0) return false;
+        int i = x.face(axis, u.start);
+        int j = y.face(axis, v.start);
+        double allowance = x.ramp(x.size.get(i)) * Math.abs(axis.dot(u.start[i]))
+                + y.ramp(y.size.get(j)) * Math.abs(axis.dot(v.start[j]));
+        double remaining = x.radius(end, u.end) + y.radius(end, v.end) - Math.abs(endDelta.dot(end));
+        return first <= allowance && remaining < first
+                && Math.abs(endDelta.dot(end)) > Math.abs(startDelta.dot(axis));
+    }
+
     int intersections(Body a, Body b, boolean nativeCubes) {
+        return intersections(a, b, nativeCubes, false);
+    }
+
+    int intersections(Body a, Body b, boolean nativeCubes, boolean afterStep) {
+        Set<Pair> candidates = afterStep ? new HashSet<>(close) : Set.of();
         grid.axes(a, b);
         int count = 0;
         var at = new Vector3d();
@@ -973,7 +1024,7 @@ class ContactSolver {
                                                                 + y.q.radius(
                                                                         grid.axes[k], grid.axes, 3)
                                                                 - 1e-7)) continue next;
-                            count++;
+                            if (!afterStep || !unloading(x, y, candidates)) count++;
                         }
             }
         return count;

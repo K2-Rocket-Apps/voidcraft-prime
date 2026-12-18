@@ -103,6 +103,22 @@ class Replay {
             throw new AssertionError("departing edge discarded compression");
         y.y.set(1.1, 0, 1.01);
         if (m.sweep(x, y) <= 1) throw new AssertionError("separating slide");
+
+        y.x.set(0, 0, .999);
+        y.y.set(0, 0, .9995);
+        if (m.unloading(x, y, Set.copyOf(m.close))) throw new AssertionError("untracked pair");
+        m.active.add(x);
+        m.active.add(y);
+        if (m.unloading(x, y, Set.copyOf(m.close))) throw new AssertionError("unrelated candidates");
+        m.close.add(new ContactSolver.Pair(x, y, 0));
+        if (!m.unloading(x, y, Set.copyOf(m.close))) throw new AssertionError("opening reload interval");
+        for (double z : new double[] {.998, .999, -.9995}) {
+            y.y.z = z;
+            if (m.unloading(x, y, Set.copyOf(m.close))) throw new AssertionError("invalid release at " + z);
+        }
+        y.x.z = .9;
+        y.y.z = .92;
+        if (m.unloading(x, y, Set.copyOf(m.close))) throw new AssertionError("beyond reload strain");
     }
 
     static void checkCarry(Body a, Body b, List<ReplayMaterials.Cell> cells) {
@@ -256,13 +272,13 @@ class Replay {
                         + " remaining native cube intersections");
     }
 
-    static ContactSolver.Pose.Drive forecast(Body b, double[] recorded, int offset) {
+    static ContactSolver.Pose.Drive forecast(Body b, double[] recorded, int offset, double gravity) {
         int index = 3 * offset;
         var initial = triple(recorded, 6 + index);
         return new ContactSolver.Pose.Drive(
                 initial,
                 triple(recorded, 18 + index),
-                b.v.sub(triple(recorded, index), new Vector3d()).mul(b.mass / .525 / b.I.m00()),
+                b.v.sub(triple(recorded, index), new Vector3d()).add(0, gravity * .525 / 60, 0).mul(b.mass / .525 / b.I.m00()),
                 b.spin.sub(initial, new Vector3d()).div(.525));
     }
 
@@ -338,14 +354,15 @@ class Replay {
             c.q.shift.set(triple(vals, 4));
             if (c.q.left == 0) m.failureCount++;
         }
-        if (tag.equals("lane100")) {
+        if (tag.equals("lane100") || tag.equals("underside")) {
+            double gravity = tag.equals("underside") ? 10 : 0;
             double[] recorded =
                     Arrays.stream(lines.get(0).split(" "))
                             .skip(6)
                             .mapToDouble(Double::parseDouble)
                             .toArray();
-            m.u.drive = forecast(a, recorded, 0);
-            m.v.drive = forecast(b, recorded, 1);
+            m.u.drive = forecast(a, recorded, 0, gravity);
+            m.v.drive = forecast(b, recorded, 1, gravity);
         }
         // A remote target must not even be transformed while solving this contact.
         for (var c : m.all.subList(original, m.all.size())) c.x.set(Double.NaN);
@@ -375,7 +392,14 @@ class Replay {
         check(spin.distance(angular(a).add(angular(b))), 0, .01);
         for (var c : m.all.subList(original, m.all.size()))
             if (!Double.isNaN(c.x.x)) throw new AssertionError("transformed distant target cell");
-        if (m.localOverlaps(a, b) != 0 || m.nativeOverlaps(a, b) <= 0)
+        if (tag.equals("underside")) {
+            // The host moved both bodies between callbacks. This step must not pay
+            // for the two receding surface contacts by inventing a tensile impulse.
+            if (m.localOverlaps(a, b) != 2 || m.unresolved(a, b) != 0)
+                throw new AssertionError("unresolved contact after the vertical step");
+            if (m.nativeOverlaps(a, b) == 0 || Envelope.clearance(m, a, b) > 0)
+                throw new AssertionError("premature release");
+        } else if (m.localOverlaps(a, b) != 0 || m.nativeOverlaps(a, b) <= 0)
             throw new AssertionError("bad clearance");
         System.out.println(
                 tag
@@ -397,6 +421,7 @@ class Replay {
     public static void main(String[] args) throws Exception {
         checkStalledPair();
         checkRotationForecast();
+        run("underside");
         run("lane100");
         run("lift100");
         run("arm100");
