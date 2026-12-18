@@ -50,12 +50,11 @@ final class Manifold {
 
     static final class Node {
         final ContactMaterial.Cell c;
-        final Vector3d center = new Vector3d();
-
-        final Vector3d size = new Vector3d(1), shift = new Vector3d();
+        Vector3d center, size, shift;
         final double price;
 
         double radius(Vector3d axis, Vector3d[] axes, int start) {
+            expand();
             return .5
                     * (size.x * Math.abs(axis.dot(axes[start]))
                             + size.y * Math.abs(axis.dot(axes[start + 1]))
@@ -65,13 +64,26 @@ final class Manifold {
         double left;
 
         Node(ContactMaterial.Cell c) {
+            this(c, false);
+        }
+
+        Node(ContactMaterial.Cell c, boolean deferred) {
             this.c = c;
-            size.set(c.width(0), c.width(1), c.width(2));
-            shift.set(c.shift(0), c.shift(1), c.shift(2));
             price = left = c.cost();
+            if (!deferred) expand();
+        }
+
+        // Mutable geometry belongs to the physics thread. A read of the
+        // immutable terrain directory on the server must never expand it.
+        void expand() {
+            if (center != null) return;
+            center = new Vector3d();
+            size = new Vector3d(c.width(0), c.width(1), c.width(2));
+            shift = new Vector3d(c.shift(0), c.shift(1), c.shift(2));
         }
 
         void place(Body b) {
+            expand();
             center.set(c.x() + .5, c.y() + .5, c.z() + .5).sub(b.origin).add(shift).rotate(b.q);
 
             center.add(b.p);
@@ -84,9 +96,13 @@ final class Manifold {
     final double[] span = new double[15];
 
     Manifold(List<ContactMaterial.Cell> cells) {
+        this(cells, false);
+    }
+
+    Manifold(List<ContactMaterial.Cell> cells, boolean terrain) {
 
         left = cells.stream().filter(c -> c.side() == 0).map(Node::new).toArray(Node[]::new);
-        right = cells.stream().filter(c -> c.side() == 1).map(Node::new).toArray(Node[]::new);
+        right = cells.stream().filter(c -> c.side() == 1).map(c -> new Node(c, terrain)).toArray(Node[]::new);
         var xs = java.util.Arrays.stream(right).mapToInt(x -> x.c.x()).summaryStatistics();
         var ys = java.util.Arrays.stream(right).mapToInt(x -> x.c.y()).summaryStatistics();
         var zs = java.util.Arrays.stream(right).mapToInt(x -> x.c.z()).summaryStatistics();

@@ -375,10 +375,12 @@ class ContactSolver {
         if (prior.c.equals(next)) return true;
         double remaining = prior.left + (next.cost() - prior.c.cost());
         if (!(remaining > 0 && remaining <= next.cost())) return false;
-        var updated = new Node(next);
+        var updated = new Node(next, prior.center == null);
         updated.left = remaining;
-        updated.size.set(prior.size);
-        updated.shift.set(prior.shift);
+        if (prior.center != null) {
+            updated.size.set(prior.size);
+            updated.shift.set(prior.shift);
+        }
         // Both separating-axis snapshots share this array. The cell identity
         // and occupied bits stay fixed because both materials fill one cube.
         grid.right[cell.id - l.length] = cell.q = updated;
@@ -484,6 +486,7 @@ class ContactSolver {
     }
 
     private static void checkSurvivor(Node node) {
+        node.expand();
         if (!(node.left > 0 && node.left <= node.price)
                 || !node.size.isFinite() || !node.shift.isFinite())
             throw new IllegalArgumentException("invalid surviving material");
@@ -526,8 +529,16 @@ class ContactSolver {
     }
 
     ContactSolver(List<ContactMaterial.Cell> cells, boolean excavate) {
+        this(cells, excavate, false);
+    }
+
+    static ContactSolver terrain(List<ContactMaterial.Cell> cells, boolean excavate) {
+        return new ContactSolver(cells, excavate, true);
+    }
+
+    private ContactSolver(List<ContactMaterial.Cell> cells, boolean excavate, boolean terrain) {
         this.excavate = excavate;
-        grid = new Manifold(cells);
+        grid = new Manifold(cells, terrain);
         // The target lookup checks the other side while indexing it.
         var seen = new HashSet<Location>();
         for (var node : grid.left) {
@@ -543,7 +554,7 @@ class ContactSolver {
         // Keep their committed state and receipt index available. Only
         // the physics thread materializes trial vectors on the first sweep.
         boolean paged = (long) grid.nx * grid.ny > MAX_REFERENCES / grid.nz;
-        r = Arrays.stream(grid.right).map(n -> new TrialCell(n, paged)).toArray(TrialCell[]::new);
+        r = Arrays.stream(grid.right).map(n -> new TrialCell(n, terrain || paged)).toArray(TrialCell[]::new);
         continuousFloor = grid.ny == 1 && (long) grid.nx * grid.nz == r.length && r.length > 0
                 && Arrays.stream(r).allMatch(c -> c.q.c.fullCube()
                         && r[0].q.c.state().equals(c.q.c.state())
@@ -2134,6 +2145,7 @@ class ContactSolver {
     }
 
     static void placeCube(TrialCell c, Body b) {
+        c.q.expand();
         c.q.center
                 .set(c.q.c.x() + .5, c.q.c.y() + .5, c.q.c.z() + .5)
                 .sub(b.origin)
@@ -2265,6 +2277,7 @@ class ContactSolver {
     // earlier iteration may have populated trial fields outside the final set.
     Vector3d center(TrialCell c, Body body, Pose pose, Geometry mode) {
         if (c.q.left <= 0 || c.open) return null;
+        c.q.expand();
         if (mode == Geometry.PROPOSED) {
             if (active.contains(c)) return c.left > 0 ? c.y : null;
             return c.q.center.set(c.q.c.x() + .5, c.q.c.y() + .5, c.q.c.z() + .5)

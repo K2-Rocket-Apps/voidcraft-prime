@@ -24,7 +24,7 @@ final class RidgeEntry {
                 stock.add(ReplayMaterials.recorded(x < -100000 ? 0 : 1, x,
                         Integer.parseInt(f[1]), Integer.parseInt(f[2]), f[3]));
             }
-            var c = new ContactSolver(stock);
+            var c = ContactSolver.terrain(stock, true);
             if (c.l.length != 2436) throw new AssertionError();
             var b = new Manifold.Body(new Vector3d(), new Vector3d(), new Quaterniond(),
                     new Vector3d(), new Vector3d(), Double.POSITIVE_INFINITY, new Matrix3d());
@@ -41,6 +41,7 @@ final class RidgeEntry {
                 System.out.println("west " + r[0] + " " + gap);
                 if (gap <= 0) {
                     if (!owned) throw new AssertionError("late admission " + r[0]);
+                    compare(stock, c, a);
                     return;
                 }
                 if (!owned && gap <= travel) {
@@ -51,5 +52,27 @@ final class RidgeEntry {
             }
             throw new AssertionError("control never touched");
         }
+    }
+
+    private static void compare(List<ContactMaterial.Cell> stock, ContactSolver lazy, Manifold.Body observed) {
+        var eager = new ContactSolver(stock);
+        var pose = new Manifold.Body[2];
+        StepResult previous = null;
+        for (int i = 0; i < 2; i++) {
+            var solver = i == 0 ? eager : lazy;
+            var a = pose[i] = new Manifold.Body(observed.p, observed.origin, observed.q, observed.v,
+                    observed.spin, observed.mass, new Matrix3d().scaling(8.315208029305035e8));
+            var ground = new Manifold.Body(new Vector3d(), new Vector3d(), new Quaterniond(),
+                    new Vector3d(), new Vector3d(), Double.POSITIVE_INFINITY, new Matrix3d());
+            ground.inverse.zero();
+            var step = solver.step(a, ground, 1./60, 32);
+            if (step == null || step.spent() <= 0) throw new AssertionError("missing first load");
+            if (i == 1 && (!step.equals(previous) || !pose[0].p.equals(a.p) || !pose[0].q.equals(a.q)
+                    || !pose[0].v.equals(a.v) || !pose[0].spin.equals(a.spin)))
+                throw new AssertionError("different contact response");
+            previous = step;
+        }
+        for (int i = 0; i < eager.receiptCount(); i++)
+            if (eager.failure(i) != lazy.failure(i)) throw new AssertionError("changed failure order");
     }
 }

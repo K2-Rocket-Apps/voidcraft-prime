@@ -44,7 +44,7 @@ final class TerrainIndex {
                 for (int z = 0; z < 240; z += 3)
                     cells.add(ReplayMaterials.recorded(1, x - 2216, y + 86, z - 2736, "Block{minecraft:stone}"));
         cells.add(ReplayMaterials.recorded(1, -2129, 177, -2497, "Block{minecraft:stone}"));
-        var m = new ContactSolver(cells);
+        var m = ContactSolver.terrain(cells, true);
         // Regional surveys can contain millions of untouched targets.
         // Do not build a second, mutable shape just to query coverage.
         for (var target : m.r)
@@ -58,6 +58,20 @@ final class TerrainIndex {
         if (m.at(87, 91, 238) != null || m.at(82, 91, 224) != null) throw new AssertionError("ghost terrain");
         // A torn target still blocks native re-entry until world edits
         // and the host shape rebuild are confirmed.
+        for (var target : m.r)
+            if (target.q.center != null || target.q.shift != null || target.q.size != null)
+                throw new AssertionError("untouched geometry expanded during survey");
+        var v = new org.joml.Vector3d();
+        var a = new Manifold.Body(v, v, new org.joml.Quaterniond(), v, v, 1, new org.joml.Matrix3d());
+        var hitCell = m.at(0, 0, 0);
+        ContactSolver.placeCube(hitCell, a);
+        if (hitCell.q.center.z != -2735.5 || hitCell.q.size.x != 1 || hitCell.q.shift.y != 0)
+            throw new AssertionError("native placement");
+        var other = m.at(0, 0, 3);
+        if (other.q.size != null) throw new AssertionError("expanded neighbor");
+        other.q.place(a);
+        if (other.q.size == hitCell.q.size || other.q.shift == hitCell.q.shift)
+            throw new AssertionError("aliased surviving shapes");
         for (int k : new int[] {0, 63, 126, 192, 237}) {
             var hit = m.at(0, 0, k);
             m.retire(hit.q.c);
