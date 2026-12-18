@@ -611,6 +611,32 @@ class ContactSolver {
         if (gap < -EPS) {
             if (terminal >= gap) return 2;
             normal.set(shallow);
+            if (routing && resolveTies && Double.isFinite(rightBody.mass)) {
+                // A face and edge cross axis can trade the shallowest gap
+                // between iterations. For the same two bearing faces prefer
+                // the least terminal cut within the reload resolution.
+                // Compare every axis to the original maximum, never chain ties.
+                double peakGap = gap;
+                int i = x.face(shallow, u.end), j = y.face(shallow, v.end);
+                for (int n = 0; n < directions; n++) {
+                    var axis = axes[n];
+                    if (axis.slot >= 15) continue;
+                    double s = delta.dot(axis.first);
+                    double begin = Math.abs(s) - (axis.radius(0, x.size) + axis.radius(3, y.size));
+                    double diff = peakGap - begin;
+                    if (diff * diff > EPS * TrialCell.Y) continue;
+                    double sign = Math.copySign(1, s);
+                    double end = sign * last.dot(axis.last)
+                            - (axis.radius(6, x.size) + axis.radius(9, y.size));
+                    if (end <= terminal || end >= begin || x.face(axis.last, u.end) != i
+                            || y.face(axis.last, v.end) != j
+                            || shallow.dot(u.end[i]) * sign * axis.last.dot(u.end[i]) <= 0
+                            || shallow.dot(v.end[j]) * sign * axis.last.dot(v.end[j]) <= 0) continue;
+                    normal.set(axis.last).mul(sign);
+                    gap = begin;
+                    terminal = end;
+                }
+            }
             // Fixed terrain uses its own foundation and ejecta response.
             depth = rightBody != null && Double.isFinite(rightBody.mass)
                     ? bearingDepth(x, y, -gap, gap - terminal, hi, 0)

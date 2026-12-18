@@ -924,3 +924,19 @@ angular impulse directly differed from the next measured rate by
 1.27e-5 rad/s. Predicting the end rate with the same twenty normalized
 rotation increments as the pose reduced that difference below 1e-9 rad/s.
 This corrects the forecast only. It adds no impulse or material work.
+
+### Two loaded faces during the underside hit
+
+The spin42 pair failed at 26570 after 1,526 failures, before the upper
+ship could transfer to the separate ground test. Cells 574 and 2988
+alternated between a face normal and an edge cross axis. The starting
+gaps differed by under two nanometres in the last two iterations.
+The single stalled retry now compares closing projections of those same
+two faces within the existing reload resolution. The shallowest terminal
+cut wins. The original maximum gap bounds the comparison. This cannot
+admit a missing contact or change which side of a plate is struck.
+
+Both full and remote-extension replays close the step at 747,565.47 J
+in 29 passes, with no remaining material intersections. There are still
+150 overlapping nominal cube pairs. This is a test of a single step
+under exclusive control, not permission to release native collisions.
