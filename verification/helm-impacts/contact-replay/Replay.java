@@ -470,12 +470,12 @@ class Replay {
             c.q.shift.set(triple(vals, 4));
             if (c.q.left == 0) m.failureCount++;
         }
-        boolean vertical = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam" -> true;
+        boolean measuredContact = switch (tag) {
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100" -> true;
             default -> false;
         };
-        if (tag.equals("lane100") || vertical) {
-            double gravity = vertical ? 10 : 0;
+        if (tag.equals("lane100") || measuredContact) {
+            double gravity = measuredContact && !tag.equals("sky100") ? 10 : 0;
             double[] recorded =
                     Arrays.stream(lines.get(0).split(" "))
                             .skip(6)
@@ -527,7 +527,7 @@ class Replay {
         check(spin.distance(angular(a).add(angular(b))), 0, .01);
         for (var c : m.all.subList(original, m.all.size()))
             if (!Double.isNaN(c.x.x)) throw new AssertionError("transformed distant target cell");
-        if (vertical) {
+        if (measuredContact) {
             // The host moved both bodies between callbacks. Receding surfaces
             // must not be charged through a tensile impulse.
             int expected = switch (tag) {
@@ -537,7 +537,7 @@ class Replay {
                 default -> 0;
             };
             if (m.localOverlaps(a, b) != expected || m.unresolved(a, b) != 0)
-                throw new AssertionError("unresolved contact after the vertical step");
+                throw new AssertionError("unresolved contact after the measured step");
             if (!historical && (tag.equals("reload") || tag.equals("underside") || tag.equals("seam"))) {
                 // No blanket permission for overlapped material. Remove
                 // this step's evidence and require the guard to reject.
@@ -585,6 +585,7 @@ class Replay {
                 previous = trim;
             }
         }
+        run("sky100");
         run("seam");
         run("slip");
         run("reload");

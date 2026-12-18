@@ -540,7 +540,16 @@ class ContactSolver {
             cosine = Math.min(cosine, guaranteed);
             double start = axis.radius(0, x.size) + axis.radius(3, y.size) - sign * delta.dot(axis.first);
             double end = axis.radius(6, x.size) + axis.radius(9, y.size) - sign * last.dot(axis.last);
-            if (entry > 0) start += (end - start) * entry;
+            if (entry > 0) {
+                // At the limiting edge, entry = start / (start - end).
+                // Cancellation can leave a negative ulp and toggle the entire
+                // edge reaction on successive iterations. Correct only the
+                // roundoff of the interpolation, never a resolved separation.
+                double change = (end - start) * entry;
+                double error = 4 * Math.ulp(Math.max(Math.abs(start), Math.abs(change)));
+                start += change;
+                if (Math.abs(start) <= error) start = 0;
+            }
             if (start < initial * cosine) continue;
             double limit;
             if (end >= start) {

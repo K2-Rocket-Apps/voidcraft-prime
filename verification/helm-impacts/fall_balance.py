@@ -28,6 +28,10 @@ def compare(a, b, kind, model, applied):
     external = [(a[10+i] + a[19+i]) / 60 for i in range(3)]
     external[1] -= 10 * a[25] / 60
     external.extend(a[13+i] / 60 + a[26] * a[22+i] for i in range(3))
+    return reconcile(a, b, kind, model, applied, external)
+
+
+def reconcile(a, b, kind, model, applied, external):
     work, drive, unknown, mass, change, residual = [], [], [], [], [], []
     for i, (p, q) in enumerate(zip(a[4:10], b[4:10])):
         j = 25 if i < 3 else 26

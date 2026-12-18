@@ -428,3 +428,11 @@ the new entry law. The latter changes the path of deformation, with
 values freeze the new model's behavior for future comparisons. They
 are not measured live outcomes. All three paths must close local
 energy and momentum and leave zero unresolved intersections.
+
+### Space flight at 101.07 m/s
+
+The two original Endeavours each contained 2,436 cells. The helm applied upward thrust after first contact. At first radial reversal the solver had issued 1,843 failures and the world had acknowledged 1,842. The space region save eventually contained 3,028 cells, with 755 missing from the stationary ship and 1,089 missing from the incoming ship. Normal damage was disabled during this trial.
+
+At 35345, cancellation in an interpolated separation changed the result between zero and about −1.08 × 10⁻¹⁹ m. This alternately admitted and omitted an edge constraint and prevented convergence. The sky100 replay includes the actual drive and zero gravity. It must clear surviving geometry while retaining the native overlap guard. The measured run failed before release. The replay covers a single interval.
+
+Use `python3 ../pair_balance.py PATH_TO_LOG` for the two-sided ledger of a recording ending with one additional measured input after the final accepted step. Each row describes one body. Sum both rows to distinguish internal transfer from total work. A positive contact value removes kinetic energy. Mass change includes the change of rotational inertia and records energy leaving the represented body separately. It does not establish the fate of debris. Unknown work is the measured motion left over after applying the recorded loads. Never credit it to hull failure.
