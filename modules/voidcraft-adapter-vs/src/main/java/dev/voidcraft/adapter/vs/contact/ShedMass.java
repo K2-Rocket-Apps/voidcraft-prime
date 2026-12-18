@@ -50,7 +50,16 @@ final class ShedMass {
     static ShedMass classic(int side, Map<ContactMaterial.Cell, Double> mass, Body initial) {
         var ledger = new ShedMass(side, mass);
         ledger.classic = new ClassicInertia.Hull(ledger.mass, initial);
+        ledger.expectedOrigin.set(initial.origin);
+        ledger.expectedMass = initial.mass;
         return ledger;
+    }
+
+    // The native measurement can lag. The trial body passed to the solver
+    // must already have been expressed about this ledger's surviving centre.
+    private boolean represents(Body body) {
+        return classic == null || body.mass == expectedMass
+                && body.origin.equals(expectedOrigin) && classic.rebuilt(body);
     }
 
     private static final class Loss {
@@ -98,7 +107,9 @@ final class ShedMass {
     // this path before publication so terminal cases can use separate handling.
     static boolean check(ContactSolver solver, ContactSolver.Cuts cuts, ContactSolver.CutCheck permit,
             Body a, Body b, ShedMass left, ShedMass right) {
-        if (left.side != 0 || right.side != 1 || !left.current(solver) || !right.current(solver)) return false;
+        if (left.side != 0 || right.side != 1 || !left.current(solver) || !right.current(solver)
+                || solver.leftBody != a || solver.rightBody != b
+                || !left.represents(a) || !right.represents(b)) return false;
         var first = new Loss();
         var second = new Loss();
         return cuts.check((cell, prior, remaining) -> permit.allow(cell, prior, remaining)
@@ -116,7 +127,7 @@ final class ShedMass {
     // The owner must be able to retire a fully destroyed hull. Terrain cuts
     // still pass through the caller's permission and reservation checks.
     boolean checkFoundation(ContactSolver solver, ContactSolver.Cuts cuts, ContactSolver.CutCheck permit, Body body) {
-        if (side != 0 || !current(solver) || solver.leftBody != body
+        if (side != 0 || !current(solver) || solver.leftBody != body || !represents(body)
                 || solver.rightBody.mass != Double.POSITIVE_INFINITY) return false;
         var loss = new Loss();
         return cuts.check((cell, prior, remaining) -> permit.allow(cell, prior, remaining)
@@ -139,6 +150,7 @@ final class ShedMass {
     }
 
     private Body consume(Body body, ContactSolver solver, boolean allowTerminal) {
+        if (!finished && !represents(body)) throw new IllegalStateException("stale surviving body");
         if (owner == null) {
             owner = solver;
             expectedMass = body.mass;

@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.vs.contact;
 
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Map;
 import org.joml.Vector3d;
 
@@ -61,9 +63,13 @@ final class ClassicInertia {
             var first = new Vector3d();
             points = new ClassicInertia();
             double total = 0;
-            for (var entry : masses.entrySet()) {
-                var c = entry.getKey();
-                double kg = entry.getValue();
+            // Identity-map order varies by JVM. A single changed low bit in
+            // the initial moment propagates through every subsequent trial.
+            var ordered = masses.keySet().toArray(ContactMaterial.Cell[]::new);
+            Arrays.sort(ordered, Comparator.comparingInt(ContactMaterial.Cell::x)
+                    .thenComparingInt(ContactMaterial.Cell::y).thenComparingInt(ContactMaterial.Cell::z));
+            for (var c : ordered) {
+                double kg = masses.get(c);
                 if (!(kg > 0 && Double.isFinite(kg))) throw new IllegalArgumentException("invalid cell mass");
                 r.set(c.x() + .5, c.y() + .5, c.z() + .5).sub(body.origin);
                 first.fma(kg, r);
