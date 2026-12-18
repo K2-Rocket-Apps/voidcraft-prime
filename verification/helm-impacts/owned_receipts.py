@@ -94,7 +94,11 @@ def _audit(lines, saved_losses):
     ownership_step = None
     losses = [0, 0]
     claimed = released = False
-    last = cubes = loaded = None
+    last = motion = cubes = loaded = None
+    pauses, commands, bindings = set(), set(), []
+    paused = False
+    resumed = None
+    motion_ack = 0
     failed = applied = removed = 0
     work = []
     edits = []
@@ -119,6 +123,32 @@ def _audit(lines, saved_losses):
                         or not drained and kind in ('BATCH', 'SIGNAL', 'DRAIN'), 'activity after stop')
             else:
                 require(not drained and kind in ('EDIT', 'DRAIN'), 'activity after stop')
+        if kind == 'OWNED':
+            bindings.append(int(v[0]))
+        elif kind in ('MAPPED', 'RESPONSE', 'PRECHECK', 'REVIEWED'):
+            commands.add(int(v[0]))
+        elif kind in ('MISSING', 'INVALID'):
+            raise ValueError('invalid filter or reaction')
+        elif kind in ('PAUSED', 'RESUME'):
+            hold = kind == 'PAUSED'
+            require(claimed and not released and motion is not None and resumed is None
+                    and len(v) == (18 if hold else 4) and int(v[0]) == last + 6
+                    and int(v[1]) == failed > 0 and applied <= int(v[2]) <= failed
+                    and math.isfinite(float(v[3])) and float(v[3]) < 0, 'invalid stopped motion')
+            applied = int(v[2])
+            if hold:
+                require(cubes == (motion, 0, failed, motion_ack) and work[-1] == 0
+                        and set(v[4:10]) <= {'true', 'false'} and 'true' in v[4:6]
+                        and all(math.isfinite(float(x)) for x in v[10:])
+                        and min(map(float, v[-2:])) > 0, 'unproven pause')
+                paused = True
+                last = int(v[0])
+                pauses.add(last)
+            else:
+                require(paused, 'unmatched resume')
+                paused = False
+                resumed = int(v[0])
+            continue
         if kind == 'FAULT':
             require(saved_losses is not None and len(v) == 7 and v[0] == 'stale', 'solver fault')
             require(claimed and not released and last is not None and int(v[1]) == last + 6
@@ -140,7 +170,7 @@ def _audit(lines, saved_losses):
         elif kind == 'STEP':
             step, paid = int(v[0]), float(v[2])
             count, acknowledged = int(v[3]), int(v[4])
-            require(claimed and not released and step == (first if last is None else last + 6),
+            require(claimed and not released and not paused and step == (first if last is None else last + 6),
                     'missing or unordered physics step')
             require(math.isfinite(paid) and paid >= 0, 'invalid work')
             require(0 <= failed <= count and applied <= acknowledged <= count, 'inconsistent counters')
@@ -149,6 +179,7 @@ def _audit(lines, saved_losses):
             if paid > 0:
                 loaded = acknowledged
             last, failed, applied = step, count, acknowledged
+            motion, motion_ack, resumed = step, acknowledged, None
         elif kind == 'CUBES':
             cubes = tuple(map(int, v))
             require(claimed and not released and len(cubes) == 4, 'invalid native geometry sample')
@@ -171,7 +202,7 @@ def _audit(lines, saved_losses):
                     'unsafe release')
             # The server can apply the tail after the last physics sample. Require the
             # complete ordered edit stream before release, including any intervening tail.
-            require(cubes == (last, 0, failed, applied), 'inconsistent final native geometry')
+            require(not paused and cubes == (motion, 0, failed, motion_ack), 'inconsistent final native geometry')
             if deferred:
                 require(batched == applied == failed and failed > 0, 'unconfirmed shutdown receipts')
             else:
@@ -183,6 +214,9 @@ def _audit(lines, saved_losses):
             require(released and key[0] in (0, 1) and key not in partial, 'invalid surviving cell')
             require(math.isfinite(value) and value > 0, 'invalid partial work')
             partial[key] = value
+    if pauses:
+        require(released and not paused and not pauses.intersection(commands)
+                and bindings == list(range(first, last + 6, 6)), 'unconfirmed hold or response during pause')
     if saved_losses is not None:
         require(drained and loaded is not None and len(edits) == failed
                 and drain_tick >= edits[-1][1] and saved_losses == tuple(losses), 'incomplete saved edits')

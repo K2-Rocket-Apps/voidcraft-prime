@@ -135,3 +135,22 @@ class OwnedReceipts(unittest.TestCase):
                 saved_losses([s.replace(old,new) for s in lines], saved)
         with self.assertRaises(ValueError):
             saved_losses(lines + [lines[0]], saved)
+
+    def test_filter_holds_without_contact_work_across_stale_steps(self):
+        rows = self.trace.splitlines()
+        pause = ' VCERODE PAUSED 23 2 2 -241 false true false false false false 0 0 90 0 0 380 10 20'
+        trace = rows[:7] + [' VCERODE OWNED 5',' VCERODE OWNED 11',' VCERODE OWNED 17',
+                pause, ' VCERODE OWNED 23', ' VCERODE RESUME 29 2 2 -243',
+                ' VCERODE RETURN true 29 .1'] + rows[8:]
+        self.assertEqual(audit(rows), audit(trace))
+        for old, new in [('PAUSED 23','PAUSED 22'), ('RESUME 29','RESUME 35'),
+                         ('OWNED 23','MISSING 23'), ('OWNED 17','OWNED 23'),
+                         ('2 2 -241','2 3 -241'), ('2 2 -243','2 1 -243'),
+                         ('false true','false false'), ('-241','241'),
+                         ('0 380','0 nan'), ('-243','inf'), ('RESUME','NONE'),
+                         ('17 -2 0','17 -2 1'), ('17 0 2','17 4 2')]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                audit([row.replace(old,new) for row in trace])
+        for kind in ('RESPONSE','MAPPED','PRECHECK','REVIEWED','STEP'):
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                audit(trace[:11]+[' VCERODE '+kind+' 23 0 0 2 2']+trace[11:])
