@@ -24,6 +24,47 @@ public record FlightSections(double x, double y, double z, double vx, double vy,
         return new FlightSections(x, y, z, dx, dy, dz);
     }
 
+    public interface Visit {
+        void section(int x, int y, int z);
+    }
+
+    // Near-to-far slabs perpendicular to the largest velocity component
+    // avoid revisiting a section on diagonals. The client still checks
+    // residency, light, neighbours and the wrapped view index at dispatch.
+    public void visit(int radius, java.util.function.LongSupplier clock, Visit visitor) {
+        double speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        if (radius < 1 || !(speed * SECONDS >= 16 && Double.isFinite(speed))
+                || !Double.isFinite(x + y + z)) return;
+        double distance = Math.min(16.0 * radius, Math.min(LOOKAHEAD, speed * SECONDS));
+        boolean east = Math.abs(vx) >= Math.max(Math.abs(vy), Math.abs(vz));
+        boolean up = !east && Math.abs(vy) >= Math.abs(vz);
+        double component = east ? vx : up ? vy : vz;
+        double start = east ? x : up ? y : z;
+        int base = origin(start);
+        int increment = component < 0 ? -16 : 16;
+        int end = origin(start + distance * component / speed);
+        long stamp = clock.getAsLong();
+        for (int plane = base; ; plane += increment) {
+            double t = Math.max(0, Math.min(distance / speed, (plane + 8.0 - start) / component));
+            int cx = origin(x + t * vx), cy = origin(y + t * vy), cz = origin(z + t * vz);
+            for (int i = 0; i < 9; i++) {
+                if (clock.getAsLong() - stamp >= 1_000_000L) return;
+                // Visit the centre first, then either adjacent section.
+                int a = ((i % 3 + 1) % 3 - 1) * 16;
+                int b = ((i / 3 + 1) % 3 - 1) * 16;
+                int sx = east ? plane : cx + a;
+                int sy = up ? plane : cy + (east ? a : b);
+                int sz = east || up ? cz + b : plane;
+                if (near(sx, sy, sz)) visitor.section(sx, sy, sz);
+            }
+            if (plane == end) break;
+        }
+    }
+
+    private static int origin(double position) {
+        return (int) Math.floor(position) & ~15;
+    }
+
     public boolean near(int originX, int originY, int originZ) {
         return separationSquared(originX, originY, originZ) <= RADIUS * RADIUS;
     }

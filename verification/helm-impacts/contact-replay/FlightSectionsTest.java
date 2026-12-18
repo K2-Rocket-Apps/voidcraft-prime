@@ -10,6 +10,7 @@ final class FlightSectionsTest {
         FlightSections path = new FlightSections(-2172, 131, -2780, -.3, .1, 135);
         require(path.near(-2176, 128, -2624));
         checkLight(path);
+        checkDispatch(path);
         // Wet67. Tick transforms returned 16.54 m/s during a much faster
         // approach. The ridge was still outside the prioritized corridor.
         var previous = new FlightSections(-2172.083, 130.333, -2783.513, -.055, .023, 22.487);
@@ -39,6 +40,38 @@ final class FlightSectionsTest {
         require(new FlightSections(0, 80, 0, 0, 0, 0).near(0, 80, 0));
         require(!new FlightSections(0, 80, 0, Double.NaN, 0, 0).near(0, 80, 0));
         require(!new FlightSections(0, 80, 0, 0, 0, 1e10).near(0, 80, 1600));
+    }
+
+    // speed69. The last four probes found 33 lit, dirty sections.
+    // Prioritizing already created tasks cannot reach an unscheduled one.
+    private static void checkDispatch(FlightSections path) {
+        var samples = new java.util.HashSet<String>();
+        long[] elapsed = {0};
+        FlightSections.Visit tick = (x, y, z) -> {
+            require((x | y | z) % 16 == 0);
+            require(path.near(x, y, z));
+            require(samples.add(x + "/" + y + "/" + z));
+        };
+        path.visit(10, () -> elapsed[0], tick);
+        require(samples.contains("-2176/128/-2704"));
+        require(samples.contains("-2176/128/-2624"));
+        require(!samples.contains("-2176/128/-2816"));
+        samples.clear();
+        path.visit(10, () -> elapsed[0], (x,y,z) -> {
+            tick.section(x, y, z);
+            elapsed[0] += 400_000;
+        });
+        require(samples.size() == 3);
+        samples.clear();
+        var hover = new FlightSections(-2172, 131, -2780, 0, 0, 0);
+        hover.visit(10, () -> 0, tick);
+        path.visit(0, () -> 0, tick);
+        new FlightSections(0,0,0,0,0,Double.NaN).visit(10, () -> 0, tick);
+        require(samples.isEmpty());
+        var up = new FlightSections(-.125, 20, .125, 0, 110, 0);
+        up.visit(6, () -> 0, (x,y,z) -> samples.add(x + "/" + y + "/" + z));
+        require(samples.contains("-16/80/0"));
+        require(!samples.contains("-16/128/0"));
     }
 
     private static void checkLight(FlightSections path) {
