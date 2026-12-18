@@ -1766,3 +1766,15 @@ The trajectory exceeded the surveyed volume, correctly refusing takeover
 before disabling the ground pair. All 2,436 hull cells remained. This
 qualifies the recorder fields only. The terrain, fall and underside
 acceptance gates remain open.
+
+### Terrain visibility during helm flight
+
+The instrumented mountain run samples the main camera and a 3 by 5 grid
+of sections from the hull forward every five client ticks. HELMVIEW records
+the watch tick, ship id, in-range count, resident count, compiled count,
+camera position, yaw, pitch, camera-section compile flag, pilot bounding
+box, pilot pose and renderer statistics. ViewArea wraps grid indices, so
+the moving probes outside the player view radius are excluded. A compiled
+section might still be occluded or empty. Inspect the synchronized video
+for a visible approach, impact, penetration and separation. Neither a
+server region audit nor complete chunk residency proves visual acceptance.

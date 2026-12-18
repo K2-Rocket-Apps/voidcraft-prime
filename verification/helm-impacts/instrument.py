@@ -77,6 +77,32 @@ source=source[:a]+'''        if (!pair() || second) {
                     pressKey(client, "voidcraft.helm.all_stop");
                     stopTick = watchTicks;
                 }
+                if (mountain() && ship.getId() == endeavourId && watchTicks % 5 == 0) {
+                    var camera = client.gameRenderer.getMainCamera();
+                    int resident = 0;
+                    int compiled = 0;
+                    int sampled = 0;
+                    // ViewArea wraps section indices outside its radius. Never count a wrapped alias.
+                    int radius = client.options.getEffectiveRenderDistance();
+                    for (int dx = -16; dx <= 16; dx += 16) {
+                        for (int dz = 0; dz <= 64; dz += 16) {
+                            var probe = net.minecraft.core.BlockPos.containing(p.x() + dx, p.y() - 2, p.z() + dz);
+                            if (Math.abs((probe.getX() >> 4) - (client.player.getBlockX() >> 4)) >= radius
+                                    || Math.abs((probe.getZ() >> 4) - (client.player.getBlockZ() >> 4)) >= radius) {
+                                continue;
+                            }
+                            sampled++;
+                            if (client.level.hasChunkAt(probe)) {
+                                resident++;
+                                if (client.levelRenderer.isChunkCompiled(probe)) { compiled++; }
+                            }
+                        }
+                    }
+                    LOGGER.info("HELMVIEW {} {} {} {} {} {} {} {} {} {} {} {}", watchTicks, ship.getId(),
+                            sampled, resident, compiled, camera.getPosition(), camera.getYRot(), camera.getXRot(),
+                            client.levelRenderer.isChunkCompiled(camera.getBlockPosition()),
+                            client.player.getBoundingBox(), client.player.getPose(), client.levelRenderer.getChunkStatistics());
+                }
                 LOGGER.info("{} WATCH {} id={} pos={} {} {} velocity={} {} {}", TAG, watchTicks,
                         ship.getId(), p.x(), p.y(), p.z(), v.x(), v.y(), v.z());
             }

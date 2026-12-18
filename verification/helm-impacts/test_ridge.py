@@ -127,3 +127,12 @@ class RidgeTest(unittest.TestCase):
         self.assertIn('"HELMPAGE " + id + " " + now', self.driver)
         self.assertIn('planA.stop()', self.driver)
         self.assertIn('planB.stop()', self.driver)
+
+    def test_ridge_records_camera_and_mesh_availability_separately_from_residency(self):
+        route = self.generate()
+        self.assertIn('HELMVIEW ', route)
+        self.assertIn('client.gameRenderer.getMainCamera()', route)
+        self.assertIn('client.level.hasChunkAt(probe)', route)
+        self.assertIn('client.levelRenderer.isChunkCompiled(probe)', route)
+        self.assertIn('client.levelRenderer.getChunkStatistics()', route)
+        self.assertIn('client.player.getBoundingBox()', route)
