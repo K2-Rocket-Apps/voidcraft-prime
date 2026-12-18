@@ -43,7 +43,6 @@ record HostResponse(Vector3d impulse, Vector3d torque) {
     // Keep this separate from instantaneous response. A constant force
     // through host substeps cannot in general also match the final pose.
     HostResponse atEnd(Body host, Body survivor, Quaterniondc initial) {
-        if (impulse.lengthSquared() == 0 && torque.lengthSquared() == 0) return this;
         var offset = survivor.origin.sub(host.origin, new Vector3d());
         var change = offset.rotate(survivor.q, new Vector3d()).sub(offset.rotate(initial));
         var corrected = new Vector3d(impulse).fma(-host.mass, survivor.spin.cross(change, new Vector3d()));

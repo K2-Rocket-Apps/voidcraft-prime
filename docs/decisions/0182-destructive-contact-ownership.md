@@ -50,6 +50,28 @@ about the first centre. It submits equal and opposite centre forces and
 the two signed torques. An immovable ground pair receives only the ship
 response. The caller still owes the ground and ejecta ledger.
 
+The angular check uses the same arm as the solver. For Classic with
+20 semi-implicit substeps the final position includes 21/40 of the
+velocity increment times the interval. Expanding the change of orbital
+angular momentum leaves the initial arm plus 19/40 of the free drift.
+Checking only the starting arm rejected the first load in dual66.
+At 99.66 m/s the residual fell from 0.522 to below 1e-10 kg m²/s when
+measured at the integrated arm. The rejection threshold stayed at 0.01.
+A driven pair supplies both bodies' relative velocity including the
+propulsion forecast.
+
+When native mass changes lag, the adapter checks balance at the two
+surviving centres first. It translates the physical changes of velocity
+and spin to the older host masses and offsets. These equivalent forces
+are a replacement for the physical response. They must never enter
+the work ledger as a second load. The mapping accounts separately for
+the model origin jumping as blocks disappear and the offset rotating
+during the step. Omitting the latter on an unloaded step caused 0.0124
+m/s of spurious velocity drift in the full-hull sweep. The mapping
+requires the measured scalar tensor of Classic and cannot certify a
+different integrator. Matching endpoint velocities still leaves a
+small position error because VS integrates a constant force.
+
 The per-body guard survives a filter transition until the next physics
 callback. The independent path refuses a shared dynamic body. That case
 requires a joint solve. Engine calls are sequential. Validation cannot

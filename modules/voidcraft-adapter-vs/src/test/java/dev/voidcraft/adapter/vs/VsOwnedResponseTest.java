@@ -10,6 +10,8 @@ import dev.voidcraft.model.ship.ShipKey;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Matrix3d;
+import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.junit.jupiter.api.Test;
@@ -35,11 +37,16 @@ class VsOwnedResponseTest {
         var transform = Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{ShipTransform.class}, (obj, method, args) -> switch (method.getName()) {
                     case "getPosition" -> position;
+                    case "getPositionInModel" -> new Vector3d();
+                    case "getRotation" -> new Quaterniond();
                     default -> throw new AssertionError(method.getName());
                 });
         return (PhysShip) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{PhysShip.class}, (obj, method, args) -> switch (method.getName()) {
                     case "getId" -> id;
+                    case "getAngularVelocity" -> new Vector3d(0, 0, 1);
+                    case "getMass" -> 10.0;
+                    case "getMomentOfInertia" -> new Matrix3d().scaling(100);
                     case "isStatic" -> false;
                     case "getTransform" -> transform;
                     case "getVelocity" -> id == 5 ? new Vector3d() : targetVelocity;
@@ -67,6 +74,41 @@ class VsOwnedResponseTest {
                 }
                 default -> throw new AssertionError(method.getName());
             });
+
+    @Test
+    void rotatingOffsetPreservesFreeVelocityWhenContactUnloads() {
+        var end = new Quaterniond().rotateZ(Math.PI / 2);
+        var offset = new Vector3d(1, 0, 0);
+        var hull = new VsSurvivor(8, 50, offset, offset, end, new Vector3d(0, 0, 1));
+        var result = hull.map(body(5), new Vector3d(), new Vector3d(), 50);
+        assertEquals(500, result.force().x, 1e-9);
+        assertEquals(500, result.force().y, 1e-9);
+        assertEquals(0, result.torque().length());
+        assertEquals(new Vector3d(1, 0, 0), offset);
+    }
+
+    @Test
+    void nativeMassLagRequiresOneMappedResponsePerSurvivingCentre() {
+        assertTrue(filters.acquire(level, pair, .1));
+        var target = new VsSurvivor(10, 100, new Vector3d(), new Vector3d(), new Quaterniond(), new Vector3d());
+        var hull = new VsSurvivor(8, 50, new Vector3d(1, 0, 0), new Vector3d(), new Quaterniond(), new Vector3d());
+        var aMoment = new Vector3d(0, 0, 4);
+        var bMoment = new Vector3d(0, 0, -8);
+        var relative = new Vector3d();
+        // Balance at the old centres would incorrectly accept this 4 N m s error.
+        assertFalse(filters.reactSurvivors(level, pair, 6, .02, impulse, moment, bMoment, relative, hull, target));
+        var invalid = new VsSurvivor(11, 100, new Vector3d(), new Vector3d(), new Quaterniond(), new Vector3d());
+        assertFalse(filters.reactSurvivors(level, pair, 6, .02, impulse, aMoment, bMoment, relative, hull, invalid));
+        assertTrue(forces.isEmpty() && torques.isEmpty());
+        assertTrue(filters.reactSurvivors(level, pair, 6, .02, impulse, aMoment, bMoment, relative, hull, target));
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, bMoment));
+        assertEquals(2, forces.size());
+        // On the old 10 kg host the velocity change is -4/8 + 4/50 - 1.
+        assertEquals(-710, forces.get(0).y, 1e-9);
+        assertEquals(200, forces.get(1).y, 1e-9);
+        assertEquals(-400, torques.get(0).z, 1e-9);
+        assertEquals(-400, torques.get(1).z, 1e-9);
+    }
 
     @Test
     void forecastMustIncludePropulsionInOrbitalMotion() {

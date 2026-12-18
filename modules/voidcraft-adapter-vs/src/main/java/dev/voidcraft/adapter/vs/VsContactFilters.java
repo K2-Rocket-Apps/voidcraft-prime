@@ -162,6 +162,18 @@ final class VsContactFilters {
      */
     boolean react(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
             Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc drivenRelativeVelocity) {
+        return deliver(level, pair, step, dt, impulse, firstMoment, secondMoment, drivenRelativeVelocity, null, null);
+    }
+
+    boolean reactSurvivors(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
+            Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc velocity, VsSurvivor a, VsSurvivor b) {
+        return a != null && b != null && velocity != null && pair.second() != null
+                && deliver(level, pair, step, dt, impulse, firstMoment, secondMoment, velocity, a, b);
+    }
+
+    private boolean deliver(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
+            Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc drivenRelativeVelocity,
+            VsSurvivor a, VsSurvivor b) {
         boolean terrain = pair.second() == null;
         if (!owns(pair) || !pair.dimension().equals(level.getDimension()) || step <= 0 || step < reactionStep
                 || !(dt > 0 && dt <= .1) || impulse == null || firstMoment == null
@@ -180,7 +192,19 @@ final class VsContactFilters {
         var centre = first.getTransform().getPosition();
         var target = terrain ? null : second.getTransform().getPosition();
         if (!centre.isFinite() || !terrain && !target.isFinite()) { return false; }
+        var reaction = new Vector3d(force).negate();
         if (!terrain) {
+            var arm = new Vector3d(target).sub(centre);
+            if (a != null) {
+                var left = a.map(first, new Vector3d(impulse).negate(), new Vector3d(firstMoment).negate(), 1 / dt);
+                var right = b.map(second, impulse, secondMoment, 1 / dt);
+                if (left == null || right == null) { return false; }
+                arm.add(right.offset()).sub(left.offset());
+                reaction = left.force();
+                torque = left.torque();
+                force = right.force();
+                other = right.torque();
+            }
             // Sum angular impulses about the first centre. Checking both endpoints
             // before submission also prevents paying half of a disappearing pair.
             // Twenty semi-implicit substeps integrate 21/40 of the change in
@@ -188,7 +212,7 @@ final class VsContactFilters {
             // the complementary 19/40 of the free drift in the impulse arm.
             var relative = drivenRelativeVelocity == null
                     ? new Vector3d(second.getVelocity()).sub(first.getVelocity()) : drivenRelativeVelocity;
-            var residual = new Vector3d(target).sub(centre).fma(19.0 / 40 * dt, relative)
+            var residual = arm.fma(19.0 / 40 * dt, relative)
                     .cross(impulse).add(secondMoment).sub(firstMoment);
             if (!(residual.length() < .01)) { return false; }
         }
@@ -198,7 +222,7 @@ final class VsContactFilters {
         }
         reacted.add(pair.firstId());
         if (!terrain) { reacted.add(pair.secondId()); }
-        first.applyWorldForce(new Vector3d(force).negate(), centre);
+        first.applyWorldForce(reaction, centre);
         first.applyWorldTorque(torque);
         if (!terrain) {
             second.applyWorldForce(force, target);

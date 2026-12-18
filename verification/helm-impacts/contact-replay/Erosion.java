@@ -78,11 +78,8 @@ final class Erosion {
         check(actual.add(start.velocity()).distance(hull.v), 0, 1e-10);
         check(turn.add(start.spin()).distance(hull.spin), 0, 1e-10);
         var endpoint = response.atEnd(host, hull, start.orientation());
-        if (impulse.lengthSquared() == 0 && moment.lengthSquared() == 0) {
-            if (endpoint != response || sent.lengthSquared() != 0 || torque.lengthSquared() != 0)
-                throw new AssertionError("spurious host response");
-            return 0;
-        }
+        // Even without a load a rotating offset changes the survivor's
+        // velocity relative to the host. Verify the free-flight endpoint too.
         sent = endpoint.impulse();
         var oldV = start.velocity().sub(start.spin().cross(arm, new Vector3d()), new Vector3d());
         var predicted = start.position().sub(arm, new Vector3d())
