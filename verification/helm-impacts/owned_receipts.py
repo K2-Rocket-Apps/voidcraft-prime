@@ -52,6 +52,7 @@ def _audit(lines, saved_losses):
         summarize(lines)
     stopped = None
     drained = False
+    drain_tick = None
     losses = [0, 0]
     claimed = released = False
     last = cubes = loaded = None
@@ -66,7 +67,13 @@ def _audit(lines, saved_losses):
         kind = marker[1] or 'MPART'
         v = line[marker.end():].split()
         if stopped is not None:
-            require(not drained and kind in ('EDIT', 'DRAIN'), 'activity after stop')
+            # A physics fault freezes issuance. The server can still finish
+            # its published prefix, then print the per-cell trace on exit.
+            if deferred:
+                require(kind in ('TICK', 'ECPU', 'EDIT')
+                        or not drained and kind in ('BATCH', 'SIGNAL', 'DRAIN'), 'activity after stop')
+            else:
+                require(not drained and kind in ('EDIT', 'DRAIN'), 'activity after stop')
         if kind == 'FAULT':
             require(saved_losses is not None and len(v) == 7 and v[0] == 'stale', 'solver fault')
             require(claimed and not released and last is not None and int(v[1]) == last + 6
@@ -75,8 +82,10 @@ def _audit(lines, saved_losses):
                     and 'true' in v[5:], 'invalid stale sample')
             stopped = int(v[3])
         elif kind == 'DRAIN':
-            require(stopped is not None and len(v) == 2 and int(v[0]) == failed == len(edits)
-                    and failed > 0 and int(v[1]) >= edits[-1][1], 'incomplete drain')
+            confirmed = batched if deferred else len(edits)
+            require(stopped is not None and len(v) == 2 and int(v[0]) == failed == confirmed
+                    and failed > 0, 'incomplete drain')
+            drain_tick = int(v[1])
             drained = True
         if kind == 'CLAIM':
             require(not claimed and v[0] == 'true', 'expected one successful claim')
@@ -129,7 +138,8 @@ def _audit(lines, saved_losses):
             require(math.isfinite(value) and value > 0, 'invalid partial work')
             partial[key] = value
     if saved_losses is not None:
-        require(drained and loaded is not None and saved_losses == tuple(losses), 'incomplete saved edits')
+        require(drained and loaded is not None and len(edits) == failed
+                and drain_tick >= edits[-1][1] and saved_losses == tuple(losses), 'incomplete saved edits')
         return Drain(failed, stopped, removed)
     require(released and loaded is not None, 'incomplete impact or no release')
     require(len(edits) == failed, "missing edit observations")

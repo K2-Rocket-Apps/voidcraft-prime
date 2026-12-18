@@ -89,3 +89,24 @@ class OwnedReceipts(unittest.TestCase):
                 audit([line.replace(old, new) for line in data])
         with self.assertRaises(ValueError):
             audit(data[:6] + data[7:] + data[6:7])
+
+    def test_stalled_host_keeps_issued_edits_until_last_server_confirmation(self):
+        from owned_receipts import audit_drain
+        rows = self.trace.splitlines()
+        log = rows[:2] + [' VCERODE BATCH 0 1 204'] + rows[3:6] + [
+            ' VCERODE FAULT stale 23 2 1 -274.21 false true',
+            ' VCERODE BATCH 1 2 380', ' VCERODE SIGNAL 8 1 2', ' VCERODE DRAIN 2 9',
+            ' VCERODE TICK 7 100 1000 500 1 1 1',
+            ' VCERODE TICK 8 1200 1000 500 1 2 2',
+            ' VCERODE TICK 9 2300 1000 500 1 2 2',
+            ' VCERODE ECPU 0 180 plate', rows[2], ' VCERODE ECPU 1 220 plate', rows[6]]
+        self.assertEqual(1, audit_drain(log, (1, 1)).applied_before_fault)
+        with self.assertRaises(ValueError):
+            audit(log)
+        for a, b in [('BATCH 1', 'NO 1'), ('DRAIN 2 9', 'DRAIN 2 7'),
+                     ('SIGNAL 8 1 2', 'STEP 23 0 0 2 2'), ('DRAIN', 'SKIP'),
+                     ('ECPU 1', 'SKIP'), ('2 1 -274', '2 3 -274')]:
+            with self.subTest(a=a), self.assertRaises(ValueError):
+                audit_drain([s.replace(a, b) for s in log], (1, 1))
+        with self.assertRaises(ValueError):
+            audit_drain(log[:7]+[log[9]]+log[7:9]+log[10:], (1, 1))
