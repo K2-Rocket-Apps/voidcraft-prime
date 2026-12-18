@@ -65,3 +65,28 @@ class LedgerTest(unittest.TestCase):
 
     def test_overlapping_physics_samples_do_not_supply_a_usable_response_bound(self):
         self.assertIsNone(audit(log() + [log()[0]])[0]['kinetic_drop'])
+
+    def test_generated_work_cannot_disappear_between_balanced_samples(self):
+        rows = log()
+        rows[1] = rows[1].replace('150 150', '160 160')
+        with self.assertRaisesRegex(ValueError, 'history'):
+            audit(rows)
+
+    def test_released_work_cannot_be_reclassified_as_consumed(self):
+        rows = log()
+        rows[3] = rows[3].replace('119 0 31 0 {}', '49 0 31 70 {RESISTED=70}')
+        with self.assertRaisesRegex(ValueError, 'history'):
+            audit(rows)
+
+    def test_duplicate_release_names_cannot_mask_a_malformed_balance(self):
+        rows = log()
+        rows[-1] = rows[-1].replace('RESISTED=49', 'RESISTED=12, RESISTED=49')
+        with self.assertRaisesRegex(ValueError, 'balance'):
+            audit(rows)
+
+    def test_only_committed_receipts_can_pay_for_edits(self):
+        for outcome in ('REFUSED', 'ROLLED_BACK', 'UNKNOWN'):
+            rows = log()
+            rows[2] = rows[2].replace('COMMITTED', outcome)
+            with self.subTest(outcome=outcome), self.assertRaisesRegex(ValueError, 'payment'):
+                audit(rows)

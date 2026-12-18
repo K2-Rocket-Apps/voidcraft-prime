@@ -6,6 +6,10 @@ import re
 import sys
 
 
+RELEASES = {'GATE_OFF', 'EPISODE_CAP', 'BACKPRESSURE', 'REFUSED', 'CANCELLED',
+            'EXPIRED', 'DORMANT_EXPIRED', 'RESPONSE_LIMIT', 'RESISTED'}
+
+
 def audit(lines):
     energy = {}
     books = {}
@@ -22,13 +26,19 @@ def audit(lines):
         if 'HELMBALANCE ' in line:
             key, step, tick, a, b, *fields = line.split('HELMBALANCE ')[1].split(maxsplit=10)
             generated, pending, reserved, consumed, released = map(int, fields[:5])
-            reasons = {k: int(v) for k, v in re.findall(r'([A-Z_]+)=(\d+)', fields[5])}
-            if (min(pending, reserved, consumed, released) < 0 or released != sum(reasons.values())
+            raw = fields[5].strip()
+            entries = re.findall(r'([A-Z_]+)=(\d+)', raw)
+            reasons = {k: int(v) for k, v in entries}
+            if (not re.fullmatch(r'\{(?:[A-Z_]+=[1-9]\d*(?:, [A-Z_]+=[1-9]\d*)*)?\}', raw)
+                    or len(entries) != len(reasons) or not reasons.keys() <= RELEASES
+                    or min(pending, reserved, consumed, released) < 0 or released != sum(reasons.values())
                     or generated != pending + reserved + consumed + released):
                 raise ValueError(f'{key} balance mismatch at {tick}')
             source = step, a, b
             first, prior = books.get(key, (int(tick), {'source': source}))
-            if prior['source'] != source or prior.get('consumed', 0) > consumed:
+            if (prior['source'] != source or prior.get('consumed', 0) > consumed
+                    or prior.get('generated', 0) > generated
+                    or any(reasons.get(k, 0) < v for k, v in prior.get('reasons', {}).items())):
                 raise ValueError(f'{key} inconsistent history')
             books[key] = first, dict(source=source, episode=key, generated=generated, pending=pending,
                                      reserved=reserved, consumed=consumed, released=released, reasons=reasons)
@@ -49,7 +59,8 @@ def audit(lines):
             key, seq, tick, a, b, outcome = line.split('HELMPAID ')[1].split()
             if seq in slices[key]:
                 raise ValueError(f'{key} duplicate slice {seq}')
-            if min(int(a), int(b)) < 0 or outcome == 'ROLLED_BACK' and (int(a) or int(b)):
+            if (outcome not in ('COMMITTED', 'ROLLED_BACK', 'REFUSED') or min(int(a), int(b)) < 0
+                    or outcome != 'COMMITTED' and (int(a) or int(b))):
                 raise ValueError(f'{key} invalid payment')
             slices[key][seq] = int(tick), int(a), int(b)
     if not books or slices.keys() - books.keys():
