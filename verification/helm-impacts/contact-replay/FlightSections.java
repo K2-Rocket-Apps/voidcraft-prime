@@ -19,6 +19,28 @@ public record FlightSections(double x, double y, double z, double vx, double vy,
         return d <= RADIUS * RADIUS ? Math.min(cameraSquared, d) : cameraSquared;
     }
 
+    // Diagnostic only. Called on the render thread, immediately after
+    // vanilla polls its queue and before light propagation. Preserve
+    // FIFO order and never schedule a second propagation pass.
+    public int lighting(java.util.Deque<Runnable> jobs, int radius, double seconds, int processed,
+                        java.util.function.LongSupplier clock) {
+        if (radius < 1 || processed < 0 || !Double.isFinite(seconds) || seconds <= 0) return 0;
+        double travel = (Math.abs(vx) + Math.abs(vz)) * Math.min(.25, seconds);
+        // Crossing one column admits at most a strip of 2r+1 chunks.
+        double arriving = travel * (2.0 * radius + 1) / 16;
+        if (!Double.isFinite(arriving) || arriving <= processed) return 0;
+        int count = Math.min(jobs.size(), (int) Math.ceil(arriving) - processed);
+        long started = clock.getAsLong();
+        int done = 0;
+        while (done < count && clock.getAsLong() - started < 1_000_000L) {
+            var job = jobs.pollFirst();
+            if (job == null) break;
+            job.run();
+            done++;
+        }
+        return done;
+    }
+
     private double separationSquared(int originX, int originY, int originZ) {
         double a = originX + 8.0 - x, b = originY + 8.0 - y, c = originZ + 8.0 - z;
         double speed2 = vx * vx + vy * vy + vz * vz;

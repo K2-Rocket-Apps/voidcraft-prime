@@ -9,6 +9,7 @@ final class FlightSectionsTest {
         // peak47. Supplied positions are section origins, not centres.
         FlightSections path = new FlightSections(-2172, 131, -2780, -.3, .1, 135);
         require(path.near(-2176, 128, -2624));
+        checkLight(path);
         // Mesh52 had a moving camera about 90 m astern. Normal camera
         // distance kept approaching terrain behind thousands of older jobs.
         double distance = 247 * 247;
@@ -28,5 +29,31 @@ final class FlightSectionsTest {
         require(new FlightSections(0, 80, 0, 0, 0, 0).near(0, 80, 0));
         require(!new FlightSections(0, 80, 0, Double.NaN, 0, 0).near(0, 80, 0));
         require(!new FlightSections(0, 80, 0, 0, 0, 1e10).near(0, 80, 1600));
+    }
+
+    private static void checkLight(FlightSections path) {
+        var jobs = new java.util.ArrayDeque<Runnable>();
+        var done = new java.util.ArrayList<Integer>();
+        long[] time = {Long.MAX_VALUE - 300_000};
+        for (int i = 0; i < 60; i++) {
+            int id = i;
+            jobs.add(() -> {
+                done.add(id);
+                time[0] += 400_000;
+            });
+        }
+        var stopped = new FlightSections(0, 80, 0, 0, 0, 0);
+        require(stopped.lighting(jobs, 10, .2, 10, () -> time[0]) == 0);
+        require(path.lighting(jobs, 10, Double.NaN, 10, () -> time[0]) == 0);
+        require(path.lighting(jobs, 10, .04, 10, () -> time[0]) == 0);
+        require(path.lighting(jobs, 10, .2, 40, () -> time[0]) == 0);
+        require(path.lighting(jobs, 10, .2, 10, () -> time[0]) == 3);
+        require(done.equals(java.util.List.of(0, 1, 2)));
+        require(jobs.size() == 57);
+        // If tasks add more work, do not drain it in the same pass.
+        jobs.clear();
+        jobs.add(() -> jobs.add(() -> done.add(4)));
+        require(path.lighting(jobs, 10, .2, 10, () -> 0) == 1);
+        require(jobs.size() == 1 && done.size() == 3);
     }
 }

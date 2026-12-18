@@ -2049,3 +2049,20 @@ Net residual work changed from 80.27 to 4.46 MJ, absolute residual from
 terrain removals. The flight ended during continued work. The requested
 withdrawal never fired because the external flight view hid the helm
 buttons. This is neither a completed flight nor a successful withdrawal.
+
+### Missing mountain sections in the flight view (#1007)
+
+Run `python3 ridge_visibility.py --details <client.log` with the
+per-section observer enabled. The four samples must still cover the
+same ship at five-tick intervals, with all 15 sections present and
+compiled at each sample. A detailed sample must account for every
+unique section and agree with the aggregate probe. The breakdown is
+diagnostic. An unbuilt section still fails the acceptance check.
+
+On corner60, all 60 observations were resident. Forty were waiting for
+light and 20 were dirty. None were compiled. The FlightSections replay
+includes an experimental FIFO drain after normal client light polling.
+It estimates arrivals from flight speed and render radius, deducts the
+work already done and stops requesting extra jobs after one millisecond.
+This bounds admission, not the length of a single job. The test checks
+order, time, and invalid input. The experiment is outside the mod JAR.

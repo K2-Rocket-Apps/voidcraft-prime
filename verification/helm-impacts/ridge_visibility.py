@@ -1,12 +1,32 @@
 """Client section readiness over the final four probes before first material work."""
-from collections import deque
+from collections import Counter, deque
 import math
 import sys
 
 
-def approach(lines):
+def _observations(lines, detailed):
+    sections = {}
     samples = deque(maxlen=4)
     for line in lines:
+        if detailed and 'LAND MESH ' in line:
+            row = line.partition('LAND MESH ')[2].split()
+            if len(row) != 9 or set(row[4:]) - {'true', 'false'}:
+                raise ValueError('invalid terrain section')
+            key = tuple(map(int, row[:4]))
+            if key in sections:
+                raise ValueError('repeated terrain section')
+            valid, lit, dirty, neighbors, done = [v == 'true' for v in row[4:]]
+            if not valid:
+                reason = 'alias'
+            elif done:
+                reason = 'compiled'
+            elif not lit:
+                reason = 'unlit'
+            elif not neighbors:
+                reason = 'neighbors'
+            else:
+                reason = 'dirty' if dirty else 'pending'
+            sections[key] = reason
         if 'HELMVIEW ' in line:
             row = line.partition('HELMVIEW ')[2].split()
             tick, ship, count, resident, compiled = map(int, row[:5])
@@ -27,10 +47,33 @@ def approach(lines):
             raise ValueError('inconsistent helm observations')
         if count != 15 or resident != count:
             raise ValueError(f'incomplete terrain at {tick}')
+    return samples, sections
+
+
+def readiness(lines):
+    """Diagnose missing sections. A clean section can still await compilation or upload."""
+    samples, sections = _observations(lines, True)
+    reasons = Counter()
+    for tick, _, count, _, compiled in samples:
+        at = Counter(value for key, value in sections.items() if key[0] == tick)
+        if sum(at.values()) != count or at['compiled'] != compiled:
+            raise ValueError(f'section observations disagree at {tick}')
+        reasons.update(at)
+    return dict(reasons)
+
+
+def approach(lines):
+    samples, _ = _observations(lines, False)
+    for tick, _, count, _, compiled in samples:
         if compiled != count:
             raise ValueError(f'unbuilt sections at {tick}, compiled {compiled}/{count}')
-    return first, samples[-1][0], sum(r[-1] for r in samples)
+    return samples[0][0], samples[-1][0], sum(r[-1] for r in samples)
 
 
 if __name__ == '__main__':
-    print(approach(sys.stdin))
+    if '--details' in sys.argv[1:]:
+        metrics = [line for line in sys.stdin if any(text in line for text in ('HELMVIEW ', 'LAND STEP ', 'LAND MESH '))]
+        print(readiness(metrics))
+        print(approach(metrics))
+    else:
+        print(approach(sys.stdin))
