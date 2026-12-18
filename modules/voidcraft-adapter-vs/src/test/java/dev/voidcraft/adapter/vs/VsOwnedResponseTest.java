@@ -28,6 +28,7 @@ class VsOwnedResponseTest {
     private final List<Vector3d> forces = new ArrayList<>();
     private final List<Vector3d> torques = new ArrayList<>();
     private boolean missing;
+    private final Vector3d targetVelocity = new Vector3d();
 
     private PhysShip body(long id) {
         var position = new Vector3d(id, 0, 0);
@@ -41,6 +42,7 @@ class VsOwnedResponseTest {
                     case "getId" -> id;
                     case "isStatic" -> false;
                     case "getTransform" -> transform;
+                    case "getVelocity" -> id == 5 ? new Vector3d() : targetVelocity;
                     case "applyWorldForce" -> {
                         assertEquals(position, args[1]);
                         forces.add(new Vector3d((Vector3dc) args[0]));
@@ -65,6 +67,35 @@ class VsOwnedResponseTest {
                 }
                 default -> throw new AssertionError(method.getName());
             });
+
+    @Test
+    void forecastMustIncludePropulsionInOrbitalMotion() {
+        assertTrue(filters.acquire(level, pair, .1));
+        targetVelocity.set(95, 0, 0);
+        var predicted = new Vector3d(100, 0, 0);
+        var other = new Vector3d(0, 0, -11.8);
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, other));
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, other, new Vector3d(Double.NaN)));
+        assertTrue(forces.isEmpty() && torques.isEmpty());
+        assertTrue(filters.react(level, pair, 6, .02, impulse, moment, other, predicted));
+        assertEquals(2, forces.size());
+        assertEquals(100, predicted.x);
+    }
+
+    @Test
+    void offAxisMovingContactBalancesAboutTheIntegratedCentre() {
+        assertTrue(filters.acquire(level, pair, .1));
+        targetVelocity.set(100, 0, 0);
+        var other = new Vector3d(moment).negate();
+        // Over 20 ms the free centre advances 2 m. The host integrates 20
+        // semi-implicit substeps, so the orbital arm includes 0.95 m of drift.
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, other));
+        assertTrue(forces.isEmpty() && torques.isEmpty());
+        other.z -= 3.8;
+        assertTrue(filters.react(level, pair, 6, .02, impulse, moment, other));
+        assertEquals(2, forces.size());
+        assertEquals(100, targetVelocity.x);
+    }
 
     @Test
     void verifyBothEndsBeforeSendingEitherHalfOfOneImpulse() {

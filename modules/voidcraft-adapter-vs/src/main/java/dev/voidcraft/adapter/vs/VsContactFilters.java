@@ -153,6 +153,15 @@ final class VsContactFilters {
      */
     boolean react(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
             Vector3dc firstMoment, Vector3dc secondMoment) {
+        return react(level, pair, step, dt, impulse, firstMoment, secondMoment, null);
+    }
+
+    /**
+     * Pass the free relative velocity (second minus first) after forecasting
+     * propulsion when it differs from the velocity at callback entry.
+     */
+    boolean react(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
+            Vector3dc firstMoment, Vector3dc secondMoment, Vector3dc drivenRelativeVelocity) {
         boolean terrain = pair.second() == null;
         if (!owns(pair) || !pair.dimension().equals(level.getDimension()) || step <= 0 || step < reactionStep
                 || !(dt > 0 && dt <= .1) || impulse == null || firstMoment == null
@@ -174,7 +183,13 @@ final class VsContactFilters {
         if (!terrain) {
             // Sum angular impulses about the first centre. Checking both endpoints
             // before submission also prevents paying half of a disappearing pair.
-            var residual = new Vector3d(target).sub(centre).cross(impulse).add(secondMoment).sub(firstMoment);
+            // Twenty semi-implicit substeps integrate 21/40 of the change in
+            // velocity into position. Expanding pEnd x momentumEnd leaves
+            // the complementary 19/40 of the free drift in the impulse arm.
+            var relative = drivenRelativeVelocity == null
+                    ? new Vector3d(second.getVelocity()).sub(first.getVelocity()) : drivenRelativeVelocity;
+            var residual = new Vector3d(target).sub(centre).fma(19.0 / 40 * dt, relative)
+                    .cross(impulse).add(secondMoment).sub(firstMoment);
             if (!(residual.length() < .01)) { return false; }
         }
         if (step > reactionStep) {
