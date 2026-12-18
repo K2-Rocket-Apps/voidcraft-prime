@@ -1490,6 +1490,13 @@ class ContactSolver {
         resolveTies = false;
         double best = Double.POSITIVE_INFINITY;
         int improved = 0, firstSecant = 2;
+        // A rolling wreck can have stable bearing loads even when it cannot
+        // yet rest. Reserve the previous measured reaction as an alternative
+        // initial estimate only. No old work, slip planes or impulse is applied.
+        boolean supported = continuousFloor && Double.isInfinite(b.mass)
+                && j.lengthSquared() > 0 && j.isFinite() && torqueA.isFinite();
+        Vector3d previousImpulse = supported ? new Vector3d(j) : null;
+        Vector3d previousMoment = supported ? new Vector3d(torqueA) : null;
         contacts.clear();
         cached = false;
         before.axes(a, b);
@@ -1521,7 +1528,7 @@ class ContactSolver {
             routing = false;
             if (current != published) return null;
             if (!Double.isFinite(work)) {
-                if (pass == 1) return null;
+                if (pass < firstSecant) return null;
                 p.lerp(new Vector3d(lastX[0], lastX[1], lastX[2]), .5);
                 q.lerp(new Vector3d(lastX[3], lastX[4], lastX[5]).mul(15), .5);
                 z.lerp(new Vector3d(lastX[6], lastX[7], lastX[8]).mul(15), .5);
@@ -1529,15 +1536,24 @@ class ContactSolver {
             }
             delta = p.distance(j) + q.distance(torqueA) + z.distance(torqueB);
             if (delta > 1e-5 && (!precise(a, b, dt, p, q, z))) {
-                // A single supporting plane normally suffices. If a complete
-                // basis of corrections cannot reduce the residual, retry with
-                // co-bearing faces. Old secants cross the change of normal and
-                // must not steer the new solve. Keep the same pass budget.
+                // If a full correction history makes no progress, restart
+                // once, independently of the remaining iteration budget.
+                // Do not use secants across the change of starting point
+                // or across a change of the selected bearing planes.
                 if (delta < best) {
                     best = delta;
                     improved = pass;
-                } else if (!resolveTies && pass - improved >= H.length && Double.isFinite(b.mass)) {
-                    resolveTies = true;
+                } else if (firstSecant == 2 && pass - improved >= H.length
+                        && (supported || Double.isFinite(b.mass))) {
+                    if (supported) {
+                        p.set(previousImpulse);
+                        q.set(previousMoment);
+                        z.zero();
+                        contacts.clear();
+                        cached = false;
+                    } else {
+                        resolveTies = true;
+                    }
                     firstSecant = pass + 2;
                     for (int i = 0; i < H.length; i++) {
                         Arrays.fill(H[i], 0);

@@ -742,3 +742,23 @@ Keep actual entry and departure, recheck motion and work, and charge every
 pass against the same budget. The lock31 capture takes 24 passes, pays
 14,097.757 J and retains 583 nominal cube overlaps. Using the last two
 iterations as a new impulse without convergence would violate the ledger.
+
+### Continued floor loading after a fall
+
+The tow32 helm strike approached at 76.783 m/s vertically. Native collision
+returned at 26816 with 57.8 mm clearance. The upper wreck lost 1,449 cells
+to the other ship and carried 257.44 MJ of partial damage into a protected
+ground strike at 42.747 m/s downward. The ground took another 233 cells.
+There was no lift or completed static hold. At 38162 the rolling wreck
+rejected the step with no unacknowledged cuts.
+
+The lean fixture starts at that rejection. Reconstruct the 754 cells by
+advancing the live survey at 37190 with the next 162 recorded inputs through
+38156. Rebuild the inertia in world axes on every callback. The scalar
+inertia in column 35 of lean.txt reproduces all 163 measured Ixx samples.
+Columns 36 through 41 are the previous measured impulse and first-body
+angular impulse. The cold solve exhausts all 32 passes. After a full basis
+of unsuccessful corrections, restart from those loads once. Invalidate the
+candidate cache and old secants. Work and both impulses still come from
+the final trial. This step now spends 975.883 J in 31 passes, without
+increasing the budget or releasing a partially crushed wreck.
