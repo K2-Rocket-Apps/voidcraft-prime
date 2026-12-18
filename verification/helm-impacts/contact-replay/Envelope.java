@@ -14,7 +14,6 @@ final class Envelope {
         grid.axes(a, b);
         // Failed cells may still exist until edits and shape rebuilds finish. Use the
         // full original cubes, including cells with zero remaining material work.
-        for (var cell : solver.r) ContactSolver.placeCube(cell, b);
         var centre = new Vector3d();
         var delta = new Vector3d();
         double gap = 1;
@@ -32,9 +31,9 @@ final class Envelope {
             for (int i = x0; i <= x1; i++)
                 for (int j = y0; j <= y1; j++)
                     for (int k = z0; k <= z1; k++) {
-                        var y = solver.at(i, j, k);
-                        if (y == null) continue;
-                        x.q.center.sub(y.q.center, delta);
+                        if (solver.at(i, j, k) == null) continue;
+                        // The lattice key already gives the original target centre.
+                        delta.set(centre.x - i, centre.y - j, centre.z - k).rotate(b.q);
                         double separation = Double.NEGATIVE_INFINITY;
                         for (int d = 0; d < 15 && separation < gap; d++)
                             if (grid.span[d] > 0)

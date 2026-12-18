@@ -87,6 +87,14 @@ class Ridge {
                         new Matrix3d());
         b.inverse.zero();
         var m = new ContactSolver(cells);
+        // Acquiring a ground pair must only visit terrain within reach of this hull.
+        var far = Arrays.stream(m.r)
+                .max(Comparator.comparingDouble(t -> t.q.c.z())).orElseThrow();
+        if (far.q.c.z() - a.p.z < 50) throw new AssertionError("incomplete terrain survey");
+        far.q.center.set(Double.NaN);
+        if (!(Envelope.clearance(m, a, b) > 0)) throw new AssertionError("no approach margin");
+        if (!Double.isNaN(far.q.center.x))
+            throw new AssertionError("ground clearance traversed distant terrain");
         int warm = m.localOverlaps(a, b);
         System.out.println("initial " + m.l.length + " " + m.r.length + " overlaps " + warm);
         if (m.l.length != 2436 || m.r.length != (lower ? 30348 : 6121) || warm != 0)
