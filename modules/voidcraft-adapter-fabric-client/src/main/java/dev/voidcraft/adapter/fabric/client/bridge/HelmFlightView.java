@@ -292,29 +292,53 @@ public final class HelmFlightView {
             cameraLevel = client.level;
             cameraShip = ship.get();
         }
-        ChaseCamera.Pose ideal = ChaseCamera.behind(centre.x, centre.y, centre.z,
-                forward.x, forward.y, forward.z, length);
-        Vec3 pivot = new Vec3(centre.x, centre.y, centre.z);
-        Vec3 eye = new Vec3(ideal.x(), ideal.y(), ideal.z());
         // GameRenderer has installed this frame's world projection before Camera.setup, including dynamic FOV.
         double radius = CameraCollisionGeometry.nearPlaneRadius(RenderSystem.getProjectionMatrix());
         AABB bounds = new AABB(blocks.min().x(), blocks.min().y(), blocks.min().z(),
                 (double) blocks.max().x() + 1, (double) blocks.max().y() + 1, (double) blocks.max().z() + 1);
-        double outside = CameraCollisionGeometry.exteriorFraction(pivot, eye, radius, transform.get(), bounds);
-        Vec3 anchor = pivot.lerp(eye, outside);
-        double full = Math.max(1, outside + 0.25 / pivot.distanceTo(eye));
-        eye = pivot.lerp(eye, full);
-        double clear = VsChaseCameraCollision.clearFraction(client.level, anchor, eye, radius);
-        if (clear <= 0 || !Double.isFinite(clear)) {
-            // Another hull can cover the anchor itself. Never install an embedded exterior eye in that case.
-            return Optional.empty();
+        var budget = new CameraCollisionGeometry.Budget();
+        return exterior(centre, forward, length, transform.get(), bounds, radius,
+                (from, to) -> VsChaseCameraCollision.clearFraction(client.level, from, to, radius, budget),
+                BOOM, System.nanoTime() / 1e9);
+    }
+
+    @FunctionalInterface
+    interface Sweep {
+        double clear(Vec3 anchor, Vec3 eye);
+    }
+
+    static Optional<ChaseCamera.Pose> exterior(Vector3d centre, Vector3d forward, double length,
+            Matrix4dc transform, AABB bounds, double radius, Sweep sweep, ChaseCameraBoom boom, double seconds) {
+        var ideal = ChaseCamera.behind(centre.x, centre.y, centre.z, forward.x, forward.y, forward.z, length);
+        Vec3 pivot = new Vec3(centre.x, centre.y, centre.z);
+        Vec3 aft = new Vec3(ideal.x(), ideal.y(), ideal.z());
+        // A turning hull can bury the stern anchor in a ridge. Swap height and
+        // setback to try one steeper view, sharing the original frame budget.
+        for (int ray = 0; ray < 2; ray++) {
+            Vec3 eye = ray == 0 ? aft : pivot.add((aft.x - pivot.x) * ChaseCamera.HEIGHT_SHARE,
+                    ideal.distance(), (aft.z - pivot.z) * ChaseCamera.HEIGHT_SHARE);
+            double outside = CameraCollisionGeometry.exteriorFraction(pivot, eye, radius, transform, bounds);
+            if (!Double.isFinite(outside)) return Optional.empty();
+            Vec3 anchor = pivot.lerp(eye, outside);
+            double full = Math.max(1, outside + 0.25 / pivot.distanceTo(eye));
+            eye = pivot.lerp(eye, full);
+            double clear = sweep.clear(anchor, eye);
+            if (!(clear >= 0 && clear <= 1)) return Optional.empty();
+            if (clear == 0) continue;
+            double span = anchor.distanceTo(eye);
+            double safe = clear == 1 ? span : Math.max(0, span * clear - 0.01);
+            double extension = boom.update(safe, seconds);
+            if (ray == 0) {
+                double distance = ideal.distance() * (outside + (full - outside) * extension / span);
+                return Optional.of(ChaseCamera.behind(centre.x, centre.y, centre.z,
+                        forward.x, forward.y, forward.z, length, distance));
+            }
+            Vec3 high = anchor.lerp(eye, extension / span);
+            double setback = Math.hypot(high.x - pivot.x, high.z - pivot.z);
+            float pitch = (float) Math.toDegrees(Math.atan2(high.y - pivot.y, setback));
+            return Optional.of(new ChaseCamera.Pose(high.x, high.y, high.z, ideal.yaw(), pitch, setback));
         }
-        double span = anchor.distanceTo(eye);
-        double safe = clear == 1 ? span : Math.max(0, span * clear - 0.01);
-        double extension = BOOM.update(safe, System.nanoTime() / 1e9);
-        double distance = ideal.distance() * (outside + (full - outside) * extension / span);
-        return Optional.of(ChaseCamera.behind(centre.x, centre.y, centre.z,
-                forward.x, forward.y, forward.z, length, distance));
+        return Optional.empty();
     }
 
     /**

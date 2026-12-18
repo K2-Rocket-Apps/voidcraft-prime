@@ -21,7 +21,13 @@ public final class VsChaseCameraCollision {
      * @return the first obstruction on the exterior anchor-to-eye segment; zero also refuses initial overlap
      */
     public static double clearFraction(Level level, Vec3 anchor, Vec3 eye, double radius) {
-        CameraCollisionGeometry.Budget budget = new CameraCollisionGeometry.Budget();
+        return clearFraction(level, anchor, eye, radius, new CameraCollisionGeometry.Budget());
+    }
+
+    /** Use a single bounded query budget across alternative views in the same frame. */
+    public static double clearFraction(Level level, Vec3 anchor, Vec3 eye, double radius,
+            CameraCollisionGeometry.Budget budget) {
+        if (budget.exhausted()) return 0;
         double fraction = CameraCollisionGeometry.sweep(anchor, eye, radius, new Matrix4d(), null,
                 pos -> level.hasChunkAt(pos) ? level.getBlockState(pos).getVisualShape(
                         level, pos, CollisionContext.empty()) : Shapes.empty(), budget);
