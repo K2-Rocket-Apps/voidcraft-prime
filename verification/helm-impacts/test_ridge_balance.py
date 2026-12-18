@@ -24,6 +24,25 @@ class GroundBalance(unittest.TestCase):
             with self.subTest(old=old, new=new), self.assertRaises(ValueError):
                 measure(TRACE.replace(old,new).splitlines())
 
+    def test_wrong_recipient_and_fictitious_work(self):
+        sample = TRACE.replace('RESPONSE 24 1 6', 'RESPONSE 24 6 0')
+        marked = ['LAND CLAIM true 24 1 0 6 0 0 0', *sample.splitlines(), 'LAND OWNED 24']
+        measure(marked)
+        high = [line.replace('24 1 0 6 ', '24 1 0 9007199254740992 ').replace(
+            'RESPONSE 24 6 0', 'RESPONSE 24 9007199254740993 0') for line in marked]
+        with self.assertRaises(ValueError):
+            measure(high)
+        for old, new in [('RESPONSE 24 6 0', 'RESPONSE 24 7 0'),
+                         ('RESPONSE 24 6 0', 'RESPONSE 24 0 6'),
+                         ('6 0 0 10 2', '6 0 0 10 -2'),
+                         ('30 9 9', '48 1 -1'),
+                         ('-1200 0 0 0 0 0 0', '-1200 0 0 0 1 0 0'),
+                         ('24 4 2 0 48', '24 3 2 0 48')]:
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                broken = [line.replace(old, new) for line in marked]
+                self.assertNotEqual(broken, marked)
+                measure(broken)
+
     def test_explicit_release_and_recontact(self):
         # The rig released control at 50828 and claimed the terrain again
         # at 52016. A gap is legal only between successful ownership events.
@@ -33,6 +52,7 @@ class GroundBalance(unittest.TestCase):
         gap = TRACE.splitlines()[0].replace(' 24 ', ' 30 ')
         source = ['LAND CLAIM true 24 1 0 6 0 0 0', *TRACE.splitlines(), 'LAND OWNED 24', gap,
                   'LAND RETURN true 30 1', 'LAND CLAIM true 48 1 0 6 0 0 0', *b.splitlines(), 'LAND OWNED 48']
+        source = [line.replace(' 1 6', ' 6 0') if line.startswith('LAND RESPONSE ') else line for line in source]
         result = measure(source)
         self.assertEqual((result.steps, result.exported, result.work), (2,8,84))
         for missing in ('RETURN', 'CLAIM true 48', 'OWNED 24', 'INPUT 30'):

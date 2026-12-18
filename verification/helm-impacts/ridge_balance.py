@@ -27,6 +27,8 @@ def measure(lines):
         if row and row[0] in ('CLAIM', 'RETURN'):
             start = row[0] == 'CLAIM'
             values = numeric(row[2:], 7 if start else 2)
+            if start:
+                values[2:4] = [int(row[4]), int(row[5])]
             require(row[1] == 'true' and values[1] > 0, 'invalid ownership event')
             mark = int(row[2])
             require(mark not in claims and mark not in returns, 'duplicate ownership event')
@@ -43,6 +45,8 @@ def measure(lines):
         f = frames.setdefault(k, {})
         require(name not in f, f'duplicate {name} at {k}')
         f[name] = numeric(row[2:], width[name])
+        if name == 'RESPONSE':
+            f[name] = [int(row[2]), int(row[3])]
     require(frames, 'no ownership samples')
     mass = inertia = previous = None
     spent = exported = 0.
@@ -58,6 +62,7 @@ def measure(lines):
         if k in claims:
             require(not active, 'claim without release')
             current = claims[k][2:4]
+            require(current[0] != current[1] and all(-(1 << 63) <= x < 1 << 63 for x in current), 'invalid body ids')
             require(identity is None or identity == current, 'different body on reentry')
             identity = current
             active = True
@@ -72,6 +77,11 @@ def measure(lines):
         require(previous is None or previous+6 == k, f'missing sample before {k}')
         previous = k
         host, step, load, mapped, s = [f[name] for name in ('INPUT','STEP','LOAD','MAPPED','SURVIVOR')]
+        if marked and 'RESPONSE' in f:
+            # Claims list ground then vessel. Commands list vessel then ground.
+            require(f['RESPONSE'] == identity[::-1], f'wrong response recipient at {k}')
+        require(host[5] == step[0] and s[15] == step[1], f'longitudinal velocity at {k}')
+        require(min(load[12:]) >= 0 and step[3] >= 0, f'negative mass or work at {k}')
         native, m, after, total = mapped[:4]
         i, new_i = s[6], s[19]
         require(host[24] == native >= m >= after > 0 and host[25] > 0 and i >= new_i > 0,
@@ -97,6 +107,7 @@ def measure(lines):
         turn = [-x/i for x in torque]
         dv = sub([-x/m for x in j],cross(turn,offset))
         jump = cross(host[6:9],rotate(start,sub(s[10:13],arm)))
+        require(math.dist(jump, mapped[10:13]) < 1e-8, f'origin correction at {k}')
         sweep = cross(spin,sub(rotate(end,arm),offset))
         expected = [60*native*(a+b-c) for a,b,c in zip(dv,jump,sweep)]
         require(math.dist(expected, mapped[4:7]) < .01
