@@ -211,6 +211,14 @@ travel must lie between the distances allowed by the final and initial speeds wi
 contact tolerance. Keep the independent reaction test and the operator's speed cap. An overlap
 without an earlier sweep, an air gap or a through-pass does not meet this test.
 
+A measured ship pair can take several callbacks to reach a deeper layer. At each
+intermediate step the tracker must see the same two overlapping occupied cells,
+unchanged revisions and consecutive samples. Their centres must approach along the
+entry normal faster than the rest threshold and remain in the original order.
+The tracker carries this evidence only to check a new sweep on an adjacent cell with
+an aligned normal. The new sweep still needs a measured response. Overlap alone
+earns no work, and the episode retains its single opening impact.
+
 The tracker makes no block, shield, force or network changes. The damage gate in ADR-0166 D5 remains in force
 while #599 is open.
 

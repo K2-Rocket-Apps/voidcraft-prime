@@ -1192,10 +1192,30 @@ public final class CollisionWitnessTracker {
             }
             List<Patch> measured = b == null ? List.of() : new ArrayList<>(matched);
             finishContacts(config, measured);
+            // A deep layer may take several physics steps to reach. Keep the original
+            // pair of cells only while both are still present, overlapping and moving
+            // inward. This carries no impulse or permission to pay for the overlap.
+            if (measured.isEmpty() && !bearing.isEmpty()) {
+                for (var prior : bearing) {
+                    if (compressing(prior)) { measured.add(prior); }
+                }
+            }
             if (!measured.isEmpty() && loaded.size() < MAX_PAIRS) {
                 loaded.put(key(a, b), new PendingContact(a, b, List.copyOf(measured),
                         hullRevision(a), hullRevision(b)));
             }
+        }
+
+        private boolean compressing(Patch prior) {
+            var left = prior.a.at.centreInModel();
+            var right = prior.b.at.centreInModel();
+            var normal = prior.sweep.normal();
+            var start = a.before.sample().kinematics().frame().toWorld(left)
+                    .minus(b.before.sample().kinematics().frame().toWorld(right));
+            var end = a.after.sample().kinematics().frame().toWorld(left)
+                    .minus(b.after.sample().kinematics().frame().toWorld(right));
+            return end.dot(normal) > 0 && start.minus(end).dot(normal)
+                    > CollisionResponse.REST_SPEED * a.before.deltaSeconds();
         }
 
         private boolean alreadyEmbedded(Patch patch) {

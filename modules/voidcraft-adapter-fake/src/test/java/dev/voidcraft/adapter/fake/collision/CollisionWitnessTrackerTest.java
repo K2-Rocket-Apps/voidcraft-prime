@@ -463,6 +463,47 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void anIntermediateCompressionStepCannotHideTheNextUndersideLayer() {
+        checkIntermediateCompression(true);
+    }
+
+    @Test
+    void restingInsideAnEarlierOverlapCannotCarryItIntoANewStrike() {
+        checkIntermediateCompression(false);
+    }
+
+    private void checkIntermediateCompression(boolean advancing) {
+        var target = world.directory().resolve(world.addShip(frame(0), MASS,
+                Map.of(HULL, PLATE, new BlockCell(0, 1, 0), PLATE))).orElseThrow();
+        surfaces.demand(target.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        geometry.broad = true;
+        offer(1, List.of(vertical(ship, 1, 1, 48), vertical(target, 1, 2.5, 0)));
+        offer(2, List.of(vertical(ship, 2, 1.7, 36), vertical(target, 2, 2.6, 12)));
+        run();
+        assertEquals(48, onlyWitness().closingSpeed(), 1e-6);
+        // The same two cells continue to compress without reaching the backing yet.
+        if (advancing) {
+            offer(3, List.of(vertical(ship, 3, 2.3, 36), vertical(target, 3, 2.8, 12)));
+        } else {
+            offer(3, List.of(vertical(ship, 3, 2.5, 24), vertical(target, 3, 2.6, 24)));
+        }
+        offer(4, List.of(vertical(ship, 4, 2.9, 36), vertical(target, 4, 3.0, 12)));
+        run();
+        assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+        offer(5, List.of(vertical(ship, 5, 3.35, 23), vertical(target, 5, 3.35, 25)));
+        run();
+        if (!advancing) {
+            assertReason(Reason.INITIAL_OVERLAP);
+            assertTrue(tracker.latest().results().stream().noneMatch(r -> r.witness().isPresent()));
+            return;
+        }
+        var next = onlyWitness();
+        assertEquals(24, next.closingSpeed(), 1e-6);
+        assertEquals(1, ((CollisionWitness.Body) next.bodyB()).cell().y());
+    }
+
+    @Test
     void simultaneousEntriesCanLoadTheBackingOfEitherColumn() {
         var beside = new BlockCell(1, 0, 0);
         var above = new BlockCell(1, 1, 0);
