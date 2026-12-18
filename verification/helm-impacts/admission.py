@@ -68,6 +68,7 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
         raise ValueError('pad check requires the two-ship helm run')
     shields = set()
     pads = set()
+    sites = set()
     pending_pad = None
     cuts = {}
     tick = None
@@ -101,12 +102,18 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
         if require_clear_pads:
             if 'HELMHIT ' in line and '/ground' in line:
                 errors.append('ground contact in free-flight pair')
+            if not controls:
+                site = re.search(r'\[SPAWN\] Arena: x=0 y=-?\d+ z=(-?\d+) .*?pads at y=(-?\d+);', line)
+                if site:
+                    sites.add((int(site[1]) - 22, int(site[2])))
+                if 'No blocks were filled' in line:
+                    pending_pad = None
             if not controls and 'ASCENTTOUR command /fill ' in line:
                 cmd = line.split('ASCENTTOUR command /fill ')[1].strip()
-                match = re.fullmatch(r'-14 120 (-?\d+) 14 120 (-?\d+) minecraft:air replace minecraft:packed_ice', cmd)
+                match = re.fullmatch(r'-14 (-?\d+) (-?\d+) 14 \1 (-?\d+) minecraft:air replace minecraft:packed_ice', cmd)
                 pending_pad = None
-                if match and int(match[2]) - int(match[1]) == 56:
-                    pending_pad = int(match[1])
+                if match and int(match[3]) - int(match[2]) == 56:
+                    pending_pad = int(match[2]), int(match[1])
             if pending_pad is not None and 'ASCENTTOUR reply overlay=false: Successfully filled ' in line:
                 if line.rstrip().endswith('Successfully filled 1653 block(s)'):
                     pads.add(pending_pad)
@@ -127,8 +134,12 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
                 if failure not in errors:
                     errors.append(failure)
         if 'ASCENTTOUR KEY ' in line and ' pressed' in line and 'not pressed' not in line:
-            if require_clear_pads and not controls and (len(pads) != 2 or 56 not in pads or min(pads) >= 0):
-                errors.append('missing both complete pad removals before helm input')
+            if require_clear_pads and not controls:
+                starts = {z for z, _ in pads}
+                # Older space recordings have no arena line and used fixed Y=120.
+                located = pads == sites if sites else all(y == 120 for _, y in pads)
+                if not located or len(pads) != 2 or 56 not in starts or min(starts) >= 0:
+                    errors.append('missing both complete pad removals before helm input')
             if require_shields_down and not controls and shields != {'1', '2'}:
                 errors.append('shields not confirmed down for both Voidcraft ship keys before helm input')
             controls.append(line.split('KEY ')[1].split()[0])

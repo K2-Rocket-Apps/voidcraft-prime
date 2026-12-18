@@ -361,6 +361,21 @@ class ShieldsDownTest(unittest.TestCase):
 
 
 class FreePairTest(unittest.TestCase):
+    def test_pad_height_and_location_follow_arena(self):
+        def setup(y, z):
+            return [f'[SPAWN] Arena: x=0 y=-59 z={z} (33 x 61 blocks, pads at y=-60; 15 chunks kept loaded)',
+                    f'ASCENTTOUR command /fill -14 {y} {z - 22} 14 {y} {z + 34} minecraft:air replace minecraft:packed_ice',
+                    'ASCENTTOUR reply overlay=false: Successfully filled 1653 block(s)']
+
+        target = setup(-60, 78)
+        ship = setup(-60, -1252)
+        verify(target + ship + trace(), 'pair', 90, require_clear_pads=True)
+        for bad in [setup(120, 78) + setup(120, -1252),
+                    target + [ship[0], *setup(-60, -1260)[1:]],
+                    target + [ship[0], ship[1], 'ASCENTTOUR reply overlay=false: No blocks were filled', ship[2]]]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(SystemExit, 'pad'):
+                verify(bad + trace(), 'pair', 90, require_clear_pads=True)
+
     def test_both_entire_pads_must_be_removed_before_thrust_and_no_ground_hit_may_follow(self):
         ack = 'ASCENTTOUR reply overlay=false: Successfully filled 1653 block(s)'
         first = 'ASCENTTOUR command /fill -14 120 56 14 120 112 minecraft:air replace minecraft:packed_ice'
