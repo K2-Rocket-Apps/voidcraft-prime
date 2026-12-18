@@ -1028,3 +1028,33 @@ The ridge replays verify lookup at every terrain failure against
 the ordered solver log, both before and after its publication. The
 lower run produced 107 ship and 2,248 terrain losses. Constant lookup
 cost cannot ensure that world edits fit the available time.
+
+### Compression against a failing terrain layer
+
+On the lower Ridge replay, the old solve assigned zero hull travel
+when a rock face failed after 0.279534 m of a 1.263494 m closure.
+The hull was carrying the same load and should already have shortened.
+Solving past first failure can also charge ejecta against travel through
+the next layer. Find the first failure from the force at both stroke
+limits, then solve for the surviving face at that load. The stationary
+mass flux uses the square of the terrain share of the stroke to that
+instant. The protected floor keeps its non-yielding contact law.
+
+MaterialTransfer exercises both directions and the reload ramp. Ridge
+checks every trial failure on the two 2,436-cell hull replays, including
+equality of force, a positive stroke on each side, both capacity limits
+and the total displacement bound. The lower 50-step control finishes
+at 75.57 m/s with 95 hull losses and 2,100 terrain losses. Of 43.337 GJ
+transferred, 1.251 GJ went into material, 20.391 GJ into moving earth
+and 21.694 GJ into inelastic losses. The counts are observations.
+
+### Terrain coverage during delivery
+
+Direct55 hit at 135.08 m/s and still carried 52.74 m/s along world Z
+when the next step left the surveyed region. Only 3,583 of 4,086
+receipts were acknowledged. Survey reproduces the refusal using the
+last complete input projected one step, then checks one second of
+coasting with the additional seven loaded chunk rows. This is a
+bounded experiment. The general case requires moving, revision-checked
+coverage even while the server is behind. Restoring native collisions
+inside an unacknowledged cut remains unsafe.

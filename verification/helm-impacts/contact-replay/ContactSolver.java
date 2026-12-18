@@ -1318,9 +1318,32 @@ class ContactSolver {
         return true;
     }
 
+    void firstFailure(double depth, double a, double b, double maxA, double maxB,
+                      double hullForce, double rockForce) {}
+
     static double strokeAt(double force, double k, double bias, double ramp, double limit) {
         if (force < k * ramp + bias) return force / (k + bias / ramp);
         return Math.min(limit, (force - bias) / k);
+    }
+
+    // At first failure the other layer is still under the same force.
+    // Its unknown stroke also changes the velocity of the excavated mass.
+    // The solid force grows monotonically. Adding the increasing rock
+    // flux or subtracting the decreasing flux on the hull preserves that
+    // property, so the remaining stroke is bracketed by [0, limit].
+    static double mateStroke(double force, double slope, double flow, double ramp,
+                             double limit, double failed, double inertia, boolean rock) {
+        if (inertia == 0) return strokeAt(force, slope, flow, ramp, limit);
+        double lo = 0, hi = limit;
+        for (int i = 0; i < 40; i++) {
+            double d = (lo + hi) * .5;
+            double fraction = (rock ? d : failed) / (failed + d);
+            double flux = inertia * fraction * fraction;
+            double reaction = slope * d + flow * Math.min(1, d / ramp) + (rock ? flux : -flux);
+            if (reaction < force) lo = d;
+            else hi = d;
+        }
+        return (lo + hi) * .5;
     }
 
     // A fixed, unbroken top surface has no vertical faces between its tiles.
@@ -1422,7 +1445,7 @@ class ContactSolver {
             double ca = x.span(a, normal, u), cb = y.span(b, normal, v);
 
             // A cut of length lb sweeps perMeter*lb kg of stationary material.
-            // Its interface travels a fraction lb/depth of the incident displacement.
+            // The interface follows the fraction of closure taken by that cut.
             // With no terrain body, the original two-hull pressure law is unchanged.
             double speed = travel / dt;
             double perMeter =
@@ -1476,6 +1499,16 @@ class ContactSolver {
             if (floor) {
                 la = Math.min(limitA, depth);
                 lb = 0;
+            } else if (inertial > 0 && (la >= limitA || lb >= limitB)) {
+                double forceA = slopeA * limitA + flowA, forceB = slopeB * limitB + flowB;
+                double fraction = limitB / (limitA + limitB);
+                if (forceA <= forceB + inertial * fraction * fraction) {
+                    la = limitA;
+                    lb = mateStroke(forceA, slopeB, flowB, rb, limitB, la, inertial, true);
+                } else {
+                    lb = limitB;
+                    la = mateStroke(forceB, slopeA, flowA, ra, limitA, lb, inertial, false);
+                }
             } else if (Double.isFinite(rightBody.mass) && retainMateWork()
                     && (la >= limitA || lb >= limitB)) {
                 // Follow common force up to first failure. The opposite face has
@@ -1499,12 +1532,20 @@ class ContactSolver {
                     lb = limitB;
                 }
             }
+            if (!floor && inertial > 0 && (la >= limitA || lb >= limitB)) {
+                double ratioB = lb / (la + lb);
+                firstFailure(depth, la, lb, limitA, limitB,
+                        slopeA * la + flowA * Math.min(1, la / ra),
+                        slopeB * lb + flowB * Math.min(1, lb / rb) + inertial * ratioB * ratioB);
+            }
             double wx = x.trim(a, normal, u, la, 1), wy = y.trim(b, normal, v, lb, -1);
             // Split the impulse into the foundation reaction and momentum of ejecta.
             // Only the latter carries kinetic energy. Impact losses and irreversible
             // work in the solid materials are distinct entries.
             double swept = perMeter * lb;
-            double interfaceSpeed = swept > 0 ? speed * (lb / depth) : 0;
+            // After first failure only the stroke to that instant belongs
+            // to this pair. Subsequent travel is resolved by the next layer.
+            double interfaceSpeed = swept > 0 ? speed * (lb / (la + lb)) : 0;
             double momentum = swept * interfaceSpeed;
             double kinetic = .5 * swept * interfaceSpeed * interfaceSpeed * dir.lengthSquared();
             double extraction = momentum * speed;

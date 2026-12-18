@@ -34,6 +34,23 @@ final class MaterialTransfer {
             double force = 3000 * travel + 200 * Math.min(1, travel / .002);
             Replay.check(ContactSolver.strokeAt(force, 3000, 200, .002, 1), travel, 1e-12);
         }
+        // An excavated layer can break while the opposing surface is
+        // still compressing. Check both directions, including a reload
+        // below yield. The swept mass moves through b / (a + b).
+        for (double travel : new double[]{.00001, .002, .07, .5, .9999}) {
+            double strength = 3000 * travel + 200 * Math.min(1, travel / .002);
+            double fraction = travel / (.25 + travel);
+            double hull = strength + 20000 * fraction * fraction;
+            Replay.check(ContactSolver.mateStroke(hull, 3000, 200, .002, 1, .25, 20000, true),
+                    travel, 1e-11);
+            double rock = strength - .2 * (1 - fraction) * (1 - fraction);
+            Replay.check(ContactSolver.mateStroke(rock, 3000, 200, .002, 1, .25, .2, false),
+                    travel, 1e-11);
+        }
+        // At the same rock failure load, a faster impact compresses the hull further.
+        double slow = ContactSolver.mateStroke(256000, 40000000, 0, .002, 1, 1, 270000, false);
+        double fast = ContactSolver.mateStroke(256000, 40000000, 0, .002, 1, 1, 27000000, false);
+        if (!(0 < slow && slow < fast && fast < 1)) throw new AssertionError("lost surviving stroke");
         // Same fallback type at different positions can have different hardness.
         var mineral = new BlockTypeId("minecraft", "andesite");
         var soft = new Sample(mineral, true, 1.5, 6);

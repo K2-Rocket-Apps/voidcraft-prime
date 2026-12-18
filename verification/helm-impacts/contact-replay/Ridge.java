@@ -15,6 +15,19 @@ class Ridge {
         final com.sun.management.ThreadMXBean bean;
         long loadBytes;
         long loads;
+        long rockFirst, hullFirst;
+
+        @Override
+        void firstFailure(double depth, double a, double b, double maxA, double maxB,
+                          double hullForce, double rockForce) {
+            if (!(a > 0 && b > 0 && a <= maxA && b <= maxB && a + b <= depth + 1e-10))
+                throw new AssertionError("impossible stroke " + a + " " + b + " / " + depth);
+            if (!(Math.abs(hullForce - rockForce) < 1e-6 * Math.max(1, Math.max(hullForce, rockForce))))
+                throw new AssertionError("force mismatch " + hullForce + " " + rockForce);
+            if (a == maxA) hullFirst++;
+            if (b == maxB) rockFirst++;
+        }
+
         long queries, wasted;
         boolean sweeping;
 
@@ -205,6 +218,8 @@ class Ridge {
                         || Arrays.stream(m.r)
                                 .noneMatch(c -> c.q.left == 0 && c.q.c.state().contains("stone}"))))
             throw new AssertionError("missing rock, hull or braking");
+        if (lower && (m.rockFirst == 0 || m.hullFirst == 0))
+            throw new AssertionError("missing first failure direction");
         for (int id = 0; id < m.receiptCount(); id++) {
             var cell = m.failure(id);
             if (cell.side() == 0) continue;
