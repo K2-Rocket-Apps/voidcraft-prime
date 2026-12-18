@@ -1865,3 +1865,30 @@ acknowledged edits accounted for 222 + 381 saved removals when the client
 crashed (#1019). The solver had reported 1,190 failures. Neither the
 host mass nor the edit count is a replacement for the structural census.
 This diagnostic measures discrepancies. It does not repair a lost queue.
+
+### Client entity section race during a collision (#1019)
+
+In the instrumented weigh130 flight the client threw ConcurrentModificationException
+in EntitySection.getEntities while a loose Fire Suppressant item was moving.
+Capture section writers in a disposable dev checkout alongside the normal
+flight instrumentation. Run this before launching the client.
+
+```sh
+python3 verification/helm-impacts/section_watch.py --install ../flight-copy
+python3 verification/helm-impacts/section_watch.py ../flight-copy/build/helm/RUN/client.log
+```
+
+Check a complete Gradle log. The first observed client mutation confirms
+the probe ran. Every off-thread section addition or removal must fail the
+check. A flight with no entities, no impact or no cargo drops cannot
+establish acceptance. Check the saved inventory and the contacts separately.
+
+In the section130 control, eight removals and eight additions ran on Netty
+Local Client IO #0. The call chain led from Fabric's cancellable custom
+payload receiver through VSFabricNetworking and VSGamePackets line 132
+to Entity.lerpTo, Entity.setPosRaw and the section move callback. No crash
+was required for the regression to fail. This is the client direction of
+ADR-0080. Hand only valkyrienskies:vs_packet to vanilla PacketUtils before
+Fabric dispatches it. Preserve packet order, disconnection checks, and
+Fabric's buffer ownership. Keep the server guard and all other channels
+unchanged. The probe is excluded from release JARs.
