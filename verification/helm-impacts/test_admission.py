@@ -352,6 +352,9 @@ class ShieldsDownTest(unittest.TestCase):
                 verify(prefix + trace() + [a, b], 'pair', 90, require_shields_down=True)
 
     def test_a_control_probe_is_not_a_straight_pair_flight(self):
+        for action in ("615 X down true", "616 X up true", "650 S down false"):
+            with self.subTest(action=action), self.assertRaisesRegex(SystemExit, "extra helm input"):
+                verify(trace() + ["SUITCONTROL " + action], "pair", 90)
         verify(trace(), 'pair', 90)
         for event in ('HELM UP true at watch 172', 'HELM UP false at watch 172',
                       'KEY voidcraft.helm.up pressed', 'KEY voidcraft.helm.forward pressed',
