@@ -590,3 +590,20 @@ throughout the sweep, increasing projected centre separation sufficient to
 recover the excess and a final overlap inside the interval. Removing either
 surface's damage history or removing the separating motion must fail.
 The residual stays visible to the overlap audit and blocks native release.
+
+## Forecast check on the vertical approach
+
+The VS drag controller is game-thread-only. In the isolated drop23 flight the
+last reported force was stale and omitted torque. Each keel-forces row gives
+the callback, zero-based body, kg, scalar moment, sampled aerodynamic velocity
+change, then the errors of the linear and angular predictions at the next
+measurement. The error excludes the logged gravity, drive and contact loads.
+For the check, expose these errors only *after* predicting the interval.
+
+Store the residual in impulse units at the prior mass and inertia. Extrapolate
+only the component of a trend present in both previous differences. This
+lowers the 95th percentile velocity error from 0.08150 to 0.01169 m/s and
+the spin error from 0.01544 to 0.000865 rad/s in the recording. This is a
+predictor for a fixed timestep and an isolated pair. Other contacts, missing
+samples or a changed owner invalidate the history. It is not evidence of a
+measured air load and cannot authorize an impulse or any extra damage.
