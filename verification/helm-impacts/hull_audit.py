@@ -85,7 +85,69 @@ def census(path):
     return result
 
 
+def _plate(line, hulls):
+    # VsTestShipFixture assembles the stone plate before the first adapter fit.
+    match = re.search(r'\[SPAWN\].*?=ship#(\d+), plate centre cell\(([^)]+)\)', line)
+    if not match or match[1] not in hulls:
+        return
+    hull = hulls[match[1]]
+    if hull:
+        raise ValueError('duplicate or late assembly')
+    x, y, z = map(int, match[2].split(','))
+    hull.update({(x + dx, y, z + dz): 'minecraft:stone'
+                 for dx in range(-3, 4) for dz in range(-3, 4)})
+
+
+def _apply_edit(hull, observed, old, new, edits):
+    if int(old) != observed or int(new) not in (observed, observed + 1):
+        raise ValueError('missing or reordered hull revision')
+    observed = int(new)
+    if not edits.endswith(']]'):
+        raise ValueError('incomplete mutation record')
+    matches = re.findall(r'(Set|Remove)Block\[cell=cell\(([^)]+)\)(?:, type=([^,\]]+))?', edits)
+    if not matches or len(matches) != edits.count('Block[cell='):
+        raise ValueError('unrecognized mutation')
+    for operation, xyz, material in matches:
+        p = tuple(map(int, xyz.split(',')))
+        if len(p) != 3 or operation == 'Set' and not material:
+            raise ValueError('incomplete hull change')
+        if operation == 'Remove' or material in ('voidcraft:breach_field', 'minecraft:air'):
+            hull.pop(p, None)
+        else:
+            hull[p] = material
+    return observed
+
+
+def check_save(lines, saved):
+    """Verify the permanent cells of a two-ship stock flight against its final shipyard census."""
+    hulls = {'1': {}, '2': {}}
+    generations = {'1': 1, '2': 1}
+    for line in lines:
+        _plate(line, hulls)
+        if 'HELMCHANGE ' not in line:
+            continue
+        _, ship, old, new, edits = line.split('HELMCHANGE ')[1].strip().split(maxsplit=4)
+        if ship not in hulls:
+            raise ValueError('unexpected ship')
+        generations[ship] = _apply_edit(hulls[ship], generations[ship], old, new, edits)
+    if 1 in generations.values() or hulls['1'].keys() & hulls['2'].keys():
+        raise ValueError('missing or overlapping stock placements')
+    expected = {**hulls['1'], **hulls['2']}
+    solid = {p: t for p, t in saved.items() if t != 'voidcraft:breach_field'}
+    if expected != solid:
+        missing = expected.keys() - solid.keys()
+        extra = solid.keys() - expected.keys()
+        changed = {p for p in solid.keys() & expected.keys() if solid[p] != expected[p]}
+        raise ValueError(f'saved hull mismatch: {len(missing)} missing, {len(extra)} unexpected, '
+                         f'{len(changed)} changed')
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == '--check-save':
+        with open(sys.argv[3]) as trace:
+            check_save(trace, census(sys.argv[2]))
+        print('Permanent shipyard blocks match both recorded hulls')
+        sys.exit(0)
     baseline, after, trace_file, seed = sys.argv[1:]
     before = census(baseline)
     saved = census(after)
@@ -99,31 +161,17 @@ if __name__ == '__main__':
 
 def landing_support(lines, step, revision):
     """Match the upper body's recorded landing to its pre-write six-face support."""
-    occupied = set()
+    hull = {}
     observed = 1
     anchors = set()
     candidates = {}
     for line in lines:
+        _plate(line, {'1': hull})
         if 'HELMCHANGE ' in line:
             _, ship, old, new, edits = line.split('HELMCHANGE ')[1].strip().split(maxsplit=4)
             if ship != '1' or anchors:
                 continue
-            if int(old) != observed or int(new) not in (observed, observed + 1):
-                raise ValueError('missing or reordered hull revision')
-            observed = int(new)
-            if not edits.endswith(']]'):
-                raise ValueError('incomplete mutation record')
-            matches = re.findall(r'(Set|Remove)Block\[cell=cell\(([^)]+)\)(?:, type=([^,\]]+))?', edits)
-            if not matches or len(matches) != edits.count('Block[cell='):
-                raise ValueError('unrecognized mutation')
-            for operation, xyz, material in matches:
-                p = tuple(map(int, xyz.split(',')))
-                if len(p) != 3 or operation == 'Set' and not material:
-                    raise ValueError('incomplete hull change')
-                if operation == 'Remove' or material in ('voidcraft:breach_field', 'minecraft:air'):
-                    occupied.discard(p)
-                else:
-                    occupied.add(p)
+            observed = _apply_edit(hull, observed, old, new, edits)
         elif f'HELMSIDE {step} ' in line:
             # Older experimental recordings named the cell on a separate candidate line.
             match = re.search(r'cell\(([^)]+)\).*?(WorldPoint\[[^]]+\])', line)
@@ -137,6 +185,7 @@ def landing_support(lines, step, revision):
                 raise ValueError('missing or ambiguous anchor')
             xyz = anchor[1] if anchor else next(iter(possible))
             anchors.add(tuple(map(int, xyz.split(','))))
+    occupied = set(hull)
     if observed != int(revision):
         raise ValueError('unverified support revision')
     if not anchors or not anchors <= occupied:

@@ -43,3 +43,48 @@ class HullAuditTest(unittest.TestCase):
         self.assertEqual({5: 2}, reconstruct(self.hull, self.remaining, rows))
         with self.assertRaises(ValueError):
             reconstruct(self.hull, self.remaining, [s.replace('PAID ce-3 1', 'PAID ce-3 2') for s in rows])
+
+
+class SavedHullTest(unittest.TestCase):
+    rows = [
+        'HELMCHANGE 1 1 1 2 [SetBlock[cell=cell(0, 0, 0), type=mod:armour, properties={}]]',
+        'HELMCHANGE 2 2 1 2 [SetBlock[cell=cell(9, 0, 0), type=mod:helm, properties={}]]',
+        'HELMCHANGE 3 1 2 3 [RemoveBlock[cell=cell(0, 0, 0)]]',
+        'HELMCHANGE 4 1 3 4 [SetBlock[cell=cell(0, 0, 0), type=voidcraft:breach_field, properties={}]]']
+    helm = {(9, 0, 0): 'mod:helm'}
+
+    def test_clean_save_matches_both_hulls_with_or_without_transient_field(self):
+        from hull_audit import check_save
+        check_save(self.rows, self.helm)
+        check_save(self.rows, {**self.helm, (0, 0, 0): 'voidcraft:breach_field'})
+
+    def test_stale_break_missing_ship_relocated_or_changed_material(self):
+        from hull_audit import check_save
+        for saved in [{**self.helm, (0, 0, 0): 'mod:armour'}, {}, {(8, 0, 0): 'mod:helm'},
+                      {(9, 0, 0): 'mod:plate'}]:
+            with self.subTest(saved=saved), self.assertRaises(ValueError):
+                check_save(self.rows, saved)
+
+    def test_missing_revision_or_placement(self):
+        from hull_audit import check_save
+        for rows in (self.rows[1:], [self.rows[0], *self.rows[2:]], self.rows[:2]+self.rows[3:]):
+            with self.assertRaises(ValueError):
+                check_save(rows, self.helm)
+
+    def test_stock_plate_precedes_fitting_in_both_shipyards(self):
+        from hull_audit import check_save
+        log = [f'[SPAWN] stock assembled as ship=ship#{ship}, plate centre cell({x}, 0, 0)'
+               for ship, x in [(1, 0), (2, 9)]] + self.rows
+        stones = {(cx+x, 0, z): 'minecraft:stone' for cx in (0, 9)
+                  for x in range(-3, 4) for z in range(-3, 4) if x or z}
+        check_save(log, {**stones, **self.helm})
+        with self.assertRaises(ValueError):
+            check_save(log, self.helm)
+
+    def test_support_includes_remaining_stone_and_loses_the_cut_centre(self):
+        from hull_audit import landing_support
+        rows = ['[SPAWN] stock assembled as ship=ship#1, plate centre cell(0, 0, 0)',
+                *self.rows, 'HELMHIT 5 MEASURED 40 bodies=1/ground anchor=cell(3, 0, 3)']
+        landing_support(rows, 5, 4)
+        with self.assertRaisesRegex(ValueError, 'missing occupied'):
+            landing_support([*rows[:-1], rows[-1].replace('3, 0, 3', '0, 0, 0')], 5, 4)

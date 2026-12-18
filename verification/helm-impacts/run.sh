@@ -34,6 +34,14 @@ until grep -qE 'ASCENTTOUR (DONE|FAILED)' "$out/client.log"; do
     sleep 1
 done
 if [ -n "$video" ]; then kill -INT "$video" || true; wait "$video" || true; fi
-kill -TERM -- "-$launcher" || true
-grep -E 'ASCENTTOUR|HELMTRACE|HELMHIT|HELMSTEP|HELMENERGY|HELMBALANCE|HELMPAID' "$out/client.log" >"$out/trace.log"
+# A completed tour still has a live integrated server. Let Minecraft flush
+# the shipyard chunks and saved data before inspecting the world.
+if grep -q 'ASCENTTOUR FAILED' "$out/client.log"; then
+    kill -TERM -- "-$launcher" || true
+    exit 1
+fi
+wait "$launcher" || { tail -28 "$out/client.log"; exit 1; }
+test -s "run/saves/helm-crash-$CRASH_TAG/level.dat"
+grep -q "All dimensions are saved" "$out/client.log"
+grep -E 'ASCENTTOUR|plate centre cell|HELMTRACE|HELMHIT|HELMSTEP|HELMNATIVE|HELMCUT|HELMCHANGE|HELMENERGY|HELMBALANCE|HELMPAID' "$out/client.log" >"$out/trace.log"
 grep 'ASCENTTOUR DONE' "$out/client.log"

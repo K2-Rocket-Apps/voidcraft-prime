@@ -78,7 +78,7 @@ def verify(log, mode, minimum, require_excavation=False, require_shields_down=Fa
     terrain_paid = {}
     support = []
     for line in log:
-        if mode == "vertical" and any(key in line for key in ("HELMCHANGE ", "HELMSIDE ", "HELMHIT ")):
+        if mode == "vertical" and any(key in line for key in ("plate centre cell(", "HELMCHANGE ", "HELMSIDE ", "HELMHIT ")):
             support.append(line)
         # The game can consume multiple physics callbacks before a single world commit.
         # Preserve the order of the game-thread separation and receipt notifications.

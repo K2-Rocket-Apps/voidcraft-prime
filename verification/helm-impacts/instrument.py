@@ -101,7 +101,11 @@ source=source[:a]+'''        if (!pair() || second) {
             grab(client, "impact-"+MODE+"-"+watchTicks);
         }
         if (watchTicks == 205 || watchTicks == 410) { command(client, "voidcraftdev collision stats"); }
-        if (watchTicks > (mountain() || pair() ? 1700 : 650)) { LOGGER.info("{} DONE", TAG); phase=Phase.DONE; }
+        if (watchTicks > (mountain() || pair() ? 1700 : 650)) {
+            LOGGER.info("{} DONE", TAG);
+            phase = Phase.DONE;
+            client.stop();
+        }
     }
 
 '''+source[b:]

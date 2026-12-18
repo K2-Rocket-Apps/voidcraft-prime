@@ -106,3 +106,7 @@ class RidgeTest(unittest.TestCase):
         self.assertLess(self.adapter.index('record.collisionEdit('), self.adapter.index('"HELMCUT "'))
         self.assertIn('"HELMNATIVE " + callback', self.tracker)
         self.assertIn('before.sample().capturedNanos() + " " + after.sample().capturedNanos()', self.tracker)
+
+    def test_finished_client_stops_through_minecraft(self):
+        route = self.generate()
+        self.assertIn('client.stop()', route[route.index('LOGGER.info("{} DONE"'):])

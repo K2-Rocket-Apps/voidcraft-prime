@@ -1541,9 +1541,9 @@ unwitnessed bearing. Retain the motion and timing checks as well.
 
 Flight bearing27 used automated Survival helm inputs after command setup
 and pressure changes equivalent to 16525a449. The upper Endeavour started
-with 2,388 placements in one component. The first strike removed both
+with 2,436 cells in one component. The first strike removed both
 forward conduits and a camera, leaving the beam mount disconnected. At
-generation 33 there were 2,240 cells in the main hull and two singletons.
+generation 33 there were 2,288 cells in the main hull and two singletons.
 The measured 60.623 m/s ground strike at callback 25562 named the mount.
 Only its removal committed. The driver reported no connected backing.
 Of 4,335,688,122 J generated, 1,600,000 J paid, 220,274,399 J were above
@@ -1578,7 +1578,7 @@ In flight bearing29, three plates disappeared during the step ending
 at 25760, moving the hull from generation 47 to 48. Sixteen other cells
 were already moving into the floor at the start of 25766. The old tracker
 reported HULL_REMOVED then INITIAL_OVERLAP. The recorded flat-floor control
-with 2,133 remaining full cubes now measures a 46.50 m/s strike on a light
+with 2,181 remaining full cubes now measures a 46.50 m/s strike on a light
 strip. It queues 1,080,846,387 J normal and 236,488,218 J slide. The control
 assumes the cut began after the entry sample. The original recording only
 timestamped the completion of the edit.
@@ -1600,8 +1600,8 @@ the match. No impulse from the mixed step can be spent.
 
 ### Unresolved isolated support in the live control (#1015)
 
-In bearing30 at 24626, revision 45, the stock upper ship's 2,190 remaining
-positions formed components of 2,188, one and one. The disconnected beam
+In bearing30 at 24626, revision 45, the stock upper ship's 2,238 remaining
+positions formed components of 2,236, one and one. The disconnected beam
 mount at (-28669952,131,12290073) was the sole bearing. Its point speed
 went from 54.72 m/s inward to 13.45 m/s outward. The whole ship reversed
 vertical velocity from -55.12 to +1.62 m/s. Of 2,864,781,700 J admitted,
@@ -1609,3 +1609,37 @@ the mount took 1,600,000 J and the episode released 2,863,181,700 J as
 RESISTED. A separate ground strike at 24956 took 420,975,002 J. The
 first contact still fails the support check. Five steps were dropped
 and 235 samples were stale after controls engaged. Keep this run red.
+
+### Clean exit and both saved hulls (#1015)
+
+The instrumented client now calls Minecraft's normal stop on completion.
+The recorder waits for the launcher and checks the final dimensions save
+message. Abrupt termination remains a separate recovery test. In bearing32
+a level file existed after termination but the region files for the second
+ship were empty. The first ship still contained its original 2,436 cells.
+
+For stock two-ship worlds retain the scenario's plate centre messages.
+VsTestShipFixture assembles a 7 by 7 stone plate. Fitting 2,388 blocks
+replaces the centre, leaving 48 additional stone cells. The fit-only
+support counts from the earlier recordings were low by 48. Including the
+plate leaves the original disconnected verdicts unchanged. Replaying
+bearing28 with 2,289 cells and bearing29 with 2,181 also gives the same
+contact cells and work.
+
+Run the following against the final overworld shipyard census with one
+row per non-air cell in the existing x,y,z=Block{namespace:name} format.
+Include both ships and any new fragments. The check compares the full
+coordinate and material maps after replaying the recorded edits. Transient
+breach fields do not count as permanent hull. This is a single-world audit,
+independent of client visibility, native mass and crash recovery.
+
+    python3 hull_audit.py --check-save census.txt client.log
+
+The experimental bearing33 run enabled VS connectivity and splitting with
+edge and corner adjacency off. Both hulls matched on disk. Of 4,630 stored
+cells, 18 were breach fields. The 4,612 permanent cells still formed
+components of 2,415, 2,194 and three. The beam mount, conduit and hull
+camera remained together at their original coordinates. The experiment
+does not demonstrate a safe transfer to an independent body. The run
+dropped 722 steps and failed both impact checks. Default settings remain
+unchanged.
