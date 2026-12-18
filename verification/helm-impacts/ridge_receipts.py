@@ -4,6 +4,7 @@ import json
 import math
 import sys
 from typing import NamedTuple
+from ridge_balance import measure_records, numeric, require
 
 
 class Result(NamedTuple):
@@ -14,18 +15,6 @@ class Result(NamedTuple):
     material: float
     inelastic: float
     ejecta: float
-
-
-def require(ok, message):
-    if not ok:
-        raise ValueError(message)
-
-
-def numeric(row, length):
-    require(len(row) == length, "incorrect record width")
-    values = list(map(float, row))
-    require(all(map(math.isfinite, values)), "invalid measurement")
-    return values
 
 
 def materials(lines):
@@ -74,12 +63,21 @@ def reactions(lines):
 
 def _submissions(records):
     binding = pending = None
+    # A mapped response may be needed on an unloaded interval to keep
+    # the survivor's centre velocity continuous. Require the full command
+    # reconstruction to account for any such correction independently.
+    commands = []
+    mapped = False
     last = -1
     work = []
     for fields in records:
         if not fields:
             continue
         kind, *row = fields
+        if kind in ('INPUT', 'STEP', 'LOAD', 'MAPPED', 'RESPONSE', 'SURVIVOR', 'CLAIM', 'OWNED', 'RETURN'):
+            commands.append(fields)
+        if kind == 'MAPPED':
+            mapped = True
         if kind == 'CLAIM':
             require(binding is None and len(row) >= 5 and row[0] == 'true' and row[3] != row[4],
                     'invalid reaction claim')
@@ -94,12 +92,18 @@ def _submissions(records):
                 pending = [row[0], *binding]
                 work.append(amount)
         elif kind == 'RESPONSE':
-            require(row == pending, 'missing or duplicate owned reaction')
-            pending = None
+            if pending is None:
+                require(binding and row == [str(last), *binding], 'unexpected response')
+                mapped = True
+            else:
+                require(row == pending, 'missing or duplicate owned reaction')
+                pending = None
         elif kind == 'RETURN':
             require(binding and pending is None and row and row[0] == 'true', 'unpaid reaction at release')
             binding = None
     require(work and pending is None, 'missing paid response')
+    if mapped:
+        measure_records(commands)
     return len(work), math.fsum(work)
 
 
@@ -113,7 +117,7 @@ def delivery(lines, *, responses=False):
         fields = line.partition('LAND ')[2].split()
         if fields:
             events[fields[0]].append(fields[1:])
-            if fields[0] in ('CLAIM', 'STEP', 'RESPONSE', 'RETURN'):
+            if fields[0] in ('CLAIM', 'INPUT', 'STEP', 'LOAD', 'MAPPED', 'SURVIVOR', 'OWNED', 'RESPONSE', 'RETURN'):
                 response_events.append(fields)
             if fields[0] in ('CLAIM', 'STEP', 'LOAD', 'OWNED', 'RETURN'):
                 transitions.append((fields[0], fields[1:]))

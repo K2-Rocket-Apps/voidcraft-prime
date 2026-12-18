@@ -4,7 +4,6 @@ import math
 import sys
 from typing import NamedTuple
 from host_balance import cross, rotate
-from ridge_receipts import require, numeric
 
 
 class Result(NamedTuple):
@@ -14,16 +13,31 @@ class Result(NamedTuple):
     last_mass: float
 
 
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def numeric(row, length):
+    require(len(row) == length, "incorrect record width")
+    values = list(map(float, row))
+    require(all(map(math.isfinite, values)), "invalid measurement")
+    return values
+
+
 def sub(a, b):
     return [x-y for x,y in zip(a,b,strict=True)]
 
 
 def measure(lines):
+    return measure_records(line.partition('LAND ')[2].split() for line in lines)
+
+
+def measure_records(records):
     width = dict(INPUT=33, STEP=15, LOAD=16, MAPPED=13, RESPONSE=2, SURVIVOR=24)
     frames = {}
     claims, returns, owned = {}, {}, set()
-    for line in lines:
-        row = line.partition('LAND ')[2].split()
+    for row in records:
         if row and row[0] in ('CLAIM', 'RETURN'):
             start = row[0] == 'CLAIM'
             values = numeric(row[2:], 7 if start else 2)
@@ -55,7 +69,7 @@ def measure(lines):
         require(owned == {k for k,f in frames.items() if 'STEP' in f}, 'missing ownership proof')
         require(claims.keys() <= owned and returns.keys() <= frames.keys(), 'unpaired transition')
     active = False
-    identity = last = None
+    identity = last = previous_arm = None
     for k,f in frames.items():
         require(last is None or k > last, 'backwards sample')
         last = k
@@ -103,6 +117,8 @@ def measure(lines):
         start, end = host[-4:], s[-4:]
         require(all(abs(math.hypot(*q)-1) < 1e-8 for q in (start,end)), 'invalid orientation')
         arm = sub(s[7:10],host[26:29])
+        require(previous_arm is None or previous_arm == s[10:13], f'discontinuous origin at {k}')
+        previous_arm = arm
         offset = rotate(start,arm)
         turn = [-x/i for x in torque]
         dv = sub([-x/m for x in j],cross(turn,offset))

@@ -12,6 +12,28 @@ LAND SURVIVOR 24 0 0 4 0 0 0 8 0 0 0 0 0 0 0 0 2 0 0 0 6 0 0 0 1"""
 
 
 class GroundBalance(unittest.TestCase):
+    def test_unloaded_response_requires_full_reconstruction(self):
+        # ridge100 step 50606 needed a centre correction during free flight.
+        # Here the host spins about +Z with a previous offset of +X.
+        from ridge_receipts import reactions
+        rows = ['LAND CLAIM true 24 1 0 6 0 0 0', 'LAND OWNED 24',
+                *TRACE.replace('RESPONSE 24 1 6', 'RESPONSE 24 6 0').replace(
+                    '10 10 0 0 0 0 0 0 1', '10 10 -1 0 0 0 0 0 1').splitlines(),
+                'LAND OWNED 30',
+                'LAND INPUT 30 0 0 0 0 0 2 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 6 6 0 0 0 0 0 0 1',
+                'LAND STEP 30 2 2 0 0 0 0 0 0 0 0 3 3 0 1 100',
+                'LAND LOAD 30 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0',
+                'LAND RESPONSE 30 6 0',
+                'LAND MAPPED 30 6 6 6 4 0 360 0 0 0 0 0 1 0',
+                'LAND SURVIVOR 30 0 1 2 0 0 1 6 0 0 0 1 0 0 0 1 2 0 0 1 6 0 0 0 1']
+        self.assertEqual(measure(rows).work, 48)
+        self.assertEqual(reactions(rows), (1,48))
+        for bad in (rows[:-1], [s.replace('360', '720') for s in rows],
+                    [s.replace('10 10 -1 0', '10 10 0 0') for s in rows],
+                    [s for s in rows if 'RESPONSE 30' not in s]):
+            with self.assertRaises(ValueError):
+                reactions(bad)
+
     def test_distinct_work_and_export(self):
         r = measure(TRACE.splitlines())
         self.assertEqual((r.steps, r.work, r.exported, r.last_mass), (1, 48, 4, 6))
