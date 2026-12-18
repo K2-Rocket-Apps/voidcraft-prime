@@ -31,7 +31,7 @@ final class Erosion {
             if (weights.put(fields[0], Double.valueOf(fields[1])) != null)
                 throw new AssertionError("duplicate mass");
         }
-        for (int speed : new int[] {5, 10, 30, 50, 100, 130, 200, 300}) sweep(speed, weights);
+        for (int speed : new int[] {2, 5, 10, 30, 50, 100, 130, 200, 300}) sweep(speed, weights);
     }
 
     private static void sweep(int speed, Map<String, Double> weights) throws IOException {
@@ -70,8 +70,20 @@ final class Erosion {
             census(a, solver.grid.left, weights);
             census(b, solver.grid.right, weights);
         }
+        // An independent geometry consumer may receive the whole list after a long delay.
+        // Its reconstructed membership must match the every-step consumer exactly.
+        Body[] finalHulls = {a, b};
+        for (int side = 0; side < 2; side++) {
+            var delayed = new ShedMass(side, kg);
+            var bulk = delayed.update(body(poses.get(side)), solver);
+            check(bulk.mass, finalHulls[side].mass, 0);
+            check(bulk.origin.distance(finalHulls[side].origin), 0, 2e-6);
+            check(bulk.I.m00(), finalHulls[side].I.m00(), 2);
+        }
         System.out.println(speed + " m/s instant mass " + a.mass + " " + b.mass + " work " + work + " exported "
                 + (left.energy + right.energy) + " failures " + left.lost + " " + right.lost);
-        if (changes < 2) throw new AssertionError("missing progressive mass change");
+        if (speed == 2) {
+            if (work <= 0 || solver.failureCount != 0) throw new AssertionError("gentle approach broke a block");
+        } else if (changes < 2) throw new AssertionError("missing progressive mass change");
     }
 }

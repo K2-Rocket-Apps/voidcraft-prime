@@ -261,6 +261,18 @@ class ContactSolver {
     List<TrialCell> all = new ArrayList<>();
     int failureCount;
 
+    // Ordered, committed failures from this solver only. A loaded replay may
+    // already contain broken cells. Never publish those as fresh edits.
+    private final List<ReplayMaterials.Cell> failed = new ArrayList<>();
+
+    int receiptCount() {
+        return failed.size();
+    }
+
+    ReplayMaterials.Cell failure(int index) {
+        return failed.get(index);
+    }
+
     // One game-thread producer publishes complete, immutable snapshots. No world
     // access, locks or per-cell volatile reads inside the physics iterations.
     private record Door(int side, int x, int y, int z) {}
@@ -1470,6 +1482,7 @@ class ContactSolver {
             for (TrialCell c : active)
                 if (c.q.left > 0) {
                     if (c.left == 0) {
+                        failed.add(c.q.c);
                         failureCount++;
                         retire(c.q.c);
                     }

@@ -561,3 +561,12 @@ at 101.074 m/s, 557 and 1,376 saved blocks were lost. Of those 1,933 changes,
 only 1,606 were visible to the game at the last full failure. The ships
 remained interlocked with 530 surviving full-cube overlaps in the prediction
 at 39695. No safe return to the host was demonstrated.
+
+The 2 m/s control reaches contact with zero full-cell failures. It still
+accumulates partial compression. This does not certify gentle docking in game.
+At 5 m/s a consumer reading only the final active cells missed two earlier
+losses. The ordered failure list now records each newly failed cell exactly
+once at commit. A delayed consumer reconstructs mass, centre and inertia from
+the complete list. Its membership must match the per-step reconstruction.
+Only that per-step reconstruction drives the next interval. This in-memory
+list is scoped to one solve episode and supplies no restart durability.

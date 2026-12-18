@@ -19,6 +19,7 @@ final class ShedMass {
     double energy;
     int lost;
     private int observed;
+    private ContactSolver owner;
 
     ShedMass(int side, Map<ReplayMaterials.Cell, Double> mass) {
         this.side = side;
@@ -26,15 +27,17 @@ final class ShedMass {
     }
 
     Body update(Body body, ContactSolver solver) {
-        if (observed == solver.failureCount) return body;
+        if (owner == null) owner = solver;
+        if (owner != solver) throw new IllegalArgumentException("wrong contact history");
+        int end = solver.receiptCount();
+        if (observed == end) return body;
         var first = new Vector3d();
         var r = new Vector3d();
         double kg = 0, moment = 0;
         int count = 0;
-        for (var trial : solver.active) {
-            var cell = trial.q.c;
-            if (cell.side() != side || trial.q.left != 0) continue;
-            // A failed cell cannot enter the next candidate set.
+        for (int i = observed; i < end; i++) {
+            var cell = solver.failure(i);
+            if (cell.side() != side) continue;
             double dm = mass.get(cell);
             if (!(dm > 0 && Double.isFinite(dm))) throw new IllegalArgumentException("bad voxel mass");
             r.set(cell.x() + .5, cell.y() + .5, cell.z() + .5).sub(body.origin);
@@ -45,7 +48,7 @@ final class ShedMass {
             count++;
         }
         if (count == 0) {
-            observed = solver.failureCount;
+            observed = end;
             return body;
         }
         double remaining = body.mass - kg;
@@ -62,7 +65,7 @@ final class ShedMass {
         angular.add(exported.cross(body.v)).fma(moment, body.spin);
         energy += .5 * (kg * body.v.lengthSquared() + moment * body.spin.lengthSquared());
         lost += count;
-        observed = solver.failureCount;
+        observed = end;
         return new Body(position, nextOrigin, body.q, body.v, body.spin, remaining,
                 new Matrix3d().scaling(inertia));
     }

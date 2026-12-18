@@ -542,7 +542,7 @@ class Replay {
                 || hasImpulse(m) || !pa.equals(new BodyState(a))
                 || !pb.equals(new BodyState(b))
                 || !stock.equals(m.all.stream().map(MaterialState::new).toList())
-                || initial != m.failureCount
+                || m.receiptCount() != 0 || initial != m.failureCount
                 || m.receipts() != spent
                 || a.energy() + b.energy() != energy)
             throw new AssertionError("rejected trial changed bodies or material");
@@ -555,7 +555,7 @@ class Replay {
             if (overlaps == 0) throw new AssertionError("missing inherited penetration");
             var bad = m.step(a, b, 1. / 60, 32);
             if (bad != null || hasImpulse(m) || !pa.equals(new BodyState(a)) || !displaced.equals(new BodyState(b))
-                    || initial != m.failureCount || spent != m.receipts()
+                    || m.receiptCount() != 0 || initial != m.failureCount || spent != m.receipts()
                     || !stock.equals(m.all.stream().map(MaterialState::new).toList()))
                 throw new AssertionError("committed invalid geometry " + bad + " survivors "
                         + m.unresolved(a, b) + " edits " + (m.failureCount - initial));
@@ -568,6 +568,8 @@ class Replay {
             throw new AssertionError("failed physical solve at " + lines.get(0));
         check(energy - a.energy() - b.energy(), result.spent(), .001);
         check(m.receipts() - spent, result.spent(), .001);
+        if (initial + m.receiptCount() != m.failureCount)
+            throw new AssertionError("published historical losses or missed a new one");
         check(impulse.distance(momentum(a).add(momentum(b))), 0, .001);
         check(spin.distance(angular(a).add(angular(b))), 0, .01);
         for (var c : m.all.subList(original, m.all.size()))
