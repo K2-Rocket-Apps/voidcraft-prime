@@ -39,6 +39,23 @@ have one distinct ID. A new pair cannot exceed the ring body limit.
 Refusing a contradictory claim only when the next sample reaches the
 ring would leave the newly muted contact without a usable record.
 
+### Applying a solved reaction
+
+For an isolated owned pair the VS adapter can now submit an authorized
+load to both live bodies. Positive impulse transfers momentum from the
+canonical first ID to the second. Each moment is computed with the same
+impulse about its own world mass centre. Before sending either force,
+the adapter checks both bodies, finite rates and the angular balance
+about the first centre. It submits equal and opposite centre forces and
+the two signed torques. An immovable ground pair receives only the ship
+response. The caller still owes the ground and ejecta ledger.
+
+The per-body guard survives a filter transition until the next physics
+callback. The independent path refuses a shared dynamic body. That case
+requires a joint solve. Engine calls are sequential. Validation cannot
+roll back a host exception between calls. No release build can rely on
+this method alone for durable delivery or startup reconciliation.
+
 ## Physical interaction
 
 1. Gather swept pairs of occupied cells. Include rotational point velocity, oriented boxes and the full time of travel. A bounding sphere can reject a distant pair. Overlapping spheres alone cannot diagnose existing contact. Two stock hulls at the recorded approach have overlapping spheres by 11.74 m but positive voxel separation.

@@ -1,0 +1,106 @@
+package dev.voidcraft.adapter.vs;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.junit.jupiter.api.Test;
+import org.valkyrienskies.core.api.ships.properties.ShipTransform;
+import org.valkyrienskies.core.api.ships.PhysShip;
+import org.valkyrienskies.core.api.world.PhysLevel;
+
+class VsOwnedResponseTest {
+    private final VsContactFilters filters = new VsContactFilters();
+    private final ShipHandle a = new ShipHandle(new ShipKey(1), ShipEpoch.INITIAL);
+    private final ShipHandle b = new ShipHandle(new ShipKey(2), ShipEpoch.INITIAL);
+    private final VsContactFilters.Pair pair = new VsContactFilters.Pair("space", 5, a, 9, b);
+    private final VsContactFilters.Pair floor = new VsContactFilters.Pair("space", 5, a, 0, null);
+    private final Vector3d impulse = new Vector3d(0, 4, 0);
+    private final Vector3d moment = new Vector3d(0, 0, 8);
+    private final List<Vector3d> forces = new ArrayList<>();
+    private final List<Vector3d> torques = new ArrayList<>();
+    private boolean missing;
+
+    private PhysShip body(long id) {
+        var position = new Vector3d(id, 0, 0);
+        var transform = Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{ShipTransform.class}, (obj, method, args) -> switch (method.getName()) {
+                    case "getPosition" -> position;
+                    default -> throw new AssertionError(method.getName());
+                });
+        return (PhysShip) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{PhysShip.class}, (obj, method, args) -> switch (method.getName()) {
+                    case "getId" -> id;
+                    case "isStatic" -> false;
+                    case "getTransform" -> transform;
+                    case "applyWorldForce" -> {
+                        assertEquals(position, args[1]);
+                        forces.add(new Vector3d((Vector3dc) args[0]));
+                        yield null;
+                    }
+                    case "applyWorldTorque" -> {
+                        torques.add(new Vector3d((Vector3dc) args[0]));
+                        yield null;
+                    }
+                    default -> throw new AssertionError(method.getName());
+                });
+    }
+
+    private final PhysLevel level = (PhysLevel) Proxy.newProxyInstance(getClass().getClassLoader(),
+            new Class<?>[]{PhysLevel.class}, (obj, method, args) -> switch (method.getName()) {
+                case "getDimension" -> "space";
+                case "disableCollisionBetween", "enableCollisionBetween" -> true;
+                case "getShipById" -> {
+                    long id = (Long) args[0];
+                    assertTrue(id == 5 || id == 9);
+                    yield missing && id == 9 ? null : body(id);
+                }
+                default -> throw new AssertionError(method.getName());
+            });
+
+    @Test
+    void verifyBothEndsBeforeSendingEitherHalfOfOneImpulse() {
+        var other = new Vector3d(moment).negate();
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, other));
+        assertTrue(filters.acquire(level, pair, .1));
+        missing = true;
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, other));
+        missing = false;
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, moment));
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, null));
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, new Vector3d(Double.NaN)));
+        assertFalse(filters.react(level, pair, 6, Double.MIN_VALUE, impulse, moment, other));
+        assertTrue(forces.isEmpty() && torques.isEmpty());
+        assertTrue(filters.react(level, pair, 6, .02, impulse, moment, other));
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, other));
+        assertFalse(filters.react(level, pair, 5, .02, impulse, moment, other));
+        assertEquals(List.of(new Vector3d(0, -200, 0), new Vector3d(0, 200, 0)),
+                forces.stream().map(v -> v.add(0, 0, 0)).toList());
+        assertEquals(List.of(new Vector3d(0, 0, -400), new Vector3d(0, 0, -400)),
+                torques.stream().map(v -> v.add(0, 0, 0)).toList());
+        assertEquals(new Vector3d(0, 4, 0), impulse);
+    }
+
+    @Test
+    void releaseAndReacquisitionCannotSpendTheSameBodyTwice() {
+        assertTrue(filters.acquire(level, floor, 1));
+        assertTrue(filters.acquire(level, pair, 1));
+        assertFalse(filters.react(level, floor, 6, .02, impulse, moment, null));
+        assertTrue(filters.release(level, pair, .2, true));
+        assertTrue(filters.react(level, floor, 6, .02, impulse, moment, null));
+        assertTrue(filters.release(level, floor, .2, true));
+        assertTrue(filters.acquire(level, pair, 1));
+        var other = new Vector3d(moment).negate();
+        assertFalse(filters.react(level, pair, 6, .02, impulse, moment, other));
+        assertEquals(1, forces.size());
+        assertTrue(filters.react(level, pair, 7, .02, impulse, moment, other));
+    }
+}

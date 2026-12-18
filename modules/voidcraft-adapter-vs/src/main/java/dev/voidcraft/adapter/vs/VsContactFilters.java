@@ -10,6 +10,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.Objects;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.core.api.world.PhysLevel;
 
 /**
@@ -134,6 +137,74 @@ final class VsContactFilters {
             return false;
         }
         active.put(key, current);
+        return true;
+    }
+
+    // physicsFirings is global to this adapter. Keep the guard across a release
+    // and immediate reacquisition, including a change of collision partner.
+    private long reactionStep;
+    private final Set<Long> reacted = new HashSet<>();
+
+    /**
+     * Deliver a balanced, already authorized isolated solve at the caller's current callback.
+     * The impulse points from the canonical first body to the second. The two moments
+     * use that same sign convention and their respective world mass centres.
+     * A terrain solve accounts for ground and ejecta separately and passes no second moment.
+     */
+    boolean react(PhysLevel level, Pair pair, long step, double dt, Vector3dc impulse,
+            Vector3dc firstMoment, Vector3dc secondMoment) {
+        boolean terrain = pair.second() == null;
+        if (!owns(pair) || !pair.dimension().equals(level.getDimension()) || step <= 0 || step < reactionStep
+                || !(dt > 0 && dt <= .1) || impulse == null || firstMoment == null
+                || terrain != (secondMoment == null) || !isolated(pair)) {
+            return false;
+        }
+        if (step == reactionStep && (reacted.contains(pair.firstId())
+                || !terrain && reacted.contains(pair.secondId()))) { return false; }
+        PhysShip first = level.getShipById(pair.firstId());
+        PhysShip second = terrain ? null : level.getShipById(pair.secondId());
+        if (!liveBody(first, pair.firstId()) || !terrain && !liveBody(second, pair.secondId())) { return false; }
+        var force = new Vector3d(impulse).div(dt);
+        var torque = new Vector3d(firstMoment).div(-dt);
+        var other = terrain ? null : new Vector3d(secondMoment).div(dt);
+        if (!force.isFinite() || !torque.isFinite() || !terrain && !other.isFinite()) { return false; }
+        var centre = first.getTransform().getPosition();
+        var target = terrain ? null : second.getTransform().getPosition();
+        if (!centre.isFinite() || !terrain && !target.isFinite()) { return false; }
+        if (!terrain) {
+            // Sum angular impulses about the first centre. Checking both endpoints
+            // before submission also prevents paying half of a disappearing pair.
+            var residual = new Vector3d(target).sub(centre).cross(impulse).add(secondMoment).sub(firstMoment);
+            if (!(residual.length() < .01)) { return false; }
+        }
+        if (step > reactionStep) {
+            reacted.clear();
+            reactionStep = step;
+        }
+        reacted.add(pair.firstId());
+        if (!terrain) { reacted.add(pair.secondId()); }
+        first.applyWorldForce(new Vector3d(force).negate(), centre);
+        first.applyWorldTorque(torque);
+        if (!terrain) {
+            second.applyWorldForce(force, target);
+            second.applyWorldTorque(other);
+        }
+        return true;
+    }
+
+    private static boolean liveBody(PhysShip body, long id) {
+        return body != null && body.getId() == id && !body.isStatic();
+    }
+
+    // A body with multiple owned contacts needs a joint solve. Other ships
+    // hitting the same immovable terrain do not share its kinetic energy.
+    private boolean isolated(Pair current) {
+        for (Pair other : active.values()) {
+            if (!current.dimension().equals(other.dimension()) || current.equals(other)) { continue; }
+            if (current.first().equals(other.first()) || current.first().equals(other.second())
+                    || current.second() != null && (current.second().equals(other.first())
+                    || current.second().equals(other.second()))) { return false; }
+        }
         return true;
     }
 
