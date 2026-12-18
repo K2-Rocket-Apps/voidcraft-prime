@@ -34,10 +34,27 @@ final class StructuralFront {
     private final List<BlockCell> page = new ArrayList<>();
     private ContactCrushView.Revision publication;
     private boolean opening;
+    private final HashMap<BlockCell, ContactPatch.Column> direct = new HashMap<>();
     private double surveyedArea;
     private double pressure;
 
     StructuralFront(ContactPatch patch, double force, long allowance) {
+        this(patch, force, allowance, List.of());
+    }
+
+    /** Keep first-contact columns ahead of every successor, including neighbours of the first page. */
+    StructuralFront(ContactPatch patch, double force, long allowance, List<ContactPatch.Column> deferred) {
+        if (!deferred.isEmpty()) {
+            opening = true;
+            pressure = patch.pressurePa();
+            for (var column : deferred) {
+                var cell = column.exterior();
+                if (queued.putIfAbsent(cell, 0) == null) {
+                    ready.addLast(cell);
+                    direct.put(cell, column);
+                }
+            }
+        }
         this.allowance = allowance;
         origin = patch;
         this.force = force;
@@ -87,7 +104,7 @@ final class StructuralFront {
         return Optional.of(new CrushProgress.Side(p.ordinal(), p.frame().rotation(), p.frameVersion(),
                 p.source().responsibility(), p.localCentroid(), p.areaSquareMetres(), p.closingSpeed(),
                 front.force, current, front.initial ? p.pressurePa() : front.pressure,
-                front.initial || front.opening, pending));
+                front.initial || front.opening && current > 0, pending));
     }
 
     boolean pending() { return initial || !waiting.isEmpty() || !ready.isEmpty() || !page.isEmpty(); }
@@ -107,7 +124,6 @@ final class StructuralFront {
     /** Called after, and only after, the coordinator confirms this side's receipt. */
     void committed(ContactDamagePlan plan) {
         initial = false;
-        opening = false;
         page.forEach(queued::remove);
         var changed = new HashSet<BlockCell>();
         for (var change : plan.changes()) { changed.add(change.integrity().cell()); }
@@ -169,7 +185,11 @@ final class StructuralFront {
         // Survey the complete logical layer in bounded batches. Pressure must not increase just
         // because a candidate was on the last page or because the previous candidates were air.
         int reads = 0;
-        if (ready.isEmpty() && page.isEmpty()) { pressure = 0; }
+        if (ready.isEmpty() && page.isEmpty()) {
+            opening = false;
+            direct.clear();
+            pressure = 0;
+        }
         if (pressure == 0) {
             while (!waiting.isEmpty() && reads++ < READS - PAGE) {
                 var cell = waiting.getFirst();
@@ -226,6 +246,11 @@ final class StructuralFront {
         var shape = data.material().shape();
         if (data.protectedCell() || !data.surface().occupied() || !data.material().contact() || shape.isEmpty()) {
             return null;
+        }
+        if (opening) {
+            if (data.surface() != dev.voidcraft.domain.surface.SurfaceCellState.EXTERIOR) { return null; }
+            var measured = direct.get(cell);
+            if (measured != null) { return measured; }
         }
         int mask = queued.getOrDefault(cell, 0);
         // Use the largest contiguous bearing face. Break ties geometrically, never by shape enumeration.

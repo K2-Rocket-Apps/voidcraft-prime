@@ -588,6 +588,28 @@ class GroundCrashDriverIntegrationTest {
                 EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
     }
 
+    private static CollisionConfig paged(CollisionConfig base, int cells) {
+        var c = base.caps();
+        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), cells,
+                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
+        return new CollisionConfig(base.gates(), base.dimensions(), caps, Optional.of(CALIBRATION));
+    }
+
+    @Test
+    void aSingleCellPageKeepsTheRestOfTheMeasuredFaceAheadOfTheBacking() {
+        var base = config(true, true);
+        var cfg = paged(base, 1);
+        Rig rig = new Rig(cfg, 180, 20_000);
+        rig.crash();
+        rig.tick();
+        var progress = rig.book.drainDirty().get(0).episodes().get(0).progress().orElseThrow();
+        for (var side : List.of(progress.a().orElseThrow())) {
+            assertTrue(side.opening(), side.toString());
+            assertEquals(8, side.layer(), rig.driver.recent() + " " + side);
+            assertEquals(8, side.waiting().stream().limit(8).map(cut -> cut.cell()).distinct().count());
+        }
+    }
+
     @Test
     void aSmallPageCannotMultiplyScrapePressure() {
         assertEquals(scrapePressure(9), scrapePressure(1), 1e-5);
@@ -595,10 +617,7 @@ class GroundCrashDriverIntegrationTest {
 
     private static double scrapePressure(int cells) {
         var base = scrapes();
-        var c = base.caps();
-        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), cells,
-                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
-        var cfg = new CollisionConfig(base.gates(), base.dimensions(), caps, Optional.of(CALIBRATION));
+        var cfg = paged(base, cells);
         Rig rig = new Rig(cfg, 1.5, 20_000);
         rig.crash();
         for (int i = 0; i < 4; i++) {

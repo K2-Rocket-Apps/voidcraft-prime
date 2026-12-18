@@ -554,8 +554,9 @@ public final class ShipCrashDriver {
             return false;
         }
         long allowance = budget.principal(episode);
-        fronts.put(id, new Fronts(patchedA.map(p -> new StructuralFront(p.patch, force, allowance)).orElse(null),
-                patchedB.map(p -> new StructuralFront(p.patch, force, allowance)).orElse(null), allowance));
+        fronts.put(id, new Fronts(
+                patchedA.map(p -> new StructuralFront(p.patch, force, allowance, p.deferred)).orElse(null),
+                patchedB.map(p -> new StructuralFront(p.patch, force, allowance, p.deferred)).orElse(null), allowance));
         checkpoint(id, fronts.get(id));
         return split(episode, planner, tick, now, patchedA, patchedB, work);
     }
@@ -603,7 +604,11 @@ public final class ShipCrashDriver {
         return true;
     }
 
-    private record Patched(ContactPatch patch, ContactCrushView.Revision revision) { }
+    private record Patched(ContactPatch patch, ContactCrushView.Revision revision, List<ContactPatch.Column> deferred) {
+        Patched(ContactPatch patch, ContactCrushView.Revision revision) {
+            this(patch, revision, List.of());
+        }
+    }
 
     private Optional<Patched> patch(EpisodeRecord episode, int ordinal, CollisionWitness witness, ShipHandle target,
             List<ContactPatch.Column> measured, TickStamp tick, double force,
@@ -619,7 +624,7 @@ public final class ShipCrashDriver {
         var kept = exposed.subList(0, Math.min(exposed.size(), caps.maxCellsPerPatch()));
         try {
             return Optional.of(new Patched(ContactPatch.capture(episode, ordinal, target, witness, pressure,
-                    kept, caps), revision.orElseThrow()));
+                    kept, caps), revision.orElseThrow(), exposed.subList(kept.size(), exposed.size())));
         } catch (IllegalArgumentException refused) {
             lastRefusal = "patch on " + target + " refused: " + refused.getMessage();
             return Optional.empty();

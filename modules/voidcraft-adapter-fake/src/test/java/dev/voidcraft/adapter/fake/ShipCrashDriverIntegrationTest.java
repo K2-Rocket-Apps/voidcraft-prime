@@ -98,12 +98,40 @@ class ShipCrashDriverIntegrationTest {
                 CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
     }
 
+    private static CollisionConfig paged(CollisionConfig base, int cells) {
+        var c = base.caps();
+        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), cells,
+                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
+        return new CollisionConfig(base.gates(), base.dimensions(), caps, Optional.of(CALIBRATION));
+    }
+
+    @Test
+    void aSingleCellPageKeepsTheRestOfTheMeasuredFaceAheadOfTheBacking() {
+        var base = config(true);
+        var cfg = paged(base, 1);
+        Rig rig = new Rig(cfg, PLATE, PLATE, 180, 0);
+        rig.crash();
+        rig.tick();
+        var progress = rig.book.drainDirty().get(0).episodes().get(0).progress().orElseThrow();
+        for (var side : List.of(progress.a().orElseThrow(), progress.b().orElseThrow())) {
+            assertTrue(side.opening(), side.toString());
+            assertEquals(8, side.layer(), rig.driver.recent() + " " + side);
+            assertEquals(8, side.waiting().stream().limit(8).map(cut -> cut.cell()).distinct().count());
+        }
+        for (int i = 1; i < 9; i++) {
+            rig.revision = new ContactCrushView.Revision(1, i + 1);
+            rig.tick();
+        }
+        assertEquals(18, rig.pressures.size(), rig.driver.recent().toString());
+        for (double load : rig.pressures) {
+            assertEquals(rig.pressures.get(0), load, 1e-5);
+        }
+    }
+
     @Test
     void unreadableMaterialBeyondTheFirstPageCannotTransferTheLoad() {
-        var c = CollisionConfig.GATES_OFF.caps();
-        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), 1,
-                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
-        var cfg = new CollisionConfig(config(true).gates(), config(true).dimensions(), caps, Optional.of(CALIBRATION));
+        var base = config(true);
+        var cfg = paged(base, 1);
         Rig rig = new Rig(cfg, PLATE, PLATE, 180, 0);
         rig.crash();
         long work = rig.episode().ledger().pending();
@@ -126,10 +154,7 @@ class ShipCrashDriverIntegrationTest {
     private static double scrapePressure(int cells) {
         var base = new CollisionConfig(EnumSet.of(CollisionGate.SHIP_SHIP_DAMAGE, CollisionGate.SCRAPE_DAMAGE),
                 EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
-        var c = base.caps();
-        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), cells,
-                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
-        var cfg = new CollisionConfig(base.gates(), base.dimensions(), caps, Optional.of(CALIBRATION));
+        var cfg = paged(base, cells);
         Rig rig = new Rig(cfg, PLATE, PLATE, 2, 0);
         rig.crash();
         for (int i = 0; i < 4; i++) {
@@ -158,10 +183,7 @@ class ShipCrashDriverIntegrationTest {
 
     private static double openingPressure(int cells, boolean recessed) {
         var base = config(true);
-        var c = base.caps();
-        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), cells,
-                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
-        var cfg = new CollisionConfig(base.gates(), base.dimensions(), caps, Optional.of(CALIBRATION));
+        var cfg = paged(base, cells);
         Rig rig = new Rig(cfg, PLATE, PLATE, 180, 0);
         rig.recessed = recessed;
         rig.crash();

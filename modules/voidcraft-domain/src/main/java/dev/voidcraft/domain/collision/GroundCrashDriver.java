@@ -624,7 +624,8 @@ public final class GroundCrashDriver {
         var budget = ImpactBudget.measure(diagnostic.get());
         long pending = budget.remaining(episode);
         fronts.put(episode.id(), new StructuralFront(patch, mass * witness.closingSpeed()
-                / GroundContactColumns.STEP_SECONDS, budget.principal(episode)));
+                / GroundContactColumns.STEP_SECONDS, budget.principal(episode),
+                measured.subList(kept.size(), measured.size())));
         book.checkpoint(episode.id(), new CrushProgress(budget.principal(episode),
                 StructuralFront.save(fronts.get(episode.id())), Optional.empty()));
         long share = shockShare(episode, pending);
