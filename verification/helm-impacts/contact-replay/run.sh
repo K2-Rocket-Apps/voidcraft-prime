@@ -17,3 +17,4 @@ java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.PairIndex
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Compliance
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Survey
 java -Xmx144m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Fall
+java -Xmx144m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Rest

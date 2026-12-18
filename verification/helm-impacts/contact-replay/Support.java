@@ -1,0 +1,85 @@
+package dev.voidcraft.verification.contact;
+
+import static dev.voidcraft.verification.contact.Manifold.*;
+
+import java.util.ArrayList;
+import org.joml.Matrix3d;
+import org.joml.Vector3d;
+
+/** Static gravity balance on a protected, level floor in world coordinates. */
+final class Support {
+    private Support() {}
+
+    private record Foot(Vector3d column, double capacity) {}
+
+    // Sum normal forces and their moments about the ship centre. A negative
+    // normal reaction would pull on the floor. Drop that contact and retry.
+    static boolean holds(ContactSolver solver, Body ship, int floor, double gravity) {
+        if (!(Double.isFinite(gravity) && gravity > 0 && Double.isFinite(ship.mass) && ship.mass > 0)
+                || ship.v.lengthSquared() != 0 || ship.spin.lengthSquared() != 0) return false;
+        var grid = solver.grid;
+        if (grid.ny != 1 || grid.ly != floor - 1 || solver.excavate) return false;
+        var up = ship.q.transformInverse(new Vector3d(0, 1, 0));
+        var corner = new Vector3d();
+        var feet = new ArrayList<Foot>();
+        for (var cell : solver.l) {
+            var n = cell.q;
+            if (n.left == 0) continue;
+            var c = n.c;
+            corner.set(c.x() + .5, c.y() + .5, c.z() + .5).sub(ship.origin).add(n.shift);
+            for (int k = 0; k < 3; k++)
+                corner.setComponent(k, corner.get(k) - .5 * Math.signum(up.get(k)) * n.size.get(k));
+            corner.rotate(ship.q);
+            double gap = corner.y + ship.p.y - floor;
+            if (gap > 1e-7) continue;
+            if (!(gap >= -1e-7) || !corner.isFinite()) return false;
+            int x = (int) Math.floor(ship.p.x + corner.x) - grid.lx;
+            int z = (int) Math.floor(ship.p.z + corner.z) - grid.lz;
+            if (x < 0 || z < 0 || x >= grid.nx || z >= grid.nz) return false;
+            var rock = solver.at(x, 0, z);
+            if (rock == null || rock.q.left != rock.q.price) return false;
+            // The force at the end of the material's reload ramp, projected
+            // onto its most closely aligned local axis.
+            int face = up.maxComponent();
+            double projection = Math.abs(up.get(face));
+            double width = n.size.get(face);
+            var trial = new ContactSolver.TrialCell(n);
+            trial.left = n.left;
+            trial.size.set(n.size);
+            double limit = trial.slope(face, projection)
+                    * (trial.yieldAt(width) + trial.ramp(width)) * projection;
+            feet.add(new Foot(new Vector3d(1, -corner.z, corner.x), limit));
+        }
+        double weight = gravity * ship.mass;
+        var total = new Vector3d();
+        while (feet.size() >= 3) {
+            var matrix = new Matrix3d().zero();
+            for (Foot foot : feet) {
+                var v = foot.column;
+                for (int i = 0; i < 3; i++)
+                    for (int j = 0; j < 3; j++) matrix.set(i, j, matrix.get(i, j) + v.get(i) * v.get(j));
+            }
+            if (!(matrix.determinant() > 0)) return false;
+            var solution = matrix.invert().transform(new Vector3d(weight, 0, 0));
+            double minimum = 0;
+            Foot remove = null;
+            total.zero();
+            for (Foot foot : feet) {
+                double force = foot.column.dot(solution);
+                if (force < minimum) {
+                    minimum = force;
+                    remove = foot;
+                }
+                total.fma(force, foot.column);
+            }
+            if (remove != null) {
+                feet.remove(remove);
+                continue;
+            }
+            for (Foot foot : feet)
+                if (!(foot.column.dot(solution) <= foot.capacity)) return false;
+            return total.distance(weight, 0, 0) < 1e-6;
+        }
+        return false;
+    }
+}

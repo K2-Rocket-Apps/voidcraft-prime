@@ -261,7 +261,7 @@ class ContactSolver {
     List<TrialCell> all = new ArrayList<>();
     int failureCount;
 
-    private final boolean excavate;
+    final boolean excavate;
 
     // At handoff only the surviving local material crosses into the next
     // episode. Build a fresh solver before publishing, so a stale or incomplete
@@ -972,6 +972,22 @@ class ContactSolver {
 
     // Translate into the pair frame to keep submillimetre deformations independent of world
     // position.
+    // Gravity is an external force. In static equilibrium its impulse and
+    // the support impulse cancel over the same interval, doing zero work.
+    // A moving wreck or unsupported load still requires a dynamic solve.
+    StepResult holdAgainstGravity(Body a, Body b, double gravity, double dt) {
+        clearLoads();
+        if (!(dt > 0 && dt <= .1 && b.mass == Double.POSITIVE_INFINITY)
+                || b.v.lengthSquared() != 0 || b.spin.lengthSquared() != 0
+                || b.p.distanceSquared(b.origin) != 0 || !b.q.equals(new Quaterniond())
+                || !Support.holds(this, a, grid.ly + 1, gravity)) return null;
+        groundMomentum.set(0, -a.mass * gravity * dt, 0);
+        j.set(groundMomentum);
+        a.p.sub(b.p, groundMoment).cross(groundMomentum);
+        torqueB.set(groundMoment);
+        return new StepResult(0, 0);
+    }
+
     StepResult step(Body a, Body b, double dt, int budget) {
         // Bad host state can turn all separating-axis comparisons into misses. Reject
         // before transforming the work set, even when the two bodies appear far apart.

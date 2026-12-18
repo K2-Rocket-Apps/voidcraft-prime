@@ -233,3 +233,17 @@ remains intact for clearance checks. Larger, sparse spans fall back to the
 previous bounded lookup. On the grazing Ridge run 848,413 of 849,493 swept
 cell queries previously found no intact material. The index kept all 1,080
 occupied queries in that run. These counts measure lookup work only.
+
+### Weight at rest
+
+The drop5 integrated flight lost another 99 blocks on hitting the test floor.
+`rest.cells.gz` contains the 598 upper-ship survivors reconstructed from
+the recorded deformed material at separation and the subsequent input
+stream up to callback 30416. Each accepted interval reproduced the recorded
+work within 0.01 J and the same cumulative failure count. `rest.txt` holds
+that next input. Rest sets velocity and spin to zero to isolate static
+gravity. Only actual supporting points can exert a compressive reaction.
+The resultant has to carry the load and balance both overturning moments
+within the reload capacity. A failed equilibrium test requires a dynamic
+solve. This test does not establish the transition from sliding to rest,
+native filter release or behavior on arbitrary terrain.

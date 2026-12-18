@@ -1,0 +1,81 @@
+package dev.voidcraft.verification.contact;
+
+import static dev.voidcraft.verification.contact.Replay.*;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.zip.GZIPInputStream;
+import org.joml.Matrix3d;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+
+/** Test static equilibrium using the surviving material before drop5 callback 30416. */
+final class Rest {
+    public static void main(String[] args) throws Exception {
+        var d = Arrays.stream(Files.readString(Path.of("rest.txt")).trim().split(" "))
+                .mapToDouble(Double::parseDouble).toArray();
+        var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
+                new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(d[26]));
+        var cells = new ArrayList<ReplayMaterials.Cell>();
+        var states = new ArrayList<double[]>();
+        try (var reader = new BufferedReader(new InputStreamReader(
+                new GZIPInputStream(Files.newInputStream(Path.of("rest.cells.gz")))))) {
+            for (var row : reader.lines().toList()) {
+                var c = row.split(" ");
+                cells.add(new ReplayMaterials.Cell(0, Integer.parseInt(c[0]),
+                        Integer.parseInt(c[1]), Integer.parseInt(c[2]), c[3]));
+                states.add(Arrays.stream(c).skip(4).mapToDouble(Double::parseDouble).toArray());
+            }
+        }
+        for (int x = -32; x < 32; x++)
+            for (int z = 48; z < 128; z++)
+                cells.add(new ReplayMaterials.Cell(1, x, -61, z, "Block{minecraft:grass_block}"));
+        var m = new ContactSolver(cells, false);
+        if (m.l.length != 598) throw new AssertionError("wrong wreck");
+        for (int i = 0; i < m.l.length; i++) {
+            var q = m.l[i].q;
+            var s = states.get(i);
+            q.left = s[0];
+            q.shift.set(triple(s, 1));
+            q.size.set(triple(s, 4));
+        }
+        var zero = new Vector3d();
+        var b = new Manifold.Body(zero, zero, new Quaterniond(), zero, zero, Double.POSITIVE_INFINITY,
+                new Matrix3d());
+        b.inverse.zero();
+        double work = m.receipts();
+        var state = new BodyState(a);
+        for (int i = 0; i < 60; i++) {
+            double load = 10 * a.mass / 60;
+            var result = m.holdAgainstGravity(a, b, 10, 1. / 60);
+            if (result == null || result.spent() != 0) throw new AssertionError("unstable wreck");
+            check(m.groundMomentum.distance(0, -load, 0), 0, 1e-6);
+            check(m.groundMoment.distance(a.p.cross(m.groundMomentum, new Vector3d())), 0, 1e-6);
+            if (work != m.receipts()) throw new AssertionError("static support changed material");
+            check(a.p.distance(state.position()), 0, 1e-9);
+            check(a.v.length() + a.spin.length(), 0, 1e-9);
+        }
+        a.v.y = -1;
+        reject(m, a, b);
+        a.v.zero();
+        a.spin.x = .001;
+        reject(m, a, b);
+        a.spin.zero();
+        a.p.y += .001;
+        reject(m, a, b);
+        a.p.set(state.position());
+        if (m.holdAgainstGravity(a, b, 1000000, 1. / 60) != null)
+            throw new AssertionError("held a load beyond material capacity");
+        // Keep the contact geometry fixed while moving the mass centre outside its support.
+        var offset = new Vector3d(32, 0, 0);
+        a.origin.add(offset);
+        a.p.add(offset.rotate(a.q));
+        reject(m, a, b);
+    }
+
+    private static void reject(ContactSolver solver, Manifold.Body a, Manifold.Body b) {
+        if (solver.holdAgainstGravity(a, b, 10, 1. / 60) != null)
+            throw new AssertionError("unsupported static reaction");
+    }
+}
