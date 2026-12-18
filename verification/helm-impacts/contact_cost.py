@@ -25,9 +25,34 @@ def percentiles(ns):
             for key, q in [('p50', .5), ('p95', .95), ('p99', .99), ('maximum', 1.)]}
 
 
+def mutation_cost(batches, receipts):
+    # Each drain resets both timers. ECPU is cumulative inside one drain.
+    # The BATCH wall clock also includes cleanup after the last edit.
+    cursor = wall = 0
+    cpu_steps, wall_steps = [], []
+    for start, end, duration in batches:
+        if start != cursor or not start < end <= len(receipts):
+            raise ValueError('invalid drain range')
+        cpu = elapsed = 0
+        first, tick, initial, _ = receipts[start]
+        for ns, number, wall_ns, used in receipts[start:end]:
+            if (number != tick or wall_ns < elapsed or used < cpu or wall_ns > duration
+                    or ns - wall_ns != first - initial):
+                raise ValueError('inconsistent batch clock')
+            cpu_steps.append(used - cpu)
+            wall_steps.append(wall_ns - elapsed)
+            cpu, elapsed = used, wall_ns
+        cursor = end
+        wall += duration
+    if cursor != len(receipts):
+        raise ValueError('missing batch')
+    return dict(batches=len(batches), cpu_ms=sum(cpu_steps)/1e6, wall_ms=wall/1e6,
+                per_cell_cpu_ms=percentiles(cpu_steps), per_cell_wall_ms=percentiles(wall_steps))
+
+
 def summarize(lines):
     ticks = {}
-    edits = []
+    edits, batches, costs, durations = [], [], [], []
     prior = None
     for line in lines:
         fields = line.partition('VCERODE ')[2].split()
@@ -42,12 +67,19 @@ def summarize(lines):
                     or tick.applied < prior.applied or tick.issued < prior.issued)):
                 raise ValueError('missing or inconsistent tick')
             ticks[tick.number] = prior = tick
+        elif fields[0] == 'ECPU':
+            if len(fields) < 4 or int(fields[1]) != len(costs):
+                raise ValueError('invalid CPU ordinal')
+            costs.append(int(fields[2]))
+        elif fields[0] == 'BATCH':
+            batches.append(tuple(map(int, fields[1:])))
         elif fields[0] == 'EDIT':
             ns, index, a, b, work, number, elapsed = map(int, fields[1:])
             if (index != len(edits) or (a,b) not in ((0,1), (1,0)) or work <= 0 or elapsed < 0
                     or edits and (ns < edits[-1][0] or number < edits[-1][1])):
                 raise ValueError('invalid receipt')
             edits.append((ns, number))
+            durations.append(elapsed)
     if not edits or not ticks or prior.issued != len(edits) or prior.applied != len(edits):
         raise ValueError('incomplete delivery')
     for index, (ns, number) in enumerate(edits):
@@ -62,7 +94,11 @@ def summarize(lines):
     active = [ticks[k] for k in range(first, last + 1)]
     if last + 1 not in ticks:
         raise ValueError("missing tick after final delivery")
-    return dict(ticks=len(active), edits=len(edits),
+    if costs and len(costs) != len(edits):
+        raise ValueError('missing CPU sample')
+    mutation = mutation_cost(batches, [(ns, tick, durations[i], costs[i])
+                                       for i, (ns, tick) in enumerate(edits)]) if costs else None
+    return dict(mutation=mutation, ticks=len(active), edits=len(edits),
                 wall_ms=percentiles(t.elapsed for t in active),
                 start_interval_ms=percentiles(ticks[t.number+1].start - t.start for t in active),
                 cpu_ms=percentiles(t.cpu for t in active),

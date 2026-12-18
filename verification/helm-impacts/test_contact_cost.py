@@ -33,3 +33,32 @@ class ContactCost(unittest.TestCase):
                 summarize(lines)
         with self.assertRaises(ValueError):
             summarize(self.trace[:-1])
+
+    def test_batch_durations_are_cumulative_and_ticks_can_have_multiple_drains(self):
+        trace = self.trace[:3] + [
+            'VCERODE TICK 23 150000010 5000000 5000000 1 2 2',
+            'VCERODE BATCH 0 1 700000', 'VCERODE BATCH 1 2 500000',
+            'VCERODE ECPU 0 300000 Block{a}', self.trace[4],
+            'VCERODE ECPU 1 80000 Block{b}', self.trace[5]]
+        cost = summarize(trace)['mutation']
+        self.assertEqual(cost['cpu_ms'], .38)
+        self.assertEqual(cost['wall_ms'], 1.2)
+        self.assertEqual(cost['per_cell_cpu_ms']['maximum'], .3)
+        trace[1] = trace[1].replace('600 1 2', '600 2 2')
+        trace[-1] = "VCERODE EDIT 56200010 1 1 0 22 21 100000"
+        self.assertEqual(summarize(trace)["mutation"]["batches"], 2)
+        trace[4:6] = ['VCERODE BATCH 0 2 900000']
+        trace[-2:] = ['VCERODE ECPU 1 330000 Block{b}',
+                      'VCERODE EDIT 56200010 1 1 0 22 21 700000']
+        cost = summarize(trace)['mutation']
+        self.assertEqual(cost['cpu_ms'], .33)
+        self.assertEqual(cost['per_cell_cpu_ms']['p50'], .03)
+        self.assertEqual(cost['per_cell_wall_ms']['p50'], .2)
+        for i, old, new in [(4,'0 2','1 2'),(4,'900000','600000'),(7,'330000','200000'),
+                            (7,'1 ','2 '),(8,'700000','700001')]:
+            changed = trace.copy()
+            changed[i] = changed[i].replace(old,new)
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                summarize(changed)
+        with self.assertRaises(ValueError):
+            summarize(trace[:4]+trace[5:])
