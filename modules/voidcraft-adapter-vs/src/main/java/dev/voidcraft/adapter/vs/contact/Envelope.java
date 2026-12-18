@@ -119,12 +119,27 @@ final class Envelope {
     // Losing a section can move those centres independently of the hulls.
     // Recheck all original cubes at the actual pose before restoring the
     // native filter, even if the game thread has acknowledged every edit.
-    static double release(ContactSolver solver, Body a, Body b, int applied) {
-        if (applied != solver.failureCount || !valid(a) || !valid(b)) return Double.NEGATIVE_INFINITY;
+    // The caller bounds additional point travel due to unmodelled loads over
+    // the interval to the next opportunity to acquire a native filter.
+    static double release(ContactSolver solver, Body a, Body b, int applied, double dt, double margin) {
+        if (applied != solver.failureCount || !valid(a) || !valid(b)
+                || solver.l.length == 0 || solver.r.length == 0
+                || !(dt > 0 && margin >= 0 && Double.isFinite(dt + margin)))
+            return Double.NEGATIVE_INFINITY;
         var separation = b.p.sub(a.p, new Vector3d());
         var relative = b.v.sub(a.v, new Vector3d());
         if (!(separation.dot(relative) > 0)) return Double.NEGATIVE_INFINITY;
-        return clearance(solver, a, b);
+        // A rotating edge can close even when the centres move apart.
+        // Bound the displacement of both points on every separating axis.
+        double travel = dt * relative.length() + solver.boundsA.turn(a, dt)
+                + solver.boundsB.turn(b, dt) + margin;
+        if (!Double.isFinite(travel)) return Double.NEGATIVE_INFINITY;
+        // For large travel avoid a cubic expansion of the lattice search.
+        // Require whole-box separation throughout the swept interval instead.
+        if (travel > 1)
+            return mayMeet(solver, a, b, dt, margin) ? Double.NEGATIVE_INFINITY : clearance(solver, a, b);
+        double gap = clearance(solver, a, b);
+        return gap > travel ? gap : Double.NEGATIVE_INFINITY;
     }
 
     private static boolean valid(Body b) {

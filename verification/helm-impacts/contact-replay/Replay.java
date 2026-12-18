@@ -309,11 +309,11 @@ class Replay {
             // centres of mass, decides whether native contact can resume.
             a.v.zero();
             b.v.set(a.p).sub(b.p).normalize();
-            if (Envelope.release(solver, a, b, 0) > 0)
+            if (Envelope.release(solver, a, b, 0, 1. / 60, 0) > 0)
                 throw new AssertionError("released on approach");
             b.v.negate();
-            check(Envelope.release(solver, a, b, 0), gap, 1e-9);
-            if (Envelope.release(solver, a, b, 1) > 0)
+            check(Envelope.release(solver, a, b, 0, 1. / 60, 0), gap, 1e-9);
+            if (Envelope.release(solver, a, b, 1, 1. / 60, 0) > 0)
                 throw new AssertionError("accepted spurious receipts");
             b.p.add(new Vector3d(0, 0, 1).rotate(rotation));
             if (solver.nativeOverlaps(a, b) == 0) throw new AssertionError("bad overlap fixture");
@@ -324,12 +324,12 @@ class Replay {
             b.p.add(offset.rotate(b.q));
             for (var c : solver.all) c.q.left = 0;
             solver.failureCount = solver.all.size();
-            if (Envelope.release(solver, a, b, solver.failureCount) > 0)
+            if (Envelope.release(solver, a, b, solver.failureCount, 1. / 60, 0) > 0)
                 throw new AssertionError("stale admission radii cleared a native overlap");
             b.p.add(b.v.mul(5, new Vector3d()));
-            if (Envelope.release(solver, a, b, solver.failureCount - 1) > 0)
+            if (Envelope.release(solver, a, b, solver.failureCount - 1, 1. / 60, 0) > 0)
                 throw new AssertionError("released before final acknowledgement");
-            if (!(Envelope.release(solver, a, b, solver.failureCount) > 0))
+            if (!(Envelope.release(solver, a, b, solver.failureCount, 1. / 60, 0) > 0))
                 throw new AssertionError("retained separated pair");
             b.p.sub(b.v.mul(5, new Vector3d()));
             if (!(Envelope.clearance(solver, a, b) < 0))

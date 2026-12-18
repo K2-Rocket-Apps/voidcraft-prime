@@ -168,7 +168,28 @@ final class ReceiptReplay {
         require(q.next() == -1);
     }
 
+    private static void delayedTrace() {
+        // Record completion on the server, emit the trace later. Two batches
+        // can share a tick. Preserve the elapsed time of each individual edit.
+        var trace = new EditTrace(3);
+        trace.record(0, 11, 100, 112, 8);
+        trace.record(1, 11, 100, 129, 19);
+        trace.record(2, 11, 206, 214, 6);
+        require(trace.count() == 3);
+        var rows = new ArrayList<String>();
+        trace.emit((index, tick, time, elapsed, cpu) ->
+                rows.add(index + " " + tick + " " + time + " " + elapsed + " " + cpu));
+        require(rows.equals(List.of("0 11 112 12 8", "1 11 129 29 19", "2 11 214 8 6")));
+        try {
+            trace.record(1, 12, 300, 309, 7);
+            throw new AssertionError("overwrote a committed receipt");
+        } catch (IllegalArgumentException expected) {
+            require(trace.count() == 3);
+        }
+    }
+
     public static void main(String[] args) throws IOException {
+        delayedTrace();
         sharedWakeup();
         latePublication();
         sharedTime();

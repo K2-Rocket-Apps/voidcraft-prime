@@ -76,6 +76,30 @@ final class FullShipContactTest {
     }
 
     @Test
+    void separatingCentresCannotReleaseABowThatCanRotateBackIntoContact() throws IOException {
+        var poses = Files.readAllLines(FRAMES.resolve("approach30.txt"));
+        var a = body(poses.get(0));
+        var b = body(poses.get(1));
+        var solver = survey();
+        a.v.zero();
+        b.v.set(b.p).sub(a.p).normalize();
+        a.spin.zero();
+        b.spin.zero();
+        double dt = 1.0 / 60;
+        assertTrue(Envelope.release(solver, a, b, 0, dt, 0) > 0);
+        // Move the stock bows to a few millimetres of clearance, as at
+        // the return in stock75. A positive gap alone is insufficient.
+        double gap = Envelope.clearance(solver, a, b);
+        b.p.fma(.0026759 - gap, b.v);
+        assertTrue(Envelope.clearance(solver, a, b) > 0);
+        b.spin.set(0, .5, 0);
+        assertTrue(Envelope.release(solver, a, b, 0, dt, 0) <= 0);
+        b.spin.zero();
+        assertTrue(Envelope.release(solver, a, b, 0, dt, .1) <= 0);
+        assertTrue(Envelope.release(solver, a, b, 0, dt, Double.NaN) <= 0);
+    }
+
+    @Test
     void twoFullHullsProgressThroughTheBowsAndLoseExactlyTheWorkSpent() throws IOException {
         var poses = Files.readAllLines(FRAMES.resolve("approach100.txt"));
         var first = body(poses.get(0));

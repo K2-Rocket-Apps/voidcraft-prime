@@ -2107,3 +2107,31 @@ in that order. The separate `reactions(lines)` diagnostic reports
 count and work even in an interrupted run. The full audit still
 requires a clean return. Submission does not establish that the host
 integrated the expected velocity change. Run the motion audit too.
+
+### Compression, replication and release
+
+These are experimental helm flights in disposable worlds with defenses
+disabled. They do not establish acceptance. In watch74 (100.08 m/s,
+extended VS tracking), continuous client samples showed 539 removals at
+the first outward client reading. The server had acknowledged 426 of
+1,669 paid failures at the earlier physics reversal. The final census
+found 430 and 1,242 missing cells. At shutdown 146 surviving native cube
+pairs still intersected. The filter stayed acquired.
+
+In stock75 (30.14 m/s, stock tracking), the adapter kernel supplied the
+ordered failure range for each accepted step. The server had applied 142
+of 144 at first reversal. The final census found 78 and 69 missing cells.
+Client coverage was incomplete. The old release rule accepted a gap of
+0.002676 m at step 25559. Vertical speed then rose from 8.54 to 494.19 m/s
+over 1,544 intervals. Integrating the recorded known vertical acceleration
+at 60 Hz explains the 485.65203 m/s change to within 0.000001 m/s. This
+does not demonstrate an extra collision impulse. Audit sustained flight
+control and remaining authority independently.
+
+The full-hull release test now requires conservative separation through
+the next opportunity to reacquire the pair. Include relative translation,
+both angular sweeps and an external point displacement allowance. An edit
+acknowledgement alone cannot certify native geometry. The isolated edit
+recorder timestamps successful changes in receipt order and permits text
+formatting after the run. Use those timestamps and the applied prefix at
+each physics step, never the time at which a log line was printed.
