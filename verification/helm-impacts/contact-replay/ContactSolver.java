@@ -403,6 +403,25 @@ class ContactSolver {
         for (int i = 0; i < 6; i++) axes[30 + i].set(i, before.axes[i], before.axes[i], u, v);
     }
 
+    // Only a solved, previously engaged pair can carry compression into
+    // the next pose. Reset on every iteration, including rejected trials.
+    final Map<Pair, Double> reloading = new HashMap<>();
+
+    double reloadStroke(double initial, double end, double ramp) {
+        if (end <= initial) return 0;
+        if (end >= ramp || initial <= 0) return end;
+        // Leave a decreasing part of the inherited elastic overlap, not
+        // another full cut on the first infinitesimal closing step. The
+        // residual vanishes with zero slope when the added closure reaches
+        // the preload or exhausts the remaining elastic travel. A square
+        // root gives finite starting resistance for quadratic reload work.
+        double span = Math.min(initial, ramp - initial);
+        double added = end - initial;
+        if (added >= span) return end;
+        double remaining = 1 - Math.sqrt(added / span);
+        return end - initial * remaining * remaining;
+    }
+
     double sweep(TrialCell x, TrialCell y) {
         if (x.left == 0 || y.left == 0) return 2;
         y.x.sub(x.x, delta);
@@ -455,6 +474,18 @@ class ContactSolver {
             depth = rightBody != null && Double.isFinite(rightBody.mass)
                     ? bearingDepth(x, y, -gap, gap - terminal, hi)
                     : -(gap + (terminal - gap) * hi);
+            if (routing && Double.isFinite(rightBody.mass)) {
+                int i = x.face(normal, u.end), j = y.face(normal, v.end);
+                double ramp = x.ramp(x.size.get(i)) * Math.abs(normal.dot(u.end[i]))
+                        + y.ramp(y.size.get(j)) * Math.abs(normal.dot(v.end[j]));
+                if (depth < ramp) {
+                    double stroke = reloadStroke(-gap, depth, ramp);
+                    if (stroke <= 0) return 2;
+                    if (stroke < depth && hi == 1 && -terminal - stroke < -gap)
+                        reloading.put(new Pair(x, y, 0), -terminal - stroke);
+                    depth = stroke;
+                }
+            }
             return 0;
         }
         if (lo < -1e250) return 2;
@@ -851,6 +882,7 @@ class ContactSolver {
     }
 
     private void clearLoads() {
+        reloading.clear();
         j.zero();
         torqueA.zero();
         torqueB.zero();
@@ -1337,6 +1369,12 @@ class ContactSolver {
                 lastDepth = Math.min(lastDepth, x.radius(n, u.end) + y.radius(n, v.end)
                         - Math.abs(endDelta.dot(n)));
             }
+        }
+        // During renewed loading the trim also changes the entry shape.
+        // Compare against the measured depth before either cut instead.
+        if (!reloading.isEmpty() && lastDepth > 0) {
+            Double residual = reloading.get(new Pair(x, y, 0));
+            if (residual != null && lastDepth <= residual + EPS) return true;
         }
         if (!(first > lastDepth && lastDepth > 0) || closest < 0 || grid.span[closest] == 0)
             return false;

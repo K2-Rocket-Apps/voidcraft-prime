@@ -368,6 +368,10 @@ class Replay {
     }
 
     static Outcome replay(String tag, boolean remote) throws Exception {
+        return replay(tag, remote, false);
+    }
+
+    static Outcome replay(String tag, boolean remote, boolean historical) throws Exception {
         List<String> lines;
         try (var reader =
                 new BufferedReader(
@@ -416,6 +420,11 @@ class Replay {
                     final Set<Long> scheduled = new HashSet<>();
 
                     @Override
+                    double reloadStroke(double initial, double end, double ramp) {
+                        return historical ? end : super.reloadStroke(initial, end, ramp);
+                    }
+
+                    @Override
                     void pairs(Body left, Body right) {
                         super.pairs(left, right);
                         Map<Pair, Integer> order = new HashMap<>();
@@ -462,7 +471,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean vertical = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || vertical) {
@@ -522,12 +531,20 @@ class Replay {
             // The host moved both bodies between callbacks. Receding surfaces
             // must not be charged through a tensile impulse.
             int expected = switch (tag) {
-                case "underside" -> 2;
+                case "underside" -> historical ? 2 : 4;
+                case "reload" -> 9;
                 case "interlocked", "turn" -> 1;
                 default -> 0;
             };
             if (m.localOverlaps(a, b) != expected || m.unresolved(a, b) != 0)
                 throw new AssertionError("unresolved contact after the vertical step");
+            if (!historical && (tag.equals("reload") || tag.equals("underside"))) {
+                // No blanket permission for overlapped material. Remove
+                // this step's evidence and require the guard to reject.
+                m.reloading.clear();
+                if (m.unresolved(a, b) != (tag.equals("reload") ? 4 : 1))
+                    throw new AssertionError("lost pair-specific reload guard");
+            }
             if (m.nativeOverlaps(a, b) == 0 || Envelope.clearance(m, a, b) > 0)
                 throw new AssertionError("premature release");
         } else if (m.localOverlaps(a, b) != 0 || m.nativeOverlaps(a, b) <= 0)
@@ -553,12 +570,29 @@ class Replay {
         checkStalledPair();
         checkRotationForecast();
         checkEdges();
+        var ramp = new ContactSolver(List.of(new ReplayMaterials.Cell(1, 0, 0, 0, "Block{minecraft:stone}")));
+        for (double initial : new double[] {.0004, .003}) {
+            double end = Math.min(.004, 2 * initial);
+            check(ramp.reloadStroke(initial, initial, .004), 0, 0);
+            check(ramp.reloadStroke(initial, end, .004), end, 0);
+            check(ramp.reloadStroke(initial, Math.nextDown(end), .004), end, 1e-12);
+            double previous = 0;
+            for (int k = 1; k <= 100; k++) {
+                double next = initial + (end - initial) * k / 100;
+                double trim = ramp.reloadStroke(initial, next, .004);
+                if (!(trim > previous && trim <= next && next - trim < initial))
+                    throw new AssertionError("nonmonotone reload");
+                previous = trim;
+            }
+        }
+        run("reload");
         run("oblique");
         run("pressure");
         run("grazing");
         run("turn");
         run("peel");
         run("interlocked");
+        replay("underside", false, true);
         run("underside");
         run("lane100");
         run("lift100");

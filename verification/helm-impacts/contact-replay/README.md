@@ -388,3 +388,26 @@ in a longer replay and is outside this verified prefix. Run
 timer excludes the audit and Minecraft. In the live instrumented
 flight, callback 25022 took 260.61 ms including 247.92 ms inside the
 solver (87.94 ms thread CPU). These measurements fail the live budget.
+
+The pair in drop18 rejected 26564 after 1,802 committed losses. At
+one contact the initial overlap was 0.434 mm. A few micrometres of
+new approach could switch the full prior overlap from free unloading to
+fresh damage in a single iteration. The revised reload law is continuous.
+Within the lesser of the inherited strain and the remaining reload
+range, the residual decreases with the square of one minus the square
+root of fractional travel. This gives finite initial resistance with
+quadratic work, and joins full loading at zero residual slope. This is a
+model for partial reload in two compliant hulls. It is not a general
+elastic restitution model.
+
+The `reload` step takes 14 passes and 9.453 kJ. Nine shallow material
+intersections and 148 native overlaps remain. Only the same pair in the
+same iteration can use the smaller residual computed before trimming.
+Removing those records makes four intersections fail the contact guard.
+The prior underside case still runs with its historical two contacts
+and now also with four under the revised law. None permits release.
+Burst retains the historical 0.001 J comparison, then runs the current
+model with unchanged failure counts and local closure tolerances.
+Comparisons of the revised response to the historical recording also
+allow one part per billion for the change of law. Observed differences
+were below 0.09 J per callback.
