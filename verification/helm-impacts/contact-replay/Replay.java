@@ -471,7 +471,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean vertical = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || vertical) {
@@ -533,12 +533,12 @@ class Replay {
             int expected = switch (tag) {
                 case "underside" -> historical ? 2 : 4;
                 case "reload" -> 9;
-                case "interlocked", "turn" -> 1;
+                case "interlocked", "turn", "seam" -> 1;
                 default -> 0;
             };
             if (m.localOverlaps(a, b) != expected || m.unresolved(a, b) != 0)
                 throw new AssertionError("unresolved contact after the vertical step");
-            if (!historical && (tag.equals("reload") || tag.equals("underside"))) {
+            if (!historical && (tag.equals("reload") || tag.equals("underside") || tag.equals("seam"))) {
                 // No blanket permission for overlapped material. Remove
                 // this step's evidence and require the guard to reject.
                 m.reloading.clear();
@@ -585,6 +585,7 @@ class Replay {
                 previous = trim;
             }
         }
+        run("seam");
         run("slip");
         run("reload");
         run("oblique");

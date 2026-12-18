@@ -1360,6 +1360,10 @@ class ContactSolver {
     boolean unloading(TrialCell x, TrialCell y, Set<Pair> candidates) {
         if (!candidates.contains(new Pair(x, y, 0))) return false;
         if (!active.contains(x) || !active.contains(y)) return false;
+        return openingDepth(x, y) > 0;
+    }
+
+    private double openingDepth(TrialCell x, TrialCell y) {
         var startDelta = y.x.sub(x.x, new Vector3d());
         var endDelta = y.y.sub(x.y, new Vector3d());
         double first = Double.POSITIVE_INFINITY;
@@ -1385,34 +1389,34 @@ class ContactSolver {
         // Compare against the measured depth before either cut instead.
         if (!reloading.isEmpty() && lastDepth > 0) {
             Double residual = reloading.get(new Pair(x, y, 0));
-            if (residual != null && lastDepth <= residual + EPS) return true;
+            if (residual != null && lastDepth <= residual + EPS) return lastDepth;
         }
         if (!(first > lastDepth && lastDepth > 0) || closest < 0 || grid.span[closest] == 0)
-            return false;
+            return 0;
         var axis = before.axes[closest];
         var end = grid.axes[closest];
-        if (axis.dot(end) < .99 || startDelta.dot(axis) * endDelta.dot(end) <= 0) return false;
+        if (axis.dot(end) < .99 || startDelta.dot(axis) * endDelta.dot(end) <= 0) return 0;
         int i = x.face(axis, u.start);
         int j = y.face(axis, v.start);
         double allowance = x.ramp(x.size.get(i)) * Math.abs(axis.dot(u.start[i]))
                 + y.ramp(y.size.get(j)) * Math.abs(axis.dot(v.start[j]));
         double remaining = x.radius(end, u.end) + y.radius(end, v.end) - Math.abs(endDelta.dot(end));
-        if (!(first <= allowance && remaining < first)) return false;
-        if (Math.abs(endDelta.dot(end)) > Math.abs(startDelta.dot(axis))) return true;
+        if (!(first <= allowance && remaining < first)) return 0;
+        if (Math.abs(endDelta.dot(end)) > Math.abs(startDelta.dot(axis))) return lastDepth;
         // A rotating corner can withdraw from a face even when the two
         // centres approach. For a face axis, track the same supporting
         // feature on the opposite box. With unchanged signs the projected
         // support is linear in the swept-axis model. The signed overlap of
         // that corner already decreased above. For edge axes check that
         // both supporting edges persist throughout the sweep.
-        if (closest >= 6) return sameEdges(closest, before.axes, grid.axes);
+        if (closest >= 6) return sameEdges(closest, before.axes, grid.axes) ? lastDepth : 0;
         Pose opposite = closest < 3 ? v : u;
         for (int k = 0; k < 3; k++) {
             double from = axis.dot(opposite.start[k]);
             double to = end.dot(opposite.end[k]);
-            if (Math.signum(from) != Math.signum(to)) return false;
+            if (Math.signum(from) != Math.signum(to)) return 0;
         }
-        return true;
+        return lastDepth;
     }
 
     // The two generating directions are perpendicular to their cross
@@ -1500,7 +1504,23 @@ class ContactSolver {
                         if (checkOpening) {
                             if (candidates == null) candidates = new HashSet<>(close);
                             if (unloading(x, y, candidates)) continue;
-                            if (proposed) return 1;
+                            if (proposed) {
+                                // A later cut by a neighbour also changes the trial
+                                // cell's start centre. It cannot add material. Prove
+                                // withdrawal on the uncut pair and retain its bound
+                                // only for this iteration of this exact contact.
+                                var key = new Pair(x, y, 0);
+                                if (!candidates.contains(key) || !active.contains(x) || !active.contains(y)
+                                        || !(x.left < x.q.left || y.left < y.q.left)) return 1;
+                                var first = new TrialCell(x.q);
+                                var second = new TrialCell(y.q);
+                                first.set(a, u);
+                                second.set(b, v);
+                                double bound = openingDepth(first, second);
+                                if (!(bound > 0)) return 1;
+                                reloading.put(key, bound);
+                                continue;
+                            }
                         }
                         count++;
                     }
