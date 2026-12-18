@@ -1,6 +1,10 @@
 package dev.voidcraft.adapter.vs.contact;
 
+import java.util.AbstractList;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.RandomAccess;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -10,13 +14,57 @@ import java.util.concurrent.Executor;
  * immutable material snapshot crosses to the worker. No level or ship does.
  */
 final class TerrainBuild implements AutoCloseable {
+    // A survey can span hundreds of server ticks. Allocate pages as
+    // measurements arrive and freeze in constant time at submission.
+    // No backing array escapes, including through a retained iterator.
+    public static final class Stock extends AbstractList<ContactMaterial.Cell> implements RandomAccess {
+        private static final int PAGE = 4096;
+        private final Thread writer = Thread.currentThread();
+        private final List<ContactMaterial.Cell[]> pages = new ArrayList<>();
+        private int count;
+        private boolean sealed;
+
+        private void writable() {
+            if (sealed || writer != Thread.currentThread()) throw new IllegalStateException("closed survey");
+        }
+
+        private Stock freeze() {
+            writable();
+            sealed = true;
+            return this;
+        }
+
+        @Override
+        public boolean add(ContactMaterial.Cell value) {
+            writable();
+            Objects.requireNonNull(value);
+            if (count == Integer.MAX_VALUE) throw new IllegalStateException("survey too large");
+            if (count % PAGE == 0) pages.add(new ContactMaterial.Cell[PAGE]);
+            pages.get(count / PAGE)[count % PAGE] = value;
+            count++;
+            modCount++;
+            return true;
+        }
+
+        @Override
+        public ContactMaterial.Cell get(int index) {
+            Objects.checkIndex(index, count);
+            return pages.get(index / PAGE)[index % PAGE];
+        }
+
+        @Override
+        public int size() {
+            return count;
+        }
+    }
+
     private final Thread owner = Thread.currentThread();
     private final long generation;
     private CompletableFuture<ContactSolver> building;
 
     TerrainBuild(Executor worker, List<ContactMaterial.Cell> cells, boolean excavate, long generation) {
         this.generation = generation;
-        var stock = List.copyOf(cells);
+        var stock = cells instanceof Stock survey ? survey.freeze() : List.copyOf(cells);
         var caller = owner;
         building = CompletableFuture.supplyAsync(() -> {
             if (Thread.currentThread() == caller) throw new IllegalStateException("inline terrain build");
