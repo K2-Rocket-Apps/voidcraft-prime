@@ -198,7 +198,21 @@ class ContactSolver {
     // Dense indexing for compact contacts. For sparse hulls keep the same visitation order
     // but allocate only occupied 8x8x8 tiles. Do not multiply the entire world volume.
     record Tile(int x, int y, int z) {}
-    final Map<Tile, TrialCell[]> tiles = new HashMap<>();
+    private static final int MAX_REFERENCES = 131072;
+    // A regional survey needs only one directory entry per 512 cells. Keep a
+    // sparse fallback when even this directory would span mostly empty space.
+    private final TrialCell[][] pages;
+    private final int rows, columns;
+    private final Map<Tile, TrialCell[]> tiles = new HashMap<>();
+
+    private int pageIndex(int x, int y, int z) {
+        return (x * rows + y) * columns + z;
+    }
+
+    private static int tilesFor(int size) {
+        return 1 + ((size - 1) >>> 3);
+    }
+
     private int tx = -1, ty = -1, tz = -1;
     private TrialCell[] lastTile;
 
@@ -213,7 +227,7 @@ class ContactSolver {
             tx = x;
             ty = y;
             tz = z;
-            lastTile = tiles.get(new Tile(x, y, z));
+            lastTile = pages != null ? pages[pageIndex(x, y, z)] : tiles.get(new Tile(x, y, z));
         }
         return lastTile == null ? null : lastTile[offset(i, j, k)];
     }
@@ -226,8 +240,13 @@ class ContactSolver {
         before = new Manifold(grid);
         l = Arrays.stream(grid.left).map(TrialCell::new).toArray(TrialCell[]::new);
         r = Arrays.stream(grid.right).map(TrialCell::new).toArray(TrialCell[]::new);
-        lookup = (long) grid.nx * grid.ny <= 131072 / grid.nz
+        lookup = (long) grid.nx * grid.ny <= MAX_REFERENCES / grid.nz
                 ? new TrialCell[grid.nx * grid.ny * grid.nz] : null;
+        int planes = tilesFor(grid.nx);
+        rows = tilesFor(grid.ny);
+        columns = tilesFor(grid.nz);
+        pages = lookup == null && (long) planes * rows <= MAX_REFERENCES / columns
+                ? new TrialCell[planes * rows * columns][] : null;
         for (TrialCell c : r) {
             var t = c.q.c;
             int i = t.x() - grid.lx, j = t.y() - grid.ly, k = t.z() - grid.lz;
@@ -236,8 +255,14 @@ class ContactSolver {
             if (page != null) {
                 slot = grid.index(i, j, k);
             } else {
-                var key = new Tile(i >> 3, j >> 3, k >> 3);
-                page = tiles.computeIfAbsent(key, ignored -> new TrialCell[512]);
+                if (pages != null) {
+                    int index = pageIndex(i >> 3, j >> 3, k >> 3);
+                    if (pages[index] == null) pages[index] = new TrialCell[512];
+                    page = pages[index];
+                } else {
+                    var key = new Tile(i >> 3, j >> 3, k >> 3);
+                    page = tiles.computeIfAbsent(key, ignored -> new TrialCell[512]);
+                }
                 slot = offset(i, j, k);
             }
             if (page[slot] != null) throw new IllegalArgumentException("duplicate target cell");

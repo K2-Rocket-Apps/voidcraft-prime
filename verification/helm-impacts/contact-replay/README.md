@@ -128,3 +128,18 @@ return no impulse or debris outputs. Retrying the recorded pose on the same
 solver must still agree with the independent replay with remote geometry.
 This protects a single replay step. A live owner still needs a recovery path
 for a rejected step while native shapes are interlocked.
+
+### Local terrain index
+
+The rock6 integrated ridge flight sampled 170.6 MB of the contact path's
+227.4 MB of allocated objects in the terrain tile lookup. These are JFR
+sample weights during the contact window. The default replay now also
+queries the 88 × 92 × 240 survey extent with spaced occupied targets,
+empty tiles, partial tiles and known misses. The fixture tests the address
+calculation. It does not estimate Minecraft tick time. The old lookup
+allocated 16,711,704 bytes per 1,048,576 queries on the measured JVM.
+The regional directory allocated zero during the measured loop and returned
+the same 8,634 hits. The directory uses at most the existing dense index's
+reference budget and retains the sparse path for widely separated targets.
+On JVMs without per-thread allocation accounting the address checks still
+run and the harness reports the unavailable measurement.

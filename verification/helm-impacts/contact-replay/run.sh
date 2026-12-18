@@ -11,3 +11,4 @@ javac --release 17 -cp "$jar" -d build *.java
 java -Dcoast="${COAST:-false}" -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Replay
 java -Xmx384m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Ridge
 java -Xmx320m -ea -cp "build:$jar" dev.voidcraft.verification.contact.Underside
+java -Xmx160m -ea -cp "build:$jar" dev.voidcraft.verification.contact.TerrainIndex
