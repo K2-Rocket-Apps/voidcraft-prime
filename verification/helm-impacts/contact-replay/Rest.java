@@ -22,6 +22,7 @@ final class Rest {
         run("corner", 454);
         run("roll", 801);
         run("plunge", 917);
+        run("brake", 564);
     }
 
     private static void run(String tag, int count) throws Exception {
@@ -56,6 +57,27 @@ final class Rest {
         var b = new Manifold.Body(zero, zero, new Quaterniond(), zero, zero, Double.POSITIVE_INFINITY,
                 new Matrix3d());
         b.inverse.zero();
+        if (tag.equals("brake")) {
+            a.v.set(triple(d, 4));
+            a.spin.set(triple(d, 7));
+            var force = triple(d, 10).add(triple(d, 19)).add(0, -10 * a.mass, 0);
+            var torque = triple(d, 13).fma(60 * a.I.m00(), triple(d, 22));
+            // Measured on the following host step. All surviving contacts
+            // lie behind the mass centre, so they cannot support the load.
+            var observed = Arrays.stream(Files.readString(Path.of("parked.txt")).trim().split(" "))
+                    .mapToDouble(Double::parseDouble).toArray();
+            var after = new Manifold.Body(triple(observed, 1), triple(observed, 27),
+                    new Quaterniond(observed[30], observed[31], observed[32], observed[33]),
+                    zero, zero, observed[25], new Matrix3d().scale(observed[26]));
+            if (Support.carries(m, after, -60, new Vector3d(force).negate(), new Vector3d(torque).negate()))
+                throw new AssertionError("held a wreck on one side of the centre");
+            double work = m.receipts();
+            if (Support.arrest(m, a, -60, force, torque, 1. / 60) != null)
+                throw new AssertionError("brake would roll off support");
+            if (m.receipts() != work) throw new AssertionError("rejected brake consumed material");
+            corner(m, a, b, d);
+            return;
+        }
         if (!tag.equals("rest")) {
             corner(m, a, b, d);
             return;

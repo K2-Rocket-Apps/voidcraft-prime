@@ -4,6 +4,7 @@ import static dev.voidcraft.verification.contact.Manifold.*;
 
 import java.util.ArrayList;
 import org.joml.Matrix3d;
+import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 /** Static gravity balance on a protected, level floor in world coordinates. */
@@ -39,6 +40,14 @@ final class Support {
         double external = .475 * dt * (force.dot(ship.v) + torque.dot(ship.spin));
         if (!(heat >= 0) || !balance(solver, ship, floor,
                 new Vector3d(impulse).div(dt), new Vector3d(moment).div(dt), .475 * dt)) return null;
+        // The braking moment can be feasible even when the motion during
+        // that same interval unloads every foot on one side. The endpoint
+        // must sustain the external wrench without the braking component.
+        var end = new Body(new Vector3d(ship.p).fma(.475 * dt, ship.v), ship.origin,
+                new Quaterniond(ship.q).integrate(.475 * dt, ship.spin.x, ship.spin.y, ship.spin.z).normalize(),
+                new Vector3d(), new Vector3d(), ship.mass, new Matrix3d());
+        if (!carries(solver, end, floor, new Vector3d(force).negate(), new Vector3d(torque).negate()))
+            return null;
         return new Arrest(impulse, moment, heat, external, .05 * ship.energy());
     }
 

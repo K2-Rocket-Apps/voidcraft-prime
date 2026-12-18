@@ -319,3 +319,14 @@ ground callback with its original solver, checking work to 0.01 J and
 cumulative failure counts. A successful isolated step does not establish
 a stable landing, permission to release the collision filter, or agreement
 with the next live host velocity.
+
+Drop12 lost 1,756 upper blocks on the lower ship and a further 116 on
+the floor. The brake at 31892 could oppose the incoming motion. During
+that same interval the hull moved far enough that all 47 remaining feet
+lay on one side of the centre of mass at 31898. No nonnegative pressure
+distribution could hold it there. Reconstruct both poses with the same
+564 survivors in `brake.cells.gz`. Reject an arrest if the predicted
+endpoint cannot support the continuing load. In this case the dynamic
+solve can continue and accounts for another 1,719.59 J at 31892.
+The predicted pose uses the mean post-substep velocity for uniform
+deceleration. The actual next pose still has to be checked in the host.
