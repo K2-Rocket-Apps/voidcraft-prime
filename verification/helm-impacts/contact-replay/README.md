@@ -940,3 +940,22 @@ Both full and remote-extension replays close the step at 747,565.47 J
 in 29 passes, with no remaining material intersections. There are still
 150 overlapping nominal cube pairs. This is a test of a single step
 under exclusive control, not permission to release native collisions.
+
+### Reload above the elastic ramp
+
+At 31343 of cpu100 the hulls were separating at 0.0103 m/s after 1,648
+failures. A 2.91 micrometre layer and a wall panel started the trial with
+141.76 micrometres of inherited compression and only 138.78 micrometres
+of reload travel. The former upper bound on the reload calculation meant
+that even an infinitesimal further approach could bill the old stroke.
+Dividing this finite work by the vanishing speed produced a large impulse.
+
+On the stalled retry only, already damaged faces above that limit now
+use the existing reload law over one inherited stroke of new closure.
+This preserves zero work at zero approach and recovers the full stroke
+once the added closure reaches the original compression. Any residual
+must be inside the actual elastic allowance on this step. The regression
+deletes the specific pair's evidence and verifies that the overlap then
+fails validation. The recorded interval spends 77.19 J over 20 passes.
+Eleven raw geometric intersections remain, all accounted for by
+unloading or recorded reload. Native contact is still unsafe.

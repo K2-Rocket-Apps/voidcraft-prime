@@ -645,7 +645,16 @@ class ContactSolver {
                 int i = x.face(normal, u.end), j = y.face(normal, v.end);
                 double ramp = x.ramp(x.size.get(i)) * Math.abs(normal.dot(u.end[i]))
                         + y.ramp(y.size.get(j)) * Math.abs(normal.dot(v.end[j]));
-                if (depth < ramp) {
+                if (resolveTies && -gap >= ramp && x.q.left < x.q.price && y.q.left < y.q.price) {
+                    // Do not repay the inherited elastic deflection at arbitrarily
+                    // small approach speeds. Require any remaining preload to
+                    // return inside the elastic allowance in this same step.
+                    double stroke = reloadStroke(-gap, depth, -2 * gap);
+                    if (stroke <= 0) return 2;
+                    if (stroke < depth && hi == 1 && -terminal - stroke <= ramp)
+                        reloading.put(new Pair(x, y, 0), -terminal - stroke);
+                    depth = stroke;
+                } else if (depth < ramp) {
                     double stroke = reloadStroke(-gap, depth, ramp);
                     if (stroke <= 0) return 2;
                     if (stroke < depth && hi == 1 && -terminal - stroke < -gap)
