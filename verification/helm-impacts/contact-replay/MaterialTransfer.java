@@ -53,6 +53,17 @@ final class MaterialTransfer {
 
     public static void main(String[] args) {
         singleEvaluation();
+        // In auto58, the first excavated grass block carried snowy=false.
+        // Changing a state flag must not replace soil inertia with snow.
+        for (String suffix : new String[]{"", "[snowy=false]", "[snowy=true]"}) {
+            Replay.check(ContactSolver.density("Block{minecraft:grass_block}" + suffix), 1600, 0);
+            Replay.check(ContactSolver.density("Block{minecraft:stone}" + suffix), 2700, 0);
+        }
+        Replay.check(ContactSolver.density("Block{minecraft:snow_block}"), 100, 0);
+        Replay.check(ContactSolver.density("Block{minecraft:oak_leaves}[distance=2]"), 10, 0);
+        Replay.check(ContactSolver.density("Block{minecraft:packed_ice}"), 950, 0);
+        Replay.check(ContactSolver.density("Block{example:device}"), 2700, 0);
+        Replay.check(ContactSolver.density("Block{example:snow_machine}"), 2700, 0);
         // At first failure a second, stronger layer can still be below its reload
         // knee. Check both inverses against the integral's piecewise derivative.
         for (double travel : new double[]{0, .0001, .002, .01, .99, 1}) {

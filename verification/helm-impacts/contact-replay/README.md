@@ -1090,3 +1090,32 @@ motion and clears its history at handoff or a callback gap. The p95 linear
 error in this replay fell from 0.002169 to 0.000143 m/s. Neither estimate
 is an extra force or a new source of work. The experiment assumes an
 isolated pair, and does not distinguish other contact from air load.
+
+### A turning Endeavour 5 against rock
+
+In auto58 the server applied 196 ship and 8,207 terrain removals at
+135.14 m/s initial load. The real adapter ownership snapshot was used
+before resistance and observation. The experimental solve then refused
+step 53528 with 136 original cell overlaps. The prior 207 intervals were
+reconstructed from the full hull, observed materials, saved terrain plus
+removed cells, and recorded host inputs. All work values agreed within
+0.01 J and all failure counts matched. The rejection reproduced.
+
+The reconstruction also exposed a separate density error. Step 52346
+diverged by 40.14 MJ without a grass block's state suffix. The text
+`snowy=false` matched the snow category even on bare ground. The
+reference solver now classifies by the registry path before properties.
+This changes future trajectories. The turn fixture preserves the
+original flight's accumulated compression.
+
+The first row of ridge-turn.txt.gz contains the last LAND INPUT. Rows
+after it contain side, x, y, z, state, crush work, slip limit, remaining
+work, three widths and three offsets. It retains the full ship and a
+neighborhood of unbroken terrain for that one step. Two edge axes
+alternated as the latest entry on the same hull and rock pair. Each
+iteration therefore cut a different face with a different mass flux.
+For a tie within the reload resolution, use the shorter cut after the
+last entry. This leaves the swept time unchanged. RidgeTurn checks both
+32 and 48 passes, material plus ejecta and inelastic work, swept mass,
+linear momentum and angular momentum. Both runs converged on pass six
+and transferred 2.473 MJ. No iteration budget was raised.

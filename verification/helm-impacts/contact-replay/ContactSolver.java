@@ -9,14 +9,27 @@ import java.util.*;
 
 class ContactSolver {
     // Trial bulk mass per cubic metre. Valid only for the surveyed terrain catalog.
-    static double density(String name) {
-        if (name.contains("_leaves")) return 10;
-        if (name.contains("_log")) return 600;
-        if (name.contains("snow")) return 100;
-        if (name.contains("ice")) return 950;
-        if (name.contains("dirt") || name.contains("grass_block") || name.contains("gravel"))
-            return 1600;
+    static double density(String state) {
+        // Only the registry path identifies the material. Property names
+        // such as "snowy" occur even on bare soil. Avoid substring objects
+        // in the force loop.
+        int first = state.indexOf(':') + 1;
+        int end = state.indexOf('}', first);
+        if (end < 0) end = state.length();
+        if (end - first >= 7 && state.startsWith("_leaves", end - 7)) return 10;
+        if (end - first >= 4 && state.startsWith("_log", end - 4)) return 600;
+        if (path(state, first, end, "snow") || path(state, first, end, "snow_block")
+                || path(state, first, end, "powder_snow")) return 100;
+        if (path(state, first, end, "ice") || path(state, first, end, "packed_ice")
+                || path(state, first, end, "blue_ice") || path(state, first, end, "frosted_ice")) return 950;
+        if (path(state, first, end, "dirt") || path(state, first, end, "grass_block")
+                || path(state, first, end, "coarse_dirt") || path(state, first, end, "rooted_dirt")
+                || path(state, first, end, "gravel")) return 1600;
         return 2700;
+    }
+
+    private static boolean path(String state, int first, int end, String path) {
+        return end - first == path.length() && state.startsWith(path, first);
     }
 
     final Vector3d rockMomentum = new Vector3d(),
@@ -724,12 +737,37 @@ class ContactSolver {
             normal.set(shearPlane);
         }
         double entry = Math.max(0, lo);
+        if (routing && selected < 0 && excavate && Double.isInfinite(rightBody.mass)
+                && entry > 0 && hi == 1 && !y.q.c.state().equals("Block{minecraft:bedrock}"))
+            terrainCorner(x, y, entry);
         if (routing && resolveTies && selected < 0 && depth < 2 * TrialCell.Y
                 && Double.isFinite(rightBody.mass) && entry > 0 && hi > entry)
             shareEntry(x, y, entry);
         if (routing && Double.isFinite(rightBody.mass) && hi > entry)
             depth = entryStroke(x, y, depth, entry, hi);
         return entry;
+    }
+
+    // Two edge projections can close within the same unresolved part
+    // of the yield ramp. Keep the latest actual entry. Release through
+    // the shorter cut, as for sliding faces, instead of switching which
+    // terrain mass is swept on each nonlinear correction. Once an edge
+    // closes by more than the reload resolution it is no longer tied.
+    private void terrainCorner(TrialCell x, TrialCell y, double entry) {
+        for (int n = 0; n < directions; n++) {
+            var axis = axes[n];
+            if (axis.slot % 15 < 6) continue;
+            double start = delta.dot(axis.first);
+            double begin = Math.abs(start) - (axis.radius(0, x.size) + axis.radius(3, y.size));
+            if (begin <= 0) continue;
+            double sign = Math.copySign(1, start);
+            double cut = axis.radius(6, x.size) + axis.radius(9, y.size) - sign * last.dot(axis.last);
+            if (cut <= EPS || cut >= depth) continue;
+            double overlap = entry * (begin + cut) - begin;
+            if (overlap * overlap > EPS * TrialCell.Y) continue;
+            normal.set(axis.last).mul(sign);
+            depth = cut;
+        }
     }
 
     // A newly loaded face can slide across an edge before the end of
