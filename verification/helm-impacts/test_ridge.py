@@ -28,6 +28,7 @@ class RidgeTest(unittest.TestCase):
             subprocess.run([sys.executable, str(Path(__file__).with_name('instrument.py')), tmp, *options],
                            check=True)
             self.book = (target / files[-1].relative_to(root)).read_text()
+            self.tracker = (target / files[3].relative_to(root)).read_text()
             self.adapter = (target / files[-3].relative_to(root)).read_text()
             self.bootstrap = (target / files[2].relative_to(root)).read_text()
             self.fracture = (target / files[-2].relative_to(root)).read_text()
@@ -98,3 +99,10 @@ class RidgeTest(unittest.TestCase):
         self.assertIn('" anchor=" + w.bodyA().cell()', self.bootstrap)
         self.assertIn('"HELMCHANGE "', self.adapter)
         self.assertLess(self.adapter.index('record.collisionEdit('), self.adapter.index('"HELMCHANGE "'))
+
+    def test_match_removal_start_against_both_native_samples(self):
+        self.generate()
+        self.assertIn('"HELMCUT " + beganRemoval', self.adapter)
+        self.assertLess(self.adapter.index('record.collisionEdit('), self.adapter.index('"HELMCUT "'))
+        self.assertIn('"HELMNATIVE " + callback', self.tracker)
+        self.assertIn('before.sample().capturedNanos() + " " + after.sample().capturedNanos()', self.tracker)

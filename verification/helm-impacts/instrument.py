@@ -183,6 +183,10 @@ inject(file('CollisionWitnessTracker'),anchor,anchor+'''
             var v0 = a.linearVelocityMetresPerSecond();
             var v1 = b.linearVelocityMetresPerSecond();
             double m0 = a.mass().massKg(), m1 = b.mass().massKg();
+            System.out.println("HELMNATIVE " + callback + " " + ship.ship().value() + " "
+                    + before.sample().capturedNanos() + " " + after.sample().capturedNanos() + " "
+                    + System.nanoTime() + " " + m0 + " " + m1 + " " + a.mass().centreOfMassInModel() + " "
+                    + b.mass().centreOfMassInModel() + " " + a.momentOfInertia() + " " + b.momentOfInertia());
             System.out.println("HELMENERGY " + callback + " " + ship.ship().value() + " "
                     + .5 * m0 * v0.dot(v0) + " " + .5 * m1 * v1.dot(v1) + " "
                     + .5 * fromSpin.dot(a.momentOfInertia().times(fromSpin)) + " "
@@ -247,6 +251,8 @@ anchor = '''                record.collisionEdit(onlyFieldPhases, !notifyStructu
                         oldGeneration, beganRemoval, removedCells);'''
 inject(file('VsShipAdapter'), anchor, '''                long helmGeneration = record.collisionMotionGeneration().get();
 ''' + anchor + '''
+                System.out.println("HELMCUT " + beganRemoval + " " + record.key().value()
+                        + " " + helmGeneration + " " + removedCells.size());
                 System.out.println("HELMCHANGE " + System.nanoTime() + " " + record.key().value()
                         + " " + helmGeneration + " " + record.collisionMotionGeneration().get()
                         + " " + plan.mutations());''')

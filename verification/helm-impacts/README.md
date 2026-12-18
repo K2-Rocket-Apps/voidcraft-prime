@@ -1569,5 +1569,43 @@ on hull plating at (-28669951,137,12290059). The episode book admits
 1,087,545,278 J normal plus 63,691,815 J slide. This is an offline admission
 control. It does not demonstrate damage, survival or correct physical motion.
 The tracker requires the identical cut history, contiguous frames, current
-cell geometry and the original reach and response checks. The key must
-never cross a cut, revision change, missing frame, or unavailable cell.
+cell geometry and the original reach and response checks. This path cannot
+cross a cut, revision change, missing frame, or unavailable cell.
+
+### A cut during entry followed by a stable response (#1007)
+
+In flight bearing29, three plates disappeared during the step ending
+at 25760, moving the hull from generation 47 to 48. Sixteen other cells
+were already moving into the floor at the start of 25766. The old tracker
+reported HULL_REMOVED then INITIAL_OVERLAP. The recorded flat-floor control
+with 2,133 remaining full cubes now measures a 46.50 m/s strike on a light
+strip. It queues 1,080,846,387 J normal and 236,488,218 J slide. The control
+assumes the cut began after the entry sample. The original recording only
+timestamped the completion of the edit.
+
+Fresh instrumented clients record HELMCUT with the first write boundary
+in nanoseconds, the ship, previous generation and certified cell count.
+A zero count gives no removal proof. Match it to HELMCHANGE for the same
+ship and generation. HELMNATIVE gives the step's closing callback, ship,
+two capture timestamps and processing timestamp on the same JVM clock,
+then both masses, centres and inertia tensors. Compare the first write
+boundary with capture, never with the order of the log messages.
+
+The cross-generation path accepts a response-free entry on a watched body
+only when the cut began strictly after capture. The next step must start
+from that exact sample, have stable geometry and show a measured response.
+Removed cells must clear terrain throughout both sweeps, including rotational
+travel. A concurrent ship, unknown geometry or exhausted read budget prevents
+the match. No impulse from the mixed step can be spent.
+
+### Unresolved isolated support in the live control (#1015)
+
+In bearing30 at 24626, revision 45, the stock upper ship's 2,190 remaining
+positions formed components of 2,188, one and one. The disconnected beam
+mount at (-28669952,131,12290073) was the sole bearing. Its point speed
+went from 54.72 m/s inward to 13.45 m/s outward. The whole ship reversed
+vertical velocity from -55.12 to +1.62 m/s. Of 2,864,781,700 J admitted,
+the mount took 1,600,000 J and the episode released 2,863,181,700 J as
+RESISTED. A separate ground strike at 24956 took 420,975,002 J. The
+first contact still fails the support check. Five steps were dropped
+and 235 samples were stale after controls engaged. Keep this run red.
