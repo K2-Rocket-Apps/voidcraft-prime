@@ -53,7 +53,31 @@ final class ContactEdits {
     }
 
     // Physics thread only, after the corresponding reaction is accepted.
+    private boolean committing;
+
+    // One physics producer. Check the publication slot before calling the host.
+    // The solver may revise a proposal, but only its final proposal can submit.
+    // The server must never receive cuts for a reaction the host refused.
+    StepResult commit(long step, Manifold.Body a, Manifold.Body b, double dt, int budget,
+            ContactSolver.Decision review, java.util.function.DoublePredicate submit) {
+        if (committing || sealed || step <= previousStep || source.receiptCount() != issued)
+            throw new IllegalStateException("unavailable contact interval");
+        committing = true;
+        try {
+            var result = source.step(a, b, dt, budget, review, submit);
+            if (result != null) append(step, result);
+            return result;
+        } finally {
+            committing = false;
+        }
+    }
+
     void publish(long step, StepResult result) {
+        if (committing) throw new IllegalStateException("nested publication");
+        append(step, result);
+    }
+
+    private void append(long step, StepResult result) {
         int start = issued;
         int end = result.receiptEnd();
         if (sealed || step <= previousStep || start != result.firstReceipt() || end < start || end > source.all.size()
@@ -70,6 +94,7 @@ final class ContactEdits {
     }
 
     void seal() {
+        if (committing) throw new IllegalStateException("cannot stop during contact submission");
         sealed = true;
     }
 

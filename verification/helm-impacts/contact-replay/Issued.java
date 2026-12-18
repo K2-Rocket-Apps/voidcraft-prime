@@ -5,7 +5,60 @@ import java.nio.file.Path;
 
 /** Keep every published cut when a moving host stops updating the pose. */
 final class Issued {
+    private static void responseBeforePublication() throws Exception {
+        var poses = Files.readAllLines(Path.of("approach100.txt"));
+        var a = Replay.body(poses.get(0));
+        var b = Replay.body(poses.get(1));
+        var solver = new ContactSolver(Severity.survey());
+        var edits = new ContactEdits(solver);
+        boolean[] proposed = {false};
+        ContactSolver.Decision review = (work, cuts) -> {
+            proposed[0] = false;
+            return cuts.check((cell, prior, after) -> {
+                if (after == 0) proposed[0] = true;
+                return true;
+            });
+        };
+        int[] submits = {0};
+        for (int step = 0; step < 12; step++) {
+            final int id = step;
+            int count = edits.issued();
+            double before = a.energy() + b.energy();
+            double paid = solver.receipts();
+            var trial = edits.commit(step, a, b, 1. / 60, 32, review, work -> {
+                if (count != edits.issued() || count != solver.receiptCount())
+                    throw new AssertionError("cuts visible before submission");
+                reject(() -> edits.commit(id, a, b, 1. / 60, 32, review, w -> true));
+                reject(edits::seal);
+                if (!proposed[0]) return true;
+                submits[0]++;
+                return false;
+            });
+            if (trial != null) continue;
+            if (submits[0] != 1 || solver.receipts() != paid || a.energy() + b.energy() != before
+                    || edits.issued() != count || solver.receiptCount() != count)
+                throw new AssertionError("refused host reaction committed work");
+            var result = edits.commit(id, a, b, 1. / 60, 32, review, w -> {
+                submits[0]++;
+                return true;
+            });
+            if (result == null || result.spent() <= 0 || edits.issued() <= count
+                    || result.receiptEnd() != edits.issued())
+                throw new AssertionError("failed to retry the same impact");
+            reject(() -> edits.commit(id, a, b, 1. / 60, 32, review, w -> { submits[0]++; return true; }));
+            for (int i = count; i < edits.issued(); i++)
+                if (edits.cell(i) != solver.failure(i) || edits.step(i) != id)
+                    throw new AssertionError("wrong cut published");
+            edits.seal();
+            reject(() -> edits.commit(id + 1, a, b, 1. / 60, 32, review, w -> { submits[0]++; return true; }));
+            if (submits[0] != 2) throw new AssertionError("duplicate submission");
+            return;
+        }
+        throw new AssertionError("no load on full hulls");
+    }
+
     public static void main(String[] args) throws Exception {
+        responseBeforePublication();
         var poses = Files.readAllLines(Path.of("approach100.txt"));
         var a = Replay.body(poses.get(0));
         var b = Replay.body(poses.get(1));
