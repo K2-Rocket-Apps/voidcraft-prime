@@ -8,8 +8,17 @@ package dev.voidcraft.adapter.vs.contact;
  */
 final class ContactEdits {
     private final ContactSolver source;
-    private final ContactMaterial.Cell[] cells;
-    private final long[] steps;
+    // A multi-million-cell terrain survey generally fails only a small fraction
+    // of its volume. Keep a stable directory and materialize receipt pages on
+    // first use. The volatile issued count publishes both page and contents.
+    private static final int PAGE = 256;
+
+    private static final class Receipts {
+        final ContactMaterial.Cell[] cells = new ContactMaterial.Cell[PAGE];
+        final long[] steps = new long[PAGE];
+    }
+
+    private final Receipts[] pages;
     private long previousStep = Long.MIN_VALUE;
     private volatile int issued;
     private volatile int applied;
@@ -18,19 +27,31 @@ final class ContactEdits {
     ContactEdits(ContactSolver source) {
         if (source.receiptCount() != 0) throw new IllegalStateException("late binding");
         this.source = source;
-        cells = new ContactMaterial.Cell[source.all.size()];
-        steps = new long[cells.length];
+        pages = new Receipts[1 + (source.all.size() - 1) / PAGE];
+    }
+
+    // Physics thread diagnostic. No allocation on the first empty step.
+    long reserved() {
+        long count = 0;
+        for (var page : pages) {
+            if (page == null) break;
+            count += PAGE;
+        }
+        return count;
     }
 
     // Physics thread only, after the corresponding reaction is accepted.
     void publish(long step, StepResult result) {
         int start = issued;
         int end = result.receiptEnd();
-        if (sealed || step <= previousStep || start != result.firstReceipt() || end < start || end > cells.length
+        if (sealed || step <= previousStep || start != result.firstReceipt() || end < start || end > source.all.size()
                 || end != source.receiptCount()) throw new IllegalStateException("invalid receipt range");
         for (int i = start; i < end; i++) {
-            cells[i] = source.failure(i);
-            steps[i] = step;
+            int index = i / PAGE;
+            var page = pages[index];
+            if (page == null) pages[index] = page = new Receipts();
+            page.cells[i % PAGE] = source.failure(i);
+            page.steps[i % PAGE] = step;
         }
         previousStep = step;
         issued = end;
@@ -54,12 +75,12 @@ final class ContactEdits {
 
     ContactMaterial.Cell cell(int index) {
         if (index < 0 || index >= issued) throw new IllegalStateException("unpublished cell");
-        return cells[index];
+        return pages[index / PAGE].cells[index % PAGE];
     }
 
     long step(int index) {
         if (index < 0 || index >= issued) throw new IllegalStateException("unpublished step");
-        return steps[index];
+        return pages[index / PAGE].steps[index % PAGE];
     }
 
     // Server thread only, after revalidation, mutation and readback.

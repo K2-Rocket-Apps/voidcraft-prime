@@ -11,6 +11,7 @@ final class Issued {
         var b = Replay.body(poses.get(1));
         var solver = new ContactSolver(Severity.survey());
         var edits = new ContactEdits(solver);
+        if (edits.reserved() != 0) throw new AssertionError("reserved one receipt per surveyed block");
         var clocks = new java.util.ArrayList<Long>();
         int advances = 0;
         for (int i = 0; i < 12; i++) {
@@ -27,6 +28,9 @@ final class Issued {
             while (clocks.size() < result.receiptEnd()) clocks.add(step);
             if (edits.issued() != result.receiptEnd()) throw new AssertionError();
         }
+        if (edits.issued() <= 256 || edits.reserved() < edits.issued()
+                || edits.reserved() - edits.issued() >= 256)
+            throw new AssertionError("receipt page accounting " + edits.issued() + " / " + edits.reserved());
         if (advances < 2 || edits.issued() < 3) throw new AssertionError();
         reject(() -> edits.confirm(1, edits.cell(1)));
         reject(() -> edits.confirm(0, edits.cell(1)));
