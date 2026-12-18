@@ -930,6 +930,21 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void adjacentStepsShareTheSameResidentFloorScanOnlyUntilTheEndOfDiscovery() {
+        geometry.floor = true;
+        for (int i = 1; i <= 4; i++) {
+            offer(i, List.of(slideBody(i, i * 0.1, 2, 9.80665)));
+        }
+        run();
+        assertEquals(1, geometry.shoulderReads);
+        assertTrue(tracker.latest().counts().containsKey(Reason.SLIDING));
+        assertTrue(tracker.latest().cellsRead() >= 6);
+        offer(5, List.of(slideBody(5, 0.5, 2, 9.80665)));
+        run();
+        assertEquals(2, geometry.shoulderReads);
+    }
+
+    @Test
     void onlyTheTerrainInsideTheHullsSweptBoxIsRead() {
         // Issue #651: a large hull over a 16^3 section read the whole section and spent the tick's query budget on
         // air and ground she could never reach, so a real Endeavour's drop reported BUDGET and crushed nothing. A
@@ -1454,6 +1469,7 @@ final class CollisionWitnessTrackerTest {
         private BlockCell stern;
         /** Issue #651: the floor's section reported as a region far larger than the per-tick query budget. */
         private boolean wideSection;
+        private int shoulderReads;
         private long motionGeneration = 1;
         private boolean removalsOnly;
         private List<BlockCell> removed = List.of();
@@ -1501,6 +1517,7 @@ final class CollisionWitnessTrackerTest {
 
         @Override
         public Cell terrainCell(DimensionKey dimension, BlockCell cell) {
+            if (cell.equals(new BlockCell(1, -1, 0))) { shoulderReads++; }
             if (rock != null && rock.contains(cell)) { return new Cell(Shape.FULL_CELL, 1); }
             boolean ground = floor && cell.y() == -1 && cell.z() == 0 && Math.abs(cell.x()) <= 4;
             if (ridge && cell.y() == 0 && cell.z() == 0 && cell.x() >= 2 && cell.x() <= 27) {

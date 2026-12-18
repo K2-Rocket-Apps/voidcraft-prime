@@ -693,18 +693,8 @@ public final class CollisionWitnessTracker {
                 scan.fail(Reason.BUDGET);
                 break;
             }
-            List<Cell> world = new ArrayList<>();
-            boolean available = visit(reach, at -> {
-                var cell = geometry.terrainCell(a.bounds.dimension(), at);
-                if (cell.shape() == CollisionGeometryPort.Shape.UNAVAILABLE) {
-                    return false;
-                }
-                if (cell.shape() != CollisionGeometryPort.Shape.EMPTY) {
-                    world.add(new Cell(at, cell, terrainMotion.bounds(BlockRegion.of(at))));
-                }
-                return true;
-            });
-            if (!available) {
+            var world = terrainCells(a.bounds.dimension(), terrainMotion, reach, work);
+            if (world == null) {
                 scan.fail(Reason.UNLOADED);
                 break;
             }
@@ -744,6 +734,33 @@ public final class CollisionWitnessTracker {
             }
         }
         scan.finish(config);
+    }
+
+    private record TerrainRegion(DimensionKey dimension, BlockRegion region) { }
+
+    /** Discovery runs synchronously on the game thread before edits. Reuse only the static side of a sweep.
+     * Residency and the entire logical read budget are checked on every step, including cache hits.
+     */
+    private List<Cell> terrainCells(DimensionKey dimension, CollisionSweep.Motion motion,
+            BlockRegion reach, Work work) {
+        var key = new TerrainRegion(dimension, reach);
+        var known = work.terrain.get(key);
+        if (known != null) { return known; }
+        List<Cell> world = new ArrayList<>();
+        if (!visit(reach, at -> {
+            var cell = geometry.terrainCell(dimension, at);
+            if (cell.shape() == CollisionGeometryPort.Shape.UNAVAILABLE) { return false; }
+            if (cell.shape() != CollisionGeometryPort.Shape.EMPTY) {
+                world.add(new Cell(at, cell, motion.bounds(BlockRegion.of(at))));
+            }
+            return true;
+        })) { return null; }
+        // Retain at most one step's worth of cells across all bodies and dimensions in this drain.
+        if (work.terrain.size() < MAX_TERRAIN_SECTIONS && work.cachedCells + world.size() <= MAX_QUERY_CELLS) {
+            work.terrain.put(key, world);
+            work.cachedCells += world.size();
+        }
+        return world;
     }
 
     // Passing the side of a finite cliff need never produce positive separation along
@@ -1953,6 +1970,8 @@ public final class CollisionWitnessTracker {
     }
 
     private static final class Work {
+        final Map<TerrainRegion, List<Cell>> terrain = new HashMap<>();
+        int cachedCells;
         final Map<DimensionKey, List<Body>> latest = new java.util.LinkedHashMap<>();
         final List<YieldContact.Plan> plans = new ArrayList<>();
         int quoted;
