@@ -822,7 +822,7 @@ class ContactSolver {
         dir.set(normal).mul(Math.max(0, vn) / speed).fma(ratio * ratio / speed, slip);
     }
 
-    final double[][] inverse = new double[9][9];
+    final double[][] matrix = new double[9][9], lu = new double[9][9];
     final Vector3d ia = new Vector3d(),
             ib = new Vector3d(),
             px = new Vector3d(),
@@ -841,12 +841,11 @@ class ContactSolver {
     }
 
     final double[] lvec = new double[9],
-            rvec = new double[9],
-            tmp0 = new double[9],
-            tmp1 = new double[9];
+            rvec = new double[9];
 
-    // Rank-one Sherman-Morrison update to the inverse residual Jacobian.
-    // The factors of 15 scale angular coordinates for conditioning and cancel in the work product.
+    // Form I + sum(scale * l * r^T) once per trial. Accumulating the
+    // outer products avoids an inverse update per contact direction.
+    // The angular coordinates are scaled by 15 for conditioning.
     void updateCompliance(double scale, Vector3d d, Vector3d a, Vector3d b) {
         leftBody.inverse.transform(a, ia);
         rightBody.inverse.transform(b, ib);
@@ -859,25 +858,40 @@ class ContactSolver {
             rvec[i + 3] = ia.get(i) * 15;
             rvec[i + 6] = ib.get(i) * 15;
         }
-        Arrays.fill(tmp1, 0);
-        // With a fixed foundation the last three columns stay exactly those of the
-        // identity. The last three rows still carry the reaction moment.
-        int n = columnsInLoad;
         for (int i = 0; i < 9; i++) {
-            double[] row = inverse[i];
-            double sum = 0;
-            for (int k = 0; k < n; k++) {
-                sum += row[k] * lvec[k];
-                tmp1[k] += rvec[i] * row[k];
+            var row = matrix[i];
+            double left = scale * lvec[i];
+            for (int k = 0; k < columnsInLoad; k++) row[k] += left * rvec[k];
+        }
+    }
+
+    // One pivoted solve for the nine impulse and torque corrections.
+    // Keep the matrix intact so independent residuals can be checked.
+    boolean direct(double[] res) {
+        for (int i = 0; i < 9; i++) System.arraycopy(matrix[i], 0, lu[i], 0, 9);
+        for (int i = 0; i < 9; i++) {
+            int pivot = i;
+            for (int j = i + 1; j < 9; j++) if (Math.abs(lu[j][i]) > Math.abs(lu[pivot][i])) pivot = j;
+            var row = lu[pivot];
+            if (!(Math.abs(row[i]) > 0 && Double.isFinite(row[i]))) return false;
+            lu[pivot] = lu[i];
+            lu[i] = row;
+            double value = res[pivot];
+            res[pivot] = res[i];
+            res[i] = value;
+            for (int j = i + 1; j < 9; j++) {
+                var target = lu[j];
+                double factor = target[i] / row[i];
+                for (int k = i + 1; k < 9; k++) target[k] -= factor * row[k];
+                res[j] -= factor * value;
             }
-            tmp0[i] = i < n ? sum : sum + lvec[i];
         }
-        double f = 1 / scale;
-        for (int i = 0; i < n; i++) f += rvec[i] * tmp0[i];
-        for (int i = 0; i < 9; i++) {
-            double[] row = inverse[i];
-            for (int k = 0; k < n; k++) row[k] -= tmp0[i] * tmp1[k] / f;
+        for (int j = 8; j >= 0; j--) {
+            for (int k = j + 1; k < 9; k++) res[j] -= lu[j][k] * res[k];
+            res[j] /= lu[j][j];
+            if (!Double.isFinite(res[j])) return false;
         }
+        return true;
     }
 
     // Project the normal and shear compliances into the shared impulse and two torque vectors.
@@ -1244,8 +1258,8 @@ class ContactSolver {
             v.set(b, dt, p, z, 1);
             pairs(a, b);
             for (int i = 0; i < 9; i++) {
-                Arrays.fill(inverse[i], 0);
-                inverse[i][i] = 1;
+                Arrays.fill(matrix[i], 0);
+                matrix[i][i] = 1;
             }
             routing = true;
             double work = solve(dt);
@@ -1275,8 +1289,8 @@ class ContactSolver {
                 };
                 {
                     var res = new double[9];
-                    for (int i = 0; i < 9; i++)
-                        for (int h = 0; h < 9; h++) res[i] += inverse[i][h] * (val[h] - point[h]);
+                    for (int i = 0; i < 9; i++) res[i] = val[i] - point[i];
+                    if (!direct(res)) return null;
                     for (int i = 0; i < 9; i++) val[i] = point[i] + res[i];
                 }
                 double[] dx = new double[9], df = new double[9];

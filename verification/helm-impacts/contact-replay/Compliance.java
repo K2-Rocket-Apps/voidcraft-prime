@@ -1,6 +1,5 @@
 package dev.voidcraft.verification.contact;
 
-import java.util.Arrays;
 import java.util.List;
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
@@ -19,7 +18,7 @@ final class Compliance {
         if (ground) b.inverse.zero();
         solver.beginLoads(a, b);
         var expected = new double[9][9];
-        for (int i = 0; i < 9; i++) solver.inverse[i][i] = expected[i][i] = 1;
+        for (int i = 0; i < 9; i++) solver.matrix[i][i] = expected[i][i] = 1;
         // Compare all nine rows, including the foundation torque used for momentum accounting.
         for (int step = 1; step <= 200; step++) {
             double scale = 100 + step;
@@ -48,9 +47,19 @@ final class Compliance {
             for (int i = 0; i < 9; i++) f += r[i] * u[i];
             for (int i = 0; i < 9; i++) {
                 for (int k = 0; k < 9; k++) expected[i][k] -= u[i] * v[k] / f;
-                if (!Arrays.equals(solver.inverse[i], expected[i])) throw new AssertionError("matrix drift");
+            }
+            // Compare the actual search direction against the independent
+            // rank-one inverse after every additional contact. Exercise all
+            // columns, including those with no response on fixed ground.
+            for (int k = 0; k < 9; k++) {
+                var result = new double[9];
+                result[k] = 1;
+                if (!solver.direct(result)) throw new AssertionError("singular load system");
+                for (int i = 0; i < 9; i++) Replay.check(result[i], expected[i][k], 1e-9);
             }
         }
+        solver.matrix[0] = solver.matrix[1].clone();
+        if (solver.direct(new double[9])) throw new AssertionError("accepted singular response");
         if (solver.columnsInLoad != (ground ? 6 : 9)) throw new AssertionError("inactive ground columns");
     }
 
