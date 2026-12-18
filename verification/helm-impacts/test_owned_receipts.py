@@ -110,3 +110,8 @@ class OwnedReceipts(unittest.TestCase):
                 audit_drain([s.replace(a, b) for s in log], (1, 1))
         with self.assertRaises(ValueError):
             audit_drain(log[:7]+[log[9]]+log[7:9]+log[10:], (1, 1))
+        observed = log[:7] + [' VCERODE OWNED 23'] + log[7:] + [' VCERODE OWNED 29']
+        self.assertEqual(2, audit_drain(observed, (1, 1)).failures)
+        for bad in [' VCERODE OWNED 35', ' VCERODE MISSING 29', ' VCERODE RESPONSE 29 mapped']:
+            with self.assertRaises(ValueError):
+                audit_drain(observed[:-1] + [bad], (1, 1))

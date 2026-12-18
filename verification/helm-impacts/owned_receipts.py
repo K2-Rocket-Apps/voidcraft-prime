@@ -53,6 +53,7 @@ def _audit(lines, saved_losses):
     stopped = None
     drained = False
     drain_tick = None
+    ownership_step = None
     losses = [0, 0]
     claimed = released = False
     last = cubes = loaded = None
@@ -69,6 +70,12 @@ def _audit(lines, saved_losses):
         if stopped is not None:
             # A physics fault freezes issuance. The server can still finish
             # its published prefix, then print the per-cell trace on exit.
+            if deferred and kind == 'OWNED':
+                # The filter stays in effect during the drain. Sampling
+                # the binding is allowed, a new response is not.
+                require(len(v) == 1 and int(v[0]) == ownership_step, 'invalid stopped binding')
+                ownership_step += 6
+                continue
             if deferred:
                 require(kind in ('TICK', 'ECPU', 'EDIT')
                         or not drained and kind in ('BATCH', 'SIGNAL', 'DRAIN'), 'activity after stop')
@@ -81,6 +88,7 @@ def _audit(lines, saved_losses):
                     and math.isfinite(float(v[4])) and set(v[5:]) <= {'true', 'false'}
                     and 'true' in v[5:], 'invalid stale sample')
             stopped = int(v[3])
+            ownership_step = int(v[1])
         elif kind == 'DRAIN':
             confirmed = batched if deferred else len(edits)
             require(stopped is not None and len(v) == 2 and int(v[0]) == failed == confirmed
