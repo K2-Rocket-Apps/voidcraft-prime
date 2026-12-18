@@ -71,3 +71,32 @@ LAND RETURN true 29 0.26"""
         self.assertEqual(audit(split.splitlines()).terrain, 2)
         with self.assertRaises(ValueError):
             audit(split.replace('CREW 6 0 0 0 0 0 4 2 20 false HelmConsoleMenu', 'DRAIN 6 4 2').splitlines())
+
+    def test_renewed_ground_claim_after_crossing_a_gap(self):
+        bridge = """LAND OWNED 23
+LAND STEP 23 110 110 2 0 0 0 0 0 0 0 4 4 0 2 44
+LAND LOAD 23 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+LAND RETURN true 29 2.26
+LAND CLAIM true 41 0.4 0 6 1 2 3
+LAND OWNED 41
+LAND STEP 41 110 110 4 0 0 0 0 0 0 0 4 4 0 2 44
+LAND LOAD 41 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+LAND RETURN true 47 2.26"""
+        renewed = self.trace.split('LAND OWNED 23')[0] + bridge
+        self.assertEqual(audit(renewed.splitlines()), audit(self.trace.splitlines()))
+        for old, new in [
+            ('4 4 0 2 44\nLAND LOAD 23', '4 2 0 2 44\nLAND LOAD 23'),
+            ('41 0.4 0 6', '41 0.4 1 6'),
+            ('CLAIM true 41', 'CLAIM true 23'), ('41 0.4 0 6', '41 0.4 0 9'),
+            ('RETURN true 29', 'RETURN false 29'), ('RETURN true 47', 'RETURN true 53'),
+            ('RETURN true 29 2.26\nLAND CLAIM true 41 0.4 0 6 1 2 3',
+             'CLAIM true 41 0.4 0 6 1 2 3\nLAND RETURN true 29 2.26')]:
+            with self.subTest(change=old), self.assertRaises(ValueError):
+                audit(renewed.replace(old, new).splitlines())
+
+
+    def test_claim_release_needs_matching_game_thread_receipts(self):
+        early = self.trace.split('LAND CREW 6')
+        settlement, end = early[1].split('LAND OWNED 23')
+        with self.assertRaises(ValueError):
+            audit((early[0] + 'LAND OWNED 23' + end + '\nLAND CREW 6' + settlement).splitlines())

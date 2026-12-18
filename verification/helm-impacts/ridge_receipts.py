@@ -1,5 +1,5 @@
 """Audit one owned ridge pass. A passing receipt audit alone does not certify host motion or a save."""
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 import json
 import math
 import sys
@@ -59,24 +59,48 @@ def materials(lines):
 def audit(lines):
     events = defaultdict(list)
     journal = []
+    transitions = []
     for line in lines:
         fields = line.partition('LAND ')[2].split()
         if fields:
             events[fields[0]].append(fields[1:])
-            if fields[0] in ('CREW', 'DRAIN', 'EDIT'):
+            if fields[0] in ('CLAIM', 'STEP', 'LOAD', 'OWNED', 'RETURN'):
+                transitions.append((fields[0], fields[1:]))
+            if fields[0] in ('CREW', 'DRAIN', 'EDIT', 'RETURN'):
                 journal.append((fields[0], fields[1:]))
     require(not any(events[k] for k in ('FAULT', 'MISSING', 'UNCOVERED')), 'lost control or coverage')
-    require(len(events['CLAIM']) == len(events['RETURN']) == 1, 'need one acquisition and release')
-    start, end = events['CLAIM'][0], events['RETURN'][0]
-    for event in (start, end):
-        require(len(event) >= 3 and event[0] == 'true' and math.isfinite(float(event[2]))
-                and float(event[2]) > 0, 'unconfirmed filter transition')
-    first, stop = int(start[1]), int(end[1])
-    n = len(events['STEP'])
-    require(n > 0 and stop == first + 6*n, 'missing physics intervals')
-    for key in ('STEP', 'LOAD', 'OWNED'):
-        require(len(events[key]) == n and all(r and int(r[0]) == first + 6*i
-                for i, r in enumerate(events[key])), 'incomplete ' + key)
+    # One ground filter can be released between ridges. Do not carry
+    # ownership through the gap or allow another ship to inherit the ledger.
+    binding = next_step = previous = None
+    counts = {}
+    released = deque()
+    for key, row in transitions:
+        if key in ('CLAIM', 'RETURN'):
+            require(len(row) >= 3 and row[0] == 'true' and math.isfinite(float(row[2]))
+                    and float(row[2]) > 0, 'unconfirmed filter transition')
+            at = int(row[1])
+            if key == 'CLAIM':
+                require(next_step is None and (previous is None or at >= previous and
+                        (at - previous) % 6 == 0), 'overlapping ownership')
+                require(len(row) >= 5 and row[3] != row[4], 'missing ground binding')
+                require(binding is None or binding == row[3:5], 'changed ground binding')
+                binding, next_step = row[3:5], at
+                counts = dict.fromkeys(('STEP', 'LOAD', 'OWNED'), 0)
+            else:
+                require(next_step is not None and len(set(counts.values())) == 1 and
+                        counts['STEP'] > 0 and at == next_step + 6*counts['STEP'],
+                        'missing physics intervals')
+                require(last_step[11] == last_step[12], 'unsettled edits at return')
+                released.append(int(last_step[11]))
+                previous, next_step = at, None
+        else:
+            require(next_step is not None and row and int(row[0]) == next_step + 6*counts[key],
+                    'incomplete ' + key)
+            counts[key] += 1
+            if key == 'STEP':
+                require(len(row) == 16, 'incorrect step width')
+                last_step = row
+    require(previous is not None and next_step is None, 'missing filter return')
     issued = applied = peak = 0
     totals = []
     for step, load in zip(events['STEP'], events['LOAD']):
@@ -102,6 +126,9 @@ def audit(lines):
     cells = set()
     last = None
     for kind, row in journal:
+        if kind == 'RETURN':
+            require(accepted == released.popleft(), 'release ahead of server receipts')
+            continue
         if kind != 'EDIT':
             if kind == 'CREW':
                 require(len(row) >= 8, 'incomplete crew sample')
