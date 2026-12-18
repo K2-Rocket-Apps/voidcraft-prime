@@ -576,7 +576,9 @@ class Replay {
                 case "interlocked", "turn", "seam" -> 1;
                 default -> 0;
             };
-            if (m.localOverlaps(a, b) != expected || m.unresolved(a, b) != 0)
+            var audit = m.inspect(a, b);
+            if (audit.raw() != expected || audit.unresolved() != 0
+                    || m.localOverlaps(a, b) != audit.raw() || m.unresolved(a, b) != audit.unresolved())
                 throw new AssertionError("unresolved contact after the measured step");
             if (!historical && (tag.equals("reload") || tag.equals("underside") || tag.equals("seam"))) {
                 // No blanket permission for overlapped material. Remove

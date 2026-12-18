@@ -1387,6 +1387,12 @@ class ContactSolver {
         return intersections(a, b, Geometry.SURVIVING);
     }
 
+    record OverlapCounts(int raw, int unresolved) {}
+
+    OverlapCounts inspect(Body a, Body b) {
+        return scan(a, b, Geometry.UNRESOLVED);
+    }
+
     int unresolved(Body a, Body b) {
         return intersections(a, b, Geometry.UNRESOLVED);
     }
@@ -1501,13 +1507,17 @@ class ContactSolver {
     }
 
     private int intersections(Body a, Body b, Geometry mode) {
+        return scan(a, b, mode).unresolved();
+    }
+
+    private OverlapCounts scan(Body a, Body b, Geometry mode) {
         boolean proposed = mode == Geometry.PROPOSED;
         boolean nativeCubes = mode == Geometry.NATIVE;
         boolean checkOpening = proposed || mode == Geometry.UNRESOLVED;
         Set<Pair> candidates = null;
         // pairs() already set the candidate axes for the final trial.
         if (!proposed) grid.axes(a, b);
-        int count = 0;
+        int count = 0, raw = 0;
         var at = new Vector3d();
         for (TrialCell x : l) {
             var cx = center(x, a, u, mode);
@@ -1539,6 +1549,9 @@ class ContactSolver {
                                                     : radius(x, grid.axes[k], 0, proposed)
                                                             + radius(y, grid.axes[k], 3, proposed)
                                                             - 1e-7)) continue next;
+                        // Count geometry before applying the unloading exemption.
+                        // The proposed mode only needs a single counterexample.
+                        raw++;
                         if (checkOpening) {
                             if (candidates == null) candidates = new HashSet<>(close);
                             if (unloading(x, y, candidates)) continue;
@@ -1549,13 +1562,13 @@ class ContactSolver {
                                 // only for this iteration of this exact contact.
                                 var key = new Pair(x, y, 0);
                                 if (!candidates.contains(key) || !active.contains(x) || !active.contains(y)
-                                        || !(x.left < x.q.left || y.left < y.q.left)) return 1;
+                                        || !(x.left < x.q.left || y.left < y.q.left)) return new OverlapCounts(raw, 1);
                                 var first = new TrialCell(x.q);
                                 var second = new TrialCell(y.q);
                                 first.set(a, u);
                                 second.set(b, v);
                                 double bound = openingDepth(first, second);
-                                if (!(bound > 0)) return 1;
+                                if (!(bound > 0)) return new OverlapCounts(raw, 1);
                                 reloading.put(key, bound);
                                 continue;
                             }
@@ -1563,6 +1576,6 @@ class ContactSolver {
                         count++;
                     }
         }
-        return count;
+        return new OverlapCounts(raw, count);
     }
 }
