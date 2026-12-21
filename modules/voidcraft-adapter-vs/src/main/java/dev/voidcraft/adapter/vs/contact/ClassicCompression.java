@@ -176,6 +176,17 @@ final class ClassicCompression {
         return Math.max(swept, x.radius(n, solver.u.end) + y.radius(n, solver.v.end) - gap);
     }
 
+    // A side edge may reach the other hull after a frontal peak. Re-sweep
+    // only against the surviving, already shortened pieces at the endpoint.
+    boolean revisitEndpoint() {
+        return window < 1 && bounds[COUNT - 1] > 0;
+    }
+
+    void endpoint(TrialCell x, TrialCell y) {
+        window = 1;
+        select(x, y, COUNT - 1);
+    }
+
     double loadedFraction(double span) {
         return Math.max(1.0 / COUNT, window * span);
     }

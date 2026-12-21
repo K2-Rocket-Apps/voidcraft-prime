@@ -1921,9 +1921,18 @@ class ContactSolver {
         clearLoads();
         double paid = 0, realized = 0;
         boolean shared = false, bearing = false;
-        for (var pair : pairs) {
+        boolean endpoint = false;
+        for (int cursor = 0; cursor < pairs.size(); ) {
+            var pair = pairs.get(cursor);
             TrialCell x = pair.x, y = pair.y;
-            if (path != null) path.peak(x, y);
+            if (path != null && !endpoint) {
+                path.peak(x, y);
+                endpoint = path.revisitEndpoint();
+            } else if (endpoint) {
+                path.endpoint(x, y);
+                endpoint = false;
+            }
+            if (!endpoint) cursor++;
             double t = sweep(x, y);
             if (t > 1) continue;
             if (path != null) depth = path.stroke(x, y, depart, depth);
