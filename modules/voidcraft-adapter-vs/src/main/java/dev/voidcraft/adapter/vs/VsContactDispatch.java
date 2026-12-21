@@ -1,0 +1,69 @@
+package dev.voidcraft.adapter.vs;
+
+import dev.voidcraft.adapter.vs.contact.ForceWindow;
+import dev.voidcraft.adapter.vs.contact.HostLoads;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.DimensionKey;
+import java.util.Map;
+import java.util.function.BiPredicate;
+import java.util.function.LongFunction;
+import java.util.function.LongSupplier;
+import org.valkyrienskies.core.api.ships.PhysShip;
+import org.valkyrienskies.core.api.world.PhysLevel;
+
+/** Physics thread only. One isolated survey in one dispatch, in the survey's order. */
+final class VsContactDispatch implements AutoCloseable {
+    private final PhysLevel level;
+    private final String dimension;
+    private final long step;
+    private final LongSupplier current;
+    private final LongFunction<ShipHandle> live;
+    private ForceWindow window;
+    private boolean closed;
+
+    // VS visits multiple dimensions before draining a batch. A global
+    // firing counter would expire the previous dimension prematurely.
+    static VsContactDispatch at(PhysLevel level, DimensionKey key, Map<DimensionKey, Long> steps,
+            long step, LongFunction<ShipHandle> live) {
+        return new VsContactDispatch(level, step, () -> steps.getOrDefault(key, 0L), live);
+    }
+
+    private VsContactDispatch(PhysLevel level, long step, LongSupplier current, LongFunction<ShipHandle> live) {
+        this.level = level;
+        dimension = level.getDimension();
+        this.step = step;
+        this.current = current;
+        this.live = live;
+    }
+
+    boolean arm(PhysShip first, PhysShip second, BiPredicate<HostLoads, HostLoads> submit, Runnable rejected) {
+        if (closed || window != null || !(first instanceof ForceWindow.Body left)
+                || second != null && !(second instanceof ForceWindow.Body)) return false;
+        var a = new Binding(first, first.getId(), live.apply(first.getId()));
+        var b = second == null ? null : new Binding(second, second.getId(), live.apply(second.getId()));
+        if (!valid(a, b)) return false;
+        window = ForceWindow.arm(left, (ForceWindow.Body) second, () -> valid(a, b), submit, rejected);
+        return window != null;
+    }
+
+    // Both directions matter. VS may recycle an id, and a reload can
+    // advance the model epoch without changing the VS object.
+    private record Binding(PhysShip body, long id, ShipHandle ship) {}
+
+    private boolean present(Binding member) {
+        return member.ship != null && level.getShipById(member.id) == member.body
+                && member.body.getId() == member.id && !member.body.isStatic()
+                && member.ship.equals(live.apply(member.id));
+    }
+
+    private boolean valid(Binding a, Binding b) {
+        return !closed && step > 0 && step == current.getAsLong() && dimension.equals(level.getDimension())
+                && present(a) && (b == null || a.id != b.id && present(b) && !a.ship.ship().equals(b.ship.ship()));
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        if (window != null) window.cancel();
+    }
+}

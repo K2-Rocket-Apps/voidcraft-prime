@@ -177,3 +177,22 @@ guard. None of the wrapper instrumentation, obfuscated dispatch hook
 or experimental world editor is required by the queue mixin. A normal
 server cannot enable this path until it has the authorization, recovery
 and release protocol described above.
+
+### Scope of the trial dispatch
+
+In the instrumented adapter, an isolated dispatch uses the step for
+its dimension. In flight 136 a check against the global physics firing
+counter rejected an otherwise current queue drain before takeoff.
+In 137 the overworld callback fired at 2264 and the global counter was
+already 2268 at drain. The overworld step had not changed. The global
+ID still identifies the response and the evidence. The per-dimension
+step bounds its lifetime. A second callback in that same dimension
+invalidates the dispatch.
+
+VsContactDispatch checks both VS object references, ids, dimension,
+active ship handles including their epochs and the step before arming
+and again after both drains. Closing it at the batch boundary disarms
+any incomplete pair. The live experiment uses an independent observer at
+that boundary. Normal gameplay still requires admission, geometry and
+defense authorization, guaranteed cleanup on incomplete dispatch and
+durable delivery before ownership can be enabled.
