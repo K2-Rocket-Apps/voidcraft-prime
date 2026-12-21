@@ -45,16 +45,24 @@ final class SavedTerrain {
         regions = inputs.world().resolve("region");
     }
 
-    long revision(Tile tile, long identity) {
+    long revision(Tile tile) {
+        return revision(tile, new java.util.HashMap<>());
+    }
+
+    private long revision(Tile tile, Map<Long, Long> observed) {
         int minX = (tile.x() - STITCH_REACH) >> 9;
         int minZ = (tile.z() - STITCH_REACH) >> 9;
         int maxX = (tile.x() + tile.blocks() + STITCH_REACH) >> 9;
         int maxZ = (tile.z() + tile.blocks() + STITCH_REACH) >> 9;
-        long result = identity;
+        long result = 1;
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
-                long current = stamp(path(x, z));
                 long key = ChunkPos.asLong(x, z);
+                Long current = observed.get(key);
+                if (current == null) {
+                    current = stamp(path(x, z));
+                    observed.put(key, current);
+                }
                 Header previous = headers.get(key);
                 if (previous != null && previous.stamp() != current) {
                     headers.remove(key);
@@ -63,6 +71,20 @@ final class SavedTerrain {
             }
         }
         return result;
+    }
+
+    Map<Tile, Long> changed(Map<Tile, Long> previous) {
+        var regionsSeen = new java.util.HashMap<Long, Long>();
+        var changed = new LinkedHashMap<Tile, Long>();
+        for (var entry : previous.entrySet()) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new java.util.concurrent.CancellationException();
+            }
+            if (revision(entry.getKey(), regionsSeen) != entry.getValue()) {
+                changed.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return changed;
     }
 
     void begin() {

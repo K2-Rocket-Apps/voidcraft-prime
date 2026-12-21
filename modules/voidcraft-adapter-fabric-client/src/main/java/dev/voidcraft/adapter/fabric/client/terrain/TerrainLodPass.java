@@ -77,7 +77,7 @@ public final class TerrainLodPass {
                 thread.setPriority(Thread.NORM_PRIORITY - 1);
                 return thread;
             });
-    private final Map<Tile, Future<TerrainLodMesh>> pending = new LinkedHashMap<>();
+    private final Map<Tile, Future<LocalTerrainSource.MeshResult>> pending = new LinkedHashMap<>();
     private final Map<Tile, GpuTile> cache = new LinkedHashMap<>();
     private final List<GpuTile> visible = new ArrayList<>();
     private final BufferBuilder builder =
@@ -94,6 +94,8 @@ public final class TerrainLodPass {
     private final Map<Tile, GpuTile> replacements = new LinkedHashMap<>();
     private final Set<Tile> affectedNew = new HashSet<>();
     private long sourceRevision;
+    private Future<Map<Tile, Long>> savedAudit;
+    private long nextSavedAudit;
     private Iterator<Tile> requests = List.<Tile>of().iterator();
     private final List<GpuTile> drawable = new ArrayList<>();
     private final List<Tile> uncovered = new ArrayList<>();
@@ -215,6 +217,7 @@ public final class TerrainLodPass {
                     vanilla, coverage, TerrainLodPlan.minimumTileSize(height));
             updatePlan(next);
             updateSource();
+            updateSavedRegions();
             profiler.push("upload");
             try {
                 uploadReady();
@@ -270,8 +273,51 @@ public final class TerrainLodPass {
             return;
         }
         sourceRevision = changes.sequence();
-        java.util.function.Predicate<Tile> affected = tile -> changes.overflow()
-                || changes.chunks().stream().anyMatch(pos -> tile.affectedByChunk(pos.x, pos.z));
+        invalidate(tile -> changes.overflow()
+                || changes.chunks().stream().anyMatch(pos -> tile.affectedByChunk(pos.x, pos.z)));
+    }
+
+    private void updateSavedRegions() {
+        if (savedAudit != null) {
+            if (!savedAudit.isDone()) {
+                return;
+            }
+            try {
+                var changed = savedAudit.get();
+                if (!changed.isEmpty()) {
+                    invalidate(tile -> {
+                        GpuTile current = cache.get(tile);
+                        return current != null && current.savedRevision() == changed.getOrDefault(tile, Long.MIN_VALUE)
+                                && !outdated.contains(tile);
+                    });
+                }
+            } catch (InterruptedException cancelled) {
+                Thread.currentThread().interrupt();
+            } catch (ExecutionException unavailable) {
+                LOGGER.debug("Terrain region check failed", unavailable);
+            } finally {
+                savedAudit = null;
+            }
+        }
+        long now = System.nanoTime();
+        if (cache.isEmpty() || worker.getQueue().remainingCapacity() == 0
+                || (nextSavedAudit != 0 && now - nextSavedAudit < 0)) {
+            return;
+        }
+        LocalTerrainSource captured = source;
+        var expected = new HashMap<Tile, Long>();
+        cache.forEach((tile, gpu) -> {
+            if (!outdated.contains(tile)) {
+                expected.put(tile, gpu.savedRevision());
+            }
+        });
+        if (!expected.isEmpty()) {
+            savedAudit = worker.submit(() -> captured.changedSavedRegions(expected));
+        }
+        nextSavedAudit = now + TimeUnit.SECONDS.toNanos(2);
+    }
+
+    private void invalidate(java.util.function.Predicate<Tile> affected) {
         for (Tile tile : cache.keySet()) {
             if (affected.test(tile)) {
                 outdated.add(tile);
@@ -300,7 +346,8 @@ public final class TerrainLodPass {
 
     private void requestTiles() {
         LocalTerrainSource captured = source;
-        while (pending.size() < settings.pendingMeshes() && requests.hasNext()) {
+        while (pending.size() < settings.pendingMeshes() && requests.hasNext()
+                && worker.getQueue().remainingCapacity() > 0) {
             Tile tile = requests.next();
             if ((!cache.containsKey(tile) || outdated.contains(tile))
                     && !replacements.containsKey(tile) && !pending.containsKey(tile)) {
@@ -312,17 +359,18 @@ public final class TerrainLodPass {
     private void uploadReady() {
         int remaining = settings.uploadsPerFrame();
         boolean changed = false;
-        Iterator<Map.Entry<Tile, Future<TerrainLodMesh>>> entries = pending.entrySet().iterator();
+        Iterator<Map.Entry<Tile, Future<LocalTerrainSource.MeshResult>>> entries = pending.entrySet().iterator();
         while (remaining > 0 && entries.hasNext()) {
             var entry = entries.next();
             if (!entry.getValue().isDone()) {
                 continue;
             }
             Tile tile = entry.getKey();
-            Future<TerrainLodMesh> result = entry.getValue();
+            Future<LocalTerrainSource.MeshResult> result = entry.getValue();
             entries.remove();
             try {
-                TerrainLodMesh mesh = result.get();
+                var built = result.get();
+                TerrainLodMesh mesh = built.mesh();
                 int size = mesh.count() * GPU_BYTES_PER_VERTEX;
                 boolean batch = outdated.contains(tile) || affectedNew.contains(tile);
                 if (!reserve(size) && batch) {
@@ -332,7 +380,7 @@ public final class TerrainLodPass {
                     changed = true;
                 }
                 if (reserve(size)) {
-                    GpuTile next = upload(tile, mesh, size);
+                    GpuTile next = upload(tile, mesh, size, built.savedRevision());
                     if (outdated.contains(tile) || affectedNew.contains(tile)) {
                         replacements.put(tile, next);
                         changed |= commitReplacements();
@@ -450,7 +498,7 @@ public final class TerrainLodPass {
         return gpuBytes + bytes <= limit;
     }
 
-    private GpuTile upload(Tile tile, TerrainLodMesh mesh, int bytes) {
+    private GpuTile upload(Tile tile, TerrainLodMesh mesh, int bytes, long savedRevision) {
         builder.begin(VertexFormat.Mode.TRIANGLES, VERTEX_FORMAT);
         mesh.visit(vertex -> builder.vertex(vertex.x(), vertex.y(), vertex.z())
                 .color(vertex.rgb() >> 16 & 255, vertex.rgb() >> 8 & 255, vertex.rgb() & 255, 255)
@@ -462,7 +510,7 @@ public final class TerrainLodPass {
             AABB bounds = new AABB(tile.x(), mesh.bottom(), tile.z(),
                     tile.x() + tile.blocks(), mesh.top() + 0.01, tile.z() + tile.blocks());
             gpuBytes += bytes;
-            return new GpuTile(tile, bounds, buffer, bytes);
+            return new GpuTile(tile, bounds, buffer, bytes, savedRevision);
         } catch (RuntimeException failure) {
             buffer.close();
             throw failure;
@@ -620,7 +668,12 @@ public final class TerrainLodPass {
             source.live().clearInterest();
             LOGGER.info("Terrain cache {}", source.statistics());
         }
-        for (Future<TerrainLodMesh> future : pending.values()) {
+        if (savedAudit != null) {
+            savedAudit.cancel(true);
+            savedAudit = null;
+        }
+        nextSavedAudit = 0;
+        for (Future<LocalTerrainSource.MeshResult> future : pending.values()) {
             future.cancel(true);
         }
         pending.clear();
@@ -649,6 +702,6 @@ public final class TerrainLodPass {
     private record View(int x, int z, int vanillaChunks, int coverage, int minimumTile) {
     }
 
-    private record GpuTile(Tile tile, AABB bounds, VertexBuffer buffer, int bytes) {
+    private record GpuTile(Tile tile, AABB bounds, VertexBuffer buffer, int bytes, long savedRevision) {
     }
 }

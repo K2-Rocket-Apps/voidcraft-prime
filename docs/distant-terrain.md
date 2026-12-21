@@ -54,8 +54,10 @@ An atomic same-directory rename publishes finished records. On startup the first
 temporary records, and pruning keeps the cache within 64 MiB and 8,192 records. Missing, corrupt, mismatched,
 or unreadable files are cache misses. The renderer can continue when the cache directory is not writable.
 
-Live snapshots are deliberately kept out of persistent meshes. A later restart rebuilds such tiles from
-the authoritative saved world. A save touching a region can conservatively require nearby tiles to rebuild.
+Live snapshots stay out of persistent meshes. A later restart rebuilds such tiles from the saved world.
+The worker periodically checks the region revisions behind resident meshes, so a delayed native save can
+refresh the view even when the camera stays still. A save touching a region can conservatively require
+nearby tiles to rebuild.
 Native samples use saved heightmaps and top-block palettes, so vegetation, built surfaces, snow, and water
 match what was actually saved at the sampled positions. Unvisited areas still approximate vanilla generation.
 

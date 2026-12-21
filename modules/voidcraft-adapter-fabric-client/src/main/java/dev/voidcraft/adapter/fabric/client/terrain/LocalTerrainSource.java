@@ -62,18 +62,25 @@ final class LocalTerrainSource implements Surface {
         return inputs.live();
     }
 
-    TerrainLodMesh mesh(Tile tile) {
+    record MeshResult(TerrainLodMesh mesh, long savedRevision) { }
+
+    Map<Tile, Long> changedSavedRegions(Map<Tile, Long> previous) {
+        return saved.changed(previous);
+    }
+
+    MeshResult mesh(Tile tile) {
         if (identity == null) {
             identity = fingerprint();
         }
         var atStart = inputs.live().sequence();
         boolean liveInTile = inputs.live().hasSurfaceAround(tile.x(), tile.z(), tile.blocks());
-        long revision = saved.revision(tile, identity);
+        long savedRevision = saved.revision(tile);
+        long revision = 31 * identity + savedRevision;
         if (diskAllowed && !liveInTile) {
             TerrainLodMesh disk = store.read(tile, revision);
             if (disk != null) {
                 hits.incrementAndGet();
-                return disk;
+                return new MeshResult(disk, savedRevision);
             }
         }
         readsLive = false;
@@ -82,10 +89,10 @@ final class LocalTerrainSource implements Surface {
         builds.incrementAndGet();
         if (diskAllowed && !readsLive && !liveInTile && saved.complete() && !Thread.currentThread().isInterrupted()
                 && inputs.live().sequence() == atStart
-                && saved.revision(tile, identity) == revision) {
+                && saved.revision(tile) == savedRevision) {
             written.addAndGet(store.write(tile, revision, mesh));
         }
-        return mesh;
+        return new MeshResult(mesh, savedRevision);
     }
 
     void visible(float radius) {
