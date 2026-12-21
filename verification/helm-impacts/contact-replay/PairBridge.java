@@ -48,7 +48,39 @@ final class PairBridge implements ShipContact.Reaction {
         }
     }
 
+    // Keel141 separated at 28070. Losing power between the two surveys
+    // must not reset the surviving shape or discard the following fall.
+    private static void powerLoss() {
+        var resistance = new ContactMaterial.Resistance(1600000, .375);
+        for (String machine : new String[]{"transporter_pad}[condition=active",
+                "transporter_emitter}[condition=active,facing=down",
+                "transporter_core_light}[charge=0,condition=active,facing=west",
+                "pattern_buffer}[charge=0,condition=active,facing=west"}) {
+            var on = "Block{voidcraft:" + machine + ",motion=idle]";
+            var off = on.replace("active", "offline");
+            var source = new ContactMaterial.Cell(0, -28669948, 129, 12290053, on, resistance);
+            var target = new ContactMaterial.Cell(0, source.x(), source.y(), source.z(), off, resistance);
+            var floor = ReplayMaterials.recorded(1, 3, 5, 8, "Block{minecraft:dirt}");
+            var nodes = new ContactSolver(java.util.List.of(source, floor)).grid.left;
+            nodes[0].left *= .75;
+            nodes[0].size.y = .75;
+            nodes[0].shift.y = .125;
+            var result = ContactSolver.resume(nodes, java.util.List.of(target, floor), false, ContactMaterial.Cell::sameStructure);
+            var node = result.grid.left[0];
+            if (node.left != nodes[0].left || node.size.y != .75 || node.shift.y != .125
+                    || node.c != target || !target.sameStructure(on))
+                throw new AssertionError("lost surviving material or stale state");
+            for (var bad : new String[]{off.replace("idle", "charging"), off.replace("offline", "damaged"),
+                    off.replace("voidcraft:", "other:"), off.replace("}[", "_fake}["),
+                    off.replace("]", ",lit=true]"), off.replace("west", "east").replace("down", "up"),
+                    off.replace("charge=0", "charge=1")})
+                if (!bad.equals(off) && source.sameStructure(bad))
+                    throw new AssertionError("accepted changed transporter " + bad);
+        }
+    }
+
     private void run() throws Exception {
+        powerLoss();
         indicators();
         var poses = Files.readAllLines(Path.of("approach100.txt"));
         var a = Replay.body(poses.get(0));

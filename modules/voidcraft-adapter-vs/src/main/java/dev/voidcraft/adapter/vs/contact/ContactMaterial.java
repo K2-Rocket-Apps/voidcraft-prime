@@ -6,6 +6,7 @@ import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Deformable;
 import dev.voidcraft.model.block.BlockCollisionBox;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /** A contact survey must carry a quote from the authoritative server sample. */
 public final class ContactMaterial {
@@ -58,11 +59,26 @@ public final class ContactMaterial {
             return new Cell(side, x, y, z, state, Resistance.sampled(sample, false), false, sample.shape().get(0));
         }
 
+        // Exact idle states reported by the pad, emitter and machine block classes.
+        // Losing power after a hull cut changes only the condition indicator.
+        private static final String POWER = "condition=(?:active|offline)";
+        private static final Pattern IDLE = Pattern.compile("Block[{]voidcraft:(?:"
+                + "transporter_pad}\\[" + POWER
+                + "|transporter_emitter}\\[" + POWER + ",facing=(?:up|down|north|south|east|west)"
+                + "|(?:transporter_core_light|(?:transporter_core|pattern_buffer)"
+                + "(?:_capital|_supercapital|_strategic)?)"
+                + "}\\[charge=[0-4]," + POWER + ",facing=(?:north|south|east|west)"
+                + "),motion=idle]");
+
         // Only for material history between sealed episodes. Edit authorization
-        // still requires a fresh survey and exact world identity. Both these
-        // display levels span 0..3 and leave the collision shape unchanged.
+        // still requires a fresh survey and exact world identity.
         boolean sameStructure(String next) {
             if (state.equals(next)) return true;
+            if (state.endsWith(",motion=idle]") && IDLE.matcher(state).matches()) {
+                return state.contains("condition=active,")
+                        ? state.replace("condition=active,", "condition=offline,").equals(next)
+                        : state.replace("condition=offline,", "condition=active,").equals(next);
+            }
             if (next.length() != state.length() || !state.startsWith("Block{voidcraft:")) return false;
             int level;
             if (state.startsWith("Block{voidcraft:power_conduit}[load=")
