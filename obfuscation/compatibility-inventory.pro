@@ -96,6 +96,7 @@
 -keep class dev.voidcraft.adapter.vs.mixin.ServerPlayerVsIdentityMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ShipWeatherMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.VsActiveChunksSerializationMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.VsContactQueueMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.VsPacketServerThreadMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.VsShipDeltaFanOutMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.VsTransferReloadMixin { *; }  # voidcraft.mixins.json

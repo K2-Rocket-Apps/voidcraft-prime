@@ -133,3 +133,47 @@ cells on the server. The ground audit also failed the measured linear
 response check at step 30368 (0.00348 m/s). Successful filter calls do
 not qualify this for gameplay. Session teardown and recovery after a
 missing body still require an explicit ownership protocol.
+
+### Measured external loads before native integration (issue #995)
+
+The public level callback precedes the ship listeners and wing forces.
+Sampling there omitted real loads in the underside and falling-ship
+traces. An impulse inferred from next-step motion would also count any
+unobserved propulsion or aerodynamic load as damage.
+
+The Classic 2.4.11 Java implementation drains the queues for each moving
+body before native integration. The adapter has a narrow ADR-0002
+exception for `PhysShipImpl` as the mixin target. The public interface
+does not expose this drain. No gameplay module or collision kernel needs
+the type. The mixin leaves the original drain intact. It reads the
+queues only when the server physics thread has armed a body. Unarmed
+ships allocate no slot. The contract test checks the field descriptors
+and read sequence in the mod jar. The observed force path needs live
+requalification on a pin change.
+
+One window covers one isolated pair or one ship against terrain.
+Original forces are copied before draining. Both drains must complete
+on the physics thread before the callback can run. Identity, generation,
+step, coverage and defense validity belong in the owner's validation.
+Unsupported rotating forces, missing pairs of arm and force, repeated
+samples, stale bindings or extra queued loads must reject the trial.
+Detach the slots before submitting a response. Only the new reaction
+is flushed. The host continues to integrate propulsion and gravity.
+The owner must cancel any incomplete window before the next step.
+
+Flight 131 used Java queue snapshots on two full ships and a separate
+observer at the wrapper for comparison. All 9,410 force and torque
+comparisons matched. The two ships remained caught with 622 intersecting
+native cubes after 1,393 removals. The measured endpoint error stayed
+below 3e-9 m/s over 2,606 measured intervals. Flight 133 exercised the
+per-body slots and exposed an inline server executor during shutdown.
+An advisory edit wake may only drain on the binding thread. Skipping
+a wake does not confirm a receipt. Recovery of undelivered work on
+shutdown remains a separate requirement.
+
+The registered hook alone arms no bodies. The live qualification
+harness supplies the owner, independent wrapper observer and dispatch
+guard. None of the wrapper instrumentation, obfuscated dispatch hook
+or experimental world editor is required by the queue mixin. A normal
+server cannot enable this path until it has the authorization, recovery
+and release protocol described above.

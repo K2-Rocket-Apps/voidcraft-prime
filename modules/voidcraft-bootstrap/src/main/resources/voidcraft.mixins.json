@@ -13,6 +13,7 @@
     "VsShipDeltaFanOutMixin",
     "AssemblerAttributionMixin",
     "VsTransferReloadMixin",
+    "VsContactQueueMixin",
     "ServerPlayerHeldUseReachMixin"
   ],
   "injectors": {

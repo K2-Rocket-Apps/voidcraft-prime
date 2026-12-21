@@ -215,6 +215,9 @@ permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSJoi
 permit-test voidcraft-adapter-vs   org.valkyrienskies.core.internal.joints.VSJointAndId
 permit-test voidcraft-adapter-vs   org.valkyrienskies.mod.common.command.arguments.RelativeValue
 permit-test voidcraft-adapter-vs   org.valkyrienskies.mod.common.command.arguments.RelativeVector3
+# ADR-0182, #995. The isolated pre-dispatch hook observes the six per-body force queues and their original drain.
+# VsContactQueueContractTest pins their fields and order against the shipped VS 2.4.11 mod.
+permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.game.ships.PhysShipImpl
 # ADR-0146: every player tracking a ship is sent the same ship-data delta. The fix wraps two calls in the server ship
 # world's network pass (Et, the mixin's target, named in its @Mixin string): the codec diff (Fq) and the create path's
 # ServerShipInternal.asShipDataCommon() (returning ShipDataCommon), where it resets the ship's (Es) encoder (Fs) to a
