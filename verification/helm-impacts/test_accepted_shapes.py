@@ -90,3 +90,19 @@ class AcceptedShapes(unittest.TestCase):
             list(c.audit(rows, end, path={1: poses[:-1]}))
         with self.assertRaisesRegex(ValueError, 'endpoint'):
             list(c.audit(rows, end, path={1: poses[:-1] + [[a, a]]}))
+
+    def test_native_release_risk_counts_pairs_by_surviving_thickness(self):
+        c = self.check
+        rows = [f'VCSHAPE {side} {x} 0 0 0 0 0 1 1 1' for side in (0, 1) for x in (0, 2, 4, 6)]
+        a = [0.] * 9 + [1.]
+        b = [.6] + a[1:]
+        data = (c.HEADER.pack(1, *a, *b, 3)
+                + c.CHANGE.pack(0, 0, 0, 0, 1., .0002, 1., 1., -.4999, 0., 0.)
+                + c.CHANGE.pack(1, 2, 0, 0, 1., .2, 1., 1., .4, 0., 0.)
+                + c.CHANGE.pack(0, 4, 0, 0, 0., 1., 1., 1., 0., 0., 0.))
+        report = []
+        list(c.audit(rows, data, handoff=report.append))
+        self.assertEqual([(1, 3, 1, 1)], report)
+        report.clear()
+        list(c.audit(rows, data + c.HEADER.pack(2, *a, *([10.] + a[1:]), 0), handoff=report.append))
+        self.assertEqual([(2, 0, 0, 0)], report)

@@ -90,7 +90,14 @@ def next_host(lines, data):
     return capture
 
 
-def penetration(a, b):
+class ReleaseRisk(NamedTuple):
+    step: int
+    pairs: int
+    below_one_mm: int
+    both_at_least_half_m: int
+
+
+def overlaps(a, b):
     p, axes, size = a
     q, other, widths = b
     # Every box is contained in its original unit cube. Use its actual
@@ -98,14 +105,18 @@ def penetration(a, b):
     near = cKDTree(p).sparse_distance_matrix(cKDTree(q), np.sqrt(3) + 1e-9, output_type='coo_matrix')
     i, j = near.row, near.col
     if not len(i):
-        return 0.
+        return i, j, np.empty(0)
     directions = np.vstack((axes, other, np.cross(axes[:, None], other).reshape(-1, 3)))
     n = np.linalg.norm(directions, axis=1)
     nonzero = n > 1e-10
     planes = (directions[nonzero] / n[nonzero, None]).T
     projected = size[i] @ abs(axes @ planes) + widths[j] @ abs(other @ planes)
     overlap = projected * .5 - abs((p[i] - q[j]) @ planes)
-    return max(0., float(overlap.min(axis=1).max()))
+    return i, j, overlap.min(axis=1)
+
+
+def penetration(a, b):
+    return float(overlaps(a, b)[2].max(initial=0.))
 
 
 def between(previous, current, actual):
@@ -140,7 +151,7 @@ def between(previous, current, actual):
         yield [(local[j] @ basis[j] + origin[j], basis[j], actual[j][2]) for j in (0, 1)]
 
 
-def audit(lines, data, *, interpolate=False, path=None):
+def audit(lines, data, *, interpolate=False, path=None, handoff=None):
     index, stock = {}, []
     for line in lines:
         if 'VCSHAPE ' not in line:
@@ -211,6 +222,14 @@ def audit(lines, data, *, interpolate=False, path=None):
         yield Measurement(step, len(changes), int((remaining == 0).sum()), depth, penetration(*cubes))
         previous = poses
 
+    if handoff is not None:
+        # Use the same row ordering for whole cells and their cut versions.
+        # These bins describe the witness only. No material is forgiven.
+        i, j, depth = overlaps(*cubes)
+        smaller = np.minimum(actual[0][2][i].min(axis=1), actual[1][2][j].min(axis=1))
+        thickness = smaller[depth > 1e-7]
+        handoff(ReleaseRisk(step, len(thickness), int(sum(thickness < .001)), int(sum(thickness >= .5))))
+
 
 if __name__ == '__main__':
     import sys
@@ -235,7 +254,7 @@ if __name__ == '__main__':
     interpolate = '--interpolate' in args
     if '--host' in args:
         data = next_host(lines, data)
-    samples = list(audit(lines, data, interpolate=interpolate, path=path))
+    samples = list(audit(lines, data, interpolate=interpolate, path=path, handoff=print if '--host' in args else None))
     print(len(samples), 'accepted intervals')
     if path and not path.keys() <= {s.step for s in samples}:
         raise SystemExit('missing reconstructed interval')

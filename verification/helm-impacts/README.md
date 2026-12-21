@@ -3098,3 +3098,12 @@ A force held throughout the callback can carry a body beyond its end
 pose before reversing. Inspect pressure, rebound and local yield travel
 at these intervals. These small penetrations cannot explain the separate
 multi-metre main camera jumps.
+
+When running with `--host`, ReleaseRisk counts distinct pairs of surviving
+unit boxes overlapping by more than 1e-7 m at the final verified native
+pose. The thickness bins describe the minimum remaining dimension on
+either side of each pair. They never authorize a removal. On vs5ag,
+19 of 34 pairs include a sub-millimetre remnant, while both partners in
+the other 15 remain at least half a metre thick in all directions. The
+same counts are 80 and 53 out of 155 for vs5af and 5 and 142 out of 261
+for vs3aa. The saved partial shapes still matter at these contacts.
