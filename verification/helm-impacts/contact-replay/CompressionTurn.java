@@ -7,14 +7,16 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 /**
- * Full Endeavour 5 pair at reversal. The last interval has no external load
- * and no new mass loss. Only under those conditions can we reconstruct the
- * 20 positions from the predicted endpoint, incoming velocity and moment.
+ * Full Endeavour 5 pairs at reversal. Reconstruct the 20 poses independently
+ * from recorded native velocities, scheduled loads and the submitted moment.
+ * Both intervals have fixed mass, one has a rotating torque and point force.
  */
 final class CompressionTurn {
     private static final double DT = 1. / 60;
 
     public static void main(String[] args) throws Exception {
+        FastPass.sustainedPair("vs5ak-turn.txt.gz", 18515, 18659, 605, 5373663.401511082,
+                (solver, a, b, data) -> check(solver, a, b, data, 2, 0));
         run(2, 0);
         for (int axis = 0; axis < 3; axis++) {
             for (double change : new double[]{-.05, -.01, -.001, .001, .01, .05}) run(axis, change);
@@ -28,9 +30,6 @@ final class CompressionTurn {
 
     private static void check(ContactSolver solver, Manifold.Body a, Manifold.Body b, List<String> data,
             int axis, double change) {
-        if (data.stream().anyMatch(line -> line.startsWith("VCLOAD ADD "))) {
-            throw new AssertionError("expected a coasting pair");
-        }
         var left = path(a, 0, data, solver.torqueA, axis, 0);
         var right = path(b, 1, data, solver.torqueB, axis, change);
         int worst = 0;
@@ -56,10 +55,11 @@ final class CompressionTurn {
         // The mean of the 20 updated velocities includes 21/40 of the change.
         var dv = end.sub(centre).div(DT).sub(velocity).div(.525);
         var dw = body.inverse.transform(moment, new Vector3d()).mul(side == 0 ? -1 : 1);
+        var loads = WrenchTest.recorded(data, "VCLOAD ADD 144 18659 " + (side + 1) + " ");
         var states = new Manifold.Body[20];
         for (int i = 0; i < states.length; i++) {
             centre.fma(DT / 20, velocity.fma(.05, dv));
-            spin.fma(.05, dw);
+            spin.fma(.05, loads.torque(turn).mul(DT / host[6 + side]).add(dw));
             var inc = new Quaterniond(spin.x / 2400, spin.y / 2400, spin.z / 2400, 1).normalize();
             turn.premul(inc);
             spin.mul(inc.w);
