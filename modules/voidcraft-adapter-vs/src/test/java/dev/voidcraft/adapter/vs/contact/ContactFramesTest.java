@@ -31,6 +31,43 @@ class ContactFramesTest {
     }
 
     @Test
+    void firstPoseAndChangingGeometryWakeTheServerEvenWhenEditsAreExhausted() {
+        var tasks = new java.util.ArrayDeque<Runnable>();
+        var observed = new java.util.ArrayList<Long>();
+        var stream = new java.util.concurrent.atomic.AtomicReference<ContactFrames>();
+        var wake = new EditWindow.Signal(tasks::add, () -> {
+            var reader = stream.get();
+            var frame = reader.poll();
+            if (frame != null) observed.add(frame.last());
+            if (reader.finished()) observed.add(-1L);
+        });
+        var output = new ContactFrames(List.of(a, b), wake);
+        stream.set(output);
+        output.accept(new ShipContact.Geometry(10, pose(1), pose(-1), List.of()));
+        assertEquals(1, tasks.size());
+        tasks.remove().run();
+        assertEquals(List.of(10L), observed);
+        output.accept(new ShipContact.Geometry(11, pose(2), pose(-2), List.of()));
+        assertTrue(tasks.isEmpty());
+        output.accept(new ShipContact.Geometry(12, pose(3), pose(-3), List.of(shape(a, .5))));
+        assertEquals(1, tasks.size());
+        output.accept(new ShipContact.Geometry(13, pose(4), pose(-4), List.of(shape(a, 0))));
+        assertEquals(1, tasks.size());
+        tasks.remove().run();
+        assertEquals(List.of(10L, 13L), observed);
+        // Residual settling can run for thousands of intervals. Tick polling still
+        // carries each latest dent without scheduling a fresh send every substep.
+        output.accept(new ShipContact.Geometry(14, pose(5), pose(-5), List.of(shape(b, .9))));
+        assertTrue(tasks.isEmpty());
+        output.accept(new ShipContact.Geometry(15, pose(6), pose(-6), List.of(shape(b, 0))));
+        assertEquals(1, tasks.size());
+        tasks.remove().run();
+        output.finish();
+        tasks.remove().run();
+        assertEquals(List.of(10L, 13L, 15L, -1L), observed);
+    }
+
+    @Test
     void releaseWaitsForTheLastBatchAndCannotRestartTheOldSurvey() {
         send(4, shape(a, 0));
         send(5);

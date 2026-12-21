@@ -27,10 +27,21 @@ public final class ContactFrames implements Consumer<Geometry> {
     private final AtomicReference<Buffer> pending;
     private Buffer spare;
     private long prior;
-    private boolean started;
+    private boolean started, deformed;
     private volatile boolean invalid, closed;
 
+    private final EditWindow.Signal signal;
+
     public ContactFrames(List<Cell> survey) {
+        this(survey, null);
+    }
+
+    /**
+     * Optional coalescing wakeup for a server-side sender. Bind a presentation signal
+     * independent of the edit window. Keep polling on ticks for pure motion and retries.
+     */
+    public ContactFrames(List<Cell> survey, EditWindow.Signal signal) {
+        this.signal = signal;
         for (Cell cell : survey) {
             if (index.put(Objects.requireNonNull(cell), index.size()) != null)
                 throw new IllegalArgumentException("repeated survey cell");
@@ -47,6 +58,7 @@ public final class ContactFrames implements Consumer<Geometry> {
             invalid = true;
             return;
         }
+        boolean wake = !started;
         var buffer = pending.getAndSet(null);
         try {
             if (started && (prior == Long.MAX_VALUE || geometry.step() != prior + 1)) {
@@ -56,6 +68,10 @@ public final class ContactFrames implements Consumer<Geometry> {
             var changes = geometry.changes();
             for (int i = 0; i < changes.size(); i++) {
                 var change = changes.get(i);
+                // First deformation and fresh openings matter during impact. Leave
+                // long-running minor settling to the ordinary tick sender.
+                wake |= !deformed || change.remaining() == 0;
+                deformed = true;
                 var slot = index.get(change.cell());
                 if (slot == null) {
                     invalid = true;
@@ -71,6 +87,8 @@ public final class ContactFrames implements Consumer<Geometry> {
         } finally {
             pending.set(buffer);
         }
+        // The reader must be able to acquire the buffer before it can be signalled.
+        if (wake && signal != null) signal.publish();
     }
 
     /**
@@ -96,7 +114,9 @@ public final class ContactFrames implements Consumer<Geometry> {
 
     /** Physics writer only, after native collision has resumed for both ships. */
     public void finish() {
+        if (closed) return;
         closed = true;
+        if (!invalid && signal != null) signal.publish();
     }
 
     /**
