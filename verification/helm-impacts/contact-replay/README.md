@@ -1567,3 +1567,23 @@ produced an impossible impulse. Limit compression on exposed protected
 tiles to normal approach at the pressure point over the loaded part of
 the sweep. Keep the full final geometry check. Replay the exact forces
 and mixed ground with Rest. Step 35930 now spends 44.629 kJ in 15 passes.
+
+### Receding plate corner in keel124
+
+The measured 25280 interval failed after the reaction had converged.
+One of 24 residual contacts was still uncertified. Both plates had
+already yielded. Their centres opened by 198.5 μm, recovering the full
+163.4 μm excess. Rotation of the same supporting corner left 0.85 μm
+above the projected travel even as total overlap fell from 4.158 to
+3.995 mm. A tensile impulse cannot repair a previous step.
+
+For a withdrawing corner only, treat the extra projection as unresolved
+if its equivalent displacement on the quadratic rising curve is below
+the same geometric resolution as shared entry. Require both prior cuts,
+the same corner throughout, full recovery by centre motion and an actual
+decreasing overlap below the sum of the two elastic strokes. Retain
+all raw overlaps. The test moves the face back by 10 μm, reverses the
+opening, and separately removes each plate's history. All must refuse.
+Both replays spend 49.712 kJ and certify all 24 contacts without new
+failures. The 1,635 full-cube intersections still forbid native release.
+This criterion is a model assumption awaiting further flight validation.

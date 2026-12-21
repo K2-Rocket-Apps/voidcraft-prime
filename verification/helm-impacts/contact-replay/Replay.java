@@ -513,7 +513,7 @@ class Replay {
             String[] v = line.split(" ");
             int side = Integer.parseInt(v[0]), x = Integer.parseInt(v[1]);
             int y = Integer.parseInt(v[2]), z = Integer.parseInt(v[3]);
-            if (tag.equals("keel121") || tag.equals("keel115") || tag.equals("keel114") || tag.equals("keel112") || tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
+            if (tag.equals("keel124") || tag.equals("keel121") || tag.equals("keel115") || tag.equals("keel114") || tag.equals("keel112") || tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
                 if (v.length != 14) throw new AssertionError("missing live resistance");
                 var r = new ContactMaterial.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
                 cells.add(new ContactMaterial.Cell(side, x, y, z, v[4], r));
@@ -616,7 +616,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean measuredContact = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel121", "keel115", "keel114", "keel112", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel124", "keel121", "keel115", "keel114", "keel112", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || measuredContact) {
@@ -710,6 +710,7 @@ class Replay {
                 case "keel114" -> 2;
                 case "keel115" -> 1;
                 case "keel121" -> 3;
+                case "keel124" -> 24;
                 default -> 0;
             };
             var audit = m.inspect(a, b);
@@ -750,6 +751,27 @@ class Replay {
                         || m.unresolved(a, b) == 0)
                     throw new AssertionError("uncertified residual on overloaded plate");
                 m.reloading.put(key, residual);
+            }
+            if (tag.equals("keel124")) {
+                var x = m.all.get(1590);
+                var y = m.all.get(3886);
+                var candidates = Set.copyOf(m.close);
+                if (!m.unloading(x, y, candidates) || result.receiptEnd() != 0)
+                    throw new AssertionError("lost withdrawing corner");
+                var finish = new Vector3d(y.y);
+                var axis = m.grid.axes[1];
+                double sign = Math.signum(axis.dot(y.y.sub(x.y, new Vector3d())));
+                y.y.fma(-sign * .00001, axis);
+                if (m.unloading(x, y, candidates)) throw new AssertionError("unresolved strain");
+                y.y.set(finish).fma(-sign * .00017, axis);
+                if (m.unloading(x, y, candidates)) throw new AssertionError("closing accepted");
+                y.y.set(finish);
+                for (var plate : List.of(x, y)) {
+                    double saved = plate.q.left;
+                    plate.q.left = plate.q.price;
+                    if (m.unloading(x, y, candidates)) throw new AssertionError("no prior crush");
+                    plate.q.left = saved;
+                }
             }
             if (tag.equals("keel23") || tag.equals("keel112")) {
                 var x = m.all.get(tag.equals("keel112") ? 946 : 1845);
@@ -855,6 +877,7 @@ class Replay {
         run("keel114");
         run("keel115");
         run("keel121");
+        run("keel124");
         run("sky100");
         run("seam");
         run("slip");

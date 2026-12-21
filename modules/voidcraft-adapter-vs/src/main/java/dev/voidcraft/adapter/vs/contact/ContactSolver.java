@@ -2398,9 +2398,23 @@ class ContactSolver {
             // of any reduction in projected width caused by neighbouring cuts.
             double separation = Math.abs(endDelta.dot(end)) - Math.abs(startDelta.dot(axis));
             if (!(x.q.left < x.q.price && y.q.left < y.q.price)
-                    || !(remaining <= allowance && first - separation <= allowance)
+                    || !(first - separation <= allowance)
                     || !(closest < 6 ? sameCorner(closest, before.axes, grid.axes)
                             : sameEdges(closest, before.axes, grid.axes))) return 0;
+            if (remaining > allowance) {
+                // A rotating supporting corner can regain a small projection
+                // even after the centres have recovered the entire overload.
+                // Only classify an unresolved change of projection as such.
+                // Use the rising-curve work resolution from shareEntry and
+                // never exceed the combined unprojected elastic travel.
+                // Keep the full depth in the raw overlap and release checks.
+                if (closest >= 6 || !Double.isFinite(rightBody.mass)) return 0;
+                double leftRamp = x.ramp(i, x.size.get(i)), rightRamp = y.ramp(j, y.size.get(j));
+                double projected = Math.min(allowance, leftRamp * Math.abs(end.dot(u.end[i]))
+                        + rightRamp * Math.abs(end.dot(v.end[j])));
+                double excess = remaining - projected;
+                if (!(remaining <= leftRamp + rightRamp && excess * excess <= EPS * projected)) return 0;
+            }
             return lastDepth;
         }
         if (Math.abs(endDelta.dot(end)) > Math.abs(startDelta.dot(axis))) return lastDepth;
