@@ -241,4 +241,49 @@ class VsPairContactTest {
         assertTrue(pair.result().work() > 0);
         assertEquals(contact.issued(), pair.result().end());
     }
+
+    @Test
+    void terminalStopIncludesTheArmedIntervalThroughBothDrainsAndPublication() throws IOException {
+        var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
+        var contact = prepare(install(9, poses.get(0)), install(5, poses.get(1)));
+        var pair = new VsPairContact(new VsContactFilters(), contact, "space", 9, ids.get(9L), 5, ids.get(5L));
+        try (var dispatch = VsContactDispatch.at(level, space, Map.of(space, 1L), 1, ids, ids::get)) {
+            dispatch.afterReaction(() -> {
+                assertEquals(2, drains);
+                assertFalse(pair.retire(0));
+            });
+            assertTrue(pair.arm(dispatch, DT, 3 * DT, .02, new Vector3d(), 32,
+                    (cell, before, after) -> true, () -> failures++));
+            drain(5);
+            assertFalse(pair.retire(0));
+            assertFalse(contact.drained());
+            drain(9);
+            assertEquals(1, disables);
+            assertEquals(0, failures);
+            assertTrue(pair.retire(0));
+            assertEquals(contact.issued() == 0, contact.drained());
+        }
+        try (var next = VsContactDispatch.at(level, space, Map.of(space, 2L), 2, ids, ids::get)) {
+            assertFalse(pair.arm(next, DT, 3 * DT, .02, new Vector3d(), 32,
+                    (cell, before, after) -> true, () -> failures++));
+        }
+    }
+
+    @Test
+    void cancelledIntervalNotifiesOwnerBeforeTerminalStopCompletes() throws IOException {
+        var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
+        var contact = prepare(install(9, poses.get(0)), install(5, poses.get(1)));
+        var pair = new VsPairContact(new VsContactFilters(), contact, "space", 9, ids.get(9L), 5, ids.get(5L));
+        try (var dispatch = VsContactDispatch.at(level, space, Map.of(space, 1L), 1, ids, ids::get)) {
+            assertTrue(pair.arm(dispatch, DT, 3 * DT, .02, new Vector3d(), 32,
+                    (cell, before, after) -> true, () -> {
+                        assertFalse(pair.retire(0));
+                        failures++;
+                    }));
+            assertFalse(pair.retire(0));
+        }
+        assertEquals(1, failures);
+        assertTrue(pair.retire(0));
+        assertTrue(contact.drained());
+    }
 }

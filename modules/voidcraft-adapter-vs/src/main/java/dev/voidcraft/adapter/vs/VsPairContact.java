@@ -4,6 +4,8 @@ import dev.voidcraft.adapter.vs.contact.HostLoads;
 import dev.voidcraft.adapter.vs.contact.ShipContact;
 import dev.voidcraft.model.ship.ShipHandle;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.valkyrienskies.core.api.ships.PhysShip;
@@ -21,7 +23,9 @@ final class VsPairContact {
     private final VsContactFilters.Pair key;
     private final long leftId;
     private long last;
-    private boolean held, pending, failed, released;
+    private boolean held, failed, released;
+    private final CountDownLatch retired = new CountDownLatch(1);
+    private boolean pending, stopping;
     private ShipContact.Result result;
 
     VsPairContact(VsContactFilters filters, ShipContact contact, String dimension,
@@ -38,24 +42,60 @@ final class VsPairContact {
 
     boolean arm(VsContactDispatch dispatch, double dt, double horizon, double margin,
             Vector3dc gravity, int budget, ShipContact.Permission permission, Runnable rejected) {
-        if (pending || failed || released || !(dt > 0 && dt <= horizon && horizon <= .1)
+        if (failed || released || !(dt > 0 && dt <= horizon && horizon <= .1)
                 || !(margin >= 0 && Double.isFinite(margin)) || !gravity.isFinite() || budget <= 0) return false;
         Objects.requireNonNull(permission);
         Objects.requireNonNull(rejected);
         var acceleration = new Vector3d(gravity);
-        pending = dispatch.armPair(key, leftId, (level, step, a, b, loadsA, loadsB) -> {
-            try {
-                return solve(level, step, a, b, loadsA, loadsB, dt, horizon, margin, acceleration, budget, permission);
-            } finally {
-                pending = false;
-            }
-        }, () -> {
+        synchronized (retired) {
+            if (stopping || pending) return false;
+            pending = true;
+        }
+        boolean armed = false;
+        try {
+            armed = dispatch.armPair(key, leftId, (level, step, a, b, loadsA, loadsB) ->
+                    solve(level, step, a, b, loadsA, loadsB, dt, horizon, margin, acceleration, budget, permission),
+                    () -> {
+                        failed = true;
+                        try {
+                            rejected.run();
+                        } finally {
+                            finish();
+                        }
+                    }, this::finish);
+            if (armed) result = null;
+            return armed;
+        } finally {
+            if (!armed) finish();
+        }
+    }
+
+    private void finish() {
+        synchronized (retired) {
             pending = false;
-            failed = true;
-            rejected.run();
-        });
-        if (pending) result = null;
-        return pending;
+            if (stopping) closeProducer();
+        }
+    }
+
+    private void closeProducer() {
+        if (contact.retire(0)) retired.countDown();
+    }
+
+    // Server shutdown only. An armed window may not have reached step()
+    // yet. Keep it alive through the final reaction and witness publication.
+    // A timeout leaves ownership with this pair, never with native physics.
+    boolean retire(long waitNanos) {
+        if (waitNanos < 0) throw new IllegalArgumentException("negative wait");
+        synchronized (retired) {
+            stopping = true;
+            if (!pending) closeProducer();
+        }
+        try {
+            return retired.await(waitNanos, TimeUnit.NANOSECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     private static ShipContact.Sample sample(PhysShip ship) {

@@ -5,6 +5,8 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.joml.Matrix3dc;
 import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
@@ -95,6 +97,7 @@ public final class ShipContact {
     private final ShedMass left, right;
     private final Vector3d previousA = new Vector3d(), previousB = new Vector3d();
     private final Object lifecycle = new Object();
+    private final CountDownLatch retired = new CountDownLatch(1);
     private volatile boolean stopping;
     private volatile boolean busy;
     private boolean loaded;
@@ -259,8 +262,36 @@ public final class ShipContact {
         } finally {
             synchronized (lifecycle) {
                 busy = false;
-                if (stopping) edits.seal();
+                if (stopping) finishRetirement();
             }
+        }
+    }
+
+    private void finishRetirement() {
+        edits.seal();
+        retired.countDown();
+    }
+
+    /**
+     * Terminal server stop only. Fence new work and optionally allow the
+     * in-flight producer to finish publishing within the shutdown deadline.
+     * Never wait while holding the gate. This says nothing about delivery.
+     */
+    public boolean retire(long waitNanos) {
+        if (waitNanos < 0) throw new IllegalArgumentException("negative wait");
+        synchronized (lifecycle) {
+            stopping = true;
+            if (!busy) {
+                finishRetirement();
+                return true;
+            }
+        }
+        if (waitNanos == 0) return false;
+        try {
+            return retired.await(waitNanos, TimeUnit.NANOSECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
@@ -272,11 +303,7 @@ public final class ShipContact {
      * Only the normal, revalidating server writer may acknowledge the tail.
      */
     public boolean stopAndDrain(EditWindow window, java.util.function.LongSupplier clock, Runnable writer) {
-        synchronized (lifecycle) {
-            stopping = true;
-            if (busy) return false;
-            edits.seal();
-        }
+        if (!retire(0)) return false;
         if (!edits.drained()) window.drain(clock, writer);
         return edits.drained();
     }

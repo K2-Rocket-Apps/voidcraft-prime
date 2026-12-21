@@ -58,6 +58,10 @@ final class VsContactDispatch implements AutoCloseable {
     // Preserve survey order even when VS drains the higher id first. Check
     // the structural owner's identities against this dispatch before arming.
     boolean armPair(VsContactFilters.Pair pair, long leftId, PairStep solve, Runnable rejected) {
+        return armPair(pair, leftId, solve, rejected, () -> {});
+    }
+
+    boolean armPair(VsContactFilters.Pair pair, long leftId, PairStep solve, Runnable rejected, Runnable drained) {
         if (closed || pair.second() == null || !dimension.equals(pair.dimension())
                 || !pair.first().equals(survey.get(pair.firstId()))
                 || !pair.second().equals(survey.get(pair.secondId()))
@@ -66,10 +70,15 @@ final class VsContactDispatch implements AutoCloseable {
         var left = level.getShipById(leftId);
         var right = level.getShipById(rightId);
         return left != null && right != null && left.getId() == leftId && right.getId() == rightId
-                && arm(left, right, (a, b) -> solve.run(level, step, left, right, a, b), rejected);
+                && arm(left, right, (a, b) -> solve.run(level, step, left, right, a, b), rejected, drained);
     }
 
     boolean arm(PhysShip first, PhysShip second, BiPredicate<HostLoads, HostLoads> submit, Runnable rejected) {
+        return arm(first, second, submit, rejected, () -> {});
+    }
+
+    private boolean arm(PhysShip first, PhysShip second, BiPredicate<HostLoads, HostLoads> submit,
+            Runnable rejected, Runnable drained) {
         if (closed || window != null || !(first instanceof ForceWindow.Body left)
                 || second != null && !(second instanceof ForceWindow.Body)
                 || survey.size() != (second == null ? 1 : 2)) return false;
@@ -77,7 +86,10 @@ final class VsContactDispatch implements AutoCloseable {
         var b = second == null ? null : new Binding(second, second.getId(), survey.get(second.getId()));
         if (!valid(a, b)) return false;
         window = ForceWindow.arm(left, (ForceWindow.Body) second, () -> valid(a, b), submit, rejected,
-                completion == null ? () -> {} : completion);
+                completion == null ? drained : () -> {
+                    completion.run();
+                    drained.run();
+                });
         return window != null;
     }
 

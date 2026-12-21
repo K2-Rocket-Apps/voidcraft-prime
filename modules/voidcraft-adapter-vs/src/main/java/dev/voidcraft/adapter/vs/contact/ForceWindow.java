@@ -122,6 +122,7 @@ public final class ForceWindow {
             if (accepted) {
                 first.drainReaction();
                 if (second != null) second.drainReaction();
+                complete.run();
             }
         } catch (RuntimeException | Error failure) {
             // A partial host drain must never be retried as a new impulse.
@@ -134,10 +135,6 @@ public final class ForceWindow {
             }
             throw failure;
         }
-        if (!accepted) {
-            rejected.run();
-            return;
-        }
-        complete.run();
+        if (!accepted) rejected.run();
     }
 }

@@ -24,7 +24,7 @@ final class ForceWindowTest {
     }
 
     private static void exceptionDuringHandoff() {
-        for (int phase = 0; phase <= 3; phase++) {
+        for (int phase = 0; phase <= 4; phase++) {
             int failure = phase;
             var error = new IllegalStateException("host");
             var a = new Body();
@@ -38,7 +38,10 @@ final class ForceWindowTest {
             }, (l,r) -> {
                 if (failure == 1) throw error;
                 return true;
-            }, () -> rejects[0]++, () -> observations[0]++);
+            }, () -> rejects[0]++, () -> {
+                if (failure == 4) throw error;
+                observations[0]++;
+            });
             a.sample(1);
             try {
                 b.sample(2);
@@ -48,7 +51,7 @@ final class ForceWindowTest {
             }
             window.cancel();
             if (rejects[0] != 1 || observations[0] != 0 || a.slot.armed() || b.slot.armed()
-                    || a.drains != (phase == 3 ? 1 : 0) || b.drains != 0)
+                    || a.drains != (phase >= 3 ? 1 : 0) || b.drains != (phase == 4 ? 1 : 0))
                 throw new AssertionError("stale dispatch after host failure " + phase);
         }
     }

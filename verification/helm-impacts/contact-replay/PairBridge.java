@@ -23,8 +23,20 @@ final class PairBridge implements ShipContact.Reaction {
     @Override public boolean submit() {
         if (pair.issued() != 0 || pending == null) throw new AssertionError("incorrect submission order");
         if (accept && stopOnSubmit) {
-            var check = java.util.concurrent.CompletableFuture.supplyAsync(() ->
-                    pair.stopAndDrain(new EditWindow(1), () -> 0, () -> { throw new AssertionError("premature drain"); }));
+            var check = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                // Orbit 173 stopped during the final physics step. A zero
+                // backlog does not imply that its producer is finished.
+                if (pair.retire(1)) throw new AssertionError("in-flight step reported final");
+                Thread.currentThread().interrupt();
+                try {
+                    if (pair.retire(1000) || !Thread.currentThread().isInterrupted())
+                        throw new AssertionError("ignored interrupt");
+                } finally {
+                    Thread.interrupted();
+                }
+                return pair.stopAndDrain(new EditWindow(1), () -> 0,
+                        () -> { throw new AssertionError("premature drain"); });
+            });
             if (check.orTimeout(2, java.util.concurrent.TimeUnit.SECONDS).join())
                 throw new AssertionError("shutdown raced past host submission");
         }
@@ -254,6 +266,7 @@ final class PairBridge implements ShipContact.Reaction {
                 continue;
             }
             if (!partial || !(paid.exported() > 0)) throw new AssertionError("missing load history or export");
+            if (!pair.retire(0)) throw new AssertionError("missed final publication");
             // Orbit 169 closed with 153 paid cuts and only 152 confirmations.
             // Simulate the last missing acknowledgement on this complete pair.
             withheld(pair);
