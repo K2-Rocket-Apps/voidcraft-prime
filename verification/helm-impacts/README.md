@@ -2623,7 +2623,8 @@ that the space which the other hull occupies has really opened.
 For the disposable vanilla renderer trial, run `python3 pair_draw.py FLIGHT`
 with the same dependencies as `accepted_shapes.py`. The flight directory
 contains client.log and logs/contact-frames.bin. The render thread writes
-VCDRAW after finishing the pair, with each hull's local step, then the number
+VCDRAW after finishing the pair, with the RenderPass kind (MAIN or SECONDARY),
+each hull's local step, then the number
 of submitted cells and unsigned CRC32 for each side. Visit survivors in
 lexicographic (x, y, z) order. Include those three int32 coordinates and
 the six float64 dimensions and shifts in big-endian order per cell.
@@ -2672,13 +2673,16 @@ poses as one interval. It bounds pending entries by survey size and
 rejects broken continuity. It neither installs the renderer nor changes
 the rate at which the server may safely commit world edits.
 
-The command also compares render submission order in the integrated
+The command also compares MAIN submission order in the integrated
 client.log with the first outward host sample from hull_advance. It
 requires an intact draw followed by at least two reductions in total
 survivors before that sample. A correct old frame arriving after the
 turn cannot earn credit. This checks log order within one process,
-not screen presentation time or a remote client's latency. In vs3k
-only 3057 and 3070 qualified. The 3086 submission followed the turn.
+not screen presentation time or a remote client's latency. Historical
+logs through vs5o did not distinguish nested viewscreen draws from the
+player's view. Their geometry checks remain valid, but the pre-turn counts
+below and above are upper bounds. In vs3k only 3057 and 3070 preceded
+the turn. The new timing check rejects those unlabelled traces.
 
 **vs5l** tested the adapter buffer in the disposable transport with two
 Endeavour 5s at 101.32 m/s. This rear impact closed 19.02 m during
@@ -2687,7 +2691,9 @@ had committed 233 of 568 failures. At shutdown all 570 removals matched
 the save. The target lost 243 blocks including four reactor cores and four
 main engines. The attacking ship lost 327 including its helm. Removed
 material cost 13.924 GJ and 275 surviving cells accounted for 3.537 GJ.
-The worst server tick took 368 ms and the peak pair callback took 139 ms.
+The worst tick of the flight took 368 ms before contact. During delivery
+the peak was 200.66 ms over 35 ticks, 15 above 50 ms (contact_cost.py).
+The peak pair callback took 139 ms.
 
 All 121 sampled draw steps matched the geometry checksums. **Only 3045
 showed losses before reversal**. The next changed count at 3057 appeared
@@ -2744,3 +2750,23 @@ OverlapScan also checks that neither swept nor final intersection scans
 request an empty row. The previous replay issued 331,452 and 270,356
 such requests respectively. The new traversal skips these ranges while
 preserving the swept order and 38,703 recorded intersection hits.
+
+### Main camera and bridge viewscreen (#1020)
+
+**vs5o** repeated the rear impact with two Endeavour 5s at 101.32 m/s.
+The ships closed 19.40 m across 19 steps with failures before reversal.
+By the turn, the solver had failed 613 cells and the server had applied
+265. The save confirmed 256 target and 357 attacker losses. Of 18.457 GJ
+of material work, 15.605 GJ paid for removals and 2.852 GJ deformed 284
+survivors. Do not count exported moving mass as material work. Seven of
+17 delivery ticks exceeded 50 ms, with a maximum of 135.86 ms.
+
+The maximum computed overlap of the deformed shapes at 1,196 subsequent
+host poses was 1.24e-9 m. At the last such pose, the full cubes still
+overlapped by up to 0.775 m. The flight ended with 178 overlapping native
+pairs. The video shows the ships apparently joined through the end. This
+fails handoff and gameplay acceptance. The measured separation of the
+render origins alone cannot determine what players saw. Consecutive
+camera offsets can come from different render targets. Use RenderPass.kind()
+at submission, verify the geometry of both passes and count only the main
+framebuffer for the intact and successive pre-turn stages.

@@ -58,11 +58,29 @@ class PairDraw(unittest.TestCase):
 
     def test_integrated_log_rejects_delayed_or_unchanged_draws_before_reversal(self):
         from pair_draw import before_turn
-        initial = 'VCDRAW 39 39 2 50 2 70'
+        initial = 'VCDRAW MAIN 39 39 2 50 2 70'
         turn = 'VCPAIR LOCAL 307 42'
-        trace = self.lines + [initial, self.first, self.last]
+        first, last = [line.replace('VCDRAW ', 'VCDRAW MAIN ') for line in (self.first, self.last)]
+        trace = self.lines + [initial, first, last]
         self.assertEqual([40, 41], before_turn(trace + [turn], 307))
-        for rows in (trace, trace + [turn, turn], trace[:-1] + [self.first, turn, self.last],
-                     trace[:5] + [turn, self.first, self.last], trace[5:] + [turn]):
+        for rows in (trace, trace + [turn, turn], trace[:-1] + [first, turn, last],
+                     trace[:5] + [turn, first, last], trace[5:] + [turn]):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 before_turn(rows, 307)
+
+    def test_viewscreen_and_unlabelled_draws_cannot_prove_visible_crushing(self):
+        from pair_draw import before_turn
+        turn = 'VCPAIR LOCAL 307 42'
+        rows = ['VCDRAW 39 39 2 50 2 70', self.first, self.last]
+        with self.assertRaises(ValueError):
+            before_turn(self.lines + rows + [turn], 307)
+        initial, first, last = [row.replace('VCDRAW ', 'VCDRAW MAIN ') for row in rows]
+        aux = first.replace('MAIN', 'SECONDARY')
+        with self.assertRaisesRegex(ValueError, 'insufficient'):
+            before_turn(self.lines + [initial, aux, last, turn], 307)
+        with self.assertRaisesRegex(ValueError, 'intact'):
+            before_turn(self.lines + [initial.replace('MAIN', 'SECONDARY'), first, last, turn], 307)
+        self.assertEqual([40, 41], before_turn(self.lines + [initial, aux, first, last, turn], 307))
+        self.assertEqual((2, [40, 41]), self.verify(self.lines + [aux, first, last], self.data))
+        with self.assertRaisesRegex(ValueError, 'differently'):
+            self.verify(self.lines + [aux + '1', first, last], self.data)

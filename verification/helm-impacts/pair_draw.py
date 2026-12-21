@@ -8,6 +8,13 @@ from accepted_shapes import frames
 BOX = struct.Struct('>3i6d')
 
 
+def submission(line):
+    fields = line.partition('VCDRAW ')[2].split()
+    # Historical traces without a pass can still be audited for shape identity.
+    kind = fields.pop(0) if fields and fields[0] in ('MAIN', 'SECONDARY') else None
+    return kind, tuple(map(int, fields))
+
+
 def verify(lines, data):
     stock = [{}, {}]
     draws = {}
@@ -20,7 +27,7 @@ def verify(lines, data):
             stock[side][tuple(key)] = tuple(y - x for x, y in zip(lo, hi)) + tuple(
                 (y + x - 1) / 2 for x, y in zip(lo, hi))
         if 'VCDRAW ' in line:
-            step, other, *counts = map(int, line.partition('VCDRAW ')[2].split())
+            _, (step, other, *counts) = submission(line)
             if step != other or draws and step < max(draws):
                 raise ValueError('mixed or reversed steps')
             if draws.setdefault(step, counts) != counts:
@@ -77,7 +84,11 @@ def before_turn(lines, turn):
                     raise ValueError('duplicate turn')
                 reversed_motion = True
         if 'VCDRAW ' in line and not reversed_motion:
-            step, _, left, _, right, _ = map(int, line.partition('VCDRAW ')[2].split())
+            kind, (step, _, left, _, right, _) = submission(line)
+            if kind is None:
+                raise ValueError('unknown render pass before reversal')
+            if kind == 'SECONDARY':
+                continue
             total = left + right
             if previous is None and total != original:
                 raise ValueError('missing intact draw')
