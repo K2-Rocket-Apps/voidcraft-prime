@@ -28,6 +28,13 @@ final class CompressionTurn {
                 else failure.addSuppressed(e);
             }
         }
+        try {
+            FastPass.sustainedPair("vs5an-turn.txt.gz", 18419, 18509, 402, Double.NaN,
+                    2, 0, (solver, a, b, data) -> check(solver, a, b, data, 2, 0));
+        } catch (AssertionError e) {
+            if (failure == null) failure = e;
+            else failure.addSuppressed(e);
+        }
         if (failure != null) throw failure;
         run(2, 0);
         for (int axis = 0; axis < 3; axis++) {
