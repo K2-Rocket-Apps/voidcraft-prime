@@ -16,6 +16,13 @@ class OwnedReceipts(unittest.TestCase):
  MPART 1 -1 2 3 25
 """
 
+    def test_native_thread_crash_invalidates_even_a_complete_edit_ledger(self):
+        # The integrated server in orbit155 completed its save and the
+        # Gradle launch succeeded after the native physics thread died.
+        crash = '[Physics thread/ERROR] (FM) !!!!!!! VS PHYSICS THREAD CRASHED !!!!!!!'
+        with self.assertRaisesRegex(ValueError, 'physics thread'):
+            audit((self.trace + crash + '\nAll dimensions are saved\nBUILD SUCCESSFUL').splitlines())
+
     def test_final_edit_can_land_between_last_sample_and_release(self):
         r = audit(self.trace.splitlines())
         self.assertEqual((r.work, r.removed, r.partial), (450, 350, 100))

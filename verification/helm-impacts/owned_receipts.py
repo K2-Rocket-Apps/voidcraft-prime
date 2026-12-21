@@ -104,6 +104,8 @@ def _audit(lines, saved_losses):
     edits = []
     partial = {}
     for line in lines:
+        if 'VS PHYSICS THREAD CRASHED' in line and '[Physics thread/ERROR]' in line:
+            raise ValueError('host physics thread stopped during flight')
         marker = re.search(r'\b(?:VCERODE (\w+)|MPART) ', line)
         if not marker:
             continue

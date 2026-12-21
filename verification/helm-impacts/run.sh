@@ -42,6 +42,11 @@ if grep -q 'ASCENTTOUR FAILED' "$out/client.log"; then
 fi
 wait "$launcher" || { tail -28 "$out/client.log"; exit 1; }
 test -s "run/saves/helm-crash-$CRASH_TAG/level.dat"
+# The client can still finish its tour and save after the VS thread dies.
+if grep -F '[Physics thread/ERROR]' "$out/client.log" | grep -qF 'VS PHYSICS THREAD CRASHED'; then
+    echo "Host physics thread stopped during the flight. See $out/client.log" >&2
+    exit 1
+fi
 grep -q "All dimensions are saved" "$out/client.log"
 grep -E 'ASCENTTOUR|plate centre cell|HELMTRACE|HELMHIT|HELMSTEP|HELMNATIVE|HELMCUT|HELMCHANGE|HELMPAGE|HELMSPLIT|HELMENERGY|HELMBALANCE|HELMPAID' "$out/client.log" >"$out/trace.log"
 grep 'ASCENTTOUR DONE' "$out/client.log"
