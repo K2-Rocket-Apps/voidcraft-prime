@@ -2617,3 +2617,57 @@ a delivery-only explanation. This is a diagnostic, never an acceptance
 mode. The solver can shorten and shift a surviving box while the world
 still represents it as a full block. A loss count alone cannot establish
 that the space which the other hull occupies has really opened.
+
+### Recorded draw submissions (#1020)
+
+For the disposable vanilla renderer trial, run `python3 pair_draw.py FLIGHT`
+with the same dependencies as `accepted_shapes.py`. The flight directory
+contains client.log and logs/contact-frames.bin. The render thread writes
+VCDRAW after finishing the pair, with each hull's local step, then the number
+of submitted cells and unsigned CRC32 for each side. Visit survivors in
+lexicographic (x, y, z) order. Include those three int32 coordinates and
+the six float64 dimensions and shifts in big-endian order per cell.
+The check requires matching steps and the exact survivor set on each
+sampled draw, at least two different survivor counts during failure and coverage
+through the last failure. It checks the input to the renderer. It cannot
+see the output pixels, check the camera or exclude a second mesh. Review
+the video as well, and check the actual poses independently.
+
+The first test sent stock once over Fabric and relayed every accepted
+geometry to the integrated client. For vs3j at 101.32 m/s, all 84 distinct
+drawn steps matched the solver's surviving cells and dimensions. Only step
+3152 was submitted between the first and last failures. The next drawn
+step already had 1,951 missing cells. This flight **fails** for skipped
+progression. The server confirmed all 1,951 edits, but only 643 at reversal.
+The pair remained held, and the peak server tick was 203 ms.
+
+In **vs3k**, an automated Minecraft helm flight at 100.65 m/s, the trial
+culled internal faces between full opaque cells. The renderer submitted
+82 distinct matching steps. The compressed fixture covers the start
+through step 3107 inclusive. Its 4,872 surveyed positions and boxes match
+vs3f exactly. Run `python3 -m unittest test_pair_draw` to replay it.
+
+| Draw step | Endeavour 3 | Endeavour 5 |
+| --- | ---: | ---: |
+| 3048 | 2436 | 2436 |
+| 3057 | 2377 | 2428 |
+| 3070 | 1533 | 2354 |
+| 3086 | 682 | 2335 |
+| 3107 | 676 | 2335 |
+
+The bodies closed another 38.05 m from first work to reversal. Failures
+occurred in 33 closing intervals. Only 178 of 1,858 were applied to the
+world by reversal. The save eventually confirmed all 1,861 removals,
+including four target reactor cores and its helm. The archive accounted
+for 5.335 GJ in removals and 0.209 GJ on 470 survivors. At 1,217 observed
+next host poses the deepest intersection between solver shapes was below
+1e-7 m. Using full native cells instead produces up to 0.908 m of overlap.
+The pair was still held at exit. The peak server tick was 168 ms.
+
+This **fails gameplay acceptance**. From the overhead helm camera the
+ships still appeared to merge in a few jumps. The disposable renderer
+did not resolve Minecraft edit latency, native handoff or frame pacing.
+The adapter's ContactFrames transfers the latest paid changes and both
+poses as one interval. It bounds pending entries by survey size and
+rejects broken continuity. It neither installs the renderer nor changes
+the rate at which the server may safely commit world edits.
