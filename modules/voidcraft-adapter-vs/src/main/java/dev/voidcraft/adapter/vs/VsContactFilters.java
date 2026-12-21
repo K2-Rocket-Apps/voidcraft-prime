@@ -359,7 +359,7 @@ final class VsContactFilters {
         return true;
     }
 
-    private static boolean liveBody(PhysShip body, long id) {
+    static boolean liveBody(PhysShip body, long id) {
         if (body == null || body.getId() != id || body.isStatic()) return false;
         // The survey and lever arms assume one metre per model unit (ADR-0006).
         // Recheck before sending either reaction as well as before acquisition.
