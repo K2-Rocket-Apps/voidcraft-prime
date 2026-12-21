@@ -2378,3 +2378,55 @@ It cannot certify a clean release, replication before reversal, persistence
 of partial deformation or recovery after a process crash. A false return
 from stopAndDrain requires another poll or durable recovery. Never clear an
 undelivered contact on the strength of a shutdown notification.
+
+### Motion and work in the isolated space tests
+
+These runs use full-sized ships and a seated Survival helm in a prepared
+corridor. The test adapter owns one pair. Normal play, a dedicated server,
+defenses and a transition back to native collision handling still need
+separate verification.
+
+| Flight | First loaded radial speed | Saved losses by hull | Work on failures | Work on survivors | Export | Client at first opening | Ticks over 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 182 | 50.009 m/s | 166 + 388 | 1,330.76 MJ | 254.06 MJ | 342.54 MJ | 281/554 | 2/15 |
+| 184 | 100.146 m/s | 556 + 1,217 | 4,743.74 MJ | 477.11 MJ | 4,640.41 MJ | 1,773/1,773 | 9/18 |
+| 185 | 50.009 m/s | 165 + 392 | 1,342.76 MJ | 242.64 MJ | 343.97 MJ | 557/557 | 5/32 |
+
+The archive audit checks that the sum of paid cell costs and lost
+resistance in surviving cells equals the solver work. Export is the energy
+carried by shed mass. The client census measures occupied positions.
+Rendering and post-impact control require separate observations.
+
+For these three captures, use the native body slots 1 and 2 in survey
+order. Check the load map for a different session. The motion check
+integrates all measured wrapper forces and torques over 20 substeps per
+interval and tracks a fixed material point through changes of origin.
+Only samples with a successor are testable. The last callback and any
+failure beyond it remain unverified.
+
+```sh
+python3 - client.log.gz census trial-pair.vcp <<'PY'
+import gzip, sys
+from pathlib import Path
+from scheduled_loads import coupled
+from owned_receipts import audit_pair_archive
+with gzip.open(sys.argv[1], 'rt') as source:
+    trace = source.readlines()
+rows = coupled(trace, (1, 2))
+for row in rows:
+    if max(row.linear, row.position) > 1e-6 or max(row.angular, row.rotation) > 1e-8:
+        raise ValueError(row)
+with open(sys.argv[2]) as f:
+    saved = {tuple(map(int, line.split('=')[0].split(','))) for line in f}
+print(audit_pair_archive(Path(sys.argv[3]).read_bytes(), trace, saved))
+PY
+```
+
+Run 186 failed at 304.625 m/s. The server had applied 89 of 2,254
+failures at first radial opening. At callback 50159 the second ship
+repeated its previous pose despite a speed of about 293 m/s. The
+server had applied 223 of 2,658 failures. The client lost tracking.
+The final save showed 1,483 + 1,175 losses. The first 63 measured
+intervals agreed with the wrapper loads. That cannot validate the
+missing sweep. Keep the failed interval in the log. The archive check
+must reject the flight.

@@ -135,3 +135,39 @@ class Survivor(unittest.TestCase):
             if not side:
                 self.assertGreater(math.dist(expected, velocity), .00046)
             self.assertLess(math.dist(expected, [a-b for a,b in zip(velocity, correction)]), 2e-9)
+
+
+class CoupledLoads(unittest.TestCase):
+    def test_100_mps_helm_crush_actual_dispatched_forces_drive_both_bodies(self):
+        data = Path(__file__).with_name("orbit184-host.txt").read_text().splitlines()
+        first, second = scheduled_loads.coupled(data, (1, 2))
+        self.assertEqual([(31805, 1), (31805, 2)], [(r.step, r.body) for r in (first, second)])
+        for row in (first, second):
+            self.assertLess(row.linear, 1e-6)
+            self.assertLess(row.angular, 1e-8)
+        bad = [s for s in data if " 1 P " not in s]
+        self.assertGreater(scheduled_loads.coupled(bad, (1, 2))[0].linear, .1)
+        for omitted in ("VCPAIR LOCAL 31811", "VCERODE INPUT 31805", "VCPAIR MOTION 31811", "VCLOAD END 20790", "VCERODE INPUT 31811", "VCERODE HOST 31811"):
+            with self.assertRaises(ValueError):
+                scheduled_loads.coupled([s for s in data if not s.startswith(omitted)], (1, 2))
+
+    def test_a_held_pose_or_unmeasured_rotation_cannot_pass_on_velocity_alone(self):
+        data = Path(__file__).with_name("orbit184-host.txt").read_text().splitlines()
+        left, right = scheduled_loads.coupled(data, (1, 2))
+        for row in (left, right):
+            self.assertLess(row.position, 1e-6)
+            self.assertLess(row.rotation, 1e-8)
+        motion = next(s.split() for s in data if s.startswith("VCPAIR MOTION 31811"))
+        original = list(data)
+        for prefix, offset in (("VCPAIR MOTION 31811", 4), ("VCERODE INPUT 31811", 21)):
+            idx = next(i for i, s in enumerate(data) if s.startswith(prefix))
+            fields = data[idx].split()
+            if prefix.startswith("VCPAIR"):
+                fields[offset] = str(float(motion[offset]) + .1)
+            else:
+                fields[offset:offset+4] = ['1', '0', '0', '0']
+            data[idx] = ' '.join(fields)
+            row = scheduled_loads.coupled(data, (1, 2))[0]
+            self.assertLess(row.linear, 1e-6)
+            self.assertGreater(row.position if offset == 4 else row.rotation, .05)
+            data = list(original)

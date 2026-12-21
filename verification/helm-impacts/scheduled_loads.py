@@ -18,7 +18,22 @@ class Residual(NamedTuple):
     angular: float
 
 
+class MotionResidual(NamedTuple):
+    step: int
+    body: int
+    linear: float
+    angular: float
+    position: float
+    rotation: float
+
+
 def advance(v, w, mass, moment, q, loads, *, orientation=False, gravity_y=-10.):
+    linear, angular, turn, _ = _integrate(v, w, mass, moment, q, loads, gravity_y)
+    return turn if orientation else (linear, angular)
+
+
+def _integrate(v, w, mass, moment, q, loads, gravity_y):
+    displacement = [0., 0., 0.]
     if min(mass, moment) <= 0 or abs(math.hypot(*q) - 1) > 1e-8:
         raise ValueError('invalid body')
     v, w = list(v), list(w)
@@ -34,6 +49,8 @@ def advance(v, w, mass, moment, q, loads, *, orientation=False, gravity_y=-10.):
                 for i in range(3):
                     t[i] += m[i]
         v = [x + y / (1200 * mass) for x, y in zip(v, f)]
+        for i in range(3):
+            displacement[i] += v[i] / 1200
         raw = [x + y / (1200 * moment) for x, y in zip(w, t)]
         scale = math.hypot(2400., *raw)
         w = [x * 2400 / scale for x in raw]
@@ -44,7 +61,7 @@ def advance(v, w, mass, moment, q, loads, *, orientation=False, gravity_y=-10.):
             s*q[3] - math.fsum(axis[i]*q[i] for i in range(3))]
     if not all(map(math.isfinite, v + w)):
         raise ValueError('invalid integration')
-    return q if orientation else (v, w)
+    return v, w, q, displacement
 
 
 def pair(lines, ids):
@@ -55,14 +72,38 @@ def ground(lines, ids):
     return audit(lines, ids, landing=True)
 
 
-def audit(lines, ids, *, landing):
+def coupled(lines, ids):
+    """Integrated zero-gravity pair. MOTION is sampled before native integration.
+
+    Compare host velocities to the next observed sample. Use the wrapper's
+    actual force queues, including both applied thrust and any response.
+    """
+    return audit(lines, ids, landing=False, coupled_space=True)
+
+
+def audit(lines, ids, *, landing, coupled_space=False):
     if len(ids) != 2 or ids[0] == ids[1]:
         raise ValueError('need distinct native bodies')
     frames, loads = {}, {}
+    local = {}
     current = None
     last = None
     for line in lines:
         record = line.partition('LAND ' if landing else 'VCERODE ')[2].split()
+        if coupled_space:
+            row = line.partition('VCPAIR ')[2].split()
+            if row[:1] == ['LOCAL']:
+                step, tick = map(int, row[1:])
+                if step in local or (local and tick != local[next(reversed(local))]+1):
+                    raise ValueError('invalid local step sequence')
+                local[step] = tick
+            elif row[:1] == ['MOTION']:
+                step, closing, *pose = row[1:]
+                if len(pose) != 18 or int(step) not in local or not math.isfinite(float(closing)):
+                    raise ValueError('missing host pose')
+                record = ['DRIVE', step, *pose[6:], *pose[:6]]
+            elif record[:1] == ['DRIVE']:
+                raise ValueError('mixed host formats')
         if landing and record and record[0] == 'INPUT':
             _, k, *raw = record
             if int(k) in frames or len(raw) != 33:
@@ -111,28 +152,49 @@ def audit(lines, ids, *, landing):
             raise ValueError('unknown wrapper event')
     if current is not None:
         raise ValueError('incomplete dispatch')
+    if coupled_space and (list(local) != list(frames) or any(
+            set(f) != {'EXTERNAL', 'HOST', 'DRIVE', 'INPUT'} for f in frames.values())):
+        raise ValueError('missing pair sample')
     out = []
-    for k in list(frames)[:-1]:
-        if k + 6 not in frames or k not in loads:
+    for k, end in zip(frames, list(frames)[1:]):
+        if end <= k or (not coupled_space and end != k + 6) or k not in loads:
             raise ValueError(f'missing sample or batch at {k}')
         batch = loads[k]
         for body in ids[:1] if landing else ids:
-            if not batch[body]:
+            if not coupled_space and not batch[body]:
                 raise ValueError(f'missing native loads at {k} on body {body}')
         if landing:
-            a, b = frames[k], frames[k+6]
+            a, b = frames[k], frames[end]
             v, w = advance(a[3:6], a[6:9], a[24], a[25], a[29:33], batch[ids[0]])
             out.append(Residual(k, ids[0], math.dist(v, b[3:6]), math.dist(w, b[6:9])))
             continue
-        if set(frames[k]) != {'EXTERNAL', 'HOST', 'DRIVE', 'INPUT'} or 'DRIVE' not in frames[k+6]:
+        if set(frames[k]) != {'EXTERNAL', 'HOST', 'DRIVE', 'INPUT'} or 'DRIVE' not in frames[end]:
             raise ValueError('incomplete pair frame')
-        before, after = frames[k], frames[k+6]['DRIVE']
+        before, after = frames[k], frames[end]['DRIVE']
         start = before['DRIVE']
         for i, body in enumerate(ids):
             j = i*3
-            v, w = advance(start[j:j+3], start[6+j:9+j], before['EXTERNAL'][i],
-                           before['HOST'][6+i], before['INPUT'][18+4*i:22+4*i], batch[body])
-            out.append(Residual(k, body, math.dist(v, after[j:j+3]), math.dist(w, after[6+j:9+j])))
+            velocity, spin, q, travel = _integrate(
+                start[j:j+3], start[6+j:9+j], before['EXTERNAL'][i], before['HOST'][6+i],
+                before['INPUT'][18+4*i:22+4*i], batch[body], 0. if coupled_space else -10.)
+            linear = math.dist(velocity, after[j:j+3])
+            angular = math.dist(spin, after[6+j:9+j])
+            if not coupled_space:
+                out.append(Residual(k, body, linear, angular))
+                continue
+            # Compare the same model point across a native centre-of-mass rebuild.
+            # Rotation is measured in radians and respects the quaternion double cover.
+            nxt = frames[end]
+            target = nxt['INPUT'][18+4*i:22+4*i]
+            if abs(math.hypot(*target)-1) > 1e-8:
+                raise ValueError('invalid measured rotation')
+            chord = min(math.dist(target, q), math.dist(target, [-v for v in q]))
+            rotation = 4*math.asin(chord/2)
+            shift = [nxt['HOST'][j+t] - before['HOST'][j+t] for t in range(3)]
+            world = rotate(target, shift)
+            predicted = [start[12+j+t] + travel[t] + world[t] for t in range(3)]
+            position = math.dist(predicted, after[12+j:15+j])
+            out.append(MotionResidual(k, body, linear, angular, position, rotation))
     if not out:
         raise ValueError('no measured intervals')
     return out
