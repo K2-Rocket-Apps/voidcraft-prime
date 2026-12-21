@@ -94,6 +94,33 @@ final class PairBridge implements ShipContact.Reaction {
         var free = new ShipContact.Drive(zero, zero, zero, zero, new Vector3d(0, -10, 0));
         double dt = 1. / 60;
         ShipContact.Permission allowed = (cell, before, after) -> kg.containsKey(cell) && before > after;
+        // A worker may finish the survey several ticks before claim.
+        // The first paid step would refuse these hosts. Never switch off
+        // native collision for the pair when that is known up front.
+        var prepared = new ShipContact(cells, kg, sample(a), sample(b));
+        if (!(prepared.entryGap(sample(a), sample(b), 3 * dt, 0) > 0))
+            throw new AssertionError("lost intact approach");
+        for (var side : new Manifold.Body[]{a, b}) {
+            var lighter = new ShipContact.Sample(side.p, side.origin, side.q, side.v,
+                    side.spin, side.mass - 1000, side.I);
+            if (prepared.entryGap(side == a ? lighter : sample(a),
+                    side == b ? lighter : sample(b), 3 * dt, 0) > 0)
+                throw new AssertionError("armed stale mass");
+            side.origin.x += .01;
+            if (prepared.entryGap(sample(a), sample(b), 3 * dt, 0) > 0)
+                throw new AssertionError("armed stale centroid");
+            side.origin.x -= .01;
+            double moment = side.I.m00();
+            side.I.scaling(moment * 1.01);
+            if (prepared.entryGap(sample(a), sample(b), 3 * dt, 0) > 0)
+                throw new AssertionError("armed stale inertia");
+            side.I.scaling(moment);
+        }
+        if (!(prepared.entryGap(sample(a), sample(b), 3 * dt, 0) > 0))
+            throw new AssertionError("refusal consumed survey");
+        prepared.seal();
+        if (prepared.entryGap(sample(a), sample(b), 3 * dt, 0) > 0)
+            throw new AssertionError("armed retired survey");
         // In keel116 both masses matched, but the upper centre had a
         // persistent 0.43 micrometre difference after the native rebuild.
         var left = Replay.body(poses.get(0));

@@ -62,14 +62,21 @@ final class ShedMass {
     // A refused reaction may be retried without advancing any ledger state.
     record Frame(Body body, Vector3d arm, Vector3d jump) {}
 
+    private boolean rebuilt(Body host) {
+        return host.origin.distance(expectedOrigin) <= 2e-6 && classic.rebuilt(host);
+    }
+
+    boolean matchesSurvey(Body host) {
+        return classic != null && !finished && host.mass == expectedMass && rebuilt(host);
+    }
+
     Frame frame(ContactSolver solver, Body host, Vector3dc velocity, Vector3dc spin, Vector3dc previousArm) {
         if (classic == null || !current(solver) || !(host.mass >= expectedMass && host.mass <= initialMass)
                 || !host.p.isFinite() || !host.origin.isFinite() || !host.spin.isFinite()
                 || !(Math.abs(host.q.lengthSquared() - 1) < 1e-8)
                 || !host.I.isFinite() || !(host.I.m00() > 0)
                 || !host.I.equals(new Matrix3d().scaling(host.I.m00()))
-                || host.mass == expectedMass && (host.origin.distance(expectedOrigin) > 2e-6
-                        || !classic.rebuilt(host))) {
+                || host.mass == expectedMass && !rebuilt(host)) {
             throw new IllegalArgumentException("inconsistent surviving hull sample");
         }
 

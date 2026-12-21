@@ -164,8 +164,14 @@ public final class ShipContact {
 
     /** Filter lead check for an eligible pair. Margin bounds extra point travel in metres. */
     public double entryGap(Sample a, Sample b, double seconds, double margin) {
-        return solver.failureCount == 0 ? Envelope.entryGap(solver, a.body(), b.body(), seconds, margin)
-                : Double.NEGATIVE_INFINITY;
+        if (busy || observedA != null || solver.failureCount != 0 || edits.drained()) return Double.NEGATIVE_INFINITY;
+        var first = a.body();
+        var second = b.body();
+        double gap = Envelope.entryGap(solver, first, second, seconds, margin);
+        // An index can outlive its mass census. Recheck before asking
+        // Classic to disable a contact the first step would have to veto.
+        return gap > 0 && left.matchesSurvey(first) && right.matchesSurvey(second)
+                ? gap : Double.NEGATIVE_INFINITY;
     }
 
     public double clearance(Sample a, Sample b) {
