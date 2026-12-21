@@ -6,11 +6,14 @@ import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
-/** Meshes use tile-local X/Z and a shared sixteen-block height/color profile on every tile edge. */
+/** Tile-local geometry, with the same edge height at every point shared by neighboring meshes. */
 public final class TerrainLodMesh {
     private static final int CELLS = 8;
-    private static final int EDGE_STEP = 16;
-    public static final int MAX_VERTICES = (CELLS * CELLS * 4 + 4 * CELLS * 3) * 3;
+    private static final int ROOT_EDGE = 128;
+    private static final int EDGE = 16;
+    private static final int WEIGHT_BITS = 6;
+    private static final int MAX_WEIGHT = (1 << WEIGHT_BITS) - 1;
+    public static final int MAX_VERTICES = (CELLS * CELLS * 4 + 4 * CELLS) * 3;
     private final Vertex[] vertices;
     private final int count;
     private final float bottom;
@@ -44,16 +47,32 @@ public final class TerrainLodMesh {
         Sample sample(int x, int z);
     }
 
-    public record Sample(float height, int rgb) {
+    public enum Material {
+        GRASS, OAK_FOREST, SPRUCE_FOREST, WATER, SAND, STONE, SNOW, TERRACOTTA
     }
 
-    public record Vertex(int x, float y, int z, int rgb) {
+    public record Sample(float height, int rgb, Material material) {
+    }
+
+    public record Vertex(int x, float y, int z, int rgb, int materialsLow, int materialsHigh) {
+    }
+
+    private record ShadedColumn(float height, int rgb, int materialsLow, int materialsHigh) {
+        static ShadedColumn from(Sample sample) {
+            int material = sample.material().ordinal();
+            int weight = MAX_WEIGHT << ((material % 4) * WEIGHT_BITS);
+            return new ShadedColumn(sample.height(), sample.rgb(), material < 4 ? weight : 0,
+                    material >= 4 ? weight : 0);
+        }
+    }
+
+    private record Point(int x, int z, ShadedColumn sample) {
     }
 
     private static final class Builder {
         private final Tile tile;
         private final Surface surface;
-        private final Map<Long, Sample> samples = new HashMap<>();
+        private final Map<Long, ShadedColumn> samples = new HashMap<>();
         private final Vertex[] vertices = new Vertex[MAX_VERTICES];
         private int count;
         private float bottom = Float.POSITIVE_INFINITY;
@@ -66,10 +85,11 @@ public final class TerrainLodMesh {
 
         TerrainLodMesh build() {
             int size = tile.blocks();
-            int step = size / CELLS;
+            int step = size == TerrainLodPlan.ROOT ? ROOT_EDGE : size / CELLS;
             for (int z = 0; z < size; z += step) {
                 for (int x = 0; x < size; x += step) {
-                    Vertex centre = vertex(x + step / 2, z + step / 2);
+                    ShadedColumn fill = sample(x + step / 2, z + step / 2);
+                    Point centre = new Point(x + step / 2, z + step / 2, fill);
                     side(centre, x, z, 0, 1, step, x == 0);
                     side(centre, x, z + step, 1, 0, step, z + step == size);
                     side(centre, x + step, z + step, 0, -1, step, x + step == size);
@@ -79,11 +99,12 @@ public final class TerrainLodMesh {
             return new TerrainLodMesh(vertices, count, bottom, top);
         }
 
-        private void side(Vertex centre, int x, int z, int dx, int dz, int length, boolean outside) {
-            int step = outside ? Math.min(length, EDGE_STEP) : length;
-            Vertex from = vertex(x, z);
+        private void side(Point centre, int x, int z, int dx, int dz, int length, boolean outside) {
+            int edge = edgeSpacing(dx == 0 ? tile.x() + x : tile.z() + z);
+            int step = outside ? Math.min(length, edge) : length;
+            Point from = vertex(x, z);
             for (int offset = step; offset <= length; offset += step) {
-                Vertex to = vertex(x + dx * offset, z + dz * offset);
+                Point to = vertex(x + dx * offset, z + dz * offset);
                 add(centre);
                 add(from);
                 add(to);
@@ -91,46 +112,88 @@ public final class TerrainLodMesh {
             }
         }
 
-        private void add(Vertex vertex) {
-            vertices[count++] = vertex;
-            bottom = Math.min(bottom, vertex.y());
-            top = Math.max(top, vertex.y());
+        private void add(Point point) {
+            ShadedColumn sample = point.sample();
+            vertices[count++] = new Vertex(point.x(), sample.height(), point.z(), sample.rgb(),
+                    sample.materialsLow(), sample.materialsHigh());
+            bottom = Math.min(bottom, sample.height());
+            top = Math.max(top, sample.height());
         }
 
-        private Vertex vertex(int x, int z) {
+        private Point vertex(int x, int z) {
             int size = tile.blocks();
-            boolean xEdge = x == 0 || x == size;
-            boolean zEdge = z == 0 || z == size;
-            Sample sample;
-            if (xEdge && z % EDGE_STEP != 0) {
-                int anchor = z / EDGE_STEP * EDGE_STEP;
-                sample = interpolate(sample(x, anchor), sample(x, anchor + EDGE_STEP), z - anchor);
-            } else if (zEdge && x % EDGE_STEP != 0) {
-                int anchor = x / EDGE_STEP * EDGE_STEP;
-                sample = interpolate(sample(anchor, z), sample(anchor + EDGE_STEP, z), x - anchor);
+            int worldX = tile.x() + x;
+            int worldZ = tile.z() + z;
+            // At a junction with a root edge, use its resolved height as the fine edge anchor.
+            int offsetZ = Math.floorMod(worldZ, EDGE);
+            int offsetX = Math.floorMod(worldX, EDGE);
+            ShadedColumn surfaceSample;
+            if ((x == 0 || x == size) && !rootAxis(worldX) && offsetZ != 0) {
+                int start = z - offsetZ;
+                surfaceSample = interpolate(rootEdgeSample(x, start), rootEdgeSample(x, start + EDGE), offsetZ, EDGE);
+            } else if ((z == 0 || z == size) && !rootAxis(worldZ) && offsetX != 0) {
+                int start = x - offsetX;
+                surfaceSample = interpolate(rootEdgeSample(start, z), rootEdgeSample(start + EDGE, z), offsetX, EDGE);
             } else {
-                sample = sample(x, z);
+                surfaceSample = rootEdgeSample(x, z);
             }
-            return new Vertex(x, sample.height(), z, sample.rgb());
+            return new Point(x, z, surfaceSample);
         }
 
-        private Sample sample(int x, int z) {
+        private ShadedColumn rootEdgeSample(int x, int z) {
+            int worldX = tile.x() + x;
+            int worldZ = tile.z() + z;
+            int offsetZ = Math.floorMod(worldZ, ROOT_EDGE);
+            int offsetX = Math.floorMod(worldX, ROOT_EDGE);
+            if (rootAxis(worldX) && offsetZ != 0) {
+                int start = z - offsetZ;
+                return interpolate(sample(x, start), sample(x, start + ROOT_EDGE), offsetZ, ROOT_EDGE);
+            }
+            if (rootAxis(worldZ) && offsetX != 0) {
+                int start = x - offsetX;
+                return interpolate(sample(start, z), sample(start + ROOT_EDGE, z), offsetX, ROOT_EDGE);
+            }
+            return sample(x, z);
+        }
+
+        private ShadedColumn sample(int x, int z) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new CancellationException();
             }
-            long key = ((long) x << 32) | z;
-            return samples.computeIfAbsent(key, ignored -> surface.sample(tile.x() + x, tile.z() + z));
+            long key = ((long) x << 32) | (z & 0xffffffffL);
+            return samples.computeIfAbsent(key,
+                    ignored -> ShadedColumn.from(surface.sample(tile.x() + x, tile.z() + z)));
         }
 
-        private static Sample interpolate(Sample a, Sample b, int offset) {
-            float height = a.height() + (b.height() - a.height()) * (offset / (float) EDGE_STEP);
-            int rgb = 0;
-            for (int shift = 0; shift <= 16; shift += 8) {
-                int from = a.rgb() >> shift & 255;
-                int to = b.rgb() >> shift & 255;
-                rgb |= ((from * (EDGE_STEP - offset) + to * offset) / EDGE_STEP) << shift;
+        private static int edgeSpacing(int axis) {
+            return rootAxis(axis) ? ROOT_EDGE : EDGE;
+        }
+
+        private static boolean rootAxis(int axis) {
+            return Math.floorMod(axis, TerrainLodPlan.ROOT) == 0;
+        }
+
+        private static ShadedColumn interpolate(ShadedColumn a, ShadedColumn b, int offset, int step) {
+            if (offset == 0) {
+                return a;
             }
-            return new Sample(height, rgb);
+            float height = a.height() + (b.height() - a.height()) * (offset / (float) step);
+            return new ShadedColumn(height, blend(a.rgb(), b.rgb(), offset, step, 8),
+                    blend(a.materialsLow(), b.materialsLow(), offset, step, WEIGHT_BITS),
+                    blend(a.materialsHigh(), b.materialsHigh(), offset, step, WEIGHT_BITS));
+        }
+
+        // Both RGB and the four weights in a group fit exactly in 24 bits.
+        private static int blend(int a, int b, int offset, int step, int bits) {
+            int mask = (1 << bits) - 1;
+            int result = 0;
+            for (int shift = 0; shift < 24; shift += bits) {
+                int from = a >> shift & mask;
+                int to = b >> shift & mask;
+                int value = (from * (step - offset) + to * offset + step / 2) / step;
+                result |= value << shift;
+            }
+            return result;
         }
     }
 }

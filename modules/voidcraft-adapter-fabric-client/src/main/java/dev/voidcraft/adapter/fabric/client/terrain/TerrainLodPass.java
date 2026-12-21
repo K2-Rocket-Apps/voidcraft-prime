@@ -40,12 +40,16 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
 import org.slf4j.Logger;
@@ -54,10 +58,16 @@ import org.slf4j.LoggerFactory;
 /** Opaque terrain after vanilla block layers and before entities, with a render-thread-owned VBO cache. */
 public final class TerrainLodPass {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/terrain-lod");
-    private static final TerrainLodPass PASS = new TerrainLodPass();
     private static final int MAX_PENDING = 32;
-    private static final int GPU_BYTES_PER_VERTEX = 20;
+    private static final VertexFormat VERTEX_FORMAT = DefaultVertexFormat.POSITION_COLOR_TEX;
+    private static final int GPU_BYTES_PER_VERTEX = VERTEX_FORMAT.getVertexSize() + Integer.BYTES;
     private static final float NEAR = 0.05f;
+    private static final List<ResourceLocation> MATERIAL_SPRITES = List.of(
+            new ResourceLocation("block/grass_block_top"), new ResourceLocation("block/oak_leaves"),
+            new ResourceLocation("block/spruce_leaves"), new ResourceLocation("block/water_still"),
+            new ResourceLocation("block/sand"), new ResourceLocation("block/stone"),
+            new ResourceLocation("block/snow"), new ResourceLocation("block/red_terracotta"));
+    private static final TerrainLodPass PASS = new TerrainLodPass();
     private static ShaderInstance shader;
 
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS,
@@ -70,7 +80,7 @@ public final class TerrainLodPass {
     private final Map<Tile, Future<TerrainLodMesh>> pending = new LinkedHashMap<>();
     private final Map<Tile, GpuTile> cache = new LinkedHashMap<>();
     private final List<GpuTile> visible = new ArrayList<>();
-    private final BufferBuilder builder = new BufferBuilder(TerrainLodMesh.MAX_VERTICES * 16);
+    private final BufferBuilder builder = new BufferBuilder(TerrainLodMesh.MAX_VERTICES * VERTEX_FORMAT.getVertexSize());
     private final Matrix4f modelView = new Matrix4f();
     private final double[] depthRange = new double[2];
     private TerrainLodSettings settings = TerrainLodSettings.defaults();
@@ -81,6 +91,11 @@ public final class TerrainLodPass {
     private Set<Tile> desired = Set.of();
     private Iterator<Tile> requests = List.<Tile>of().iterator();
     private final List<GpuTile> drawable = new ArrayList<>();
+    private final List<Tile> uncovered = new ArrayList<>();
+    private final Matrix4f lowerSprites = new Matrix4f();
+    private final Matrix4f upperSprites = new Matrix4f();
+    private ShaderInstance materialShader;
+    private ShaderInstance sourceShader;
     private int gpuBytes;
     private boolean failed;
 
@@ -93,7 +108,7 @@ public final class TerrainLodPass {
             shader = null;
             try {
                 context.register(new ResourceLocation("voidcraft", "terrain_lod"),
-                        DefaultVertexFormat.POSITION_COLOR, loaded -> shader = loaded);
+                        VERTEX_FORMAT, loaded -> shader = loaded);
             } catch (Exception | LinkageError failure) {
                 LOGGER.warn("Distant terrain is disabled because its shader failed to load", failure);
             }
@@ -109,10 +124,11 @@ public final class TerrainLodPass {
 
     private void tick(Minecraft client) {
         TerrainLodSettings next = GraphicsSettingsHolder.get().terrainLod();
-        if (level != client.level || !next.equals(settings)) {
+        if (level != client.level || !next.equals(settings) || sourceShader != shader) {
             reset();
             settings = next;
             level = client.level;
+            sourceShader = shader;
         }
         if (failed) {
             return;
@@ -140,8 +156,8 @@ public final class TerrainLodPass {
 
     private static boolean active(Camera camera) {
         Minecraft client = Minecraft.getInstance();
-        return shader != null && PASS.source != null && !PASS.failed && !RenderPass.secondary()
-                && PASS.eligible(client) && camera.isInitialized() && camera.getFluidInCamera() == FogType.NONE
+        return shader != null && shader == PASS.sourceShader && PASS.source != null && !PASS.failed
+                && !RenderPass.secondary() && PASS.eligible(client) && camera.isInitialized() && camera.getFluidInCamera() == FogType.NONE
                 && !PASS.level.effects().isFoggyAt(camera.getBlockPosition().getX(), camera.getBlockPosition().getZ())
                 && !client.gui.getBossOverlay().shouldCreateWorldFog()
                 && !(camera.getEntity() instanceof LivingEntity living
@@ -271,20 +287,38 @@ public final class TerrainLodPass {
 
     private void selectDrawable() {
         drawable.clear();
+        uncovered.clear();
+        int drawBudget = settings.drawsPerFrame();
+        int refinementBudget = Math.max(0, drawBudget - plan.regions().size());
         for (TerrainLodPlan.Region region : plan.regions()) {
+            if (drawable.size() >= drawBudget) {
+                uncovered.add(region.root());
+                continue;
+            }
             GpuTile parent = cache.get(region.root());
+            int extra = region.leaves().size() - 1;
             boolean complete = region.leaves().stream().allMatch(cache::containsKey);
-            if (!complete && parent != null) {
+            if (complete && extra <= refinementBudget) {
+                for (Tile leaf : region.leaves()) {
+                    drawable.add(cache.get(leaf));
+                }
+                refinementBudget -= extra;
+            } else if (parent != null) {
                 drawable.add(parent);
             } else {
-                for (Tile leaf : region.leaves()) {
-                    GpuTile tile = cache.get(leaf);
-                    if (tile != null) {
-                        drawable.add(tile);
-                    }
-                }
+                uncovered.add(region.root());
             }
         }
+    }
+
+    /** Fade into the sky at the completed coverage boundary, even immediately after a teleport. */
+    private float coveredRadius(Vec3 eye) {
+        float requested = settings.chunks() * (float) TerrainLodPlan.CHUNK;
+        double closest = (double) requested * requested;
+        for (Tile tile : uncovered) {
+            closest = Math.min(closest, tile.radialDistanceSquared(eye.x, eye.z));
+        }
+        return (float) Math.sqrt(closest);
     }
 
     private boolean reserve(int bytes) {
@@ -302,9 +336,10 @@ public final class TerrainLodPass {
     }
 
     private void upload(Tile tile, TerrainLodMesh mesh, int bytes) {
-        builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        builder.begin(VertexFormat.Mode.TRIANGLES, VERTEX_FORMAT);
         mesh.visit(vertex -> builder.vertex(vertex.x(), vertex.y(), vertex.z())
-                .color(vertex.rgb() >> 16 & 255, vertex.rgb() >> 8 & 255, vertex.rgb() & 255, 255).endVertex());
+                .color(vertex.rgb() >> 16 & 255, vertex.rgb() >> 8 & 255, vertex.rgb() & 255, 255)
+                .uv(vertex.materialsLow(), vertex.materialsHigh()).endVertex());
         VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
         try {
             buffer.bind();
@@ -322,6 +357,10 @@ public final class TerrainLodPass {
     }
 
     private void draw(WorldRenderContext context, Vec3 eye) {
+        float radius = coveredRadius(eye);
+        if (radius <= plan.overlap()) {
+            return;
+        }
         visible.clear();
         for (GpuTile gpu : drawable) {
             if (context.frustum().isVisible(gpu.bounds())) {
@@ -336,7 +375,10 @@ public final class TerrainLodPass {
         }
         ShaderInstance program = shader;
         float light = context.world().getSkyDarken(context.tickDelta());
-        program.safeGetUniform("TerrainRadius").set(settings.chunks() * (float) TerrainLodPlan.CHUNK);
+        program.safeGetUniform("TerrainRadius").set(radius);
+        program.safeGetUniform("TerrainSeaLevel").set((float) source.seaLevel());
+        program.safeGetUniform("TerrainPatternOrigin").set(patternOffset(eye.x), patternOffset(eye.z));
+        applyMaterials(program);
         int centreX = view.x() * TerrainLodPlan.CHUNK + TerrainLodPlan.CHUNK / 2;
         int centreZ = view.z() * TerrainLodPlan.CHUNK + TerrainLodPlan.CHUNK / 2;
         GL11.glGetDoublev(GL11.GL_DEPTH_RANGE, depthRange);
@@ -352,11 +394,13 @@ public final class TerrainLodPass {
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
         RenderSystem.depthMask(true);
+        int priorAtlasFilter = 0;
         try {
             program.safeGetUniform("ProjMat").set(RenderSystem.getProjectionMatrix());
             program.safeGetUniform("ColorModulator").set(light, light, light, 1);
             program.safeGetUniform("FogColor").set(RenderSystem.getShaderFogColor());
             program.apply();
+            priorAtlasFilter = atlasFilter(GL11.GL_NEAREST_MIPMAP_LINEAR);
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
@@ -376,6 +420,9 @@ public final class TerrainLodPass {
                 }
             }
         } finally {
+            if (priorAtlasFilter != 0) {
+                atlasFilter(priorAtlasFilter);
+            }
             program.clear();
             VertexBuffer.unbind();
             GL11.glDepthRange(depthRange[0], depthRange[1]);
@@ -392,6 +439,43 @@ public final class TerrainLodPass {
                 RenderSystem.disableBlend();
             }
         }
+    }
+
+    private static int atlasFilter(int filter) {
+        int activeTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        RenderSystem.activeTexture(GL13.GL_TEXTURE0);
+        try {
+            int prior = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER);
+            if (prior != filter && GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL) > 0) {
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, filter);
+                return prior;
+            }
+            return 0;
+        } finally {
+            RenderSystem.activeTexture(activeTexture);
+        }
+    }
+
+    private static float patternOffset(double position) {
+        return (float) (position - 4096.0 * Math.floor(position / 4096.0));
+    }
+
+    private void applyMaterials(ShaderInstance program) {
+        if (program == materialShader) {
+            return;
+        }
+        Minecraft client = Minecraft.getInstance();
+        var atlas = client.getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+        Vector4f bounds = new Vector4f();
+        for (int i = 0; i < MATERIAL_SPRITES.size(); i++) {
+            var sprite = atlas.apply(MATERIAL_SPRITES.get(i));
+            bounds.set(sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
+            (i < 4 ? lowerSprites : upperSprites).setColumn(i % 4, bounds);
+        }
+        program.safeGetUniform("TerrainSpritesLow").set(lowerSprites);
+        program.safeGetUniform("TerrainSpritesHigh").set(upperSprites);
+        program.setSampler("BlockAtlas", client.getTextureManager().getTexture(InventoryMenu.BLOCK_ATLAS));
+        materialShader = program;
     }
 
     private void drawTile(WorldRenderContext context, Vec3 eye, ShaderInstance program, GpuTile gpu) {
@@ -427,6 +511,7 @@ public final class TerrainLodPass {
         cache.clear();
         visible.clear();
         drawable.clear();
+        uncovered.clear();
         requests = List.<Tile>of().iterator();
         gpuBytes = 0;
         desired = Set.of();

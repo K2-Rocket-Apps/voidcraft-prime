@@ -8,7 +8,7 @@ import java.util.List;
 /** World-aligned quadtree leaves, ordered with distant coverage and the vanilla handoff first. */
 public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int overlap) {
     public static final int CHUNK = 16;
-    private static final int ROOT = 512;
+    static final int ROOT = 512;
 
     public TerrainLodPlan {
         regions = List.copyOf(regions);
@@ -33,7 +33,7 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
                 }
             }
         }
-        regions.sort(Comparator.comparingInt(region -> region.root().distance(x, z)));
+        regions.sort(Comparator.comparingDouble(region -> region.root().radialDistanceSquared(x, z)));
         // Keep each parent resident until all of its selected children can replace it together.
         // Stable aligned parents keep the view filled during a camera move or a budget refusal.
         var requests = new LinkedHashSet<Tile>();
@@ -77,10 +77,14 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
             return Math.max(0, Math.max(dx, dz));
         }
 
-        private boolean outsideRadius(int fromX, int fromZ, int radius) {
+        public double radialDistanceSquared(double fromX, double fromZ) {
             double dx = Math.max(0, Math.max(x - fromX, fromX - (x + blocks)));
             double dz = Math.max(0, Math.max(z - fromZ, fromZ - (z + blocks)));
-            return dx * dx + dz * dz > (double) radius * radius;
+            return dx * dx + dz * dz;
+        }
+
+        private boolean outsideRadius(int fromX, int fromZ, int radius) {
+            return radialDistanceSquared(fromX, fromZ) > (double) radius * radius;
         }
 
         private int farthest(int fromX, int fromZ) {

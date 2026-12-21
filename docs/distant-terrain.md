@@ -2,7 +2,7 @@
 
 [Terrain milestone #998](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/998) adds an opt-in visual
 distance for the main view in a singleplayer terrain world. Set **Voidcraft → Graphics → Distant Terrain → Visual
-Distance** to 96 chunks for the flight fixture. Minecraft's Render Distance still controls resident vanilla detail, and
+Distance** to 128 chunks for the flight fixture. Minecraft's Render Distance still controls resident vanilla detail, and
 its Simulation Distance still controls simulation. Leave Render Distance at 8–11 chunks and Simulation Distance at 5
 to reproduce the benchmark. The setting is off in existing profiles until enabled.
 
@@ -43,16 +43,21 @@ server payloads associated with the pass. The client render thread uploads and c
 clears all mesh work and GPU allocations. Camera-relative offsets are computed in double precision before
 conversion to the vertex pipeline.
 
-A quadtree selects world-aligned cells with 2–64 m interior spacing. Neighboring tile edges use the same height
-profile, and 512 m coarse parents cover regions while finer tiles stream in. At the vanilla edge, a small depth-tested
-overlap fills background pixels behind opaque vanilla and ship geometry. The distant orientation and day/night
+A quadtree selects world-aligned cells. Its 512 m bootstrap tiles use just 41 generator columns per tile, before
+cache reuse. Finer tiles refine nearer terrain with 2–32 m interior spacing. Neighboring tile edges use the same
+height profile, including where fine and coarse edges meet a bootstrap tile. The horizon fades within the nearest
+unfinished or skipped region, which keeps cold tile edges outside the visible terrain. At the vanilla edge, a
+depth-tested overlap fills background pixels behind opaque vanilla and ship geometry.
+
+The terrain shader samples the installed Minecraft block atlas for grass, leaves, water, sand, stone, snow, and
+terracotta. Interpolated biome weights and the sampled sea level keep material and shore transitions independent of tile edges. Distant azimuth and day/night
 brightness follow the main camera and its sky. Ship block rendering, physics and collision systems use their
 existing paths.
 
 ## Limitations
 
 Base noise columns approximate the Overworld surface. Distant player builds, block edits, trees, caves, vegetation
-and individual structures are missing. The native boundary can show differences in color or silhouette where
+and individual structures are missing. Forest material summarizes tree cover using the native leaf textures. The native boundary can show differences in color or silhouette where
 vanilla's actual blocks differ from base heights. The pass is disabled on remote servers, in other dimensions,
 on unsupported generators, under Fabulous and while an Iris shader pack is active. Ship LOD, predictive streaming,
 persistent caching, multiplayer data and adaptive frame budgets are tracked in the LOD epic.
