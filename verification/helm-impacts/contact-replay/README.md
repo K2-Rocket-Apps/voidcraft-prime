@@ -1659,3 +1659,22 @@ In 130 the 121 grass contacts were also entirely clear of ice, which
 started at z=56 while the low hull ended below z=28. Require the same
 balanced support in that case. Rest still runs the original dynamic
 regression independently on the same frame.
+
+### First strike on the edge of the raised pad in flight 137
+
+The upper ship retained 1,298 cells after the 54.14 m/s underside strike.
+At step 30674 it descended at 41.37 m/s. The first contact converged in
+work but failed the geometry check. Plate 429 swept 87.816 mm into ice
+tile 8466 along an edge axis. The mean pressure point moved 87.431 mm
+during contact, leaving 0.384 mm of unsupported overlap. The host
+rejected all ground work. Rest includes the whole ship, 19,690 surveyed
+terrain cells and the original external commands.
+
+For new contact that persists to the end of the interval, account for
+different normal speeds across the rotating box. Limit stroke to measured
+closure and the leading material's normal travel, and require sufficient
+normal approach over the host interval at the pressure point. A departing
+ledge or inherited contact still uses the pressure point alone. The
+recorded frame resolves in four passes and spends 2.429491 MJ in partial
+failure with no new removals. Its geometry, work and both momenta are
+checked independently.

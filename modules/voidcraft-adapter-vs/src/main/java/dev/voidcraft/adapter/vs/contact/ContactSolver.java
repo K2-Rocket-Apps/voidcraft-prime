@@ -1778,13 +1778,20 @@ class ContactSolver {
                 double duration = (depart - t) * dt;
                 floorPressure(x, y, t, normalSpeed, depth / duration);
                 normalSpeed = relativeSpeed();
-                // An exposed ledge can leave a turning hull while the swept
-                // projections still overlap. Only the approach at the actual
-                // bearing point can compress it. Never fund that whole cut
-                // from vanishing tangential slip. The final geometry check
-                // still rejects any unsupported overlap on a surviving tile.
+                // A departing or already loaded ledge can only compress
+                // through the current pressure point's normal approach.
                 if (normalSpeed <= 0) continue;
-                depth = Math.min(depth, normalSpeed * duration);
+                double approach = normalSpeed;
+                if (t > 0 && depart == 1 && normalSpeed * dt >= depth && normalSpeed * duration < depth) {
+                    // A new edge that stays embedded rotates past that point.
+                    // Bound the measured closure by the fastest advancing
+                    // material on the surviving box. Its normal velocity is
+                    // affine in the lever with gradient n cross omega.
+                    // Retain the common pressure point for torque and work.
+                    double center = normalSpeed + gradient.dot(x.y.sub(at, lever));
+                    approach = Math.max(approach, center + x.radius(gradient, u.end));
+                }
+                depth = Math.min(depth, approach * duration);
             } else if (!Double.isInfinite(rightBody.mass)) {
                 double duration = (depart - t) * dt;
                 closingPatch(x, y, t, shift, normalSpeed, depth / duration, duration);

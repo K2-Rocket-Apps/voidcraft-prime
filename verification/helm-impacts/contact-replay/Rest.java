@@ -13,6 +13,7 @@ import org.joml.Vector3d;
 /** Test static equilibrium using the surviving material before drop5 callback 30416. */
 final class Rest {
     public static void main(String[] args) throws Exception {
+        run("floor137", 1298, 0, true);
         run("floor135", 951, 0, true);
         run("floor135", 951, 0, true, true);
         run("floor134", 1102, 0, true);
@@ -98,6 +99,7 @@ final class Rest {
             case "floor127" -> 18588;
             case "floor130" -> 16848;
             case "floor135" -> 18994;
+            case "floor137" -> 19690;
             case "floor134" -> 18240;
             default -> 0;
         };
@@ -188,11 +190,12 @@ final class Rest {
                 if (tag.equals("floor135")) return a;
             } else if (Support.arrest(m, a, -60, force, torque, 1. / 60) != null)
                 throw new AssertionError("held an unbalanced wreck");
-            if (tag.equals("floor126") || tag.equals("floor127") || tag.equals("floor130") || tag.equals("floor134")) {
+            if (tag.equals("floor126") || tag.equals("floor127") || tag.equals("floor130") || tag.equals("floor134") || tag.equals("floor137")) {
                 var loads = WrenchTest.recorded(Files.readAllLines(Path.of(tag + ".loads.txt")),
                         tag.equals("floor126") ? "VCLOAD ADD 6588 36440 1 "
                         : tag.equals("floor130") ? "VCLOAD ADD 22488 35432 1 "
-                        : tag.equals("floor134") ? "VCLOAD ADD 16866 29162 1 " : "VCLOAD ADD 22542 35930 1 ");
+                        : tag.equals("floor134") ? "VCLOAD ADD 16866 29162 1 "
+                        : tag.equals("floor137") ? "VCLOAD ADD 17262 30674 1 " : "VCLOAD ADD 22542 35930 1 ");
                 check(loads.force().distance(triple(d, 10)), 0, 1e-8);
                 check(loads.torque(a.q).distance(triple(d, 13)), 0, 1e-8);
                 m.u.drive = loads.predict(a.spin, a.q, 1./60, a.I.m00());
