@@ -2891,3 +2891,39 @@ it was 14.356 GJ removed plus 3.754 GJ partial. Full native cubes still
 intersected at shutdown (90 and 95 pairs). Neither run demonstrates
 handoff, acceptable visual continuity or server performance. The two
 recordings use an automated seat and chase camera in a disposable build.
+
+### Powered ram and loss of reverse thrust
+
+Run `python3 helm_recovery.py client.log --engine census` against the
+integrated log and saved block census. The audit is specific to the +Z
+Endeavour geometry in these experiments. It matches the accepted helm
+intents to the original session and checks the identities of the two
+south-exhausting bow thrusters against committed edits and saved stock.
+A key event alone cannot establish thrust. Inspect fresh model-space
+force samples independently of small world-axis projections.
+
+| E5 into E3 | Closing m/s | Relative travel m | Target / attacker losses | Applied at reversal | Material GJ | Reverse samples / fresh |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| vs3x | 27.82 | 9.56 | 116 / 24 | 140 | 0.405 | 0 / 193 |
+| vs3y | 29.99 | 16.49 | 373 / 64 | 437 | 1.334 | 0 / 196 |
+| vs3z | 101.32 | 40.64 | 2050 / 104 | 570 | 6.264 | 0 / 200 |
+| vs3aa | 101.31 | 40.84 | 2052 / 101 | 323 | 6.316 | 0 / 181 |
+
+These are automated seated Minecraft flights on successive experimental
+builds. In vs3x hover braking started before contact. The other trials
+held forward into the crash, so ongoing propulsion matters to the energy
+balance. vs3y and vs3z used intermediate reload laws. vs3aa restricted
+redistribution to fresh entry before adding the final no-bearing guard.
+Both reverse thrusters were gone before the server acknowledged reverse
+in every run. Neither survived in the saves. This demonstrates loss of
+one capability, without establishing that all surviving systems work.
+
+In vs3aa the initial normal energy was 9.592 GJ. Material work comprised
+6.185 GJ for removals and 0.131 GJ for residual deformation. Exported
+energy was 3.038 GJ. These figures alone do not close the powered flight
+ledger. The main view showed only five of 32 loss stages through ten
+network batches. It missed the intact paired frame and skipped 796 losses
+over 16.01 m between submissions. The server tick peaked at 217.54 ms.
+There were still 261 native cube overlaps at shutdown. The surviving
+eroded shapes passed the sampled overlap check, but the apparent
+pass-through, edit backlog and native handoff still fail acceptance.

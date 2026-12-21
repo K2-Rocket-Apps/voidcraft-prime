@@ -92,6 +92,121 @@ def force_windows(rows):
              start_vz=w[0][2], end_vz=w[-1][2]) if w else None for w in windows]
 
 
+def reverse_inventory(rows, saved, stamp):
+    """Count the Endeavour's south-exhaust thrusters on side 1 in a +Z chase."""
+    from owned_receipts import audit_pair_release, audit_pair_stop
+    released = any('VCERODE RETURN true' in line for line in rows)
+    (audit_pair_release if released else audit_pair_stop)(rows, saved)
+    stock, states, lost, applied = set(), {}, {}, {}
+    for line in rows:
+        row = line.partition('VCERODE ')[2].split()
+        if not row:
+            continue
+        if row[0] == 'STOCK' and row[1] == '1':
+            stock.add(tuple(map(int, row[2:])))
+        elif row[0] == 'MASS':
+            key = tuple(map(int, row[1:4]))
+            if key in states:
+                raise ValueError('duplicate initial block')
+            states[key] = row[5]
+        elif row[0] == 'LOSS':
+            lost[tuple(map(int, row[4:]))] = int(row[2])
+        elif row[0] == 'EDIT':
+            applied[int(row[2])] = int(row[1])
+    if stock - states.keys():
+        raise ValueError('incomplete initial drive inventory')
+    drives = {cell for cell in stock if states[cell] in (
+        'Block{voidcraft:thruster}[facing=south]',
+        'Block{voidcraft:thruster_strategic}[facing=south]')}
+    removed = sum(applied[lost[cell]] < stamp for cell in drives if cell in lost)
+    return len(drives), removed, len(drives & saved)
+
+
+def engine_trace(rows, saved=None):
+    """Check one integrated +Z chase run, independent of the earlier held-key probe.
+
+    An acknowledgement can mean only that the button was queued. A newer
+    actuator version and measured forces are separate observations. Sampling
+    does not prove causality or rule out an impulse between observations.
+    """
+    import re
+    rows = list(rows)
+
+    def one(marker):
+        found = [line.partition(marker)[2].strip() for line in rows if marker in line]
+        if len(found) != 1:
+            raise ValueError(f'expected exactly one {marker}')
+        return found[0]
+
+    bound, first, ship = map(int, one('VCPAIR BOUND ').split())
+    claim = int(one('VCERODE CLAIM true ').split()[0])
+    if first == ship or claim < bound:
+        raise ValueError('invalid isolated pair')
+    if one('ASCENTTOUR FLIGHT KEY S ') != 'accepted=true maneuver=OptionalInt[11]':
+        raise ValueError('missing reverse key')
+    commands = [line.partition('VCMANEUVER ')[2].strip().split(maxsplit=2)
+                for line in rows if 'VCMANEUVER ' in line]
+    def accepted(button):
+        (stamp, ack), = [(int(t), ack) for t, key, ack in commands if key == button]
+        match = re.fullmatch(
+            r'voidcraft:helm Optional\[CommandAcknowledgement\[session=(session#-?\d+/\d+), '
+            r'sequence=(\d+), kind=voidcraft:helm\.set_intent, status=(ACCEPTED|APPLIED), '
+            r'reason=Optional\.empty, tick=(\d+), auditSequence=\d+\]\]', ack)
+        if not match:
+            raise ValueError('unconfirmed helm intent')
+        session, sequence, status, tick = match.groups()
+        return stamp, session, int(sequence), status, int(tick)
+
+    forward, session, seq, _, tick = accepted('10')
+    stamp, helm, after, status, received = accepted('11')
+    if helm != session or seq >= after or forward >= stamp or tick > received:
+        raise ValueError('reverse did not follow forward on the same helm')
+    samples = []
+    impact = None
+    for line in rows:
+        if 'VCPAIR RESULT ' in line:
+            step, work, *_ = line.partition('VCPAIR RESULT ')[2].split()
+            if float(work) > 0 and impact is None:
+                impact = int(step)
+        if 'VCENGINE ' not in line:
+            continue
+        ns, step, body, version, expired, model, world, vz = line.partition('VCENGINE ')[2].split()
+        t, step, version = int(ns), int(step), int(version)
+        forces = tuple(map(float, (model, world, vz)))
+        if (int(body) != ship or step < bound or expired not in ('true','false')
+                or not all(map(math.isfinite, forces)) or samples and
+                (t <= samples[-1][0] or step <= samples[-1][1] or version < samples[-1][2])):
+            raise ValueError('inconsistent actuator sample')
+        samples.append((t, step, version, expired == 'true', *forces))
+    before = [s for s in samples if s[0] < stamp]
+    if impact is None or impact < claim or not before or before[-1][1] < impact:
+        raise ValueError('missing post-impact baseline')
+    if not any(s[0] > forward and s[1] < impact and not s[3] and s[4] > 0 and s[5] > 0
+               for s in before):
+        raise ValueError('missing powered approach')
+    newer = [s for s in samples if s[0] > stamp and s[2] > before[-1][2]]
+    live = [s for s in newer if not s[3]]
+    if not live:
+        raise ValueError('no fresh actuator sample after request')
+    counts = {}
+    if saved is not None:
+        initial, removed, remaining = reverse_inventory(rows, saved, stamp)
+        counts = dict(reverse_drives_initial=initial, removed_before_ack=removed,
+                      reverse_drives_saved=remaining)
+    return dict(status=status, **counts, fresh=len(live), expired=len(newer)-len(live),
+                min_model_z_n=min(s[4] for s in live), min_world_z_n=min(s[5] for s in live),
+                reverse_samples=sum(s[4] < 0 and s[5] < 0 for s in live),
+                start_vz=before[-1][-1], end_vz=live[-1][-1])
+
+
 if __name__ == '__main__':
     with open(sys.argv[1]) as source:
-        print(json.dumps(report(source), indent=2))
+        if sys.argv[2:3] == ["--engine"]:
+            saved = None
+            if len(sys.argv) == 4:
+                with open(sys.argv[3]) as census:
+                    saved = {tuple(map(int, row.partition('=')[0].split(','))) for row in census}
+            result = engine_trace(source, saved)
+        else:
+            result = report(source)
+        print(json.dumps(result, indent=2))
