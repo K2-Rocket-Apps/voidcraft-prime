@@ -137,6 +137,35 @@ def before_turn(lines, turn, failed):
     return stages
 
 
+def verify_progression(lines, losses, failed):
+    """For a verified flight, reject a majority bundled from multiple solver steps.
+
+    Use only the compression prefix, even if the next submitted frame also
+    contains later debris. A single physical event can itself be catastrophic.
+    """
+    from collections import deque
+    pending = deque((step, n) for step, n in sorted(losses.items()) if n)
+    remaining = failed
+    for line in lines:
+        if 'VCDRAW ' not in line:
+            continue
+        kind, (step, *_) = submission(line)
+        if kind != 'MAIN':
+            continue
+        bundled = count = 0
+        while remaining and pending and pending[0][0] <= step:
+            _, n = pending.popleft()
+            if not 0 < n <= remaining:
+                raise ValueError('invalid compression boundary')
+            count += 1
+            bundled += n
+            remaining -= n
+        if count > 1 and 2 * bundled > failed:
+            raise ValueError(f'main draw {step} combined {bundled} of {failed} losses from {count} steps')
+    if remaining:
+        raise ValueError('missing final compression draw')
+
+
 def camera_gaps(lines, data):
     """Check submitted origins and report relative travel between main draws.
 
@@ -277,3 +306,5 @@ if __name__ == '__main__':
         print("Payload bytes (full, indexed, peak full, peak indexed)", wire_cost(lines, data))
     compression = measure(lines)
     print('Before reversal', before_turn(lines, compression.turn, compression.failed))
+    losses = {step: sum(row[4] == 0 for row in rows) for step, _, rows in frames(data)}
+    verify_progression(lines, losses, compression.failed)

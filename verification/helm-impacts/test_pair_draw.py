@@ -164,3 +164,17 @@ class PairDraw(unittest.TestCase):
                     ['VCBATCH 41 42 317'], ['VCBATCH 40 99999 181']):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 wire_cost(bad, data)
+
+    def test_an_entire_crush_front_must_not_collapse_to_one_main_frame(self):
+        from pair_draw import verify_progression
+        # Measured vs5ah step losses. The third damaged view alone
+        # accounts for 359 of 614. A secondary pass cannot fill the gap.
+        draws = ['VCDRAW MAIN %d %d 0 0 0 0' % (k, k) for k in (3047, 3053, 3054, 3060, 3067, 3085)]
+        losses = {3052: 2, 3053: 4, 3054: 3, 3055: 51, 3056: 58, 3057: 62, 3058: 59, 3059: 83,
+                  3060: 46, 3061: 37, 3062: 44, 3063: 41, 3064: 38, 3065: 1, 3066: 40, 3068: 26, 3069: 19}
+        extra = 'VCDRAW MAIN 3057 3057 0 0 0 0'
+        with self.assertRaisesRegex(ValueError, '359 of 614'):
+            verify_progression(draws[:3] + [extra.replace('MAIN', 'SECONDARY')] + draws[3:], losses, 614)
+        verify_progression(draws[:3] + [extra] + draws[3:], losses, 614)
+        # A real one-step failure is allowed. Never demand invented intermediate frames.
+        verify_progression(draws, {3052: 4, 3057: 610}, 614)

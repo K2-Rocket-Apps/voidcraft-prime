@@ -3107,3 +3107,24 @@ either side of each pair. They never authorize a removal. On vs5ag,
 the other 15 remain at least half a metre thick in all directions. The
 same counts are 80 and 53 out of 155 for vs5af and 5 and 142 out of 261
 for vs3aa. The saved partial shapes still matter at these contacts.
+
+### Exposure of a large multi-step crush (#1020)
+
+The integrated vs5ah flight reached 101.318 m/s, confirmed 230 of 614
+failures by reversal and saved all 614. Its main submissions went from
+nine losses to 368 over 8.58 m. The underlying interval counts were
+51, 58, 62, 59, 83 and 46. Reject a single main submission that combines
+more than half the compression losses from multiple intervals in
+`python3 pair_draw.py FLIGHT_DIRECTORY`. A real one-step collapse is
+allowed. This supplements the pre-turn check and manual review.
+The queue trace in `python3 delivery_timing.py client.log` shows that
+step 3056 waited over 260 ms in the client task queue. Step 3067 was
+applied in 0.23 ms then waited another 149.73 ms before preparation.
+
+In the trial renderer give the connection its own ContactInbox, offer
+detached packet bytes on arrival, then drain at mesh preparation on the
+render thread. Apply a complete ordered prefix before preparing either
+hull. On overflow, disconnect or decoding failure discard the stream
+and request a new survey before masking native drawing again. Counts
+and bytes bound client buffering only. The server determines all loss,
+work and release. The production network path is still unconnected.
