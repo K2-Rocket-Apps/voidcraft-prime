@@ -70,7 +70,11 @@ public final class ContactMaterial {
                 + "}\\[charge=[0-4]," + POWER + ",facing=(?:north|south|east|west)"
                 + "),motion=idle]");
 
-        // Only for material history between sealed episodes. Edit authorization
+        // ReactorCoreBlock.HEAT is the displayed band of an already committed heat value.
+        private static final Pattern CORE = Pattern.compile(
+                "Block[{]voidcraft:reactor_core(?:_light|_capital|_supercapital|_strategic)?}\\[heat=[0-3]]");
+
+        // Preserve material history across display-only changes. Edit authorization
         // still requires a fresh survey and exact world identity.
         boolean sameStructure(String next) {
             if (state.equals(next)) return true;
@@ -83,7 +87,8 @@ public final class ContactMaterial {
             int level;
             if (state.startsWith("Block{voidcraft:power_conduit}[load=")
                     || state.startsWith("Block{voidcraft:power_conduit_supercapital}[load=")
-                    || state.startsWith("Block{voidcraft:power_conduit_strategic}[load=")) {
+                    || state.startsWith("Block{voidcraft:power_conduit_strategic}[load=")
+                    || (state.startsWith("Block{voidcraft:reactor_core") && CORE.matcher(state).matches())) {
                 level = state.indexOf('=') + 1;
                 if (level + 2 != state.length() || !state.endsWith("]")) return false;
             } else if (state.contains("_console}[alert_level=")

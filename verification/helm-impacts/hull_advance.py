@@ -55,8 +55,8 @@ def measure(lines):
             if (claim is not None or len(fields_claim) != 3 or fields_claim[0] != 'true'
                     or fields_claim[2] != 'pair'):
                 raise ValueError('expected one owned contact')
-            if local is not None and (not opened or 'RESULT' in frame):
-                raise ValueError('late claim')
+            if not opened or step != beginning or 'RESULT' in frame:
+                raise ValueError('claim outside first callback')
             claim = int(fields_claim[1])
         row = (line.partition('VCPAIR ')[2] or line.partition('VCERODE ')[2]).split()
         if not row:

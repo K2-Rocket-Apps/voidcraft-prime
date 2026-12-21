@@ -2533,7 +2533,7 @@ damage with the experimental claim disabled. Both use Krunch Classic and normal
 helm forward and all-stop inputs. The side camera affects the client only.
 
 Run `python3 -m unittest test_full_hull_flights test_pair_release test_hull_advance`
-from this directory. The two gzip fixtures preserve the original numerical rows
+from this directory. The three gzip fixtures preserve the original numerical rows
 for pair callbacks, loads, ownership, material failures, world acknowledgements
 and coordinates extracted from the final shipyard regions. They contain no
 rendered frames. For another capture, run `python3 hull_advance.py client.log`
@@ -2567,9 +2567,22 @@ reaction, stalled pose or incomplete trace as a failed flight.
   Reproduce with the entire pad cleared. Do not attribute the reversal to
   structural resistance. The Endeavour client mask cannot certify Strake.
 
+* **strake2** cleared all 5,341 packed-ice platform cells. At 106.36 m/s the
+  bodies closed 61.20 m, with failures in 58 closing intervals. The server
+  had confirmed all 3,695 initial failures by the first outward sample.
+  The full save lost 3,525 cells from Strake and 172 from Endeavour 5.
+  The archive reconciled 19.607 GJ of removals and 0.676 GJ partially
+  spent across 778 surviving cells. Failed material carried another
+  3.159 GJ. The 1,778 body comparisons gave a peak linear residual of
+  1.37e-9 m/s. The last sample still had 302 overlapping native cell
+  pairs and the peak measured callback reached 186 ms. The regression
+  verifies a held pair and requires the release audit to reject it.
+
 The earlier **vs3a** editor rejected a powered-down transporter at index 1449.
 **vs4d** then rejected a supercapital conduit changing load from 1 to 0 at
-index 72. The comparison tests cover these indicator-only transitions and
+index 72. **vs5d** stopped at index 291 when a strategic reactor changed
+its displayed heat from 1 to 0. ReactorCoreBlock only uses this property
+to display a committed band. The comparison tests cover these indicator-only transitions and
 reject a different type, orientation, charge, motion, mass, material quote
 or shape. For each proposed edit in the isolated editor, bind a handle and
 voxel at survey time, check the current block type, then call

@@ -53,6 +53,20 @@ final class PairBridge implements ShipContact.Reaction {
     }
 
     private static void indicators() {
+        // A shutdown at receipt 291 in vs5d changed the reactor light from warm to cold.
+        for (String suffix : new String[]{"_strategic", "", "_light", "_capital", "_supercapital"}) {
+            var state = "Block{voidcraft:reactor_core" + suffix + "}[heat=1]";
+            var core = new ContactMaterial.Cell(0, -28669953, 130, 12290039, state,
+                    new ContactMaterial.Resistance(1021000, .309794319294809));
+            for (int heat = 0; heat <= 3; heat++)
+                if (!core.sameStructure(state.replace("=1", "=" + heat)))
+                    throw new AssertionError("rejected reactor indicator " + state);
+            for (String bad : new String[]{"4]", "10]", "0,active=false]", "-1]"})
+                if (core.sameStructure(state.replace("1]", bad))) throw new AssertionError("invalid heat");
+            if (core.sameStructure(state.replace("core", "core_fake").replace("1", "0"))
+                    || core.sameStructure(state.replace("heat=1", "load=0")))
+                throw new AssertionError("accepted different equipment");
+        }
         // Keel120 lost power to 23 surviving conduits. The alert indicator
         // changed on the west-facing engineering console in the same tick range.
         for (String state : new String[]{"power_conduit}[load=1]", "power_conduit_strategic}[load=1]",

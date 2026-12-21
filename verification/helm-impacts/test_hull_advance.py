@@ -4,7 +4,7 @@ import hull_advance
 
 
 def flight():
-    rows = ['VCERODE CLAIM true 30 pair']
+    rows = []
     # A loses its bow. Its surviving centre moves two metres aft.
     # B's centre moves one metre forward on the same callback.
     for step, gap, shift, speed, first, end, ack in [
@@ -16,6 +16,7 @@ def flight():
             f'VCERODE INPUT {step} 0 0 {shift} 0 0 0' + ' 0'*12 + ' 0 0 0 1 0 0 0 1 1 1',
             f'VCPAIR RESULT {step} 10 10 0 1 {first} {end} {ack} 1 800 0 0 0',
             f'VCPAIR MOTION {step} {speed}' + ' 0'*18])
+    rows.insert(1, 'VCERODE CLAIM true 30 pair')
     return rows
 
 
@@ -47,7 +48,9 @@ class HullAdvanceTest(unittest.TestCase):
         for event in ['VCERODE CLAIM true 1 pair', 'VCERODE CLAIM true 30 ground',
                       'VCERODE CLAIM false 30 pair', 'VCERODE CLAIM true 30 pair\nVCERODE MISSING 36']:
             with self.subTest(event=event), self.assertRaises(ValueError):
-                hull_advance.measure([event] + flight()[1:])
+                rows = flight()
+                rows[1] = event
+                hull_advance.measure(rows)
 
     def test_rejects_free_or_fictitious_failures(self):
         for bad in ['0 0', '10 12', '-1 1']:
@@ -63,7 +66,8 @@ class HullAdvanceTest(unittest.TestCase):
     def test_no_silent_clock_gaps_or_late_claims(self):
         original = flight()
         for rows in (original + ['VCPAIR LOCAL 54 9'], original + ['VCPAIR REJECTION'],
-                     original[1:6] + original[:1] + original[6:],
+                     original[:1] + original[2:6] + original[1:2] + original[6:],
+                     original[1:2] + original[:1] + original[2:],
                      original[:6] + ['VCPAIR LOCAL 35 6'] +
                      [r.replace('LOCAL 36 6', 'LOCAL 36 7').replace('LOCAL 42 7', 'LOCAL 42 8')
                       .replace('LOCAL 48 8', 'LOCAL 48 9') for r in original[6:]],

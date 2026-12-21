@@ -45,3 +45,15 @@ class FullHullFlights(unittest.TestCase):
             hull_advance.require_response(rows, [1, 2])
         rows, _ = read('vs3d')
         self.assertEqual(len(hull_advance.require_response(rows, [1, 2])), 438)
+
+    def test_full_platform_clearance_replays_but_does_not_certify_release(self):
+        rows, saved = read('strake2')
+        result = hull_advance.measure(rows)
+        hull_advance.require_progress(result)
+        self.assertAlmostEqual(result.peak_advance, 61.1952543718)
+        self.assertEqual((result.failure_steps, result.failed), (58, 3695))
+        self.assertEqual(len(hull_advance.require_response(rows, [1, 2])), 1778)
+        _, _, drained, counts = owned_receipts.audit_pair_stop(rows, saved)
+        self.assertEqual((drained, counts), (0, (3525, 172)))
+        with self.assertRaisesRegex(ValueError, 'missing release'):
+            owned_receipts.audit_pair_release(rows, saved)
