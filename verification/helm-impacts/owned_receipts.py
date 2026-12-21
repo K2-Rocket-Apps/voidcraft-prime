@@ -157,6 +157,17 @@ def audit_pair_archive(data, lines, saved):
 
 def audit_pair_stop(lines, saved):
     """Check one isolated pair terminated while held. This does not prove release or host integration."""
+    return _audit_pair(lines, saved, release=False)
+
+
+def audit_pair_release(lines, saved):
+    """Verify one owned pair drained and cleared before release to VS, then check the save."""
+    return _audit_pair(lines, saved, release=True)
+
+
+def _audit_pair(lines, saved, *, release):
+    returned = False
+    awaiting_owner = overlaps = None
     records, batches, work, exported = [], [], [], []
     active = previous = claimed = checked = shutdown = None
     issued = applied = 0
@@ -166,7 +177,7 @@ def audit_pair_stop(lines, saved):
         pair = line.partition('VCPAIR ')[2].split()
         event = line.partition('VCERODE ')[2].split()
         if pair[:1] == ['LOCAL']:
-            require(not active and not shutdown, 'out of order samples')
+            require(not active and not shutdown and not returned and awaiting_owner is None, 'out of order samples')
             active = tuple(map(int, pair[1:]))
             step, local = active
             require(not previous or (step > previous[0] and local == previous[1]+1), 'lost interval')
@@ -191,12 +202,27 @@ def audit_pair_stop(lines, saved):
                     'missing submission')
             require(0 < passes <= 32 and issued == first <= end and applied <= confirmed <= first
                     and (cost > 0 or first == end), 'invalid receipt range')
+            if release:
+                awaiting_owner = active[0]
+                overlaps = int(pair[9])
+                require(overlaps >= 0, 'negative overlap count')
             issued, applied = end, confirmed
             batches.append((active[1], end))
             work.append(cost)
             exported.append(energy)
             previous, active, checked, sent = active, None, None, False
+        elif release and event[:1] == ['OWNED']:
+            require(awaiting_owner is not None and event[1:] == [str(awaiting_owner)], 'unowned interval')
+            awaiting_owner = None
+        elif release and event[:1] == ['RETURN']:
+            require(previous and not returned and not active and not shutdown and awaiting_owner is None
+                    and len(event) == 4 and event[1] == 'true' and event[3] == 'pair'
+                    and int(event[2]) > previous[0] and applied == issued and overlaps == 0, 'unsafe handoff')
+            returned = True
+        elif release and event[:1] == ['MISSING']:
+            raise ValueError('missed owned interval')
         elif pair[:1] == ['STOP']:
+            require(not release or returned, 'missing release')
             require(previous and not active and not shutdown and pair[-1] == 'true', 'unsettled stop')
             shutdown = tuple(map(int, pair[1:-1]))
             start, count, final = shutdown

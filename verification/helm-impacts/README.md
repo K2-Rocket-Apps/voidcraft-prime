@@ -2523,3 +2523,57 @@ maximum 60.25 ms. Peak loaded ship and terrain callbacks were 147.11
 and 73.80 ms. This fails the performance goal. The same standalone
 verification was repeated against Voidcraft-orbit205-evidence.zip,
 SHA-256 `35656a1172b179ede8f485f9a799d4ffaa270b3fcc0839daac0d1de84cb57ef3`.
+
+### Variant collisions and first reversal (#1005, #1020)
+
+Use a disposable integrated world for these probes. These captures use a development
+adapter with exclusive pair filters, a seated Survival helm driven by the tour,
+shields down and ordinary collision damage disabled. The baseline uses ordinary
+damage with the experimental claim disabled. Both use Krunch Classic and normal
+helm forward and all-stop inputs. The side camera affects the client only.
+
+Run `python3 -m unittest test_full_hull_flights test_pair_release test_hull_advance`
+from this directory. The two gzip fixtures preserve the original numerical rows
+for pair callbacks, loads, ownership, material failures, world acknowledgements
+and coordinates extracted from the final shipyard regions. They contain no
+rendered frames. For another capture, run `python3 hull_advance.py client.log`
+on the complete single-pair log (wrapper body IDs 1 and 2). Separately call
+`owned_receipts.audit_pair_release(lines, saved_coordinates)`. The latter requires
+the final native-overlap count to be zero, confirmation through the last receipt
+before release, and agreement with the saved world. It does not certify the
+observed trajectory.
+
+The travel check follows a fixed point on each model, undoing the shift of
+the surviving mass centre through each measured orientation. It projects
+relative travel on the line of centres at first work in this axial test.
+The peak and the first outward sample can differ. Neither is a cavity depth.
+Count only callbacks reporting failures while still closing. Replay Classic
+loads against both bodies at each following observed pose. The numerical
+replay tolerances are 1e-6 m, m/s, radians and radians/s. Treat an unrecorded
+reaction, stalled pose or incomplete trace as a failed flight.
+
+* **vs3d** recorded 100.36 m/s, 39.26 m of advance and 5.638 GJ of work
+  before reversal. There were 31 closing intervals with new failures.
+  Only 691 of 1,925 were acknowledged at the first outward physics sample.
+  The client reported 876 missing cells at its first outward tick. The
+  maximum linear error over 438 body comparisons was 6.79e-10 m/s or less.
+  The host then repeated a moving pose at 26219. The save matched losses of
+  1,830 on Endeavour 3 and 95 on Endeavour 5. This fails live delivery.
+* **strake1** reached 63.20 m peak advance and 62.47 m at the first outward
+  sample. All 3,848 initial receipts were acknowledged then. The server
+  returned the pair and saved 3,858 losses on Strake and 199 on Endeavour 5.
+  The host replay failed at 18617 by 52.33 m/s. The setup cleared the
+  platform through Z 134, leaving 1,568 packed-ice cells through Z 166.
+  Reproduce with the entire pad cleared. Do not attribute the reversal to
+  structural resistance. The Endeavour client mask cannot certify Strake.
+
+The earlier **vs3a** editor rejected a powered-down transporter at index 1449.
+**vs4d** then rejected a supercapital conduit changing load from 1 to 0 at
+index 72. The comparison tests cover these indicator-only transitions and
+reject a different type, orientation, charge, motion, mass, material quote
+or shape. For each proposed edit in the isolated editor, bind a handle and
+voxel at survey time, check the current block type, then call
+`VsCollisionGeometry.unchangedHullMaterial` even for an unchanged block state.
+This only compares the live physical sample. A production editor still needs
+authorization and a record of continuity through block replacement, unload
+and restart. Never use the comparison as permission to mutate a world.
