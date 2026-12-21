@@ -15,6 +15,20 @@ final class CompressionTurn {
     private static final double DT = 1. / 60;
 
     public static void main(String[] args) throws Exception {
+        // Late contacts can deform without breaking an additional block.
+        // Require paid work and clearance, regardless of new failure count.
+        AssertionError failure = null;
+        for (boolean mixed : new boolean[]{false, true}) {
+            try {
+                FastPass.sustainedPair(mixed ? "vs3ab-turn.txt.gz" : "vs5am-turn.txt.gz",
+                        mixed ? 18401 : 18365, mixed ? 18887 : 18515, mixed ? 2156 : 626, Double.NaN,
+                        2, 0, (solver, a, b, data) -> check(solver, a, b, data, 2, 0));
+            } catch (AssertionError e) {
+                if (failure == null) failure = e;
+                else failure.addSuppressed(e);
+            }
+        }
+        if (failure != null) throw failure;
         run(2, 0);
         for (int axis = 0; axis < 3; axis++) {
             for (double change : new double[]{-.05, -.01, -.001, .001, .01, .05}) run(axis, change);
@@ -30,20 +44,20 @@ final class CompressionTurn {
                 (solver, a, b, data) -> check(solver, a, b, data, axis, change));
     }
 
-    static void refuseShortBudget(ContactSolver solver, Manifold.Body a, Manifold.Body b) {
+    static void refuseShortBudget(ContactSolver solver, Manifold.Body a, Manifold.Body b, int budget) {
         double before = solver.receipts();
         var pa = new Vector3d(a.p);
         var pb = new Vector3d(b.p);
         int count = solver.receiptCount();
         // The endpoint-only solutions fit in 15 passes. They must not be submitted.
-        var failed = solver.step(a, b, DT, 15, (work, cuts) -> {
+        var failed = solver.step(a, b, DT, budget, (work, cuts) -> {
             throw new AssertionError("premature authorization");
         }, work -> { throw new AssertionError("premature host submission"); });
         if (failed != null || before != solver.receipts() || count != solver.receiptCount()
                 || !pa.equals(a.p) || !pb.equals(b.p)) throw new AssertionError("unpaid change");
     }
 
-    static StepResult submit(ContactSolver solver, Manifold.Body a, Manifold.Body b, String dataKey) {
+    static StepResult submit(ContactSolver solver, Manifold.Body a, Manifold.Body b, String dataKey, boolean requireFailure) {
         int[] counts = new int[2];
         double[] cost = new double[1];
         int first = solver.receiptCount();
@@ -63,7 +77,7 @@ final class CompressionTurn {
         if (out == null) throw new AssertionError("unresolved compression "
                 + dataKey + " within 32 passes");
         if (counts[0] != 1 || counts[1] != 1) throw new AssertionError("expected one authorization and submission");
-        if (out.firstReceipt() != first || out.receiptEnd() != solver.receiptCount() || proposed.isEmpty())
+        if (out.firstReceipt() != first || out.receiptEnd() != solver.receiptCount() || (requireFailure && proposed.isEmpty()))
             throw new AssertionError("expected paid remnant failures");
         for (int i = first; i < out.receiptEnd(); i++)
             if (!proposed.remove(solver.failure(i))) throw new AssertionError("unapproved failure " + i);
