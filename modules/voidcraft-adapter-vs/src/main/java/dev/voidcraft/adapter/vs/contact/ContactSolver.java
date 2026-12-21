@@ -1275,15 +1275,38 @@ class ContactSolver {
         return c.q.c.resistance().slip();
     }
 
-    final Vector3d pos = new Vector3d(), ux = new Vector3d(), side = new Vector3d();
+    final Vector3d side = new Vector3d();
 
-    void project(TrialCell q, Pose shape, double t) {
-        pos.set(q.x).lerp(q.y, t);
-        at.sub(pos, ux);
-        for (int k = 0; k < 3; k++) {
-            side.set(shape.start[k]).lerp(shape.end[k], t).normalize();
-            double dot = ux.dot(side), w = .5 * q.size.get(k);
-            at.fma(Math.min(w, Math.max(-w, dot)) - dot, side);
+    // The pressure point changes during alternating projections. The two
+    // interpolated boxes stay fixed for the duration of this search only.
+    private static final class Projection {
+        private final Vector3d center = new Vector3d(), offset = new Vector3d();
+        private final Vector3d[] axes = {new Vector3d(), new Vector3d(), new Vector3d()};
+
+        void prepare(TrialCell cell, Pose pose, double t) {
+            center.set(cell.x).lerp(cell.y, t);
+            for (int i = 0; i < 3; i++)
+                axes[i].set(pose.start[i]).lerp(pose.end[i], t).normalize();
+        }
+
+        void apply(Vector3d point, Vector3d size) {
+            point.sub(center, offset);
+            for (int i = 0; i < 3; i++) {
+                var axis = axes[i];
+                double dot = offset.dot(axis), w = .5 * size.get(i);
+                point.fma(Math.min(w, Math.max(-w, dot)) - dot, axis);
+            }
+        }
+    }
+
+    private final Projection firstBox = new Projection(), secondBox = new Projection();
+
+    void projectPair(TrialCell x, Pose a, TrialCell y, Pose b, double t, int rounds) {
+        firstBox.prepare(x, a, t);
+        secondBox.prepare(y, b, t);
+        for (int k = 0; k < rounds; k++) {
+            firstBox.apply(at, x.size);
+            secondBox.apply(at, y.size);
         }
     }
 
@@ -1316,10 +1339,7 @@ class ContactSolver {
             double distance = Math.min(2, Math.min(move, goal - vn) / Math.sqrt(g2));
             at.fma(distance / Math.sqrt(g2), grad);
             at.fma(-shift, transport);
-            for (int k = 0; k < 3; k++) {
-                project(x, u, t);
-                project(y, v, t);
-            }
+            projectPair(x, u, y, v, t, 3);
             at.fma(shift, transport);
             // Projection onto two almost parallel faces can continue to
             // drift even for zero requested shift. Bound the resulting
@@ -1478,10 +1498,7 @@ class ContactSolver {
             double sign = supportSign(first, last);
             at.fma(sign * .5 * x.size.get(k), side);
         }
-        for (int k = 0; k < 4; k++) {
-            project(y, v, t);
-            project(x, u, t);
-        }
+        projectPair(y, v, x, u, t, 4);
         double gain = gradient.dot(at.sub(pressurePoint, lever));
         if (gain > 0) at.lerp(pressurePoint, 1 - Math.min(1, (goal - speed) / gain));
         else at.set(pressurePoint);
@@ -1515,10 +1532,7 @@ class ContactSolver {
             } else {
                 at.set(pressurePoint).fma(-shift, transport).fma(2 / gradient.length(), gradient);
             }
-            for (int k = 0; k < 4; k++) {
-                project(y, v, t);
-                project(x, u, t);
-            }
+            projectPair(y, v, x, u, t, 4);
             at.fma(shift, transport);
             double candidate = relativeSpeed();
             features[i].set(at);
@@ -1674,10 +1688,7 @@ class ContactSolver {
                 if (t > 1) continue;
             } else {
                 at.set(x.x).lerp(x.y, t).mul(.5).fma(.5 * (1 - t), y.x).fma(.5 * t, y.y);
-                for (int k = 0; k < 4; k++) {
-                    project(x, u, t);
-                    project(y, v, t);
-                }
+                projectPair(x, u, y, v, t, 4);
                 // Transfer load to the approaching side of an angular contact.
                 // The expected secant velocity follows directly from the gap variation.
                 normal.cross(u.w.sub(v.w, spinVelocity), gradient);

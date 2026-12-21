@@ -98,6 +98,32 @@ class Replay {
             if (Math.abs(m.at.x - expected) > Math.abs(expected) * .01)
                 throw new AssertionError("full face linear pressure centroid");
         }
+        for (int k = 0; k < 3; k++) {
+            m.u.end[k] = new Vector3d(m.u.start[k]).rotateY(.38);
+            m.v.end[k] = new Vector3d(m.v.start[k]).rotateX(-.24);
+        }
+        for (double t : new double[]{.23, .91, 0, .65, 1}) {
+            x.size.set(.65, .14 + .3*t, .77);
+            y.size.set(.38, .29, .31 + .4*t);
+            for (int rounds : new int[]{3, 4}) {
+                var expected = new Vector3d(.61, -.39, .91);
+                m.at.set(expected);
+                for (int pass = 0; pass < rounds; pass++) {
+                    for (var block : new ContactSolver.TrialCell[]{x, y}) {
+                        var pose = block == x ? m.u : m.v;
+                        var center = new Vector3d(block.x).lerp(block.y, t);
+                        var offset = new Vector3d(expected).sub(center);
+                        for (int i = 0; i < 3; i++) {
+                            var axis = new Vector3d(pose.start[i]).lerp(pose.end[i], t).normalize();
+                            double dot = offset.dot(axis), width = block.size.get(i)*.5;
+                            expected.fma(Math.min(width, Math.max(-width, dot)) - dot, axis);
+                        }
+                    }
+                }
+                m.projectPair(x, m.u, y, m.v, t, rounds);
+                if (!expected.equals(m.at)) throw new AssertionError("pressure location changed during projection");
+            }
+        }
     }
 
     static void checkGrazing(Body a, Body b, List<ContactMaterial.Cell> cells) {
