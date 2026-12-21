@@ -20,6 +20,17 @@ def check_terrain_owner(lines):
     """A second ship may remain visible after the pair filter is released."""
     owner = current = None
     seen = set()
+    mapped, identities = {}, {}
+    strict = any('LAND MAPPED ' in l or 'LAND IDENTITY ' in l for l in lines)
+
+    def complete():
+        if strict:
+            require(seen == mapped.keys() == identities.keys(), 'incomplete identity evidence')
+            for ship in seen:
+                first, at_filter = mapped[ship]
+                sampled, live = identities[ship]
+                require(first == sampled and 0 <= first <= at_filter <= live, 'inconsistent motion generations')
+
     for line in lines:
         p = line.partition('LAND ')[2].split()
         if not p:
@@ -33,8 +44,22 @@ def check_terrain_owner(lines):
             step = int(p[1])
             require(step == (first if current is None else current + 6)
                     and (current is None or owner in seen), 'missing ground witness')
+            complete()
             current = step
             seen.clear()
+            mapped.clear()
+            identities.clear()
+        elif p[0] == 'MAPPED':
+            require(len(p) == 7 and int(p[1]) == current, 'wrong filter snapshot')
+            ship = int(p[2])
+            require(ship not in mapped and p[3] == ('true' if ship == owner else 'false')
+                    and int(p[4]) == 0, 'wrong live terrain binding')
+            mapped[ship] = int(p[5]), int(p[6])
+        elif p[0] == 'IDENTITY':
+            require(len(p) == 6 and int(p[1]) == current and p[3] == 'true', 'body changed during solve')
+            ship = int(p[2])
+            require(ship in mapped and ship not in identities, 'ambiguous body')
+            identities[ship] = int(p[4]), int(p[5])
         elif p[0] == 'WITNESS':
             require(len(p) == 5 and int(p[1]) == current, 'wrong ground interval')
             ship = int(p[2])
@@ -43,6 +68,7 @@ def check_terrain_owner(lines):
             seen.add(ship)
         elif p[0] == 'MISSING':
             raise ValueError('missing native filter')
+    complete()
     require(current is not None and owner in seen, 'missing final ground witness')
 
 

@@ -1747,8 +1747,16 @@ class ContactSolver {
             // local relative sliding and is limited by the shear/normal flow resistance.
             double normalSpeed = relativeSpeed();
             if (floor && !plane) {
-                floorPressure(x, y, t, normalSpeed, depth / ((depart - t) * dt));
+                double duration = (depart - t) * dt;
+                floorPressure(x, y, t, normalSpeed, depth / duration);
                 normalSpeed = relativeSpeed();
+                // An exposed ledge can leave a turning hull while the swept
+                // projections still overlap. Only the approach at the actual
+                // bearing point can compress it. Never fund that whole cut
+                // from vanishing tangential slip. The final geometry check
+                // still rejects any unsupported overlap on a surviving tile.
+                if (normalSpeed <= 0) continue;
+                depth = Math.min(depth, normalSpeed * duration);
             } else if (!Double.isInfinite(rightBody.mass)) {
                 double duration = (depart - t) * dt;
                 closingPatch(x, y, t, shift, normalSpeed, depth / duration, duration);

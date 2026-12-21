@@ -1551,3 +1551,19 @@ and a restart at zero load. Only bisect when the earlier correction could
 actually move the projected centre by more than the sweep resolution.
 The replay includes the exact applied loads and full pad. It converges in
 nine passes with 797.725 J. Final tolerances and the pass budget are unchanged.
+
+### Keel 127 on the exposed pad edge
+
+All 172 measured intervals of ship contact had scheduled load evidence
+before the solve and matching commands on the two bound native bodies.
+The largest measured next-speed error was 3.62e-10 m/s and spin error
+7.91e-10 rad/s. The independent survivor energy estimate still differs
+by +471 kJ. A successful dispatch check does not close that ledger.
+
+The 920-cell wreck then rolled onto the edge of the launch pad. A
+projected overlap was still being charged as the pressure point lifted.
+On one rejected trial, 929 J divided by nearly zero sliding speed
+produced an impossible impulse. Limit compression on exposed protected
+tiles to normal approach at the pressure point over the loaded part of
+the sweep. Keep the full final geometry check. Replay the exact forces
+and mixed ground with Rest. Step 35930 now spends 44.629 kJ in 15 passes.

@@ -50,3 +50,20 @@ class Ground(unittest.TestCase):
         trace[3] = trace[3].replace('6 0 0 0 0', '6 0 0 0 1', 1)
         with self.assertRaises(ValueError):
             require_motion(ground(trace))
+
+
+class MappedIdentity(unittest.TestCase):
+    def test_confirmed_ownership_and_motion_are_distinct(self):
+        from vertical_flight import check_terrain_owner
+        rows = ['LAND CLAIM true 30 0.8 0 6 0 0 0', 'LAND INPUT 30',
+                'LAND MAPPED 30 6 true 0 29 30', 'LAND IDENTITY 30 6 true 29 30',
+                'LAND WITNESS 30 6 true 0']
+        check_terrain_owner(rows)
+        for bad in [rows[:2]+rows[3:], rows[:3]+rows[4:], rows+rows[3:4],
+                    [l.replace('6 true 29 30', '6 false 29 30') for l in rows],
+                    [l.replace('6 true 29 30', '6 true 28 30') for l in rows],
+                    [l.replace('6 true 0 29', '6 false 0 29') for l in rows],
+                    [l.replace('IDENTITY 30 6', 'IDENTITY 30 7') for l in rows],
+                    [l.replace('29 30', '29 28') for l in rows]]:
+            with self.subTest(rows=bad), self.assertRaises(ValueError):
+                check_terrain_owner(bad)
