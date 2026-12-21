@@ -97,6 +97,24 @@ final class PairBridge implements ShipContact.Reaction {
                 pair.seal();
                 var old = pair.history(0);
                 var other = pair.history(1);
+                var floor = new TerrainBuild.Stock();
+                for (var c : cells) if (c.side() == 0) floor.add(c);
+                floor.add(ReplayMaterials.recorded(1, 0, -61, 0, "Block{minecraft:grass_block}"));
+                var queue = new java.util.ArrayDeque<Runnable>();
+                var build = new TerrainBuild(queue::add, floor, false, 96, old);
+                if (build.poll(96) != null) throw new AssertionError("blocking floor handoff");
+                var worker = new Thread(queue.remove());
+                worker.start();
+                worker.join();
+                var wreck = build.poll(96);
+                if (wreck == null || wreck.excavate || wreck.receiptCount() != 0 || build.poll(96) != null)
+                    throw new AssertionError("bad floor handoff");
+                for (int j = 0; j < reference.grid.left.length; j++) {
+                    var original = reference.grid.left[j];
+                    var landed = wreck.grid.left[j];
+                    if (original.left != landed.left || !original.size.equals(landed.size)
+                            || !original.shift.equals(landed.shift)) throw new AssertionError("repaired wreck");
+                }
                 try {
                     ShipContact.resume(cells, kg, sample(a), sample(b), old, pair.history(0));
                     throw new AssertionError("same hull used twice");

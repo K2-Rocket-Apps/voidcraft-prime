@@ -63,12 +63,21 @@ final class TerrainBuild implements AutoCloseable {
     private CompletableFuture<ContactSolver> building;
 
     TerrainBuild(Executor worker, List<ContactMaterial.Cell> cells, boolean excavate, long generation) {
+        this(worker, cells, excavate, generation, null);
+    }
+
+    // A prior ship contact can leave partial strokes on the falling hull.
+    // Reconcile by cell on the worker before publishing any terrain index.
+    TerrainBuild(Executor worker, List<ContactMaterial.Cell> cells, boolean excavate, long generation,
+            ShipContact.History history) {
         this.generation = generation;
         var stock = cells instanceof Stock survey ? survey.freeze() : List.copyOf(cells);
         var caller = owner;
         building = CompletableFuture.supplyAsync(() -> {
             if (Thread.currentThread() == caller) throw new IllegalStateException("inline terrain build");
-            return ContactSolver.terrain(stock, excavate);
+            var solver = ContactSolver.terrain(stock, excavate);
+            if (history != null) history.restore(solver.grid.left);
+            return solver;
         }, worker);
     }
 
