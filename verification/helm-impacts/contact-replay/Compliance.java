@@ -63,7 +63,53 @@ final class Compliance {
         if (solver.columnsInLoad != (ground ? 6 : 9)) throw new AssertionError("inactive ground columns");
     }
 
+    // Uncached face-axis calculation. The two hulls turn independently, including
+    // when a previously used pressure normal recurs in a subsequent solve pass.
+    private static void projections() {
+        var m = new ContactSolver(List.of(
+                ReplayMaterials.recorded(0, 0, 0, 0, "Block{minecraft:stone}"),
+                ReplayMaterials.recorded(1, 1, 0, 0, "Block{minecraft:stone}")));
+        var a = body(100);
+        var b = body(57);
+        var zero = new Vector3d();
+        for (int pass = 0; pass < 20; pass++) {
+            b.q.rotateXYZ(.04, .002, -.07);
+            a.spin.set(pass, -2, 1);
+            b.spin.set(3, -1, .2);
+            m.before.axes(a, b);
+            m.u.set(a, 1. / 60, zero, zero, -1);
+            m.v.set(b, 1. / 60, zero, zero, 1);
+            m.grid.axes(a, b);
+            m.prepare();
+            for (int i = 0; i <= m.directions; i++) {
+                if (i == 0 || i == m.directions) m.normal.set(0, 0, 1);
+                else m.normal.set(m.axes[i].last).mul(i % 2 == 1 ? -1 : 1);
+                var l = m.u.end[m.l[0].face(m.normal, m.u.end)];
+                var r = m.v.end[m.r[0].face(m.normal, m.v.end)];
+                for (int repeat = 0; repeat < 3; repeat++) {
+                    var planes = m.bearing(m.l[0], m.r[0]);
+                    int count = 0;
+                    for (int j = 0; j < m.directions; j++) {
+                        var axis = m.axes[j].last;
+                        double d = axis.dot(m.normal);
+                        double sign = Math.signum(d);
+                        if (Math.abs(d) <= 1e-8 || Math.abs(d) >= 1 - 1e-8) continue;
+                        double limit = Math.min(sign * l.dot(axis) / l.dot(m.normal),
+                                sign * r.dot(axis) / r.dot(m.normal));
+                        if (limit <= 1e-8) continue;
+                        if (planes.indices[count] != j || planes.sign[count] != sign
+                                || planes.cosine[count] != Math.min(Math.abs(d), limit))
+                            throw new AssertionError("changed bearing plane");
+                        count++;
+                    }
+                    if (planes.count != count) throw new AssertionError("stale bearing");
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) {
+        projections();
         compare(false);
         compare(true);
     }

@@ -740,6 +740,7 @@ class ContactSolver {
     void prepare() {
         if (axes[0] == null) Arrays.setAll(axes, i -> new Axis());
         directions = 0;
+        bearingCount = 0;
         for (int h = 0; h < 30; h++) {
             var set = h < 15 ? before : grid;
             int i = h % 15;
@@ -1038,14 +1039,28 @@ class ContactSolver {
         return 1 - .5 * (missing / width) * (missing / (first - last));
     }
 
-    // An inherited contact may change its limiting feature as it turns.
-    // Retain the original normal. Project the displacement needed to clear
-    // each other axis onto it. While the other overlap is growing its
-    // maximum is at exit. While shrinking it bounds the peak at the
-    // intersection of the two linear depth histories. Only shorten the
-    // stroke, never extend the contact duration or erase the initial gap.
-    private double bearingDepth(TrialCell x, TrialCell y, double initial, double rate, double exit, double entry) {
-        double peak = initial + rate * exit;
+    // For one pair of trial orientations the geometric projections depend only
+    // on the exact pressure normal. Keep cell size, stroke, shifts and overlap
+    // out of this table. prepare() invalidates it on every trial, even on retry.
+    static final class Bearing {
+        final Vector3d direction = new Vector3d();
+        final int[] indices = new int[30];
+        final double[] sign = new double[30], cosine = new double[30];
+        int count;
+    }
+
+    private final Bearing[] bearings = new Bearing[8];
+    private int bearingCount;
+
+    Bearing bearing(TrialCell x, TrialCell y) {
+        for (int i = 0; i < bearingCount; i++)
+            if (bearings[i].direction.equals(normal)) return bearings[i];
+        int slot = Math.min(bearingCount, bearings.length - 1);
+        if (bearings[slot] == null) bearings[slot] = new Bearing();
+        if (bearingCount < bearings.length) bearingCount++;
+        var out = bearings[slot];
+        out.direction.set(normal);
+        out.count = 0;
         var cutX = u.end[x.face(normal, u.end)];
         var cutY = v.end[y.face(normal, v.end)];
         double scaleX = cutX.dot(normal), scaleY = cutY.dot(normal);
@@ -1063,6 +1078,25 @@ class ContactSolver {
                     sign * cutY.dot(axis.last) / scaleY);
             if (guaranteed <= EPS) continue;
             cosine = Math.min(cosine, guaranteed);
+            out.indices[out.count] = index;
+            out.sign[out.count] = sign;
+            out.cosine[out.count++] = cosine;
+        }
+        return out;
+    }
+
+    // An inherited contact may change its limiting feature as it turns.
+    // Retain the original normal. Project the displacement needed to clear
+    // each other axis onto it. While the other overlap is growing its
+    // maximum is at exit. While shrinking it bounds the peak at the
+    // intersection of the two linear depth histories. Only shorten the
+    // stroke, never extend the contact duration or erase the initial gap.
+    private double bearingDepth(TrialCell x, TrialCell y, double initial, double rate, double exit, double entry) {
+        double peak = initial + rate * exit;
+        var planes = bearing(x, y);
+        for (int i = 0; i < planes.count; i++) {
+            var axis = axes[planes.indices[i]];
+            double sign = planes.sign[i], cosine = planes.cosine[i];
             double start = axis.radius(0, x.size) + axis.radius(3, y.size) - sign * delta.dot(axis.first);
             double end = axis.radius(6, x.size) + axis.radius(9, y.size) - sign * last.dot(axis.last);
             if (entry > 0) {
