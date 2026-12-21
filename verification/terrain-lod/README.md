@@ -52,7 +52,9 @@ TERRAIN_RESTART_FROM=build/reports/terrain-cold/save TERRAIN_SETTLE_SECONDS=60 T
 TERRAIN_VERIFY_SAVED_EDIT=1 TERRAIN_RESTART_FROM=build/reports/terrain-edit-video/save   verification/terrain-lod/flight.sh build/reports/terrain-edited-restart 11 128
 ```
 
-The restart must record a disk hit. The edit recording places a snow marker in the fixture world before
+For a controlled comparison, use the same fixture save for both launches. Set `TERRAIN_RESET_CACHE=1` for
+the cold copy. For the warm copy pass that cold run's save as `TERRAIN_RESTART_CACHE_FROM`, which copies only
+its compressed mesh cache into the same native baseline world. A normal restart must record a disk hit. The edit recording places a snow marker in the fixture world before
 takeoff and requires the Minecraft command confirmation and the snow block at its exact sampled height. The edited
 restart checks that same block and height through the saved terrain path.
 The recordings use FFmpeg and are separate from the timed comparison. Cache counters record hits, generated

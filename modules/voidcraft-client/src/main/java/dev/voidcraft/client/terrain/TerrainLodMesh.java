@@ -127,7 +127,7 @@ public final class TerrainLodMesh {
 
         TerrainLodMesh build() {
             int size = tile.blocks();
-            int step = size == TerrainLodPlan.ROOT && !crossesShore() ? ROOT_EDGE : size / CELLS;
+            int step = size == TerrainLodPlan.ROOT && (tile.coverage() || !crossesShore()) ? ROOT_EDGE : size / CELLS;
             for (int z = 0; z < size; z += step) {
                 for (int x = 0; x < size; x += step) {
                     ShadedColumn fill = sample(x + step / 2, z + step / 2);

@@ -38,12 +38,6 @@ public record IntegratedTerrainSnapshot(NoiseBasedChunkGenerator generator, Leve
                 local = null;
             }
         });
-        ServerChunkEvents.CHUNK_LOAD.register((level, chunk) -> {
-            var snapshot = forServer(level.getServer());
-            if (snapshot != null && level.dimension() == Level.OVERWORLD && chunk.isUnsaved()) {
-                snapshot.live.mark(chunk.getPos());
-            }
-        });
         ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> {
             var snapshot = forServer(level.getServer());
             if (snapshot != null && level.dimension() == Level.OVERWORLD) {

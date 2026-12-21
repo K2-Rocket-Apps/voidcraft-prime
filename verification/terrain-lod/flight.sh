@@ -87,6 +87,15 @@ if [[ -n "${TERRAIN_RESTART_FROM:-}" ]]; then
     mkdir -p run/saves
     cp -a "${TERRAIN_RESTART_FROM}" run/saves/terrain-lod-flight
     export TERRAIN_REOPEN=1
+    copied_cache=run/saves/terrain-lod-flight/voidcraft/terrain-lod
+    if [[ "${TERRAIN_RESET_CACHE:-0}" == 1 || -n "${TERRAIN_RESTART_CACHE_FROM:-}" ]]; then
+        if [[ -d "${copied_cache}" ]]; then mv "${copied_cache}" "${out}/replaced-cache"; fi
+    fi
+    if [[ -n "${TERRAIN_RESTART_CACHE_FROM:-}" ]]; then
+        [[ -f "${TERRAIN_RESTART_CACHE_FROM}/.voidcraft-terrain-fixture" ]]
+        mkdir -p "$(dirname "${copied_cache}")"
+        cp -a "${TERRAIN_RESTART_CACHE_FROM}/voidcraft/terrain-lod" "${copied_cache}"
+    fi
 fi
 python3 "${here}/prepare-fixture.py" "${here}/../planet-ascent-helm/PlanetAscentTour.java.txt" "${fixture}"
 cp "${here}/TerrainFlightProbe.java.txt" "${probe}"
@@ -211,7 +220,7 @@ fi
 if [[ "${TERRAIN_VERIFY_SAVED_EDIT:-0}" == 1 ]]; then
     rg -q 'TERRAIN EDIT sample source=saved .*height=107 block=minecraft:snow_block' "${out}/client.log"
 fi
-if [[ "${TERRAIN_REOPEN:-0}" == 1 && "${lod}" != 0 ]]; then
+if [[ "${TERRAIN_REOPEN:-0}" == 1 && "${lod}" != 0 && "${TERRAIN_RESET_CACHE:-0}" != 1 ]]; then
     rg -q 'Terrain cache hits=[1-9][0-9]*' "${out}/cache.txt"
 fi
 if [[ "${TERRAIN_VIDEO:-0}" == 1 ]]; then

@@ -15,7 +15,7 @@ import java.util.zip.GZIPOutputStream;
 /** Disposable, versioned compressed meshes owned by one world and dimension. Worker-thread only. */
 public final class TerrainMeshStore {
     private static final int MAGIC = 0x56434c44;
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
     private static final long MAX_RECORD = 64 * 1024;
     private static final long MAX_BYTES = 64 * 1024 * 1024;
     private static final int MAX_FILES = 8192;
@@ -36,7 +36,8 @@ public final class TerrainMeshStore {
                     var zip = new GZIPInputStream(file);
                     var in = new DataInputStream(zip)) {
                 if (in.readInt() != MAGIC || in.readInt() != VERSION || in.readLong() != revision
-                        || in.readInt() != tile.x() || in.readInt() != tile.z() || in.readInt() != tile.blocks()) {
+                        || in.readInt() != tile.x() || in.readInt() != tile.z() || in.readInt() != tile.blocks()
+                        || in.readBoolean() != tile.coverage()) {
                     return null;
                 }
                 TerrainLodMesh mesh = TerrainLodMesh.read(in, tile.blocks());
@@ -64,6 +65,7 @@ public final class TerrainMeshStore {
                 out.writeInt(tile.x());
                 out.writeInt(tile.z());
                 out.writeInt(tile.blocks());
+                out.writeBoolean(tile.coverage());
                 mesh.write(out);
             }
             long size = Files.size(temp);
@@ -113,7 +115,8 @@ public final class TerrainMeshStore {
     }
 
     private Path path(Tile tile) {
-        return directory.resolve(tile.x() + "_" + tile.z() + "_" + tile.blocks() + ".tile");
+        String layer = tile.coverage() ? "_coverage" : "";
+        return directory.resolve(tile.x() + "_" + tile.z() + "_" + tile.blocks() + layer + ".tile");
     }
 
     private record Record(Path path, long bytes, long written) { }

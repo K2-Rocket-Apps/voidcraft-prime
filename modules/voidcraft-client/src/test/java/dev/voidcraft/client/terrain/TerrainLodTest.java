@@ -110,6 +110,10 @@ class TerrainLodTest {
                 ? new Sample(62, 0x555588, Material.WATER) : new Sample(70, 0x55aa55, Material.GRASS));
         assertEquals(768, coast.count());
         assertTrue(coast.count() <= TerrainLodMesh.MAX_VERTICES);
+        var coverage = TerrainLodMesh.build(new Tile(0, 0, 512, true), (x, z) -> x < 200
+                ? new Sample(62, 0x555588, Material.WATER) : new Sample(70, 0x55aa55, Material.GRASS));
+        assertEquals(192, coverage.count());
+        assertSameProfile(edge(coverage, 0), edge(coast, 0));
     }
 
     @Test

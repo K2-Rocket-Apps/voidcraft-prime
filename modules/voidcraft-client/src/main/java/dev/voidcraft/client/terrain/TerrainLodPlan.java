@@ -39,12 +39,13 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
         List<Region> regions = new ArrayList<>();
         for (int i = Math.floorDiv(x - radius, ROOT) * ROOT; i <= x + radius; i += ROOT) {
             for (int j = Math.floorDiv(z - radius, ROOT) * ROOT; j <= z + radius; j += ROOT) {
-                Tile root = new Tile(i, j, ROOT);
+                Tile root = new Tile(i, j, ROOT, true);
+                Tile detail = new Tile(i, j, ROOT);
                 List<Tile> leaves = new ArrayList<>();
-                select(root, x, z, core, overlap, radius, minimumTile, leaves);
+                select(detail, x, z, core, overlap, radius, minimumTile, leaves);
                 if (!leaves.isEmpty()) {
                     leaves.sort(Comparator.comparingInt(tile -> tile.distance(x, z)));
-                    regions.add(new Region(root, leaves, sections(root, leaves, x, z, radius)));
+                    regions.add(new Region(root, leaves, sections(detail, leaves, x, z, radius)));
                 }
             }
         }
@@ -120,7 +121,11 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
         }
     }
 
-    public record Tile(int x, int z, int blocks) {
+    public record Tile(int x, int z, int blocks, boolean coverage) {
+        public Tile(int x, int z, int blocks) {
+            this(x, z, blocks, false);
+        }
+
         private boolean contains(Tile other) {
             return other.x >= x && other.z >= z
                     && other.x + other.blocks <= x + blocks && other.z + other.blocks <= z + blocks;

@@ -64,7 +64,8 @@ match what was actually saved at the sampled positions. Unvisited areas still ap
 ## Geometry and altitude
 
 The quadtree preserves its world-aligned height and material profiles on shared edges. It fills a region
-with a 512 m fallback first, then swaps whole quadrants when their next meshes are ready. Flat detailed cells
+with a 512 m fallback of 41 samples first. Richer coastal roots and quadrants replace it when their next meshes
+are ready. Flat detailed cells
 use two triangles. Terrain coverage expands in altitude bands up to the configured visual distance, and
 high flights preserve a wider view with coarser distant detail. The native overlap still draws behind opaque
 vanilla and ship depth. The terrain shader uses the installed Minecraft block atlas and biome tints.
