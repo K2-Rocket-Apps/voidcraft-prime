@@ -356,11 +356,12 @@ public final class VsShipAdapter {
     // Isolated survey only. An owner must first reserve delivery and authorize both hulls.
     // Never replace a held or failed contact with a subsequent server survey.
     VsPairDriver preparePair(VsContactFilters.Pair key, long leftId, ShipContact contact, Vector3dc gravity,
-            double accelerationBound, int budget, ShipContact.Permission permission, Runnable rejected) {
+            double accelerationBound, int budget, ShipContact.Permission permission,
+            java.util.function.Consumer<ShipContact.Geometry> geometry, Runnable rejected) {
         if (!"KRUNCH_CLASSIC".equals(collisionEngine.engine().configuredBackend())
                 || !witnessLevels.containsKey(key.dimension())) return null;
         var driver = new VsPairDriver(contactFilters, key, leftId, contact, gravity, accelerationBound,
-                budget, permission, rejected);
+                budget, permission, geometry, rejected);
         return preparedPair.compareAndSet(null, driver) ? driver : null;
     }
 

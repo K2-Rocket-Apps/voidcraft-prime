@@ -228,7 +228,7 @@ final class PairBridge implements ShipContact.Reaction {
             var result = pair.step(i, x, y, free, free, dt, 32, allowed, this);
             if (result != null) {
                 if (sent != start || result.work() != 0) throw new AssertionError("unpaid motion");
-                advance(reference, a, b, dt, result);
+                advance(reference, a, b, dt, i, result);
                 continue;
             }
             if (sent != start + 1 || pair.issued() != 0) throw new AssertionError("refusal published edits");
@@ -246,7 +246,7 @@ final class PairBridge implements ShipContact.Reaction {
                 if (!stopOnSubmit || duplicate != null) throw new AssertionError("duplicate accepted");
             } catch (IllegalStateException expected) { }
             if (sent != start + 2 || reviews < 2) throw new AssertionError("duplicate impulse");
-            advance(reference, a, b, dt, paid);
+            advance(reference, a, b, dt, i, paid);
             if (paid.end() == 0) {
                 if (paid.exported() != 0) throw new AssertionError("export without failure");
                 withheld(pair);
@@ -424,8 +424,21 @@ final class PairBridge implements ShipContact.Reaction {
         }
     }
 
+    private static java.util.Map<ContactMaterial.Cell, ShipContact.Residual> shapes(ContactSolver solver) {
+        var result = new java.util.HashMap<ContactMaterial.Cell, ShipContact.Residual>();
+        for (var side : java.util.List.of(solver.grid.left, solver.grid.right)) {
+            for (var n : side) {
+                n.expand();
+                result.put(n.c, new ShipContact.Residual(n.c, n.left, n.size.x, n.size.y, n.size.z,
+                        n.shift.x, n.shift.y, n.shift.z));
+            }
+        }
+        return result;
+    }
+
     private static void advance(ContactSolver reference, Manifold.Body a, Manifold.Body b,
-            double dt, ShipContact.Result actual) {
+            double dt, long step, ShipContact.Result actual) {
+        var before = shapes(reference);
         a.v.y -= .525 * 10 * dt;
         b.v.y -= .525 * 10 * dt;
         var zero = new Vector3d();
@@ -433,6 +446,34 @@ final class PairBridge implements ShipContact.Reaction {
         reference.v.drive = new ContactSolver.Pose.Drive(new Vector3d(b.spin), zero, zero, zero);
         var expected = reference.step(a, b, dt, 32);
         if (expected == null || expected.receiptEnd() != actual.end()) throw new AssertionError("wrong failures");
+        // Replay the entire occupied geometry from only the delivered interval.
+        // The first contact has no removals, but still changes surviving boxes.
+        var frame = actual.geometry();
+        if (frame.step() != step) throw new AssertionError("stale geometry");
+        for (int side = 0; side <= 1; side++) {
+            var body = side == 0 ? a : b;
+            var lattice = side == 0 ? frame.left() : frame.right();
+            var centre = new Vector3d(body.origin).sub(lattice.ox(), lattice.oy(), lattice.oz())
+                    .rotate(new org.joml.Quaterniond(lattice.qx(), lattice.qy(), lattice.qz(), lattice.qw()))
+                    .add(lattice.x(), lattice.y(), lattice.z());
+            Replay.check(centre.distance(body.p), 0, 1e-9);
+            Replay.check(new org.joml.Quaterniond(lattice.qx(), lattice.qy(), lattice.qz(), lattice.qw())
+                    .difference(body.q).angle(), 0, 1e-7);
+        }
+        int removed = 0;
+        var seen = new java.util.HashSet<ContactMaterial.Cell>();
+        for (var change : frame.changes()) {
+            var prior = before.put(change.cell(), change);
+            if (prior == null || prior.equals(change) || !seen.add(change.cell()))
+                throw new AssertionError("unknown, unchanged or duplicate cell");
+            if (change.remaining() == 0) removed++;
+        }
+        if (removed != actual.end() - actual.first() || !before.equals(shapes(reference)))
+            throw new AssertionError("replica differs from the committed hulls");
+        try {
+            frame.changes().clear();
+            throw new AssertionError("writable geometry");
+        } catch (UnsupportedOperationException expectedFailure) { }
         Replay.check(expected.spent(), actual.work(), .001);
         Replay.check(expected.materialWork(), actual.material(), .001);
         a.v.y -= .475 * 10 * dt;

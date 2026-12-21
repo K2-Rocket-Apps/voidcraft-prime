@@ -2000,3 +2000,40 @@ edges. Limit both by the actual time in contact and swept depth. The
 recorded interval converges in 12 passes and spends 32.120 kJ without
 additional failures or remaining intersections. This does not qualify
 the failed live flight.
+
+### Paid shape changes and body poses (#995, #1020)
+
+`ShipContact.Result.geometry` contains the two end-of-sweep transforms and
+the final shape of each changed cell. For a point in the original lattice,
+subtract the reported model origin, rotate, then add the reported world point.
+Do this separately on each side. A changed cell with no remaining work is
+absent. Otherwise its centre is the original block centre plus its shift,
+and its three dimensions replace the prior dimensions. The survey and any
+restored history are the baseline. Receipt indices alone cannot describe
+the first partial compression. Changes must be consumed in order, including
+on steps without any removal. The adapter offers these to the prepared
+survey's sink once both reactions have drained. It does not publish them
+on a veto, missed drain, unclaimed interval or release.
+
+PairBridge reconstructs the complete two-survey result from sparse changes
+and compares it to the reference material after each tested step. The
+adapter test independently checks the two drains. A renderer cannot use
+the frame as evidence of an executed VS transform until it reconciles that
+transform to the next observed host pose. These frames do not replace the
+world edit acknowledgements or the native release check.
+
+The optional offline `accepted_shapes.py` in the parent directory reads the
+survey log and a capture of these frames. With Python, NumPy and SciPy,
+run `python3 -m unittest test_accepted_shapes` there. The binary is a
+sequence of big-endian int64 step, two lattices (ten float64 values per
+lattice in record order), int32 change count and that many records of
+four int32 values (side, x, y, z) and seven float64 values (remainder,
+dimensions, shift). This is a diagnostic capture format only.
+
+The first 37 intervals of vs3g use the same stock as vs3f. At step 3016,
+2,040 cells had failed and testing survivors as whole cubes produced
+0.962 m peak intersection. Checking the reported dimensions and shifts
+gave under 1e-7 m. Over all 607 accepted intervals, peak whole-cube
+depth was 0.968 m. A stalled body near Z 829 interrupted this flight.
+These are endpoint comparisons, not proof of between-step clearance,
+frame delivery, rendering, or safe native handoff.

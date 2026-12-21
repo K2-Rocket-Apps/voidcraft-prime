@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs.contact;
 
 import dev.voidcraft.adapter.vs.contact.Manifold.Body;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,7 +91,42 @@ public final class ShipContact {
      * Both the geometry and energy ledgers use the same server acknowledgement
      * count at commit. A later live read can already include more edits.
      */
-    public record Result(double work, double material, double exported, int passes, int first, int end, int applied) { }
+    public record Result(double work, double material, double exported, int passes, int first, int end,
+            int applied, Geometry geometry) { }
+
+    /** World point, corresponding model origin and rotation at the end of the accepted sweep. */
+    public record Lattice(double x, double y, double z, double ox, double oy, double oz,
+            double qx, double qy, double qz, double qw) {
+        private Lattice(Body b) {
+            this(b.p.x, b.p.y, b.p.z, b.origin.x, b.origin.y, b.origin.z, b.q.x, b.q.y, b.q.z, b.q.w);
+        }
+    }
+
+    /**
+     * Sparse changes to both hulls at one accepted physics boundary. Apply in
+     * step order to the same initial survey and history. A zero remainder
+     * removes the cell, even if a world edit is still awaiting confirmation.
+     * Other entries replace the local shape, never the material or its mass.
+     * A consumer that loses a frame must resynchronize before advancing.
+     */
+    public record Geometry(long step, Lattice left, Lattice right, List<Residual> changes) {
+        public Geometry {
+            changes = List.copyOf(changes);
+        }
+    }
+
+    // The solver reuses trial vectors. Copy only the final contact set,
+    // before the committed nodes are overwritten. Never publish this list
+    // through the permission callback or on a rejected host submission.
+    private void collectGeometry(List<Residual> changes) {
+        for (var trial : solver.active) {
+            var prior = trial.q;
+            if (prior.left <= 0 || (trial.left == prior.left && trial.size.equals(prior.size)
+                    && trial.offset.equals(prior.shift))) continue;
+            changes.add(new Residual(prior.c, trial.left, trial.size.x, trial.size.y, trial.size.z,
+                    trial.offset.x, trial.offset.y, trial.offset.z));
+        }
+    }
 
     private final ContactSolver solver;
     private final ContactEdits edits;
@@ -252,8 +288,10 @@ public final class ShipContact {
             var relative = r.v.sub(l.v, new Vector3d());
             boolean correction = first.jump().lengthSquared() + second.jump().lengthSquared()
                     + first.arm().lengthSquared() + second.arm().lengthSquared() > 0;
+            var changes = new ArrayList<Residual>();
             var out = edits.commit(id, l, r, dt, budget, (work, cuts) -> {
                 if (!ShedMass.check(solver, cuts, permission::allow, l, r, left, right)) return false;
+                collectGeometry(changes);
                 if (work == 0 && !correction) return true;
                 return reaction.review(new Proposal(new Vector3d(solver.j), new Vector3d(solver.torqueA),
                         new Vector3d(solver.torqueB), new Vector3d(relative),
@@ -273,7 +311,8 @@ public final class ShipContact {
             stale = false;
             loaded = out.spent() > 0;
             return new Result(out.spent(), out.materialWork(), (left.energy - beforeA) + (right.energy - beforeB),
-                    out.passes(), out.firstReceipt(), out.receiptEnd(), applied);
+                    out.passes(), out.firstReceipt(), out.receiptEnd(), applied,
+                    new Geometry(id, new Lattice(l), new Lattice(r), changes));
         } finally {
             synchronized (lifecycle) {
                 busy = false;

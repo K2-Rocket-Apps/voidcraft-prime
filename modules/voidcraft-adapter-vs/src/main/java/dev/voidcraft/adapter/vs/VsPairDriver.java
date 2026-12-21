@@ -5,6 +5,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.LongFunction;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -20,6 +21,9 @@ final class VsPairDriver {
     private final int budget;
     private final double accelerationBound;
     private final ShipContact.Permission permission;
+    // Physics thread. The owner reserves a nonblocking sink for this survey
+    // before acquisition. Never dispatch a proposed or half-drained frame.
+    private final Consumer<ShipContact.Geometry> geometry;
     private final Runnable rejected;
     private final Map<Long, ShipHandle> bindings;
     private VsContactDispatch pending;
@@ -27,7 +31,7 @@ final class VsPairDriver {
 
     VsPairDriver(VsContactFilters filters, VsContactFilters.Pair key, long leftId, ShipContact contact,
             Vector3dc gravity, double accelerationBound, int budget, ShipContact.Permission permission,
-            Runnable rejected) {
+            Consumer<ShipContact.Geometry> geometry, Runnable rejected) {
         if (key.second() == null || leftId != key.firstId() && leftId != key.secondId()
                 || !Double.isFinite(accelerationBound) || accelerationBound < 0
                 || !gravity.isFinite() || budget <= 0) throw new IllegalArgumentException("invalid survey");
@@ -39,6 +43,7 @@ final class VsPairDriver {
         this.budget = budget;
         this.accelerationBound = accelerationBound;
         this.permission = Objects.requireNonNull(permission);
+        this.geometry = Objects.requireNonNull(geometry);
         this.rejected = Objects.requireNonNull(rejected);
         bindings = Map.of(key.firstId(), key.first(), key.secondId(), key.second());
         pair = new VsPairContact(filters, contact, key.dimension(), leftId, bindings.get(leftId),
@@ -103,6 +108,8 @@ final class VsPairDriver {
         var dispatch = VsContactDispatch.at(level, dimension, clocks, step, bindings, live);
         dispatch.afterReaction(() -> {
             pending = null;
+            var result = pair.result();
+            if (result != null) geometry.accept(result.geometry());
             publish.run();
         });
         if (!pair.arm(dispatch, dt, horizon, margin, gravity, budget, permission, () -> {

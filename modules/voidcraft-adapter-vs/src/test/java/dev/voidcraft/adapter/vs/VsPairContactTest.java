@@ -122,8 +122,9 @@ class VsPairContactTest {
         var contact = prepare(install(9, poses.get(0)), install(5, poses.get(1)));
         var filters = new VsContactFilters();
         var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
+        var geometry = new ArrayList<ShipContact.Geometry>();
         var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
-                (cell, before, after) -> true, () -> failures++);
+                (cell, before, after) -> true, geometry::add, () -> failures++);
         var frames = new ArrayList<Long>();
         assertTrue(driver.schedule(level, space, Map.of(space, 1L), 1, DT, ids::get, false,
                 () -> frames.add(1L), () -> failures++));
@@ -150,8 +151,9 @@ class VsPairContactTest {
         var contact = prepare(install(9, poses.get(0)), install(5, poses.get(1)));
         var filters = new VsContactFilters();
         var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
+        var geometry = new ArrayList<ShipContact.Geometry>();
         var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
-                (cell, before, after) -> true, () -> failures++);
+                (cell, before, after) -> true, geometry::add, () -> failures++);
         var refused = new ArrayList<Long>();
         assertTrue(driver.schedule(level, space, Map.of(space, 1L), 1, DT, ids::get, false,
                 () -> failures++, () -> refused.add(1L)));
@@ -159,6 +161,7 @@ class VsPairContactTest {
         // No local clock advances once the witness dimension is detached.
         driver.missingStep();
         driver.missingStep();
+        assertTrue(geometry.isEmpty());
         assertFalse(((ForceWindow.Body) ships.get(9L)).contactSlot().armed());
         assertFalse(((ForceWindow.Body) ships.get(5L)).contactSlot().armed());
         assertEquals(1, failures);
@@ -176,8 +179,9 @@ class VsPairContactTest {
         var contact = prepare(a, b);
         var filters = new VsContactFilters();
         var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
+        var geometry = new ArrayList<ShipContact.Geometry>();
         var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
-                (cell, before, after) -> true, () -> failures++);
+                (cell, before, after) -> true, geometry::add, () -> failures++);
         var clocks = new HashMap<DimensionKey, Long>();
         var observed = new ArrayList<Boolean>();
         var refused = new ArrayList<Long>();
@@ -190,10 +194,14 @@ class VsPairContactTest {
         clocks.put(space, 2L);
         assertTrue(driver.schedule(level, space, clocks, 2, DT, ids::get, false, publish, () -> refused.add(2L)));
         drain(9);
+        assertTrue(geometry.isEmpty());
         assertTrue(observed.isEmpty());
         assertEquals(0, disables);
         drain(5);
         assertEquals(List.of(true), observed);
+        assertEquals(1, geometry.size());
+        assertEquals(2L, geometry.get(0).step());
+        assertFalse(geometry.get(0).changes().isEmpty());
         assertEquals(1, disables);
         assertEquals(2, forces.size());
         assertTrue(forces.get(0).length() > 0);
@@ -207,6 +215,9 @@ class VsPairContactTest {
         assertEquals(List.of(3L), refused);
         assertEquals(1, failures);
         assertEquals(List.of(true), observed);
+        assertEquals(1, geometry.size());
+        assertEquals(2L, geometry.get(0).step());
+        assertFalse(geometry.get(0).changes().isEmpty());
         assertTrue(filters.owns(key));
         assertFalse(((ForceWindow.Body) ships.get(9L)).contactSlot().armed());
         assertTrue(driver.retire(0));
@@ -220,8 +231,9 @@ class VsPairContactTest {
         var contact = prepare(a, b);
         var filters = new VsContactFilters();
         var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
+        var geometry = new ArrayList<ShipContact.Geometry>();
         var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
-                (cell, before, after) -> true, () -> failures++);
+                (cell, before, after) -> true, geometry::add, () -> failures++);
         ((Vector3d) b.center()).z -= 100;
         assertFalse(driver.schedule(level, space, Map.of(space, 1L), 1, DT, ids::get, false,
                 () -> failures++, () -> failures++));
