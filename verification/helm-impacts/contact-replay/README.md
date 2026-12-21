@@ -1462,3 +1462,24 @@ and 556.519 MJ in the next interval. Those are offline results. Burst
 preserves the previous 730-failure regression with its original law
 alongside the new 729-failure trajectory. Linear and angular momentum,
 kinetic work, receipts and geometry remain checked at every interval.
+
+### Floor 119 and the launch pads
+
+The isolated, seated Endeavour pair in keel119 lost 1350 and 102 cells
+at 60.295 m/s. The upper hull fell at 41.09 m/s at the first loaded ground
+step and lost a further 328. The two claims accounted for 4.489 GJ and
+1.002 GJ of irreversible work. The final save contained 3092 cells.
+
+At recorder step 43928 the remaining 758 cells were moving slowly but
+could not support the required moment. Rest uses the captured pose, previous
+reaction and surviving geometry on a uniform protected grass plane. Static
+arrest must fail. The earlier dynamic solve exhausted 32 passes. Bisecting
+a strongly reversed residual before adding it to the secant history closes
+this step in 24 passes at 829.345 J. The work and both momentum checks
+remain unchanged.
+
+This isolates one failure mode. The flight also had two temporary launch
+pads above the grass. The 19690 surveyed cells included 3306 extra cells,
+exactly two 29 by 57 pads. The saved floor after scenario cleanup contained
+only 16384 grass and dirt cells. The control cannot certify that mixed
+surface. Eight ownership observations also failed on the live recording.

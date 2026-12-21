@@ -13,6 +13,7 @@ import org.joml.Vector3d;
 /** Test static equilibrium using the surviving material before drop5 callback 30416. */
 final class Rest {
     public static void main(String[] args) throws Exception {
+        run("floor119", 758);
         run("floor113", 758);
         check(ContactSolver.supportSign(1, -1), -.5, 1e-12);
         check(ContactSolver.supportSign(-1, 1), .5, 1e-12);
@@ -47,7 +48,7 @@ final class Rest {
     private static Manifold.Body run(String tag, int count, double shift) throws Exception {
         var d = Arrays.stream(Files.readAllLines(Path.of(tag + ".txt")).get(0).trim().split(" "))
                 .mapToDouble(Double::parseDouble).toArray();
-        boolean history = tag.equals("floor113") || tag.equals("wreck") || tag.equals("pivot") || tag.equals("heel") || tag.equals("lean") || tag.equals("bank");
+        boolean history = tag.startsWith("floor1") || tag.equals("wreck") || tag.equals("pivot") || tag.equals("heel") || tag.equals("lean") || tag.equals("bank");
         var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
                 new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(history ? d[34] : d[26]));
         a.p.add(shift, 0, -shift);
@@ -73,7 +74,7 @@ final class Rest {
                 new dev.voidcraft.model.block.BlockTypeId("minecraft", "grass_block"), true, .6f, .6f), false);
         for (int x = -half; x < half; x++)
             for (int z = low; z < high; z++)
-                cells.add(tag.equals("floor113")
+                cells.add(tag.startsWith("floor1")
                         ? new ContactMaterial.Cell(1, x, -61, z, "Block{minecraft:grass_block}[snowy=false]", grass)
                         : Replay.recordedCell(1, x, -61, z, "Block{minecraft:grass_block}"));
         var m = new ContactSolver(cells, false);
@@ -93,6 +94,16 @@ final class Rest {
             check(a.I.m00(), d[26], 1e-7);
             m.j.set(triple(d, 35));
             m.torqueA.set(triple(d, 38));
+        }
+        if (tag.equals("floor119")) {
+            a.v.set(triple(d, 4));
+            a.spin.set(triple(d, 7));
+            var force = triple(d, 10).add(triple(d, 19)).add(0, -10 * a.mass, 0);
+            var torque = triple(d, 13).fma(60 * a.I.m00(), triple(d, 22));
+            if (Support.arrest(m, a, -60, force, torque, 1. / 60) != null)
+                throw new AssertionError("held wreck outside 23 bearing points");
+            corner(m, a, b, d, false);
+            return a;
         }
         if (tag.equals("berth") || tag.equals("keelrest")) {
             a.v.set(triple(d, 4));

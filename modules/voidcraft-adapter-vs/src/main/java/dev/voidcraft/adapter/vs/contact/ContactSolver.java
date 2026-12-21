@@ -2056,6 +2056,7 @@ class ContactSolver {
         // estimate is reserved for one restart. Neither is applied.
         boolean supported = continuousFloor && Double.isInfinite(b.mass)
                 && j.lengthSquared() > 0 && j.isFinite() && torqueA.isFinite();
+        var previousResidual = supported ? new Vector3d() : null;
         boolean wasLoaded = false;
         boolean bearing = supported && j.y < 0 && a.v.y <= .525 * j.y / a.mass;
         Vector3d previousImpulse = supported ? new Vector3d(j) : null;
@@ -2111,6 +2112,19 @@ class ContactSolver {
                 continue;
             }
             wasLoaded = work > 0;
+            if (supported) {
+                // A small change in rotation can shift most of the load to a
+                // different corner. If the trial crossed the solution and
+                // magnified the previous residual by over two doublings along
+                // its own direction, bisect before updating the secant history.
+                double rx = p.x - j.x, ry = p.y - j.y, rz = p.z - j.z;
+                if (pass >= firstSecant && previousResidual.dot(rx, ry, rz) < -4 * previousResidual.lengthSquared()) {
+                    p.lerp(new Vector3d(lastX[0], lastX[1], lastX[2]), .5);
+                    q.lerp(new Vector3d(lastX[3], lastX[4], lastX[5]).mul(15), .5);
+                    continue;
+                }
+                previousResidual.set(rx, ry, rz);
+            }
             // A fixed foundation receives angular momentum but its moment
             // cannot change a trial pose. Its lever depends on the arbitrary
             // terrain origin. Exclude those three dependent components from
