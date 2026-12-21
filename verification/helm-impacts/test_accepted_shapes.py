@@ -74,3 +74,19 @@ class AcceptedShapes(unittest.TestCase):
         data = c.HEADER.pack(1, *start, *target, 0) + c.HEADER.pack(2, *end, *target, 0)
         self.assertEqual([0., 0.], [r.depth for r in c.audit(rows, data)])
         self.assertGreater(max(r.depth for r in c.audit(rows, data, interpolate=True)), .85)
+
+    def test_host_substeps_may_cross_even_with_equal_endpoints(self):
+        c = self.check
+        rows = ['VCSHAPE 0 0 0 0 0 0 0 1 1 1', 'VCSHAPE 1 0 0 0 0 0 0 1 1 1']
+        a = [0.] * 9 + [1.]
+        b = [1.2] + a[1:]
+        end = c.HEADER.pack(1, *a, *b, 0)
+        poses = [[a, b]] * 20
+        poses[9] = [a, [.9] + a[1:]]
+        self.assertAlmostEqual(.1, next(c.audit(rows, end, path={1: poses})).depth)
+        opened = c.HEADER.pack(1, *a, *b, 1) + c.CHANGE.pack(0, 0, 0, 0, 0., 1., 1., 1., 0., 0., 0.)
+        self.assertEqual(0., next(c.audit(rows, opened, path={1: poses})).depth)
+        with self.assertRaises(ValueError):
+            list(c.audit(rows, end, path={1: poses[:-1]}))
+        with self.assertRaisesRegex(ValueError, 'endpoint'):
+            list(c.audit(rows, end, path={1: poses[:-1] + [[a, a]]}))

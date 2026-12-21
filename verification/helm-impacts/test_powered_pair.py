@@ -58,3 +58,17 @@ class Work(unittest.TestCase):
                          ('0 0 0 4 0 0', '0 0 0 5 0 0')]:
             with self.assertRaises(ValueError):
                 powered_pair.survivors([s.replace(old, new) for s in lines], (1, 2), 10, 16)
+
+    def test_classic_path_uses_twenty_accelerating_samples_and_the_old_mass_origin(self):
+        from scheduled_loads import classic_path
+        path = classic_path(self.lines, (1, 2), 1, 1)
+        self.assertEqual(20, len(path[1]))
+        self.assertAlmostEqual(9.95 / 1200, path[1][0][0][0])
+        self.assertAlmostEqual(9.475 / 60, path[1][-1][0][0])
+        self.assertEqual([0.] * 9 + [1.], path[1][0][1])
+        for bad in ([s.replace('1 F -240', '1 F -220') for s in self.lines],
+                    [s.replace('LOCAL 16 2', 'LOCAL 16 3') for s in self.lines]):
+            with self.assertRaises(ValueError):
+                classic_path(bad, (1, 2), 1, 1)
+        with self.assertRaises(ValueError):
+            classic_path(self.lines, (1, 2), 1, 2)

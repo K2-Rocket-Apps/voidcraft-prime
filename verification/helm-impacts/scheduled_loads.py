@@ -32,7 +32,7 @@ def advance(v, w, mass, moment, q, loads, *, orientation=False, gravity_y=-10.):
     return turn if orientation else (linear, angular)
 
 
-def _integrate(v, w, mass, moment, q, loads, gravity_y, observe=None):
+def _integrate(v, w, mass, moment, q, loads, gravity_y, observe=None, record=None):
     displacement = [0., 0., 0.]
     if min(mass, moment) <= 0 or abs(math.hypot(*q) - 1) > 1e-8:
         raise ValueError('invalid body')
@@ -63,6 +63,8 @@ def _integrate(v, w, mass, moment, q, loads, gravity_y, observe=None):
         turn = cross(axis, q[:3])
         q = [s*q[i] + q[3]*axis[i] + turn[i] for i in range(3)] + [
             s*q[3] - math.fsum(axis[i]*q[i] for i in range(3))]
+        if record is not None:
+            record(displacement, q)
     if not all(map(math.isfinite, v + w)):
         raise ValueError('invalid integration')
     return v, w, q, displacement
@@ -85,7 +87,34 @@ def coupled(lines, ids):
     return audit(lines, ids, landing=False, coupled_space=True)
 
 
-def audit(lines, ids, *, landing, coupled_space=False):
+def classic_path(lines, ids, first, last):
+    """Replay measured zero-gravity loads through Classic's 20 velocity updates.
+
+    Keyed by local solver interval. Require the following observed host sample,
+    including any origin rebase, to agree before using the reconstructed path.
+    """
+    if first > last:
+        raise ValueError('empty substep range')
+    path = {}
+
+    def save(step, side, origin, local, travel, rotation):
+        if first <= step <= last:
+            point = [a+b for a, b in zip(origin, travel)]
+            path.setdefault(step, [[], []])[side].append(point + local + rotation)
+
+    rows = audit(lines, ids, landing=False, coupled_space=True, on_pose=save)
+    if list(path) != list(range(first, last+1)):
+        raise ValueError('incomplete substep range')
+    host = {int(s.split()[0]): int(s.split()[1]) for line in lines
+            if (s := line.partition('VCPAIR LOCAL ')[2])}
+    for row in rows:
+        if host[row.step] in path and (row.linear > 1e-6 or row.angular > 1e-8
+                or row.position > 1e-5 or row.rotation > 1e-7):
+            raise ValueError(f'unverified substeps at {row.step}')
+    return {k: list(zip(*sides, strict=True)) for k, sides in path.items()}
+
+
+def audit(lines, ids, *, landing, coupled_space=False, on_pose=None):
     if len(ids) != 2 or ids[0] == ids[1]:
         raise ValueError('need distinct native bodies')
     frames, loads = {}, {}
@@ -178,9 +207,13 @@ def audit(lines, ids, *, landing, coupled_space=False):
         start = before['DRIVE']
         for i, body in enumerate(ids):
             j = i*3
+            def capture(displacement, orientation):
+                on_pose(local[k], i, start[12+j:15+j], before['HOST'][j:j+3], displacement, orientation)
+
             velocity, spin, q, travel = _integrate(
                 start[j:j+3], start[6+j:9+j], before['EXTERNAL'][i], before['HOST'][6+i],
-                before['INPUT'][18+4*i:22+4*i], batch[body], 0. if coupled_space else -10.)
+                before['INPUT'][18+4*i:22+4*i], batch[body], 0. if coupled_space else -10.,
+                record=capture if on_pose is not None else None)
             linear = math.dist(velocity, after[j:j+3])
             angular = math.dist(spin, after[6+j:9+j])
             if not coupled_space:

@@ -140,7 +140,7 @@ def between(previous, current, actual):
         yield [(local[j] @ basis[j] + origin[j], basis[j], actual[j][2]) for j in (0, 1)]
 
 
-def audit(lines, data, *, interpolate=False):
+def audit(lines, data, *, interpolate=False, path=None):
     index, stock = {}, []
     for line in lines:
         if 'VCSHAPE ' not in line:
@@ -182,6 +182,29 @@ def audit(lines, data, *, interpolate=False):
             actual.append(((local + shifts[live]) @ axes + pose[:3], axes, widths[live]))
             cubes.append((local @ axes + pose[:3], axes, np.ones_like(local)))
         depth = penetration(*actual)
+        if path is not None and step in path:
+            substeps = np.asarray(path[step])
+            if (substeps.shape != (20, 2, 10) or not np.isfinite(substeps).all()
+                    or np.any(abs(np.linalg.norm(substeps[:, :, 6:], axis=2) - 1) > 1e-8)):
+                raise ValueError('invalid host reconstruction')
+            end = substeps[-1]
+            q = Rotation.from_quat(end[:, 6:])
+            predicted = end[:, :3] + q.apply(poses[:, 3:6] - end[:, 3:6])
+            turn = q.inv() * Rotation.from_quat(poses[:, 6:])
+            if np.any(np.linalg.norm(predicted - poses[:, :3], axis=1) > 1e-5) or np.any(turn.magnitude() > 1e-7):
+                raise ValueError('substeps disagree with observed endpoint')
+            # Start with the accepted survivor shapes, so any intersection
+            # remains even after crediting every opening paid this interval.
+            sides = []
+            for group in groups:
+                live = group & (remaining > 0)
+                sides.append((centres[live], shifts[live], widths[live]))
+            for pair in substeps:
+                shapes = []
+                for (points, offsets, size), pose in zip(sides, pair):
+                    axes = Rotation.from_quat(pose[6:]).as_matrix().T
+                    shapes.append(((points - pose[3:6] + offsets) @ axes + pose[:3], axes, size))
+                depth = max(depth, penetration(*shapes))
         if interpolate and previous is not None:
             for sample in between(previous, poses, actual):
                 depth = max(depth, penetration(*sample))
@@ -195,17 +218,32 @@ if __name__ == '__main__':
     lines = Path(sys.argv[1]).read_text().splitlines()
     data = Path(sys.argv[2]).read_bytes()
     args = sys.argv[3:]
+    path = None
+    if args[:1] == ['--classic']:
+        if len(args) != 3:
+            raise SystemExit('expected --classic LEFT_BODY RIGHT_BODY')
+        from hull_advance import measure
+        from scheduled_loads import classic_path
+        compression = measure(lines)
+        ticks = dict(tuple(map(int, line.partition('VCPAIR LOCAL ')[2].split()))
+                     for line in lines if 'VCPAIR LOCAL ' in line)
+        path = classic_path(lines, tuple(map(int, args[1:])), ticks[compression.start], ticks[compression.turn]-1)
+        print(len(path)*20, 'reconstructed Classic compression substeps')
+        args = ['--host']
     if set(args) - {'--host', '--interpolate'} or len(args) != len(set(args)):
         raise SystemExit('unexpected arguments')
     interpolate = '--interpolate' in args
     if '--host' in args:
         data = next_host(lines, data)
-    samples = list(audit(lines, data, interpolate=interpolate))
+    samples = list(audit(lines, data, interpolate=interpolate, path=path))
     print(len(samples), 'accepted intervals')
-    print('deepest including interpolated samples' if interpolate else 'deepest actual', max(samples, key=lambda r: r.depth))
+    if path and not path.keys() <= {s.step for s in samples}:
+        raise SystemExit('missing reconstructed interval')
+    label = 'including reconstructed compression' if path else 'including interpolated samples' if interpolate else 'actual'
+    print('deepest', label, max(samples, key=lambda r: r.depth))
     print('deepest whole cubes', max(samples, key=lambda r: r.cube_depth))
     print('last', samples[-1])
     if any(r.depth > 1e-7 for r in samples):
-        if interpolate:
+        if interpolate or path:
             raise SystemExit('intersection in sampled path, inspect endpoints separately')
         raise SystemExit('intersecting accepted shapes')

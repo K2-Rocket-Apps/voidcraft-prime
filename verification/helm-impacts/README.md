@@ -3075,3 +3075,26 @@ entry, application start and finish, and VCRENDERTIME with pass, step,
 prepare start, ready, draw start and submission end. A trailing send
 may be in flight at shutdown. A secondary pass, buffered packet or
 repeated frame never counts as a fresh main submission.
+
+### Reconstruct the native acceleration inside each accepted interval
+
+From this directory run
+`python3 accepted_shapes.py client.log logs/contact-frames.bin --classic 1 2`.
+Supply the two Classic body indices in survey order for a zero-gravity
+integrated pair. This reconstruction advances the measured force and
+torque queues at 1/1200 s using the same integration as scheduled_loads.
+Each set of 20 poses must agree with the next measured velocity, spin,
+position and orientation, including origin changes. Test the final paid
+survivors at each intermediate position from first work until the first
+outward sample. This deliberately credits every opening in that interval
+before testing. Neither a clean result nor a failure measures exact
+within-step fracture time. The inner poses are predictions.
+
+All three runs fail the strict geometry diagnostic. Maximum predicted
+overlap is 0.722 mm on vs5ae (400 substeps, interval 2869), 6.300 mm
+on vs5ag (400, 3126) and 12.260 mm on vs3aa (640, 2986). Linear
+interpolation of the same host endpoints in vs5ag found only 0.075 mm.
+A force held throughout the callback can carry a body beyond its end
+pose before reversing. Inspect pressure, rebound and local yield travel
+at these intervals. These small penetrations cannot explain the separate
+multi-metre main camera jumps.
