@@ -487,7 +487,7 @@ class Replay {
             String[] v = line.split(" ");
             int side = Integer.parseInt(v[0]), x = Integer.parseInt(v[1]);
             int y = Integer.parseInt(v[2]), z = Integer.parseInt(v[3]);
-            if (tag.equals("keel112") || tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
+            if (tag.equals("keel114") || tag.equals("keel112") || tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
                 if (v.length != 14) throw new AssertionError("missing live resistance");
                 var r = new ContactMaterial.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
                 cells.add(new ContactMaterial.Cell(side, x, y, z, v[4], r));
@@ -590,7 +590,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean measuredContact = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel112", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel114", "keel112", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || measuredContact) {
@@ -677,16 +677,25 @@ class Replay {
             // must not be charged through a tensile impulse.
             int expected = switch (tag) {
                 case "underside" -> historical ? 2 : 4;
-                case "reload" -> 9;
+                case "reload" -> 10;
                 case "cpu100" -> 11;
                 case "interlocked", "turn", "seam", "keel23" -> 1;
                 case "keel112" -> 10;
+                case "keel114" -> 2;
                 default -> 0;
             };
             var audit = m.inspect(a, b);
             if (audit.raw() != expected || audit.unresolved() != 0
                     || m.localOverlaps(a, b) != audit.raw() || m.unresolved(a, b) != audit.unresolved())
                 throw new AssertionError("unresolved contact after the measured step " + audit);
+            if (tag.equals("keel114")) {
+                var key = new ContactSolver.Pair(m.all.get(2172), m.all.get(4481), 0);
+                var residual = m.reloading.remove(key);
+                if (residual == null || !(residual > 0 && residual < .001928989)
+                        || m.unresolved(a, b) != 1 || result.receiptEnd() != 0)
+                    throw new AssertionError("unsupported interlocked plate");
+                m.reloading.put(key, residual);
+            }
             if (tag.equals("cpu100")) {
                 var key = new ContactSolver.Pair(m.all.get(1417), m.all.get(3815), 0);
                 Double residual = m.reloading.remove(key);
@@ -721,7 +730,7 @@ class Replay {
                 m.reloading.clear();
                 // Under shared loading the four underside contacts are receding
                 // even without reload credit. Keep the prior paid case as a control.
-                int remaining = tag.equals("reload") ? 4 : tag.equals("underside") && retain ? 0 : 1;
+                int remaining = tag.equals("reload") ? 5 : tag.equals("underside") && retain ? 0 : 1;
                 if (m.unresolved(a, b) != remaining)
                     throw new AssertionError("lost pair-specific reload guard");
             }
@@ -752,6 +761,15 @@ class Replay {
         checkRotationForecast();
         checkEdges();
         var ramp = new ContactSolver(List.of(ReplayMaterials.recorded(1, 0, 0, 0, "Block{minecraft:stone}")));
+        // At closure tending to zero the new stroke must tend to the
+        // incremental motion, not an unbounded multiple of it. In particular
+        // the work of a loaded pair cannot generate a finite jump in impulse.
+        for (double initial : new double[] {.0004, .003, .0019289889474283228}) {
+            double rampLimit = initial < .002 ? .0020641122587016607 : .004;
+            double added = Math.min(initial, rampLimit - initial) * 1e-7;
+            double end = initial + added;
+            check(ramp.reloadStroke(initial, end, rampLimit) / (end - initial), 1, 1e-5);
+        }
         for (double initial : new double[] {.0004, .003}) {
             double end = Math.min(.004, 2 * initial);
             check(ramp.reloadStroke(initial, initial, .004), 0, 0);
@@ -789,6 +807,7 @@ class Replay {
         }
         run("keel23");
         run("keel112");
+        run("keel114");
         run("sky100");
         run("seam");
         run("slip");

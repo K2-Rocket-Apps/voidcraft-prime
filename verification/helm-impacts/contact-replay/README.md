@@ -1424,3 +1424,23 @@ full first correction alternate between a high load and no contact.
 Bisect only that first trial correction on the loaded support path.
 The converged reaction delivers 814.07 J of partial work in 20 passes,
 with no unaccounted overlap or new failure. The 32-pass cap is unchanged.
+
+### Ongoing contact between two damaged plates (#995)
+
+Keel114 recorded a different outcome at 64.64 m/s. The upper and lower
+ships lost 1,427 and 128 cells. They were still touching after 1,838 loaded
+steps. At callback 38600, one hull plate and one strategic plate carried
+1.929 mm of inherited compression into a 2.064 mm elastic range. Tiny
+changes in closure could switch a large impulse on or off. Restarting
+from the last reaction or damping the search did not resolve the recording.
+
+Retire the same inherited allowance over the same displacement interval
+with a cubic transition. The incremental stroke now has unit slope at
+both ends. This eliminates the square-root singularity at initial loading,
+without charging an opening surface or changing intact material prices.
+The recorded step converges in 19 passes, with 3.262 kJ of work, no new
+failure and two certified residuals. Removing the plate-specific evidence
+makes the step unsafe again. The older reload fixture now retains ten
+raw intersections, five requiring explicit evidence instead of four.
+All full-cube intersections remain relevant to native release. This one
+interval provides no evidence that the ships ultimately disengage.

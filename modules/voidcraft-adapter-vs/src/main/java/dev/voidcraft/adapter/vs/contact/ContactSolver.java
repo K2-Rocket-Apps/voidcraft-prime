@@ -720,13 +720,15 @@ class ContactSolver {
         // Leave a decreasing part of the inherited elastic overlap, not
         // another full cut on the first infinitesimal closing step. The
         // residual vanishes with zero slope when the added closure reaches
-        // the preload or exhausts the remaining elastic travel. A square
-        // root gives finite starting resistance for quadratic reload work.
+        // the preload or exhausts the remaining elastic travel. The fraction
+        // retired has zero slope at BOTH ends. A square-root onset amplifies
+        // infinitesimal closure and turns quadratic work divided by travel
+        // into a discontinuous impulse on nearly co-moving plates.
         double span = Math.min(initial, ramp - initial);
         double added = end - initial;
         if (added >= span) return end;
-        double remaining = 1 - Math.sqrt(added / span);
-        return end - initial * remaining * remaining;
+        double t = added / span;
+        return added + initial * (t * t * (3 - 2 * t));
     }
 
     private boolean resolveTies;
