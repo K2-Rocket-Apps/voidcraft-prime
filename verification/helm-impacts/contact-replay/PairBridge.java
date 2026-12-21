@@ -109,8 +109,27 @@ final class PairBridge implements ShipContact.Reaction {
         if (departing.releaseGap(sample(left), sample(right), dt, .02) > 0)
             throw new AssertionError("pending lever change");
         var coast = departing.step(1, sample(left), sample(right), free, free, dt, 32, allowed, mapping);
-        if (coast == null || coast.work() != 0 || !(departing.releaseGap(sample(left), sample(right), dt, .02) > 0))
+        var next = Replay.body(poses.get(1));
+        next.p.set(right.p).fma(dt, right.v);
+        next.v.set(right.v);
+        if (coast == null || coast.work() != 0 || !(departing.releaseGap(sample(left), sample(next), dt, .02) > 0))
             throw new AssertionError("keel116 stable measured arm prevented release");
+        // Orbit143 lost one transform while the partner and force
+        // queues continued. Changing the velocity of the frozen body
+        // must not count as an observed interval or authorize a handback.
+        left.p.x += .001;
+        if (departing.releaseGap(sample(left), sample(right), dt, .02) > 0)
+            throw new AssertionError("returned a frozen partner before proposal");
+        right.v.z -= .1;
+        right.q.set(-right.q.x, -right.q.y, -right.q.z, -right.q.w);
+        if (departing.step(2, sample(left), sample(right), free, free, dt, 32, allowed, mapping) != null)
+            throw new AssertionError("credited a repeated host pose");
+        if (departing.releaseGap(sample(left), sample(right), dt, .02) > 0)
+            throw new AssertionError("released after a stale host pose");
+        right.p.fma(dt, right.v);
+        if (departing.step(3, sample(left), sample(right), free, free, dt, 32, allowed, mapping) != null
+                || departing.issued() != 0 || departing.releaseGap(sample(left), sample(right), dt, .02) > 0)
+            throw new AssertionError("skipped missing sweep");
         left.origin.x += 4e-8;
         if (departing.releaseGap(sample(left), sample(right), dt, .02) > 0)
             throw new AssertionError("unsettled second rebuild");

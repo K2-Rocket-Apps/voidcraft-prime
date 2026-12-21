@@ -60,8 +60,7 @@ final class ContactEdits {
     // The server must never receive cuts for a reaction the host refused.
     StepResult commit(long step, Manifold.Body a, Manifold.Body b, double dt, int budget,
             ContactSolver.Decision review, java.util.function.DoublePredicate submit) {
-        if (committing || sealed || step <= previousStep || source.receiptCount() != issued)
-            throw new IllegalStateException("unavailable contact interval");
+        requireAvailable(step);
         committing = true;
         try {
             var result = source.step(a, b, dt, budget, review, submit);
@@ -70,6 +69,11 @@ final class ContactEdits {
         } finally {
             committing = false;
         }
+    }
+
+    void requireAvailable(long step) {
+        if (committing || sealed || step <= previousStep || source.receiptCount() != issued)
+            throw new IllegalStateException("unavailable contact interval");
     }
 
     void publish(long step, StepResult result) {

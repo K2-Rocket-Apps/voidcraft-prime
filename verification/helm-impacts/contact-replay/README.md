@@ -1705,3 +1705,73 @@ within 1e-7 m. With the corrected path in the last trial, 26804 spends
 62.970 MJ over 12 passes with no remaining shape intersection. Run
 `host_balance.py client.log --submitted --gravity-y -10 --ships 6 7 --position`
 on new flights with those engine IDs. The final interval lacks a successor.
+
+## Power loss during the transfer to ground contact
+
+In integrated flight 141 the hulls separated after losing 112 and 10
+blocks. At the next survey the idle pad at (-28669948, 129, 12290053)
+had gone offline. Exact string comparison aborted the ground solver.
+PairBridge checks both transitions and a partially cut survivor. The
+comparison is limited to sealed history. The next survey must still
+match every surviving location, shape and resistance. A change to the
+machine, motion, facing or charge still invalidates the transfer.
+
+With the same brake input, flight 142 hit at 22.52 m/s. All four idle
+transporter indicators went offline. Ground contact resumed with 2,276
+upper hull cells after 160 upper and 15 lower losses. The fall at
+35.59 m/s cost a further 495 cells and 1.763 GJ of work. The census
+matched 4,202 survivors from 4,872. The landing audit covered 2,017
+intervals. This used protected terrain and an isolated editor.
+
+## Forward helm trials in space
+
+The pilot used the Survival helm with two full stock Endeavours in a
+prepared corridor. The diagnostic adapter took the collision, with
+shields and ordinary crash damage off. The forward command remained
+active. Work includes subsequent loading while caught. Energy carried
+by removed material is recorded separately. For a complete native queue
+trace, run the following from verification/helm-impacts on the raw log.
+
+```sh
+python3 host_balance.py "$LOG" --submitted --gravity-y 0 --ships 6 7 --position
+python3 client_delivery.py "$LOG"
+python3 contact_cost.py "$LOG" --physics
+```
+
+| Trial | Speed (m/s) | Target losses | Pilot losses | Work (MJ) | Export (MJ) | Server at turn | Client at turn |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| orbit147 | 5.045 | 2 | 4 | 17.84 | 0.045 | No turn | No turn |
+| orbit148 | 9.966 | 4 | 5 | 74.24 | 0.25 | 9 / 9 | No turn |
+| orbit149 | 49.876 | 120 | 357 | 1,579.54 | 308.48 | 477 / 477 | 477 / 477 |
+| orbit143 | 100.146 | 475 | 1,176 | 5,316.82 | 4,336.03 | 397 / 1,651 | 461 / 1,651 |
+| orbit144 | 30.072 | 76 | 63 | 611.51 | 19.45 | 136 / 136 | 136 / 136 |
+| orbit145 | 11.299 | 4 | 5 | 92.20 | 0.32 | 9 / 9 | 9 / 9 |
+
+The last two columns use independent first outward samples and only the
+first compression's failures. Three more cells failed later in orbit144.
+The client sees block occupancy on a tick. A rendered frame can lag that
+observation. In orbit145 the first frame was stationary. The second was
+approaching with identical intact occupancy before any removal.
+
+Orbit146 missed when arena placement displaced the second ship 40 m
+sideways. The save retained all 4,872 occupied cells. Orbit147 and 148
+used 2% and 10% forward respectively. A powered ram is unsuitable for
+certifying gentle docking. Orbit148 showed all nine losses by client tick
+144. None of the 291 client samples showed an outward velocity. The
+client timing audit therefore fails as intended.
+
+In orbit149 the target lost four of eight main engines and all four
+reactor cores. The pilot lost three lift engines and one engineering
+console. The deepest losses along the original longitudinal grids were
+14 and 16 blocks behind the leading occupied planes. This includes air
+gaps. A total of 96 loaded intervals exceeded the 60 Hz physics budget.
+Four delivery ticks exceeded 50 ms. The last loss reached the client on
+tick 285 and its first outward sample was tick 286.
+
+All six impacts failed handback. In orbit143 the target pose stopped at
+step 34061 following 505 completed solver intervals. The audit rejects
+the aborted run. The table gives the observed counts before the fault.
+During delivery the server took a median 96 ms between tick starts.
+Eight of 18 ticks exceeded 50 ms. In the other five impacts the ships
+remained interlocked at shutdown. These flights do not qualify the
+ordinary server path or establish safe release.

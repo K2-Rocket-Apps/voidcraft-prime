@@ -92,6 +92,15 @@ public final class ShipContact {
     private final Vector3d previousA = new Vector3d(), previousB = new Vector3d();
     private boolean busy;
     private boolean loaded;
+    private Body observedA, observedB;
+    private double observedDelta;
+    private long interrupted;
+    private boolean stale;
+
+    private boolean repeated(Body a, Body b) {
+        return observedA != null && (ContactSolver.stalled(observedA, a, observedDelta, solver.boundsA)
+                || ContactSolver.stalled(observedB, b, observedDelta, solver.boundsB));
+    }
 
     public ShipContact(List<ContactMaterial.Cell> cells, Map<ContactMaterial.Cell, Double> weights,
             Sample a, Sample b) {
@@ -164,9 +173,12 @@ public final class ShipContact {
     }
 
     public double releaseGap(Sample a, Sample b, double dt, double margin) {
-        if (busy || loaded || !left.settled(a.origin(), previousA) || !right.settled(b.origin(), previousB))
+        if (busy || stale || loaded || !left.settled(a.origin(), previousA) || !right.settled(b.origin(), previousB))
             return Double.NEGATIVE_INFINITY;
-        return Envelope.release(solver, a.body(), b.body(), edits.applied(), dt, margin, left, right);
+        var first = a.body();
+        var second = b.body();
+        return repeated(first, second) ? Double.NEGATIVE_INFINITY
+                : Envelope.release(solver, first, second, edits.applied(), dt, margin, left, right);
     }
 
     private static Survivor survivor(Body body, Vector3d prior, ContactSolver.Pose end) {
@@ -185,6 +197,15 @@ public final class ShipContact {
         try {
             var hostA = a.body();
             var hostB = b.body();
+            edits.requireAvailable(id);
+            // Only a corrected sample of the same interval may retry a
+            // frozen pose. A later step cannot prove the missing sweep.
+            if (stale && interrupted != id) return null;
+            if (repeated(hostA, hostB)) {
+                interrupted = id;
+                stale = true;
+                return null;
+            }
             var first = left.frame(solver, hostA, hostA.v, hostA.spin, previousA);
             var second = right.frame(solver, hostB, hostB.v, hostB.spin, previousB);
             var l = first.body();
@@ -210,6 +231,10 @@ public final class ShipContact {
             right.update(r, solver);
             previousA.set(first.arm());
             previousB.set(second.arm());
+            observedA = hostA;
+            observedB = hostB;
+            observedDelta = dt;
+            stale = false;
             loaded = out.spent() > 0;
             return new Result(out.spent(), out.materialWork(), (left.energy - beforeA) + (right.energy - beforeB),
                     out.passes(), out.firstReceipt(), out.receiptEnd());
