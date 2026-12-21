@@ -2865,3 +2865,29 @@ target and 98 from the attacker. The 5.999 GJ material ledger split
 between 5.827 GJ for removals and 0.172 GJ for 479 partial cuts. At
 shutdown 58 pairs of full cubes still intersected. The held pair, late
 edits and large draw gap continue to fail acceptance.
+
+**vs3t and vs5u** test indexed geometry updates in the experimental
+integrated client. Each side shares the same ordered, immutable survey.
+The high 25 bits of each four-byte header select one surveyed cell. A
+zero value in bits 0 through 6 removes it. Otherwise bit 6 marks
+a surviving cell and bits 0 through 5 select the non-default dimensions
+and offsets in order. Each selected field uses the original double,
+including a negative zero. This changes presentation traffic only.
+The audit reconstructs the last update per cell per batch, checks the
+observed size against one consistent encoding, and compares raw payloads
+for the same changes. It excludes initial survey, framing and compression.
+
+| Automated helm run | Closing m/s | Relative travel m | Target / attacker losses | Applied / failed at reversal | Loss stages solved / sent / drawn | Original / indexed peak bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| vs3t, E5 into E3 | 101.31 | 40.13 | 1941 / 97 | 1019 / 2038 | 32 / 18 / 4 | 47169 / 6561 |
+| vs5u, E5 into E5 | 101.32 | 19.09 | 236 / 341 | 158 / 574 | 19 / 8 / 5 | 27177 / 6393 |
+
+Both fail the intact main-view submission check. The E3 trial started
+its paired submissions 68 losses into the crash and skipped another 975
+over 20.56 m. The E5 trial skipped 335 over 7.95 m. The final saves
+match the removals, including three more after reversal in vs5u. In
+vs3t material work was 5.850 GJ removed plus 0.224 GJ partial. In vs5u
+it was 14.356 GJ removed plus 3.754 GJ partial. Full native cubes still
+intersected at shutdown (90 and 95 pairs). Neither run demonstrates
+handoff, acceptable visual continuity or server performance. The two
+recordings use an automated seat and chase camera in a disposable build.

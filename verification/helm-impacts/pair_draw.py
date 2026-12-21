@@ -189,6 +189,41 @@ def stage_counts(lines, data):
     return stages(totals), stages(sent), stages(drawn)
 
 
+def wire_cost(lines, data):
+    """Compare full and indexed payloads over exactly the observed send batches.
+
+    Exclude the initial survey, network framing and compression. Accept unsent
+    trailing steps on shutdown. No packet may mix the two formats in a flight.
+    """
+    changes = {step: rows for step, _, rows in frames(data)}
+    if not changes:
+        raise ValueError('empty contact stream')
+    expected = min(changes)
+    last = max(changes)
+    full, indexed = [], []
+    formats = {0, 1}
+    for line in lines:
+        if 'VCBATCH ' not in line:
+            continue
+        start, end, size = map(int, line.partition('VCBATCH ')[2].split())
+        if start != expected or not start <= end <= last:
+            raise ValueError('invalid batch sequence')
+        expected = end + 1
+        cells = {row[:4]: row[4:] for step in range(start, end + 1) for row in changes[step]}
+        # 181 bytes for discriminator, step range, two poses and update count.
+        full.append(181 + 68 * len(cells))
+        fields = sum(struct.pack('>d', x) != struct.pack('>d', default)
+                     for energy, *box in cells.values() if energy
+                     for x, default in zip(box, (1., 1., 1., 0., 0., 0.)))
+        indexed.append(181 + 4 * len(cells) + 8 * fields)
+        formats &= {i for i, cost in enumerate((full[-1], indexed[-1])) if cost == size}
+        if not formats:
+            raise ValueError(f'wire size mismatch at {end}')
+    if not full:
+        raise ValueError('no batches')
+    return sum(full), sum(indexed), max(full), max(indexed)
+
+
 if __name__ == '__main__':
     import sys
     from hull_advance import measure
@@ -200,4 +235,5 @@ if __name__ == '__main__':
         print("Draw gaps with removals", [gap for gap in camera_gaps(lines, data) if gap[3]])
     if any("VCBATCH " in s for s in lines):
         print("Loss stages (solve, send, main)", stage_counts(lines, data))
+        print("Payload bytes (full, indexed, peak full, peak indexed)", wire_cost(lines, data))
     print('Before reversal', before_turn(lines, measure(lines).turn))

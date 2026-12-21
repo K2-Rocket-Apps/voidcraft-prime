@@ -122,3 +122,18 @@ class PairDraw(unittest.TestCase):
             stage_counts(batches[:1] + batches[2:] + rows, data)
         with self.assertRaises(ValueError):
             stage_counts(batches + [rows[1].replace('41 41', '38 38')], data)
+
+    def test_wire_bytes_charge_only_the_last_shape_per_side_and_cell(self):
+        from accepted_shapes import HEADER, CHANGE
+        from pair_draw import wire_cost
+        pose = [0.] * 9 + [1.]
+        data = self.data + HEADER.pack(42, *pose, *pose, 1) + CHANGE.pack(
+            1, 1, 0, 0, 1., .25, 1., 1., .375, -0., 0.)
+        # Two losses at the same coordinates on opposite ships, one surviving cut.
+        self.assertEqual((385, 217, 385, 217), wire_cost(['VCBATCH 40 42 217'], data))
+        self.assertEqual((634, 418, 317, 213), wire_cost(
+            ['VCBATCH 40 40 317', 'VCBATCH 41 42 317'], data))
+        for bad in ([], ['VCBATCH 40 42 209'], ['VCBATCH 40 40 317', 'VCBATCH 41 42 213'],
+                    ['VCBATCH 41 42 317'], ['VCBATCH 40 99999 181']):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                wire_cost(bad, data)
