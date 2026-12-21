@@ -18,6 +18,7 @@ class ClientDelivery(unittest.TestCase):
         result = instrument(source)
         self.assertEqual(1, result.count("if (pair() && second) replicatedHulls(client);"))
         self.assertIn("getChunkNow", result)
+        self.assertEqual(1, result.count("VCSTREAM CLIENT "))
         self.assertNotIn("KiteAxial", result)
         for invalid in (source + source, result, ""):
             with self.assertRaises(ValueError):
@@ -26,6 +27,24 @@ class ClientDelivery(unittest.TestCase):
     losses = ['VCERODE LOSS 4 0 0 -28669965 128 12290026',
               'VCERODE LOSS 4 1 1 -28665869 128 12290027',
               'VCERODE LOSS 10 2 1 -28665869 128 12290026']
+
+    def test_separate_server_and_replication_delay_on_integrated_clock(self):
+        from client_delivery import timing
+        # Render thread receives failure 1 before failure 0. A late server
+        # batch must not count as transport lag or hide an earlier failure.
+        rows = [frame(1, 80, 3, 3), frame(2, -1, 3, 1), frame(3, -2, 2, 0)]
+        stamps = ["VCSTREAM CLIENT 1 1", "VCERODE EDIT 10 0 1 0 23 8 2",
+                  "VCSTREAM CLIENT 30 2", "VCERODE EDIT 15 1 0 1 24 8 7", "VCSTREAM CLIENT 55 3",
+                  "VCERODE EDIT 40 2 0 1 25 9 1"]
+        # Delivery timestamps are flushed after the fact. One batch can straddle the turn.
+        result = timing(self.losses + rows + stamps, 3, 2)
+        self.assertEqual((2, 1, 1, 25), result)
+        self.assertEqual((2, 1, 1, 25), timing(self.losses + rows + stamps, 2, 2))
+        for i, invalid in [(0, ""), (2, "VCSTREAM CLIENT 1 2"), (3, "VCERODE EDIT 15 0 0 1 24 8 7"),
+                           (4, "VCSTREAM CLIENT 55 2"), (3, "VCERODE EDIT 8 1 0 1 24 8 7"),
+                           (1, "VCERODE EDIT 10 0 0 1 23 8 2"), (4, "VCSTREAM CLIENT 55 4"), (5, "")]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                timing(self.losses + rows + stamps[:i] + [invalid] + stamps[i+1:], 3, 2)
 
     def test_later_scrape_and_receipts_arriving_after_frames(self):
         rows = [frame(1, 80, 3, 3), frame(2, 10, 2, 1), frame(3, -1, 2, 0)]

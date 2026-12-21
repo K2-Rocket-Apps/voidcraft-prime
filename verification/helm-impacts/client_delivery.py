@@ -40,7 +40,7 @@ def position(side, x, y, z):
     return side * 12960 + (x * 10 + y) * 48 + z
 
 
-def survey(lines, compressed, stock=2436):
+def _observations(lines, compressed, stock):
     frames, losses = [], []
     paid = primary = 0
     for line in lines:
@@ -49,7 +49,7 @@ def survey(lines, compressed, stock=2436):
             bit = 1 << position(side, x, y, z)
             if index != len(losses) or paid & bit:
                 raise ValueError('missing or repeated failure')
-            losses.append(index)
+            losses.append(position(side, x, y, z))
             paid |= bit
             if index < compressed:
                 primary |= bit
@@ -86,7 +86,52 @@ def survey(lines, compressed, stock=2436):
         previous = hull
     if turn is None or baseline ^ previous != paid:
         raise ValueError('missing reversal or incomplete replicated losses')
-    return Observation(turn[0], turn[1], compressed - turn[1], len(losses))
+    result = Observation(turn[0], turn[1], compressed - turn[1], len(losses))
+    return result, frames, losses, primary
+
+
+def survey(lines, compressed, stock=2436):
+    return _observations(lines, compressed, stock)[0]
+
+
+class Timing(NamedTuple):
+    completed_by_turn: int
+    completed_but_missing: int
+    visible_by_turn: int
+    catchup_ns: int
+
+
+def timing(lines, compressed, stock=2436):
+    """Integrated server only. Match edit completion to the end of the client survey.
+
+    Completions can straddle a frame and receipts are logged at shutdown.
+    Compare actual positions because the client can receive sections out of order.
+    """
+    lines = list(lines)
+    observation, frames, losses, primary = _observations(lines, compressed, stock)
+    edits, samples = [], []
+    for line in lines:
+        if 'VCERODE EDIT ' in line:
+            when, i, a, b, work, tick, elapsed = map(int, line.partition('VCERODE EDIT ')[2].split())
+            if (i != len(edits) or i >= len(losses) or work <= 0 or elapsed < 0
+                    or (a, b) != ((1, 0) if losses[i] < 12960 else (0, 1))
+                    or edits and (when < edits[-1][0] or tick < edits[-1][1])):
+                raise ValueError('invalid edit clock or receipt')
+            edits.append((when, tick))
+        elif 'VCSTREAM CLIENT ' in line:
+            when, tick = map(int, line.partition('VCSTREAM CLIENT ')[2].split())
+            if samples and when <= samples[-1][0]:
+                raise ValueError('nonmonotone frame clock')
+            samples.append((when, tick))
+    if len(edits) != len(losses) or [t for _, t in samples] != [t for t, _, _ in frames]:
+        raise ValueError('incomplete stream')
+    index = observation.at_turn - frames[0][0]
+    turn = samples[index][0]
+    completed = sum(when <= turn for when, _ in edits[:compressed])
+    paid = sum(1 << pos for pos in losses[:completed])
+    pending = (frames[index][2] & paid).bit_count()
+    caught = next(when for (when, _), (_, _, mask) in zip(samples[index:], frames[index:]) if not mask & primary)
+    return Timing(completed, pending, observation.visible, caught - turn)
 
 
 def require_timely(result):

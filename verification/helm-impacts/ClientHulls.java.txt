@@ -43,5 +43,6 @@
         double closing = new org.joml.Vector3d(a.getVelocity()).sub(b.getVelocity()).dot(delta) / delta.length();
         var left = occupancy(client, -28669965);
         var right = occupancy(client, -28665869);
+        LOGGER.info("VCSTREAM CLIENT {} {}", System.nanoTime(), watchTicks);
         LOGGER.info("HELMHULL {} {} {} {}", watchTicks, closing, left, right);
     }
