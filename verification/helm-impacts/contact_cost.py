@@ -144,7 +144,51 @@ def physics(lines, hz=60):
                 peak_step=max(loaded, key=lambda r: r[3])[0])
 
 
+def terrain(lines, hz=60):
+    """Fall timing. Pair counters stop advancing when the ground takes ownership."""
+    if not 0 < hz < math.inf:
+        raise ValueError('invalid physics frequency')
+    ticks, loaded, edits = {}, [], []
+    previous = issued = 0
+    for line in lines:
+        if 'VCERODE TICK ' in line:
+            tick = Tick(*map(int, line.partition('VCERODE TICK ')[2].split()))
+            if tick.number in ticks or tick.elapsed <= 0 or tick.cpu < 0:
+                raise ValueError('invalid tick')
+            ticks[tick.number] = tick
+        elif 'LAND STEP ' in line:
+            row = line.partition('LAND STEP ')[2].split()
+            if len(row) != 16:
+                raise ValueError('invalid terrain callback')
+            step, cost, work = int(row[0]), int(row[15]), float(row[4])
+            if step <= previous or cost <= 0 or not 0 <= work < math.inf or int(row[11]) < issued:
+                raise ValueError('inconsistent callback')
+            previous, issued = step, int(row[11])
+            if work > 0:
+                loaded.append((step, cost))
+        elif 'LAND EDIT ' in line:
+            row = line.partition('LAND EDIT ')[2].split()
+            if len(row) != 8 or int(row[2]) != len(edits) or row[1] != '0':
+                raise ValueError('invalid ground receipt')
+            edits.append((int(row[0]), int(row[3])))
+    if not loaded or not edits or len(edits) != issued:
+        raise ValueError('incomplete fall')
+    for number, ns in edits:
+        tick = ticks.get(number)
+        if tick is None or not tick.start <= ns <= tick.start + tick.elapsed:
+            raise ValueError(f'ground receipt outside tick {number}')
+    active = [ticks[n] for n in sorted({n for n, _ in edits})]
+    return dict(ticks=len(active), edits=len(edits), loaded=len(loaded),
+                wall_ms=percentiles(t.elapsed for t in active),
+                cpu_ms=percentiles(t.cpu for t in active),
+                over_50ms=sum(t.elapsed > 50_000_000 for t in active),
+                loaded_callback_ms=percentiles(cost for _, cost in loaded),
+                loaded_over_interval=sum(cost * hz > 1e9 for _, cost in loaded),
+                peak_step=max(loaded, key=lambda r: r[1])[0])
+
+
 if __name__ == '__main__':
     with open(sys.argv[1]) as stream:
-        report = physics(stream) if '--physics' in sys.argv[2:] else summarize(stream)
+        measure = terrain if '--terrain' in sys.argv[2:] else physics if '--physics' in sys.argv[2:] else summarize
+        report = measure(stream)
         print(json.dumps(report, indent=2))

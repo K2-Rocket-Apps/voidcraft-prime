@@ -94,3 +94,33 @@ class SolverCost(unittest.TestCase):
                      [s.replace('110 100', '110 NaN') for s in self.trace]):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 physics(rows)
+
+
+class TerrainCost(unittest.TestCase):
+    def setUp(self):
+        self.rows = [
+            'VCERODE TICK 20 10 20000000 4000000 500 2 2',
+            'VCERODE TICK 21 50000010 60000000 10000000 600 2 2',
+            'VCERODE TICK 22 110000010 30000000 28000000 500 2 2',
+            'LAND STEP 18 0 0 0 0 0 0 0 0 0 0 0 0 0 1 40000000',
+            'LAND STEP 24 0 0 0 12 0 0 0 0 0 0 2 0 0 5 17000000',
+            'LAND EDIT 21 0 0 51000010 1 2 3 Block{test:hull}',
+            'LAND EDIT 21 0 1 53000010 1 2 4 Block{test:hull}']
+
+    def test_after_pair_release_world_clocks_are_independent_of_pair_totals(self):
+        from contact_cost import terrain
+        report = terrain(self.rows)
+        self.assertEqual((2, 1, 1), (report['edits'], report['ticks'], report['over_50ms']))
+        self.assertEqual(60, report['wall_ms']['maximum'])
+        self.assertEqual(10, report['cpu_ms']['maximum'])
+        self.assertEqual(1, report['loaded_over_interval'])
+        self.assertEqual(24, report['peak_step'])
+        self.assertEqual(17, report['loaded_callback_ms']['maximum'])
+
+    def test_missing_expensive_sample_invalidates_timing(self):
+        from contact_cost import terrain
+        for bad in [self.rows[:-1], self.rows[0:1] + self.rows[2:], self.rows + self.rows[-1:],
+                    self.rows[:4] + [self.rows[4].replace('17000000', '-1')] + self.rows[5:],
+                    self.rows[:-1] + [self.rows[-1].replace('53000010', '30000000')]]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                terrain(bad)

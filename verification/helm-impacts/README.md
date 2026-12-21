@@ -2462,3 +2462,19 @@ The final save showed 1,483 + 1,175 losses. The first 63 measured
 intervals agreed with the wrapper loads. That cannot validate the
 missing sweep. Keep the failed interval in the log. The archive check
 must reject the flight.
+
+### Server timing during the fall
+
+Run `python3 contact_cost.py client.log --terrain` on a full capture.
+Start the server wall and CPU clocks before sampling the terrain or applying
+any ground edits. Pair delivery counters stop changing on release. Use each
+LAND EDIT completion time and server tick number to match the correct
+VCERODE TICK interval, including when the output is buffered. The server
+distribution is over distinct ticks with ground mutations. The physics
+distribution is over positive-work LAND STEP callbacks at 60 Hz. Static
+support and free motion are outside that second distribution. These
+figures do not cover between-tick work or qualify total server performance.
+
+In flights 202 and 203 the first terrain edit was already complete before
+the server timer started. The verifier rejects those captures for ground
+tick timing. Their block counts and separate physics timing remain useful.
