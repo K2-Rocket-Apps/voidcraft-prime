@@ -2233,7 +2233,8 @@ class ContactSolver {
         double delta = 0;
         resolveTies = false;
         double best = Double.POSITIVE_INFINITY;
-        int improved = 0, firstSecant = 2;
+        int improved = 0, firstSecant = 2, falling = 0;
+        double previousDelta = Double.POSITIVE_INFINITY;
         // A rolling wreck can still carry most of its weight. Start from
         // the last measured reaction only if it opposes downward motion
         // without predicting lift over the integrated step. The other
@@ -2338,12 +2339,20 @@ class ContactSolver {
                 // once, independently of the remaining iteration budget.
                 // Do not use secants across the change of starting point
                 // or across a change of the selected bearing planes.
+                // An older minimum can be a single unusually accurate
+                // trial. If the residual has fallen for a majority of the
+                // recent half-history, keep refining the same planes.
+                // Restarting here discarded a converging correction in
+                // the sustained 30 m/s pair, just before the pass limit.
+                falling = delta < previousDelta ? falling + 1 : 0;
+                previousDelta = delta;
                 if (delta < best) {
                     best = delta;
                     improved = pass;
                 } else if (firstSecant == 2
                         && ((supported && pass - improved >= H.length)
-                                || (Double.isFinite(b.mass) && pass >= H.length && pass - improved > H.length / 2))) {
+                                || (Double.isFinite(b.mass) && pass >= H.length
+                                        && pass - improved > H.length / 2 && falling <= H.length / 4))) {
                     // Interlocked hulls can alternate between bearing faces. A single
                     // better trial between oscillations can reset the stall counter.
                     // After a full history, restart if the entire recent half failed

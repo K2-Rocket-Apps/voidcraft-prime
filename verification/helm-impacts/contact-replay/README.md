@@ -1838,3 +1838,17 @@ They remained in contact at shutdown. The destructive-flight judge
 correctly refused this as proof of destructive contact and release.
 Both flights used automated Survival helm input and the isolated
 experimental adapter in a prepared orbit with defenses disabled.
+
+* In orbit176 two full Endeavours remained loaded after first contact at
+  30.07 m/s. The server confirmed 173 losses. The search restarted at
+  pass 27 of global sample 30437 even as the last three corrections had
+  reduced the residual. FastPass replays all 910 prior intervals, checks
+  the material ledger and receipt boundaries, then requires the refused
+  interval to carry load without overlap in the same 32 passes.
+  The fixture uses 176's stock order, material quotes, live poses, mass
+  offsets, host centers and force queues before each contact response.
+  The six shape bounds per voxel come from a second survey in 178 of
+  the same block types at the same shipyard positions. Only two of
+  the 4,872 boxes are partial. Each sample header gives the global step
+  and, where available, the host work, material work, exported energy,
+  pass count and first and final receipt indices.

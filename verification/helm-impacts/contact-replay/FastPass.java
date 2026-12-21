@@ -49,6 +49,7 @@ final class FastPass {
     }
 
     public static void main(String[] args) throws Exception {
+        sustainedPair();
         flight("orbit152.txt.gz", 48617, 48653, true);
         flight("orbit161.txt.gz", 31217, 32219, false);
     }
@@ -110,6 +111,54 @@ final class FastPass {
             System.out.println("fixed start checks saved " + checks[1] + " of " + checks[0]);
             if (checks[0] == 0 || 2 * checks[1] < checks[0])
                 throw new AssertionError("repeated fixed endpoint checks");
+        }
+    }
+
+    // Flight 176. Match the 910 accepted host intervals before attempting the
+    // refused one. Receipts, contact work and positions are distinct checks.
+    private static void sustainedPair() throws Exception {
+        try (var source = new GZIPInputStream(Files.newInputStream(Path.of("orbit176.txt.gz")));
+                var file = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8))) {
+            var cells = new ArrayList<ContactMaterial.Cell>();
+            for (int n = 0; n < 4872; n++) {
+                var s = file.readLine().split(" ");
+                var box = Arrays.stream(s).skip(7).mapToDouble(Double::parseDouble).toArray();
+                cells.add(new ContactMaterial.Cell(Integer.parseInt(s[0]), Integer.parseInt(s[1]),
+                        Integer.parseInt(s[2]), Integer.parseInt(s[3]), s[4],
+                        new ContactMaterial.Resistance(Long.parseLong(s[5]), Double.parseDouble(s[6])), false,
+                        new dev.voidcraft.model.block.BlockCollisionBox(box[0], box[1], box[2],
+                                box[3], box[4], box[5])));
+            }
+            var solver = new ContactSolver(cells);
+            for (int key = 24977; key <= 30437; key += 6) {
+                var header = file.readLine().split(" ");
+                if (Integer.parseInt(header[0]) != key) throw new AssertionError("missing step " + key);
+                var data = new ArrayList<String>();
+                for (String line; !(line = file.readLine()).equals(".");) data.add(line);
+                var centers = row(data, "CENTERS");
+                var step = new double[16];
+                System.arraycopy(centers, 0, step, 10, 6);
+                var a = replay(data, key, 0, solver.u, step);
+                var b = replay(data, key, 1, solver.v, step);
+                double energy = a.energy() + b.energy();
+                var out = solver.step(a, b, DT, 32);
+                if (out == null) throw new AssertionError("refused sustained pair at " + key);
+                Replay.check(energy - a.energy() - b.energy(), out.spent(), .01);
+                Replay.check(out.materialWork(), out.spent(), .01);
+                if (key < 30437) {
+                    Replay.check(Double.parseDouble(header[1]), out.spent(), .01);
+                    if (out.firstReceipt() != Integer.parseInt(header[5])
+                            || out.receiptEnd() != Integer.parseInt(header[6]))
+                        throw new AssertionError("drift at " + key);
+                } else {
+                    if (header.length != 1 || out.firstReceipt() != 173 || out.receiptEnd() != 173
+                            || solver.localOverlaps(a, b) != 0 || out.passes() > 32)
+                        throw new AssertionError("unresolved final load " + out);
+                    Replay.check(2636.633, out.spent(), .01);
+                    System.out.println("30 m/s sustained continuation " + out);
+                }
+            }
+            if (file.readLine() != null) throw new AssertionError("unconsumed pair samples");
         }
     }
 }
