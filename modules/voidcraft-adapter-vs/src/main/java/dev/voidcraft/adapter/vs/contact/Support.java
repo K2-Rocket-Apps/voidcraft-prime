@@ -25,7 +25,8 @@ final class Support {
     }
 
     static boolean carries(ContactSolver solver, Body ship, int floor, Vector3d load, Vector3d torque) {
-        return balance(solver, ship, floor, load, torque, 0, null);
+        int tier = bearingTier(solver, ship, 0);
+        return balance(solver, ship, floor, tier, load, torque, 0, null);
     }
 
     record Arrest(Vector3d impulse, Vector3d moment, double heat, double externalWork, double integrationLoss,
@@ -53,7 +54,8 @@ final class Support {
         // kinetic energy separately from work at the contact.
         double work = -.475 * (impulse.dot(ship.v) + moment.dot(ship.spin));
         double external = .475 * dt * (force.dot(ship.v) + torque.dot(ship.spin));
-        if (!Double.isFinite(work) || !balance(solver, ship, floor,
+        int tier = bearingTier(solver, ship, .475 * dt);
+        if (!Double.isFinite(work) || !balance(solver, ship, floor, tier,
                 new Vector3d(impulse).div(dt), new Vector3d(moment).div(dt), .475 * dt, null)) return null;
         // The braking moment can be feasible even when the motion during
         // that same interval unloads every foot on one side. The endpoint
@@ -62,7 +64,7 @@ final class Support {
                 new Quaterniond(ship.q).integrate(.475 * dt, ship.spin.x, ship.spin.y, ship.spin.z).normalize(),
                 new Vector3d(), new Vector3d(), ship.mass, new Matrix3d());
         var limits = new IdentityHashMap<Node, Double>();
-        if (!balance(solver, end, floor, new Vector3d(force).negate(), new Vector3d(torque).negate(), 0, limits))
+        if (!balance(solver, end, floor, tier, new Vector3d(force).negate(), new Vector3d(torque).negate(), 0, limits))
             return null;
         // A separating residual does positive work against gravity. Only
         // previously loaded, still bearing material can pay for that work.
@@ -85,7 +87,7 @@ final class Support {
             arm.rotate(ship.q);
             double travel = -.475 * dt * (ship.v.y + ship.spin.z * arm.x - ship.spin.x * arm.z);
             double charge = 0;
-            if (travel > 0 && ship.p.y + arm.y <= solver.grid.ly + solver.grid.ny + 1e-7) {
+            if (travel > 0 && ship.p.y + arm.y <= floor + tier + 1e-7) {
                 var trial = new ContactSolver.TrialCell(node);
                 trial.left = node.left;
                 trial.size.set(node.size);
@@ -105,16 +107,63 @@ final class Support {
         return new Arrest(impulse, moment, heat, external, .05 * ship.energy(), Map.copyOf(limits));
     }
 
-    private static boolean balance(ContactSolver solver, Body ship, int floor, Vector3d load,
+    // Estimate the highest possible contact under the swept hull. A raised
+    // pad elsewhere in the terrain survey must not obscure a lower floor.
+    // Include the full surviving shape and bound all corner travel during
+    // braking. If a cell could touch a step edge the higher tier wins and
+    // the single-plane check below still has to prove every low corner.
+    private static int bearingTier(ContactSolver solver, Body ship, double travelTime) {
+        var grid = solver.grid;
+        if (grid.ny <= 1 || solver.excavate) return 0;
+        var x = ship.q.transformInverse(new Vector3d(1, 0, 0)).absolute();
+        var y = ship.q.transformInverse(new Vector3d(0, 1, 0)).absolute();
+        var z = ship.q.transformInverse(new Vector3d(0, 0, 1)).absolute();
+        var offset = new Vector3d();
+        var center = new Vector3d();
+        double turn = ship.spin.length() * travelTime;
+        double drift = ship.v.length() * travelTime;
+        int top = grid.ny - 1;
+        int tier = 0;
+        for (var cell : solver.l) {
+            var node = cell.q;
+            if (node.left == 0) continue;
+            var c = node.c;
+            offset.set(c.x() + .5, c.y() + .5, c.z() + .5).sub(ship.origin).add(node.shift);
+            double pad = 1e-7 + drift + turn * (offset.length() + .5 * node.size.length());
+            // Keep the swept neighborhood bounded. Larger motion still
+            // requires the original highest-tier proof or a dynamic solve.
+            if (!(pad <= .5)) return top;
+            ship.q.transform(offset, center).add(ship.p).sub(grid.lx, grid.ly, grid.lz);
+            double lo = center.y - .5 * y.dot(node.size) - pad;
+            if (lo > grid.ny) continue;
+            double dx = .5 * x.dot(node.size) + pad, dz = .5 * z.dot(node.size) + pad;
+            double hi = center.y + .5 * y.dot(node.size) + pad;
+            if (!(center.x - dx >= 0 && center.x + dx < grid.nx
+                    && center.z - dz >= 0 && center.z + dz < grid.nz && lo >= -1)) return top;
+            for (int j = Math.min(top, (int) hi); j > tier && j + 1 >= lo; j--) {
+                for (int i = (int) (center.x - dx); i <= center.x + dx; i++) {
+                    for (int k = (int) (center.z - dz); k <= center.z + dz; k++) {
+                        if (solver.at(i, j, k) != null) {
+                            tier = j;
+                            if (tier == top) return top;
+                        }
+                    }
+                }
+            }
+        }
+        return tier;
+    }
+
+    private static boolean balance(ContactSolver solver, Body ship, int floor, int tier, Vector3d load,
             Vector3d torque, double travelTime, Map<Node, Double> limits) {
         if (!load.isFinite() || !torque.isFinite() || load.y <= 0) return false;
         var grid = solver.grid;
         if (grid.ny < 1 || grid.ly != floor - 1 || solver.excavate) return false;
         // A protected platform may have more material below it. A
-        // single-plane arrest is valid only on the highest exposed tier.
+        // single-plane arrest is valid only on the highest reachable tier.
         // Overhangs, lower contacts and step edges still need a dynamic
         // solve if any low corner lacks support at that elevation.
-        floor = Math.addExact(grid.ly, grid.ny);
+        floor = Math.addExact(floor, tier);
         var up = ship.q.transformInverse(new Vector3d(0, 1, 0));
         var corner = new Vector3d();
         var feet = new ArrayList<Foot>();
@@ -132,7 +181,7 @@ final class Support {
             int x = (int) Math.floor(ship.p.x + corner.x) - grid.lx;
             int z = (int) Math.floor(ship.p.z + corner.z) - grid.lz;
             if (x < 0 || z < 0 || x >= grid.nx || z >= grid.nz) return false;
-            var rock = solver.at(x, grid.ny - 1, z);
+            var rock = solver.at(x, tier, z);
             if (rock == null || !rock.q.c.fullCube() || rock.q.left != rock.q.price) return false;
             // The force at the end of the material's reload ramp, projected
             // onto its most closely aligned local axis.

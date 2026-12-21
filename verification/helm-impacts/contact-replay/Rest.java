@@ -13,6 +13,8 @@ import org.joml.Vector3d;
 /** Test static equilibrium using the surviving material before drop5 callback 30416. */
 final class Rest {
     public static void main(String[] args) throws Exception {
+        run("floor135", 951, 0, true);
+        run("floor135", 951, 0, true, true);
         run("floor134", 1102, 0, true);
         run("floor130", 1031, 0, true);
         run("floor127", 920, 0, true);
@@ -60,6 +62,10 @@ final class Rest {
     }
 
     private static Manifold.Body run(String tag, int count, double shift, boolean pads) throws Exception {
+        return run(tag, count, shift, pads, false);
+    }
+
+    private static Manifold.Body run(String tag, int count, double shift, boolean pads, boolean blocked) throws Exception {
         var d = Arrays.stream(Files.readAllLines(Path.of(tag + ".txt")).get(0).trim().split(" "))
                 .mapToDouble(Double::parseDouble).toArray();
         boolean history = tag.startsWith("floor1") || tag.equals("wreck") || tag.equals("pivot") || tag.equals("heel") || tag.equals("lean") || tag.equals("bank");
@@ -91,6 +97,7 @@ final class Rest {
             case "floor126" -> 19690;
             case "floor127" -> 18588;
             case "floor130" -> 16848;
+            case "floor135" -> 18994;
             case "floor134" -> 18240;
             default -> 0;
         };
@@ -136,6 +143,7 @@ final class Rest {
                 cells.add(tag.startsWith("floor1")
                         ? new ContactMaterial.Cell(1, x, -61, z, "Block{minecraft:grass_block}[snowy=false]", grass)
                         : Replay.recordedCell(1, x, -61, z, "Block{minecraft:grass_block}"));
+        if (blocked) cells.add(new ContactMaterial.Cell(1, -35, -60, 47, "Block{minecraft:grass_block}", grass));
         var m = new ContactSolver(cells, false);
         if (m.l.length != count) throw new AssertionError("wrong wreck");
         for (int i = 0; i < m.l.length; i++) {
@@ -167,7 +175,18 @@ final class Rest {
             a.spin.set(triple(d, 7));
             var force = triple(d, 10).add(triple(d, 19)).add(0, -10 * a.mass, 0);
             var torque = triple(d, 13).fma(60 * a.I.m00(), triple(d, 22));
-            if (Support.arrest(m, a, -60, force, torque, 1. / 60) != null)
+            if (tag.equals("floor135") || tag.equals("floor130")) {
+                var stop = Support.arrest(m, a, -60, force, torque, 1. / 60);
+                if (blocked) {
+                    if (stop != null) throw new AssertionError("resting inside an obstruction");
+                    return a;
+                }
+                if (stop == null) throw new AssertionError("remote ice pad prevented grass support");
+                check(a.energy() + stop.externalWork() - stop.heat() - stop.integrationLoss() - stop.stored(), 0, 1e-6);
+                check(new Vector3d(a.v).mul(a.mass).fma(1./60, force).add(stop.impulse()).length(), 0, 1e-6);
+                check(a.I.transform(a.spin, new Vector3d()).fma(1./60, torque).add(stop.moment()).length(), 0, 1e-6);
+                if (tag.equals("floor135")) return a;
+            } else if (Support.arrest(m, a, -60, force, torque, 1. / 60) != null)
                 throw new AssertionError("held an unbalanced wreck");
             if (tag.equals("floor126") || tag.equals("floor127") || tag.equals("floor130") || tag.equals("floor134")) {
                 var loads = WrenchTest.recorded(Files.readAllLines(Path.of(tag + ".loads.txt")),

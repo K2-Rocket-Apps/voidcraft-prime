@@ -1642,3 +1642,20 @@ faces on successive trials (4.19 and 25.9 MJ). Pick the dominant local
 axis at first contact, using the initial pose for inherited contact.
 The patch still rotates over the interval. Rest now resolves this step
 in seven passes with 22.774 MJ spent and five failures.
+
+### Remote higher terrain in flights 135 and 130
+
+At 39368 in flight 135, 69 corners of the 951 remaining hull cells
+touched grass at −60. The closest hull box over ice was still 0.464 m
+clear of it. Using the highest of the 18,994 surveyed tiles as the floor
+made it impossible for the wreck to rest. Rest uses the recorded pose,
+inertia and preceding load. It requires linear, angular and work closure
+on the grass and rejects the same pose with a block added under a loaded
+corner at (−35, −60, 47). The protected ground check now bounds the
+swept hull through braking before selecting a single support elevation.
+A step edge with incompatible heights still requires a dynamic solve.
+
+In 130 the 121 grass contacts were also entirely clear of ice, which
+started at z=56 while the low hull ended below z=28. Require the same
+balanced support in that case. Rest still runs the original dynamic
+regression independently on the same frame.
