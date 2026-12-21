@@ -2037,3 +2037,22 @@ gave under 1e-7 m. Over all 607 accepted intervals, peak whole-cube
 depth was 0.968 m. A stalled body near Z 829 interrupted this flight.
 These are endpoint comparisons, not proof of between-step clearance,
 frame delivery, rendering, or safe native handoff.
+
+### Checking the following native transform (#995)
+
+Use `python3 accepted_shapes.py client.log logs/contact-frames.bin --host`
+for the pair harness. This uses the centres and model origins from the
+following host callback and the unchanged rotations from its input. Match
+the dimension-local step to the logged global witness ID. The last step
+has no following host sample and is excluded. Use the same capture without
+`--host` for the solver's paid endpoints.
+
+In vs3h, extending the loaded test route let the same automated helm scenario
+travel to Z 1698. The maximum intersection across 1250 next-host samples was
+8.76e-9 m with the paid shapes and 0.977 m with whole surviving cubes. At
+101.30 m/s normal approach, the pair failed 1861 and 94 cells respectively.
+Only 113 of 1955 edits were applied at reversal. All 1955 appeared in the
+saved world. The client tick test still failed on 395 of 432 samples and
+the recording showed the ships appearing to merge. The peak measured server
+tick was 406 ms. The pair was still held at shutdown. This run fails release
+criteria even though both series of pose checks pass.

@@ -26,3 +26,21 @@ class AcceptedShapes(unittest.TestCase):
         for bad in (b'', self.data[:-1], self.data[:172] + self.data, self.data[172:] + self.data[:172]):
             with self.assertRaises(ValueError):
                 list(self.check.audit(self.stock, bad))
+
+    def test_next_host_pose_requires_matching_identity_and_no_missing_steps(self):
+        c = self.check
+        def sample(i):
+            g = 1000 + i * 6
+            return [f'VCPAIR LOCAL {g} {i}', f'VCERODE HOST {g} 1 2 3 4 5 6 7 8',
+                    f'VCERODE INPUT {g} ' + '0 ' * 18 + '0 0 0 1 0 0 0 1 9 10',
+                    f'VCPAIR CENTERS {g} {i} 0 0 12 13 14']
+        lines = [line for i in range(2980, 3017) for line in sample(i)]
+        result = list(c.frames(c.next_host(lines, self.data)))
+        self.assertEqual(36, len(result))
+        self.assertEqual([2981, 0, 0, 1, 2, 3, 0, 0, 0, 1], result[0][1][0].tolist())
+        self.assertEqual([12, 13, 14, 4, 5, 6, 0, 0, 0, 1], result[0][1][1].tolist())
+        self.assertEqual(list(c.frames(self.data))[5][2], result[5][2])
+        for bad in [[], lines[4:], lines[:8] + lines[12:], lines[:5] + lines[6:],
+                    lines[:5] + [lines[9]] + lines[6:], lines + sample(3016)]:
+            with self.subTest(length=len(bad)), self.assertRaises(ValueError):
+                c.next_host(bad, self.data)

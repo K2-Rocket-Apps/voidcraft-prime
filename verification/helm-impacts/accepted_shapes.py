@@ -45,6 +45,51 @@ def frames(data):
         raise ValueError('empty capture')
 
 
+def next_host(lines, data):
+    """Keep each paid delta but substitute the following native pose.
+
+    The active input's quaternions are the unchanged host rotations in
+    ShedMass.frame. Use the native centres and origins together. The final
+    interval has no subsequent sample and cannot be certified here.
+    """
+    tags = {'VCERODE HOST ': 8, 'VCERODE INPUT ': 28, 'VCPAIR CENTERS ': 6}
+    poses = {}
+    step = stamp = None
+    fields = {}
+    for line in lines:
+        if 'VCPAIR LOCAL ' in line:
+            if fields:
+                raise ValueError('incomplete host sample')
+            stamp, step = map(int, line.partition('VCPAIR LOCAL ')[2].split())
+            if step in poses:
+                raise ValueError('duplicate host step')
+            continue
+        for tag, count in tags.items():
+            if tag not in line:
+                continue
+            key, *raw = line.partition(tag)[2].split()
+            if int(key) != stamp or tag in fields or len(raw) != count:
+                raise ValueError('mismatched host field')
+            fields[tag] = np.array(raw, dtype=float)
+            if len(fields) == 3:
+                poses[step] = np.column_stack((
+                    fields['VCPAIR CENTERS '].reshape(2, 3),
+                    fields['VCERODE HOST '][:6].reshape(2, 3),
+                    fields['VCERODE INPUT '][18:26].reshape(2, 4)))
+                fields.clear()
+                stamp = None
+            break
+    capture = bytearray()
+    intervals = list(frames(data))
+    if fields or len(intervals) < 2 or set(poses) != {step for step, _, _ in intervals}:
+        raise ValueError('missing or unexpected host interval')
+    for step, _, changes in intervals[:-1]:
+        capture.extend(HEADER.pack(step, *poses[step + 1].flat, len(changes)))
+        for change in changes:
+            capture.extend(CHANGE.pack(*change))
+    return capture
+
+
 def penetration(a, b):
     p, axes, size = a
     q, other, widths = b
@@ -110,7 +155,13 @@ def audit(lines, data):
 if __name__ == '__main__':
     import sys
     from pathlib import Path
-    samples = list(audit(Path(sys.argv[1]).read_text().splitlines(), Path(sys.argv[2]).read_bytes()))
+    lines = Path(sys.argv[1]).read_text().splitlines()
+    data = Path(sys.argv[2]).read_bytes()
+    if sys.argv[3:] == ['--host']:
+        data = next_host(lines, data)
+    elif sys.argv[3:]:
+        raise SystemExit('unexpected arguments')
+    samples = list(audit(lines, data))
     print(len(samples), 'accepted intervals')
     print('deepest actual', max(samples, key=lambda r: r.depth))
     print('deepest whole cubes', max(samples, key=lambda r: r.cube_depth))
