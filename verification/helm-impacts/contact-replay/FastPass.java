@@ -158,7 +158,7 @@ final class FastPass {
         sustainedPair(trace, first, last, total, expected, axis, shift, null);
     }
 
-    private static void sustainedPair(String trace, int first, int last, int total, double expected,
+    static void sustainedPair(String trace, int first, int last, int total, double expected,
             int axis, double shift, Endpoint verify) throws Exception {
         try (var source = new GZIPInputStream(Files.newInputStream(Path.of(trace)));
                 var file = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8))) {

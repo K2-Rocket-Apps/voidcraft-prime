@@ -15,15 +15,24 @@ final class CompressionTurn {
     private static final double DT = 1. / 60;
 
     public static void main(String[] args) throws Exception {
-        FastPass.sustainedPair("vs5ag-turn.txt.gz", 18611, 18755, 602, 1.008364197281137E7, CompressionTurn::check);
+        run(2, 0);
+        for (int axis = 0; axis < 3; axis++) {
+            for (double change : new double[]{-.05, -.01, -.001, .001, .01, .05}) run(axis, change);
+        }
     }
 
-    private static void check(ContactSolver solver, Manifold.Body a, Manifold.Body b, List<String> data) {
+    private static void run(int axis, double change) throws Exception {
+        FastPass.sustainedPair("vs5ag-turn.txt.gz", 18611, 18755, 602, 1.008364197281137E7, axis, change,
+                (solver, a, b, data) -> check(solver, a, b, data, axis, change));
+    }
+
+    private static void check(ContactSolver solver, Manifold.Body a, Manifold.Body b, List<String> data,
+            int axis, double change) {
         if (data.stream().anyMatch(line -> line.startsWith("VCLOAD ADD "))) {
             throw new AssertionError("expected a coasting pair");
         }
-        var left = path(a, 0, data, solver.torqueA);
-        var right = path(b, 1, data, solver.torqueB);
+        var left = path(a, 0, data, solver.torqueA, axis, 0);
+        var right = path(b, 1, data, solver.torqueB, axis, change);
         int worst = 0;
         for (int i = 0; i < 20; i++) {
             worst = Math.max(worst, solver.localOverlaps(left[i], right[i]));
@@ -31,7 +40,8 @@ final class CompressionTurn {
         if (worst > 0) throw new AssertionError("surviving pairs intersect inside Classic integration: " + worst);
     }
 
-    private static Manifold.Body[] path(Manifold.Body body, int side, List<String> data, Vector3d moment) {
+    private static Manifold.Body[] path(Manifold.Body body, int side, List<String> data, Vector3d moment,
+            int axis, double change) {
         var active = FastPass.row(data, "ACTIVE");
         var host = FastPass.row(data, "HOST");
         var in = FastPass.row(data, "INPUT");
@@ -41,6 +51,7 @@ final class CompressionTurn {
         var turn = new Quaterniond(in[j], in[j + 1], in[j + 2], in[j + 3]);
         var spin = vec(active, 14 + 3 * side);
         var velocity = vec(FastPass.row(data, "MOTION"), 7 + 3 * side);
+        velocity.setComponent(axis, velocity.get(axis) + change);
         var end = body.p.sub(new Vector3d(arm).rotate(body.q), new Vector3d());
         // The mean of the 20 updated velocities includes 21/40 of the change.
         var dv = end.sub(centre).div(DT).sub(velocity).div(.525);
