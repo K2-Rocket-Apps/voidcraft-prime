@@ -49,6 +49,12 @@ final class FastPass {
     }
 
     public static void main(String[] args) throws Exception {
+        // Helm-driven Endeavour 5 into 3. A rebased contact stalled as slip vanished.
+        sustainedPair("vs3w.txt.gz", 18263, 19097, 2114, 812.243391);
+        for (int axis = 0; axis < 3; axis++) {
+            for (double shift : new double[]{-1e-4, 1e-4})
+                sustainedPair("vs3w.txt.gz", 18263, 19097, 2114, 812.243391, axis, shift);
+        }
         // Full Endeavour 5 against Endeavour 5. The loaded pair stalled
         // after the initial 585 removals, before native release.
         sustainedPair("vs5n.txt.gz", 18125, 18641, 585, 47781.67977906);
@@ -167,10 +173,18 @@ final class FastPass {
                 // load and material receipt identical to the recorded flight.
                 if (key == last && shift != 0) b.v.setComponent(axis, b.v.get(axis) + shift);
                 double energy = a.energy() + b.energy();
+                var linear = Replay.momentum(a).add(Replay.momentum(b));
+                var spin = Replay.angular(a).add(Replay.angular(b));
                 var out = solver.step(a, b, DT, 32);
                 if (out == null) throw new AssertionError("refused sustained pair at " + key);
                 Replay.check(energy - a.energy() - b.energy(), out.spent(), .01);
                 Replay.check(out.materialWork(), out.spent(), .01);
+                Replay.check(linear.distance(Replay.momentum(a).add(Replay.momentum(b))), 0, .001);
+                // The host moves the surviving centres with a rotating arm.
+                // Account for orbital transport separately from contact torque.
+                spin.add(solver.u.displacement.cross(Replay.momentum(a), new Vector3d()));
+                spin.add(solver.v.displacement.cross(Replay.momentum(b), new Vector3d()));
+                Replay.check(spin.distance(Replay.angular(a).add(Replay.angular(b))), 0, .01);
                 if (key < last) {
                     Replay.check(Double.parseDouble(header[1]), out.spent(), .01);
                     if (out.firstReceipt() != Integer.parseInt(header[5])

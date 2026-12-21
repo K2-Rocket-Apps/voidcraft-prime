@@ -53,6 +53,11 @@ final class MaterialTransfer {
 
     public static void main(String[] args) {
         singleEvaluation();
+        // A vanishing-slip patch cannot pay for its own geometric stroke
+        // by renormalizing its vanishing reaction back to infinity.
+        if (Double.isFinite(ContactSolver.manifoldScale(60, 1e-25, false)))
+            throw new AssertionError("unbacked shear work");
+        Replay.check(ContactSolver.manifoldScale(60, 40, true), 1.5, 0);
         // In auto58, the first excavated grass block carried snowy=false.
         // Changing a state flag must not replace soil inertia with snow.
         for (String suffix : new String[]{"", "[snowy=false]", "[snowy=true]"}) {

@@ -1885,9 +1885,14 @@ class ContactSolver {
                 + y.ramp(b, y.size.get(b)) * Math.abs(normal.dot(v.end[b]));
     }
 
+    static double manifoldScale(double paid, double realized, boolean bearing) {
+        return bearing && realized > 0 ? paid / realized : Double.NaN;
+    }
+
     double solve(double dt) {
         clearLoads();
-        double paid = 0;
+        double paid = 0, realized = 0;
+        boolean shared = false, bearing = false;
         for (var pair : pairs) {
             TrialCell x = pair.x, y = pair.y;
             double t = sweep(x, y);
@@ -1972,9 +1977,27 @@ class ContactSolver {
             at.sub(u.arm, aa).cross(dir);
             at.sub(v.arm, ab).cross(dir);
             double travel = dt * (dir.dot(u.v) - dir.dot(v.v) + aa.dot(u.w) - ab.dot(v.w));
-            if (travel <= 0) {
-                return Double.NaN;
+            // On a stalled hull pair the native sweep of a rebased, rotating
+            // remnant can still close while the velocity used for impulse
+            // work is already separating. A reload costs work proportional
+            // to stroke squared. Project that stiffness onto the actual
+            // dissipative motion instead of dividing by vanishing slip.
+            double weight = 1;
+            if (resolveTies && !initiallyEmbedded && Double.isFinite(rightBody.mass)
+                    && x.q.left < x.q.price && y.q.left < y.q.price
+                    && depth <= elasticDepth(x, y)) {
+                // A fresh entry has no preload. The mean speed follows
+                // the linear reload ramp from zero to the swept closure
+                // rate. Embedded faces use their existing preload law.
+                double bound = .5 * depth / (depart - t);
+                if (travel < bound) {
+                    if (travel < 0) return Double.NaN;
+                    weight = travel / bound;
+                    travel = bound;
+                    shared = true;
+                }
             }
+            if (travel <= 0) return Double.NaN;
             int a = plane ? planeFace(x, t) : x.face(normal, u.end), b = y.face(normal, v.end);
             double ca = x.span(a, normal, u), cb = y.span(b, normal, v);
 
@@ -2105,14 +2128,29 @@ class ContactSolver {
             inelastic += extraction - kinetic;
             rockMomentum.fma(momentum, dir);
             rockMoment.fma(momentum, ab);
-            groundMomentum.fma((wx + wy) / speed, dir);
-            groundMoment.fma((wx + wy) / speed, ab);
-            double amount = dt * (wx + wy + extraction) / travel;
+            groundMomentum.fma(weight * (wx + wy) / speed, dir);
+            groundMoment.fma(weight * (wx + wy) / speed, ab);
+            double amount = weight * dt * (wx + wy + extraction) / travel;
+            if (weight == 1 && amount > 0) bearing = true;
+            realized += weight * weight * (wx + wy);
             if (amount > 0) preconditionContact(.525 * dt * amount / travel, ratio);
             j.fma(amount, dir);
             torqueA.fma(amount, aa);
             torqueB.fma(amount, ab);
             paid += wx + wy + extraction;
+        }
+        if (shared) {
+            // One rigid pair has a common generalized velocity. Normalize
+            // its entire compressive reaction to pay the actual cuts. Both
+            // force and moment must scale together. Without a load-bearing
+            // contact there is no source of work and no admissible trim.
+            double scale = manifoldScale(paid, realized, bearing);
+            if (!Double.isFinite(scale)) return Double.NaN;
+            j.mul(scale);
+            torqueA.mul(scale);
+            torqueB.mul(scale);
+            groundMomentum.mul(scale);
+            groundMoment.mul(scale);
         }
         return paid;
     }

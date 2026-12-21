@@ -2056,3 +2056,41 @@ saved world. The client tick test still failed on 395 of 432 samples and
 the recording showed the ships appearing to merge. The peak measured server
 tick was 406 ms. The pair was still held at shutdown. This run fails release
 criteria even though both series of pose checks pass.
+
+## Opening pressure point during renewed contact
+
+In vs3w a seated Endeavour 5 rammed an Endeavour 3 at about 101 m/s.
+At global callback 19097 the solver refused a loaded interval after
+2,114 failures. Only 1,546 edits had reached the server at refusal.
+The trace in vs3w.txt.gz starts at 18263 with the 4,872 surveyed cells.
+It includes the door changes, measured body poses and loads for each
+interval. FastPass checks the preceding work and receipt boundaries
+before attempting the refused step. The saved last header contains the
+step number only. No impulse from a successful run is supplied.
+
+The fresh intersection of two partially crushed cells swept 0.689 mm
+while the selected pressure point was opening at 0.00923 m/s. As slip
+vanished, allocating 54.6 J entirely to that slip produced a trial
+impulse over 600 billion N s. Moving to the closing edge did not resolve
+this case. While the start shapes are disjoint, their projected sweep
+can still enter as the host rotates its offset surviving mass.
+
+On the existing stalled retry, a newly touching pair of damaged faces
+inside its linear reload ramp uses the mean ramp speed as the reference.
+For effective dissipative speed v below that reference r, the force
+coefficient is proportional to v/r² instead of 1/v. This transfers
+(v/r)² of the local cut work. Share the remainder through the pair's
+simultaneous reactions by multiplying the combined impulse and both
+moments by total cut work divided by work delivered. At least one
+fully bearing contact is required. This is an approximation over the
+two bodies, without a per-member elastic stress field. Retain the
+existing laws for embedded preload, terrain and first-time material
+failure. Applying the change to embedded preload also failed keel132.
+
+The recorded step now spends 812.24339 J in 17 passes, with no extra
+block failure. Six perturbations of the target velocity by ±0.0001 m/s
+also resolve. The replay checks the kinetic loss against the material
+ledger, total momentum and angular momentum with the measured centre
+transport accounted for, then checks the final surviving shapes.
+The 32-pass limit and geometric tolerance are unchanged. A successful
+isolated step does not establish live handoff or acceptable tick cost.
