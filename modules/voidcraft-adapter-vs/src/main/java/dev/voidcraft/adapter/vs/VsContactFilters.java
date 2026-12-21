@@ -218,8 +218,10 @@ final class VsContactFilters {
     }
 
     private boolean available(Pair pair, long step) {
-        return step > 0 && (step > reactionStep || step == reactionStep && !reacted.contains(pair.firstId())
-                && (pair.second() == null || !reacted.contains(pair.secondId())));
+        var last = reactions.get(pair.dimension());
+        return step > 0 && (last == null || step > last.step || step == last.step
+                && !last.bodies.contains(pair.firstId())
+                && (pair.second() == null || !last.bodies.contains(pair.secondId())));
     }
 
     boolean acquire(PhysLevel level, Pair current, double gap) {
@@ -235,10 +237,14 @@ final class VsContactFilters {
         return true;
     }
 
-    // physicsFirings is global to this adapter. Keep the guard across a release
-    // and immediate reacquisition, including a change of collision partner.
-    private long reactionStep;
-    private final Set<Long> reacted = new HashSet<>();
+    // Dimension callbacks run before queue drains. Their drain order need not
+    // match the global firing order. Retain one step per dimension across
+    // release and immediate reacquisition, even with a new partner.
+    private static final class Reactions {
+        long step;
+        final Set<Long> bodies = new HashSet<>();
+    }
+    private final Map<String, Reactions> reactions = new HashMap<>();
 
     /**
      * Deliver a balanced, already authorized isolated solve at the caller's current callback.
@@ -337,12 +343,13 @@ final class VsContactFilters {
             if (!(residual.length() < .01)) { return false; }
         }
         if (!submit) { return true; }
-        if (step > reactionStep) {
-            reacted.clear();
-            reactionStep = step;
+        var last = reactions.computeIfAbsent(pair.dimension(), ignored -> new Reactions());
+        if (step > last.step) {
+            last.bodies.clear();
+            last.step = step;
         }
-        reacted.add(pair.firstId());
-        if (!terrain) { reacted.add(pair.secondId()); }
+        last.bodies.add(pair.firstId());
+        if (!terrain) { last.bodies.add(pair.secondId()); }
         first.applyWorldForce(reaction, centre);
         first.applyWorldTorque(torque);
         if (!terrain) {

@@ -77,6 +77,32 @@ class VsOwnedResponseTest {
             });
 
     @Test
+    void lateDrainInOneDimensionDoesNotCancelAnIndependentContactOrReopenASpentStep() {
+        var ground = new VsContactFilters.Pair("earth", 17, new ShipHandle(new ShipKey(3), ShipEpoch.INITIAL),
+                0, null);
+        var earth = (PhysLevel) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{PhysLevel.class}, (obj, method, args) -> switch (method.getName()) {
+                    case "getDimension" -> "earth";
+                    case "disableCollisionBetween", "enableCollisionBetween" -> true;
+                    case "getShipById" -> body((Long) args[0]);
+                    default -> throw new AssertionError(method.getName());
+                });
+        assertTrue(filters.acquireIsolated(level, floor, 2264, .1));
+        assertTrue(filters.acquireIsolated(earth, ground, 2268, .1));
+        // The later dimension can drain first in the same batch.
+        assertTrue(filters.react(earth, ground, 2268, .02, impulse, moment, null));
+        assertTrue(filters.react(level, floor, 2264, .02, impulse, moment, null));
+        assertFalse(filters.react(level, floor, 2264, .02, impulse, moment, null));
+        assertTrue(filters.release(earth, ground, .2, true));
+        assertFalse(filters.acquireIsolated(earth, ground, 2268, .1));
+        assertTrue(filters.acquireIsolated(earth, ground, 2273, .1));
+        assertTrue(filters.react(earth, ground, 2273, .02, impulse, moment, null));
+        assertFalse(filters.react(level, floor, 2263, .02, impulse, moment, null));
+        assertEquals(3, forces.size());
+        assertEquals(3, torques.size());
+    }
+
+    @Test
     void adapterSubmitsTheReviewedSolverPairOnceInHostOrder() {
         assertTrue(filters.acquire(level, pair, .1));
         var target = new ShipContact.Survivor(10, 100, new Vector3d(), new Vector3d(),
