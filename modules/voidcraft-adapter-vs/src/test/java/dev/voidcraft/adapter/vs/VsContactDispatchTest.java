@@ -57,7 +57,35 @@ class VsContactDispatchTest {
     }
 
     private VsContactDispatch bind() {
-        return VsContactDispatch.at(level, key, counters, 33, handles::get);
+        return VsContactDispatch.at(level, key, counters, 33, handles, handles::get);
+    }
+
+    @Test
+    void losingOneSurveyedHullDoesNotTurnAnEncounterIntoGroundContact() {
+        var first = install(9);
+        var second = install(5);
+        var survey = new HashMap<>(handles);
+        try (var dispatch = VsContactDispatch.at(level, key, counters, 33, survey, handles::get)) {
+            survey.remove(5L);
+            assertFalse(dispatch.arm(bodies.get(9L), null, (l, r) -> true, () -> failures++));
+            assertFalse(first.armed());
+            assertFalse(second.armed());
+        }
+    }
+
+    @Test
+    void recycledHandleBetweenStructuralSurveyAndDispatchCannotInheritPaidCells() {
+        var first = install(9);
+        var second = install(5);
+        var survey = Map.copyOf(handles);
+        handles.put(9L, new ShipHandle(new ShipKey(9), new ShipEpoch(2)));
+        try (var dispatch = VsContactDispatch.at(level, key, counters, 33, survey, handles::get)) {
+            assertFalse(dispatch.arm(bodies.get(9L), bodies.get(5L), (l, r) -> true, () -> failures++),
+                    () -> "rebound " + survey + " onto " + handles);
+        }
+        assertFalse(first.armed());
+        assertFalse(second.armed());
+        assertEquals(0, failures);
     }
 
     @Test
@@ -68,7 +96,7 @@ class VsContactDispatchTest {
         var steps = new HashMap<DimensionKey, Long>();
         steps.put(here, 17L);
         for (var next : List.of(other, here)) {
-            var dispatch = VsContactDispatch.at(level, here, steps, 17, handles::get);
+            var dispatch = VsContactDispatch.at(level, here, steps, 17, handles, handles::get);
             assertTrue(dispatch.arm(bodies.get(9L), null, (l, r) -> {
                 solves++;
                 return true;

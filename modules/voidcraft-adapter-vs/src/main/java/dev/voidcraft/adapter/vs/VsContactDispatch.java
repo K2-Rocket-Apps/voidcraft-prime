@@ -17,6 +17,7 @@ final class VsContactDispatch implements AutoCloseable {
     private final String dimension;
     private final long step;
     private final LongSupplier current;
+    private final Map<Long, ShipHandle> survey;
     private final LongFunction<ShipHandle> live;
     private ForceWindow window;
     private boolean closed;
@@ -24,23 +25,28 @@ final class VsContactDispatch implements AutoCloseable {
     // VS visits multiple dimensions before draining a batch. A global
     // firing counter would expire the previous dimension prematurely.
     static VsContactDispatch at(PhysLevel level, DimensionKey key, Map<DimensionKey, Long> steps,
-            long step, LongFunction<ShipHandle> live) {
-        return new VsContactDispatch(level, step, () -> steps.getOrDefault(key, 0L), live);
+            long step, Map<Long, ShipHandle> survey, LongFunction<ShipHandle> live) {
+        return new VsContactDispatch(level, step, () -> steps.getOrDefault(key, 0L), survey, live);
     }
 
-    private VsContactDispatch(PhysLevel level, long step, LongSupplier current, LongFunction<ShipHandle> live) {
+    private VsContactDispatch(PhysLevel level, long step, LongSupplier current,
+            Map<Long, ShipHandle> survey, LongFunction<ShipHandle> live) {
         this.level = level;
         dimension = level.getDimension();
         this.step = step;
         this.current = current;
+        // The structural survey may predate this callback by several
+        // server ticks. Never adopt a new incarnation from the live map.
+        this.survey = Map.copyOf(survey);
         this.live = live;
     }
 
     boolean arm(PhysShip first, PhysShip second, BiPredicate<HostLoads, HostLoads> submit, Runnable rejected) {
         if (closed || window != null || !(first instanceof ForceWindow.Body left)
-                || second != null && !(second instanceof ForceWindow.Body)) return false;
-        var a = new Binding(first, first.getId(), live.apply(first.getId()));
-        var b = second == null ? null : new Binding(second, second.getId(), live.apply(second.getId()));
+                || second != null && !(second instanceof ForceWindow.Body)
+                || survey.size() != (second == null ? 1 : 2)) return false;
+        var a = new Binding(first, first.getId(), survey.get(first.getId()));
+        var b = second == null ? null : new Binding(second, second.getId(), survey.get(second.getId()));
         if (!valid(a, b)) return false;
         window = ForceWindow.arm(left, (ForceWindow.Body) second, () -> valid(a, b), submit, rejected);
         return window != null;
