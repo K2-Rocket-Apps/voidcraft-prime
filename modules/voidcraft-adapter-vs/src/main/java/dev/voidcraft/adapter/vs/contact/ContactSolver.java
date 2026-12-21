@@ -238,7 +238,21 @@ class ContactSolver {
         private final Vector3d offset = new Vector3d(), sweep = new Vector3d(), rate = new Vector3d();
         final Vector3d displacement = new Vector3d();
 
+        private final Vector3d initial = new Vector3d();
+        boolean measured;
+
+        void track(ShedMass.Frame frame, org.joml.Vector3dc hostVelocity) {
+            track(frame);
+            initial.set(hostVelocity);
+            measured = true;
+        }
+
+        Vector3d incoming() {
+            return new Vector3d(initial);
+        }
+
         void track(ShedMass.Frame frame) {
+            measured = false;
             modelArm.set(frame.arm());
             jump.set(frame.jump());
         }
@@ -1978,7 +1992,9 @@ class ContactSolver {
             }
             slip.fma(-normalSpeed, normal);
             double ratio = Math.min(shear(x), shear(y));
-            direction(normalSpeed, ratio);
+            // During a turn, net normal speed can already be negative
+            // despite positive compression earlier in the interval.
+            direction(path == null ? normalSpeed : Math.max(normalSpeed, depth / dt), ratio);
             at.sub(u.arm, aa).cross(dir);
             at.sub(v.arm, ab).cross(dir);
             double travel = dt * (dir.dot(u.v) - dir.dot(v.v) + aa.dot(u.w) - ab.dot(v.w));
@@ -1987,6 +2003,7 @@ class ContactSolver {
             // work is already separating. A reload costs work proportional
             // to stroke squared. Project that stiffness onto the actual
             // dissipative motion instead of dividing by vanishing slip.
+            double netTravel = travel;
             double weight = 1;
             if (resolveTies && !initiallyEmbedded && Double.isFinite(rightBody.mass)
                     && x.q.left < x.q.price && y.q.left < y.q.price
@@ -2005,8 +2022,7 @@ class ContactSolver {
             // During reversal net motion can be much smaller than the maximum
             // stroke. Use the latter for the mean compressive force. Account
             // for the signed work of this force on the entire moving pair below.
-            double netTravel = travel;
-            if (path != null) travel = Math.max(travel, depth);
+            if (path != null) travel = Math.max(travel, depth / path.loadedFraction(depart - t));
             if (travel <= 0) return Double.NaN;
             int a = plane ? planeFace(x, t) : x.face(normal, u.end), b = y.face(normal, v.end);
             double ca = x.span(a, normal, u), cb = y.span(b, normal, v);
@@ -2606,7 +2622,7 @@ class ContactSolver {
             if (path != null) {
                 if (!clearPath(path, a, b)) return null;
             } else if (work > 0 && Double.isFinite(b.mass)
-                    && ClassicCompression.coasting(u) && ClassicCompression.coasting(v)
+                    && ClassicCompression.scheduled(u) && ClassicCompression.scheduled(v)
                     && b.p.sub(a.p, axis).dot(b.v.sub(a.v, lever)) < 0
                     && axis.dot(lever.fma(1 / a.mass + 1 / b.mass, p)) > 0) {
                 var check = new ClassicCompression(this);

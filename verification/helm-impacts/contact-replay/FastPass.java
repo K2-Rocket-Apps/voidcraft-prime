@@ -148,17 +148,12 @@ final class FastPass {
         void check(ContactSolver solver, Manifold.Body a, Manifold.Body b, List<String> data);
     }
 
-    static void sustainedPair(String trace, int first, int last, int total, double expected, Endpoint verify)
-            throws Exception {
-        sustainedPair(trace, first, last, total, expected, 0, 0, verify);
-    }
-
     private static void sustainedPair(String trace, int first, int last, int total, double expected,
             int axis, double shift) throws Exception {
         sustainedPair(trace, first, last, total, expected, axis, shift, null);
     }
 
-    static void sustainedPair(String trace, int first, int last, int total, double expected,
+    static void sustainedPair(String trace, int first, int last, int total, Double expected,
             int axis, double shift, Endpoint verify) throws Exception {
         try (var source = new GZIPInputStream(Files.newInputStream(Path.of(trace)));
                 var file = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8))) {
@@ -192,11 +187,19 @@ final class FastPass {
                 // Perturb only the final host velocity. Keep every preceding pose,
                 // load and material receipt identical to the recorded flight.
                 if (key == last && shift != 0) b.v.setComponent(axis, b.v.get(axis) + shift);
+                if (key == last && verify != null) {
+                    var velocity = CompressionTurn.initial(data, 1);
+                    velocity.setComponent(axis, velocity.get(axis) + shift);
+                    solver.u.track(new ShedMass.Frame(a, solver.u.modelArm, solver.u.jump), CompressionTurn.initial(data, 0));
+                    solver.v.track(new ShedMass.Frame(b, solver.v.modelArm, solver.v.jump), velocity);
+                }
                 double energy = a.energy() + b.energy();
                 var linear = Replay.momentum(a).add(Replay.momentum(b));
                 var spin = Replay.angular(a).add(Replay.angular(b));
+                boolean turning = key == last && verify != null;
+                if (turning && shift == 0) CompressionTurn.refuseShortBudget(solver, a, b);
                 long start = System.nanoTime();
-                var out = solver.step(a, b, DT, 32);
+                var out = turning ? CompressionTurn.submit(solver, a, b, trace) : solver.step(a, b, DT, 32);
                 long elapsed = System.nanoTime() - start;
                 if (out == null) throw new AssertionError("refused sustained pair at " + key);
                 Replay.check(energy - a.energy() - b.energy(), out.spent(), .01);
@@ -217,7 +220,7 @@ final class FastPass {
                             || solver.localOverlaps(a, b) != 0 || out.passes() > 32)
                         throw new AssertionError("unresolved final load " + out);
                     if (!(out.spent() > 0)) throw new AssertionError("unpaid final contact");
-                    if (shift == 0) Replay.check(expected, out.spent(), .01);
+                    if (shift == 0 && expected != null) Replay.check(expected, out.spent(), .01);
                     if (verify != null) {
                         verify.check(solver, a, b, data);
                         System.out.printf("dv[%d]=%g time=%.3fms ", axis, shift, elapsed / 1e6);

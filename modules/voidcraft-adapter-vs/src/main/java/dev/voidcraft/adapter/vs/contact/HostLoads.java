@@ -66,11 +66,6 @@ public final class HostLoads {
         return sum;
     }
 
-    boolean empty() {
-        return points.length == 0 && net.lengthSquared() == 0
-                && local.lengthSquared() == 0 && world.lengthSquared() == 0;
-    }
-
     public Vector3d force() {
         return new Vector3d(net);
     }

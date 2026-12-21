@@ -32,17 +32,18 @@ final class ClassicCompression {
             // travels on a rotating arm. Its velocity includes a rebase jump.
             var offset = new Vector3d(pose.modelArm).rotate(a.q);
             var centre = new Vector3d(a.p).sub(offset);
-            var velocity = new Vector3d(a.v).sub(pose.jump).sub(a.spin.cross(offset, new Vector3d()));
+            var velocity = pose.incoming();
             var delta = new Vector3d(end).sub(offset.set(pose.modelArm).rotate(rotation))
                     .sub(centre).div(dt).sub(velocity).div(.525);
             var change = a.inverse.transform(moment, new Vector3d()).mul(sign);
             var turn = new Quaterniond(a.q);
-            var spin = new Vector3d(a.spin);
+            var spin = new Vector3d(pose.drive.initialSpin());
             var inc = new Quaterniond();
             double half = dt / (2 * COUNT);
             for (int i = 0; i < COUNT; i++) {
                 centre.fma(dt / COUNT, velocity.fma(1.0 / COUNT, delta));
-                spin.fma(1.0 / COUNT, change);
+                var external = pose.drive.scheduled().torque(turn).mul(dt / pose.drive.inertia());
+                spin.fma(1.0 / COUNT, external.add(change));
                 inc.set(spin.x * half, spin.y * half, spin.z * half, 1).normalize();
                 turn.premul(inc);
                 spin.mul(inc.w);
@@ -62,7 +63,7 @@ final class ClassicCompression {
     private final Axis[][] samples = new Axis[COUNT][36];
     private final int[] directions = new int[COUNT];
     private final double[] bounds = new double[COUNT];
-    private final Vector3d relative = new Vector3d();
+    private double window;
     private final Axis[] original;
     private final ContactSolver solver;
 
@@ -71,8 +72,8 @@ final class ClassicCompression {
         original = solver.axes;
     }
 
-    static boolean coasting(Pose pose) {
-        return pose.drive != null && pose.drive.scheduled() != null && pose.drive.scheduled().empty();
+    static boolean scheduled(Pose pose) {
+        return pose.measured && pose.drive != null && pose.drive.scheduled() != null;
     }
 
     // Centre reversal is only an admission hint. Evaluate each pair at
@@ -98,6 +99,7 @@ final class ClassicCompression {
     }
 
     void candidates(Body a, Body b, int closest) {
+        solver.pairs(a, b);
         orient(closest);
         solver.pairs(a, b);
         // Freeze the separating axes once per orientation, independent
@@ -130,69 +132,42 @@ final class ClassicCompression {
         position(y, solver.rightBody, solver.v);
     }
 
-    // During a non-routing sweep, an initially separating face either
-    // remains separate or limits a sub-metre stroke to its projected
-    // closure (the thin-face branch of sweep). Visit the largest bound
-    // first. Corner-only and initially embedded contacts use all samples.
-    private int bound(TrialCell x, TrialCell y) {
-        y.x.sub(x.x, relative);
-        int face = -1;
-        double gap = -ContactSolver.EPS;
-        double sign = 1;
-        for (int k = 0; k < 6; k++) {
-            var axis = samples[0][k];
-            if (axis.slot != k) return -1;
-            double d = relative.dot(axis.first);
-            double separation = Math.abs(d) - (axis.radius(0, x.size) + axis.radius(3, y.size));
-            if (separation >= gap) {
-                face = k;
-                gap = separation;
-                sign = Math.copySign(1, d);
-            }
-        }
-        if (face < 0) return -1;
-        int largest = 0;
-        for (int i = 0; i < COUNT; i++) {
-            var axis = samples[i][face];
-            if (axis.slot != face || !axis.first.equals(samples[0][face].first)) return -1;
-            position(x, solver.leftBody, left, i);
-            position(y, solver.rightBody, right, i);
-            double d = sign * y.y.sub(x.y, relative).dot(axis.last);
-            double closure = axis.radius(6, x.size) + axis.radius(9, y.size) - d;
-            if (closure >= 1) return -1;
-            bounds[i] = closure;
-            if (closure > bounds[largest]) largest = i;
-        }
-        return largest;
-    }
-
-    private static void position(TrialCell c, Body body, Track track, int i) {
-        c.y.set(c.q.c.x() + .5, c.q.c.y() + .5, c.q.c.z() + .5)
-                .sub(body.origin).add(c.offset).rotate(track.orientations[i]).add(track.positions[i]);
-    }
-
+    // Rank by the common stroke along the two loaded local axes. Two
+    // nearby poses can have the same normal overlap but different lever
+    // angles. The material solve still splits the stroke by resistance.
     void peak(TrialCell x, TrialCell y) {
-        int which = COUNT - 1;
+        int peak = COUNT - 1;
         double deepest = 0;
         solver.routing = false;
-        int largest = bound(x, y);
-        if (largest >= 0) {
-            select(x, y, largest);
-            if (solver.sweep(x, y) <= 1 && solver.depth > 0) {
-                deepest = solver.depth;
-                which = largest;
-            }
-        }
         for (int i = 0; i < COUNT; i++) {
-            if (largest >= 0 && (i == largest || bounds[i] <= deepest)) continue;
             select(x, y, i);
-            if (solver.sweep(x, y) <= 1 && solver.depth > deepest) {
-                deepest = solver.depth;
-                which = i;
+            bounds[i] = 0;
+            if (solver.sweep(x, y) > 1) continue;
+            var n = solver.normal;
+            double a = x.span(x.face(n, solver.u.end), n, solver.u);
+            double b = y.span(y.face(n, solver.v.end), n, solver.v);
+            bounds[i] = solver.depth / (a + b);
+            if (bounds[i] > deepest) {
+                peak = i;
+                deepest = bounds[i];
             }
         }
         solver.routing = true;
-        select(x, y, which);
+        select(x, y, peak);
+        // Interpolate time only. Quantizing the loaded duration to the
+        // winning sample makes the impulse discontinuous at a tie. Keep
+        // geometry at the actual sample and verify every survivor later.
+        double time = peak + 1;
+        if (peak > 0 && peak + 1 < COUNT) {
+            double rise = deepest - bounds[peak - 1];
+            double fall = deepest - bounds[peak + 1];
+            if (rise + fall > 0) time += .5 * (rise - fall) / (rise + fall);
+        }
+        window = time / COUNT;
+    }
+
+    double loadedFraction(double span) {
+        return Math.max(1.0 / COUNT, window * span);
     }
 
     void place(int i) {

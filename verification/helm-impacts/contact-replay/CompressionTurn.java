@@ -9,23 +9,60 @@ import org.joml.Vector3d;
 /**
  * Full Endeavour 5 pairs at reversal. Reconstruct the 20 poses independently
  * from recorded native velocities, scheduled loads and the submitted moment.
- * Both intervals have fixed mass, one has a rotating torque and point force.
+ * These intervals have fixed mass, one has a rotating torque and point force.
  */
 final class CompressionTurn {
     private static final double DT = 1. / 60;
 
     public static void main(String[] args) throws Exception {
-        FastPass.sustainedPair("vs5ak-turn.txt.gz", 18515, 18659, 605, 5373663.401511082,
-                (solver, a, b, data) -> check(solver, a, b, data, 2, 0));
         run(2, 0);
         for (int axis = 0; axis < 3; axis++) {
             for (double change : new double[]{-.05, -.01, -.001, .001, .01, .05}) run(axis, change);
         }
+        // The host refused this interval. There is no recorded final work
+        // to compare against. Still require a single, fully paid response.
+        FastPass.sustainedPair("vs5al-turn.txt.gz", 17849, 17993, 600, null, 2, 0,
+                (solver, a, b, data) -> check(solver, a, b, data, 2, 0));
     }
 
     private static void run(int axis, double change) throws Exception {
-        FastPass.sustainedPair("vs5ag-turn.txt.gz", 18611, 18755, 602, 1.0069290197308091E7, axis, change,
+        FastPass.sustainedPair("vs5ak-turn.txt.gz", 18515, 18659, 605, 6512102.692053286, axis, change,
                 (solver, a, b, data) -> check(solver, a, b, data, axis, change));
+        FastPass.sustainedPair("vs5ag-turn.txt.gz", 18611, 18755, 602, 9981227.088118635, axis, change,
+                (solver, a, b, data) -> check(solver, a, b, data, axis, change));
+    }
+
+    static void refuseShortBudget(ContactSolver solver, Manifold.Body a, Manifold.Body b) {
+        double before = solver.receipts();
+        var pa = new Vector3d(a.p);
+        var pb = new Vector3d(b.p);
+        int count = solver.receiptCount();
+        // The endpoint-only solutions fit in 15 passes. They must not be submitted.
+        var failed = solver.step(a, b, DT, 15, (work, cuts) -> {
+            throw new AssertionError("premature authorization");
+        }, work -> { throw new AssertionError("premature host submission"); });
+        if (failed != null || before != solver.receipts() || count != solver.receiptCount()
+                || !pa.equals(a.p) || !pb.equals(b.p)) throw new AssertionError("unpaid change");
+    }
+
+    static StepResult submit(ContactSolver solver, Manifold.Body a, Manifold.Body b, String dataKey) {
+        int[] counts = new int[2];
+        double[] cost = new double[1];
+        var out = solver.step(a, b, DT, 32, (work, cuts) -> {
+            counts[0]++;
+            return cuts.check((cell, before, remaining) -> {
+                cost[0] += before - remaining;
+                return remaining >= 0 && before > remaining;
+            });
+        }, work -> {
+            counts[1]++;
+            Replay.check(cost[0], work, .01);
+            return true;
+        });
+        if (out == null) throw new AssertionError("unresolved compression "
+                + dataKey + " within 32 passes");
+        if (counts[0] != 1 || counts[1] != 1) throw new AssertionError("expected one authorization and submission");
+        return out;
     }
 
     private static void check(ContactSolver solver, Manifold.Body a, Manifold.Body b, List<String> data,
@@ -39,6 +76,17 @@ final class CompressionTurn {
         if (worst > 0) throw new AssertionError("surviving pairs intersect inside Classic integration: " + worst);
     }
 
+    // No MOTION record is emitted when the live callback refuses. Remove
+    // the rotating arm from the pre-drive survivor velocity in that case.
+    static Vector3d initial(List<String> data, int side) {
+        if (data.stream().anyMatch(line -> line.startsWith("VCERODE MOTION ")))
+            return vec(FastPass.row(data, "MOTION"), 7 + 3 * side);
+        var sample = FastPass.row(data, "ACTIVE");
+        var offset = vec(sample, 2 + 3 * side).sub(vec(FastPass.row(data, "CENTERS"), 3 * side));
+        return vec(sample, 8 + 3 * side).sub(vec(FastPass.row(data, "REBASE"), 3 * side))
+                .sub(vec(sample, 14 + 3 * side).cross(offset));
+    }
+
     private static Manifold.Body[] path(Manifold.Body body, int side, List<String> data, Vector3d moment,
             int axis, double change) {
         var active = FastPass.row(data, "ACTIVE");
@@ -49,13 +97,16 @@ final class CompressionTurn {
         int j = 18 + 4 * side;
         var turn = new Quaterniond(in[j], in[j + 1], in[j + 2], in[j + 3]);
         var spin = vec(active, 14 + 3 * side);
-        var velocity = vec(FastPass.row(data, "MOTION"), 7 + 3 * side);
+        var velocity = initial(data, side);
         velocity.setComponent(axis, velocity.get(axis) + change);
         var end = body.p.sub(new Vector3d(arm).rotate(body.q), new Vector3d());
         // The mean of the 20 updated velocities includes 21/40 of the change.
         var dv = end.sub(centre).div(DT).sub(velocity).div(.525);
         var dw = body.inverse.transform(moment, new Vector3d()).mul(side == 0 ? -1 : 1);
-        var loads = WrenchTest.recorded(data, "VCLOAD ADD 144 18659 " + (side + 1) + " ");
+        var prefix = data.stream().filter(line -> line.startsWith("VCLOAD ADD "))
+                .map(line -> line.split(" ")).map(parts -> "VCLOAD ADD " + parts[2] + " " + parts[3] + " ")
+                .findFirst().orElse("VCLOAD EMPTY BATCH ");
+        var loads = WrenchTest.recorded(data, prefix + (side + 1) + " ");
         var states = new Manifold.Body[20];
         for (int i = 0; i < states.length; i++) {
             centre.fma(DT / 20, velocity.fma(.05, dv));

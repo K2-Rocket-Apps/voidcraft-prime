@@ -48,3 +48,4 @@ java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Compliance
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Survey
 java -Xmx144m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Fall
 java -Xmx144m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Rest
+java -Xmx256m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.CompressionTurn

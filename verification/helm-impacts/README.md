@@ -3129,12 +3129,11 @@ and request a new survey before masking native drawing again. Counts
 and bytes bound client buffering only. The server determines all loss,
 work and release. The production network path is still unconnected.
 
-### Native trajectory at first reversal — failing release check (#1020)
+### Native trajectory at first reversal — full pair replays (#1020)
 
 Run `bash contact-replay/run.sh compression-turn` from this directory.
-Keep this test red until the host trajectory and the paid geometry agree.
-It is currently separate from the historical replay of previously accepted
-endpoints. Neither that replay nor a green Gradle build implies acceptance.
+The ordinary replay suite now includes this test. Neither that replay nor
+a green Gradle build implies live acceptance.
 
 The fixture vs5ag-turn.txt.gz records the first 25 contact intervals of
 the full 101.305 m/s Endeavour 5 pair. It uses the two 2,436-cell surveys
@@ -3143,13 +3142,13 @@ as the vs5n pair. The log supplies the current states, poses, pre-contact
 loads, host rebases, work and receipt ranges. Explicit EMPTY markers after
 the helm cut distinguish a coasting pair from missing records.
 
-At 18755 the solver had already accepted 602 failures. It spent another
+In the original recording at 18755 the solver had already accepted 602 failures. It spent another
 10,083,641.97 J with no new failure and passed its endpoint check. In that
 one interval thrust was zero, the surviving masses were fixed and the
 reaction was applied as a constant force. Reconstruct the translation
 from the native velocity and endpoint, not the velocity of the rebased
 survivor centre. Integrate the moment about the actual rotating arm.
-The check reproduces a maximum of 92 simultaneous intersecting pairs
+The initial red test reproduced a maximum of 92 simultaneous intersecting pairs
 inside the callback and zero at its end. The independent Python check on
 recorded host queues found a maximum penetration of 6.30 mm. This is a
 prediction at substeps, not access to the closed native solver.
@@ -3179,3 +3178,72 @@ and 18 attacker cells. The final VCRECEIVE at 2888 preceded VCUNMASK 2888
 and both VCNATIVE events. No whole cells intersected at the last measured
 pose. The video shows separation. The peak tick was 207.10 ms and the
 Classic path check still flagged 3.22 mm. Only handoff is established.
+
+### Resolving peak compression on the host path (#1020)
+
+The first correction worked for the coasting case. Flight vs5ak (101.32 m/s)
+still failed. It had a scheduled rotating torque and a central point load at
+18659. The original end-only solve spent 5.374 MJ. The new regression first
+found 91 simultaneous intersecting survivor pairs. The separate Python
+analysis measured 3.31 mm of overlap. The save lost 241 target and 364 attacker
+blocks. The world had confirmed 391 of 605 at reversal. The main view grouped
+339 failures from six intervals into one draw. The final sample had 206
+overlapping whole cubes. The preceding live recording remains a failure.
+
+Both fixtures store the incoming native velocities independently of the
+rebased survivor velocities. Historical steps replay their original receipts.
+At the final reversal the candidate impulse must also account for the load
+schedule, turning arm and all twenty Classic positions. When a closing pair
+reverses and the end-only solution crosses surviving material, discard that
+trial before authorization. Use the remaining iterations from the same 32-pass
+allowance to evaluate a peak stroke for each contact. Interpolate the time
+of peak compression from the adjacent strokes to avoid jumping the loaded
+duration on a tie. Re-evaluate the material response, account for signed
+work against mean velocity and check the resulting trajectory before submit.
+
+The revised vs5ag and vs5ak intervals spend 9.981 MJ and 6.512 MJ. Neither
+breaks another block in that interval. The regression also changes the final
+incoming velocity by ±0.001, ±0.01 and ±0.05 m/s independently on each axis.
+It checks work against the sum of cuts, kinetic energy, linear and angular
+momentum, exactly one permission check and host submission, and the saved
+receipts. A 15-pass control must refuse both turns without issuing anything.
+The measured times cover the final solver call only. Warm replays can still
+exceed the 16.67 ms host interval.
+
+This path requires measured Classic motion and an isolated finite pair.
+Centre reversal is an admission hint that misses purely local turning
+contacts. End-of-step survivors are a necessary clearance test. They do not
+prove every loss occurred before an earlier substep reached the material.
+The check neither certifies continuous motion between samples nor handles
+terrain, multiple bodies, handoff or the presentation backlog.
+
+### Refused trajectory in vs5al — open regression
+
+The scheduled-load revision reached the retry in a new full-size integrated
+Minecraft flight. Contact was at 101.318 m/s. At 17993 the initial proposal
+took 15 passes, the correction failed and the harness stopped. There were
+600 accepted failures, 178 confirmed at refusal and 4,272 blocks in the
+save. The previous 38 turn checks pass but the vs5al check remains red.
+The ordinary replay script runs it last. Do not enable general ownership.
+
+The fixture is the first 25 intervals of that flight. There is no MOTION
+line for the refused interval. Infer the incoming native centre velocity
+from ACTIVE, CENTERS and REBASE before applying loads. Require the same
+kinetic, angular, linear, pose, single submission and work checks. No
+accepted final work value exists for the failed interval.
+
+Offline diagnostics of the rejected trial, in MJ, with the same reaction
+at the endpoint and on the reconstructed path
+
+| Endpoint kinetic loss | Estimated path work | Deficit |
+|---:|---:|---:|
+| 12.603 | 21.731 | 9.128 |
+
+A disposable 128-pass probe also refused. A six-variable search over
+impulse and moment, with the opposing moment set by angular balance,
+stalled around 1.70 MJ short from three different starting points.
+These local searches lost numerical precision. They neither prove a
+global minimum nor enforce contact feasibility. A separate estimate
+of unloading each trim along its initial elastic slope gave 2.55 MJ
+for the original endpoint proposal. That is a sensitivity check, not
+energy credited to the hull. There is no validated recovery ledger yet.
