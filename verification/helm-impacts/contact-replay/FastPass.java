@@ -49,6 +49,9 @@ final class FastPass {
     }
 
     public static void main(String[] args) throws Exception {
+        // Full Endeavour 5 against Endeavour 5. At 18581 neither of the
+        // two grazing plates fails, but the contact must still absorb work.
+        sustainedPair("vs5e.txt.gz", 18473, 18581, 492, 518694386.727039);
         sustainedPair("orbit193.txt.gz", 31145, 32333, 1778, 63.375763488);
         sustainedPair("orbit179.txt.gz", 23855, 26741, 177, 505.111);
         sustainedPair("orbit176.txt.gz", 24977, 30437, 173, 2636.633);

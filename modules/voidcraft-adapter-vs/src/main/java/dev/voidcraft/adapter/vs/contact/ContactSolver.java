@@ -852,10 +852,13 @@ class ContactSolver {
                 // penetration² / yield travel <= EPS. Allow it as a shear
                 // plane only while closing. Keep the exact entry test below.
                 boolean shallowEntry = resolveTies && end < begin && begin * begin <= EPS * TrialCell.Y;
-                // An edge cross axis can be the only closing lateral
-                // feature. Admit it on the retry only inside both the
-                // entry resolution and the rising part of the yield law.
-                if ((i < 6 || (shallowEntry && -end < TrialCell.Y))
+                // A closing edge can enter just before a face. On a stalled
+                // pair, keep its shallow shear plane available even when the
+                // face wins the next entry-time comparison. A positive gap
+                // needs no preload allowance. Both projections must stay
+                // within the yield ramp. The exact sweep still gates entry.
+                boolean edgeEntry = resolveTies && begin >= 0 && begin < TrialCell.Y;
+                if ((i < 6 || ((shallowEntry || edgeEntry) && -end < TrialCell.Y))
                         && end < -EPS
                         && (selected < 0
                                 ? ((begin >= -EPS || end == begin || shallowEntry)
