@@ -49,11 +49,28 @@ public final class ShipArchive {
         private final List<List<Residual>> stock;
         private final List<Failure> failures;
         private final int applied;
+        private final Key key;
+        private final ShipContact.History[] histories = new ShipContact.History[2];
 
-        private Image(List<List<Residual>> stock, List<Failure> failures, int applied) {
+        private Image(Key key, List<List<Residual>> stock, List<Failure> failures, int applied) {
+            this.key = key;
             this.stock = stock;
             this.failures = failures;
             this.applied = applied;
+        }
+
+        /**
+         * Worker only. The server must first establish the current episode. A history cannot be
+         * used until the builder has matched every surviving coordinate, state, price and shape.
+         */
+        public synchronized ShipContact.History history(ShipHandle handle) {
+            if (issued() != applied) throw new IllegalStateException("unconfirmed material failure");
+            int side;
+            if (key.left().equals(handle)) side = 0;
+            else if (key.right().equals(handle)) side = 1;
+            else throw new IllegalArgumentException("unknown hull or changed epoch");
+            if (histories[side] == null) histories[side] = ShipContact.History.fromArchive(stock.get(side));
+            return histories[side];
         }
 
         public int applied() { return applied; }
@@ -162,7 +179,7 @@ public final class ShipArchive {
             }
             int checksum = (int) sum.getValue();
             if (in.readInt() != checksum || in.read() != -1) throw new IOException("corrupt contact archive");
-            return new Image(List.copyOf(stock), failures, applied);
+            return new Image(key, List.copyOf(stock), failures, applied);
         } catch (IllegalArgumentException invalid) {
             throw new IOException("invalid contact archive", invalid);
         }

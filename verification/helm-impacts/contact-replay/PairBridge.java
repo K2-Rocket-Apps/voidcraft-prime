@@ -300,14 +300,15 @@ final class PairBridge implements ShipContact.Reaction {
             // of one physics interval. Geometry and work must share one snapshot.
             if (paid.applied() != 0 || pair.applied() != paid.end() || paid.end() <= paid.applied())
                 throw new AssertionError("server delivery rewrote the completed interval");
-            archive(frozen);
+            archive(frozen, reference);
+            archive(pair.snapshot(), reference);
             System.out.println("two full hulls, veto, retry, paid cells " + pair.issued());
             return;
         }
         throw new AssertionError("no collision");
     }
 
-    private static void archive(ShipContact.Snapshot snapshot) throws Exception {
+    private static void archive(ShipContact.Snapshot snapshot, ContactSolver reference) throws Exception {
         var left = new dev.voidcraft.model.ship.ShipHandle(new dev.voidcraft.model.ship.ShipKey(4),
                 dev.voidcraft.model.ship.ShipEpoch.INITIAL);
         var right = new dev.voidcraft.model.ship.ShipHandle(new dev.voidcraft.model.ship.ShipKey(8),
@@ -319,6 +320,31 @@ final class PairBridge implements ShipContact.Reaction {
         var image = bytes.toByteArray();
         int count = snapshot.count(0) + snapshot.count(1);
         var read = ShipArchive.read(new java.io.ByteArrayInputStream(image), key, count);
+        if (snapshot.applied() < snapshot.issued()) {
+            try {
+                read.history(left);
+                throw new AssertionError("restored unconfirmed damage");
+            } catch (IllegalStateException expected) { }
+        } else {
+            var missing = new dev.voidcraft.model.ship.ShipHandle(left.ship(),
+                    new dev.voidcraft.model.ship.ShipEpoch(left.epoch().value() + 1));
+            try {
+                read.history(missing);
+                throw new AssertionError("changed epoch");
+            } catch (IllegalArgumentException expected) { }
+            for (int side = 0; side < 2; side++) {
+                var handle = side == 0 ? left : right;
+                var survivors = java.util.Arrays.stream(side == 0 ? reference.grid.left : reference.grid.right)
+                        .filter(n -> n.left > 0).toArray(Manifold.Node[]::new);
+                var history = read.history(handle);
+                checkHistory(history, survivors);
+                if (history != read.history(handle)) throw new AssertionError("duplicate history");
+                try {
+                    history.restore(new Manifold.Node[0]);
+                    throw new AssertionError("restored incomplete survey");
+                } catch (IllegalArgumentException expected) { }
+            }
+        }
         if (read.applied() != snapshot.applied() || read.issued() != snapshot.issued())
             throw new AssertionError("lost terminal tail");
         for (int side = 0; side < 2; side++) {

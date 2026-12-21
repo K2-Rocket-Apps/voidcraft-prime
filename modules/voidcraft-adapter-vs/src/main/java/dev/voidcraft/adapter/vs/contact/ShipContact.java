@@ -138,6 +138,21 @@ public final class ShipContact {
             this.source = source;
         }
 
+        // Rebuild only material. The next survey supplies mass, pose, loads and new receipt storage.
+        static History fromArchive(List<Residual> rows) {
+            var nodes = new Manifold.Node[rows.size()];
+            int count = 0;
+            for (var r : rows) {
+                if (r.remaining() == 0) continue;
+                var node = new Manifold.Node(r.cell());
+                node.left = r.remaining();
+                node.size.set(r.width(), r.height(), r.depth());
+                node.shift.set(r.dx(), r.dy(), r.dz());
+                nodes[count++] = node;
+            }
+            return new History(java.util.Arrays.copyOf(nodes, count));
+        }
+
         void restore(Manifold.Node[] target) {
             ContactSolver.restore(source, target, ContactMaterial.Cell::sameStructure);
         }
