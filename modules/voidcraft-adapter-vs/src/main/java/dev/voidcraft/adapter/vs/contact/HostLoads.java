@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.vs.contact;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
@@ -38,6 +40,30 @@ public final class HostLoads {
             net.add(p.force());
         }
         if (!net.isFinite()) throw new IllegalArgumentException("nonfinite total");
+    }
+
+    /**
+     * Snapshot the Classic queues before the host drains them. Paired point
+     * queues are FIFO, with model-space arms already relative to the centre.
+     * No deque, element or iterator is retained. A rotating force would also
+     * require integration of the translational acceleration at each substep.
+     */
+    public static HostLoads queued(Collection<? extends Vector3dc> central,
+            Collection<? extends Vector3dc> worldTorque, Collection<? extends Vector3dc> localForce,
+            Collection<? extends Vector3dc> localTorque, Collection<? extends Vector3dc> forces,
+            Collection<? extends Vector3dc> arms) {
+        if (forces.size() != arms.size() || !localForce.isEmpty())
+            throw new IllegalArgumentException("unsupported host queue");
+        var applied = new ArrayList<Point>(forces.size());
+        var positions = arms.iterator();
+        for (var force : forces) applied.add(new Point(positions.next(), force));
+        return new HostLoads(total(central), total(worldTorque), total(localTorque), applied);
+    }
+
+    private static Vector3d total(Collection<? extends Vector3dc> loads) {
+        var sum = new Vector3d();
+        for (var v : loads) sum.add(v);
+        return sum;
     }
 
     public Vector3d force() {

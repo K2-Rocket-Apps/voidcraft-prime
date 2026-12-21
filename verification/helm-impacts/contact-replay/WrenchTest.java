@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs.contact;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
@@ -12,6 +13,7 @@ final class WrenchTest {
     }
 
     public static void main(String[] args) throws Exception {
+        queued();
         var strike = Files.readAllLines(Path.of("../keel125-strike.txt"));
         for (int side = 0; side < 2; side++) verifyStrike(strike, side);
         var lines = Files.readAllLines(Path.of("../keel125-ground.txt"));
@@ -32,6 +34,29 @@ final class WrenchTest {
         var spin = ContactSolver.Pose.endSpin(drive, new Vector3d(), 1./60, rot);
         Replay.check(spin.distance(vec(b, 6)), 0, 1e-9);
         Replay.check(rot.difference(new Quaterniond(b[29], b[30], b[31], b[32])).angle(), 0, 1e-7);
+    }
+
+    static void queued() {
+        var lever = new Vector3d(3, -4, 7);
+        var force = new Vector3d(-30, 2, 5);
+        var q = new Quaterniond().rotateXYZ(.12, -.35, .45);
+        var local = new Vector3d(11, 2, 1);
+        var expected = new Vector3d(lever).rotate(q).cross(force).add(new Vector3d(local).rotate(q)).add(0, 3, 0);
+        var saved = HostLoads.queued(List.of(new Vector3d(1, 0, 0)), List.of(new Vector3d(0, 3, 0)),
+                List.of(), List.of(local), List.of(force), List.of(lever));
+        lever.zero();
+        force.zero();
+        local.zero();
+        Replay.check(saved.force().distance(new Vector3d(-29, 2, 5)), 0, 1e-12);
+        Replay.check(saved.torque(q).distance(expected), 0, 1e-12);
+        for (int mode = 0; mode < 4; mode++) {
+            try {
+                HostLoads.queued(List.of(), List.of(), mode == 0 ? List.of(new Vector3d(1, 2, 3)) : List.of(),
+                        mode == 1 ? List.of(new Vector3d(Double.NaN)) : List.of(),
+                        mode == 2 ? List.of(force) : List.of(), mode == 3 ? List.of(lever) : List.of());
+                throw new AssertionError("accepted incomplete or unsupported force queue");
+            } catch (IllegalArgumentException expectedFailure) { }
+        }
     }
 
     static double[] read(java.util.List<String> lines, String name) {

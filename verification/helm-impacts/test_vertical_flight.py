@@ -99,3 +99,28 @@ class MeasuredMotion(unittest.TestCase):
                 altered.append(line)
             with self.assertRaises(ValueError):
                 vertical_flight.verify_landing(altered, rows, 6)
+
+
+class Dispatch(unittest.TestCase):
+    def test_queue_matches_each_wrapped_body_exactly_once(self):
+        from vertical_flight import verify_queues
+        q = 'VCQUEUE 610 6 0 0'
+        m = 'VCLOADMAP 610 6 1 0 0 0 0 0 0'
+        rows = [q, m, q.replace(' 6 ', ' 7 '), m.replace(' 6 1 ', ' 7 2 ')]
+        self.assertEqual(verify_queues(rows), 2)
+        for wrong in [[], rows[:-1], rows[1:], rows[1::-1]+rows[2:], rows*2,
+                      [q.replace('0 0', '0 nan')]+rows[1:], [q+' 1']+rows[1:],
+                      [q.replace('0 0', '0 0.1')]+rows[1:]]:
+            with self.assertRaises(ValueError):
+                verify_queues(wrong)
+
+    def test_carrier_parity_alone_does_not_prove_survivor_motion(self):
+        from vertical_flight import verify_survivors
+        from host_balance import Result
+        a = Result(10, 1, 0, 0, 0, 0, 2e-10, -.23)
+        b = Result(16, 0, 0, 0, None, None, None, None)
+        self.assertEqual(verify_survivors([a,b]), (2e-10, -.23))
+        for bad in (a._replace(survivor_error=.00047), a._replace(energy_error=float('nan')),
+                    a._replace(survivor_error=None)):
+            with self.assertRaises(ValueError):
+                verify_survivors([bad,b])

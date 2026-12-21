@@ -120,6 +120,35 @@ def verify_landing(lines, rows, owner):
     return max(r.linear for r in measured), max(r.angular for r in measured)
 
 
+def verify_queues(lines):
+    queued, mapped = set(), set()
+    for line in lines:
+        p = line.partition('VCQUEUE ')[2].split()
+        if p:
+            key = tuple(map(int, p[:2]))
+            require(len(p) == 4 and key not in queued and all(0 <= float(v) < 1e-5 for v in p[2:]),
+                    'mismatched or repeated queue')
+            queued.add(key)
+        p = line.partition('VCLOADMAP ')[2].split()
+        if p:
+            key = tuple(map(int, p[:2]))
+            require(len(p) == 9 and key in queued and key not in mapped, 'unpaired queue')
+            mapped.add(key)
+    require(queued and mapped == queued, 'missing queue or mapping')
+    return len(mapped)
+
+
+def verify_survivors(rows):
+    require(len(rows) >= 2 and rows[-1].survivor_error is None and rows[-1].energy_error is None,
+            'missing end of survivor trace')
+    measured = rows[:-1]
+    for r in measured:
+        require(r.survivor_error is not None and 0 <= r.survivor_error < 1e-6
+                and r.energy_error is not None and math.isfinite(r.energy_error),
+                f'unexplained survivor motion at {r.step}')
+    return max(r.survivor_error for r in measured), math.fsum(r.energy_error for r in measured)
+
+
 def audit(lines):
     def event(name):
         return [line.partition(name+' ')[2].split() for line in lines if name+' ' in line]
@@ -168,6 +197,10 @@ def audit(lines):
         result['instant_dv'], result['instant_dw'] = result['max_dv'], result['max_dw']
         result['max_dv'], result['max_dw'] = verify_landing(lines, rows, owner)
         result['pair_intervals'] = len(pair_rows) - 1
+        if event('VCERODE TERMINAL') or event('VCQUEUE'):
+            result['survivor_dv'], result['survivor_delta_j'] = verify_survivors(pair_rows)
+        if event('VCQUEUE'):
+            result['queue_observations'] = verify_queues(lines)
     else:
         require_motion(rows)
     print(json.dumps(result))
