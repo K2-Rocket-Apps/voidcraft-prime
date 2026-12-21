@@ -14,7 +14,30 @@ import org.joml.Vector3d;
 final class CompressionTurn {
     private static final double DT = 1. / 60;
 
+    // Independent midpoint quadrature of the local quadratic reload work.
+    private static void pressure() {
+        int n = 600;
+        for (double base : new double[]{0, .25, .75, 1}) {
+            for (double a : new double[]{0, .3, .8, 1, 2}) {
+                for (double b : new double[]{0, .01, .6, 1, 3}) {
+                    double integral = 0;
+                    for (int i = 0; i < n; i++) {
+                        for (int j = 0; j < n; j++) {
+                            double d = Math.max(base, 1 - (a * (i + .5) + b * (j + .5)) / n);
+                            integral += d * d;
+                        }
+                    }
+                    double actual = ClassicCompression.wedge(1, base, a, b);
+                    if (!(actual >= base * base && actual <= 1)) throw new AssertionError("load fraction");
+                    Replay.check(actual, integral / (n * n), 3e-6);
+                    Replay.check(actual, ClassicCompression.wedge(.001, .001 * base, .001 * b, .001 * a), 1e-13);
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        pressure();
         // Late contacts can deform without breaking an additional block.
         // Require paid work and clearance, regardless of new failure count.
         AssertionError failure = null;
