@@ -18,9 +18,11 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check_terrain_owner(lines):
+def check_terrain_owner(lines, *, require_registry=False):
     """A second ship may remain visible after the pair filter is released."""
-    owner = current = None
+    owner = current = ground_id = registration = None
+    world = 'minecraft:dimension:minecraft:overworld'
+    registry = None
     seen = set()
     mapped, identities = {}, {}
     strict = any('LAND MAPPED ' in l or 'LAND IDENTITY ' in l for l in lines)
@@ -39,13 +41,38 @@ def check_terrain_owner(lines):
                 require(first == sampled and 0 <= first <= at_filter <= live, 'inconsistent motion generations')
 
     for line in lines:
+        if 'VCGROUND IDS ' in line:
+            data = line.partition('VCGROUND IDS ')[2].strip()
+            require(data.startswith('{') and data.endswith('}'), 'invalid ground registry')
+            registry = {}
+            for item in data[1:-1].split(', '):
+                name, value = item.split('=')
+                require(name and name not in registry, 'duplicate ground registration')
+                registry[name] = int(value)
+            require(registration is None or registry.get(world) == registration[1],
+                    'terrain changed during contact')
+            continue
+        proof = line.partition('VCGROUND HIT ')[2].split()
+        if proof:
+            require(owner is None and registration is None and len(proof) >= 8,
+                    'misplaced or incomplete ground observation')
+            step, candidate, registered = int(proof[0]), int(proof[2]), int(proof[3])
+            require(proof[1] == world and registry is not None and registry.get(world) == registered,
+                    'unconfirmed overworld terrain')
+            require(candidate == registered and proof[4] == 'true' and 0 <= float(proof[7]) < math.inf,
+                    'ground ray disagrees with registration')
+            registration = step, registered
+            continue
         p = line.partition('LAND ')[2].split()
         if not p:
             continue
         if p[0] == 'CLAIM':
             require(owner is None and len(p) == 9 and p[1] == 'true', 'invalid claim')
             first, owner = int(p[2]), int(p[5])
-            require(owner != int(p[4]) and 0 < float(p[3]) < math.inf, 'invalid ground binding')
+            ground_id = int(p[4])
+            if registration is not None:
+                require(registration == (first, ground_id), 'unverified ground claim')
+            require(owner != ground_id and 0 < float(p[3]) < math.inf, 'invalid ground binding')
         elif p[0] == 'INPUT':
             require(owner is not None and len(p) >= 2, 'unclaimed interval')
             step = int(p[1])
@@ -70,12 +97,14 @@ def check_terrain_owner(lines):
         elif p[0] == 'WITNESS':
             require(len(p) == 5 and int(p[1]) == current, 'wrong ground interval')
             ship = int(p[2])
+            require(ship != ground_id, 'ground was also a visible ship')
             require(ship not in seen and p[3] == ('true' if ship == owner else 'false')
                     and int(p[4]) == 0, 'misattributed terrain ownership')
             seen.add(ship)
         elif p[0] == 'MISSING':
             raise ValueError('missing native filter')
     complete()
+    require(registration is not None or (registry is None and not require_registry), 'missing ground observation')
     require(current is not None and owner in seen, 'missing final ground witness')
 
 
@@ -169,7 +198,7 @@ def audit(lines):
     drive = next(r for r in event('VCERODE DRIVE') if r[0] == first[0])
     require(float(drive[5]) > float(drive[2]) and float(drive[17]) < float(drive[14]),
             'no ascending lower ship')
-    check_terrain_owner(lines)
+    check_terrain_owner(lines, require_registry=True)
     rows = ground(lines)
     steps = event('LAND STEP')
     active = [r for r in rows if r.model > 0]

@@ -124,3 +124,47 @@ class Dispatch(unittest.TestCase):
                     a._replace(survivor_error=None)):
             with self.assertRaises(ValueError):
                 verify_survivors([bad,b])
+
+
+class GroundRegistration(unittest.TestCase):
+    def test_observer_cannot_supply_the_ground_id(self):
+        from vertical_flight import check_terrain_owner
+        trace = ['LAND CLAIM true 30 0.8 7 6 0 0 0', 'LAND INPUT 30',
+                 'LAND WITNESS 30 6 true 0', 'LAND WITNESS 30 7 false 0']
+        with self.assertRaises(ValueError):
+            check_terrain_owner(trace)
+
+    def test_ray_must_agree_with_independent_registration_and_claim(self):
+        from vertical_flight import check_terrain_owner
+        registry = ['VCGROUND IDS {minecraft:dimension:minecraft:overworld=0}']
+        trace = ['VCGROUND HIT 30 minecraft:dimension:minecraft:overworld 0 0 true true true 4.0',
+                 'LAND CLAIM true 30 0.8 0 6 0 0 0', 'LAND INPUT 30', 'LAND WITNESS 30 6 true 0']
+        check_terrain_owner(registry + trace)
+        for old, new in [('30', '29'), ('0 0 true', '7 0 true'), ('0 0 true', '0 7 true'),
+                         ('0 0 true', '0 0 false'), ('0 0 true', '7 7 true'), ('4.0', 'nan')]:
+            with self.subTest(value=new), self.assertRaises(ValueError):
+                check_terrain_owner(registry + [trace[0].replace(old, new)] + trace[1:])
+        for invalid in ([trace[0]] + trace, trace[1:] + trace[:1]):
+            with self.assertRaises(ValueError):
+                check_terrain_owner(registry + invalid)
+
+    def test_ground_proof_is_dimension_specific_and_originates_on_the_server(self):
+        from vertical_flight import check_terrain_owner
+        world = 'minecraft:dimension:minecraft:overworld'
+        registry = 'VCGROUND IDS {' + world + '=23, minecraft:dimension:voidcraft:space=0}'
+        ray = 'VCGROUND HIT 30 ' + world + ' 23 23 true true true 4.0'
+        claim = ['LAND CLAIM true 30 0.8 23 6 0 0 0', 'LAND INPUT 30', 'LAND WITNESS 30 6 true 0']
+        check_terrain_owner([registry, ray] + claim)
+        wrong = registry.replace('23', '27')
+        for bad in ([registry], [ray], [wrong, ray], [ray, registry], [registry, ray, wrong],
+                    [registry, ray.replace(world, 'minecraft:dimension:voidcraft:space')]):
+            with self.subTest(trace=bad), self.assertRaises(ValueError):
+                check_terrain_owner(bad + claim)
+        with self.assertRaises(ValueError):
+            check_terrain_owner([registry, ray] + claim + [wrong])
+
+    def test_live_acceptance_cannot_drop_both_registry_and_ray(self):
+        from vertical_flight import check_terrain_owner
+        rows = ['LAND CLAIM true 30 0.8 0 6 0 0 0', 'LAND INPUT 30', 'LAND WITNESS 30 6 true 0']
+        with self.assertRaises(ValueError):
+            check_terrain_owner(rows, require_registry=True)

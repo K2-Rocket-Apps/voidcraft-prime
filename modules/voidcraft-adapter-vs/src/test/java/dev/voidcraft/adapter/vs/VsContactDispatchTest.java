@@ -97,10 +97,11 @@ class VsContactDispatchTest {
         steps.put(here, 17L);
         for (var next : List.of(other, here)) {
             var dispatch = VsContactDispatch.at(level, here, steps, 17, handles, handles::get);
-            assertTrue(dispatch.arm(bodies.get(9L), null, (l, r) -> {
+            var pair = new VsContactFilters.Pair(dimension, 9, handles.get(9L), 0, null);
+            assertTrue(dispatch.armGround(pair, d -> 0L, (world, step, hull, loads) -> {
                 solves++;
                 return true;
-            }, () -> failures++));
+            }, () -> failures++, () -> {}));
             steps.merge(next, 1L, Long::sum);
             drain(slot, 1);
             dispatch.close();
@@ -171,5 +172,56 @@ class VsContactDispatchTest {
         assertFalse(bind().arm(bodies.get(9L), null, (l, r) -> true, () -> failures++));
         assertFalse(first.armed());
         assertFalse(second.armed());
+    }
+
+    private final Map<String, Long> groundIds = new HashMap<>();
+
+    private boolean ground(VsContactDispatch dispatch, long hit) {
+        var pair = new VsContactFilters.Pair(dimension, 9, handles.get(9L), hit, null);
+        return dispatch.armGround(pair, groundIds::get, (world, step, hull, load) -> {
+            assertEquals(33, step);
+            assertEquals(9, hull.getId());
+            assertEquals(15, load.force().y);
+            solves++;
+            return true;
+        }, () -> failures++, () -> {});
+    }
+
+    @Test
+    void aShipBelowTheHullIsNotTheDimensionsGroundBody() {
+        var slot = install(9);
+        install(5);
+        var hull = Map.of(9L, handles.get(9L));
+        try (var dispatch = VsContactDispatch.at(level, key, counters, 33, hull, handles::get)) {
+            assertFalse(dispatch.arm(bodies.get(9L), null, (a, b) -> true, () -> failures++));
+            groundIds.put("nether", 5L);
+            assertFalse(ground(dispatch, 5), "no ground identity for this dimension");
+            groundIds.put(dimension, 0L);
+            assertFalse(ground(dispatch, 5), "ray hit the other ship");
+            groundIds.put(dimension, 5L);
+            assertFalse(ground(dispatch, 5), "conflicting registration");
+            assertFalse(slot.armed());
+        }
+    }
+
+    @Test
+    void groundRegistrationIsRecheckedBeforeTheShipQueueDrains() {
+        for (int i = 0; i < 4; i++) {
+            handles.clear();
+            var slot = install(9);
+            groundIds.put(dimension, 0L);
+            try (var dispatch = bind()) {
+                dispatch.afterReaction(() -> assertEquals(1, drains));
+                assertTrue(ground(dispatch, 0));
+                if (i == 0) groundIds.clear();
+                if (i == 1) groundIds.put(dimension, 7L);
+                if (i == 2) handles.put(0L, new ShipHandle(new ShipKey(5), ShipEpoch.INITIAL));
+                drain(slot, 15);
+                assertFalse(slot.armed());
+                assertEquals(i == 3 ? 1 : 0, solves);
+                assertEquals(solves, drains);
+                assertEquals(Math.min(i + 1, 3), failures);
+            }
+        }
     }
 }

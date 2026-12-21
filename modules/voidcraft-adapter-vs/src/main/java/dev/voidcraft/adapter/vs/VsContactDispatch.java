@@ -6,6 +6,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.Map;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.LongFunction;
 import java.util.function.LongSupplier;
 import org.valkyrienskies.core.api.ships.PhysShip;
@@ -74,7 +75,30 @@ final class VsContactDispatch implements AutoCloseable {
     }
 
     boolean arm(PhysShip first, PhysShip second, BiPredicate<HostLoads, HostLoads> submit, Runnable rejected) {
-        return arm(first, second, submit, rejected, () -> {});
+        return second != null && arm(first, second, submit, rejected, () -> {});
+    }
+
+    @FunctionalInterface
+    interface GroundStep {
+        boolean run(PhysLevel level, long step, PhysShip hull, HostLoads loads);
+    }
+
+    // A ray can hit another vessel. Only a separately published dimension
+    // binding can authorize the static endpoint. Re-read it at the actual
+    // queue drain, just as for a dynamic body's incarnation.
+    boolean armGround(VsContactFilters.Pair pair, Function<String, Long> groundId,
+            GroundStep solve, Runnable rejected, Runnable drained) {
+        if (closed || pair.second() != null || !dimension.equals(pair.dimension())
+                || !pair.first().equals(survey.get(pair.firstId())) || !registered(pair, groundId)) return false;
+        var hull = level.getShipById(pair.firstId());
+        return hull != null && hull.getId() == pair.firstId()
+                && arm(hull, null, (loads, ignored) -> registered(pair, groundId)
+                        && solve.run(level, step, hull, loads), rejected, drained);
+    }
+
+    private boolean registered(VsContactFilters.Pair pair, Function<String, Long> groundId) {
+        Long id = groundId.apply(dimension);
+        return id != null && id == pair.secondId() && live.apply(id) == null;
     }
 
     private boolean arm(PhysShip first, PhysShip second, BiPredicate<HostLoads, HostLoads> submit,

@@ -2322,6 +2322,18 @@ may still be visible. Only the falling hull named by the ground claim
 can hold the terrain filter during this isolated test. No peer filter
 may remain. Earlier single-body count diagnostics cannot certify this.
 
+The full vertical flight audit requires a server-side `VCGROUND IDS`
+dimension map and a physics-side `VCGROUND HIT` observation before the
+ground claim. The observation records step, dimension, ray hit ID,
+registered ID, successful binding check, static flag, body lookup match
+and ray distance. Compare the step and ID with the actual claim. Reject
+an observer sharing that ID, even when its own filter is clear. Old
+witness-only traces can still be examined with `check_terrain_owner`.
+They lack the evidence needed for live acceptance. The isolated probe
+uses the pinned server's internal map as a reference on the game thread.
+No internal type crosses into the adapter. A production supplier for
+this binding still requires qualification.
+
 Run `python3 host_balance.py client.log --submitted --gravity-y -10`
 for the pair phase with EXTERNAL and AIR traces. This checks that both
 native masses, commands and recorded forecasts match the solver input.
