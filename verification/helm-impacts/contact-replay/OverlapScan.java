@@ -11,7 +11,7 @@ import org.joml.Vector3d;
 
 /** Compare the repeated handoff checks on two stock hulls against the separate scans. */
 final class OverlapScan extends ContactSolver {
-    private long probes, walks, targetPlacements;
+    private long probes, walks, targetPlacements, emptyRows;
     private final java.util.Set<TrialCell> visited = new java.util.HashSet<>();
 
     @Override
@@ -37,6 +37,7 @@ final class OverlapScan extends ContactSolver {
 
     @Override
     int nextTarget(int x, int y, int first, int last) {
+        if (first > last) emptyRows++;
         return exhaustive ? first : super.nextTarget(x, y, first, last);
     }
 
@@ -137,7 +138,7 @@ final class OverlapScan extends ContactSolver {
         }
     }
 
-    private static void swept(List<ContactMaterial.Cell> cells) throws Exception {
+    private static long swept(List<ContactMaterial.Cell> cells) throws Exception {
         var lines = Files.readAllLines(Path.of("approach100.txt"));
         var a = Replay.body(lines.get(0));
         var b = Replay.body(lines.get(1));
@@ -160,8 +161,10 @@ final class OverlapScan extends ContactSolver {
             contacts += solver.pairs.size();
         }
         System.out.println("swept " + candidates + " " + contacts + " " + baseline.probes + " probes vs " + solver.probes);
+        System.out.println("empty swept rows " + solver.emptyRows);
         if (candidates == 0 || contacts == 0 || 4 * solver.probes >= 3 * baseline.probes)
             throw new AssertionError("loose swept bounds");
+        return solver.emptyRows;
     }
 
     public static void main(String[] args) throws Exception {
@@ -182,7 +185,7 @@ final class OverlapScan extends ContactSolver {
         full.exhaustive = true;
         checkApproaches(full);
         new OverlapScan(cells).checkSeparated();
-        swept(cells);
+        long emptySwept = swept(cells);
         for (int i = 0; i < 15; i++) indexed.grid.axes[i] = new CountingAxis();
         int hits = 0;
         long distinct = 0;
@@ -208,6 +211,8 @@ final class OverlapScan extends ContactSolver {
             throw new AssertionError("per-cell basis reprojection " + projections);
         if (hits == 0 || full.probes == 0) throw new AssertionError("incomplete exercise");
         System.out.println(hits + " hits, lattice probes " + full.probes + " vs " + indexed.probes);
+        if (indexed.emptyRows + emptySwept > 0)
+            throw new AssertionError("empty rows, swept " + emptySwept + ", overlap " + indexed.emptyRows);
         if (hits != 38703 || indexed.probes * 3 >= full.probes)
             throw new AssertionError("still visiting empty lattice positions");
     }

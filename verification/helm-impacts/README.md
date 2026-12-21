@@ -2704,3 +2704,43 @@ bytes before compression. Sending each step separately would have cost
 step and 68 per change. This excludes the initial survey, packet framing,
 and the four final solver steps after the last batch. The 61% reduction
 in update bytes did not solve the timing failure.
+
+### Warm contact after first reversal (#995, #1020)
+
+Two more isolated rear impacts used the integrated helm camera and
+automated throttle in Minecraft. Both started with 2,436 blocks per
+Endeavour 5. These are development experiments with an instrumented
+vanilla renderer. No stock client or multiplayer result is implied.
+
+* **vs5m** at 100.65 m/s recorded 517 failures and 93 acknowledgements at
+  reversal. Only one reduced survivor count was submitted by then.
+  Flight Recorder sampled TrialDraw.render on 41 of 158 render-thread
+  execution or native samples between the claim and last removal batch
+  (whole log seconds). This identifies a place to reduce repeated work.
+  It does not isolate the duration of a draw. The server and physics
+  threads also waited on other work, including trace output.
+* **vs5n** cached mesh sections in a disposable renderer and checked every
+  surviving box and its neighbour face mask against the compiled values.
+  The meshes appeared too dark in the video. At 101.32 m/s the ships
+  closed 19.17 m. Only 51 of 584 failures were acknowledged by reversal.
+  After failure 585 the solver rejected callback 18641. The harness
+  terminated the flight, so the matching saved loss count cannot establish
+  safe release, complete work accounting or a successful visual result.
+
+Reproduce the refusal with `bash contact-replay/run.sh`. The compressed
+vs5n input contains both surveys, recorded resistance and collision boxes,
+and all 87 callbacks from 18125 through 18641. FastPass compares work and
+receipt ranges for the first 86 callbacks. At 18641 the first full
+correction after restarting the search increased the combined impulse
+and moment error above the initial prediction. In this case the solver
+now shortens that trial before updating the secant history. The replay
+accepts the load on pass 28 of 32 with no additional failed cell, no
+survivor intersection and 47,781.68 J of work. Six independent variations
+of the last velocity by ±0.0001 m/s along each axis also converged
+in 28 or 29 passes with the original receipt count. This does not reconstruct
+any subsequent live movement.
+
+OverlapScan also checks that neither swept nor final intersection scans
+request an empty row. The previous replay issued 331,452 and 270,356
+such requests respectively. The new traversal skips these ranges while
+preserving the swept order and 38,703 recorded intersection hits.

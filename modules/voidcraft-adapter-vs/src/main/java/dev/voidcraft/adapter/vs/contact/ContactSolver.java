@@ -1336,19 +1336,24 @@ class ContactSolver {
                 v.rot.transformInverse(to);
                 to.add(b.origin).sub(grid.lx + .5, grid.ly + .5, grid.lz + .5);
                 double range = from.distance(to) + Math.sqrt(3) * (1.75 + PAD);
-                double dx = sweepPad(supportWidth.x, axisDrift.x, range);
-                int x0 = Math.max(0, (int) Math.ceil(Math.min(from.x, to.x) - dx));
-                int x1 = Math.min(grid.nx - 1, (int) Math.floor(Math.max(from.x, to.x) + dx));
-                double dy = sweepPad(supportWidth.y, axisDrift.y, range);
-                int y0 = Math.max(0, (int) Math.ceil(Math.min(from.y, to.y) - dy));
-                int y1 = Math.min(grid.ny - 1, (int) Math.floor(Math.max(from.y, to.y) + dy));
+                // Z is the bitset row. Reject an empty interval once per
+                // moving cell instead of probing it at every projected X/Y.
                 double dz = sweepPad(supportWidth.z, axisDrift.z, range);
                 int z0 = Math.max(0, (int) Math.ceil(Math.min(from.z, to.z) - dz));
                 int z1 = Math.min(grid.nz - 1, (int) Math.floor(Math.max(from.z, to.z) + dz));
+                if (z0 > z1) continue;
+                double dx = sweepPad(supportWidth.x, axisDrift.x, range);
+                int x0 = Math.max(0, (int) Math.ceil(Math.min(from.x, to.x) - dx));
+                int x1 = Math.min(grid.nx - 1, (int) Math.floor(Math.max(from.x, to.x) + dx));
+                if (x0 > x1) continue;
+                double dy = sweepPad(supportWidth.y, axisDrift.y, range);
+                int y0 = Math.max(0, (int) Math.ceil(Math.min(from.y, to.y) - dy));
+                int y1 = Math.min(grid.ny - 1, (int) Math.floor(Math.max(from.y, to.y) + dy));
+                if (y0 > y1) continue;
                 for (int i = x0; i <= x1; i++)
                     for (int h = y0; h <= y1; h++)
                         for (int k = nextTarget(i, h, z0, z1); k <= z1;
-                                k = nextTarget(i, h, k + 1, z1)) {
+                                k = k == z1 ? z1 + 1 : nextTarget(i, h, k + 1, z1)) {
                             TrialCell y = at(i, h, k);
                             if (y == null || y.open || y.q.left == 0) continue;
                             if (x.prepared != pass) {
@@ -2318,7 +2323,7 @@ class ContactSolver {
         resolveTies = false;
         double best = Double.POSITIVE_INFINITY;
         boolean damp = false;
-        boolean unloadedRestart = false;
+        boolean dampRestart = false;
         double initial = 0;
         int improved = 0, firstSecant = 2, falling = 0;
         double previousDelta = Double.POSITIVE_INFINITY;
@@ -2436,6 +2441,17 @@ class ContactSolver {
                 // in nine passes and a modest reversal indicate a slow
                 // oscillation. Large jumps can mean a change of contact
                 // face and still go through the ordinary restart path.
+                // Try the new bearing planes at full scale first. Only
+                // backtrack an oscillating pair if the first correction
+                // after restarting is worse than the original prediction.
+                // A local increase alone can still give a useful secant.
+                if (resolveTies && damp && !dampRestart && pass == firstSecant && delta > initial) {
+                    dampRestart = true;
+                    p.lerp(new Vector3d(lastX[0], lastX[1], lastX[2]), .75);
+                    q.lerp(new Vector3d(lastX[3], lastX[4], lastX[5]).mul(15), .75);
+                    z.lerp(new Vector3d(lastX[6], lastX[7], lastX[8]).mul(15), .75);
+                    continue;
+                }
                 if (pass == 1) initial = delta;
                 if (Double.isFinite(b.mass) && pass == H.length && delta > best && delta < 2 * best
                         && best > Math.scalb(initial, -(H.length + 1) / 2))
@@ -2461,7 +2477,7 @@ class ContactSolver {
                         cached = false;
                     } else {
                         resolveTies = true;
-                        unloadedRestart = work == 0;
+                        dampRestart = work == 0;
                     }
                     firstSecant = pass + 2;
                     for (int i = 0; i < H.length; i++) {
@@ -2517,7 +2533,7 @@ class ContactSolver {
                 // While above the best residual, shorten the search step.
                 // A new minimum takes the full step. Neither the physical
                 // load nor the convergence tolerance changes.
-                if ((unloadedRestart && delta > best) || (damp && pass > improved && pass - improved <= 3))
+                if ((dampRestart && delta > best) || (damp && pass > improved && pass - improved <= 3))
                     relaxation = .25;
                 for (int i = 0; i < 9; i++)
                     for (int h = 0; h < 9; h++) point[i] -= relaxation * H[i][h] * val[h];
@@ -2788,17 +2804,20 @@ class ContactSolver {
             cx.sub(proposed ? v.p : b.p, at);
             (proposed ? v.rot : b.q).transformInverse(at);
             at.add(b.origin).sub(grid.lx + .5, grid.ly + .5, grid.lz + .5);
-            int i0 = Math.max(0, (int) Math.ceil(at.x - grid.span[3])),
-                    i1 = Math.min(grid.nx - 1, (int) Math.floor(at.x + grid.span[3]));
-            int j0 = Math.max(0, (int) Math.ceil(at.y - grid.span[4])),
-                    j1 = Math.min(grid.ny - 1, (int) Math.floor(at.y + grid.span[4]));
             int k0 = Math.max(0, (int) Math.ceil(at.z - grid.span[5])),
                     k1 = Math.min(grid.nz - 1, (int) Math.floor(at.z + grid.span[5]));
+            if (k0 > k1) continue;
+            int i0 = Math.max(0, (int) Math.ceil(at.x - grid.span[3])),
+                    i1 = Math.min(grid.nx - 1, (int) Math.floor(at.x + grid.span[3]));
+            if (i0 > i1) continue;
+            int j0 = Math.max(0, (int) Math.ceil(at.y - grid.span[4])),
+                    j1 = Math.min(grid.ny - 1, (int) Math.floor(at.y + grid.span[4]));
+            if (j0 > j1) continue;
             for (int i = i0; i <= i1; i++)
                 for (int j = j0; j <= j1; j++)
                     next:
                     for (int k2 = nextTarget(i, j, k0, k1); k2 <= k1;
-                            k2 = nextTarget(i, j, k2 + 1, k1)) {
+                            k2 = k2 == k1 ? k1 + 1 : nextTarget(i, j, k2 + 1, k1)) {
                         TrialCell y = at(i, j, k2);
                         if (y == null) continue;
                         Vector3d cy;

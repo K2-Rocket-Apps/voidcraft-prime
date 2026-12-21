@@ -49,8 +49,14 @@ final class FastPass {
     }
 
     public static void main(String[] args) throws Exception {
-        // Full Endeavour 5 against Endeavour 5. At 18581 neither of the
-        // two grazing plates fails, but the contact must still absorb work.
+        // Full Endeavour 5 against Endeavour 5. The loaded pair stalled
+        // after the initial 585 removals, before native release.
+        sustainedPair("vs5n.txt.gz", 18125, 18641, 585, 47781.67977906);
+        for (int axis = 0; axis < 3; axis++) {
+            for (double shift : new double[]{-1e-4, 1e-4})
+                sustainedPair("vs5n.txt.gz", 18125, 18641, 585, 47781.67977906, axis, shift);
+        }
+        // At 18581 neither grazing plate fails, but contact must absorb work.
         sustainedPair("vs5e.txt.gz", 18473, 18581, 492, 518694386.727039);
         sustainedPair("orbit193.txt.gz", 31145, 32333, 1778, 63.375763488);
         sustainedPair("orbit179.txt.gz", 23855, 26741, 177, 505.111);
@@ -123,6 +129,11 @@ final class FastPass {
     // refused one. Receipts, contact work and positions are distinct checks.
     private static void sustainedPair(String trace, int first, int last, int total, double expected)
             throws Exception {
+        sustainedPair(trace, first, last, total, expected, 0, 0);
+    }
+
+    private static void sustainedPair(String trace, int first, int last, int total, double expected,
+            int axis, double shift) throws Exception {
         try (var source = new GZIPInputStream(Files.newInputStream(Path.of(trace)));
                 var file = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8))) {
             var cells = new ArrayList<ContactMaterial.Cell>();
@@ -152,6 +163,9 @@ final class FastPass {
                 System.arraycopy(centers, 0, step, 10, 6);
                 var a = replay(data, key, 0, solver.u, step);
                 var b = replay(data, key, 1, solver.v, step);
+                // Perturb only the final host velocity. Keep every preceding pose,
+                // load and material receipt identical to the recorded flight.
+                if (key == last && shift != 0) b.v.setComponent(axis, b.v.get(axis) + shift);
                 double energy = a.energy() + b.energy();
                 var out = solver.step(a, b, DT, 32);
                 if (out == null) throw new AssertionError("refused sustained pair at " + key);
@@ -166,7 +180,8 @@ final class FastPass {
                     if (header.length != 1 || out.firstReceipt() != total || out.receiptEnd() != total
                             || solver.localOverlaps(a, b) != 0 || out.passes() > 32)
                         throw new AssertionError("unresolved final load " + out);
-                    Replay.check(expected, out.spent(), .01);
+                    if (!(out.spent() > 0)) throw new AssertionError("unpaid final contact");
+                    if (shift == 0) Replay.check(expected, out.spent(), .01);
                     System.out.println("sustained continuation " + trace + " " + out);
                 }
             }
