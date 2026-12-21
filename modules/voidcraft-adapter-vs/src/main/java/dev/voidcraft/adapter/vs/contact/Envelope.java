@@ -221,6 +221,23 @@ final class Envelope {
                 && Math.abs(b.q.lengthSquared() - 1) < 1e-6;
     }
 
+    // Candidate for ownership only. Positive means the original native
+    // cubes are apart now but this interval can use up their separation.
+    // Closing speed at the mass centres misses a spinning bow. Bound the
+    // displacement of every point, including extra travel due to loads.
+    // Policy, permissions and any actual work still require separate checks.
+    static double entryGap(ContactSolver solver, Body a, Body b, double dt, double margin) {
+        if (!(dt > 0 && dt <= .1) || !mayMeet(solver, a, b, dt, margin))
+            return Double.NEGATIVE_INFINITY;
+        double travel = dt * a.v.distance(b.v) + solver.boundsA.turn(a, dt)
+                + solver.boundsB.turn(b, dt) + margin;
+        if (!(travel > 0 && Double.isFinite(travel))) return Double.NEGATIVE_INFINITY;
+        // A truncated lower bound can cause early acquisition, never late
+        // acquisition. Keep the lattice scan bounded even for high speeds.
+        double gap = clearance(solver, a, b, Math.min(1, travel + 2e-7));
+        return gap > 0 && gap <= travel ? gap : Double.NEGATIVE_INFINITY;
+    }
+
     static double clearance(ContactSolver solver, Body a, Body b) {
         return clearance(solver, a, b, 1);
     }

@@ -153,6 +153,12 @@ public final class ShipContact {
         return Envelope.mayMeet(solver, a.body(), b.body(), horizon, margin);
     }
 
+    /** Filter lead check for an eligible pair. Margin bounds extra point travel in metres. */
+    public double entryGap(Sample a, Sample b, double seconds, double margin) {
+        return solver.failureCount == 0 ? Envelope.entryGap(solver, a.body(), b.body(), seconds, margin)
+                : Double.NEGATIVE_INFINITY;
+    }
+
     public double clearance(Sample a, Sample b) {
         return Envelope.clearance(solver, a.body(), b.body());
     }

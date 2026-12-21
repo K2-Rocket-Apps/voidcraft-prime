@@ -133,6 +133,38 @@ final class FullShipContactTest {
     }
 
     @Test
+    void entryTracksSweptMaterialEvenWhenCentresDoNotClose() throws IOException {
+        var poses = Files.readAllLines(FRAMES.resolve("approach30.txt"));
+        var a = body(poses.get(0));
+        var b = body(poses.get(1));
+        var solver = survey();
+        double dt = 1. / 60;
+        double gap = Envelope.clearance(solver, a, b);
+        assertTrue(gap > .05);
+        a.v.zero();
+        b.v.zero();
+        a.spin.zero();
+        b.spin.zero();
+        b.p.z += gap - .01;
+        assertTrue(Envelope.entryGap(solver, a, b, dt, 0) <= 0);
+        b.v.z = -.1;
+        b.spin.y = 1.5;
+        assertTrue(Envelope.entryGap(solver, a, b, dt, 0) > 0);
+        b.spin.zero();
+        b.v.z = 300;
+        b.p.z -= 4;
+        assertTrue(Envelope.entryGap(solver, a, b, dt, 0) > 0);
+        b.v.z = 30;
+        assertTrue(Envelope.entryGap(solver, a, b, dt, 0) <= 0);
+        b.p.z += 4;
+        assertTrue(Envelope.entryGap(solver, a, b, dt, 0) > 0);
+        assertTrue(Envelope.entryGap(solver, a, b, dt, Double.NaN) <= 0);
+        b.p.z += .05;
+        assertTrue(Envelope.entryGap(solver, a, b, dt, 0) <= 0);
+        assertEquals(0, solver.receiptCount());
+    }
+
+    @Test
     void separatingCentresCannotReleaseABowThatCanRotateBackIntoContact() throws IOException {
         var poses = Files.readAllLines(FRAMES.resolve("approach30.txt"));
         var a = body(poses.get(0));
