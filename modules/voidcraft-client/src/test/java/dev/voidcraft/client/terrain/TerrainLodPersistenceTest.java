@@ -57,6 +57,27 @@ class TerrainLodPersistenceTest {
     }
 
     @Test
+    void biomeAlphaDoesNotInvalidateExistingCompressedTerrain() throws Exception {
+        var out = new java.io.ByteArrayOutputStream();
+        try (var data = new java.io.DataOutputStream(out)) {
+            data.writeShort(3);
+            for (int x = 0; x < 3; x++) {
+                data.writeShort(x);
+                data.writeFloat(63);
+                data.writeShort(0);
+                data.writeInt(0xff33aa55);
+                data.writeInt(63);
+                data.writeInt(0);
+            }
+        }
+        try (var stream = new java.io.DataInputStream(new java.io.ByteArrayInputStream(out.toByteArray()))) {
+            TerrainLodMesh restored = TerrainLodMesh.read(stream, 16);
+            assertEquals(3, restored.count());
+            assertTrue(vertices(restored).stream().allMatch(vertex -> vertex.rgb() == 0x33aa55));
+        }
+    }
+
+    @Test
     void higherAltitudeExpandsCoverageAndKeepsAnAlignedCoarseFallback() {
         assertEquals(96, TerrainLodPlan.coverageChunks(8, 128, 0));
         assertEquals(112, TerrainLodPlan.coverageChunks(8, 128, 257));

@@ -66,7 +66,8 @@ public final class TerrainLodMesh {
             int x = input.readUnsignedShort();
             float y = input.readFloat();
             int z = input.readUnsignedShort();
-            int rgb = input.readInt();
+            // Minecraft biome colormaps can retain an alpha byte, which the GPU mesh never used.
+            int rgb = input.readInt() & 0xffffff;
             int low = input.readInt();
             int high = input.readInt();
             if (x > width || z > width || !Float.isFinite(y) || Math.abs(y) > 32768
@@ -103,7 +104,7 @@ public final class TerrainLodMesh {
         static ShadedColumn from(Sample sample) {
             int material = sample.material().ordinal();
             int weight = MAX_WEIGHT << ((material % 4) * WEIGHT_BITS);
-            return new ShadedColumn(sample.height(), sample.rgb(), material < 4 ? weight : 0,
+            return new ShadedColumn(sample.height(), sample.rgb() & 0xffffff, material < 4 ? weight : 0,
                     material >= 4 ? weight : 0);
         }
     }
