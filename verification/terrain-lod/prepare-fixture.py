@@ -28,6 +28,27 @@ replace('command(client, "tp @s 0 -60 0 0 0");', 'command(client, "tp @s 0 128 0
 replace('command(client, "voidcraftdev ship spawn endeavour 0 -60 30");',
         'command(client, "voidcraftdev ship spawn endeavour 0 128 30");')
 replace("case WATCH, DONE -> { }", "case WATCH -> { }\n            case DONE -> { if (TerrainFlightProbe.finish(client)) client.stop(); }")
+replace('        client.createWorldOpenFlows().createFreshLevel("terrain-lod-flight",',
+        """        if ("1".equals(System.getenv("TERRAIN_REOPEN"))) {
+            client.createWorldOpenFlows().loadLevel(client.screen, "terrain-lod-flight");
+            phase = Phase.JOIN;
+            waitTicks = 40;
+            return;
+        }
+        client.createWorldOpenFlows().createFreshLevel("terrain-lod-flight",""")
+replace('        command(client, "tp @s 0 128 0 0 0");',
+        """        command(client, "gamemode creative");
+        command(client, "tp @s 0 128 0 0 0");""")
+replace('        add("up", 20, () -> pressKey(client, "voidcraft.helm.up"));',
+        """        if ("1".equals(System.getenv("TERRAIN_EDIT"))) {
+            add("surface-edit", 100, () -> command(client,
+                    "fill 64 106 48 95 106 79 minecraft:snow_block"));
+        }
+        int settle = Integer.parseInt(System.getenv().getOrDefault("TERRAIN_SETTLE_SECONDS", "0"));
+        if (settle > 0) {
+            add("settle-terrain", settle * 20, () -> LOGGER.info("{} waiting for distant terrain", TAG));
+        }
+        add("up", 20, () -> pressKey(client, "voidcraft.helm.up"));""")
 replace('        if (spaceTicks == 1 || spaceTicks == 300) {',
         '''        if (p.y < 130 && bridge.isPresent() && watchTicks % 100 == 0) {
             // The assembly can finish before a busy integrated server grants the console lease.

@@ -36,3 +36,23 @@ and terrain being drawn through thick fog. The follow-up review confirmed the fi
 correction, weather/fog guard, and budget exhaustion behavior in source. It also checked that coarse parents remain
 visible as their regions refine, and that the worker's inputs contain no Level or chunk. The witness now waits for
 a fresh screenshot so a previous frame cannot stand in for an evidence run.
+
+## Persistent cache comparison
+
+Use a fresh output directory for each run. The restart command copies the cold run's fixture save,
+preserving its region files and terrain cache. The next JVM opens that save through Minecraft, despawns
+the fixture ship when present, and flies a new Endeavour along the same route.
+
+```bash
+verification/terrain-lod/flight.sh build/reports/terrain-cold 11 128
+TERRAIN_RESTART_FROM=build/reports/terrain-cold/save \
+  verification/terrain-lod/flight.sh build/reports/terrain-warm 11 128
+TERRAIN_RESTART_FROM=build/reports/terrain-cold/save TERRAIN_SETTLE_SECONDS=60 TERRAIN_EDIT=1 TERRAIN_VIDEO=1 \
+  verification/terrain-lod/flight.sh build/reports/terrain-edit-video 8 128
+```
+
+The restart must record a disk hit. The edit recording places a snow marker in the fixture world before
+takeoff and requires both the Minecraft command confirmation and sampled live terrain data.
+The recordings use FFmpeg and are separate from the timed comparison. Cache counters record hits, generated
+meshes, compressed bytes written, saved chunks read, authoritative columns sampled, edited columns sampled,
+and the widest covered radius observed in the session.

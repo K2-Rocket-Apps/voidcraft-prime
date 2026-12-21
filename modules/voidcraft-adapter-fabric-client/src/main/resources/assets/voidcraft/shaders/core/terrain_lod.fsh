@@ -49,7 +49,7 @@ void main() {
     float altitude = terrainBlock.y - TerrainSeaLevel;
     int material = 0;
     vec3 tint = mix(terrainTint, vec3(0.52, 0.68, 0.31), materialsLow.w);
-    if (altitude < 0.08) {
+    if (materialsLow.w >= 0.50 || (altitude < 0.08 && materialsLow.w >= 0.17)) {
         material = 3;
         tint = mix(vec3(0.247, 0.463, 0.894), terrainTint, materialsLow.w);
     } else if (materialsHigh.z > threshold) {
@@ -58,14 +58,14 @@ void main() {
     } else if (materialsHigh.w > threshold) {
         material = 7;
         tint = vec3(1.0);
-    } else if (materialsHigh.y > threshold || normal.y < 0.65) {
+    } else if (materialsHigh.y > threshold) {
         material = 5;
         tint = vec3(1.0);
     } else if (materialsHigh.x > threshold) {
         material = 4;
         tint = vec3(1.0);
     }
-    float light = 0.87 + 0.13 * dot(normal, normalize(vec3(-0.4, 1.0, -0.3)));
+    float light = 0.94 + 0.06 * dot(normal, normalize(vec3(-0.4, 1.0, -0.3)));
 
     // At many blocks per pixel, preserve a small amount of the atlas detail on the coarse surface.
     float footprint = max(length(dx), length(dy));

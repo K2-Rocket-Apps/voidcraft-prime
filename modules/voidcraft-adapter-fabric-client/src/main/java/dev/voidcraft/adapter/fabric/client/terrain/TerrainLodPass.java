@@ -90,6 +90,10 @@ public final class TerrainLodPass {
     private View view;
     private TerrainLodPlan plan;
     private Set<Tile> desired = Set.of();
+    private final Set<Tile> outdated = new HashSet<>();
+    private final Map<Tile, GpuTile> replacements = new LinkedHashMap<>();
+    private final Set<Tile> affectedNew = new HashSet<>();
+    private long sourceRevision;
     private Iterator<Tile> requests = List.<Tile>of().iterator();
     private final List<GpuTile> drawable = new ArrayList<>();
     private final List<Tile> uncovered = new ArrayList<>();
@@ -144,7 +148,8 @@ public final class TerrainLodPass {
         if (source == null) {
             var snapshot = IntegratedTerrainSnapshot.forServer(client.getSingleplayerServer());
             if (snapshot != null) {
-                source = new LocalTerrainSource(snapshot, settings.samplingDutyPercent());
+                source = new LocalTerrainSource(snapshot, settings.samplingDutyPercent(), client.getResourceManager());
+                sourceRevision = snapshot.live().sequence();
             }
         }
     }
@@ -203,9 +208,13 @@ public final class TerrainLodPass {
         profiler.push("voidcraftTerrainLod");
         try {
             Vec3 eye = context.camera().getPosition();
+            int vanilla = Minecraft.getInstance().options.getEffectiveRenderDistance();
+            double height = eye.y - source.seaLevel();
+            int coverage = TerrainLodPlan.coverageChunks(vanilla, settings.chunks(), height);
             View next = new View(SectionPos.blockToSectionCoord(eye.x), SectionPos.blockToSectionCoord(eye.z),
-                    Minecraft.getInstance().options.getEffectiveRenderDistance());
+                    vanilla, coverage, TerrainLodPlan.minimumTileSize(height));
             updatePlan(next);
+            updateSource();
             profiler.push("upload");
             try {
                 uploadReady();
@@ -231,8 +240,18 @@ public final class TerrainLodPass {
             return;
         }
         view = next;
-        plan = TerrainLodPlan.around(view.x(), view.z(), view.vanillaChunks(), settings.chunks());
+        plan = TerrainLodPlan.around(view.x(), view.z(), view.vanillaChunks(), view.coverage(), view.minimumTile());
+        source.live().interest(view.x(), view.z(), settings.chunks() + 16);
         desired = new HashSet<>(plan.requests());
+        affectedNew.retainAll(desired);
+        replacements.entrySet().removeIf(entry -> {
+            if (desired.contains(entry.getKey())) {
+                return false;
+            }
+            release(entry.getValue());
+            return true;
+        });
+        commitReplacements();
         requests = plan.requests().iterator();
         selectDrawable();
         pending.entrySet().removeIf(entry -> {
@@ -245,12 +264,47 @@ public final class TerrainLodPass {
         worker.purge();
     }
 
+    private void updateSource() {
+        var changes = source.live().changesAfter(sourceRevision);
+        if (sourceRevision == changes.sequence()) {
+            return;
+        }
+        sourceRevision = changes.sequence();
+        java.util.function.Predicate<Tile> affected = tile -> changes.overflow()
+                || changes.chunks().stream().anyMatch(pos -> tile.affectedByChunk(pos.x, pos.z));
+        for (Tile tile : cache.keySet()) {
+            if (affected.test(tile)) {
+                outdated.add(tile);
+            }
+        }
+        if (outdated.stream().anyMatch(desired::contains)) {
+            desired.stream().filter(affected).forEach(affectedNew::add);
+        }
+        replacements.entrySet().removeIf(entry -> {
+            if (!affected.test(entry.getKey())) {
+                return false;
+            }
+            release(entry.getValue());
+            return true;
+        });
+        pending.entrySet().removeIf(entry -> {
+            if (affected.test(entry.getKey())) {
+                entry.getValue().cancel(true);
+                return true;
+            }
+            return false;
+        });
+        worker.purge();
+        requests = plan.requests().iterator();
+    }
+
     private void requestTiles() {
         LocalTerrainSource captured = source;
         while (pending.size() < settings.pendingMeshes() && requests.hasNext()) {
             Tile tile = requests.next();
-            if (!cache.containsKey(tile) && !pending.containsKey(tile)) {
-                pending.put(tile, worker.submit(() -> TerrainLodMesh.build(tile, captured)));
+            if ((!cache.containsKey(tile) || outdated.contains(tile))
+                    && !replacements.containsKey(tile) && !pending.containsKey(tile)) {
+                pending.put(tile, worker.submit(() -> captured.mesh(tile)));
             }
         }
     }
@@ -270,9 +324,22 @@ public final class TerrainLodPass {
             try {
                 TerrainLodMesh mesh = result.get();
                 int size = mesh.count() * GPU_BYTES_PER_VERTEX;
-                if (reserve(size)) {
-                    upload(tile, mesh, size);
+                boolean batch = outdated.contains(tile) || affectedNew.contains(tile);
+                if (!reserve(size) && batch) {
+                    // If both versions cannot fit, retire the stale group together and use the coverage fallback.
+                    discardOutdated();
+                    requests = plan.requests().iterator();
                     changed = true;
+                }
+                if (reserve(size)) {
+                    GpuTile next = upload(tile, mesh, size);
+                    if (outdated.contains(tile) || affectedNew.contains(tile)) {
+                        replacements.put(tile, next);
+                        changed |= commitReplacements();
+                    } else {
+                        replace(next);
+                        changed = true;
+                    }
                 }
             } catch (InterruptedException failure) {
                 Thread.currentThread().interrupt();
@@ -287,35 +354,81 @@ public final class TerrainLodPass {
         }
     }
 
+    private boolean commitReplacements() {
+        for (Tile tile : outdated) {
+            if (desired.contains(tile) && !replacements.containsKey(tile)) {
+                return false;
+            }
+        }
+        affectedNew.clear();
+        if (replacements.isEmpty()) {
+            return false;
+        }
+        replacements.values().forEach(this::replace);
+        replacements.clear();
+        return true;
+    }
+
+    private void discardOutdated() {
+        for (Tile tile : outdated) {
+            GpuTile previous = cache.remove(tile);
+            if (previous != null) {
+                release(previous);
+            }
+        }
+        outdated.clear();
+        commitReplacements();
+    }
+
+    private void replace(GpuTile next) {
+        GpuTile previous = cache.put(next.tile(), next);
+        if (previous != null) {
+            release(previous);
+        }
+        outdated.remove(next.tile());
+    }
+
+    private void release(GpuTile tile) {
+        tile.buffer().close();
+        gpuBytes -= tile.bytes();
+    }
+
     private void selectDrawable() {
         drawable.clear();
         uncovered.clear();
         int drawBudget = settings.drawsPerFrame();
-        int refinementBudget = Math.max(0, drawBudget - plan.regions().size());
+        int extra = Math.max(0, drawBudget - plan.regions().size());
         for (TerrainLodPlan.Region region : plan.regions()) {
             if (drawable.size() >= drawBudget) {
                 uncovered.add(region.root());
                 continue;
             }
-            GpuTile parent = cache.get(region.root());
-            int extra = region.leaves().size() - 1;
-            boolean complete = region.leaves().stream().allMatch(cache::containsKey);
-            if (complete && extra <= refinementBudget) {
-                for (Tile leaf : region.leaves()) {
-                    drawable.add(cache.get(leaf));
+            int sectionCost = region.sections().size() - 1;
+            if (sectionCost <= extra && region.sections().stream().allMatch(s -> cache.containsKey(s.parent()))) {
+                extra -= sectionCost;
+                for (TerrainLodPlan.Section section : region.sections()) {
+                    int cost = section.leaves().size() - 1;
+                    if (cost <= extra && section.leaves().stream().allMatch(cache::containsKey)) {
+                        section.leaves().forEach(leaf -> drawable.add(cache.get(leaf)));
+                        extra -= cost;
+                    } else {
+                        drawable.add(cache.get(section.parent()));
+                    }
                 }
-                refinementBudget -= extra;
-            } else if (parent != null) {
-                drawable.add(parent);
-            } else {
+                continue;
+            }
+            GpuTile parent = cache.get(region.root());
+            if (parent == null) {
                 uncovered.add(region.root());
+            } else {
+                drawable.add(parent);
             }
         }
     }
 
     /** Fade into the sky at the completed coverage boundary, even immediately after a teleport. */
     private float coveredRadius(Vec3 eye) {
-        float requested = settings.chunks() * (float) TerrainLodPlan.CHUNK;
+        float requested = view.coverage() * (float) TerrainLodPlan.CHUNK;
         double closest = (double) requested * requested;
         for (Tile tile : uncovered) {
             closest = Math.min(closest, tile.radialDistanceSquared(eye.x, eye.z));
@@ -330,14 +443,14 @@ public final class TerrainLodPass {
             GpuTile candidate = iterator.next();
             if (!desired.contains(candidate.tile())) {
                 iterator.remove();
-                candidate.buffer().close();
-                gpuBytes -= candidate.bytes();
+                outdated.remove(candidate.tile());
+                release(candidate);
             }
         }
         return gpuBytes + bytes <= limit;
     }
 
-    private void upload(Tile tile, TerrainLodMesh mesh, int bytes) {
+    private GpuTile upload(Tile tile, TerrainLodMesh mesh, int bytes) {
         builder.begin(VertexFormat.Mode.TRIANGLES, VERTEX_FORMAT);
         mesh.visit(vertex -> builder.vertex(vertex.x(), vertex.y(), vertex.z())
                 .color(vertex.rgb() >> 16 & 255, vertex.rgb() >> 8 & 255, vertex.rgb() & 255, 255)
@@ -348,8 +461,8 @@ public final class TerrainLodPass {
             buffer.upload(builder.end());
             AABB bounds = new AABB(tile.x(), mesh.bottom(), tile.z(),
                     tile.x() + tile.blocks(), mesh.top() + 0.01, tile.z() + tile.blocks());
-            cache.put(tile, new GpuTile(tile, bounds, buffer, bytes));
             gpuBytes += bytes;
+            return new GpuTile(tile, bounds, buffer, bytes);
         } catch (RuntimeException failure) {
             buffer.close();
             throw failure;
@@ -375,6 +488,7 @@ public final class TerrainLodPass {
         if (visible.isEmpty()) {
             return;
         }
+        source.visible(radius);
         ShaderInstance program = shader;
         float light = context.world().getSkyDarken(context.tickDelta());
         program.safeGetUniform("TerrainRadius").set(radius);
@@ -502,6 +616,10 @@ public final class TerrainLodPass {
     }
 
     private void reset() {
+        if (source != null) {
+            source.live().clearInterest();
+            LOGGER.info("Terrain cache {}", source.statistics());
+        }
         for (Future<TerrainLodMesh> future : pending.values()) {
             future.cancel(true);
         }
@@ -511,6 +629,10 @@ public final class TerrainLodPass {
             gpu.buffer().close();
         }
         cache.clear();
+        replacements.values().forEach(this::release);
+        replacements.clear();
+        affectedNew.clear();
+        outdated.clear();
         visible.clear();
         drawable.clear();
         uncovered.clear();
@@ -524,7 +646,7 @@ public final class TerrainLodPass {
         failed = false;
     }
 
-    private record View(int x, int z, int vanillaChunks) {
+    private record View(int x, int z, int vanillaChunks, int coverage, int minimumTile) {
     }
 
     private record GpuTile(Tile tile, AABB bounds, VertexBuffer buffer, int bytes) {

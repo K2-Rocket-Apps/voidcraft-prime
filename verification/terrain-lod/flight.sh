@@ -15,6 +15,7 @@ bootstrap="${client_src}/VoidcraftClientBootstrap.java"
 fixture="${client_src}/bridge/PlanetAscentTour.java"
 probe="${client_src}/bridge/TerrainFlightProbe.java"
 chase="${client_src}/bridge/HelmFlightView.java"
+native_source="${client_src}/terrain/LocalTerrainSource.java"
 [[ ! -e "${fixture}" && ! -e "${probe}" ]] || exit 1
 cp "${bootstrap}" "${out}/bootstrap-backup"
 cp "${chase}" "${out}/chase-backup"
@@ -61,6 +62,9 @@ cleanup() {
     fi
     cp "${out}/bootstrap-backup" "${bootstrap}"
     cp "${out}/chase-backup" "${chase}"
+    if [[ -f "${out}/native-source-backup" ]]; then
+        mv "${out}/native-source-backup" "${native_source}"
+    fi
     rm -f "${out}/bootstrap-backup" "${out}/chase-backup" "${fixture}" "${probe}"
     for file in options.txt config/voidcraft-graphics.json; do
         if [[ -f "${out}/${file##*/}.backup" ]]; then
@@ -75,8 +79,40 @@ if [[ -d run/saves/terrain-lod-flight ]]; then
     echo "Move the previous terrain-lod-flight save out of run/saves before retrying." >&2
     exit 1
 fi
+if [[ -n "${TERRAIN_RESTART_FROM:-}" ]]; then
+    [[ -f "${TERRAIN_RESTART_FROM}/.voidcraft-terrain-fixture" ]] || {
+        echo "TERRAIN_RESTART_FROM must point to a save produced by this harness." >&2
+        exit 1
+    }
+    mkdir -p run/saves
+    cp -a "${TERRAIN_RESTART_FROM}" run/saves/terrain-lod-flight
+    export TERRAIN_REOPEN=1
+fi
 python3 "${here}/prepare-fixture.py" "${here}/../planet-ascent-helm/PlanetAscentTour.java.txt" "${fixture}"
 cp "${here}/TerrainFlightProbe.java.txt" "${probe}"
+if [[ "${TERRAIN_EDIT:-0}" == 1 || "${TERRAIN_VERIFY_SAVED_EDIT:-0}" == 1 ]]; then
+    cp "${native_source}" "${out}/native-source-backup"
+    python3 - "${native_source}" "${TERRAIN_EDIT:-0}" <<'PYCODE'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+source = path.read_text()
+expected = "edited" if sys.argv[2] == "1" else "!edited"
+probe = """            if (!terrainEvidence && EXPECTED && actual.top() == 107
+                    && actual.blockId().equals("minecraft:snow_block") && x >= 64 && x <= 95 && z >= 48 && z <= 79) {
+                terrainEvidence = true;
+                org.slf4j.LoggerFactory.getLogger("voidcraft/terrain-evidence")
+                        .info("TERRAIN EDIT sample source={} x={} z={} height={} block={}",
+                                edited ? "live" : "saved", x, z, actual.top(), actual.blockId());
+            }
+""".replace("EXPECTED", expected)
+anchor = "        if (actual != null) {\n"
+assert source.count(anchor) == 1
+source = source.replace(anchor, anchor + probe)
+path.write_text(source.replace("    private boolean readsLive;", "    private boolean readsLive;\n"
+    + "    private boolean terrainEvidence;"))
+PYCODE
+fi
 python3 - "${bootstrap}" "${chase}" <<'PY'
 from pathlib import Path
 import sys
@@ -166,6 +202,18 @@ if [[ -s run/screenshots/terrain-flight-final.png ]]; then
     cp run/screenshots/terrain-flight-final.png "${out}/"
 fi
 mv run/saves/terrain-lod-flight "${out}/save"
+touch "${out}/save/.voidcraft-terrain-fixture"
+rg 'Terrain cache' "${out}/client.log" > "${out}/cache.txt" || true
+if [[ "${TERRAIN_EDIT:-0}" == 1 ]]; then
+    rg -q 'Successfully filled' "${out}/client.log"
+    rg -q 'TERRAIN EDIT sample source=live .*height=107 block=minecraft:snow_block' "${out}/client.log"
+fi
+if [[ "${TERRAIN_VERIFY_SAVED_EDIT:-0}" == 1 ]]; then
+    rg -q 'TERRAIN EDIT sample source=saved .*height=107 block=minecraft:snow_block' "${out}/client.log"
+fi
+if [[ "${TERRAIN_REOPEN:-0}" == 1 && "${lod}" != 0 ]]; then
+    rg -q 'Terrain cache hits=[1-9][0-9]*' "${out}/cache.txt"
+fi
 if [[ "${TERRAIN_VIDEO:-0}" == 1 ]]; then
     test -s "${out}/endeavour.mp4"
     for label in blindness reloaded disabled reenabled; do

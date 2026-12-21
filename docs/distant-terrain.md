@@ -32,38 +32,51 @@ only in the main view, after opaque and cutout blocks and before entities and tr
 world projection and depth buffer as the native renderer. It extends air fog without overriding fluids, boss fog,
 darkness or blindness. The hand and secondary views keep their own projection.
 
-The integrated server thread publishes the noise generator, random state and immutable height bounds. A single
-bounded worker uses the generator's base-height and noise-biome queries to produce CPU meshes. Jobs can be
-cancelled or discarded when the selection changes. The sampling duty cap leaves CPU time for the integrated
-server, and a bounded 16,384-column cache reuses samples across neighboring tiles and refinement tiers.
-The duty cap meters noise sampling. An individual column query can cross its time slice, and mesh assembly is
-bounded separately by tile size and the number of pending jobs.
-There are no chunk generation futures, chunk tickets or
-server payloads associated with the pass. The client render thread uploads and closes VBOs, and world exit
-clears all mesh work and GPU allocations. Camera-relative offsets are computed in double precision before
-conversion to the vertex pipeline.
+The integrated server thread publishes the noise generator, random state, height bounds, and the world path.
+A single bounded worker samples terrain and builds meshes. It prefers immutable summaries of recent surface
+changes, then reads saved Anvil terrain, then samples Minecraft's generator for unavailable columns. Saved
+reads use the world's existing region files in read-only mode and Minecraft's compression and NBT decoder.
+They accept the current chunk format and bound compressed records and decoded NBT. External oversized region
+records and unreadable or older chunk data use the generator until a supported save is available.
 
-A quadtree selects world-aligned cells. Its 512 m bootstrap tiles use 41 generator columns over inland terrain
-and open water, before cache reuse. Mixed land and water use a finer grid to retain shoreline shapes. Finer tiles
-refine nearer terrain with 2–32 m interior spacing. Neighboring tile edges use the same
-height profile, including where fine and coarse edges meet a bootstrap tile. The horizon fades within the nearest
-unfinished or skipped region, which keeps cold tile edges outside the visible terrain. At the vanilla edge, a
-depth-tested overlap fills background pixels behind opaque vanilla and ship geometry.
+The worker retains no live level or chunk and requests no Minecraft chunk tickets. An integrated-world edit
+queues a chunk once, and the server publishes at most two queued snapshots per tick. The renderer rebuilds
+affected terrain on the existing worker and publishes staged neighboring GPU replacements together. When both
+generations exceed the GPU allowance, it retires the stale group together and lets the coverage fog hide the
+missing patches as they rebuild. The gameplay and simulation systems continue to own every real block.
 
-The terrain shader samples the installed Minecraft block atlas for grass, leaves, water, sand, stone, snow, and
-terracotta. Interpolated biome weights and the sampled sea level keep material and shore transitions independent of tile edges. Distant azimuth and day/night
-brightness follow the main camera and its sky. Ship block rendering, physics and collision systems use their
-existing paths.
+## Persistent cache
+
+The world owns compressed visual meshes under `<world>/voidcraft/terrain-lod/overworld`. World seed, dimension,
+Minecraft data version, generator settings, biome source, local world data packs, resource-pack colormaps,
+and affected region-file revisions fence reuse. A file contains a versioned tile key and bounded geometry.
+An atomic same-directory rename publishes finished records. On startup the first write clears abandoned
+temporary records, and pruning keeps the cache within 64 MiB and 8,192 records. Missing, corrupt, mismatched,
+or unreadable files are cache misses. The renderer can continue when the cache directory is not writable.
+
+Live snapshots are deliberately kept out of persistent meshes. A later restart rebuilds such tiles from
+the authoritative saved world. A save touching a region can conservatively require nearby tiles to rebuild.
+Native samples use saved heightmaps and top-block palettes, so vegetation, built surfaces, snow, and water
+match what was actually saved at the sampled positions. Unvisited areas still approximate vanilla generation.
+
+## Geometry and altitude
+
+The quadtree preserves its world-aligned height and material profiles on shared edges. It fills a region
+with a 512 m fallback first, then swaps whole quadrants when their next meshes are ready. Flat detailed cells
+use two triangles. Terrain coverage expands in altitude bands up to the configured visual distance, and
+high flights preserve a wider view with coarser distant detail. The native overlap still draws behind opaque
+vanilla and ship depth. The terrain shader uses the installed Minecraft block atlas and biome tints.
 
 ## Limitations
 
-Base noise columns approximate the Overworld surface. Distant player builds, block edits, trees, caves, vegetation
-and individual structures are missing. Forest material summarizes tree cover using the native leaf textures. The native boundary can show differences in color or silhouette where
-vanilla's actual blocks differ from base heights. The pass is disabled on remote servers, in other dimensions,
-on unsupported generators, under Fabulous and while an Iris shader pack is active. Ship LOD, predictive streaming,
-persistent caching, multiplayer data and adaptive frame budgets are tracked in the LOD epic.
+The terrain pass summarizes block columns rather than building complete distant block models. Overhangs,
+caves, thin structures, and individual block shapes can be simplified or missed between samples. The main
+singleplayer Overworld view is supported. Remote servers, other dimensions, unsupported generators,
+Fabulous, and active Iris shader packs keep their existing paths. Ship LOD, predictive streaming,
+multiplayer support, and adaptive performance are tracked in the epic.
 
-[LOD epic #997](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/997)
+[LOD epic #997](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/997) ·
+[Persistent terrain #1001](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1001)
 
 ## Verification
 

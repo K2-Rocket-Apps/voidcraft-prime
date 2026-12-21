@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TerrainLodTest {
@@ -86,7 +85,7 @@ class TerrainLodTest {
                     }
                 }
             }
-            assertFalse(occupied.contains(new Tile(-31 * 16, 45 * 16, 16)));
+            assertTrue(occupied.contains(new Tile(-31 * 16, 45 * 16, 16)));
             assertTrue(occupied.contains(new Tile((-31 + 60) * 16, 45 * 16, 16)));
         }
     }

@@ -1,6 +1,9 @@
 package dev.voidcraft.client.terrain;
 
 import dev.voidcraft.client.terrain.TerrainLodPlan.Tile;
+import java.io.DataInput;
+import java.io.DataOutput;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -36,6 +39,45 @@ public final class TerrainLodMesh {
         for (int i = 0; i < count; i++) {
             visitor.accept(vertices[i]);
         }
+    }
+
+    void write(DataOutput output) throws IOException {
+        output.writeShort(count);
+        for (int i = 0; i < count; i++) {
+            Vertex vertex = vertices[i];
+            output.writeShort(vertex.x());
+            output.writeFloat(vertex.y());
+            output.writeShort(vertex.z());
+            output.writeInt(vertex.rgb());
+            output.writeInt(vertex.materialsLow());
+            output.writeInt(vertex.materialsHigh());
+        }
+    }
+
+    static TerrainLodMesh read(DataInput input, int width) throws IOException {
+        int count = input.readUnsignedShort();
+        if (count == 0 || count > MAX_VERTICES || count % 3 != 0) {
+            throw new IOException("Invalid terrain vertex count");
+        }
+        var vertices = new Vertex[count];
+        float bottom = Float.POSITIVE_INFINITY;
+        float top = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < count; i++) {
+            int x = input.readUnsignedShort();
+            float y = input.readFloat();
+            int z = input.readUnsignedShort();
+            int rgb = input.readInt();
+            int low = input.readInt();
+            int high = input.readInt();
+            if (x > width || z > width || !Float.isFinite(y) || Math.abs(y) > 32768
+                    || (rgb | low | high) >>> 24 != 0 || (low | high) == 0) {
+                throw new IOException("Invalid terrain vertex");
+            }
+            vertices[i] = new Vertex(x, y, z, rgb, low, high);
+            bottom = Math.min(bottom, y);
+            top = Math.max(top, y);
+        }
+        return new TerrainLodMesh(vertices, count, bottom, top);
     }
 
     public static TerrainLodMesh build(Tile tile, Surface surface) {
@@ -90,6 +132,9 @@ public final class TerrainLodMesh {
                 for (int x = 0; x < size; x += step) {
                     ShadedColumn fill = sample(x + step / 2, z + step / 2);
                     Point centre = new Point(x + step / 2, z + step / 2, fill);
+                    if (size < TerrainLodPlan.ROOT && step <= EDGE && flatCell(x, z, step, centre)) {
+                        continue;
+                    }
                     side(centre, x, z, 0, 1, step, x == 0);
                     side(centre, x, z + step, 1, 0, step, z + step == size);
                     side(centre, x + step, z + step, 0, -1, step, x + step == size);
@@ -97,6 +142,31 @@ public final class TerrainLodMesh {
                 }
             }
             return new TerrainLodMesh(vertices, count, bottom, top);
+        }
+
+        private boolean flatCell(int x, int z, int step, Point centre) {
+            Point a = vertex(x, z);
+            Point b = vertex(x, z + step);
+            Point c = vertex(x + step, z + step);
+            Point d = vertex(x + step, z);
+            ShadedColumn middle = centre.sample();
+            if (!matches(a, middle) || !matches(b, middle) || !matches(c, middle) || !matches(d, middle)) {
+                return false;
+            }
+            add(a);
+            add(b);
+            add(c);
+            add(a);
+            add(c);
+            add(d);
+            return true;
+        }
+
+        private static boolean matches(Point point, ShadedColumn centre) {
+            ShadedColumn sample = point.sample();
+            return Math.abs(sample.height() - centre.height()) < 0.375
+                    && sample.materialsLow() == centre.materialsLow()
+                    && sample.materialsHigh() == centre.materialsHigh();
         }
 
         private boolean crossesShore() {
