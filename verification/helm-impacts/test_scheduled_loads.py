@@ -83,3 +83,30 @@ class Landing(unittest.TestCase):
                     [s for s in lines if '40064 1 P ' not in s]):
             with self.assertRaises(ValueError):
                 scheduled_loads.landing(bad, 6)
+
+
+class Survivor(unittest.TestCase):
+    def test_terminal_not_work_spin_controls_the_turning_offset(self):
+        from host_balance import survivor_end, rotate, cross
+        import math
+        lines = Path(__file__).with_name('keel128-sweep.txt').read_text().splitlines()
+        frames = {k: {s.split()[1]: list(map(float, s.split()[2:])) for s in lines
+                      if s.startswith('VCERODE ') and s.split()[2] == str(k)} for k in (26210, 26216)}
+        f = frames[26210]
+        loads = scheduled_loads.before_contact(lines, 26210, (6, 7))
+        for side in range(2):
+            i, j = side*3, 19+4*side
+            expected, spin = survivor_end(f, side, loads[side])
+            observed = frames[26216]['ACTIVE']
+            self.assertLess(math.dist(spin, observed[15+i:18+i]), 2e-9)
+            # Flight 128 mapped the carrier using spin at the work
+            # instant. Its error is the missing angular rate x arm sweep.
+            arm = [a-b for a,b in zip(f['INPUT'][1+i:4+i], f['HOST'][1+i:4+i])]
+            start = rotate(f['INPUT'][j:j+4], arm)
+            end = rotate(frames[26216]['INPUT'][j:j+4], arm)
+            correction = cross([a-b for a,b in zip(spin, f['SPIN'][1+i:4+i])],
+                               [a-b for a,b in zip(end, start)])
+            velocity = observed[9+i:12+i]
+            if not side:
+                self.assertGreater(math.dist(expected, velocity), .00046)
+            self.assertLess(math.dist(expected, [a-b for a,b in zip(velocity, correction)]), 2e-9)

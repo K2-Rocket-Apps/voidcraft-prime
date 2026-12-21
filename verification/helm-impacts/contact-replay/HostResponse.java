@@ -43,9 +43,13 @@ record HostResponse(Vector3d impulse, Vector3d torque) {
     // Keep this separate from instantaneous response. A constant force
     // through host substeps cannot in general also match the final pose.
     HostResponse atEnd(Body host, Body survivor, Quaterniondc initial) {
+        return atEnd(host, survivor, initial, survivor.spin);
+    }
+
+    HostResponse atEnd(Body host, Body survivor, Quaterniondc initial, Vector3dc terminal) {
         var offset = survivor.origin.sub(host.origin, new Vector3d());
         var change = offset.rotate(survivor.q, new Vector3d()).sub(offset.rotate(initial));
-        var corrected = new Vector3d(impulse).fma(-host.mass, survivor.spin.cross(change, new Vector3d()));
+        var corrected = new Vector3d(impulse).fma(-host.mass, terminal.cross(change, new Vector3d()));
         if (!corrected.isFinite()) throw new IllegalArgumentException("invalid final spin");
         return new HostResponse(corrected, torque);
     }

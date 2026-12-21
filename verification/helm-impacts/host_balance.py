@@ -34,6 +34,28 @@ def rotate(q, v):
     return [a + q[3]*b + c for a,b,c in zip(v, twice, cross(q[:3], twice))]
 
 
+def survivor_end(f, side, loads):
+    """Rebuild the survivor endpoint without MAPPED or the next measurement.
+
+    Scheduled traces use the measured Classic 60 Hz, -10 m/s² test world.
+    Resolve the contact turn on the survivor. Integrate it with the queued
+    loads on the carrier, then transfer only the external change in spin
+    to the survivor centre. Never add a second copy of the contact moment.
+    """
+    from scheduled_loads import advance
+    pose, start = f['ACTIVE'], f['INPUT']
+    i, j = 3*side, 19+4*side
+    mass, inertia = f['EXTERNAL'][1+side], f['HOST'][7+side]
+    turn = [f['SPIN'][1+i+t] - start[13+i+t] for t in range(3)]
+    initial = pose[15+i:18+i]
+    reaction = ('T', [v * 60 * inertia for v in turn], [])
+    linear, spin = advance([0.]*3, initial, mass, inertia, start[j:j+4], loads+[reaction])
+    lever = [pose[3+i+t] - f['DRIVE'][13+i+t] for t in range(3)]
+    external = cross([spin[t]-initial[t]-turn[t] for t in range(3)], lever)
+    sign = (2*side-1)/pose[1+side]
+    return [pose[9+i+t] + linear[t] + external[t] + sign*f['STEP'][-3+t] for t in range(3)], spin
+
+
 def coast_sweep(f, side, mass, inertia, scheduled=None):
     # Preserve the velocity at the rotating survivor centre while native
     # geometry still carries removed mass. Reconstruct the twenty Classic
@@ -52,7 +74,7 @@ def coast_sweep(f, side, mass, inertia, scheduled=None):
         from scheduled_loads import advance
         orientation = advance([0.]*3, omega, mass, inertia, q, scheduled, orientation=True)
         current = rotate(orientation, arm)
-        return cross(f['SPIN'][1+i:4+i], [a-b for a,b in zip(initial, current)])
+        return cross(f.get('TERMINAL', f['SPIN'])[1+i:4+i], [a-b for a,b in zip(initial, current)])
     change = [(start[13+i+t] - omega[t]) / .525 for t in range(3)]
     lever = f.get('OFFSET', [0.]*13)[1+i:4+i]
     air = f.get('AIR', [0.]*7)[1+i:4+i]
@@ -96,6 +118,10 @@ def audit(lines, *, require_submission=False, gravity_y=0., ships=None):
         sizes['OFFSET'] = 13
     if any('VCERODE AIR ' in line for line in lines):
         sizes['AIR'] = 7
+    if any('VCERODE TERMINAL ' in line for line in lines):
+        sizes['TERMINAL'] = 7
+        if ships is None:
+            raise ValueError('need scheduled loads and ship identities')
     frames = {}
     parity, responses = set(), set()
     preflight = {}
@@ -244,6 +270,12 @@ def audit(lines, *, require_submission=False, gravity_y=0., ships=None):
                     speed = pose[9+i+t] + .525 / 60 * acceleration + turn_motion[t]
                     if not math.isclose(v[t], speed, rel_tol=1e-12, abs_tol=1e-10):
                         raise ValueError(f'forecast differs from drive and gravity at {k} side {side}')
+            if scheduled[side] is not None:
+                if gravity_y != -10:
+                    raise ValueError('wrong scheduled test world')
+                expected, expected_w = survivor_end(f, side, scheduled[side])
+                if 'TERMINAL' in f and not math.dist(f['TERMINAL'][1+i:4+i], expected_w) < 1e-8:
+                    raise ValueError(f'invalid terminal rate at {k}')
             if first.work == 0:
                 sweep = coast_sweep(f, side, sample.host, native, scheduled[side])
                 for t in range(3):
@@ -260,9 +292,10 @@ def audit(lines, *, require_submission=False, gravity_y=0., ships=None):
             # a body moving with the wrong retained velocity after a cut.
             # Advance the remaining fraction of the external impulse. Compare
             # at next measured mass and inertia to isolate transfer error.
-            remain = (1 - .525) / .525
-            expected = [final_v[t] + remain*(v[t]-pose[9+i+t]) for t in range(3)]
-            expected_w = [final_spin[t] + remain*(spin[t]-pose[15+i+t]) for t in range(3)]
+            if scheduled[side] is None:
+                remain = (1 - .525) / .525
+                expected = [final_v[t] + remain*(v[t]-pose[9+i+t]) for t in range(3)]
+                expected_w = [final_spin[t] + remain*(spin[t]-pose[15+i+t]) for t in range(3)]
             observed = nxt['ACTIVE'][9+i:12+i]
             observed_w = nxt['ACTIVE'][15+i:18+i]
             drift = max(drift, math.dist(expected, observed))

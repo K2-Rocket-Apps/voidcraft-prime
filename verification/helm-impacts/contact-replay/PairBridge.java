@@ -82,6 +82,27 @@ final class PairBridge implements ShipContact.Reaction {
         left.origin.x += 4e-8;
         if (departing.releaseGap(sample(left), sample(right), dt, .02) > 0)
             throw new AssertionError("unsettled second rebuild");
+        // Flight 128, step 26210. Reapply the measured external loads on
+        // the complete departing hull. Even a zero-work lever correction
+        // needs the final spin, not the velocity used for contact work.
+        var trace = Files.readAllLines(Path.of("../keel128-sweep.txt"));
+        var loads = WrenchTest.recorded(trace.stream().takeWhile(s -> !s.startsWith("VCLOADMAP")).toList(),
+                "VCLOAD ADD 13002 26210 1 ");
+        var predicted = loads.predict(left.spin, left.q, dt, left.I.m00());
+        var end = new org.joml.Quaterniond(left.q);
+        var finalSpin = ContactSolver.Pose.endSpin(predicted, zero, dt, end);
+        var measured = ShipContact.Drive.measured(loads, free.gravity());
+        var sweep = departing.step(2, sample(left), sample(right), measured, free, dt, 32, allowed,
+                new ShipContact.Reaction() {
+                    @Override public boolean review(ShipContact.Proposal p) {
+                        Replay.check(p.left().spin().distance(finalSpin), 0, 1e-12);
+                        Replay.check(end.difference(p.left().rotation()).angle(), 0, 1e-7);
+                        return p.impulse().lengthSquared() == 0;
+                    }
+                    @Override public boolean submit() { return true; }
+                });
+        if (sweep == null || sweep.work() != 0 || finalSpin.distance(left.spin) < 1e-5)
+            throw new AssertionError("missing turning coast");
         var reference = new ContactSolver(cells);
         boolean partial = false;
         for (int i = 1; i <= 12; i++) {

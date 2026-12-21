@@ -163,10 +163,9 @@ public final class ShipContact {
         return Envelope.release(solver, a.body(), b.body(), edits.applied(), dt, margin, left, right);
     }
 
-    private static Survivor survivor(Body body, Vector3d prior, Quaterniondc end, Vector3dc moment, int sign) {
-        var spin = body.spin.fma(sign, body.inverse.transform(moment, new Vector3d()), new Vector3d());
+    private static Survivor survivor(Body body, Vector3d prior, ContactSolver.Pose end) {
         return new Survivor(body.mass, body.I.m00(), new Vector3d(body.origin),
-                new Vector3d(prior), new Quaterniond(end), spin);
+                new Vector3d(prior), new Quaterniond(end.rot), new Vector3d(end.terminalSpin));
     }
 
     /** A refusal returns null. The caller must retain ownership and handle the failed interval. */
@@ -194,8 +193,8 @@ public final class ShipContact {
                 if (work == 0 && !correction) return true;
                 return reaction.review(new Proposal(new Vector3d(solver.j), new Vector3d(solver.torqueA),
                         new Vector3d(solver.torqueB), new Vector3d(relative),
-                        survivor(l, previousA, solver.u.rot, solver.torqueA, -1),
-                        survivor(r, previousB, solver.v.rot, solver.torqueB, 1)));
+                        survivor(l, previousA, solver.u),
+                        survivor(r, previousB, solver.v)));
             }, work -> work == 0 && !correction || reaction.submit());
             if (out == null) return null;
             double beforeA = left.energy, beforeB = right.energy;

@@ -222,16 +222,20 @@ class ContactSolver {
         }
 
         Drive drive;
+        // Angular rate at the same instant as rot. The work calculation
+        // uses a different velocity and must not supply this rate.
+        final Vector3d terminalSpin = new Vector3d();
 
         private void predictOrientation(
                 Body body, double dt, Vector3d angularImpulse, double sign) {
             if (drive == null) {
                 // Historical trials and the isolated fixed-mass control used a single mean spin.
+                terminalSpin.set(w);
                 rot.set(body.q).integrate(dt, w.x, w.y, w.z).normalize();
                 return;
             }
             var change = body.inverse.transform(angularImpulse, new Vector3d()).mul(sign);
-            endSpin(drive, change, dt, rot.set(body.q));
+            terminalSpin.set(endSpin(drive, change, dt, rot.set(body.q)));
         }
 
         // Predict the native rate as well as the pose. A direct angular
