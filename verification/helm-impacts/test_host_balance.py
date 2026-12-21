@@ -19,7 +19,7 @@ def pair():
             f'VCERODE DRIVE {k} ' + speed + '0 ' * 12,
             f'VCERODE ACTIVE {k} {m} 2 ' + '0 ' * 6 + speed + '0 ' * 6,
             f'VCERODE HOST {k} ' + '0 ' * 6 + '2 2',
-            f'VCERODE INPUT {k} ' + '0 ' * 6 + speed + '0 ' * 14 + f'{m} 2',
+            f'VCERODE INPUT {k} ' + '0 ' * 6 + speed + '0 ' * 6 + '0 0 0 1 ' * 2 + f'{m} 2',
             f'VCERODE SPIN {k} ' + '0 ' * 6,
             f'VCERODE EXPORTED {k} 1 2 4.5 0 3 0 0 ' + '0 ' * 9,
             f'VCERODE STEP {k} {a-b} {work} 1 0 0 0 3 100 2 2 ' + '0 ' * 12 + f'{j} 0 0'])
@@ -202,3 +202,26 @@ class HostBalance(unittest.TestCase):
                     data[:index] + data[index+1:] + [first]):
             with self.assertRaises(ValueError):
                 audit(bad)
+
+
+class Position(unittest.TestCase):
+    def test_previous_crash_passed_velocities_but_missed_the_hull(self):
+        from host_balance import position_error
+        from pathlib import Path
+        lines = (Path(__file__).parent/'contact-replay'/'keel138-path.txt').read_text().splitlines()
+
+        def extract(step):
+            return {f[1]: list(map(float, f[2:])) for line in lines if line.startswith("VCERODE ")
+                    and (f := line.split())[2] == str(step)}
+        now, end = extract(26786), extract(26792)
+        self.assertAlmostEqual(position_error(now, end, 0), .0133077281, places=8)
+        self.assertLess(position_error(extract(26708), extract(26714), 0), 1e-7)
+
+    def test_model_origin_rotates_with_the_next_observation(self):
+        from host_balance import position_error
+        now = {'INPUT': [0, 15, 14, -3], 'STEP': [0]*17+[2, 3, 6]}
+        end = {'INPUT': [0, 14, 14, -3]+[0]*15+[0, 0, 1, 0], 'ACTIVE': [0, 0, 0, 3, 3, 6]}
+        self.assertEqual(position_error(now, end, 0), 0)
+        end['INPUT'][-2] = 0
+        with self.assertRaises(ValueError):
+            position_error(now, end, 0)

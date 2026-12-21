@@ -183,6 +183,8 @@ public final class ShipContact {
             var second = right.frame(solver, hostB, hostB.v, hostB.spin, previousB);
             var l = first.body();
             var r = second.body();
+            solver.u.track(first);
+            solver.v.track(second);
             solver.u.drive = driveA.apply(hostA, l, dt);
             solver.v.drive = driveB.apply(hostB, r, dt);
             var relative = r.v.sub(l.v, new Vector3d());

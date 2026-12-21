@@ -14,6 +14,7 @@ final class WrenchTest {
 
     public static void main(String[] args) throws Exception {
         queued();
+        TrackedPath.check();
         var strike = Files.readAllLines(Path.of("../keel125-strike.txt"));
         for (int side = 0; side < 2; side++) verifyStrike(strike, side);
         var lines = Files.readAllLines(Path.of("../keel125-ground.txt"));

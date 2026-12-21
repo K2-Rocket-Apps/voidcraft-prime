@@ -1678,3 +1678,30 @@ ledge or inherited contact still uses the pressure point alone. The
 recorded frame resolves in four passes and spends 2.429491 MJ in partial
 failure with no new removals. Its geometry, work and both momenta are
 checked independently.
+
+### Mapped centre trajectory in flight 138
+
+The 57.77 m/s underside run failed at 26810 after 1,376 losses. The
+solver had already accepted the prior interval. Despite accurate velocity
+and spin, the measured host reached 125 surviving shape intersections.
+The limiting pair opened from 8.151 to 7.779 mm, outside its combined
+3.989 mm reload travel. Replay requires that inherited state to refuse
+without spending or pulling the ships together.
+
+TrackedPath uses all 4,872 cells. For the first 16 callbacks it verifies
+the historical work, impulse and failure count. The old trial integrated
+the centre of the surviving hull as though it were the native centre.
+Classic integrates the older assembly, with a constant command that
+compensates at the endpoint for a jump and rotation of the mass arm.
+The maximum discrepancy was 13.308 mm. The extra translation of the
+material relative to the isolated solve is the change in the rotated arm
+less the integrated arm velocity and the ramped host correction. This is
+a change in swept geometry only. Keep the physical work and torque
+reference. The replay checks the orbital position term separately.
+
+Compare each predicted centre at the recorded impulse with the following
+measured position of the same model point. All 34 measurements must match
+within 1e-7 m. With the corrected path in the last trial, 26804 spends
+62.970 MJ over 12 passes with no remaining shape intersection. Run
+`host_balance.py client.log --submitted --gravity-y -10 --ships 6 7 --position`
+on new flights with those engine IDs. The final interval lacks a successor.

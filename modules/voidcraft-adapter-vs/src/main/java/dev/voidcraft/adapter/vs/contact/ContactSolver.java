@@ -226,6 +226,32 @@ class ContactSolver {
         // uses a different velocity and must not supply this rate.
         final Vector3d terminalSpin = new Vector3d();
 
+        private final Vector3d modelArm = new Vector3d(), jump = new Vector3d();
+        private final Vector3d offset = new Vector3d(), sweep = new Vector3d(), rate = new Vector3d();
+        final Vector3d displacement = new Vector3d();
+
+        void track(ShedMass.Frame frame) {
+            modelArm.set(frame.arm());
+            jump.set(frame.jump());
+        }
+
+        // VS advances the native centre with one constant force, then
+        // rotates the arm to the surviving centre. Its end velocity can
+        // be exact even when extrapolating the survivor would miss the
+        // actual surface by centimetres. Mirror VsSurvivor.map on every
+        // trial before computing any swept contacts. The host advances
+        // 21/40 of its change in velocity, including the origin jump and
+        // the compensation for the terminal spin on the turning arm.
+        private void followHost(Body body, double dt) {
+            displacement.zero();
+            if (modelArm.lengthSquared() == 0 && jump.lengthSquared() == 0) return;
+            body.q.transform(modelArm, offset);
+            rot.transform(modelArm, sweep).sub(offset);
+            w.cross(offset, rate).fma(.475, jump);
+            displacement.set(sweep).fma(-dt, rate).fma(-.525 * dt, terminalSpin.cross(sweep, rate));
+            p.add(displacement);
+        }
+
         private void predictOrientation(
                 Body body, double dt, Vector3d angularImpulse, double sign) {
             if (drive == null) {
@@ -269,6 +295,7 @@ class ContactSolver {
             w.set(h.spin).fma(sign * .525, h.inverse.transform(spin, new Vector3d()));
             p.set(h.p).fma(dt, v);
             predictOrientation(h, dt, spin, sign);
+            followHost(h, dt);
             // Angular momentum uses the orbital arm at the complementary integration weight.
             arm.set(h.p).fma(.475 * dt, h.v);
             // For quadratic kinetic energy the impulse works against the mean of
@@ -2138,6 +2165,7 @@ class ContactSolver {
         double range = boundsA.middle().distance(a.origin) + boundsA.half().length()
                 + boundsB.middle().distance(b.origin) + boundsB.half().length();
         double reach = range * (1 + 2e-6) + a.v.distance(b.v) * dt + 1e-7;
+        reach += u.displacement.distance(v.displacement);
         return a.p.distance(b.p) > reach && Double.isFinite(reach);
     }
 

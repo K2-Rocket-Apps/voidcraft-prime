@@ -23,6 +23,7 @@ class Result(NamedTuple):
     spin_error: float | None
     survivor_error: float | None
     energy_error: float | None
+    position_error: float | None = None
 
 
 def cross(a, b):
@@ -32,6 +33,18 @@ def cross(a, b):
 def rotate(q, v):
     twice = [2*x for x in cross(q[:3], v)]
     return [a + q[3]*b + c for a,b,c in zip(v, twice, cross(q[:3], twice))]
+
+
+def position_error(f, nxt, side):
+    """Track the previous survivor origin through mass changes, in world metres."""
+    i, q = side*3, 19 + side*4
+    rotation = nxt['INPUT'][q:q+4]
+    if len(rotation) != 4 or not abs(math.hypot(*rotation)-1) < 1e-8:
+        raise ValueError('invalid measured orientation')
+    shift = [nxt['INPUT'][1+i+t]-f['INPUT'][1+i+t] for t in range(3)]
+    rotated = rotate(rotation, shift)
+    measured = [nxt['ACTIVE'][3+i+t]-rotated[t] for t in range(3)]
+    return math.dist(measured, f['STEP'][17+i:20+i])
 
 
 def survivor_end(f, side, loads):
@@ -235,7 +248,7 @@ def audit(lines, *, require_submission=False, gravity_y=0., ships=None):
             scheduled = before_contact(staged[k], k, ships)
         target = f.get('MAPPED', [0.] * 13)
         pose, host, start = f['ACTIVE'], f['DRIVE'], f['INPUT']
-        work = exported = dv = dw = drift = error = 0.
+        work = exported = dv = dw = drift = error = distance = 0.
         for sample in (first, second):
             side = sample.side
             i = 3 * side
@@ -284,6 +297,7 @@ def audit(lines, *, require_submission=False, gravity_y=0., ships=None):
                         raise ValueError(f'unexplained coast command at {k}')
             if not nxt:
                 continue
+            distance = max(distance, position_error(f, nxt, side))
             lost = .5 * ((mass-sample.after) * math.hypot(*final_v)**2
                          + (moment-nxt['INPUT'][27+side]) * math.hypot(*final_spin)**2)
             if abs(lost - outgoing) > .01:
@@ -321,7 +335,7 @@ def audit(lines, *, require_submission=False, gravity_y=0., ships=None):
             raise ValueError(f'contact mismatch at {k}')
         results.append(Result(k, first.work, exported, first.excess + second.excess,
                               dv if nxt else None, dw if nxt else None,
-                              drift if nxt else None, error if nxt else None))
+                              drift if nxt else None, error if nxt else None, distance if nxt else None))
     return results
 
 
@@ -331,9 +345,12 @@ if __name__ == '__main__':
     parser.add_argument("--submitted", action="store_true")
     parser.add_argument("--gravity-y", type=float, default=0.)
     parser.add_argument("--ships", type=int, nargs=2, help="require scheduled loads in VS survey order")
+    parser.add_argument("--position", action="store_true", help="require measured survivor endpoint agreement")
     args = parser.parse_args()
     with open(args.trace) as source:
         rows = audit(source, require_submission=args.submitted, gravity_y=args.gravity_y, ships=args.ships)
+    if args.position and (len(rows) < 2 or any(not 0 <= r.position_error < 1e-7 for r in rows[:-1])):
+        raise ValueError('measured survivor path does not match swept geometry')
     out = csv.writer(sys.stdout)
     out.writerow(Result._fields)
     out.writerows(rows)
