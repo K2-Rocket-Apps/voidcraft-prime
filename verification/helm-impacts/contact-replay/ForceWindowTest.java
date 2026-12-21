@@ -8,10 +8,12 @@ final class ForceWindowTest {
         final ForceWindow.Slot slot = new ForceWindow.Slot();
         int drains;
         boolean clean = true;
+        RuntimeException broken;
         public ForceWindow.Slot contactSlot() { return slot; }
         public boolean queueEmpty() { return clean; }
         public void drainReaction() {
             if (slot.armed()) throw new AssertionError("recursive response");
+            if (broken != null) throw broken;
             drains++;
             slot.drained();
         }
@@ -21,7 +23,38 @@ final class ForceWindowTest {
         }
     }
 
+    private static void exceptionDuringHandoff() {
+        for (int phase = 0; phase <= 3; phase++) {
+            int failure = phase;
+            var error = new IllegalStateException("host");
+            var a = new Body();
+            var b = new Body();
+            int[] rejects = {0}, observations = {0};
+            if (phase == 2) a.broken = error;
+            if (phase == 3) b.broken = error;
+            var window = ForceWindow.arm(a, b, () -> {
+                if (failure == 0) throw error;
+                return true;
+            }, (l,r) -> {
+                if (failure == 1) throw error;
+                return true;
+            }, () -> rejects[0]++, () -> observations[0]++);
+            a.sample(1);
+            try {
+                b.sample(2);
+                throw new AssertionError("masked host failure");
+            } catch (IllegalStateException expected) {
+                if (expected != error) throw expected;
+            }
+            window.cancel();
+            if (rejects[0] != 1 || observations[0] != 0 || a.slot.armed() || b.slot.armed()
+                    || a.drains != (phase == 3 ? 1 : 0) || b.drains != 0)
+                throw new AssertionError("stale dispatch after host failure " + phase);
+        }
+    }
+
     public static void main(String[] args) {
+        exceptionDuringHandoff();
         var a = new Body();
         var b = new Body();
         var c = new Body();

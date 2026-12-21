@@ -65,10 +65,11 @@ public final class ForceWindow {
     private final BooleanSupplier valid;
     private final BiPredicate<HostLoads, HostLoads> submit;
     private final Runnable rejected;
+    private final Runnable complete;
     private boolean finished;
 
     private ForceWindow(Body a, Body b, BooleanSupplier valid,
-            BiPredicate<HostLoads, HostLoads> submit, Runnable rejected) {
+            BiPredicate<HostLoads, HostLoads> submit, Runnable rejected, Runnable complete) {
         first = a;
         second = b;
         left = Objects.requireNonNull(a.contactSlot());
@@ -76,12 +77,19 @@ public final class ForceWindow {
         this.valid = Objects.requireNonNull(valid);
         this.submit = Objects.requireNonNull(submit);
         this.rejected = Objects.requireNonNull(rejected);
+        this.complete = Objects.requireNonNull(complete);
     }
 
     /** Null second body means static terrain. A busy slot refuses the whole pair. */
     public static ForceWindow arm(Body a, Body b, BooleanSupplier valid,
             BiPredicate<HostLoads, HostLoads> submit, Runnable rejected) {
-        var pair = new ForceWindow(a, b, valid, submit, rejected);
+        return arm(a, b, valid, submit, rejected, () -> {});
+    }
+
+    /** Complete once after both host reactions drain, never on cancellation or refusal. */
+    public static ForceWindow arm(Body a, Body b, BooleanSupplier valid,
+            BiPredicate<HostLoads, HostLoads> submit, Runnable rejected, Runnable complete) {
+        var pair = new ForceWindow(a, b, valid, submit, rejected, complete);
         if (pair.left == pair.right || pair.left.armed() || pair.right != null && pair.right.armed()) return null;
         pair.left.window = pair;
         if (pair.right != null) pair.right.window = pair;
@@ -107,12 +115,29 @@ public final class ForceWindow {
         // The extra flush invokes the same callbacks. Disarm both slots
         // before any user code, including a refusal or an exception.
         detach();
-        if (!first.queueEmpty() || second != null && !second.queueEmpty()
-                || !valid.getAsBoolean() || !submit.test(a, b)) {
+        boolean accepted;
+        try {
+            accepted = first.queueEmpty() && (second == null || second.queueEmpty())
+                    && valid.getAsBoolean() && submit.test(a, b);
+            if (accepted) {
+                first.drainReaction();
+                if (second != null) second.drainReaction();
+            }
+        } catch (RuntimeException | Error failure) {
+            // A partial host drain must never be retried as a new impulse.
+            // Tell the owner to retain its receipts, then propagate the
+            // original host error even if the rejection handler also fails.
+            try {
+                rejected.run();
+            } catch (RuntimeException | Error secondary) {
+                if (secondary != failure) failure.addSuppressed(secondary);
+            }
+            throw failure;
+        }
+        if (!accepted) {
             rejected.run();
             return;
         }
-        first.drainReaction();
-        if (second != null) second.drainReaction();
+        complete.run();
     }
 }

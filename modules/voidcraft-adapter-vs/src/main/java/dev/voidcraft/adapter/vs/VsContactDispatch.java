@@ -21,6 +21,15 @@ final class VsContactDispatch implements AutoCloseable {
     private final LongFunction<ShipHandle> live;
     private ForceWindow window;
     private boolean closed;
+    private Runnable completion;
+
+    // The first claimed and first released intervals can both change
+    // ownership during submit. Read the confirmed filters only afterward.
+    void afterReaction(Runnable observer) {
+        if (closed || window != null || completion != null)
+            throw new IllegalStateException("late or duplicate dispatch observer");
+        completion = java.util.Objects.requireNonNull(observer);
+    }
 
     // VS visits multiple dimensions before draining a batch. A global
     // firing counter would expire the previous dimension prematurely.
@@ -67,7 +76,8 @@ final class VsContactDispatch implements AutoCloseable {
         var a = new Binding(first, first.getId(), survey.get(first.getId()));
         var b = second == null ? null : new Binding(second, second.getId(), survey.get(second.getId()));
         if (!valid(a, b)) return false;
-        window = ForceWindow.arm(left, (ForceWindow.Body) second, () -> valid(a, b), submit, rejected);
+        window = ForceWindow.arm(left, (ForceWindow.Body) second, () -> valid(a, b), submit, rejected,
+                completion == null ? () -> {} : completion);
         return window != null;
     }
 

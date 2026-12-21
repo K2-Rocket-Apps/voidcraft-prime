@@ -39,7 +39,7 @@ class VsPairContactTest {
     private final Map<Long, PhysShip> ships = new HashMap<>();
     private final Vector3d scale = new Vector3d(1);
     private final List<Vector3d> forces = new ArrayList<>();
-    private int disables, enables, failures;
+    private int disables, enables, failures, drains;
     private final PhysLevel level = (PhysLevel) Proxy.newProxyInstance(getClass().getClassLoader(),
             new Class<?>[]{PhysLevel.class}, (proxy, method, args) -> switch (method.getName()) {
                 case "getDimension" -> "space";
@@ -80,7 +80,8 @@ class VsPairContactTest {
                     case "contactSlot" -> slot;
                     case "queueEmpty" -> true;
                     case "applyWorldForce" -> { forces.add(new Vector3d((Vector3dc) args[0])); yield null; }
-                    case "applyWorldTorque", "drainReaction" -> null;
+                    case "applyWorldTorque" -> null;
+                    case "drainReaction" -> { drains++; yield null; }
                     default -> throw new AssertionError(method.getName());
                 }));
         return sample;
@@ -131,12 +132,22 @@ class VsPairContactTest {
         var b = install(5, poses.get(1));
         ((Vector3d) b.center()).z -= 2.5;
         var contact = prepare(a, b);
-        var pair = new VsPairContact(new VsContactFilters(), contact, "space", 9, ids.get(9L), 5, ids.get(5L));
+        var ownership = new ArrayList<Boolean>();
+        var filters = new VsContactFilters();
+        Runnable publish = () -> {
+            assertEquals(2 * (ownership.size() + 1), drains);
+            var claims = filters.claims("space", ids).orElseThrow();
+            assertEquals(claims.containsKey(ids.get(5L)), claims.containsKey(ids.get(9L)));
+            ownership.add(!claims.isEmpty());
+        };
+        var pair = new VsPairContact(filters, contact, "space", 9, ids.get(9L), 5, ids.get(5L));
         try (var dispatch = VsContactDispatch.at(level, space, Map.of(space, 1L), 1, ids, ids::get)) {
+            dispatch.afterReaction(publish);
             assertTrue(pair.arm(dispatch, DT, 3 * DT, .02, new Vector3d(), 32,
                     (cell, before, after) -> true, () -> failures++));
             drain(5);
             assertEquals(0, disables);
+            assertTrue(ownership.isEmpty());
             drain(9);
         }
         assertTrue(pair.held());
@@ -144,12 +155,14 @@ class VsPairContactTest {
         ((Vector3d) b.center()).z -= 3;
         ((Vector3d) b.velocity()).negate();
         try (var dispatch = VsContactDispatch.at(level, space, Map.of(space, 2L), 2, ids, ids::get)) {
+            dispatch.afterReaction(publish);
             assertTrue(pair.arm(dispatch, DT, 3 * DT, .02, new Vector3d(), 32,
                     (cell, before, after) -> true, () -> failures++));
             drain(9);
             if (resized) scale.z = 2;
             drain(5);
         }
+        assertEquals(resized ? List.of(true) : List.of(true, false), ownership);
         assertEquals(resized ? 0 : 1, enables);
         assertEquals(resized ? 1 : 0, failures);
         assertEquals(resized, pair.held());
