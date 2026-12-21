@@ -29,6 +29,7 @@ final class Rest {
         run("wreck", 528);
         run("berth", 651);
         run("rest", 598);
+        run("rest", 598, 0, true);
         run("corner", 454);
         run("roll", 801);
         run("plunge", 917);
@@ -77,7 +78,16 @@ final class Rest {
         int high = live ? 256 : 128;
         var grass = ContactMaterial.Resistance.sampled(new dev.voidcraft.domain.collision.CollisionMaterialPort.Sample(
                 new dev.voidcraft.model.block.BlockTypeId("minecraft", "grass_block"), true, .6f, .6f), false);
-        if (pads) {
+        if (pads && tag.equals("rest")) {
+            // Preserve the entire 598-cell wreck at exactly the same relative
+            // height on a raised platform. A second height is visible outside.
+            a.p.y++;
+            for (int x = -half; x < half; x++)
+                for (int z = low; z < high; z++) {
+                    cells.add(Replay.recordedCell(1, x, -61, z, "Block{minecraft:grass_block}"));
+                    if (z > 32) cells.add(Replay.recordedCell(1, x, -60, z, "Block{minecraft:packed_ice}"));
+                }
+        } else if (pads) {
             var ice = ContactMaterial.Resistance.sampled(new dev.voidcraft.domain.collision.CollisionMaterialPort.Sample(
                     new dev.voidcraft.model.block.BlockTypeId("minecraft", "packed_ice"), true, .5f, .5f), false);
             for (int z = 19; z < 147; z++) {
@@ -113,6 +123,14 @@ final class Rest {
             check(a.I.m00(), d[26], 1e-7);
             m.j.set(triple(d, 35));
             m.torqueA.set(triple(d, 38));
+        }
+        if (tag.equals("rest") && pads) {
+            if (!Support.holds(m, a, -60, 10)) throw new AssertionError("lost measured support on raised pad");
+            a.p.y += .001;
+            if (Support.holds(m, a, -60, 10)) throw new AssertionError("unsupported air gap");
+            a.p.y -= 1.001;
+            if (Support.holds(m, a, -60, 10)) throw new AssertionError("held through solid ice");
+            return a;
         }
         if (tag.equals("floor119")) {
             a.v.set(triple(d, 4));

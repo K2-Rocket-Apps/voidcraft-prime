@@ -85,7 +85,7 @@ final class Support {
             arm.rotate(ship.q);
             double travel = -.475 * dt * (ship.v.y + ship.spin.z * arm.x - ship.spin.x * arm.z);
             double charge = 0;
-            if (travel > 0 && ship.p.y + arm.y <= floor + 1e-7) {
+            if (travel > 0 && ship.p.y + arm.y <= solver.grid.ly + solver.grid.ny + 1e-7) {
                 var trial = new ContactSolver.TrialCell(node);
                 trial.left = node.left;
                 trial.size.set(node.size);
@@ -109,7 +109,12 @@ final class Support {
             Vector3d torque, double travelTime, Map<Node, Double> limits) {
         if (!load.isFinite() || !torque.isFinite() || load.y <= 0) return false;
         var grid = solver.grid;
-        if (grid.ny != 1 || grid.ly != floor - 1 || solver.excavate) return false;
+        if (grid.ny < 1 || grid.ly != floor - 1 || solver.excavate) return false;
+        // A protected platform may have more material below it. A
+        // single-plane arrest is valid only on the highest exposed tier.
+        // Overhangs, lower contacts and step edges still need a dynamic
+        // solve if any low corner lacks support at that elevation.
+        floor = Math.addExact(grid.ly, grid.ny);
         var up = ship.q.transformInverse(new Vector3d(0, 1, 0));
         var corner = new Vector3d();
         var feet = new ArrayList<Foot>();
@@ -127,7 +132,7 @@ final class Support {
             int x = (int) Math.floor(ship.p.x + corner.x) - grid.lx;
             int z = (int) Math.floor(ship.p.z + corner.z) - grid.lz;
             if (x < 0 || z < 0 || x >= grid.nx || z >= grid.nz) return false;
-            var rock = solver.at(x, 0, z);
+            var rock = solver.at(x, grid.ny - 1, z);
             if (rock == null || !rock.q.c.fullCube() || rock.q.left != rock.q.price) return false;
             // The force at the end of the material's reload ramp, projected
             // onto its most closely aligned local axis.
