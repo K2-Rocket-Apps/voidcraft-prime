@@ -1193,9 +1193,8 @@ class ContactSolver {
     final Vector3d pa = new Vector3d(), pb = new Vector3d();
     final Quaterniond qa = new Quaterniond(), qb = new Quaterniond();
 
-    static double bound(Vector3d p, Quaterniond q, Pose candidate, double radius) {
-        return p.distance(candidate.p)
-                + 2 * radius * Math.sqrt(Math.max(0, 1 - Math.pow(q.dot(candidate.rot), 2)))
+    private static double turnBound(Quaterniond q, Pose candidate, double radius) {
+        return 2 * radius * Math.sqrt(Math.max(0, 1 - Math.pow(q.dot(candidate.rot), 2)))
                 + 1e-10 * radius;
     }
 
@@ -1295,7 +1294,11 @@ class ContactSolver {
         a.q.set(ra);
         b.q.set(rb);
         prepare();
-        boolean reuse = cached && bound(pa, qa, u, radiusA) + bound(pb, qb, v, radiusB) <= PAD;
+        // Both the grid search and near() use relative endpoints. Motion
+        // common to both endpoints cancels. Each independent rotation can
+        // still move a surviving corner through the full angular bound.
+        boolean reuse = cached && u.p.sub(pa, delta).distance(v.p.sub(pb, last))
+                + turnBound(qa, u, radiusA) + turnBound(qb, v, radiusB) <= PAD;
         if (reuse) {
             for (var c : active) c.retry(c.q.c.side() == 0 ? a : b, c.q.c.side() == 0 ? u : v);
             int oldSize = pairs.size();

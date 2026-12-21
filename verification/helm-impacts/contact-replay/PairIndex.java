@@ -2,6 +2,9 @@ package dev.voidcraft.adapter.vs.contact;
 
 import java.lang.management.ManagementFactory;
 import java.util.List;
+import org.joml.Matrix3d;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
 
 final class PairIndex {
     private static long key(int i) {
@@ -51,7 +54,36 @@ final class PairIndex {
             throw new AssertionError("reused stale entry or lost sliding plane across callbacks");
     }
 
+    private static Manifold.Body still(double z) {
+        return new Manifold.Body(new Vector3d(0, 0, z), new Vector3d(.5), new Quaterniond(),
+                new Vector3d(), new Vector3d(), 1000, new Matrix3d().scaling(500));
+    }
+
+    private static void sharedTravel() {
+        var solver = new ContactSolver(List.of(
+                ReplayMaterials.recorded(0, 0, 0, 0, "Block{minecraft:stone}"),
+                ReplayMaterials.recorded(1, 0, 0, 0, "Block{minecraft:stone}")));
+        var a = still(0);
+        var b = still(1.4);
+        solver.before.axes(a, b);
+        solver.u.set(a, .016, new Vector3d(), new Vector3d(), -1);
+        solver.v.set(b, .016, new Vector3d(), new Vector3d(), 1);
+        solver.pairs(a, b);
+        if (!solver.pairs.isEmpty()) throw new AssertionError("false initial contact");
+        // The two predicted endpoints travel together. Neither end of
+        // the relative sweep moves, even when world travel exceeds PAD.
+        solver.u.p.add(0, 0, .83);
+        solver.v.p.add(0, 0, .83);
+        solver.pairs(a, b);
+        if (solver.pa.z != 0) throw new AssertionError("rebuilt a translated candidate set");
+        solver.u.p.z += .45;
+        solver.pairs(a, b);
+        if (solver.pairs.size() != 1 || solver.pa.z != solver.u.p.z)
+            throw new AssertionError("lost new contact during relative approach");
+    }
+
     public static void main(String[] args) {
+        sharedTravel();
         repeatedTrials();
         var m = new ContactSolver(List.of(ReplayMaterials.recorded(1, 0, 0, 0, "Block{minecraft:stone}")));
         var entries = new ContactSolver.Pair[20000];
