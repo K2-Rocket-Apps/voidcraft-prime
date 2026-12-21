@@ -1633,3 +1633,12 @@ work equation still apply. Replaying the frame spends 505.859 kJ over
 21 passes, with zero new failures or unresolved contacts. Applying the
 same correction indiscriminately also changed stable sliding contacts
 and broke the 5 m/s control and cpu100. Both remain regression checks.
+
+Flight 134 rolled through 45 degrees on protected ground at step 29162.
+The replay keeps the 1,102 surviving hull cells, 18,240 surveyed tiles
+and the forces recorded before dispatch. Selecting the loaded face from
+the guessed end pose flipped a whole row between intact and compressed
+faces on successive trials (4.19 and 25.9 MJ). Pick the dominant local
+axis at first contact, using the initial pose for inherited contact.
+The patch still rotates over the interval. Rest now resolves this step
+in seven passes with 22.774 MJ spent and five failures.

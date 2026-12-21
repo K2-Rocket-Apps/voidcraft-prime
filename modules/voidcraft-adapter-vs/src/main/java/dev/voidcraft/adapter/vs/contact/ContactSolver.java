@@ -1683,6 +1683,24 @@ class ContactSolver {
         return rise / (6 * meanDepth);
     }
 
+    // Select the loaded face when the patch first touches. At a 45-degree
+    // crossing, choosing by trial end rotation can make a whole row switch
+    // between its intact and compressed axes on every iteration. Keep the
+    // end projection for stroke, work and the final geometry check.
+    private int planeFace(TrialCell cell, double t) {
+        int face = cell.face(normal, u.end);
+        double best = 0;
+        for (int k = 0; k < 3; k++) {
+            double end = normal.dot(u.end[k]);
+            double entry = (1 - t) * normal.dot(u.start[k]) + t * end;
+            if (Math.abs(entry) > best && entry * end > EPS) {
+                face = k;
+                best = Math.abs(entry);
+            }
+        }
+        return face;
+    }
+
     private double planeContact(TrialCell x, TrialCell y) {
         normal.set(v.end[1]).negate();
         double start = x.x.sub(y.x, lever).dot(v.start[1]) - .5 - x.radius(v.start[1], u.start);
@@ -1709,7 +1727,7 @@ class ContactSolver {
         // Clipping to the first tile would depend on where the floor grid starts.
         // A flat loaded face cannot jump a full width between opposing
         // corners in response to infinitesimal changes of angular velocity.
-        int face = x.face(normal, u.end);
+        int face = planeFace(x, t);
         double spread = 0;
         for (int k = 0; k < 3; k++) {
             if (k != face) spread += Math.abs(u.end[k].dot(normal)) * x.size.get(k);
@@ -1802,7 +1820,7 @@ class ContactSolver {
             if (travel <= 0) {
                 return Double.NaN;
             }
-            int a = x.face(normal, u.end), b = y.face(normal, v.end);
+            int a = plane ? planeFace(x, t) : x.face(normal, u.end), b = y.face(normal, v.end);
             double ca = x.span(a, normal, u), cb = y.span(b, normal, v);
 
             // A cut of length lb sweeps perMeter*lb kg of stationary material.
