@@ -84,3 +84,41 @@ class PairDraw(unittest.TestCase):
         self.assertEqual((2, [40, 41]), self.verify(self.lines + [aux, first, last], self.data))
         with self.assertRaisesRegex(ValueError, 'differently'):
             self.verify(self.lines + [aux + '1', first, last], self.data)
+
+    def test_correct_survivors_do_not_excuse_stale_or_collapsed_render_positions(self):
+        from pair_draw import camera_gaps
+        from accepted_shapes import HEADER
+        origin = [0.] * 9 + [1.]
+        left = [12., *origin[1:]]
+        right = [6., *origin[1:]]
+        # In the second frame the mass origin shifts one metre to the right.
+        # The model itself only moved five metres to the right.
+        right[3] = 1.
+        data = HEADER.pack(40, *left, *origin, 0) + HEADER.pack(41, *left, *right, 0)
+        rows = ['VCCAMERA 40 7 0 14 0 12 0 0', 'VCCAMERA 40 9 0 2 0 0 0 0',
+                self.first.replace('VCDRAW ', 'VCDRAW MAIN '),
+                'VCCAMERA 41 7 0 14 0 12 0 0', 'VCCAMERA 41 9 0 8 0 6 0 0',
+                self.last.replace('VCDRAW ', 'VCDRAW MAIN ')]
+        secondary = [s.replace('MAIN', 'SECONDARY') for s in rows[3:]]
+        self.assertEqual([(40, 41, 5., 1)], camera_gaps(rows[:3] + secondary + rows[3:], data))
+        for invalid in ('41 9 0 14 0 6 0 0', '41 9 0 2 0 0 0 0', '41 9 0 nan 0 6 0 0',
+                        '40 9 0 8 0 6 0 0', '41 7 0 8 0 6 0 0'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                camera_gaps(rows[:4] + ['VCCAMERA ' + invalid, rows[5]], data)
+
+    def test_distinguish_coalesced_physics_steps_from_skipped_render_batches(self):
+        from pair_draw import stage_counts
+        from accepted_shapes import CHANGE, HEADER
+        pose = [0.] * 9 + [1.]
+        def loss(x):
+            return CHANGE.pack(1, x, 0, 0, 0., 1., 1., 1., 0., 0., 0.)
+
+        data = b''.join(HEADER.pack(i, *pose, *pose, 1) + loss(i) for i in range(38, 42))
+        batches = ['VCBATCH 38 39 200', 'VCBATCH 40 40 150', 'VCBATCH 41 41 150']
+        rows = [self.first.replace('VCDRAW ', 'VCDRAW SECONDARY '),
+                self.last.replace('VCDRAW ', 'VCDRAW MAIN ')]
+        self.assertEqual((4, 3, 1), stage_counts(batches + rows + rows, data))
+        with self.assertRaises(ValueError):
+            stage_counts(batches[:1] + batches[2:] + rows, data)
+        with self.assertRaises(ValueError):
+            stage_counts(batches + [rows[1].replace('41 41', '38 38')], data)

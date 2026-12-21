@@ -2800,3 +2800,52 @@ poses was below 1e-10 m. At the last sample whole cells overlapped by up
 to 0.839 m and the pair remained held. The interpolated check flags
 0.027 mm at step 3074 and, on vs5o, 0.307 mm at step 3059. Neither flight
 establishes safe release or continuous clearance between callbacks.
+
+### Where visible stages disappear (#1020)
+
+Run `python3 pair_draw.py <flight-directory>` on a labelled integrated
+recording. Count distinct positive cumulative losses at three points in
+the same flight. The solve can fail several cells in one step. A server
+batch can combine multiple steps. A main draw can then skip batches.
+Repeated draws, secondary views and pose-only updates add no new stages.
+These are submissions, not a count of presented frames.
+
+With camera tracing enabled, check both submitted world origins against
+the solver and verify that moving into camera space preserves the distance
+between them. Measure relative motion between main submissions using two
+fixed model points at the initial mass origins. Using the moving mass
+origins instead would count changes of mass distribution as motion.
+This check cannot validate the final orientations or the pixels.
+
+**vs5q** used a low side view of the unshielded Endeavour 5 pair. The
+101.32 m/s contact closed 19.13 m before reversal. By then the solver had
+failed 579 cells over 18 steps, the server had applied 57 removals and
+the main view had submitted stages with 6 and 323 cumulative losses.
+Over the entire flight the 19 distinct stages became six server updates
+with new losses and four main-view stages. Between submissions 2973 and
+2979 the ships moved 9.06 m relative to each other and lost 317 cells.
+On **vs5p** the analogous counts were 18, 11 and four, with 9.79 m and
+329 losses between 3035 and 3042. The skipped states occur on both sides
+of the network boundary in this software-rendered integrated client.
+
+The vs5q save confirmed 237 target and 343 attacker losses, including
+four target reactor cores, four main engines and the attacker's helm.
+Of 18.231 GJ of material work, 14.406 GJ paid for removals and 3.825 GJ
+deformed 247 survivors. At the last measured host pose, whole cubes
+overlapped by up to 0.810 m. The deformed geometry check peaked at
+4.66e-9 m at measured host poses and 0.00842 mm with estimated samples.
+The pair remained held. Neither faster edits nor presenting more frames
+alone would establish safe release.
+
+**vs3r** used a closer oblique view. The unshielded Endeavour 5 struck
+the rear of the Endeavour 3 at 101.31 m/s. The two closed 40.50 m after
+work began. Of 2,085 failures before reversal, 995 had reached the world
+by then. The save confirmed 1,987 losses on the 2,436-cell target including
+the helm, four reactor cores and eight main engines. The attacker lost 98.
+There were 32 distinct stages at the solver, 14 at send and four at the
+main view. The first damaged submission already showed 358 losses after
+20.20 m of relative movement from the last intact submission. The next
+two added 563 then 1,000 losses. Only the first two damaged submissions
+preceded reversal. The video still looks like one hull swallowing the
+other. At the last measured host pose the full cubes overlapped by up to
+0.647 m and the solver had not handed control back. This fails acceptance.

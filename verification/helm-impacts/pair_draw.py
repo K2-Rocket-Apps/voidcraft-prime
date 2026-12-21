@@ -100,10 +100,104 @@ def before_turn(lines, turn):
     return stages
 
 
+def camera_gaps(lines, data):
+    """Check submitted origins and report relative travel between main draws.
+
+    Requires verify() on the same log for ordering and survivor counts.
+    Camera alignment is a common rigid transform, so it must preserve the
+    distance between origins. This cannot verify orientation or screen output.
+    """
+    import math
+    from scipy.spatial.transform import Rotation
+    poses = {step: pose for step, pose, _ in frames(data)}
+    if not poses:
+        raise ValueError("empty contact stream")
+    first = next(iter(poses.values()))
+    pending = []
+    identities = previous = None
+    gaps = []
+    for line in lines:
+        if 'VCCAMERA ' in line:
+            step, ship, *values = line.partition('VCCAMERA ')[2].split()
+            raw = list(map(float, values))
+            if len(raw) != 6 or not all(map(math.isfinite, raw)):
+                raise ValueError('invalid camera position')
+            pending.append((int(step), int(ship), raw[:3], raw[3:]))
+        if 'VCDRAW ' not in line:
+            continue
+        kind, (step, other, a, _, b, _) = submission(line)
+        if kind is None or step != other or step not in poses or len(pending) != 2:
+            raise ValueError('incomplete camera pair')
+        left, right = pending
+        pending = []
+        if identities is None:
+            identities = left[1], right[1]
+        if identities != (left[1], right[1]) or left[1] == right[1]:
+            raise ValueError('camera identity changed')
+        pose = poses[step]
+        for row, expected in zip((left, right), pose):
+            if row[0] != step or math.dist(row[3], expected[:3]) > 1e-7:
+                raise ValueError(f'stale position at {step}')
+        if abs(math.dist(left[2], right[2]) - math.dist(left[3], right[3])) > 1e-7:
+            raise ValueError(f'changed separation at {step}')
+        if kind == 'SECONDARY':
+            continue
+        # Follow fixed points even when losing mass rebases either ship.
+        points = pose[:, :3] + Rotation.from_quat(pose[:, 6:]).apply(first[:, 3:6] - pose[:, 3:6])
+        relative = points[0] - points[1]
+        if previous is not None:
+            start, prior, count = previous
+            gaps.append((start, step, math.dist(relative, prior), count - a - b))
+        previous = step, relative, a + b
+    if pending or not gaps:
+        raise ValueError('incomplete camera sequence')
+    return gaps
+
+
+def stage_counts(lines, data):
+    """Count distinct cumulative loss stages at solve, send and MAIN draw.
+
+    Interpret with verify() on the same flight. Count only the first time a
+    stage is seen at each boundary, including frames with only pose changes.
+    """
+    totals = {}
+    count = 0
+    for step, _, changes in frames(data):
+        count += sum(change[4] == 0 for change in changes)
+        totals[step] = count
+    if not totals:
+        raise ValueError('empty contact stream')
+    expected = min(totals)
+    sent, drawn = set(), set()
+    for line in lines:
+        if 'VCBATCH ' in line:
+            start, end, _ = map(int, line.partition('VCBATCH ')[2].split())
+            if start != expected or end < start or end not in totals:
+                raise ValueError('invalid batch sequence')
+            sent.add(end)
+            expected = end + 1
+        if 'VCDRAW ' in line:
+            kind, (step, other, *_) = submission(line)
+            if not kind or step != other or step not in sent:
+                raise ValueError('draw without matching batch')
+            if kind == 'MAIN':
+                drawn.add(step)
+
+    def stages(steps):
+        return len({totals[i] for i in steps if totals[i]})
+
+    return stages(totals), stages(sent), stages(drawn)
+
+
 if __name__ == '__main__':
     import sys
     from hull_advance import measure
     folder = Path(sys.argv[1])
     lines = (folder / 'client.log').read_text().splitlines()
-    print(verify(lines, (folder / 'logs/contact-frames.bin').read_bytes()))
+    data = (folder / "logs/contact-frames.bin").read_bytes()
+    print(verify(lines, data))
+    if any("VCCAMERA " in s for s in lines):
+        print("Draw gaps with removals", [gap for gap in camera_gaps(lines, data) if gap[3]])
+    if any("VCBATCH " in s for s in lines):
+        print("Loss stages (solve, send, main)", stage_counts(lines, data))
     print('Before reversal', before_turn(lines, measure(lines).turn))
