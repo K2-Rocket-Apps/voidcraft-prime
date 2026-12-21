@@ -23,6 +23,25 @@ final class ShipBuildTest {
         cells.clear();
         kg.clear();
         var queue = new ArrayDeque<Runnable>();
+        // Orbit155 surveyed 4,872 cells before Classic caught up with
+        // the newly spawned second hull (122,500 of 2,516,200 kg).
+        var partial = new ShipContact.Sample(b.p, b.origin, b.q, b.v, b.spin, 122500, b.I);
+        var early = new ShipBuild(queue::add, 59, survey, sample(a), partial, null, null);
+        if (survey.matchesMass(a.mass, 122500) || !queue.isEmpty() || early.poll(59) != null
+                || !(early.failure() instanceof IllegalArgumentException))
+            throw new AssertionError("dispatched incomplete pair");
+        var bad = new ShipBuild(queue::add, 60, survey, sample(a),
+                new ShipContact.Sample(b.p, b.origin, b.q, b.v, b.spin, b.mass,
+                        new org.joml.Matrix3d().scaling(1)), null, null);
+        var queued = new Thread(queue.remove());
+        queued.start();
+        queued.join();
+        if (bad.poll(60) != null || !(bad.failure() instanceof IllegalArgumentException) || bad.poll(60) != null)
+            throw new AssertionError("worker refusal not terminal");
+        var congested = new ShipBuild(r -> { throw new java.util.concurrent.RejectedExecutionException(); },
+                60, survey, sample(a), sample(b), null, null);
+        if (congested.poll(60) != null || !(congested.failure() instanceof java.util.concurrent.RejectedExecutionException))
+            throw new AssertionError("rejected task entered host");
         var task = new ShipBuild(queue::add, 61, survey, sample(a), sample(b), null, null);
         if (task.poll(61) != null || queue.size() != 1) throw new AssertionError("inline construction");
         a.origin.zero();
@@ -40,10 +59,8 @@ final class ShipBuildTest {
         queue.remove().run();
         if (invalid.poll(62) != null) throw new AssertionError("revived stale survey");
         try (var direct = new ShipBuild(Runnable::run, 64, survey, sample(a), sample(b), null, null)) {
-            direct.poll(64);
-            throw new AssertionError("ran pair build in host callback");
-        } catch (java.util.concurrent.CompletionException expected) {
-            if (!(expected.getCause() instanceof IllegalStateException)) throw expected;
+            if (direct.poll(64) != null || !(direct.failure() instanceof IllegalStateException))
+                throw new AssertionError("ran pair build in host callback");
         }
         System.out.println("two complete hulls published once without mutable host input");
     }

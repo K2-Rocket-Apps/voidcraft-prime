@@ -79,6 +79,10 @@ final class TerrainBuild implements AutoCloseable {
         return building.poll(current);
     }
 
+    RuntimeException failure() {
+        return building.failure();
+    }
+
     @Override
     public void close() {
         building.close();
