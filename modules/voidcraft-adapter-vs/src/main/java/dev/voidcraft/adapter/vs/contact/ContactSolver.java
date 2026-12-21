@@ -1627,10 +1627,42 @@ class ContactSolver {
         return lever.x >= 1 && lever.z >= 1 && lever.x <= grid.nx - 1 && lever.z <= grid.nz - 1;
     }
 
+    // A hill or launch platform elsewhere in the survey cannot turn the
+    // seams of an intact local bearing surface into independent edges.
+    // Cover the entire swept centre segment plus the hull cell's bounding
+    // radius. Fall back to individual tiles at steps, holes and long sweeps.
+    private boolean localPlane(TrialCell x, TrialCell y) {
+        if (excavate) return false;
+        var c = y.q.c;
+        int j = c.y() - grid.ly;
+        x.x.sub(rightBody.p, lever);
+        rightBody.q.transformInverse(lever);
+        double sx = lever.x, sz = lever.z;
+        x.y.sub(v.p, lever);
+        v.rot.transformInverse(lever);
+        if (Math.abs(sx - lever.x) > 1 || Math.abs(sz - lever.z) > 1) return false;
+        int x0 = (int) Math.floor(Math.min(sx, lever.x) + rightBody.origin.x - grid.lx - 1);
+        int x1 = (int) Math.floor(Math.max(sx, lever.x) + rightBody.origin.x - grid.lx + 1);
+        int z0 = (int) Math.floor(Math.min(sz, lever.z) + rightBody.origin.z - grid.lz - 1);
+        int z1 = (int) Math.floor(Math.max(sz, lever.z) + rightBody.origin.z - grid.lz + 1);
+        if (x0 < 0 || x1 >= grid.nx || z0 < 0 || z1 >= grid.nz) return false;
+        for (int i = x0; i <= x1; i++) {
+            for (int k = z0; k <= z1; k++) {
+                var cell = at(i, j, k);
+                if (cell == null || cell.open || cell.q.left != cell.q.price
+                        || !cell.q.c.fullCube() || !c.state().equals(cell.q.c.state())
+                        || !c.resistance().equals(cell.q.c.resistance())
+                        || c.protectedTerrain() != cell.q.c.protectedTerrain()
+                        || j + 1 < grid.ny && at(i, j + 1, k) != null) return false;
+            }
+        }
+        return true;
+    }
+
     private boolean onTop(TrialCell x, TrialCell y) {
-        return continuousFloor
-                && x.x.sub(y.x, lever).dot(v.start[1]) >= .5
-                && insideFloor(x.x, rightBody.p, rightBody.q)
+        if (x.x.sub(y.x, lever).dot(v.start[1]) < .5) return false;
+        if (!continuousFloor) return localPlane(x, y);
+        return insideFloor(x.x, rightBody.p, rightBody.q)
                 && insideFloor(x.y, v.p, v.rot);
     }
 

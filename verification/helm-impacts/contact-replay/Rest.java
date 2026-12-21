@@ -13,6 +13,10 @@ import org.joml.Vector3d;
 /** Test static equilibrium using the surviving material before drop5 callback 30416. */
 final class Rest {
     public static void main(String[] args) throws Exception {
+        var mixed = run("floor123", 961, 0, true);
+        var flat = run("floor123", 961, 0);
+        check(mixed.v.distance(flat.v), 0, 1e-8);
+        check(mixed.spin.distance(flat.spin), 0, 1e-8);
         run("floor119", 758);
         run("floor119", 758, 0, true);
         run("floor113", 758);
@@ -78,7 +82,21 @@ final class Rest {
         int high = live ? 256 : 128;
         var grass = ContactMaterial.Resistance.sampled(new dev.voidcraft.domain.collision.CollisionMaterialPort.Sample(
                 new dev.voidcraft.model.block.BlockTypeId("minecraft", "grass_block"), true, .6f, .6f), false);
-        if (pads && tag.equals("rest")) {
+        if (pads && tag.equals("floor123")) {
+            // The exact mixed surface under the rotating wreck at host step 31772.
+            try (var reader = new BufferedReader(new InputStreamReader(
+                    new GZIPInputStream(Files.newInputStream(Path.of(tag + ".rows.gz")))))) {
+                for (var row : reader.lines().toList()) {
+                    var c = row.split(" ");
+                    int x = Integer.parseInt(c[0]), y = Integer.parseInt(c[1]), z = Integer.parseInt(c[2]);
+                    int width = Integer.parseInt(c[3]);
+                    var price = new ContactMaterial.Resistance(Long.parseLong(c[4]), Double.parseDouble(c[5]));
+                    for (int i = 0; i < width; i++)
+                        cells.add(new ContactMaterial.Cell(1, x + i, y, z, c[6], price));
+                }
+            }
+            if (cells.size() != count + 19168) throw new AssertionError("wrong terrain");
+        } else if (pads && tag.equals("rest")) {
             // Preserve the entire 598-cell wreck at exactly the same relative
             // height on a raised platform. A second height is visible outside.
             a.p.y++;
@@ -132,13 +150,13 @@ final class Rest {
             if (Support.holds(m, a, -60, 10)) throw new AssertionError("held through solid ice");
             return a;
         }
-        if (tag.equals("floor119")) {
+        if (tag.equals("floor119") || tag.equals("floor123")) {
             a.v.set(triple(d, 4));
             a.spin.set(triple(d, 7));
             var force = triple(d, 10).add(triple(d, 19)).add(0, -10 * a.mass, 0);
             var torque = triple(d, 13).fma(60 * a.I.m00(), triple(d, 22));
             if (Support.arrest(m, a, -60, force, torque, 1. / 60) != null)
-                throw new AssertionError("held wreck outside 23 bearing points");
+                throw new AssertionError("held an unbalanced wreck");
             corner(m, a, b, d, false);
             return a;
         }
