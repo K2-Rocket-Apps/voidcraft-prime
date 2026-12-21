@@ -1492,3 +1492,17 @@ this stepped surface ran out of iterations. Reusing the last bearing
 estimate for protected terrain closes the new case in 15 passes at
 855.362 J. The local contact calculation still treats the individual
 sides, corners and materials separately.
+
+### Keel 121
+
+At step 25496 the initial projected compression of cells 2295 and
+4709 was 4.00145 mm. The closing pair reached 4.01372 mm with only
+3.99194 mm of projected elastic travel. The former reload law charged
+12.38 micrometres of stroke. That left the pair over its elastic limit,
+so the final geometry check correctly refused the entire proposal.
+
+The new trial pays for at least the excess during renewed closing,
+bounded by actual stroke. The same independent geometry check still
+rejects the pair without its own residual entry. The recorded step now
+resolves in 29 passes with 36.351 kJ, zero new failures and three
+certified partial contacts. This work was absent from the failed live run.

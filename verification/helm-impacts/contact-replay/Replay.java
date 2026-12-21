@@ -513,7 +513,7 @@ class Replay {
             String[] v = line.split(" ");
             int side = Integer.parseInt(v[0]), x = Integer.parseInt(v[1]);
             int y = Integer.parseInt(v[2]), z = Integer.parseInt(v[3]);
-            if (tag.equals("keel115") || tag.equals("keel114") || tag.equals("keel112") || tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
+            if (tag.equals("keel121") || tag.equals("keel115") || tag.equals("keel114") || tag.equals("keel112") || tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
                 if (v.length != 14) throw new AssertionError("missing live resistance");
                 var r = new ContactMaterial.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
                 cells.add(new ContactMaterial.Cell(side, x, y, z, v[4], r));
@@ -616,7 +616,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean measuredContact = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel115", "keel114", "keel112", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel121", "keel115", "keel114", "keel112", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || measuredContact) {
@@ -709,12 +709,21 @@ class Replay {
                 case "keel112" -> 10;
                 case "keel114" -> 2;
                 case "keel115" -> 1;
+                case "keel121" -> 3;
                 default -> 0;
             };
             var audit = m.inspect(a, b);
             if (audit.raw() != expected || audit.unresolved() != 0
                     || m.localOverlaps(a, b) != audit.raw() || m.unresolved(a, b) != audit.unresolved())
                 throw new AssertionError("unresolved contact after the measured step " + audit);
+            if (tag.equals("keel121")) {
+                var key = new ContactSolver.Pair(m.all.get(2295), m.all.get(4709), 0);
+                var residual = m.reloading.remove(key);
+                if (residual == null || !(residual > 0 && residual <= .003991943)
+                        || m.unresolved(a, b) != 1)
+                    throw new AssertionError("overstressed plate left above its reload limit");
+                m.reloading.put(key, residual);
+            }
             if (tag.equals("keel115")) {
                 // Limiting axis changed during the step. No other contact
                 // may borrow the residual allowed for these two plates.
@@ -845,6 +854,7 @@ class Replay {
         run("keel112");
         run("keel114");
         run("keel115");
+        run("keel121");
         run("sky100");
         run("seam");
         run("slip");

@@ -876,8 +876,18 @@ class ContactSolver {
                     // return inside the elastic allowance in this same step.
                     double stroke = reloadStroke(-gap, depth, -2 * gap);
                     if (stroke <= 0) return 2;
-                    if (stroke < depth && hi == 1 && -terminal - stroke <= ramp)
-                        reloading.put(new Pair(x, y, 0), -terminal - stroke);
+                    // A tilted pair may start beyond the projected yield
+                    // travel. While still closing, include the excess in
+                    // the paid trim. Never increase the available stroke
+                    // or certify the remainder without the final SAT check.
+                    if (hi == 1 && stroke < depth) {
+                        double excess = -terminal - ramp;
+                        if (excess <= depth) {
+                            stroke = Math.max(stroke, excess);
+                            double residual = Math.min(ramp, -terminal - stroke);
+                            if (residual > 0) reloading.put(new Pair(x, y, 0), residual);
+                        }
+                    }
                     depth = stroke;
                 } else if (depth < ramp) {
                     double stroke = reloadStroke(-gap, depth, ramp);
