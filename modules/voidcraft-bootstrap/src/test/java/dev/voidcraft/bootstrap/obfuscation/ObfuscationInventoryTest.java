@@ -56,7 +56,7 @@ class ObfuscationInventoryTest {
         String rules = inventory.render();
         List<String> sections = new ArrayList<>(inventory.sections().keySet());
         assertEquals(6, sections.size());
-        assertTrue(sections.get(1).startsWith("2. 10 mixin configs, 90 classes"), sections.get(1));
+        assertTrue(sections.get(1).startsWith("2. 10 mixin configs, 91 classes"), sections.get(1));
         for (String required : List.of(
                 "-keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }",
                 "-keep class dev.voidcraft.adapter.fabric.client.VoidcraftClientBootstrap { *; }",
@@ -64,6 +64,8 @@ class ObfuscationInventoryTest {
                 "-keep class dev.voidcraft.adapter.fabric.client.mixin.LivingEntityRendererGravityMixin { *; }",
                 "-keep class dev.voidcraft.adapter.vs.client.mixin.VsPacketClientThreadMixin { *; }",
                 "-keep class dev.voidcraft.adapter.vs.mixin.ShipWeatherMixin { *; }",
+                "-keep class dev.voidcraft.adapter.vs.mixin.VsContactQueueMixin { *; }",
+                "-keep class dev.voidcraft.adapter.vs.contact.ForceWindow$Body { *; }",
                 "-keep class dev.voidcraft.adapter.vs.mixin.VsShipDeltaFanOutMixin { *; }",
                 "-keep class dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin { *; }",
                 "-keep class dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin { *; }",
