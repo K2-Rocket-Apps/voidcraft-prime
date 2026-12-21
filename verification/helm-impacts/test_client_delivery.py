@@ -33,6 +33,21 @@ class ClientDelivery(unittest.TestCase):
         self.assertEqual((result.visible, result.pending, result.at_turn, result.final), (2, 0, 3, 3))
         require_timely(result)
 
+    def test_orbit145_idle_tick_requires_intact_approach_before_first_change(self):
+        idle = frame(1, 0, 3, 3)
+        second = frame(2, .1999, 3, 3)
+        end = frame(3, -.1, 2, 0)
+        observed = survey([idle, second, end] + self.losses, 3, 2)
+        self.assertEqual((3, 3, 0), (observed.at_turn, observed.visible, observed.pending))
+        for invalid in ([idle, frame(2, 0, 3, 3), end],
+                        [idle, frame(2, .2, 2, 3), end],
+                        [frame(1, -.01, 3, 3), second, end],
+                        [frame(1, 0, 3, 2), second, end],
+                        [idle, frame(2, 0, 6, 3), end],
+                        [idle, frame(3, 1, 3, 3), frame(4, -.1, 2, 0)]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                survey(invalid + self.losses, 3, 2)
+
     def test_final_census_cannot_erase_late_loss(self):
         rows = [frame(1, 80, 3, 3), frame(2, -1, 3, 1), frame(3, -2, 2, 0)]
         result = survey(self.losses + rows, 2, 2)

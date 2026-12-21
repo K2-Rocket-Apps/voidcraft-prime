@@ -63,14 +63,22 @@ def survey(lines, compressed, stock=2436):
             a, b = (int.from_bytes(base64.b64decode(v, validate=True), 'little') for v in fields[2:])
             if max(a,b).bit_length() > 12960:
                 raise ValueError('oversize hull mask')
-            if not frames and (closing <= 0 or a.bit_count() != stock or b.bit_count() != stock):
+            if not frames and (closing < 0 or a.bit_count() != stock or b.bit_count() != stock):
                 raise ValueError('missing intact, approaching hulls')
             frames.append((tick, closing, a | (b << 12960)))
     if not frames or not 0 < compressed <= len(losses):
         raise ValueError('missing observations')
     turn = None
     previous = baseline = frames[0][2]
+    # A short approach can start inside the sampling volume at rest.
+    # Keep every tick and require an unchanged, intact positive approach
+    # before giving any credit for visible damage or outward movement.
+    approaching = False
     for tick, closing, hull in frames:
+        if not approaching:
+            if closing < 0 or hull != baseline:
+                raise ValueError('missing intact, approaching hulls')
+            approaching = closing > 0
         if hull & ~previous or (baseline ^ hull) & ~paid:
             raise ValueError('unexpected client geometry')
         if closing < 0 and turn is None:
