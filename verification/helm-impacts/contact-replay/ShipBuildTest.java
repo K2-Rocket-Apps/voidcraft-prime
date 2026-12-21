@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.vs.contact;
 
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -11,6 +13,51 @@ final class ShipBuildTest {
         return new ShipContact.Sample(b.p, b.origin, b.q, b.v, b.spin, b.mass, b.I);
     }
 
+    private static ShipBuild.Survey capture(java.util.List<ContactMaterial.Cell> cells,
+            IdentityHashMap<ContactMaterial.Cell, Double> kg) {
+        var source = new java.util.HashMap<BlockCell, ContactMaterial.Cell>();
+        for (var c : cells) source.put(new BlockCell(c.x(), c.y(), c.z()), c);
+        var left = BlockRegion.between(new BlockCell(-28669965, 128, 12290026),
+                new BlockCell(-28669939, 137, 12290073));
+        // Deliberately different extents, including empty sections.
+        var right = BlockRegion.between(new BlockCell(-28665870, 127, 12290024),
+                new BlockCell(-28665841, 140, 12290075));
+        var ticket = new ShipBuild.Capture(left, right, 17);
+        int[] seen = {0}, remaining = {0};
+        ShipBuild.Source reader = (side, x, y, z) -> {
+            if (remaining[0] < 0) throw new AssertionError("unbudgeted read");
+            seen[0]++;
+            var c = source.get(new BlockCell(x, y, z));
+            return c == null ? null : new ShipBuild.Voxel(c, kg.get(c));
+        };
+        if (ticket.advance(17, reader, () -> false) != null || seen[0] != 0)
+            throw new AssertionError("empty allowance");
+        ShipBuild.Survey result;
+        do {
+            remaining[0] = 37;
+            result = ticket.advance(17, reader, () -> remaining[0]-- > 0);
+        } while (result == null && seen[0] <= left.cellCount() + right.cellCount());
+        if (result == null || seen[0] != left.cellCount() + right.cellCount()
+                || !result.matchesMass(2516200, 2516200)) throw new AssertionError("incomplete pair");
+        expectClosed(() -> ticket.advance(17, reader, () -> true));
+        var stale = new ShipBuild.Capture(left, right, 21);
+        remaining[0] = 11;
+        stale.advance(21, reader, () -> remaining[0]-- > 0);
+        expectClosed(() -> stale.advance(22, reader, () -> true));
+        expectClosed(() -> stale.advance(21, reader, () -> true));
+        var wrong = new ShipBuild.Capture(left, right, 17);
+        expectClosed(() -> wrong.advance(17, (side, x, y, z) -> new ShipBuild.Voxel(cells.get(0), 123), () -> true));
+        expectClosed(() -> wrong.advance(17, reader, () -> true));
+        return result;
+    }
+
+    private static void expectClosed(Runnable action) {
+        try {
+            action.run();
+            throw new AssertionError("accepted invalid survey");
+        } catch (IllegalStateException expected) { }
+    }
+
     public static void main(String[] args) throws Exception {
         var poses = Files.readAllLines(Path.of("approach100.txt"));
         var a = Replay.body(poses.get(0));
@@ -19,10 +66,16 @@ final class ShipBuildTest {
         var weights = Erosion.measuredWeights();
         var kg = new IdentityHashMap<ContactMaterial.Cell, Double>();
         for (var cell : cells) kg.put(cell, weights.get(cell.state().substring(6, cell.state().indexOf('}'))));
-        var survey = new ShipBuild.Survey(cells, kg);
+        var copied = new ShipBuild.Survey(cells, kg);
+        var survey = capture(cells, kg);
         cells.clear();
         kg.clear();
         var queue = new ArrayDeque<Runnable>();
+        var original = new ShipBuild(queue::add, 58, copied, sample(a), sample(b), null, null);
+        var copyWorker = new Thread(queue.remove());
+        copyWorker.start();
+        copyWorker.join();
+        if (original.poll(58) == null) throw new AssertionError("copied survey aliased caller input");
         // Orbit155 surveyed 4,872 cells before Classic caught up with
         // the newly spawned second hull (122,500 of 2,516,200 kg).
         var partial = new ShipContact.Sample(b.p, b.origin, b.q, b.v, b.spin, 122500, b.I);

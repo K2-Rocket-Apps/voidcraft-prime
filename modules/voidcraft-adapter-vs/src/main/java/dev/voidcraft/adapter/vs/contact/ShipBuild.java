@@ -1,20 +1,111 @@
 package dev.voidcraft.adapter.vs.contact;
 
+import dev.voidcraft.model.space.BlockRegion;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.Executor;
+import java.util.function.BooleanSupplier;
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 /** Build an isolated pair before first contact. A pending survey cannot claim a native pair. */
 public final class ShipBuild implements AutoCloseable {
+    public record Voxel(ContactMaterial.Cell cell, double kilograms) {
+        public Voxel {
+            Objects.requireNonNull(cell);
+            if (!(kilograms > 0 && Double.isFinite(kilograms)))
+                throw new IllegalArgumentException("invalid measured voxel mass");
+        }
+    }
+
+    @FunctionalInterface
+    public interface Source {
+        /** Null denotes verified air. Throw if the position cannot be measured. */
+        Voxel read(int side, int x, int y, int z);
+    }
+
+    /** Server thread only. The generation covers both ship epochs, extents, shapes and materials. */
+    public static final class Capture {
+        private final Thread owner = Thread.currentThread();
+        private final BlockRegion[] regions;
+        private final long generation;
+        private final List<ContactMaterial.Cell> cells = new ArrayList<>();
+        private final IdentityHashMap<ContactMaterial.Cell, Double> weights = new IdentityHashMap<>();
+        private final double[] mass = new double[2];
+        private int side, x, y, z;
+        private boolean active, closed;
+
+        public Capture(BlockRegion left, BlockRegion right, long generation) {
+            regions = new BlockRegion[]{Objects.requireNonNull(left), Objects.requireNonNull(right)};
+            this.generation = generation;
+            startRegion();
+        }
+
+        private void startRegion() {
+            var min = regions[side].min();
+            x = min.x();
+            y = min.y();
+            z = min.z();
+        }
+
+        /** Every cell, including air, uses a permit. No source survives a tick boundary. */
+        public Survey advance(long current, Source source, BooleanSupplier permits) {
+            if (Thread.currentThread() != owner || closed || active)
+                throw new IllegalStateException("inactive hull capture");
+            active = true;
+            try {
+                if (current != generation) throw new IllegalStateException("stale hull capture");
+                while (permits.getAsBoolean()) {
+                    var voxel = source.read(side, x, y, z);
+                    if (voxel != null) {
+                        var cell = voxel.cell();
+                        if (cell.side() != side || x != cell.x() || y != cell.y() || z != cell.z())
+                            throw new IllegalStateException("wrong surveyed cell");
+                        cells.add(cell);
+                        weights.put(cell, voxel.kilograms());
+                        mass[side] += voxel.kilograms();
+                    }
+                    var max = regions[side].max();
+                    if (z < max.z()) { z++; continue; }
+                    z = regions[side].min().z();
+                    if (y < max.y()) { y++; continue; }
+                    y = regions[side].min().y();
+                    if (x < max.x()) { x++; continue; }
+                    if (!(mass[side] > 0 && Double.isFinite(mass[side])))
+                        throw new IllegalStateException("empty or invalid hull");
+                    if (++side == regions.length) {
+                        closed = true;
+                        return new Survey(this);
+                    }
+                    startRegion();
+                }
+                return null;
+            } catch (RuntimeException | Error invalid) {
+                closed = true;
+                throw invalid;
+            } finally {
+                active = false;
+            }
+        }
+    }
+
     /** Freeze on the survey writer. Only immutable cells and their measured masses cross threads. */
     public static final class Survey {
         private final List<ContactMaterial.Cell> cells;
         private final double[] mass = new double[2];
         private final IdentityHashMap<ContactMaterial.Cell, Double> kilograms;
+
+        // Capture is sealed before transfer. Avoid copying an entire capital
+        // ship on the server tick that happened to read the final voxel.
+        private Survey(Capture capture) {
+            cells = capture.cells;
+            kilograms = capture.weights;
+            System.arraycopy(capture.mass, 0, mass, 0, mass.length);
+        }
 
         public Survey(List<ContactMaterial.Cell> cells, Map<ContactMaterial.Cell, Double> kilograms) {
             this.cells = List.copyOf(cells);
