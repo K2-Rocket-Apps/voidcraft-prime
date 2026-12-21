@@ -103,7 +103,7 @@ final class VsPairContact {
         }
     }
 
-    private static ShipContact.Sample sample(PhysShip ship) {
+    static ShipContact.Sample sample(PhysShip ship) {
         var t = ship.getTransform();
         return new ShipContact.Sample(t.getPosition(), t.getPositionInModel(), t.getRotation(), ship.getVelocity(),
                 ship.getAngularVelocity(), ship.getMass(), ship.getMomentOfInertia());

@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.adapter.vs.contact.ShipContact;
 import dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor;
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
 import dev.voidcraft.domain.collision.CollisionGeometryPort;
@@ -350,6 +351,19 @@ public final class VsShipAdapter {
 
     private final VsCollisionSettings collisionEngine;
     private final VsContactFilters contactFilters = new VsContactFilters();
+    private final AtomicReference<VsPairDriver> preparedPair = new AtomicReference<>();
+
+    // Isolated survey only. An owner must first reserve delivery and authorize both hulls.
+    // Never replace a held or failed contact with a subsequent server survey.
+    VsPairDriver preparePair(VsContactFilters.Pair key, long leftId, ShipContact contact, Vector3dc gravity,
+            double accelerationBound, int budget, ShipContact.Permission permission, Runnable rejected) {
+        if (!"KRUNCH_CLASSIC".equals(collisionEngine.engine().configuredBackend())
+                || !witnessLevels.containsKey(key.dimension())) return null;
+        var driver = new VsPairDriver(contactFilters, key, leftId, contact, gravity, accelerationBound,
+                budget, permission, rejected);
+        return preparedPair.compareAndSet(null, driver) ? driver : null;
+    }
+
     private final CollisionStepRing witnessSteps = new CollisionStepRing(CollisionStepRing.CAPACITY);
     private Set<CollisionDimension> witnessDimensions = Set.of();
     private volatile Map<String, DimensionKey> witnessLevels = Map.of();
@@ -2054,6 +2068,9 @@ public final class VsShipAdapter {
         CollisionStepRing.Producer witnessProducer = witnessDimension == null ? null : witnessSteps.producer();
         long capturedAt = witnessProducer == null ? 0 : System.nanoTime();
         long dimensionStep = witnessProducer == null ? 0 : witnessDimensionSteps.merge(witnessDimension, 1L, Long::sum);
+        var prepared = preparedPair.get();
+        var driver = prepared != null && prepared.in(level.getDimension()) ? prepared : null;
+        if (driver != null) driver.expire();
         List<CollisionStepRing.Body> witnessBodies = null;
         long witnessCaptureNanos = witnessProducer == null ? 0 : System.nanoTime() - capturedAt;
         boolean witnessOverflow = false;
@@ -2137,6 +2154,9 @@ public final class VsShipAdapter {
             }
             witnessCaptureNanos += System.nanoTime() - witnessStarted;
         }
+        if (driver != null && (witnessLevelSnapshot != witnessLevels || witnessOverflow || witnessBodies == null)) {
+            driver.missingStep();
+        }
         if (witnessLevelSnapshot != witnessLevels) {
             return;
         }
@@ -2144,8 +2164,13 @@ public final class VsShipAdapter {
             witnessProducer.refuseStep();
         } else if (witnessBodies != null) {
             long began = System.nanoTime();
+            // Resistance needs the filter state before the force queues drain. A held
+            // pair can release on this very step. Keep pristine bodies for publication.
+            var original = driver == null ? null : new ArrayList<>(witnessBodies);
+            boolean nativeLoad = false;
             if (!contactFilters.empty()
                     && !markOwnedIntervals(level.getDimension(), witnessDimension, views, witnessBodies)) {
+                if (driver != null) driver.missingStep();
                 witnessProducer.refuseStep();
                 return;
             }
@@ -2153,6 +2178,10 @@ public final class VsShipAdapter {
                 PhysShip a = contactBody(level, views, resistance.a());
                 PhysShip b = resistance.b() == null ? null : contactBody(level, views, resistance.b());
                 if (a == null || resistance.b() != null && b == null) { continue; }
+                if (driver != null && resistance.b() != null && driver.matches(
+                        resistance.a().sample().kinematics().ship(), resistance.b().sample().kinematics().ship())) {
+                    nativeLoad = true;
+                }
                 WorldPoint at = resistance.at();
                 var point = new Vector3d(at.x(), at.y(), at.z());
                 var force = resistance.impulse().scaled(1 / delta);
@@ -2163,11 +2192,44 @@ public final class VsShipAdapter {
                     b.applyWorldForce(new Vector3d(-force.x(), -force.y(), -force.z()), point);
                 }
             }
+            if (driver != null) {
+                long cost = witnessCaptureNanos + System.nanoTime() - began;
+                String dimension = level.getDimension();
+                if (driver.schedule(level, witnessDimension, witnessDimensionSteps, dimensionStep, delta,
+                        id -> witnessLevelSnapshot == witnessLevels
+                                ? liveWitness(id, witnessDimension, original) : null, nativeLoad, () -> {
+                            long marking = System.nanoTime();
+                            if (witnessLevels != witnessLevelSnapshot
+                                    || !markOwnedIntervals(dimension, witnessDimension, physicsViews.get(), original)) {
+                                witnessProducer.refuseStep();
+                            } else {
+                                witnessProducer.offer(new CollisionStepRing.Step(witnessDimension, collisionStep,
+                                        dimensionStep, capturedAt, original, collisionEngine.engine(),
+                                        cost + System.nanoTime() - marking));
+                            }
+                            if (driver.released()) preparedPair.compareAndSet(driver, null);
+                        }, witnessProducer::refuseStep)) return;
+            }
             witnessCaptureNanos += System.nanoTime() - began;
             witnessProducer.offer(new CollisionStepRing.Step(
                     witnessDimension, collisionStep, dimensionStep, capturedAt, witnessBodies,
                     collisionEngine.engine(), witnessCaptureNanos));
         }
+    }
+
+    private ShipHandle liveWitness(long id, DimensionKey dimension, List<CollisionStepRing.Body> bodies) {
+        ShipHandle ship = null;
+        for (var view : physicsViews.get()) {
+            if (view.engineId() != id || !dimension.equals(view.dimension())) continue;
+            if (ship != null) return null;
+            ship = view.bridge().incarnation().ship();
+        }
+        if (ship == null) return null;
+        int matches = 0;
+        for (var body : bodies) {
+            if (ship.equals(body.sample().kinematics().ship())) matches++;
+        }
+        return matches == 1 ? ship : null;
     }
 
     private boolean markOwnedIntervals(String dimension, DimensionKey key, List<PhysicsShipView> views,

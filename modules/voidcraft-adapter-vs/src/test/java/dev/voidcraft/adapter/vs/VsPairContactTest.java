@@ -117,6 +117,96 @@ class VsPairContactTest {
     }
 
     @Test
+    void losingTheDimensionWhileOneDrainIsPendingRefusesExactlyThatStep() throws IOException {
+        var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
+        var contact = prepare(install(9, poses.get(0)), install(5, poses.get(1)));
+        var filters = new VsContactFilters();
+        var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
+        var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
+                (cell, before, after) -> true, () -> failures++);
+        var refused = new ArrayList<Long>();
+        assertTrue(driver.schedule(level, space, Map.of(space, 1L), 1, DT, ids::get, false,
+                () -> failures++, () -> refused.add(1L)));
+        drain(5);
+        // No local clock advances once the witness dimension is detached.
+        driver.missingStep();
+        driver.missingStep();
+        assertFalse(((ForceWindow.Body) ships.get(9L)).contactSlot().armed());
+        assertFalse(((ForceWindow.Body) ships.get(5L)).contactSlot().armed());
+        assertEquals(1, failures);
+        assertEquals(List.of(1L), refused);
+        assertEquals(0, disables);
+        assertEquals(0, contact.issued());
+        assertTrue(driver.retire(0));
+    }
+
+    @Test
+    void adapterSchedulesOneReactionAndOnlyPublishesAfterTheSecondDrain() throws IOException {
+        var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
+        var a = install(9, poses.get(0));
+        var b = install(5, poses.get(1));
+        var contact = prepare(a, b);
+        var filters = new VsContactFilters();
+        var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
+        var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
+                (cell, before, after) -> true, () -> failures++);
+        var clocks = new HashMap<DimensionKey, Long>();
+        var observed = new ArrayList<Boolean>();
+        var refused = new ArrayList<Long>();
+        Runnable publish = () -> observed.add(filters.owns(key));
+        // An already submitted ordinary load makes the pair ineligible for this interval.
+        clocks.put(space, 1L);
+        assertFalse(driver.schedule(level, space, clocks, 1, DT, ids::get, true, publish, () -> refused.add(1L)));
+        assertFalse(((ForceWindow.Body) ships.get(9L)).contactSlot().armed());
+        assertTrue(observed.isEmpty());
+        clocks.put(space, 2L);
+        assertTrue(driver.schedule(level, space, clocks, 2, DT, ids::get, false, publish, () -> refused.add(2L)));
+        drain(9);
+        assertTrue(observed.isEmpty());
+        assertEquals(0, disables);
+        drain(5);
+        assertEquals(List.of(true), observed);
+        assertEquals(1, disables);
+        assertEquals(2, forces.size());
+        assertTrue(forces.get(0).length() > 0);
+        assertTrue(forces.get(0).add(forces.get(1), new Vector3d()).length() < 1e-4);
+        assertEquals(0, failures);
+        clocks.put(space, 3L);
+        assertTrue(driver.schedule(level, space, clocks, 3, DT, ids::get, false, publish, () -> refused.add(3L)));
+        drain(5);
+        clocks.put(space, 4L);
+        driver.expire();
+        assertEquals(List.of(3L), refused);
+        assertEquals(1, failures);
+        assertEquals(List.of(true), observed);
+        assertTrue(filters.owns(key));
+        assertFalse(((ForceWindow.Body) ships.get(9L)).contactSlot().armed());
+        assertTrue(driver.retire(0));
+    }
+
+    @Test
+    void preflightStaysNativeOutsideTheSweepAndRejectsReboundIdentities() throws IOException {
+        var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
+        var a = install(9, poses.get(0));
+        var b = install(5, poses.get(1));
+        var contact = prepare(a, b);
+        var filters = new VsContactFilters();
+        var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
+        var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
+                (cell, before, after) -> true, () -> failures++);
+        ((Vector3d) b.center()).z -= 100;
+        assertFalse(driver.schedule(level, space, Map.of(space, 1L), 1, DT, ids::get, false,
+                () -> failures++, () -> failures++));
+        ((Vector3d) b.center()).z += 100;
+        assertFalse(driver.schedule(level, space, Map.of(space, 2L), 2, DT,
+                id -> id == 5 ? handle(33) : ids.get(id), false, () -> failures++, () -> failures++));
+        assertFalse(((ForceWindow.Body) ships.get(5L)).contactSlot().armed());
+        assertEquals(0, failures);
+        assertEquals(0, disables);
+        assertTrue(driver.retire(0));
+    }
+
+    @Test
     void changedScaleCannotReleaseAnOwnedPair() throws IOException {
         withdraw(true);
     }

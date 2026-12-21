@@ -19,6 +19,31 @@ import org.valkyrienskies.core.impl.game.ships.PhysShipImpl;
 /** Pin the queues to the Classic implementation shipped in the actual mod jar. */
 class VsContactQueueContractTest {
     @Test
+    void ordinaryCallbackChecksNativeResistanceBeforeSchedulingThePreparedPair() throws IOException {
+        var calls = new ArrayList<String>();
+        try (var file = VsShipAdapter.class.getResourceAsStream("VsShipAdapter.class")) {
+            assertNotNull(file);
+            new ClassReader(file).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(int flags, String name, String desc, String sig, String[] errors) {
+                    if (!name.equals("onPhysicsTick")) return null;
+                    return new MethodVisitor(Opcodes.ASM9) {
+                        @Override
+                        public void visitMethodInsn(int op, String owner, String method, String type, boolean iface) {
+                            if (owner.endsWith("/VsPairDriver") || owner.endsWith("/CollisionStepRing"))
+                                calls.add(method);
+                        }
+                    };
+                }
+            }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        }
+        assertTrue(calls.contains("expire"), calls.toString());
+        assertTrue(calls.indexOf("resistance") > calls.indexOf("expire"), calls.toString());
+        assertTrue(calls.indexOf("schedule") > calls.indexOf("resistance"), calls.toString());
+        assertEquals(1, Collections.frequency(calls, "schedule"));
+    }
+
+    @Test
     void originalDrainUsesTheObservedQueuesInOrder() throws IOException {
         var target = PhysShipImpl.class;
         var path = target.getName().replace('.', '/') + ".class";

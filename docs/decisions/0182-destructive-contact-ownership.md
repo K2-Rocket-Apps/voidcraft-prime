@@ -20,17 +20,23 @@ for the last owned interval. Ship handles include the incarnation. Either
 endpoint can identify the pair, independent of traversal order. Claiming
 the ground leaves ship contacts visible and vice versa.
 
-The physics callback retires any matching older forecast before testing
-the load, even for a frozen participant. The handoff cannot revive it.
-A claim must be present on the samples passed to both resistance and the
-ring writer. These guards do not grant ownership, journal edits or switch
-on a production solver. The adapter now builds both uses from the same snapshot
-of its confirmed filters after acquisition or release. With no filters it
-keeps the existing capture path. A missing, reassigned or duplicate
-binding refuses the whole sample before either use. The snapshot uses
-the dimension and the full ship incarnation and includes both ends of
-a ship pair. Multiple peers share one immutable set per body. Acquisition
-itself is still limited to the disposable flight rig.
+The physics callback retires an older forecast on a confirmed claim
+before testing the load, even for a frozen participant. A prepared
+survey alone cannot suppress ordinary resistance. Each callback checks
+the confirmed filters before submitting ordinary loads. If the native
+path already submitted a load on this pair, the solver must skip
+acquisition for this interval. Other loads enter the measured force
+queues. A single isolated pair may be prepared at a time.
+
+Acquisition and release take effect when the last force queue drains.
+At that point the adapter attaches the new confirmed filter state to a
+fresh copy of the original observations, including both ship epochs.
+Reusing the list marked before applying resistance would leave a stale
+claim on release and omit the first claim on acquisition. Publication
+uses the original callback number, dimension step and producer. A failed
+drain refuses the observation. Loss of an admitted dimension cancels
+an outstanding window even if its clock no longer advances. A failed
+owned contact retains its filter for recovery.
 
 The adapter also checks existing pairs before calling the engine. Within
 one dimension an engine ID can identify only one ship incarnation, each
@@ -122,7 +128,9 @@ a filter that still belongs to an earlier binding. Ground is represented
 by the actual ground body ID and no second ship handle. A rejected disable
 leaves no record. A rejected enable leaves the record intact. This table
 does not own engine objects, decide eligibility, or certify geometry.
-The normal callback reads this table but does not yet disable contacts.
+The normal callback can dispatch an explicitly prepared Classic pair.
+Only the isolated live harness supplies this authorization. The game
+still needs a server admission and recovery policy before automatic use.
 
 In the filter44 integrated test the first acquisition succeeded at
 4.181 m positive clearance. Release succeeded at 0.208 m, followed by a
@@ -171,9 +179,9 @@ An advisory edit wake may only drain on the binding thread. Skipping
 a wake does not confirm a receipt. Recovery of undelivered work on
 shutdown remains a separate requirement.
 
-The registered hook alone arms no bodies. The live qualification
-harness supplies the owner, independent wrapper observer and dispatch
-guard. None of the wrapper instrumentation, obfuscated dispatch hook
+The registered hook alone arms no bodies. The adapter schedules a
+prepared survey from the level callback. The live qualification harness
+supplies the survey, edit permission and independent wrapper observer. None of the wrapper instrumentation, obfuscated dispatch hook
 or experimental world editor is required by the queue mixin. A normal
 server cannot enable this path until it has the authorization, recovery
 and release protocol described above.
