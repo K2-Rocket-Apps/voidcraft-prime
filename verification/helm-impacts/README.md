@@ -2927,3 +2927,50 @@ over 16.01 m between submissions. The server tick peaked at 217.54 ms.
 There were still 261 native cube overlaps at shutdown. The surviving
 eroded shapes passed the sampled overlap check, but the apparent
 pass-through, edit backlog and native handoff still fail acceptance.
+
+### Powered compression ledger
+
+Use `python3 powered_pair.py client.log 1 2` for the two native body indices
+in survey order. The window starts at first work and ends immediately
+before the first measured outward step. All quantities below are GJ of
+world-frame kinetic energy, including rotation. Initial normal energy is
+a separate relative-motion quantity. In vs5ac it was 18.646 GJ.
+
+| Flight | Native initial | External | Response | Mass rebuild | Native final | Active final |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| vs3aa | 37.291 | +7.829 | +1.832 | −1.203 | 45.748 | 35.582 |
+| vs5ac | 37.295 | +3.948 | −20.030 | −2.210 | 19.003 | 17.690 |
+
+Use the measured wrapper dispatch fence to separate pre-existing forces
+and torques from the mapped response. Integrate each against the midpoint
+velocity of each of Classic's twenty substeps. Account separately for
+spin normalization and changes of native mass and inertia at measured
+end velocity. Native residual magnitudes were below 0.20 J in both runs.
+The positive response in vs3aa pertains to bodies still carrying failed
+material. It warrants checking the rest of the flight through rebuild
+and handoff before drawing conclusions about conservation.
+
+| Flight | Drive forecast | Material work | Exported with failures | Transport to next measurement |
+| --- | ---: | ---: | ---: | ---: |
+| vs3aa | +4.018 | −6.314 | −3.033 | +3.621 |
+| vs5ac | +1.998 | −18.755 | −4.588 | +1.740 |
+
+For surviving material start from the same initial energy. Reconstruct
+the mean drive forecast, apply the recorded impulse and invert the native
+torque mapping. Compare the kinetic loss and energy carried out at cut
+velocity to the recorded work and export independently per step.
+Transport is the measured change from this post-cut state to the next
+active sample. It includes the rest of the external drive and integration
+effects. It cannot independently establish the source of every joule.
+The native and active tables are two views of the same motion.
+
+vs5ac was the equal-grade repeat with the bearing guard, using automated
+client helm input. Closing speed was 101.32 m/s. The hulls advanced
+20.56 m relative to one another. The saved world matched 233 target and
+410 attacker losses. The target lost four reactor cores and the attacker
+lost its helm. Hover and reverse received empty acknowledgements. This
+fails the recovery check. Only 335 of 643 failures were applied at
+reversal. The main pass drew four of 19 loss stages, including two before
+reversal. The peak server tick was 144.78 ms and 341 native cube pairs
+still overlapped at shutdown. The preceding vs5ab client exited with
+status 137, so its partial recording lacks a verified final census.

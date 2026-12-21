@@ -32,7 +32,7 @@ def advance(v, w, mass, moment, q, loads, *, orientation=False, gravity_y=-10.):
     return turn if orientation else (linear, angular)
 
 
-def _integrate(v, w, mass, moment, q, loads, gravity_y):
+def _integrate(v, w, mass, moment, q, loads, gravity_y, observe=None):
     displacement = [0., 0., 0.]
     if min(mass, moment) <= 0 or abs(math.hypot(*q) - 1) > 1e-8:
         raise ValueError('invalid body')
@@ -48,12 +48,16 @@ def _integrate(v, w, mass, moment, q, loads, gravity_y):
                 m = cross(rotate(q, arm), a)
                 for i in range(3):
                     t[i] += m[i]
+        if observe is not None:
+            initial = v + w
         v = [x + y / (1200 * mass) for x, y in zip(v, f)]
         for i in range(3):
             displacement[i] += v[i] / 1200
         raw = [x + y / (1200 * moment) for x, y in zip(w, t)]
         scale = math.hypot(2400., *raw)
         w = [x * 2400 / scale for x in raw]
+        if observe is not None:
+            observe(initial, v + w, q, f + t, raw)
         axis = [x / scale for x in raw]
         s = 2400 / scale
         turn = cross(axis, q[:3])
