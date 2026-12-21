@@ -18,7 +18,7 @@ class Residual(NamedTuple):
     angular: float
 
 
-def advance(v, w, mass, moment, q, loads):
+def advance(v, w, mass, moment, q, loads, *, orientation=False):
     if min(mass, moment) <= 0 or abs(math.hypot(*q) - 1) > 1e-8:
         raise ValueError('invalid body')
     v, w = list(v), list(w)
@@ -44,7 +44,7 @@ def advance(v, w, mass, moment, q, loads):
             s*q[3] - math.fsum(axis[i]*q[i] for i in range(3))]
     if not all(map(math.isfinite, v + w)):
         raise ValueError('invalid integration')
-    return v, w
+    return q if orientation else (v, w)
 
 
 def pair(lines, ids):
@@ -136,3 +136,67 @@ def audit(lines, ids, *, landing):
     if not out:
         raise ValueError('no measured intervals')
     return out
+
+
+def before_contact(lines, step, ships):
+    """Split contact commands from forces already scheduled before the solve."""
+    by_ship, incoming, outgoing = {}, {}, {}
+    frame = {}
+    dispatch = None
+    for line in lines:
+        p = line.partition('VCLOAD ADD ')[2].split()
+        if p and int(p[1]) == step:
+            batch, _, body, key, *raw = p
+            if dispatch is not None and dispatch != batch:
+                raise ValueError('multiple physics batches')
+            dispatch = batch
+            vec = list(map(float, raw))
+            if (key not in ('P', 'T', 'RT', 'F') or len(vec) != (6 if key == 'P' else 3)
+                    or not all(map(math.isfinite, vec))):
+                raise ValueError('invalid force')
+            target = outgoing if by_ship else incoming
+            target.setdefault(int(body), []).append((key, vec[:3], vec[3:]))
+        p = line.partition('VCLOADMAP ')[2].split()
+        if p and int(p[0]) == step:
+            ship, body = map(int, p[1:3])
+            if ship in by_ship or len(p) != 9:
+                raise ValueError('duplicate or incomplete binding')
+            by_ship[ship] = body, list(map(float, p[3:]))
+        p = line.partition('VCERODE ')[2].split()
+        if p and p[0] in ('INPUT', 'EXTERNAL', 'MAPPED') and int(p[1]) == step:
+            if p[0] in frame:
+                raise ValueError('duplicate frame')
+            frame[p[0]] = list(map(float, p[2:]))
+            if len(frame[p[0]]) != dict(INPUT=28, EXTERNAL=8, MAPPED=12)[p[0]] or not all(
+                    map(math.isfinite, frame[p[0]])):
+                raise ValueError("invalid scheduled frame")
+    if (set(by_ship) != set(ships) or len(set(ships)) != 2 or len(ships) != 2
+            or len(incoming) != 2 or {v[0] for v in by_ship.values()} != incoming.keys()
+            or not outgoing.keys() <= incoming.keys() or not {'INPUT', 'EXTERNAL'} <= frame.keys()):
+        raise ValueError(f'incomplete body binding at {step}')
+    result = []
+    for side, ship in enumerate(ships):
+        body, expected = by_ship[ship]
+        i = side * 3
+        q = frame['INPUT'][18+4*side:22+4*side]
+        force, torque = [0.]*3, [0.]*3
+        for kind, vec, arm in incoming[body]:
+            load = rotate(q, vec) if kind == 'RT' else vec
+            total = torque if kind.endswith('T') else force
+            for j in range(3):
+                total[j] += load[j]
+            if arm:
+                torque = [x+y for x, y in zip(torque, cross(rotate(q, arm), vec))]
+        if not (math.dist(force+torque, expected) < 1e-5 and
+                math.dist(force, frame['EXTERNAL'][2+i:5+i]) < 1e-5):
+            raise ValueError(f'incorrect external force or torque at {step}')
+        mapped = frame.get('MAPPED', [0.]*12)
+        wanted = {key: mapped[j:j+3] for key, j in [('P', i), ('T', i+6)] if any(mapped[j:j+3])}
+        for key, vec, arm in outgoing.get(body, ()):
+            if (key not in wanted or math.hypot(*arm) > 1e-6 or
+                    not math.dist([x/60 for x in vec], wanted.pop(key)) < 1e-6):
+                raise ValueError(f'wrong or repeated contact load at {step}')
+        if wanted:
+            raise ValueError(f'missing reaction at {step}')
+        result.append(incoming[body])
+    return result

@@ -1519,3 +1519,35 @@ floor, verify a complete local patch around the swept hull cell before
 using continuous support. Individual tiles still apply at edges, material
 changes and steps. Rest compares this survey with a flat control. Both
 spend 68.19 kJ in seven passes and agree in translation and spin.
+
+### Using scheduled loads before collision submission
+
+The isolated keel126 hook collects world and body torques, central forces
+and world forces at rotating arms after the normal Java force queues and
+before physics dispatch. It then solves, submits only the new commands and
+checks the resulting wrapper trace. This requires an implementation-specific
+hook. Production has no hook enabled. A body-relative force is unsupported
+by the experimental collector and invalidates the run.
+
+HostLoads supplies the moving arms and torque to each orientation trial.
+WrenchTest removes the two known contact commands per ship from the real
+keel125 strike, reapplies them once, and predicts the next speed and spin
+for both ships. It also checks a free interval on the descent. With the
+prior single-lever forecast, spin missed by 1.40e-5 rad/s.
+
+In keel126 the 60.16 m/s ram cost 1,433 blocks and 4.370 GJ. The 45.15 m/s
+landing cost 296 more and 1.088 GJ. The save held 3,143 survivors. Fourteen
+secondary observations crossed generation changes. The original coast audit
+rejected step 26738 because a single rotating lever did not explain the
+correction. The measured check uses only loads before VCLOADMAP to predict
+the coast sweep and checks the contact commands after that boundary. All
+99 pair intervals after the unrecorded claim had matching commands.
+Use host_balance.py --ships with the two VS IDs in survey order on a full
+capture starting before claim. Missing bindings fail this check.
+
+At step 36440 the 797-cell rolling wreck exhausted the solve budget. Tiny
+changes in the sign of the linear residual triggered repeated bisection
+and a restart at zero load. Only bisect when the earlier correction could
+actually move the projected centre by more than the sweep resolution.
+The replay includes the exact applied loads and full pad. It converges in
+nine passes with 797.725 J. Final tolerances and the pass budget are unchanged.

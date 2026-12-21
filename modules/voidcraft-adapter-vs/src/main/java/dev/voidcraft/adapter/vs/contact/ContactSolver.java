@@ -215,7 +215,11 @@ class ContactSolver {
                 Vector3d initialSpin,
                 Vector3d lever,
                 Vector3d scaledForce,
-                Vector3d angularChange) {}
+                Vector3d angularChange, HostLoads scheduled, double inertia) {
+            Drive(Vector3d initialSpin, Vector3d lever, Vector3d scaledForce, Vector3d angularChange) {
+                this(initialSpin, lever, scaledForce, angularChange, null, 0);
+            }
+        }
 
         Drive drive;
 
@@ -234,6 +238,8 @@ class ContactSolver {
         // impulse sum omits normalization and the moving drive lever.
         static Vector3d endSpin(Drive drive, Vector3d change, double dt, Quaterniond rot) {
             var omega = new Vector3d(drive.initialSpin());
+            if (drive.scheduled() != null)
+                return drive.scheduled().integrate(omega, change, dt, drive.inertia(), rot);
             var lever = new Vector3d(drive.lever());
             var force = drive.scaledForce();
             var torque =
@@ -2163,7 +2169,12 @@ class ContactSolver {
                 // magnified the previous residual by over two doublings along
                 // its own direction, bisect before updating the secant history.
                 double rx = p.x - j.x, ry = p.y - j.y, rz = p.z - j.z;
-                if (pass >= firstSecant && previousResidual.dot(rx, ry, rz) < -4 * previousResidual.lengthSquared()) {
+                // A sign flip in a correction smaller than the geometric
+                // resolution carries no evidence that a corner crossed the
+                // contact. Keep refining the measured force and moment
+                // instead of bisecting until the warm start is discarded.
+                if (pass >= firstSecant && .525 * dt * previousResidual.length() > EPS * a.mass
+                        && previousResidual.dot(rx, ry, rz) < -4 * previousResidual.lengthSquared()) {
                     p.lerp(new Vector3d(lastX[0], lastX[1], lastX[2]), .5);
                     q.lerp(new Vector3d(lastX[3], lastX[4], lastX[5]).mul(15), .5);
                     continue;

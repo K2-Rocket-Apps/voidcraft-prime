@@ -34,7 +34,7 @@ def rotate(q, v):
     return [a + q[3]*b + c for a,b,c in zip(v, twice, cross(q[:3], twice))]
 
 
-def coast_sweep(f, side, mass, inertia):
+def coast_sweep(f, side, mass, inertia, scheduled=None):
     # Preserve the velocity at the rotating survivor centre while native
     # geometry still carries removed mass. Reconstruct the twenty Classic
     # orientation increments from the pre-contact drive, never from MAPPED.
@@ -48,6 +48,11 @@ def coast_sweep(f, side, mass, inertia):
         raise ValueError('invalid survivor rotation')
     initial = current = rotate(q, arm)
     omega = drive[7+i:10+i]
+    if scheduled is not None:
+        from scheduled_loads import advance
+        orientation = advance([0.]*3, omega, mass, inertia, q, scheduled, orientation=True)
+        current = rotate(orientation, arm)
+        return cross(f['SPIN'][1+i:4+i], [a-b for a,b in zip(initial, current)])
     change = [(start[13+i+t] - omega[t]) / .525 for t in range(3)]
     lever = f.get('OFFSET', [0.]*13)[1+i:4+i]
     air = f.get('AIR', [0.]*7)[1+i:4+i]
@@ -68,9 +73,18 @@ def coast_sweep(f, side, mass, inertia):
     return cross(f['SPIN'][1+i:4+i], [a-b for a,b in zip(initial, current)])
 
 
-def audit(lines, *, require_submission=False, gravity_y=0.):
+def audit(lines, *, require_submission=False, gravity_y=0., ships=None):
     lines = list(lines)
     timing = mass_timing.audit(lines)
+    staged = {}
+    if ships is not None:
+        from scheduled_loads import advance, before_contact
+        for line in lines:
+            for marker, index in [('VCLOAD ADD ', 1), ('VCLOADMAP ', 0), ('VCERODE ', 1)]:
+                parts = line.partition(marker)[2].split()
+                if parts and (marker != 'VCERODE ' or parts[0] in ('INPUT', 'EXTERNAL', 'MAPPED')):
+                    staged.setdefault(int(parts[index]), []).append(line)
+                    break
     sizes = dict(ACTIVE=21, DRIVE=19, INPUT=29, HOST=9, SPIN=7, EXPORTED=17, STEP=26, MAPPED=13)
     if not math.isfinite(gravity_y):
         raise ValueError('nonfinite gravity')
@@ -190,6 +204,9 @@ def audit(lines, *, require_submission=False, gravity_y=0.):
             raise ValueError(f'incomplete frame or wrong command count at {k}')
         if nxt and not {'INPUT', 'DRIVE', 'ACTIVE'} <= nxt.keys():
             raise ValueError(f'missing next measurement at {k}')
+        scheduled = [None, None]
+        if ships is not None:
+            scheduled = before_contact(staged[k], k, ships)
         target = f.get('MAPPED', [0.] * 13)
         pose, host, start = f['ACTIVE'], f['DRIVE'], f['INPUT']
         work = exported = dv = dw = drift = error = 0.
@@ -228,7 +245,7 @@ def audit(lines, *, require_submission=False, gravity_y=0.):
                     if not math.isclose(v[t], speed, rel_tol=1e-12, abs_tol=1e-10):
                         raise ValueError(f'forecast differs from drive and gravity at {k} side {side}')
             if first.work == 0:
-                sweep = coast_sweep(f, side, sample.host, native)
+                sweep = coast_sweep(f, side, sample.host, native, scheduled[side])
                 for t in range(3):
                     change = sample.host * (correction[1+i+t] + sweep[t])
                     if abs(target[1+i+t] - change) > 1e-6 or target[7+i+t] != 0:
@@ -258,6 +275,13 @@ def audit(lines, *, require_submission=False, gravity_y=0.):
             linear = [(v[t] - pose[9+i+t]) / .525 - offset[t] for t in range(3)]
             predicted = [host[1+i+t] + linear[t] + target[1+i+t]/sample.host for t in range(3)]
             angular = [host[7+i+t] + turn[t] + target[7+i+t]/native for t in range(3)]
+            if scheduled[side] is not None:
+                # Integrate the measured rotating loads and the mapped world
+                # torque once. Keep the survivor work discrepancy independent.
+                pre = scheduled[side]
+                q = start[19+4*side:23+4*side]
+                applied = ('T', [x*60 for x in target[7+i:10+i]], [])
+                _, angular = advance(host[1+i:4+i], host[7+i:10+i], sample.host, native, q, pre+[applied])
             dv = max(dv, math.dist(predicted, nxt['DRIVE'][1+i:4+i]))
             dw = max(dw, math.dist(angular, nxt['DRIVE'][7+i:10+i]))
         if abs(work - first.work) > .01:
@@ -273,9 +297,10 @@ if __name__ == '__main__':
     parser.add_argument("trace")
     parser.add_argument("--submitted", action="store_true")
     parser.add_argument("--gravity-y", type=float, default=0.)
+    parser.add_argument("--ships", type=int, nargs=2, help="require scheduled loads in VS survey order")
     args = parser.parse_args()
     with open(args.trace) as source:
-        rows = audit(source, require_submission=args.submitted, gravity_y=args.gravity_y)
+        rows = audit(source, require_submission=args.submitted, gravity_y=args.gravity_y, ships=args.ships)
     out = csv.writer(sys.stdout)
     out.writerow(Result._fields)
     out.writerows(rows)

@@ -13,6 +13,7 @@ import org.joml.Vector3d;
 /** Test static equilibrium using the surviving material before drop5 callback 30416. */
 final class Rest {
     public static void main(String[] args) throws Exception {
+        run("floor126", 797, 0, true);
         var mixed = run("floor123", 961, 0, true);
         var flat = run("floor123", 961, 0);
         check(mixed.v.distance(flat.v), 0, 1e-8);
@@ -82,8 +83,8 @@ final class Rest {
         int high = live ? 256 : 128;
         var grass = ContactMaterial.Resistance.sampled(new dev.voidcraft.domain.collision.CollisionMaterialPort.Sample(
                 new dev.voidcraft.model.block.BlockTypeId("minecraft", "grass_block"), true, .6f, .6f), false);
-        if (pads && tag.equals("floor123")) {
-            // The exact mixed surface under the rotating wreck at host step 31772.
+        if (pads && (tag.equals("floor123") || tag.equals("floor126"))) {
+            // The exact mixed surface under the rotating wreck at the failed host step.
             try (var reader = new BufferedReader(new InputStreamReader(
                     new GZIPInputStream(Files.newInputStream(Path.of(tag + ".rows.gz")))))) {
                 for (var row : reader.lines().toList()) {
@@ -95,7 +96,7 @@ final class Rest {
                         cells.add(new ContactMaterial.Cell(1, x + i, y, z, c[6], price));
                 }
             }
-            if (cells.size() != count + 19168) throw new AssertionError("wrong terrain");
+            if (cells.size() != count + (tag.equals("floor123") ? 19168 : 19690)) throw new AssertionError("wrong terrain");
         } else if (pads && tag.equals("rest")) {
             // Preserve the entire 598-cell wreck at exactly the same relative
             // height on a raised platform. A second height is visible outside.
@@ -150,13 +151,20 @@ final class Rest {
             if (Support.holds(m, a, -60, 10)) throw new AssertionError("held through solid ice");
             return a;
         }
-        if (tag.equals("floor119") || tag.equals("floor123")) {
+        if (tag.equals("floor119") || tag.equals("floor123") || tag.equals("floor126")) {
             a.v.set(triple(d, 4));
             a.spin.set(triple(d, 7));
             var force = triple(d, 10).add(triple(d, 19)).add(0, -10 * a.mass, 0);
             var torque = triple(d, 13).fma(60 * a.I.m00(), triple(d, 22));
             if (Support.arrest(m, a, -60, force, torque, 1. / 60) != null)
                 throw new AssertionError("held an unbalanced wreck");
+            if (tag.equals("floor126")) {
+                var loads = WrenchTest.recorded(Files.readAllLines(Path.of(tag + ".loads.txt")),
+                        "VCLOAD ADD 6588 36440 1 ");
+                check(loads.force().distance(triple(d, 10)), 0, 1e-8);
+                check(loads.torque(a.q).distance(triple(d, 13)), 0, 1e-8);
+                m.u.drive = loads.predict(a.spin, a.q, 1./60, a.I.m00());
+            }
             corner(m, a, b, d, false);
             return a;
         }
@@ -311,7 +319,7 @@ final class Rest {
         a.v.set(triple(d, 4)).fma(.525, new Vector3d(force).mul(dt / a.mass).add(0, -10 * dt, 0))
                 .fma(.525 * dt / a.mass, triple(d, 19));
         a.spin.set(spin).fma(.525, change);
-        m.u.drive = new ContactSolver.Pose.Drive(spin, triple(d, 16), force.mul(dt / a.I.m00()), change);
+        if (m.u.drive == null) m.u.drive = new ContactSolver.Pose.Drive(spin, triple(d, 16), force.mul(dt / a.I.m00()), change);
         double energy = a.energy();
         double work = m.receipts();
         var p = momentum(a);

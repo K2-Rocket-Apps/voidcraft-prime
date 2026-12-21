@@ -29,17 +29,37 @@ public final class ShipContact {
     }
 
     /** World-space force and total torque, drive lever, other central force and gravity. */
-    public record Drive(Vector3dc force, Vector3dc torque, Vector3dc lever, Vector3dc air, Vector3dc gravity) {
+    public record Drive(Vector3dc force, Vector3dc torque, Vector3dc lever, Vector3dc air, Vector3dc gravity,
+            HostLoads scheduled) {
+        public Drive {
+            if (scheduled != null && (force.lengthSquared() != 0 || torque.lengthSquared() != 0
+                    || lever.lengthSquared() != 0 || air.lengthSquared() != 0))
+                throw new IllegalArgumentException("scheduled and estimated loads cannot be combined");
+        }
+
+        public Drive(Vector3dc force, Vector3dc torque, Vector3dc lever, Vector3dc air, Vector3dc gravity) {
+            this(force, torque, lever, air, gravity, null);
+        }
+
+        public static Drive measured(HostLoads loads, Vector3dc gravity) {
+            var zero = new Vector3d();
+            return new Drive(zero, zero, zero, zero, gravity, Objects.requireNonNull(loads));
+        }
+
         private ContactSolver.Pose.Drive apply(Body host, Body active, double dt) {
             if (!(force.isFinite() && torque.isFinite() && lever.isFinite() && air.isFinite() && gravity.isFinite()))
                 throw new IllegalArgumentException("invalid external load");
             // Classic averages the updated speeds of twenty semi-implicit substeps.
             double mean = 21.0 / 40;
-            var angular = host.inverse.transform(torque, new Vector3d()).mul(dt);
+            var prediction = scheduled == null ? null : scheduled.predict(host.spin, host.q, dt, host.I.m00());
+            var angular = prediction == null ? host.inverse.transform(torque, new Vector3d()).mul(dt)
+                    : prediction.angularChange();
             active.spin.fma(mean, angular);
             var offset = active.p.sub(host.p, new Vector3d());
-            active.v.fma(mean * dt / host.mass, force).fma(mean * dt / host.mass, air)
-                    .fma(mean * dt, gravity).add(active.spin.sub(host.spin, new Vector3d()).cross(offset));
+            active.v.fma(mean * dt / host.mass, scheduled == null ? force : scheduled.force());
+            if (scheduled == null) active.v.fma(mean * dt / host.mass, air);
+            active.v.fma(mean * dt, gravity).add(active.spin.sub(host.spin, new Vector3d()).cross(offset));
+            if (prediction != null) return prediction;
             return new ContactSolver.Pose.Drive(host.spin, new Vector3d(lever),
                     new Vector3d(force).mul(dt / host.I.m00()), angular);
         }

@@ -35,3 +35,22 @@ class Loads(unittest.TestCase):
                       [l.replace(' 2 P ', ' 2 P nan ') for l in self.lines]):
             with self.assertRaises(ValueError):
                 scheduled_loads.pair(lines, (1, 2))
+
+
+class Coast(unittest.TestCase):
+    def test_measured_arms_predict_the_actual_coast_correction(self):
+        from host_balance import coast_sweep
+        lines = Path(__file__).with_name('keel126-coast.txt').read_text().splitlines()
+        f = {s.split()[1]: list(map(float, s.split()[2:])) for s in lines if s.startswith('VCERODE ')}
+        loads = scheduled_loads.before_contact(lines, 26738, (6, 7))
+        for side in range(2):
+            mass, moment = f['EXTERNAL'][1+side], f['HOST'][7+side]
+            sweep = coast_sweep(f, side, mass, moment, loads[side])
+            for i in range(3):
+                j = 1+3*side+i
+                self.assertAlmostEqual(f['MAPPED'][j], mass*(f['REBASE'][j]+sweep[i]), delta=1e-6)
+        for bad in [[s.replace("VCERODE INPUT 26738 ", "VCERODE INPUT 26738 0 ") for s in lines],
+                    lines[:-1]+lines[-2:], [s for s in lines if ' 2 RT ' not in s],
+                    [s.replace('26738 7 2 ', '26738 6 2 ') for s in lines]]:
+            with self.assertRaises(ValueError):
+                scheduled_loads.before_contact(bad, 26738, (6, 7))
