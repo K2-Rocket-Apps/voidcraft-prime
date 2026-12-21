@@ -65,11 +65,19 @@ class ContactSolver {
     static boolean stalled(Body previous, Body current, double dt, Envelope.Box hull) {
         // Load freezes can keep integrating forces. Neither thrust nor a
         // quaternion sign change proves a new sample of swept material.
-        if (!previous.p.equals(current.p)) return false;
         var a = previous.q;
         var b = current.q;
         if (!a.equals(b) && !(a.x == -b.x && a.y == -b.y && a.z == -b.z && a.w == -b.w))
             return false;
+        // When edits move the native centre, compare the world positions
+        // of the same material point. In orbit164 a stationary hull gained
+        // 19 cm of apparent motion just from the mass rebuild.
+        if (current.origin.equals(previous.origin)) {
+            if (!previous.p.equals(current.p)) return false;
+        } else {
+            var shifted = current.origin.sub(previous.origin, new Vector3d()).rotate(a).add(previous.p);
+            if (!(shifted.distance(current.p) <= ShedMass.ORIGIN_PRECISION)) return false;
+        }
         double rotation = hull == null ? 0 : hull.turn(previous, dt);
         return previous.v.length() * dt + rotation > .02;
     }

@@ -35,6 +35,22 @@ final class Paused {
         b.v.z = a.v.z = 2400;
         if (Envelope.canPause(solver, oldA, oldB, a, b, dt, .02))
             throw new AssertionError("relative velocity hid a frozen partner");
+        // Orbit164, 32819 -> 32825. The target froze at a terrain chunk
+        // boundary while edits moved Classic's centre in the shipyard.
+        // Reconstruct both world centres from the same surviving material.
+        oldA.origin.set(-28669951.541841347, 132.39236196570815, 12290050.960456092);
+        a.origin.set(-28669951.56271317, 132.3827145111731, 12290051.149347862);
+        oldA.q.set(.05331639810986695, -.02763888823853733, .004721158004484909, .9981839330587449);
+        a.q.set(oldA.q);
+        oldA.p.set(.02201092505660836, 124.4944803464093, 136.00685526574094);
+        oldA.v.set(-.5384325120843266, -1.0302623485615665, 44.871304673533785);
+        a.origin.sub(oldA.origin, a.p).rotate(oldA.q).add(oldA.p);
+        a.p.z = Math.nextUp(a.p.z);
+        if (!ContactSolver.stalled(oldA, a, dt, solver.boundsA))
+            throw new AssertionError("mass rebase turned a frozen hull into a fresh impact");
+        a.p.fma(dt, oldA.v);
+        if (ContactSolver.stalled(oldA, a, dt, solver.boundsA))
+            throw new AssertionError("centre update hid real material travel");
         System.out.println("paused only outside both full-hull sweeps");
     }
 }
