@@ -31,6 +31,22 @@ class ContactFramesTest {
     }
 
     @Test
+    void releaseWaitsForTheLastBatchAndCannotRestartTheOldSurvey() {
+        send(4, shape(a, 0));
+        send(5);
+        assertFalse(frames.finished());
+        frames.finish();
+        assertFalse(frames.finished());
+        assertEquals(5, frames.poll().last());
+        assertTrue(frames.finished());
+        frames.finish();
+        assertNull(frames.poll());
+        send(6);
+        assertNull(frames.poll());
+        assertTrue(frames.invalid());
+    }
+
+    @Test
     void aSlowReaderGetsOneFinalValuePerChangedCellAndTheMatchingPoses() {
         assertNull(frames.poll());
         send(5, shape(a, .75), shape(b, .7));

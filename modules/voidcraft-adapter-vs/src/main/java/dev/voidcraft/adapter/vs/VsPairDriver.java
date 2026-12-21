@@ -24,14 +24,14 @@ final class VsPairDriver {
     // Physics thread. The owner reserves a nonblocking sink for this survey
     // before acquisition. Never dispatch a proposed or half-drained frame.
     private final Consumer<ShipContact.Geometry> geometry;
-    private final Runnable rejected;
+    private final Runnable released, rejected;
     private final Map<Long, ShipHandle> bindings;
     private VsContactDispatch pending;
     private boolean failed;
 
     VsPairDriver(VsContactFilters filters, VsContactFilters.Pair key, long leftId, ShipContact contact,
             Vector3dc gravity, double accelerationBound, int budget, ShipContact.Permission permission,
-            Consumer<ShipContact.Geometry> geometry, Runnable rejected) {
+            Consumer<ShipContact.Geometry> geometry, Runnable released, Runnable rejected) {
         if (key.second() == null || leftId != key.firstId() && leftId != key.secondId()
                 || !Double.isFinite(accelerationBound) || accelerationBound < 0
                 || !gravity.isFinite() || budget <= 0) throw new IllegalArgumentException("invalid survey");
@@ -44,6 +44,7 @@ final class VsPairDriver {
         this.accelerationBound = accelerationBound;
         this.permission = Objects.requireNonNull(permission);
         this.geometry = Objects.requireNonNull(geometry);
+        this.released = Objects.requireNonNull(released);
         this.rejected = Objects.requireNonNull(rejected);
         bindings = Map.of(key.firstId(), key.first(), key.secondId(), key.second());
         pair = new VsPairContact(filters, contact, key.dimension(), leftId, bindings.get(leftId),
@@ -110,6 +111,7 @@ final class VsPairDriver {
             pending = null;
             var result = pair.result();
             if (result != null) geometry.accept(result.geometry());
+            if (pair.released()) released.run();
             publish.run();
         });
         if (!pair.arm(dispatch, dt, horizon, margin, gravity, budget, permission, () -> {

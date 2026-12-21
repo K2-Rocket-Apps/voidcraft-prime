@@ -24,6 +24,17 @@ class PairDraw(unittest.TestCase):
         self.first = f'VCDRAW 40 40 1 {zlib.crc32(a)} 2 {zlib.crc32(c+b)}'
         self.last = f'VCDRAW 41 41 1 {zlib.crc32(a)} 1 {zlib.crc32(b)}'
 
+    def test_released_pair_must_return_both_renderers_without_freezing_the_last_pose(self):
+        from pair_draw import verify_release
+        frozen = ['VCDRAWREADY 6 7', 'VCERODE RETURN true 246 pair', 'VCBATCH 40 41 123', self.last]
+        clean = frozen + ['VCUNMASK 41', 'VCNATIVE 7 3', 'VCNATIVE 6 9']
+        self.assertEqual(41, verify_release(clean))
+        for trace in [frozen + [self.last] * 50, clean[:-1], clean + [self.last],
+                      clean + ['VCBATCH 42 43 123'], frozen + ['VCUNMASK 40'] + clean[-2:],
+                      clean[:-1] + ['VCNATIVE 6 0'], clean[:-1] + ['VCNATIVE 5 2']]:
+            with self.subTest(trace=trace), self.assertRaises(ValueError):
+                verify_release(trace)
+
     def test_both_bodies_must_match_each_paid_step(self):
         self.assertEqual((2, [40, 41]), self.verify(self.lines + [self.first, self.first, self.last], self.data))
         for trace in ([], [self.last], [self.first], [self.last, self.first],

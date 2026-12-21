@@ -28,7 +28,7 @@ public final class ContactFrames implements Consumer<Geometry> {
     private Buffer spare;
     private long prior;
     private boolean started;
-    private volatile boolean invalid;
+    private volatile boolean invalid, closed;
 
     public ContactFrames(List<Cell> survey) {
         for (Cell cell : survey) {
@@ -43,6 +43,10 @@ public final class ContactFrames implements Consumer<Geometry> {
     @Override
     public void accept(Geometry geometry) {
         if (invalid) return;
+        if (closed) {
+            invalid = true;
+            return;
+        }
         var buffer = pending.getAndSet(null);
         try {
             if (started && (prior == Long.MAX_VALUE || geometry.step() != prior + 1)) {
@@ -88,6 +92,20 @@ public final class ContactFrames implements Consumer<Geometry> {
         buffer.end = null;
         buffer.count = 0;
         return new Batch(buffer.first, end.step(), end.left(), end.right(), changes);
+    }
+
+    /** Physics writer only, after native collision has resumed for both ships. */
+    public void finish() {
+        closed = true;
+    }
+
+    /**
+     * Server reader only. Send the native-render handoff once this returns true.
+     * Reading closed first observes all writer updates, including a final batch
+     * published between an empty poll and this check.
+     */
+    public boolean finished() {
+        return closed && !invalid && pending.get().end == null;
     }
 
     /** Discard this stream and resurvey before presenting another frame. */

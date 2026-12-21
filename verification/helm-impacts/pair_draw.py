@@ -15,6 +15,38 @@ def submission(line):
     return kind, tuple(map(int, fields))
 
 
+def verify_release(lines):
+    """For a single released survey, verify both native chunk lists resume after the last update."""
+    pair = set()
+    restored = set()
+    released = False
+    sent = received = None
+    for line in lines:
+        if 'VCDRAWREADY ' in line:
+            pair = set(map(int, line.partition('VCDRAWREADY ')[2].split()))
+        if 'VCERODE RETURN true ' in line:
+            released = True
+        if 'VCBATCH ' in line:
+            if received is not None:
+                raise ValueError('geometry sent after release')
+            sent = int(line.partition('VCBATCH ')[2].split()[1])
+        if 'VCUNMASK ' in line:
+            if not released or received is not None:
+                raise ValueError('early or duplicate release')
+            received = int(line.partition('VCUNMASK ')[2])
+            if received != sent:
+                raise ValueError('missing final geometry')
+        if received is not None and 'VCDRAW ' in line:
+            raise ValueError('stale contact pose after release')
+        if received is not None and 'VCNATIVE ' in line:
+            ship, chunks = map(int, line.partition('VCNATIVE ')[2].split())
+            if chunks > 0:
+                restored.add(ship)
+    if received is None or len(pair) != 2 or restored != pair:
+        raise ValueError('missing native render handoff')
+    return received
+
+
 def verify(lines, data):
     stock = [{}, {}]
     draws = {}
@@ -231,6 +263,8 @@ if __name__ == '__main__':
     lines = (folder / 'client.log').read_text().splitlines()
     data = (folder / "logs/contact-frames.bin").read_bytes()
     print(verify(lines, data))
+    if any("VCERODE RETURN true " in line for line in lines):
+        print("Restored native rendering after", verify_release(lines))
     if any("VCCAMERA " in s for s in lines):
         print("Draw gaps with removals", [gap for gap in camera_gaps(lines, data) if gap[3]])
     if any("VCBATCH " in s for s in lines):

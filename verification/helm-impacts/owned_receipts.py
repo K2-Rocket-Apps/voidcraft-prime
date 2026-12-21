@@ -91,11 +91,11 @@ def crc32c(data):
     return crc ^ 0xffffffff
 
 
-def audit_pair_archive(data, lines, saved):
-    """Reconcile one initially intact, held pair with its archived shapes, host ledger and disk census."""
+def audit_pair_archive(data, lines, saved, *, release=False):
+    """Reconcile one initially intact pair with its archived shapes, host ledger and disk census."""
     import struct
     lines = list(lines)
-    work, exported, _, counts = audit_pair_stop(lines, saved)
+    work, exported, _, counts = _audit_pair(lines, saved, release=release)
     require(len(data) >= 8 and crc32c(data[:-4]) == int.from_bytes(data[-4:], 'big'), 'invalid archive CRC')
     offset = 0
 

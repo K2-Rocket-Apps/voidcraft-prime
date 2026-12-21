@@ -38,6 +38,21 @@ class ArchiveLedger(unittest.TestCase):
         self.assertEqual(audit_pair_archive(image(), self.rows, {(2, 0, 3)}),
                          (140, 100, 40, 1, 8))
 
+    def test_release_requires_last_ack_and_clear_native_geometry_before_archive(self):
+        release = self.rows[:7] + [
+            "VCERODE OWNED 32651", "VCPAIR LOCAL 32657 5443",
+            "VCPAIR RESULT 32657 0 0 0 1 1 1 1 0 40 0 0 0", "VCERODE OWNED 32657",
+            "VCERODE RETURN true 32663 pair", "VCPAIR STOP 1 1 1 true"] + self.rows[-2:]
+        saved = {(2, 0, 3)}
+        self.assertEqual(audit_pair_archive(image(), release, saved, release=True),
+                         (140, 100, 40, 1, 8))
+        with self.assertRaises(ValueError):
+            audit_pair_archive(image(), self.rows, saved, release=True)
+        with self.assertRaises(ValueError):
+            audit_pair_archive(image(), release, saved)
+        with self.assertRaises(ValueError):
+            audit_pair_archive(image(62), release, saved, release=True)
+
     def test_rejects_wrong_step_surviving_work_and_corruption(self):
         bad = image()
         bad[-1] ^= 1

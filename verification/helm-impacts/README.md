@@ -2974,3 +2974,32 @@ reversal. The main pass drew four of 19 loss stages, including two before
 reversal. The peak server tick was 144.78 ms and 341 native cube pairs
 still overlapped at shutdown. The preceding vs5ab client exited with
 status 137, so its partial recording lacks a verified final census.
+
+### Pair release and presentation
+
+The automated +Z Endeavour 5 versus 5 flight vs5ad reached 29.996 m/s
+with 1.634 GJ of relative normal energy. The powered approach continued
+for 7.349 m after first work. The server applied 35 target and 20
+attacker removals before reversal. The target lost four main engines,
+15 power conduits and a shield emitter. The attacker retained its helm
+and both reverse thrusters. The terminal contact archive accounts for
+1.031 GJ in failed cells and 1.012 GJ of work on 77 surviving cells.
+During compression, the active bodies started with 3.269 GJ of kinetic
+energy, gained 0.397 GJ in the drive forecast and 0.359 GJ between
+samples, exported 0.044 GJ in departing mass and ended with 1.939 GJ.
+The peak observed server tick was 126.21 ms.
+
+Pass `release=True` to `audit_pair_archive(data, lines, saved)` for a
+released pair. This requires ownership, clearance and acknowledgement
+before return. The default still requires a held pair. In either mode
+the audit reconciles the archive with the saved census and charged work.
+
+The last native measurement had zero overlapping cubes. Physics returned
+control at 17441, but the disposable renderer still suppressed both hulls
+and repeated contact pose 2906 for at least 18 seconds as reverse thrust
+moved the attacker away. This is a failed video. For a released pair
+`python3 pair_draw.py FLIGHT_DIRECTORY` now requires the client to end
+suppression at the last transmitted step, stop drawing the paired pose,
+and observe nonempty native chunk lists for both original ships. This
+check cannot establish pixel visibility or the persistence of individual
+deformed faces in the ordinary renderer.

@@ -124,7 +124,7 @@ class VsPairContactTest {
         var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
         var geometry = new ArrayList<ShipContact.Geometry>();
         var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
-                (cell, before, after) -> true, geometry::add, () -> failures++);
+                (cell, before, after) -> true, geometry::add, () -> failures++, () -> failures++);
         var frames = new ArrayList<Long>();
         assertTrue(driver.schedule(level, space, Map.of(space, 1L), 1, DT, ids::get, false,
                 () -> frames.add(1L), () -> failures++));
@@ -153,7 +153,7 @@ class VsPairContactTest {
         var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
         var geometry = new ArrayList<ShipContact.Geometry>();
         var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
-                (cell, before, after) -> true, geometry::add, () -> failures++);
+                (cell, before, after) -> true, geometry::add, () -> failures++, () -> failures++);
         var refused = new ArrayList<Long>();
         assertTrue(driver.schedule(level, space, Map.of(space, 1L), 1, DT, ids::get, false,
                 () -> failures++, () -> refused.add(1L)));
@@ -181,7 +181,7 @@ class VsPairContactTest {
         var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
         var geometry = new ArrayList<ShipContact.Geometry>();
         var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
-                (cell, before, after) -> true, geometry::add, () -> failures++);
+                (cell, before, after) -> true, geometry::add, () -> failures++, () -> failures++);
         var clocks = new HashMap<DimensionKey, Long>();
         var observed = new ArrayList<Boolean>();
         var refused = new ArrayList<Long>();
@@ -233,7 +233,7 @@ class VsPairContactTest {
         var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
         var geometry = new ArrayList<ShipContact.Geometry>();
         var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
-                (cell, before, after) -> true, geometry::add, () -> failures++);
+                (cell, before, after) -> true, geometry::add, () -> failures++, () -> failures++);
         ((Vector3d) b.center()).z -= 100;
         assertFalse(driver.schedule(level, space, Map.of(space, 1L), 1, DT, ids::get, false,
                 () -> failures++, () -> failures++));
@@ -244,6 +244,35 @@ class VsPairContactTest {
         assertEquals(0, failures);
         assertEquals(0, disables);
         assertTrue(driver.retire(0));
+    }
+
+    @Test
+    void clearWithdrawalEndsPresentationOnlyAfterBothNativeDrains() throws IOException {
+        var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
+        var a = install(9, poses.get(0));
+        var b = install(5, poses.get(1));
+        ((Vector3d) b.center()).z -= 2.5;
+        var contact = prepare(a, b);
+        var filters = new VsContactFilters();
+        var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
+        var events = new ArrayList<String>();
+        var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
+                (cell, before, after) -> true, frame -> events.add("pose " + frame.step()),
+                () -> events.add("end"), () -> failures++);
+        for (long step = 1; step <= 2; step++) {
+            assertTrue(driver.schedule(level, space, Map.of(space, step), step, DT, ids::get, false,
+                    () -> events.add("publish"), () -> failures++));
+            drain(9);
+            assertFalse(events.contains("end"));
+            drain(5);
+            if (step == 1) {
+                ((Vector3d) b.center()).z -= 3;
+                ((Vector3d) b.velocity()).negate();
+            }
+        }
+        assertTrue(driver.released());
+        assertEquals(List.of("pose 1", "publish", "end", "publish"), events);
+        assertEquals(0, failures);
     }
 
     @Test
