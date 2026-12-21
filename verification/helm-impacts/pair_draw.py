@@ -98,7 +98,7 @@ def verify(lines, data):
     return len(seen), during
 
 
-def before_turn(lines, turn):
+def before_turn(lines, turn, failed):
     """Require successive losses in render submissions before host reversal.
 
     Only for the integrated log, after verify() has checked both survivor sets.
@@ -129,6 +129,11 @@ def before_turn(lines, turn):
             previous = total
     if not reversed_motion or len(stages) < 2:
         raise ValueError(f'insufficient draws before reversal at {turn}: {stages}')
+    # Two early chips can precede a single jump over nearly the entire crush.
+    # This is a minimum visual rejection criterion, never a block damage quota.
+    visible = original - previous
+    if not 0 < visible <= failed or 2 * visible <= failed:
+        raise ValueError(f'main view submitted {visible} of {failed} compression losses before reversal')
     return stages
 
 
@@ -270,4 +275,5 @@ if __name__ == '__main__':
     if any("VCBATCH " in s for s in lines):
         print("Loss stages (solve, send, main)", stage_counts(lines, data))
         print("Payload bytes (full, indexed, peak full, peak indexed)", wire_cost(lines, data))
-    print('Before reversal', before_turn(lines, measure(lines).turn))
+    compression = measure(lines)
+    print('Before reversal', before_turn(lines, compression.turn, compression.failed))

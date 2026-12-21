@@ -73,25 +73,41 @@ class PairDraw(unittest.TestCase):
         turn = 'VCPAIR LOCAL 307 42'
         first, last = [line.replace('VCDRAW ', 'VCDRAW MAIN ') for line in (self.first, self.last)]
         trace = self.lines + [initial, first, last]
-        self.assertEqual([40, 41], before_turn(trace + [turn], 307))
+        self.assertEqual([40, 41], before_turn(trace + [turn], 307, 2))
         for rows in (trace, trace + [turn, turn], trace[:-1] + [first, turn, last],
                      trace[:5] + [turn, first, last], trace[5:] + [turn]):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
-                before_turn(rows, 307)
+                before_turn(rows, 307, 2)
+
+    def test_two_minor_changes_cannot_hide_the_main_crush_until_after_reversal(self):
+        from pair_draw import before_turn
+        # Endeavour 5 vs 5, vs5ag. Both sets of survivors were independently verified.
+        rows = ['VCSHAPE '] * 4872 + [
+            'VCDRAW MAIN 3102 3102 2436 3382598899 2436 1447339064',
+            'VCDRAW MAIN 3107 3107 2435 3217143021 2435 3812529808',
+            'VCDRAW MAIN 3109 3109 2431 3995621682 2431 1992912365',
+            'VCPAIR LOCAL 18761 3127',
+        ]
+        with self.assertRaisesRegex(ValueError, '10 of 602'):
+            before_turn(rows, 18761, 602)
+        self.assertEqual([3107, 3109], before_turn(rows, 18761, 19))
+        for impossible in (9, 0, -1, 20):
+            with self.subTest(failures=impossible), self.assertRaises(ValueError):
+                before_turn(rows, 18761, impossible)
 
     def test_viewscreen_and_unlabelled_draws_cannot_prove_visible_crushing(self):
         from pair_draw import before_turn
         turn = 'VCPAIR LOCAL 307 42'
         rows = ['VCDRAW 39 39 2 50 2 70', self.first, self.last]
         with self.assertRaises(ValueError):
-            before_turn(self.lines + rows + [turn], 307)
+            before_turn(self.lines + rows + [turn], 307, 2)
         initial, first, last = [row.replace('VCDRAW ', 'VCDRAW MAIN ') for row in rows]
         aux = first.replace('MAIN', 'SECONDARY')
         with self.assertRaisesRegex(ValueError, 'insufficient'):
-            before_turn(self.lines + [initial, aux, last, turn], 307)
+            before_turn(self.lines + [initial, aux, last, turn], 307, 2)
         with self.assertRaisesRegex(ValueError, 'intact'):
-            before_turn(self.lines + [initial.replace('MAIN', 'SECONDARY'), first, last, turn], 307)
-        self.assertEqual([40, 41], before_turn(self.lines + [initial, aux, first, last, turn], 307))
+            before_turn(self.lines + [initial.replace('MAIN', 'SECONDARY'), first, last, turn], 307, 2)
+        self.assertEqual([40, 41], before_turn(self.lines + [initial, aux, first, last, turn], 307, 2))
         self.assertEqual((2, [40, 41]), self.verify(self.lines + [aux, first, last], self.data))
         with self.assertRaisesRegex(ValueError, 'differently'):
             self.verify(self.lines + [aux + '1', first, last], self.data)

@@ -3046,3 +3046,32 @@ appeared in the main pass. The camera missed the intact paired pose and
 jumped 460 failures over 12.86 m. Native control could not resume with
 155 full-box overlaps. The sampled cut shapes had less than 5e-9 m of
 overlap, which does not verify the paths between samples.
+
+### A fast crush can still disappear between two correct draws (#1020)
+
+In the integrated 101.305 m/s Endeavour 5 pair run vs5ag (intermediate
+wake implementation), 99 of 602 compression failures had been confirmed
+by first outward motion. Both early main submissions passed the old
+progress check, with 2 and 10 cumulative losses. The next submission
+jumped 395 losses in 9.69 m. The server produced 20 loss stages over
+the entire run, sent 14 and the main pass submitted six. At shutdown
+the save lacked 263 target and 341 attacker cells and 34 pairs of
+ordinary boxes still overlapped. Native control stayed disabled. This
+run fails visual review.
+
+Run `python3 pair_draw.py FLIGHT_DIRECTORY` on one integrated log and its
+matching frame archive. After validating survivor counts and checksums,
+reject a main view still missing at least half the compression losses at
+the first outward sample. This minimum screen is specific to destructive
+axial trials. A pass still needs a video check for jumps, occlusion,
+alignment and actual contact. The test does not set a damage target.
+
+For new instrumented runs, `python3 delivery_timing.py client.log`
+separates send to receiver entry, client queue, application, wait for
+frame preparation, mesh rebuild, other scene work and draw submission.
+All stamps are System.nanoTime values in one JVM. Log VCSENDTIME with
+batch end step and send stamp, VCRECEIVE with end step and receiver
+entry, application start and finish, and VCRENDERTIME with pass, step,
+prepare start, ready, draw start and submission end. A trailing send
+may be in flight at shutdown. A secondary pass, buffered packet or
+repeated frame never counts as a fresh main submission.
