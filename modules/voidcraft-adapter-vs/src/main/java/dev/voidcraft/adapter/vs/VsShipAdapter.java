@@ -1,7 +1,9 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.adapter.vs.contact.ShipContact;
 import dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor;
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
+import dev.voidcraft.domain.collision.CollisionGeometryPort;
 import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
 import dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch;
@@ -135,7 +137,6 @@ import org.joml.primitives.AABBic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.event.RegisteredListener;
-import org.valkyrienskies.core.api.ships.DragController;
 import org.valkyrienskies.core.api.ships.LoadedServerShip;
 import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.core.api.ships.ServerShip;
@@ -244,11 +245,13 @@ public final class VsShipAdapter {
      * Issue #279: one ticket at each chunk Valkyrien Skies' physics has to hold for a ship to keep moving,
      * at the chunk's own position, which is the only kind the engine counts ({@link ShipPhysicsResidency}).
      * Timed like {@link #BLOCK_RESIDENCY_TICKET}, and for the same reason: renewed while needed, it simply
-     * lapses after, with no release path to forget and nothing written to the saved forced-chunk state.
+     * lapses after, with nothing written to the saved forced-chunk state. Minecraft already indexes
+     * tickets by position. Distinguish their owners within each chunk, so unloading one ship after
+     * an impact cannot remove the other ship's coverage until its next renewal.
      */
-    private static final TicketType<ChunkPos> PHYSICS_RESIDENCY_TICKET = TicketType.create(
+    static final TicketType<ShipKey> PHYSICS_RESIDENCY_TICKET = TicketType.create(
             "voidcraft_ship_physics_residency",
-            Comparator.comparingLong(ChunkPos::toLong),
+            Comparator.comparingLong(ShipKey::value),
             ShipPhysicsResidency.TICKET_LIFESPAN_TICKS);
 
     /**
@@ -318,7 +321,7 @@ public final class VsShipAdapter {
             AtomicLong collisionMotionGeneration,
             long collisionActiveAtNanos,
             /** The ship's aerodynamics, read only by Issue #599's flight recorder; may be null. */
-            DragController aerodynamics) {
+            VsAirSample aerodynamics) {
     }
 
     private record DiagnosticForceAt(ModelVector force, ModelPoint at) {
@@ -338,7 +341,30 @@ public final class VsShipAdapter {
         collisionObservations = observations;
     }
 
+    // Server thread only. Unlike an authored change, a projection can change a recorded block
+    // property without invalidating gameplay topology, wear or component discovery.
+    private BiConsumer<ShipHandle, BlockPos> rangeProjection;
+
+    void observeRangeProjections(BiConsumer<ShipHandle, BlockPos> listener) {
+        rangeProjection = listener;
+    }
+
     private final VsCollisionSettings collisionEngine;
+    private final VsContactFilters contactFilters = new VsContactFilters();
+    private final AtomicReference<VsPairDriver> preparedPair = new AtomicReference<>();
+
+    // Isolated survey only. An owner must first reserve delivery and authorize both hulls.
+    // Never replace a held or failed contact with a subsequent server survey.
+    VsPairDriver preparePair(VsContactFilters.Pair key, long leftId, ShipContact contact, Vector3dc gravity,
+            double accelerationBound, int budget, ShipContact.Permission permission,
+            dev.voidcraft.adapter.vs.contact.ContactFrames geometry, Runnable rejected) {
+        if (!"KRUNCH_CLASSIC".equals(collisionEngine.engine().configuredBackend())
+                || !witnessLevels.containsKey(key.dimension())) return null;
+        var driver = new VsPairDriver(contactFilters, key, leftId, contact, gravity, accelerationBound,
+                budget, permission, geometry, geometry::finish, rejected);
+        return preparedPair.compareAndSet(null, driver) ? driver : null;
+    }
+
     private final CollisionStepRing witnessSteps = new CollisionStepRing(CollisionStepRing.CAPACITY);
     private Set<CollisionDimension> witnessDimensions = Set.of();
     private volatile Map<String, DimensionKey> witnessLevels = Map.of();
@@ -376,6 +402,17 @@ public final class VsShipAdapter {
     long collisionMotionGeneration(ShipHandle ship) {
         VsShipRecord record = byKey.get(ship.ship());
         return record != null && record.handle().equals(ship) ? record.collisionMotionGeneration().get() : 0;
+    }
+
+    boolean onlyHullRemovalsSince(ShipHandle ship, long generation) {
+        VsShipRecord record = byKey.get(ship.ship());
+        return record != null && record.handle().equals(ship) && record.onlyHullRemovalsSince(generation);
+    }
+
+    List<BlockCell> removedFullCells(ShipHandle ship, long generation, long capturedNanos) {
+        VsShipRecord record = byKey.get(ship.ship());
+        return record != null && record.handle().equals(ship)
+                ? record.removedFullCells(generation, capturedNanos) : List.of();
     }
 
     DimensionKey collisionDimension(ShipHandle ship) {
@@ -1603,13 +1640,12 @@ public final class VsShipAdapter {
         if (level == null) {
             return;
         }
-        long now = tick.tick();
+        // Native ticket expiry continues during skipped simulation steps (ADR-0059).
         IShipActiveChunksSet active = ship.getActiveChunksSet();
-        boolean changed = active.getSize() != record.activeChunkCount();
-        record.activeChunkCount(active.getSize());
+        record.beginResidency(server.getTickCount());
         active.forEach((chunkX, chunkZ) -> {
-            if (changed || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
-                ticketPhysics(level, chunkX, chunkZ);
+            if (record.renewShipyard(chunkX, chunkZ)) {
+                ticketPhysics(level, record.key(), chunkX, chunkZ);
             }
         });
         if (!worldResidency) {
@@ -1641,12 +1677,10 @@ public final class VsShipAdapter {
             releaseWorldResidency(record);
             return;
         }
-        ShipPhysicsResidency.ChunkRect last = record.worldFootprint();
         for (int chunkX = footprint.minX(); chunkX <= footprint.maxX(); chunkX++) {
             for (int chunkZ = footprint.minZ(); chunkZ <= footprint.maxZ(); chunkZ++) {
-                if (last == null || !last.contains(chunkX, chunkZ)
-                        || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
-                    ticketPhysics(level, chunkX, chunkZ);
+                if (record.renewWorld(chunkX, chunkZ)) {
+                    ticketPhysics(level, record.key(), chunkX, chunkZ);
                 }
             }
         }
@@ -1690,15 +1724,15 @@ public final class VsShipAdapter {
         for (int chunkX = last.minX(); chunkX <= last.maxX(); chunkX++) {
             for (int chunkZ = last.minZ(); chunkZ <= last.maxZ(); chunkZ++) {
                 ChunkPos pos = new ChunkPos(chunkX, chunkZ);
-                level.getChunkSource().removeRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, pos);
+                level.getChunkSource().removeRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, record.key());
             }
         }
     }
 
     /** A ticking ticket at one chunk's own position (level 32: the engine reads only ticking chunks). */
-    private static void ticketPhysics(ServerLevel level, int chunkX, int chunkZ) {
+    private static void ticketPhysics(ServerLevel level, ShipKey owner, int chunkX, int chunkZ) {
         ChunkPos pos = new ChunkPos(chunkX, chunkZ);
-        level.getChunkSource().addRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, pos);
+        level.getChunkSource().addRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, owner);
     }
 
     /**
@@ -2004,7 +2038,7 @@ public final class VsShipAdapter {
                     Math.max(1L, publishedFrameVersions),
                     record.collisionMotionGeneration(),
                     record.collisionActiveAtNanos(),
-                    flightRecorder == null ? null : ship.getDragController()));
+                    flightRecorder == null ? null : VsAirSample.capture(ship.getDragController(), System.nanoTime())));
         }
         // One immutable list, published through one atomic write. The physics thread reads the
         // reference once per callback and never sees a half-built working set.
@@ -2033,6 +2067,9 @@ public final class VsShipAdapter {
         CollisionStepRing.Producer witnessProducer = witnessDimension == null ? null : witnessSteps.producer();
         long capturedAt = witnessProducer == null ? 0 : System.nanoTime();
         long dimensionStep = witnessProducer == null ? 0 : witnessDimensionSteps.merge(witnessDimension, 1L, Long::sum);
+        var prepared = preparedPair.get();
+        var driver = prepared != null && prepared.in(level.getDimension()) ? prepared : null;
+        if (driver != null) driver.expire();
         List<CollisionStepRing.Body> witnessBodies = null;
         long witnessCaptureNanos = witnessProducer == null ? 0 : System.nanoTime() - capturedAt;
         boolean witnessOverflow = false;
@@ -2071,6 +2108,13 @@ public final class VsShipAdapter {
             ActuatorFrame frame = pending.orElse(null);
             boolean expired = frame != null
                     && frameExpiry.expired(view.engineId(), frame.frameVersion(), System.nanoTime());
+            if (frame != null && frame.control().isPresent()) {
+                boolean cut = driver != null
+                        && driver.failed(view.engineId(), frame.ship(), frame.control().orElseThrow().cell());
+                if (frameExpiry.controlFailed(view.engineId(), frame.frameVersion(), cut)) {
+                    frame = frame.withoutControl();
+                }
+            }
             double weightSupport = 0.0;
             Vector3d brake = null;
             if (frame != null) {
@@ -2116,16 +2160,115 @@ public final class VsShipAdapter {
             }
             witnessCaptureNanos += System.nanoTime() - witnessStarted;
         }
+        if (driver != null && (witnessLevelSnapshot != witnessLevels || witnessOverflow || witnessBodies == null)) {
+            driver.missingStep();
+        }
         if (witnessLevelSnapshot != witnessLevels) {
             return;
         }
         if (witnessOverflow) {
             witnessProducer.refuseStep();
         } else if (witnessBodies != null) {
+            long began = System.nanoTime();
+            // Resistance needs the filter state before the force queues drain. A held
+            // pair can release on this very step. Keep pristine bodies for publication.
+            var original = driver == null ? null : new ArrayList<>(witnessBodies);
+            boolean nativeLoad = false;
+            if (!contactFilters.empty()
+                    && !markOwnedIntervals(level.getDimension(), witnessDimension, views, witnessBodies)) {
+                if (driver != null) driver.missingStep();
+                witnessProducer.refuseStep();
+                return;
+            }
+            for (var resistance : witnessSteps.resistance(witnessBodies)) {
+                PhysShip a = contactBody(level, views, resistance.a());
+                PhysShip b = resistance.b() == null ? null : contactBody(level, views, resistance.b());
+                if (a == null || resistance.b() != null && b == null) { continue; }
+                if (driver != null && resistance.b() != null && driver.matches(
+                        resistance.a().sample().kinematics().ship(), resistance.b().sample().kinematics().ship())) {
+                    nativeLoad = true;
+                }
+                WorldPoint at = resistance.at();
+                var point = new Vector3d(at.x(), at.y(), at.z());
+                var force = resistance.impulse().scaled(1 / delta);
+                if (!a.isStatic()) {
+                    a.applyWorldForce(new Vector3d(force.x(), force.y(), force.z()), point);
+                }
+                if (b != null && !b.isStatic()) {
+                    b.applyWorldForce(new Vector3d(-force.x(), -force.y(), -force.z()), point);
+                }
+            }
+            if (driver != null) {
+                long cost = witnessCaptureNanos + System.nanoTime() - began;
+                String dimension = level.getDimension();
+                if (driver.schedule(level, witnessDimension, witnessDimensionSteps, dimensionStep, delta,
+                        id -> witnessLevelSnapshot == witnessLevels
+                                ? liveWitness(id, witnessDimension, original) : null, nativeLoad, () -> {
+                            long marking = System.nanoTime();
+                            if (witnessLevels != witnessLevelSnapshot
+                                    || !markOwnedIntervals(dimension, witnessDimension, physicsViews.get(), original)) {
+                                witnessProducer.refuseStep();
+                            } else {
+                                witnessProducer.offer(new CollisionStepRing.Step(witnessDimension, collisionStep,
+                                        dimensionStep, capturedAt, original, collisionEngine.engine(),
+                                        cost + System.nanoTime() - marking));
+                            }
+                            if (driver.released()) preparedPair.compareAndSet(driver, null);
+                        }, witnessProducer::refuseStep)) return;
+            }
+            witnessCaptureNanos += System.nanoTime() - began;
             witnessProducer.offer(new CollisionStepRing.Step(
                     witnessDimension, collisionStep, dimensionStep, capturedAt, witnessBodies,
                     collisionEngine.engine(), witnessCaptureNanos));
         }
+    }
+
+    private ShipHandle liveWitness(long id, DimensionKey dimension, List<CollisionStepRing.Body> bodies) {
+        ShipHandle ship = null;
+        for (var view : physicsViews.get()) {
+            if (view.engineId() != id || !dimension.equals(view.dimension())) continue;
+            if (ship != null) return null;
+            ship = view.bridge().incarnation().ship();
+        }
+        if (ship == null) return null;
+        int matches = 0;
+        for (var body : bodies) {
+            if (ship.equals(body.sample().kinematics().ship())) matches++;
+        }
+        return matches == 1 ? ship : null;
+    }
+
+    private boolean markOwnedIntervals(String dimension, DimensionKey key, List<PhysicsShipView> views,
+            List<CollisionStepRing.Body> bodies) {
+        var observed = new HashMap<ShipHandle, Integer>();
+        for (int i = 0; i < bodies.size(); i++) {
+            if (observed.put(bodies.get(i).sample().kinematics().ship(), i) != null) { return false; }
+        }
+        var live = new HashMap<Long, ShipHandle>();
+        for (var view : views) {
+            if (!key.equals(view.dimension())) { continue; }
+            ShipHandle ship = view.bridge().incarnation().ship();
+            if (observed.containsKey(ship) && live.put(view.engineId(), ship) != null) { return false; }
+        }
+        if (live.size() != observed.size()) { return false; }
+        var claims = contactFilters.claims(dimension, live);
+        if (claims.isEmpty()) { return false; }
+        claims.orElseThrow().forEach((ship, ownership) -> {
+            int index = observed.get(ship);
+            bodies.set(index, bodies.get(index).withConfirmedFilters(ownership));
+        });
+        return true;
+    }
+
+    private static PhysShip contactBody(PhysLevel level, List<PhysicsShipView> views, CollisionStepRing.Body body) {
+        var target = body.sample().kinematics().ship();
+        for (var view : views) {
+            if (view.bridge().incarnation().ship().equals(target)
+                    && view.collisionMotionGeneration().get() == body.motionGeneration()) {
+                return level.getShipById(view.engineId());
+            }
+        }
+        return null;
     }
 
     /**
@@ -2163,18 +2306,6 @@ public final class VsShipAdapter {
             }
         }
         double gravity = -DimensionGravity.metresPerSecondSquared(view.dimension());
-        double[] drag = new double[3];
-        double[] lift = new double[3];
-        if (view.aerodynamics() != null) {
-            Vector3dc dragForce = view.aerodynamics().getDragForce();
-            Vector3dc liftForce = view.aerodynamics().getLiftForce();
-            if (dragForce != null && VsConversions.finite(dragForce)) {
-                drag = new double[] {dragForce.x(), dragForce.y(), dragForce.z()};
-            }
-            if (liftForce != null && VsConversions.finite(liftForce)) {
-                lift = new double[] {liftForce.x(), liftForce.y(), liftForce.z()};
-            }
-        }
         flightRecorder.record(view.engineId(), incarnation.ship().epoch().value(), step, System.nanoTime(), delta,
                 new double[] {position.x(), position.y(), position.z()},
                 new double[] {velocity.x(), velocity.y(), velocity.z()},
@@ -2184,7 +2315,7 @@ public final class VsShipAdapter {
                 new double[] {torque.x, torque.y, torque.z},
                 frame == null ? 0L : frame.frameVersion(),
                 frame == null ? -1L : frame.sourceTick().tick(),
-                physShip.isStatic(), drag, lift);
+                physShip.isStatic(), view.aerodynamics());
     }
 
     /**
@@ -2537,7 +2668,11 @@ public final class VsShipAdapter {
         // The transfer census fingerprints actual states, including system projections and edits while fenced.
         if (record != null) { record.transferCellChanged(); }
         capitalDragFor(managed.getId()).workload().changed();
-        if (record == null || PROJECTED_STATE_MUTATION_DEPTH.get() > 0) { return; }
+        if (record == null) { return; }
+        if (PROJECTED_STATE_MUTATION_DEPTH.get() > 0) {
+            if (rangeProjection != null) { rangeProjection.accept(record.handle(), position); }
+            return;
+        }
         BlockCell cell = new BlockCell(position.getX(), position.getY(), position.getZ());
         if (replacedType) {
             blockReplaced.accept(record.key(), cell);
@@ -3068,6 +3203,8 @@ public final class VsShipAdapter {
     }
 
     private final class BlockAccess implements ShipBlockPort {
+        private final VsCollisionGeometry.StateShapes removalShapes = new VsCollisionGeometry.StateShapes();
+
 
         @Override
         public boolean prepareConstruction(ShipHandle handle, long occupiedBlocks) {
@@ -3246,26 +3383,7 @@ public final class VsShipAdapter {
                 return ShipResult.of(BlockSection.empty(min));
             }
             LevelChunkSection section = sections[index];
-            java.util.IdentityHashMap<BlockState, Short> seen = new java.util.IdentityHashMap<>();
-            List<BlockSection.Entry> palette = new ArrayList<>();
-            short[] indices = new short[BlockSection.CELLS];
-            for (int dx = 0; dx < BlockSection.EDGE; dx++) {
-                for (int dy = 0; dy < BlockSection.EDGE; dy++) {
-                    for (int dz = 0; dz < BlockSection.EDGE; dz++) {
-                        // LevelChunkSection takes coordinates within the section, which is exactly
-                        // what dx, dy, dz are: the shipyard grid is the ship's model grid.
-                        BlockState state = section.getBlockState(dx, dy, dz);
-                        Short known = seen.get(state);
-                        if (known == null) {
-                            known = (short) palette.size();
-                            seen.put(state, known);
-                            palette.add(entryOf(state));
-                        }
-                        indices[BlockSection.index(dx, dy, dz)] = known;
-                    }
-                }
-            }
-            return ShipResult.of(BlockSection.of(min, palette, indices));
+            return ShipResult.of(BlockSection.capture(min, section::getBlockState, this::entryOf));
         }
 
         /** What {@link #sampleAt} would answer for a state, less the cell. */
@@ -3336,12 +3454,23 @@ public final class VsShipAdapter {
             boolean added = false;
             boolean removed = false;
             boolean replaced = false;
+            boolean onlyFieldPhases = true;
             Map<BlockPos, BlockState> before = new LinkedHashMap<>();
             for (BlockMutation mutation : plan.mutations()) {
                 BlockPos pos = new BlockPos(
                         mutation.cell().x(), mutation.cell().y(), mutation.cell().z());
                 before.putIfAbsent(pos, level.getBlockState(pos));
             }
+            long oldGeneration = record.collisionMotionGeneration().get();
+            List<BlockCell> removedCells = List.of();
+            if (!notifyStructure && plan.mutations().size() <= CollisionGeometryPort.MAX_REMOVAL_HISTORY
+                    && plan.mutations().size() == before.size()
+                    && plan.mutations().stream().allMatch(change -> change instanceof BlockMutation.RemoveBlock
+                            && removalShapes.read(level, change.cell()).shape()
+                            == CollisionGeometryPort.Shape.FULL_CELL)) {
+                removedCells = plan.mutations().stream().map(BlockMutation::cell).toList();
+            }
+            long beganRemoval = removedCells.isEmpty() ? 0 : System.nanoTime();
             try {
                 for (BlockMutation mutation : plan.mutations()) {
                     BlockPos pos = new BlockPos(
@@ -3351,6 +3480,7 @@ public final class VsShipAdapter {
                     BlockProperties requested = BlockProperties.NONE;
                     if (mutation instanceof BlockMutation.RemoveBlock) {
                         desired = Blocks.AIR.defaultBlockState();
+                        onlyFieldPhases = false;
                         removed |= !previous.isAir();
                     } else if (mutation instanceof BlockMutation.SetBlock set) {
                         Block block = BuiltInRegistries.BLOCK.get(
@@ -3361,6 +3491,7 @@ public final class VsShipAdapter {
                         desired = VsBlockProperties.apply(VsBlockFacings.applyFacing(
                                 block.defaultBlockState(), set.facing()), set.properties());
                         requested = set.properties();
+                        onlyFieldPhases &= VsShipRecord.fieldPhase(set.type(), previous.is(block));
                         added |= previous.isAir();
                         replaced |= !previous.isAir();
                     } else {
@@ -3376,7 +3507,8 @@ public final class VsShipAdapter {
                                 "live block mutation did not take effect at " + pos);
                     }
                 }
-                record.collisionMotionGeneration().incrementAndGet();
+                record.collisionEdit(onlyFieldPhases, !notifyStructure && removed && !added && !replaced,
+                        oldGeneration, beganRemoval, removedCells);
                 record.capitalDrag().workload().changed();
                 if (notifyStructure) {
                     ShipStructureChange change = new ShipStructureChange(

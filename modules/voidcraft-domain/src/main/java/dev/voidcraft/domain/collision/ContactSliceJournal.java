@@ -2,6 +2,7 @@ package dev.voidcraft.domain.collision;
 
 import dev.voidcraft.domain.collision.ContactEpisodeBook.Receipt;
 import dev.voidcraft.domain.collision.ContactEpisodeBook.SliceRef;
+import dev.voidcraft.model.collision.EpisodeRecord;
 import dev.voidcraft.model.ship.ShipKey;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -120,16 +121,35 @@ public interface ContactSliceJournal {
      *
      * @param key the slice
      * @param a A's share
-     * @param b B's share; empty when B is the world (its share is reserved and refused, never consumed here)
+     * @param b B's share; empty when B is the world
      * @param worldShare joules reserved for the world side (B terrain), {@code 0} otherwise
      * @param ackVersion the book version that holds the settlement, {@code -1} until acknowledged
      * @param settledTick the tick it was acknowledged, {@code -1} until then
      */
-    record Entry(Key key, Share a, Optional<Share> b, long worldShare, long ackVersion, long settledTick) {
+    record Entry(Key key, Share a, Optional<Share> b, long worldShare, long ackVersion, long settledTick,
+            Optional<EpisodeRecord> checkpoint, Stage worldStage, long worldConsumed) {
+        public Entry(Key key, Share a, Optional<Share> b, long worldShare, long ackVersion, long settledTick) {
+            this(key, a, b, worldShare, ackVersion, settledTick, Optional.empty(), Stage.RESERVED, 0);
+        }
+
         public Entry {
+            if (checkpoint.isPresent()) {
+                var record = checkpoint.get();
+                if (!key.equals(Key.of(new SliceRef(record.id(), record.nextSlice() - 1)))
+                        || !a.ship().equals(record.id().a()) || !b.map(Share::ship).equals(record.id().b())
+                        || record.progress().isEmpty() || !record.awaitingSettlement()) {
+                    throw new IllegalArgumentException("journal checkpoint identity mismatch");
+                }
+            }
             Objects.requireNonNull(key, "key");
             Objects.requireNonNull(a, "a");
             Objects.requireNonNull(b, "b");
+            Objects.requireNonNull(worldStage, "worldStage");
+            if (worldConsumed < 0 || worldConsumed > worldShare
+                    || worldStage != Stage.COMMITTED && worldConsumed != 0
+                    || worldStage != Stage.RESERVED && (worldShare == 0 || !a.committed())) {
+                throw new IllegalArgumentException("invalid world receipt");
+            }
             if (worldShare < 0 || b.isPresent() && worldShare != 0) {
                 throw new IllegalArgumentException("a world share belongs only to a terrain slice");
             }
@@ -144,6 +164,15 @@ public interface ContactSliceJournal {
                     id.b().map(ship -> Share.reserved(ship, toB)), id.b().isPresent() ? 0 : toB, -1, -1);
         }
 
+        public Entry checkpoint(EpisodeRecord record) {
+            return new Entry(key, a, b, worldShare, ackVersion, settledTick, Optional.of(record),
+                    worldStage, worldConsumed);
+        }
+
+        public Entry world(Stage stage, long spent) {
+            return new Entry(key, a, b, worldShare, ackVersion, settledTick, checkpoint, stage, spent);
+        }
+
         public boolean settled() {
             return ackVersion >= 0;
         }
@@ -154,16 +183,19 @@ public interface ContactSliceJournal {
 
         public Entry with(Share share) {
             if (share.ship().equals(a.ship())) {
-                return new Entry(key, share, b, worldShare, ackVersion, settledTick);
+                return new Entry(key, share, b, worldShare, ackVersion, settledTick, checkpoint,
+                        worldStage, worldConsumed);
             }
             if (b.isPresent() && b.get().ship().equals(share.ship())) {
-                return new Entry(key, a, Optional.of(share), worldShare, ackVersion, settledTick);
+                return new Entry(key, a, Optional.of(share), worldShare, ackVersion, settledTick, checkpoint,
+                        worldStage, worldConsumed);
             }
             throw new IllegalArgumentException(share.ship() + " is not a side of " + key.text());
         }
 
         public Entry settledAt(long version, long tick) {
-            return new Entry(key, a, b, worldShare, Math.max(0, version), tick);
+            return new Entry(key, a, b, worldShare, Math.max(0, version), tick, checkpoint,
+                    worldStage, worldConsumed);
         }
 
         /**
@@ -176,9 +208,14 @@ public interface ContactSliceJournal {
          */
         public Receipt receipt(SliceRef slice) {
             long consumedA = a.consumed();
-            long consumedB = b.map(Share::consumed).orElse(0L);
+            long consumedB = b.map(Share::consumed).orElse(worldConsumed);
             long refused = (a.stage().lost() ? a.reserved() : 0)
                     + b.map(side -> side.stage().lost() ? side.reserved() : 0L).orElse(0L);
+            // Terrain permits last only through this P8. After A may have committed, stale or ambiguous
+            // excavation work must not roll into a later hull wave or be applied to replacement terrain.
+            if (a.stage().touched()) {
+                refused += worldShare - worldConsumed;
+            }
             int calibration = Math.max(a.calibration(), b.map(Share::calibration).orElse(0));
             boolean committed = a.committed() || b.map(Share::committed).orElse(false);
             if (!committed && refused == 0) {
@@ -186,7 +223,7 @@ public interface ContactSliceJournal {
             }
             long whole = a.reserved() + b.map(Share::reserved).orElse(0L) + worldShare;
             if (!committed && refused == whole) {
-                return new Receipt(slice, Receipt.Outcome.REFUSED, 0, 0, 0, 0, 0, 0);
+                return new Receipt(slice, Receipt.Outcome.REFUSED, 0, 0, whole, 0, 0, 0);
             }
             // Committed, or partly refused with the rest untouched: the receipt names each part; the rest is pending.
             return new Receipt(slice, Receipt.Outcome.COMMITTED, consumedA, consumedB, refused, a.eu(),
@@ -203,12 +240,50 @@ public interface ContactSliceJournal {
     void write(Entry entry) throws IOException;
 
     /**
+     * Remove the resume geometry of a retired episode before its shard can disappear. Keep all receipts
+     * intact so a failure before shard replacement can still reconcile the old shard without replay.
+     */
+    default void beforeShard(ContactEpisodeBook.ShardWrite shard, Collection<Entry> entries) throws IOException {
+        for (Entry entry : entries) {
+            if (entry.checkpoint().isEmpty() || !entry.a().ship().equals(shard.ship())) { continue; }
+            var id = entry.checkpoint().get().id();
+            if (shard.episodes().stream().noneMatch(record -> record.id().equals(id))) {
+                write(new Entry(entry.key(), entry.a(), entry.b(), entry.worldShare(), entry.ackVersion(),
+                        entry.settledTick(), Optional.empty(), entry.worldStage(), entry.worldConsumed()));
+            }
+        }
+    }
+
+    /**
      * Forgets one settled slice once the book's saved ledger holds its settlement.
      *
      * @param key the slice
      * @throws IOException when the removal did not reach storage
      */
     void remove(Key key) throws IOException;
+
+    /** Merge the newest reservation with the saved shards before reconciling the per-side receipts. */
+    static List<EpisodeRecord> recover(List<EpisodeRecord> loaded, Collection<Entry> entries) {
+        var byId = new java.util.LinkedHashMap<dev.voidcraft.model.collision.EpisodeId, EpisodeRecord>();
+        for (var record : loaded) { byId.put(record.id(), record); }
+        for (var entry : entries) {
+            if (entry.checkpoint().isEmpty()) { continue; }
+            var candidate = entry.checkpoint().get();
+            var saved = candidate.progress().orElseThrow();
+            if (entry.a().stage().lost() || entry.b().map(side -> side.stage().lost()).orElse(false)) {
+                candidate = candidate.withProgress(new dev.voidcraft.model.collision.CrushProgress(saved.allowance(),
+                        entry.a().stage().lost() ? Optional.empty() : saved.a(),
+                        entry.b().map(side -> side.stage().lost()).orElse(false) ? Optional.empty() : saved.b()));
+            }
+            var current = byId.get(candidate.id());
+            // Never replace a settled shard with its older intent.
+            if (current == null || candidate.nextSlice() > current.nextSlice()
+                    || candidate.nextSlice() == current.nextSlice() && current.awaitingSettlement()) {
+                byId.put(candidate.id(), candidate);
+            }
+        }
+        return List.copyOf(byId.values());
+    }
 
     /**
      * The book's commit probe over entries read at boot (ADR-0169 D6, D9 point 3).
@@ -244,7 +319,7 @@ public interface ContactSliceJournal {
                     if (key.generation() == episode.generation() && key.ordinal() == episode.ordinal()
                             && key.slice() >= fromSlice) {
                         Receipt receipt = entry.receipt(new SliceRef(episode, key.slice()));
-                        if (receipt.outcome() == Receipt.Outcome.COMMITTED) {
+                        if (receipt.outcome() != Receipt.Outcome.ROLLED_BACK) {
                             receipts.add(receipt);
                         }
                     }

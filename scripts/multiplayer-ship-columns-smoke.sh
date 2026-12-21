@@ -18,6 +18,7 @@
 # Usage: scripts/multiplayer-ship-columns-smoke.sh
 #   SHIP_COLUMNS_HOST         integrated (default: client A opens its own world and publishes it to LAN, as the report's
 #                             host did) or dedicated
+#   SHIP_COLUMNS_CRASH       1 runs the #643 two-client hull mutation and reconnect scenario
 #   SHIP_COLUMNS_TAG          a name for this run's reports (default "run")
 #   SHIP_COLUMNS_WITHOUT_FIX  1 takes ADR-0146's mixin out for this run, for the before half of a before-and-after (it is
 #                             put back on exit)
@@ -191,6 +192,10 @@ for who in a b; do
     mkdir -p "${run_dir}/ship-columns-${who}"
     rm -rf "${run_dir:?}/ship-columns-${who}/screenshots"
     : > "${run_dir}/ship-columns-${who}/shipcols-shot.txt"
+    if [ "${SHIP_COLUMNS_CRASH:-0}" = 1 ]; then
+        printf '%s\n' 'onboardAccessibility:false' 'pauseOnLostFocus:false' 'renderDistance:8' 'tutorialStep:none' \
+            'skipMultiplayerWarning:true' 'joinedFirstServer:true' > "${run_dir}/ship-columns-${who}/options.txt"
+    fi
 done
 
 client_log_of() { if [ "$1" = a ]; then echo "${client_log_a}"; else echo "${client_log_b}"; fi; }
@@ -309,6 +314,12 @@ drive() {
     send "gamemode creative ${name_b}"
     send "tp ${name_b} ${name_a}"
     sleep 10
+    if [ "${SHIP_COLUMNS_CRASH:-0}" = 1 ]; then
+        source verification/progressive-collisions/multiplayer.sh
+        collision_run
+        finish_server
+        return
+    fi
     mark "PHASE spawn"
     # As in the report: the guest spawns an Endeavour, then each of them a USS Strake, beside both players. Each ship is
     # checked and photographed while both players are still beside her, before they move on: a player who leaves a
@@ -357,5 +368,9 @@ for who in a b; do
     cp "${run_dir}/ship-columns-${who}/screenshots/"shipcols-*.png "${report_dir}/screenshots/" 2>/dev/null || true
 done
 
-python3 -I scripts/multiplayer-ship-columns-judge.py "${report_dir}" "${name_a}" "${name_b}" | tee "${report_dir}/judge.txt"
+judge=scripts/multiplayer-ship-columns-judge.py
+if [ "${SHIP_COLUMNS_CRASH:-0}" = 1 ]; then
+    judge=verification/progressive-collisions/multiplayer.py
+fi
+python3 -I "${judge}" "${report_dir}" "${name_a}" "${name_b}" | tee "${report_dir}/judge.txt"
 exit "${PIPESTATUS[0]}"

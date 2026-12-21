@@ -1,5 +1,11 @@
 # Collisions
 
+For the in-progress #643 overhaul see [ADR-0180](decisions/0180-measured-collision-loads.md)
+and [live Endeavour evidence](../verification/progressive-collisions/README.md).
+The ideal solver admission is an upper bound. Inspect the response loss and releases alongside
+committed joules. A spent opening patch can now feed a connected structural front across ticks.
+The sections below describe the underlying stages and their original qualification runs.
+
 The collision material and retained-wear contract is specified in
 [ADR-0175](decisions/0175-mechanical-hull-materials.md), including the versioned calibration table.
 
@@ -8,8 +14,12 @@ This is the living reference for the collision and destruction work (epic #643, 
 [`docs/design/collision-owner-decisions.md`](design/collision-owner-decisions.md), ADR-0161). It starts with what
 Issue #660 (A7) built: the configuration and the one joule-to-EU boundary every later collision issue reads.
 Later issues extend it with their own sections. **With the default settings collision damage is on** (owner decision
-D-18, wired 2026-12-12): every implemented gate, both dimensions and a default calibration. Before that date a stock jar
+D-18, wired 2026-12-12): hull damage in both dimensions and a default calibration. Before that date a stock jar
 had every gate off and no calibration, so ships flown into the ground or each other took nothing.
+
+The [Endeavour investigation](design/collision-impact-investigation.md) documents the live limits of
+the current footprint, energy accounting and propagation. The inspector separates generated impact
+and slide joules before caps. A pending balance alone does not show whether a driver has a live cursor.
 
 ## CONTACT damage ingress (Issue #663)
 
@@ -45,11 +55,9 @@ Collisions: OFF; gates on: none; no calibration (conversion refuses); ./config/v
 
 ### Gates
 
-Nine independent gates. Each implemented gate (`CollisionGate.IMPLEMENTED`) is **on** by default
-(`CollisionConfig.DEFAULT_GATES`); a file turns one off with `gate.<key>=false`. Turning one
-on before then is refused by name (`gate shipTerrainDamage cannot be turned on: its behaviour (B4 #651) is not in
-this build`). `CollisionGate.IMPLEMENTED` is the single place an implementing issue records that its behaviour exists;
-it is empty today.
+Nine independent gates. The survival defaults in `CollisionConfig.DEFAULT_GATES` include hull damage.
+World edits require `gate.terrainDeformation=true` in addition to hull damage. A file turns any gate off
+with `gate.<key>=false`. Configuring a gate outside `CollisionGate.IMPLEMENTED` to true refuses the file.
 
 | Key | Behaviour | Implemented by |
 |---|---|---|
@@ -69,7 +77,7 @@ a collision issue asks.
 
 **D-18 (owner, 2026-11-14; ADR-0161 D3):** collision damage is on for survival and off in Fleet Battle. Until
 2026-12-12 no implementing issue had flipped its default, so the owner's Windows playtest of the release jar crashed
-ships into the ground and saw nothing; every implemented gate is now on by default. A match or scenario may **narrow** what the server allows and never widen it: `CollisionConfig.narrowedTo(set)`
+ships into the ground and saw nothing. Survival now enables hull damage. A match or scenario may **narrow** what the server allows and never widen it: `CollisionConfig.narrowedTo(set)`
 keeps only gates that are on and permitted, and `forFleetBattle()` is the empty narrowing. `MatchRuntime` has no
 collision consumer yet, so nothing is wired to it.
 
@@ -168,8 +176,8 @@ measured on the A6 range ([`verification/collision-feasibility/`](../verificatio
 The server collects a complete physics callback's body states in a bounded ring. P1 drains the ring after lifecycle
 reconciliation. P3 checks the incarnation, actuator generation, motion generation, frame version, dimension and
 step continuity before reading any geometry. Geometry reads use resident world chunks and the A8 hull surface index.
-During a skipped simulation tick the ring keeps recording. A full ring discards that drain and its continuity
-history. The next complete batch establishes a new baseline.
+During a skipped simulation tick the ring keeps recording. On overrun the reader fences continuity, reports lost steps
+and drains the surviving consecutive suffix within the per-tick limit.
 
 The broad phase compares swept transformed occupied bounds within one dimension and skips empty terrain sections.
 It uses the occupied hull index wherever the index has current coverage. The narrow phase queries exterior cells
@@ -195,14 +203,60 @@ inferring the active native backend from the configuration.
 
 The initial speed limits in ADR-0166 apply before any contact leaves the tracker. The maximum is 300 m/s at a
 three-cell axial wall or against another ship, and 30 m/s at a one-cell wall. The server may set a lower cap.
+Above the thin-wall limit, a measured response can also qualify with local evidence of loading.
+For the adjacent-step compression case, revalidate the swept hull and terrain cells, verify
+solid backing through the start of the response, and track the same material point. If the point
+keeps moving inward, it must slow down and advance inside that same solid voxel. Its normal
+travel must lie between the distances allowed by the final and initial speeds with the existing
+contact tolerance. Keep the independent reaction test and the operator's speed cap. An overlap
+without an earlier sweep, an air gap or a through-pass does not meet this test.
+
+A measured ship pair can take several callbacks to reach a deeper layer. At each
+intermediate step the tracker must see the same two overlapping occupied cells,
+unchanged revisions and consecutive samples. Their centres must approach along the
+entry normal faster than the rest threshold and remain in the original order.
+The tracker carries this evidence only to check a new sweep on an adjacent cell with
+an aligned normal. The new sweep still needs a measured response. Overlap alone
+earns no work, and the episode retains its single opening impact.
+
+For a rotating ship pair, the first edge can withdraw while the other end
+hits fresh cells. Check whether both entering cells were clear at the start
+and whether their projections are disjoint from the measured bearings on
+both hulls. Require an aligned normal and either an already matched response
+on the same step or the previous bearings moving apart. An overlap with no
+validated entry cannot supply this evidence. The original bounds on patch
+count, sweep budget and response attribution still apply. Multiple points
+on the same response never multiply the pulse.
+
+When a watched ship hits terrain twice, the second response can be sampled before
+damage from the first hit reaches the game thread. The adapter remembers one successful
+damage cut of up to 128 distinct full cubes, including its generation and the monotonic
+time before its first write. Larger edits still execute. Their earlier samples stay fenced.
+Both samples must predate the cut, agree on generation, mass and inertia, and pass the
+usual continuity checks. A mixed edit, intervening revision, occupied replacement or
+possible ship collision rules out this recovery path. Reconstruct the removed cells as
+obstacles within the existing query and sweep budgets. Only a new measured contact
+on a surviving cell away from the cut and its direct neighbours can qualify. No forecast,
+slide, support or delayed contact can be created from that history. The ordinary episode
+rules still decide whether the measurement contributes any work.
+
 The tracker makes no block, shield, force or network changes. The damage gate in ADR-0166 D5 remains in force
 while #599 is open.
 
 ### Work bounds
 
-The ring holds 32 complete dimension callbacks with up to 128 bodies per callback. Each game tick can inspect
-2,048 nearby bounds, process 128 candidate pairs, test 16,384 voxel sweeps and read at most 32,768 candidate cells.
-The coarse terrain query inspects up to 8,192 sections per pair.
+The ring retains 64 complete dimension callbacks with up to 128 bodies each. A game tick drains at most
+32 callbacks, checks 2,048 nearby bounds and processes up to 128 candidate body pairs. Per physics step the
+limits are 65,536 cell pairs, 16,384 detailed sweeps and 32,768 query cells. Those three limits also apply
+cumulatively at four times their per-step value per game tick. The coarse terrain query inspects up to 8,192
+sections per pair.
+
+For two ships whose candidate lists could exceed the cell-pair limit (#1006), a second spatial index
+filters the ordered sweep. Each of 64 rows represents a range of possible lower endpoints on another axis.
+A right cell can touch a left cell only if the left endpoint lies between the right minimum minus the
+maximum left span and the right maximum. Round outward and include boundary rows. Each row preserves
+the original order by storing bits at the ordered cell indices. Candidates still need the full overlap
+and contact checks. This removes disjoint rows from the budget without changing contact order.
 A pair preserves up to 128 simultaneous patches. An exhausted budget produces an explicit refusal. The tracker
 builds no whole-hull contact list, and the world queries take no chunk tickets.
 
@@ -361,6 +415,17 @@ joules are released `GATE_OFF` the moment they are admitted.
 * **Separation needs evidence:** on 3 consecutive dimension steps, the poses A2 reports for the watched ships put every
   anchor more than 0.10 m apart along the first contact's normal. A step without a pose (an overrun, a skipped tick,
   an unloaded body) neither separates nor touches. The next validated witness after separation is a new episode.
+  After a measured hit the tracker retains later poses in that same batch, even when
+  the episode did not exist at the start of the server tick.
+* Reaching the backing of a removed layer within the continuation window normally
+  admits only an increase in closing speed. A rotating ship can instead lift the
+  original edge clear and strike new terrain on its opposite edge. After the usual
+  three clearance steps, require every old anchor to be above the separation threshold
+  and moving outwards at the new contact. All old and new cells must be disjoint
+  across the contact plane on both hull and terrain. The response intervals cannot
+  overlap. Require complete retained entry evidence, one responding pair and positive
+  measured normal work. The new episode uses its own measured loss ceiling.
+  A slide or change in mass alone cannot supply that evidence.
 * States are the plan's Appendix B.1 names: `OBSERVED` (opened, no work yet or A3 refused), `VALIDATED`, `PLANNED`,
   `PARTIALLY_PENDING`, `COMMITTED`, `DEFERRED`, `CANCELLED`, `CLOSED`. Each transition has a monotonic sequence, a
   reason, a tick and the physics step that caused it.
@@ -524,7 +589,7 @@ barrier to another ship's hull, behind `gate.kineticShields`, per dimension, and
   against her own carrier. A spawn, teleport or pad grant never exempts a pair. A hull whose box already holds the
   centre of a bubble that was not holding it is inside-origin and passes.
 - **Crush gating.** With the gate on, a ship-against-ship crush is refused only while the barrier is holding that
-  pair (40 ticks of memory); a ground crush is never refused for a shield. Polarization still refuses both (#674).
+  pair (40 ticks of memory). A ground crush can reach a shielded hull. Local polarization applies there (#674).
 - **Order.** Contacts in a tick are resisted one after another on the velocities earlier impulses leave, starting
   from a rotating ship, and an impulse is counted as applied until physics has observed it (two steps), so lag does
   not push twice. A hull already through the shell is eased out at no more than 0.25 m/s. A face is remembered only
@@ -547,6 +612,24 @@ in ADR-0179. `VsActuatorFrameExpiryTest` pins the impulse to the first step of a
 
 - The live range cases and `verification/collision-kinetic-shield/`, the two-client stop position, and the shield
   smokes re-run with the gate on: not run (live Minecraft testing was skipped at the owner's request).
+
+## Local polarization (Issue #674, C7)
+
+Once contact reaches either hull, each exterior column offers its apportioned joules to the exact struck cell.
+A cached bit mask identifies at most 63 covering emitters. Only a working projector whose activation wave reached
+that cell and whose polarization demand received power can couple the blow to the section. Interior paths, transmitted
+structural loads, unpowered cells and empty breach seals bypass this check.
+
+The strongest covering projector's served fraction times its current health fraction determines the accessible
+fraction of the section's capacity. The inaccessible portion stays reserved at the bottom of the charge range,
+so splitting a hit across slices cannot unlock extra capacity. Each column draws whole EU using the operator's
+collision calibration. Unconverted joules and excess work continue to the material planner.
+
+P7 shares a tentative balance per section. P8 checks the cell, live emitter, coverage and charge again. The damage
+engine reverses all section withdrawals if the contact commit fails. Success publishes at most six section impacts
+using the existing heat, regeneration delay, power demand, persistence and ripple handling. A fully absorbed slice
+reports `FIELD` and queues no topology change. The coordinator records the combined work once. Polarization adds
+no second physics impulse.
 
 ## Ground contact policy (Issue #650, B3)
 
@@ -577,7 +660,7 @@ against the materials #649 plans, and landing gear (#665) is where a mechanical 
 What B3 inherits rather than re-implements: a ship resting on the ground opens one episode and admits one pulse, and
 10,000 ticks of rest add none (A4's separation rule); a parked ship dropped or driven into the ground again opens a new
 episode with one new pulse; a teleport, assembly, pad, clamp, dock or bay contact is soft (B6); unloaded or unread
-ground is refused by the witness (A2), never treated as air. The world is never edited by a collision.
+ground is refused by the witness (A2), never treated as air. World edits require the extra B9 permission below.
 
 The range's `b3-*` cases (`scripts/collision-range-smoke.sh b3-drop-stone-10 …`) drop a hull at 10, 30 and 100 m/s
 onto stone, at 30 m/s onto dirt and at 10 m/s onto a slab pad, drive one up into an overhang at 30 m/s and along a
@@ -595,10 +678,8 @@ engine's contact ingress (B5, ADR-0177). It never calls `setBlock`, sends a blas
 
 1. It refuses while `shipTerrainDamage` is off, the dimension is switched off, or the episode is deferred, waiting
    for settlement or ended.
-2. It refuses while a defensive layer is up. That means a shield face with emitters, capacity and charge
-   (enabled and not collapsed), or hull polarization (`DamageEngine.contactDefenseUp`). Polarization under impact
-   (#674) is a later slice. With `kineticShields` on (#672) a raised shield no longer refuses a ground crash: a
-   bubble does not hold a ship off the ground.
+2. With `kineticShields` disabled, a charged, enabled shield face gates contact. With it enabled (#672),
+   the bubble does not hold a ship off the ground. Local polarization can still absorb work on the keel.
 3. It measures the footprint (`GroundContactColumns`). The witnessed exterior cell and the eight cells beside it on
    the contact plane are each clipped against the world cell beneath them, using both cells' resident collision
    shapes (a slab is half a cell). This is done at the compression pose: the first-contact pose advanced by the
@@ -640,11 +721,49 @@ ledger until the book closes the episode.
 
 ### Not yet covered
 
-- Contact through a polarized hull: gated off, #674. A raised shield gates it only while `kineticShields` is off.
 - Ship-against-ship damage: C1 and C2.
-- Terrain deformation: B9.
 - The issue's material matrix, three hull sizes, two-client and restart acceptance: these are tracked on #651
   itself.
+
+## Terrain fracture (Issue #667, B9, experimental)
+
+Set `gate.terrainDeformation=true` in `config/voidcraft-collision.properties` to allow excavation.
+Leave it off on servers whose land claims do not veto anonymous actors through Fabric's before-break event.
+A player-placed stone block is indistinguishable from natural stone. Protect builds even when made of plain rock.
+The same opt-in covers ordinary non-persistent vanilla leaves. The server refuses persistent
+leaves, including those placed normally by a player. A state change or protection veto stops
+the ray at that leaf. A cut pays the material cost even when the next cell is air. A tree trunk
+does not inherit permission to break from its canopy.
+
+The opening ground slice and new slide witnesses can spend work on world cells. Several physics steps
+can arrive together. If they include both the strike and separation, the first slice may still share the
+measured work with the ground during that same server tick. After separation, a later tick, another slice
+or a sliding contact cannot start a new excavation from that observation.
+
+Each clipped hull column
+traces its centroid from contact along one 60 Hz step of pre-response point motion. Leading columns go first
+so a trailing column cannot hide fresh rock ahead. A pitched hull may leave air between a
+column centre and the first contact plane. A rotated hull can supply the separating axis even when
+it strikes a world-aligned face. If the contact point lies on the terrain voxel boundary along the
+dominant normal axis and the ray enters that face, measure clearance along the ray to the fixed
+boundary. Keep the measured plane for ambiguous axes and contacts inside a voxel. Count this
+approach against the same travel.
+Stop at gaps behind the plane, unpaid blocks or unavailable data.
+Each column receives its area fraction of the available work. The terrain fraction of that share is the
+hull yield divided by the sum of the two yields. Both use the mechanical catalog. A block needs the full
+crush or shear work and enough pressure to yield. Only that integer cost comes out of hull work.
+
+The server checks resident, ordinary ground from the explicit `TerrainFracture` list. Shipyards, match
+arenas, protected spawn, outside the border, unbreakable blocks, fluids and block entities are excluded.
+Only a committed hull slice can spend a world reservation. The server rechecks the gate, exact block state,
+protection and Fabric break veto before each removal. Failure stops that ray. Vanilla replicates the air
+changes. Drops and neighbour cascades are suppressed. Journal schema 3 records the world stage and spent
+joules, reads versions 1 and 2, and refuses the remainder on partial or uncertain commits. A server crash
+can lose edits in unsaved chunks. Recovery never reapplies them to replacement terrain.
+
+`collision stats` includes `terrainJ`. The [test evidence](../verification/progressive-collisions/terrain.md)
+covers the transaction and footprint. This approximation uses a measured response after VS has already
+resolved motion. It does not couple excavation into the substep or simulate unsupported terrain collapse.
 
 ## The slice coordinator and its journal (Issue #668, C1)
 
@@ -666,6 +785,14 @@ refused in full. `collision stats` prints the coordinator line (`committed`, `ro
 flag only) blocks the server thread at that point of the first slice to reach it and logs
 `collision fault pause reached`, for a `kill -KILL` harness.
 
+## Terrain residency on approach (#1008)
+
+A server weather update in VS 2.4.11 projects a shipyard precipitation column into world space. The VS adapter's
+`ShipWeatherMixin` checks that the projected height and possible biome columns are already resident. Otherwise it
+skips that precipitation sample with VS's below-world marker. Checking the marker before biome lookup also
+prevents projecting an occluded sample a second time. Resident samples continue through VS. This changes neither
+terrain collision permissions nor physics ownership. See the [ridge probe](../verification/helm-impacts/README.md#projected-weather-during-the-lower-ridge-approach-1008).
+
 ## Broad flat landings (live finding, 2026-12-12)
 
 A flat keel that lands off the block grid touches up to four ground cells under every hull cell in the same instant.
@@ -680,26 +807,31 @@ keeps the first 128 in its fixed visiting order and witnesses the impact from th
 (`gate.shipShipDamage`, `CollisionGate.SHIP_SHIP_DAMAGE`). For each open episode between two ships with pending work:
 
 1. **Measure both hulls.** `ShipContactColumns` clips the witnessed exterior cell of each hull, and the eight beside
-   it on the contact plane, against the other hull's resident cell beyond it (`ContactFootprint`), at the pose one
-   physics step of pre-contact *relative* point velocity would have reached. Each hull gets a patch of its own on the
+   it on the contact plane, against the other hull's resident shapes. For two full-cell faces, `ContactTiles`
+   clips the occupied pieces of the opposing layer at a common compression pose within one physics step of relative
+   motion. Each target cell contributes one column. Its area is the sum of the pieces, its centroid their area-weighted
+   centre and its depth the occupied volume divided by area. Gaps supply no load. The same calculation handles full
+   cells against terrain. Partial shapes retain the individual shape probes. Each hull gets its own patch on the
    same episode patch ordinal.
-2. **Divide the work once.** `ContactCrushPlanner.front` reads each patch's layers along its own inward normal (the
-   integrity work left in each depth, its weakest impact yield; a rigid or protected cell never yields), and
-   `CoupledCrushFront.split` divides the episode's pending joules: the front that yields at the lower pressure takes
-   work until its layer is crushed, equal fronts (within 1%) share by compliance, and below both yields, or once a
-   hull is passed through, the rest is retained (not deformation). The force is common to both hulls
-   (effective normal mass times closing speed over one step); each hull's own patch is loaded with that force over its
-   own measured area. No ship name, class, mass or block count enters the division.
+2. **Divide the work once.** `ContactCrushPlanner.front` reads each layer’s remaining integrity work and
+   lowest impact yield. Rigid and protected material cannot yield. The initial force estimate uses effective normal
+   mass and closing speed over one step. Each hull has its own measured bearing area. The pressure on a spreading
+   load uses the surveyed layer area, including candidates outside the current page.
+   `CoupledCrushFront.split` tests each layer against its own pressure. A lower ratio of yield pressure to
+   applied pressure means the layer needs a smaller fraction of the applied load to fail. For the same force on
+   both sides this compares yield pressure times area. The lower ratio takes work first. Within 1% the layers
+   share by inverse resistance. Remaining work stays in the episode until a later page, exit, or refusal.
+   Capped pressures and discrete layer updates make this an approximation. The split affects damage only.
 3. **One slice, both sides.** Each tick each hull's cursor previews one bounded slice; the coordinator (C1) reserves
    both shares under one sequence, both are admitted, and in P8 each side commits at most once in ship-key order. A
    hull whose share is refused for good (protected, not loaded) stops; the other's damage stands. A slice neither
    commits returns to pending and both cursors retry. A hull that spent nothing in a slice its partner committed is
    carried to the next sequence (`ContactCrushPlanner.resequence`).
 
-A raised shield face or hull polarization on **either** ship gates the episode off (`gated: A shield up`). With
+A raised shield face on **either** ship gates the episode off (`gated: A shield up`). With
 `kineticShields` on (#672), a shield gates it only while that ship's bubble is holding the other hull off; once the
-face overloads and the hull reaches hull, the remainder crushes as an ordinary ram. Shield against shield (#673) and
-polarization under impact (#674) come later.
+face overloads and the hull reaches hull, the remainder crushes as an ordinary ram. Local polarization (#674)
+applies independently to each side.
 
 `collision stats` prints `ship crash #669: committed= joulesA= joulesB= cellsA= cellsB= rolledBack= cursors=
 lastRefusal=`, then each episode's split (`split <rule> retained= pressure= joulesA= joulesB=`) and each slice.
@@ -756,27 +888,31 @@ Frictional heat: hull cells have no thermal seam, so frictional work warms nothi
 
 A committed collision is drawn on the struck hull, from authoritative outcomes only.
 
-- **Cue.** In P8, once a slice committed, `GroundCrashDriver` and `ShipCrashDriver` offer one `CollisionCue` per
-  committed hull to `CollisionCueBook`. A rolled-back, refused or protected slice offers none. A cue carries:
-  - the ship key and the episode;
-  - the kind: `CRUSH`, or `SCRAPE` for a C9 wear slice;
-  - the ship-local anchor: the centroid of the cells the slice took, or the patch centroid when it took none;
-  - the struck face's outward normal;
-  - a band from the committed joules: `LIGHT` < 1 MJ ≤ `MODERATE` < 10 MJ ≤ `HEAVY` < 100 MJ ≤ `SEVERE`;
-  - for a scrape, a track end up to 6 m along the way the hull slid.
+- **Cue.** In P8, `GroundCrashDriver` and `ShipCrashDriver` feed committed slices to `CollisionCueBook`.
+  The first cell debited for polarization anchors a field cue. A fully absorbed hit stops there. Only the remaining
+  material work contributes to crush or scrape severity. A rolled-back, refused or protected slice offers none.
+  - A material cue identifies the ship and episode.
+  - `CRUSH` indicates crushing and `SCRAPE` indicates wear.
+  - The anchor is the broken cell centre nearest the contact patch centroid, falling back to the patch centroid
+    if no cell broke. A dent sends no fracture material.
+  - The normal points out of the struck face.
+  - Crush severity sums five ticks of committed material work on this hull in this episode.
+    The bands in joules are `LIGHT` < 1 MJ ≤ `MODERATE` < 10 MJ ≤ `HEAVY` < 100 MJ ≤ `SEVERE`;
+  - A scrape track runs up to 6 m along the slide.
 - **Book cap.** The book holds 64 cues a tick. Past that a decorative cue is dropped first, then the newest, and
   every drop is counted.
 - **Wire.** `CollisionEventWire`, `voidcraft:collision_event`, server to client: a version byte, then 1 to 16
   events. Each event carries the client-facing ship id, never the server key, and the episode's generation and
   ordinal. Ship-local points are doubles: shipyard coordinates sit near 28 million, where a float resolves only 2 m.
-  The decoder refuses:
+  Version 3 adds one byte for the original fracture class. Both sides must update together.
+  The decoder rejects a fracture on any kind except crush and scrape. It also refuses:
   - a wrong version;
   - a bad ordinal;
   - a non-finite coordinate;
   - a normal that is not unit length;
   - a track end on anything but a scrape;
   - a short or long buffer;
-  - anything over 1,522 bytes.
+  - anything over 1,554 bytes.
 - **Who is sent it.** `CollisionEventProjection` (bootstrap) drains the book every server tick. It sends each player
   in the ship's dimension within 160 m of the anchor at most 16 events a tick (`overflow` counts the rest). A ship
   her stealth field hides is not shown to anyone who is not aboard her, the same rule as ADR-0148's hull field
@@ -785,7 +921,9 @@ A committed collision is drawn on the struck hull, from authoritative outcomes o
 - **Drawing.** `CollisionEffectsClient` carries the anchor into the world with the ship's current render transform,
   so a burst lands on a moving, turning hull.
   - `CollisionEffectPlan` asks for at most 16 particles an event: sparks and smoke for a crush; for a scrape, sparks
-    at up to 8 points along the track.
+    at up to 8 points along the track. Sparks leave the face and follow the slide. Heavy ground impacts
+    blow dust back from the terrain. Material fragments spend the same grant and start at the fracture anchor.
+    Plating, armor, stone, machinery and glass use representative vanilla textures.
   - The particles come out of the shared hull-spark budget (`HullImpactSparkBudget`, capped per tick by the
     graphics preset's `hullSparksPerTick`), so a burst of collisions costs no more than a burst of weapon hits.
   - The layout is seeded by the event, so two clients draw the same burst.
@@ -814,8 +952,7 @@ A committed collision is drawn on the struck hull, from authoritative outcomes o
 
 ### Not yet covered
 
-- `BREACH` and `CONTACT_CUE` are defined but not yet emitted. `SHIELD_CONTACT` and `FIELD_ABSORB` wait for C5 and
-  C7.
+- `BREACH` and `CONTACT_CUE` are defined but not yet emitted. `SHIELD_CONTACT` awaits C5.
 - Frame-time percentiles with effects on and off on an Endeavour and a Tempest crush.
 - The renderer matrix (vanilla, Sodium, Iris) needs a real GPU display, not this container's Xvfb.
 - A graphics-page switch: only the system property turns the effects off for now.
@@ -914,11 +1051,30 @@ closing speed; CAUTION within 15 s and 10 m of margin, COLLISION when they touch
 the first solid cell of a probe along her velocity). `HelmCollisionWatch` computes it at most once a tick, only for a
 ship whose Helm readout is being built, from the nearest 32 contacts her crew's sensor ledger discloses
 (`SensedCollisionContacts`: a cloaked or unscanned ship is never there, so it never warns, and the contact's token is
-not sent) and a probe of at most 64 cells and 256 m (`WorldTerrainProbe`) that loads no chunk: an unloaded cell is
-`TERRAIN NO DATA`, never clear. It rides in the Helm projection (`HelmWarningProjection`, seven bytes) and is drawn as
+not sent) and a probe of at most 64 cells and 256 m (`WorldTerrainProbe`) using the same resident terrain adapter
+as impact detection. A ticket alone cannot guarantee that a full chunk is ready. If the queried cell or
+a neighbour needed to calculate its shape is unavailable, the ray ends with `TERRAIN NO DATA`. It rides in the Helm projection (`HelmWarningProjection`, seven bytes) and is drawn as
 `COLLISION CONTACT 4.8 s 40.0 m/s`. Lumen's `helm_status` renders both, so "computer, are we going to hit anything?"
 reads the same feed. Autopilot, `CourseKeeper` and ENGAGE ALL do not act on it (a separate issue).
 
 Still to come under E3: hard landing and gear overload (B7), shield impact (C5), polarization depleted (C7), support
 disconnected (D2), the warning on the seat HUD and flight strip, and the Damage Control, Engineering and MSD rows.
 
+## Severed sections (#678, #680)
+
+A committed pylon cut can leave an intact engine without a load path. The server checks the
+surviving blocks within a shared per-tick budget. A proven detached region keeps its blocks
+and mass on the original VS ship. Its machinery goes offline. The systems schematic tooltip
+says “support disconnected”. Replace the missing structural blocks to rejoin it. Repairing
+the engine alone cannot reconnect the hull. A temporary breach field seals a leak
+without restoring structural support. The developer inspections for collision and
+condition list unresolved checks and disconnected boxes.
+
+[ADR-0181](decisions/0181-structural-support.md) describes the observation limits and save
+format. [In-process verification](../verification/progressive-collisions/support.md)
+covers a committed cut, a surviving brace and a repair. The dedicated Damage Control cause
+and live cascade remain open.
+
+Independent fragments require a separate decision on partition selection, block ownership
+migration, new bodies and mass and inertia, retained component and crew state, identities,
+persistence, spawn limits, salvage rights and atomic multi-ship transactions.

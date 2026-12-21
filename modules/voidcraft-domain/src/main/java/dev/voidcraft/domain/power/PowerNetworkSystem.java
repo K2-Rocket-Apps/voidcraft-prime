@@ -754,7 +754,7 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
 
     /** ADR-0012: a node conducts iff it is not damaged; INOPERATIVE and DESTROYED do not. */
     private static boolean damagedOf(ComponentOperatingState state) {
-        return state == ComponentOperatingState.INOPERATIVE
+        return state.inoperative()
                 || state == ComponentOperatingState.DESTROYED;
     }
 

@@ -641,6 +641,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     @Override
     public void onInitialize() {
         VsShipAdapter.registerAttachments();
+        dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity
+                .bindAlertProjection(VsShipAdapter::runProjectedStateMutation);
         initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
     }
 
@@ -1331,14 +1333,29 @@ public final class VoidcraftBootstrap implements ModInitializer {
         collisionWitnesses = new dev.voidcraft.domain.collision.CollisionWitnessTracker(
                 ships.collisionWitnessSteps(), surfaceIndex, ships.directory(), ships.state(), ships.blocks(),
                 collisionGeometry, propulsion::generationOf);
+        // The pre-solve load is opt-in pending full backend and fleet qualification (#995).
+        // The quote is a game-thread material read. Physics receives only the immutable projected cells.
+        var materials = new MechanicalMaterialCatalog(discoveryCatalog);
+        if (serverConfig.devCommands() && Boolean.getBoolean("voidcraft.collision.preSolve")) {
+            collisionWitnesses.useResistance((ship, cell) -> {
+                var sample = collisionGeometry.hullMaterial(ship, cell).value();
+                if (sample.isEmpty() || !sample.get().contact()) { return 0; }
+                var material = materials.resolve(sample.get(), false);
+                return material instanceof MechanicalMaterialCatalog.Deformable load
+                        ? load.profile().crushWork().value() : 0;
+            });
+            ships.blocks().addStructureListener(change -> ships.collisionWitnessSteps().invalidateResistance());
+            damage.addCommitObserver((plan, at) -> ships.collisionWitnessSteps().invalidateResistance());
+        }
         // The engine passes the target and witnessed counterpart to the collision claim policy
         // before sampling. The resident view adds structural and material validation.
         damage.useContactView(ContactCrushView.resident(ships.directory(), surfaceIndex, collisionGeometry, registry,
-                (ship, cell) -> true), new MechanicalMaterialCatalog(discoveryCatalog));
+                (ship, cell) -> true), materials,
+                () -> collisionConfig().calibration());
         damage.addCommitObserver(new DamageCommitObserver() {
             @Override
             public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
-                // The Bug Recorder's existing weapon trace follows fire results.
+                if (collisionRange != null) { collisionRange.committed(plan, null); }
             }
 
             @Override
@@ -1347,6 +1364,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 if (recorder != null) {
                     recorder.contactDamage(plan, request);
                 }
+                if (collisionRange != null) { collisionRange.committed(plan, request); }
             }
         });
         // Issue #647, A4: the contact episode book, read back from <world>/voidcraft/collision/ and reconciled before
@@ -1402,9 +1420,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             }
                             // Issue #672 (C5): the bubble is a barrier now. A crash reaches this hull unless the
                             // bubble is holding that very hull off; it never holds terrain off.
-                            Optional<String> polarized = crushEngine.contactPolarizationUp(ship.ship());
-                            if (polarized.isPresent() || against.isEmpty()) {
-                                return polarized;
+                            if (against.isEmpty()) {
+                                return Optional.empty();
                             }
                             return barrier.holds(ship.ship(), against.get().ship(), ships.tick().tick())
                                     ? Optional.of("shield") : Optional.empty();
@@ -1442,6 +1459,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             groundCrash = new dev.voidcraft.domain.collision.GroundCrashDriver(contactEpisodes.book(),
                     contactEpisodes.coordinator(), this::collisionConfig,
                     new dev.voidcraft.domain.collision.GroundContactColumns(collisionGeometry), crushIngress);
+            groundCrash.useTerrain(new dev.voidcraft.domain.collision.TerrainFracture(collisionGeometry,
+                    new MechanicalMaterialCatalog(discoveryCatalog),
+                    new dev.voidcraft.bootstrap.collision.FabricTerrainFracture(server, ships::inShipyard)));
             if (serverConfig.devCommands() && "1".equals(System.getenv("COLLISION_RANGE_SMALL_SLICES"))) {
                 groundCrash.limitRangeSlice(2);
             }
@@ -2789,6 +2809,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0130: a single-seat ship's Conn holds the stick as a Helm does.
         HelmLeaseBridge helmLeases = new HelmLeaseBridge(helmCommands, HelmLeaseBridge.PILOT_ROLES);
         stationProtocol.addLeaseListener(helmLeases);
+        helm.useControlStation(token -> helmLeases.controllingStation(token.ship(), token.id())
+                .flatMap(stations::descriptor)
+                .filter(station -> station.ship().equals(token.ship()))
+                .map(station -> station.cell()));
         PowerCommands powerCommands =
                 new PowerCommands(power, new StationSwitchAuthority(stationProtocol));
         PowerAllocationCommands allocationCommands =
@@ -3468,7 +3492,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     helmExtent.sizeMetres(ship).orElse(NOMINAL_HULL_SIZE_METRES) / 2));
                 }),
                 new dev.voidcraft.bootstrap.collision.SensedCollisionContacts(knowledge),
-                new dev.voidcraft.bootstrap.collision.WorldTerrainProbe(server));
+                new dev.voidcraft.bootstrap.collision.WorldTerrainProbe(collisionGeometry));
         bridgeReadouts.useWarnings(ship -> helmWatch.of(ship, server.getTickCount())
                 .map(dev.voidcraft.replication.bridge.HelmWarnings::project));
         // Issue #682 (D6): Engineering reads each generator's damper as the inspector does.
@@ -4523,6 +4547,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
             long wholeTick = tickStartedNanos == 0L ? -1L : System.nanoTime() - tickStartedNanos;
             var collisionTimer = contactEpisodes;
+            if (collisionRange != null && wholeTick >= 0L) {
+                collisionRange.timing(wholeTick, collisionWorkNanos);
+            }
             if (collisionTimer != null && wholeTick >= 0L) {
                 collisionTimer.recordTick(collisionWorkNanos, wholeTick);
             }
@@ -4760,6 +4787,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         dev.voidcraft.domain.collision.GroundCrashDriver crashes = groundCrash;
         dev.voidcraft.domain.collision.ShipCrashDriver rams = shipCrash;
+        long planningStarted = System.nanoTime();
         if (crashes != null) {
             // P7, before the damage queue resolves: one bounded crush slice per crashed hull is planned and admitted.
             crashes.resolve(active.ships().tick());
@@ -4767,8 +4795,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (rams != null) {
             rams.resolve(active.ships().tick());
         }
+        collisionWorkNanos += System.nanoTime() - planningStarted;
         active.damageDriver().resolve();
         active.damageDriver().commit();
+        long settlementStarted = System.nanoTime();
         if (crashes != null) {
             // P8, beside the damage commit: the admitted crush slices commit and settle their episodes' ledgers.
             crashes.commit(active.ships().tick());
@@ -4776,6 +4806,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (rams != null) {
             rams.commit(active.ships().tick());
         }
+        collisionWorkNanos += System.nanoTime() - settlementStarted;
         dev.voidcraft.domain.collision.KineticShieldBarrier barrier = kineticShields;
         if (barrier != null) {
             // P8, after the damage commit: bubble contacts spend their faces against the same bank revision the

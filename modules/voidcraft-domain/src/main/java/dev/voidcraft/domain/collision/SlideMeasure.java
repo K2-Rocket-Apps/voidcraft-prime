@@ -30,11 +30,13 @@ public record SlideMeasure(double slipSpeed, double normalForceNewtons, double t
         double slip = tangential(relative, n).length();
         double impulse = a.derivedImpulse().map(value -> Math.abs(value.dot(n))).orElse(0.0);
         double force = impulse / GroundContactColumns.STEP_SECONDS;
-        double massA = a.before().kinematics().mass().massKg();
-        double reduced = b == null ? massA : reduced(massA, b.before().kinematics().mass().massKg());
-        WorldVector before = a.before().kinematics().linearVelocityMetresPerSecond().minus(b == null ? WorldVector.ZERO
-                : b.before().kinematics().linearVelocityMetresPerSecond());
-        WorldVector after = a.after().kinematics().linearVelocityMetresPerSecond().minus(b == null ? WorldVector.ZERO
+        double massA = a.beforeResponse().kinematics().mass().massKg();
+        double reduced = b == null ? massA : reduced(massA, b.beforeResponse().kinematics().mass().massKg());
+        WorldVector before = a.beforeResponse().kinematics().linearVelocityMetresPerSecond().minus(b == null
+                ? WorldVector.ZERO
+                : b.beforeResponse().kinematics().linearVelocityMetresPerSecond());
+        WorldVector after = a.after().kinematics().linearVelocityMetresPerSecond().minus(b == null
+                ? WorldVector.ZERO
                 : b.after().kinematics().linearVelocityMetresPerSecond());
         double tb = tangential(before, n).length();
         double ta = tangential(after, n).length();

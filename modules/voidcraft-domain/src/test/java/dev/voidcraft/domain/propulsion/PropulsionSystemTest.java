@@ -161,6 +161,33 @@ class PropulsionSystemTest {
     class SolvingAndPublishing {
 
         @Test
+        void lossOfTheDemandingStationPreservesTowAndSingleUseImpulseAcrossHandover() {
+            var console = new BlockCell(-28665858, 130, 12290063);
+            var tow = new Wrench(PLUS_Z, ModelVector.ZERO);
+            var kick = new Wrench(ModelVector.ZERO, PLUS_Z);
+            system.useExternalWrenches((h, now) -> Optional.of(new ExternalWrenchSource.ExternalWrench(h, now, tow)));
+            system.useExternalImpulses((h, now) -> Optional.of(new ExternalWrenchSource.ExternalWrench(h, now, kick)));
+            addThruster(1, new ModelPoint(8, 8, 8), PLUS_Z, 100.0);
+            state.centreOfMass = new ModelPoint(8.5, 8.5, 8.5);
+            var demand = new AccelerationRequest(new ModelVector(0, 0, 0.1), ModelVector.ZERO);
+            system.requestAcceleration(ship, demand, Optional.of(console));
+            bindAndSolve(nextTick()).orElseThrow();
+            system.requestAcceleration(ship, AccelerationRequest.ZERO);
+            var physics = new CapturingPhysics();
+            system.publish(physics, directory, tick);
+            var frame = physics.published.get(0);
+            assertTrue(frame.wrench().forceNewtons().z() > 90);
+            assertEquals(console, frame.control().orElseThrow().cell());
+            var cut = frame.withoutControl();
+            assertEquals(tow, cut.wrench());
+            assertEquals(kick, cut.impulse());
+            assertEquals(frame.frameVersion(), cut.frameVersion());
+            bindAndSolve(nextTick()).orElseThrow();
+            system.publish(physics, directory, tick);
+            assertTrue(physics.published.get(1).control().isEmpty());
+        }
+
+        @Test
         void nextBindingRebalancesThrustAfterAnOffAxisCarve() {
             addThruster(1, new ModelPoint(6, 8, 8), PLUS_Z, 100.0);
             addThruster(2, new ModelPoint(10, 8, 8), PLUS_Z, 100.0);

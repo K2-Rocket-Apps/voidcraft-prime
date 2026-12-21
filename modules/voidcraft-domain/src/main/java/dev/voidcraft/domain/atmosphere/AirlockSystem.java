@@ -1068,7 +1068,7 @@ public final class AirlockSystem implements ShipLifecycleListener, AirlockComman
     }
 
     private static boolean unavailable(ComponentOperatingState state) {
-        return state == ComponentOperatingState.INOPERATIVE
+        return state.inoperative()
                 || state == ComponentOperatingState.DESTROYED;
     }
 

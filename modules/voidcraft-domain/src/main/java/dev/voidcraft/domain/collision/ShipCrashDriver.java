@@ -4,9 +4,11 @@ import dev.voidcraft.domain.collision.ContactEpisodeBook.Reserved;
 import dev.voidcraft.domain.collision.ContactEpisodeBook.SliceRef;
 import dev.voidcraft.domain.damage.ContactDamageRequest;
 import dev.voidcraft.model.collision.CollisionConfig;
+import dev.voidcraft.model.collision.CollisionCue;
 import dev.voidcraft.model.collision.CollisionGate;
 import dev.voidcraft.model.collision.CollisionLayerKind;
 import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.collision.CrushProgress;
 import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.collision.EpisodeRecord;
 import dev.voidcraft.model.collision.EpisodeState;
@@ -42,7 +44,7 @@ import java.util.function.Supplier;
  * <ol>
  *   <li>P7: measure each hull's columns against the other's resident cells ({@link ShipContactColumns}), bind one
  *   patch on each hull, read the crush front each presents ({@link ContactCrushPlanner#front}) and divide the
- *   episode's work between them once, by materials and depth alone ({@link CoupledCrushFront#split}); then each tick
+ *   episode's remaining work between them on each wave ({@link CoupledCrushFront#split}); then each tick
  *   preview one bounded slice on each hull, reserve both shares under one sequence through the slice coordinator
  *   (Issue #668) and stage both with the damage engine's contact ingress;</li>
  *   <li>P8: settle the slice through the coordinator: each side commits at most once, a side whose commit is refused
@@ -50,7 +52,7 @@ import java.util.function.Supplier;
  * </ol>
  *
  * <p>Nothing here reads a ship's name, class or block count: a hull's share follows from what is in front of it. A
- * raised shield face or hull polarization on either ship gates the episode off (#672, #673, #674 are later slices),
+ * shield can bar contact. Local polarization absorbs work on each hull after the split, before material yields,
  * so a ram never reaches a hull through a defence. Nothing is applied without {@link CollisionGate#SHIP_SHIP_DAMAGE},
  * the dimension's switch and a configured calibration.
  */
@@ -86,6 +88,8 @@ public final class ShipCrashDriver {
     private final Map<EpisodeId, ContactCrushPlanner.Cursor> cursorsA = new HashMap<>();
     private final Map<EpisodeId, ContactCrushPlanner.Cursor> cursorsB = new HashMap<>();
     private final Map<EpisodeId, CoupledCrushFront.Split> splits = new HashMap<>();
+    private record Fronts(StructuralFront a, StructuralFront b, long allowance) { }
+    private final Map<EpisodeId, Fronts> fronts = new HashMap<>();
     private final Set<EpisodeId> finished = new HashSet<>();
     /** Issue #676 (C9): the last witness step each episode was scraped at. */
     private final Map<EpisodeId, Long> scraped = new HashMap<>();
@@ -103,6 +107,7 @@ public final class ShipCrashDriver {
     private long cellsA;
     private long cellsB;
     private String lastRefusal = "none";
+    private int nextEpisode;
 
     /**
      * @param book the episode book
@@ -128,7 +133,12 @@ public final class ShipCrashDriver {
         Set<EpisodeId> open = new HashSet<>();
         CollisionConfig current = config.get();
         int planned = 0;
-        for (EpisodeRecord episode : book.snapshot().open()) {
+        // Continue after the last attempted episode. A nonresident page must not monopolize P7.
+        var records = book.snapshot().open();
+        int start = records.size() <= EPISODES_PER_TICK ? 0 : nextEpisode % records.size();
+        for (int index = 0; index < records.size(); index++) {
+            int position = (start + index) % records.size();
+            var episode = records.get(position);
             open.add(episode.id());
             if (planned < EPISODES_PER_TICK && episode.b().isPresent() && finished.contains(episode.id())
                     && episode.ledger().pending() > 0 && !episode.awaitingSettlement()
@@ -152,6 +162,7 @@ public final class ShipCrashDriver {
                 continue;
             }
             planned++;
+            nextEpisode = position + 1;
             try {
                 plan(episode, current.energy(), tick, now);
             } catch (RuntimeException refused) {
@@ -163,6 +174,7 @@ public final class ShipCrashDriver {
         cursorsA.keySet().retainAll(open);
         cursorsB.keySet().retainAll(open);
         splits.keySet().retainAll(open);
+        fronts.keySet().retainAll(open);
         finished.retainAll(open);
         scraped.keySet().retainAll(open);
         slideSpent.keySet().retainAll(open);
@@ -182,10 +194,8 @@ public final class ShipCrashDriver {
                 || damage.defenseUp(b, Optional.of(a)).isPresent()) {
             return false;
         }
-        Optional<CollisionWitness> latest = book.latestWitness(a.ship())
-                .flatMap(CollisionWitnessTracker.Result::witness).filter(w -> pairSlip(w, a, b));
-        Optional<CollisionWitness> chosen = latest.isPresent() ? latest
-                : book.slideWitness(episode.id()).filter(w -> pairSlip(w, a, b));
+        Optional<CollisionWitness> chosen = book.slideWitness(episode.id())
+                .filter(w -> pairSlip(w, a, b));
         if (chosen.isEmpty()) {
             return scrapeMiss("no sliding witness");
         }
@@ -195,15 +205,47 @@ public final class ShipCrashDriver {
         if (step <= scraped.getOrDefault(id, id.firstCallback() - 1)) {
             return scrapeMiss("witness already worn");
         }
+        var revA = view.get().revision(a);
+        var revB = view.get().revision(b);
+        if (!revA.isAvailable() || !revB.isAvailable()) { return scrapeMiss("no hull revision"); }
+        var anchorA = view.get().sample(a, revA.orElseThrow(), witness.bodyA().cell(), tick);
+        var anchorB = view.get().sample(b, revB.orElseThrow(),
+                ((CollisionWitness.Body) witness.bodyB()).cell(), tick);
+        if (!anchorA.isAvailable() || !anchorB.isAvailable()) { return scrapeMiss("surface unavailable"); }
         scraped.put(id, step);
+        if (gone(anchorA.orElseThrow()) && gone(anchorB.orElseThrow())) {
+            book.lostSlide(episode, slideSpent.getOrDefault(id, 0L));
+            return scrapeMiss("both surfaces removed");
+        }
         SlideMeasure slide = SlideMeasure.of(witness);
-        long budget = Math.min(episode.ledger().pending(), slideAdmitted(episode) - slideSpent.getOrDefault(id, 0L));
+        long budget = Math.min(episode.ledger().pending(), ImpactBudget.slideAdmitted(episode)
+                - slideSpent.getOrDefault(id, 0L));
         if (budget <= 0) {
             return scrapeMiss("no slide work left");
         }
         var caps = config.get().caps();
-        Optional<Patched> trackA = track(episode, witness, true, slide, caps);
-        Optional<Patched> trackB = track(episode, witness, false, slide, caps);
+        var faceA = ContactPatch.exposed(columns.measure(witness, true), view.get(), a, revA.orElseThrow(), tick);
+        var faceB = ContactPatch.exposed(columns.measure(witness, false), view.get(), b, revB.orElseThrow(), tick);
+        if (faceA.isEmpty() || faceB.isEmpty()) {
+            scraped.remove(id);
+            return scrapeMiss("track unavailable");
+        }
+        Optional<Patched> trackA = track(episode, witness, a, slide, caps, faceA.get(), revA.orElseThrow());
+        Optional<Patched> trackB = track(episode, witness, b, slide, caps, faceB.get(), revB.orElseThrow());
+        if (trackA.isEmpty() && trackB.isEmpty()) {
+            long spent = slideSpent.getOrDefault(id, 0L);
+            if (gone(anchorA.orElseThrow()) || gone(anchorB.orElseThrow())) {
+                book.lostSlide(episode, spent);
+                return scrapeMiss("contact surface removed");
+            }
+            if (episode.separated()) {
+                book.refuseSeparatedSlide(episode, spent);
+            } else {
+                // An unmeasurable track has not been worn. Recheck it after publication or separation.
+                scraped.remove(id);
+            }
+            return scrapeMiss("no surface track");
+        }
         if (trackA.isPresent() && damage.protectedFrom(a, DamageProvenance.collision(trackA.get().patch.source()))
                 .isPresent()) {
             trackA = Optional.empty();
@@ -242,51 +284,25 @@ public final class ShipCrashDriver {
                 && SlideMeasure.of(witness).slipSpeed() >= dev.voidcraft.model.collision.ScrapeMath.STATIC_SLIP;
     }
 
+    private static boolean gone(ContactCrushView.Cell cell) {
+        return !cell.surface().occupied() && !cell.material().contact();
+    }
+
     private boolean scrapeMiss(String why) {
         scrapeMisses.merge(why, 1L, Long::sum);
         return false;
     }
 
-    /** The slide work the book admitted for an episode, net of its caps: the only work a scrape spends. */
-    private static long slideAdmitted(EpisodeRecord episode) {
-        long total = 0;
-        for (EpisodeRecord.Entry entry : episode.entries()) {
-            if (entry.type() == EpisodeRecord.EntryType.SLIDE) {
-                total = Math.addExact(total, Math.max(0, entry.joules() - entry.capped()));
-            }
-        }
-        return total;
-    }
-
     /** One hull's surface track: the measured columns, one layer deep, under the slide's own contact pressure. */
-    private Optional<Patched> track(EpisodeRecord episode, CollisionWitness witness, boolean targetIsA,
-            SlideMeasure slide, dev.voidcraft.model.collision.CollisionCaps caps) {
-        List<ContactPatch.Column> measured = columns.measure(witness, targetIsA);
-        if (measured.isEmpty()) {
-            return Optional.empty();
-        }
-        List<ContactPatch.Column> surface = new ArrayList<>();
-        for (ContactPatch.Column column : measured) {
-            if (surface.size() == caps.maxCellsPerPatch()) {
-                break;
-            }
-            surface.add(new ContactPatch.Column(column.exterior(), column.centroid(), column.areaSquareMetres(),
-                    Math.min(1.0, column.depthMetres()), column.firstFraction()));
-        }
-        ShipHandle target = targetIsA ? episode.a() : episode.b().orElseThrow();
-        var view = damage.view();
-        if (view.isEmpty()) {
-            return Optional.empty();
-        }
-        var revision = view.get().revision(target);
-        if (!revision.isAvailable()) {
-            return Optional.empty();
-        }
-        double area = surface.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
+    private static Optional<Patched> track(EpisodeRecord episode, CollisionWitness witness, ShipHandle target,
+            SlideMeasure slide, dev.voidcraft.model.collision.CollisionCaps caps, List<ContactPatch.Column> face,
+            ContactCrushView.Revision revision) {
+        if (face.isEmpty()) { return Optional.empty(); }
+        double area = face.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
         double pressure = Math.min(2.0 * MechanicalMaterialProfile.MAX_YIELD_PA, slide.normalForceNewtons() / area);
         try {
-            return Optional.of(new Patched(ContactPatch.scrape(episode, target, witness, pressure, surface, caps),
-                    revision.orElseThrow()));
+            return Optional.of(new Patched(ContactPatch.scrape(episode, target, witness, pressure,
+                    ContactPatch.track(face, caps), caps), revision));
         } catch (IllegalArgumentException refused) {
             return Optional.empty();
         }
@@ -303,12 +319,24 @@ public final class ShipCrashDriver {
         ShipHandle b = episode.b().orElseThrow();
         Optional<String> defense = damage.defenseUp(a, Optional.of(b)).map(layer -> "A " + layer)
                 .or(() -> damage.defenseUp(b, Optional.of(a)).map(layer -> "B " + layer));
-        if (defense.isPresent()) {
-            lastRefusal = defense.get() + " up: contact through it is #672/#673/#674";
+        // The barrier determines whether an incoming body ever loads the hull. After a
+        // committed normal slice it cannot intercept the same pulse inside the material.
+        // Only the checkpoint's original allowance can continue. New scrapes check their
+        // own barrier, and protection and local polarization still apply per damage plan.
+        boolean transmitted = episode.progress().isPresent() && episode.ledger().consumed() > 0;
+        if (defense.isPresent() && !transmitted) {
+            lastRefusal = defense.get() + " up: contact blocked";
+            book.refusePending(episode.id());
             finish(episode.id(), now, "gated: " + defense.get() + " up");
             return;
         }
         EpisodeId id = episode.id();
+        var previous = fronts.get(id);
+        if (previous != null && (previous.a != null && !previous.a.bound(episode, true)
+                || previous.b != null && !previous.b.bound(episode, false))) {
+            restart(id);
+            fronts.remove(id);
+        }
         if (!splits.containsKey(id) && !start(episode, planner.get(), view.get(), tick, now)) {
             return;
         }
@@ -321,12 +349,21 @@ public final class ShipCrashDriver {
             restart(id);
             return;
         }
+        if (waiting(planA) || waiting(planB)) { return; }
         planA = settleIdle(id, planA, cursorsA);
         planB = settleIdle(id, planB, cursorsB);
         if (planA == null && planB == null) {
             if (!cursorsA.containsKey(id) && !cursorsB.containsKey(id)) {
-                finish(id, now, "both fronts stopped");
+                stopPages(id, now, "both fronts stopped");
             }
+            return;
+        }
+        var active = fronts.get(id);
+        if (active != null && (active.a != null && !active.a.fits(planA)
+                || active.b != null && !active.b.fits(planB))) {
+            book.overloaded(id);
+            fronts.remove(id);
+            finish(id, now, "front checkpoint capacity exceeded");
             return;
         }
         List<Part> parts = new ArrayList<>();
@@ -334,7 +371,7 @@ public final class ShipCrashDriver {
             if (plan == null) {
                 continue;
             }
-            var converted = energy.convert(plan.spent(), CollisionLayerKind.MATERIAL);
+            var converted = energy.convert(plan.materialWork(), CollisionLayerKind.MATERIAL);
             if (!(converted instanceof MechanicalToGameEnergy.Converted grant)) {
                 lastRefusal = ((MechanicalToGameEnergy.Refused) converted).reason();
                 return;
@@ -395,6 +432,12 @@ public final class ShipCrashDriver {
         }
     }
 
+    private static boolean waiting(ContactDamagePlan plan) {
+        return plan != null && (plan.truncated() && plan.spent().value() == 0
+                || plan.stop() == ContactDamagePlan.Stop.NONRESIDENT
+                || plan.stop() == ContactDamagePlan.Stop.WORK_UNAVAILABLE);
+    }
+
     private static boolean stale(ContactDamagePlan plan) {
         return plan != null && plan.spent().value() == 0 && plan.stop() == ContactDamagePlan.Stop.STALE_REVISION;
     }
@@ -414,6 +457,34 @@ public final class ShipCrashDriver {
     private boolean start(EpisodeRecord episode, ContactCrushPlanner planner, ContactCrushView view, TickStamp tick,
             long now) {
         EpisodeId id = episode.id();
+        if (!fronts.containsKey(id) && episode.progress().isPresent()) {
+            var saved = episode.progress().get();
+            fronts.put(id, new Fronts(saved.a().map(s -> StructuralFront.restore(episode, true, s)).orElse(null),
+                    saved.b().map(s -> StructuralFront.restore(episode, false, s)).orElse(null), saved.allowance()));
+        }
+        Fronts next = fronts.get(id);
+        if (next != null) {
+            long work = ImpactBudget.remaining(episode, next.allowance);
+            if (work == 0) {
+                finish(id, now, "deformation allowance spent");
+                return false;
+            }
+            double fraction = (double) work / next.allowance;
+            int cap = config.get().caps().maxCellsPerPatch();
+            var a = advance(next.a, view, tick, cap, fraction);
+            var b = advance(next.b, view, tick, cap, fraction);
+            if (a.isEmpty() && next.a != null && next.a.pending()
+                    || b.isEmpty() && next.b != null && next.b.pending()) {
+                return false;
+            }
+            // An initially protected side is rigid. A previously loaded side with no material
+            // left in its path is an exit, never a new anvil for the unspent contact work.
+            if (a.isEmpty() && next.a != null || b.isEmpty() && next.b != null || a.isEmpty() && b.isEmpty()) {
+                finish(id, now, "no connected backing");
+                return false;
+            }
+            return split(episode, planner, tick, now, a, b, work);
+        }
         var diagnostic = book.diagnostic(id);
         if (diagnostic.isEmpty() || !(diagnostic.get().witness().bodyB() instanceof CollisionWitness.Body)) {
             finish(id, now, "no ship witness");
@@ -435,8 +506,8 @@ public final class ShipCrashDriver {
         }
         final int patchOrdinal = ordinal;
         var caps = config.get().caps();
-        Optional<Bound> sideA = bind(episode, ordinal, witness, true, view, caps);
-        Optional<Bound> sideB = bind(episode, ordinal, witness, false, view, caps);
+        var sideA = columns.measure(witness, true);
+        var sideB = columns.measure(witness, false);
         if (sideA.isEmpty() && sideB.isEmpty()) {
             finish(id, now, "no measured footprint on either hull");
             return false;
@@ -447,15 +518,12 @@ public final class ShipCrashDriver {
                 .orElseGet(() -> reduced(witness.bodyA().before().kinematics().mass().massKg(),
                         ((CollisionWitness.Body) witness.bodyB()).before().kinematics().mass().massKg()));
         double force = mass * witness.closingSpeed() / GroundContactColumns.STEP_SECONDS;
-        double areaA = sideA.map(bound -> bound.area).orElse(0.0);
-        double areaB = sideB.map(bound -> bound.area).orElse(0.0);
-        double interfaceArea = Math.max(areaA, areaB);
-        double ceiling = 2.0 * MechanicalMaterialProfile.MAX_YIELD_PA;
-        double contact = Math.min(ceiling, force / interfaceArea);
-        Optional<Patched> patchedA = sideA.flatMap(side -> patch(episode, patchOrdinal, witness, side,
-                Math.min(ceiling, force / side.area), caps));
-        Optional<Patched> patchedB = sideB.flatMap(side -> patch(episode, patchOrdinal, witness, side,
-                Math.min(ceiling, force / side.area), caps));
+        Optional<Patched> patchedA = patch(episode, patchOrdinal, witness, episode.a(), sideA, tick, force, caps, view);
+        Optional<Patched> patchedB = patch(episode, patchOrdinal, witness, episode.b().orElseThrow(), sideB, tick,
+                force, caps, view);
+        if (!sideA.isEmpty() && patchedA.isEmpty() || !sideB.isEmpty() && patchedB.isEmpty()) {
+            return false;
+        }
         // Issue #670 (C3): a hull the server protects from this contact stands as an unyielding front, so the hull
         // responsible for the contact takes the work; with both protected, nothing is crushed.
         Optional<String> shieldedA = patchedA.flatMap(p -> damage.protectedFrom(p.patch.target(),
@@ -472,17 +540,51 @@ public final class ShipCrashDriver {
             patchedB = Optional.empty();
         }
         if (patchedA.isEmpty() && patchedB.isEmpty() && (shieldedA.isPresent() || shieldedB.isPresent())) {
+            book.refusePending(id);
             finish(id, now, "protected: neither hull may be crushed");
             return false;
         }
+        var budget = ImpactBudget.measure(diagnostic.get());
+        long work = budget.remaining(episode);
+        record(now, id, "response loss=" + budget.loss() + " slide=" + budget.slide()
+                + " normal=" + work, 0, 0, 0, 0);
+        if (work == 0) {
+            book.finishNormal(id, budget.principal(episode));
+            finish(id, now, "recoverable response");
+            return false;
+        }
+        long allowance = budget.principal(episode);
+        fronts.put(id, new Fronts(
+                patchedA.map(p -> new StructuralFront(p.patch, force, allowance, p.deferred)).orElse(null),
+                patchedB.map(p -> new StructuralFront(p.patch, force, allowance, p.deferred)).orElse(null), allowance));
+        checkpoint(id, fronts.get(id));
+        return split(episode, planner, tick, now, patchedA, patchedB, work);
+    }
+
+    private void checkpoint(EpisodeId id, Fronts active) {
+        book.checkpoint(id, new CrushProgress(active.allowance, StructuralFront.save(active.a),
+                StructuralFront.save(active.b)));
+    }
+
+    private static Optional<Patched> advance(StructuralFront front, ContactCrushView view, TickStamp tick,
+            int cap, double fraction) {
+        if (front == null || !front.pending()) { return Optional.empty(); }
+        var ready = front.read(view, tick, cap, fraction);
+        return ready == null ? Optional.empty() : Optional.of(new Patched(ready.patch(), ready.revision()));
+    }
+
+    private boolean split(EpisodeRecord episode, ContactCrushPlanner planner, TickStamp tick, long now,
+            Optional<Patched> patchedA, Optional<Patched> patchedB, long pending) {
+        var id = episode.id();
         // A hull with no measurable footprint presents an unyielding front: the other takes the work.
         List<CoupledCrushFront.Layer> rigid = List.of(new CoupledCrushFront.Layer(Long.MAX_VALUE, Long.MAX_VALUE));
-        List<CoupledCrushFront.Layer> frontA = patchedA.map(p -> planner.front(p.patch, p.revision, tick,
-                FRONT_DEPTH)).filter(layers -> !layers.isEmpty()).orElse(rigid);
-        List<CoupledCrushFront.Layer> frontB = patchedB.map(p -> planner.front(p.patch, p.revision, tick,
-                FRONT_DEPTH)).filter(layers -> !layers.isEmpty()).orElse(rigid);
-        long pending = episode.ledger().pending();
-        CoupledCrushFront.Split split = CoupledCrushFront.split(frontA, frontB, pending, contact);
+        var frontA = patchedA.map(p -> planner.front(p.patch, p.revision, tick, FRONT_DEPTH)).orElse(rigid);
+        var frontB = patchedB.map(p -> planner.front(p.patch, p.revision, tick, FRONT_DEPTH)).orElse(rigid);
+        // A present but unreadable side is not evidence of an infinitely rigid hull.
+        if (frontA.isEmpty() || frontB.isEmpty()) { return false; }
+        double pressureA = patchedA.map(p -> p.patch.pressurePa()).orElse(0.0);
+        double pressureB = patchedB.map(p -> p.patch.pressurePa()).orElse(0.0);
+        CoupledCrushFront.Split split = CoupledCrushFront.split(frontA, frontB, pending, pressureA, pressureB);
         splits.put(id, split);
         if (split.toA() > 0 && patchedA.isPresent()) {
             cursorsA.put(id, planner.start(episode, patchedA.get().patch, patchedA.get().revision,
@@ -492,47 +594,39 @@ public final class ShipCrashDriver {
             cursorsB.put(id, planner.start(episode, patchedB.get().patch, patchedB.get().revision,
                     new Joules(split.toB()), Joules.ZERO));
         }
-        record(now, id, "split " + split.why() + " retained=" + split.retained() + " pressure="
-                + Math.round(contact), split.toA(), split.toB(), 0, 0);
+        record(now, id, "split " + split.why().replace("passed through", "page exhausted")
+                + " retained=" + split.retained() + " pressure="
+                + Math.round(pressureA) + "/" + Math.round(pressureB), split.toA(), split.toB(), 0, 0);
         if (!cursorsA.containsKey(id) && !cursorsB.containsKey(id)) {
-            finish(id, now, "no front yields: " + split.why());
+            stopPages(id, now, "no front yields: " + split.why());
             return false;
         }
         return true;
     }
 
-    private record Bound(List<ContactPatch.Column> columns, ShipHandle target, double area) { }
-
-    private record Patched(ContactPatch patch, ContactCrushView.Revision revision) { }
-
-    private Optional<Bound> bind(EpisodeRecord episode, int ordinal, CollisionWitness witness, boolean targetIsA,
-            ContactCrushView view, dev.voidcraft.model.collision.CollisionCaps caps) {
-        List<ContactPatch.Column> measured = columns.measure(witness, targetIsA);
-        if (measured.isEmpty()) {
-            return Optional.empty();
+    private record Patched(ContactPatch patch, ContactCrushView.Revision revision, List<ContactPatch.Column> deferred) {
+        Patched(ContactPatch patch, ContactCrushView.Revision revision) {
+            this(patch, revision, List.of());
         }
-        var kept = measured.size() > caps.maxCellsPerPatch() ? measured.subList(0, caps.maxCellsPerPatch())
-                : measured;
-        ShipHandle target = targetIsA ? episode.a() : episode.b().orElseThrow();
-        double area = kept.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
-        return area > 0 ? Optional.of(new Bound(kept, target, area)) : Optional.empty();
     }
 
-    private Optional<Patched> patch(EpisodeRecord episode, int ordinal, CollisionWitness witness, Bound bound,
-            double pressure, dev.voidcraft.model.collision.CollisionCaps caps) {
-        var view = damage.view();
-        if (view.isEmpty()) {
-            return Optional.empty();
-        }
-        var revision = view.get().revision(bound.target);
-        if (!revision.isAvailable()) {
-            return Optional.empty();
-        }
+    private Optional<Patched> patch(EpisodeRecord episode, int ordinal, CollisionWitness witness, ShipHandle target,
+            List<ContactPatch.Column> measured, TickStamp tick, double force,
+            dev.voidcraft.model.collision.CollisionCaps caps, ContactCrushView view) {
+        if (measured.isEmpty()) { return Optional.empty(); }
+        var revision = view.revision(target);
+        if (!revision.isAvailable()) { return Optional.empty(); }
+        var face = ContactPatch.exposed(measured, view, target, revision.orElseThrow(), tick);
+        if (face.isEmpty() || face.get().isEmpty()) { return Optional.empty(); }
+        var exposed = face.get();
+        double area = exposed.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
+        double pressure = Math.min(2.0 * MechanicalMaterialProfile.MAX_YIELD_PA, force / area);
+        var kept = exposed.subList(0, Math.min(exposed.size(), caps.maxCellsPerPatch()));
         try {
-            return Optional.of(new Patched(ContactPatch.capture(episode, ordinal, bound.target, witness, pressure,
-                    bound.columns, caps), revision.orElseThrow()));
+            return Optional.of(new Patched(ContactPatch.capture(episode, ordinal, target, witness, pressure,
+                    kept, caps), revision.orElseThrow(), exposed.subList(kept.size(), exposed.size())));
         } catch (IllegalArgumentException refused) {
-            lastRefusal = "patch on " + bound.target + " refused: " + refused.getMessage();
+            lastRefusal = "patch on " + target + " refused: " + refused.getMessage();
             return Optional.empty();
         }
     }
@@ -592,7 +686,7 @@ public final class ShipCrashDriver {
                         if (result.committed().contains(ship(slice.episode(), part.sideA()))) {
                             long joules = part.sideA() ? result.consumedA() : result.consumedB();
                             if (cues != null) {
-                                CollisionCueBook.of(part.contact(), joules, now).ifPresent(cues::offer);
+                                cues.committed(part.contact(), joules, now, CollisionCue.Against.SHIP);
                             }
                             report(part.contact(), joules, now);
                         }
@@ -632,7 +726,7 @@ public final class ShipCrashDriver {
 
             @Override
             public long eu() {
-                return part.eu();
+                return part.damage().energy().incoming();
             }
 
             @Override
@@ -643,6 +737,15 @@ public final class ShipCrashDriver {
             @Override
             public ContactSliceCoordinator.Preflight preflight() {
                 return GroundCrashDriver.verdict(damage.preflight(part.damage()));
+            }
+
+            @Override
+            public Optional<CrushProgress> continuationAfterCommit() {
+                var active = fronts.get(slice.episode());
+                if (active == null) { return Optional.empty(); }
+                (part.sideA() ? active.a : active.b).committed(part.contact());
+                return Optional.of(new CrushProgress(active.allowance, StructuralFront.save(active.a),
+                        StructuralFront.save(active.b)));
             }
 
             @Override
@@ -661,6 +764,24 @@ public final class ShipCrashDriver {
 
     private void adopt(Staged slice, ContactSliceCoordinator.Result result) {
         EpisodeId id = slice.episode();
+        Fronts active = fronts.get(id);
+        if (active != null) {
+            restart(id);
+            var a = active.a;
+            var b = active.b;
+            for (Part part : slice.parts()) {
+                if (result.committed().contains(ship(id, part.sideA()))) { continue; }
+                if (part.sideA()) {
+                    a = null;
+                } else {
+                    b = null;
+                }
+            }
+            var updated = new Fronts(a, b, active.allowance);
+            fronts.put(id, updated);
+            checkpoint(id, updated);
+            return;
+        }
         var record = book.snapshot().open().stream().filter(open -> open.id().equals(id)).findFirst();
         var view = damage.view();
         var planner = damage.planner();
@@ -704,9 +825,24 @@ public final class ShipCrashDriver {
         }
     }
 
-    /** The episode's crush work is done; the slide work the book admitted is the scrape's (C9). */
+    private void stopPages(EpisodeId id, long now, String why) {
+        var active = fronts.get(id);
+        if (active != null) {
+            boolean moreA = active.a != null && active.a.stopPage();
+            boolean moreB = active.b != null && active.b.stopPage();
+            if (moreA || moreB) {
+                restart(id);
+                checkpoint(id, active);
+                return;
+            }
+        }
+        finish(id, now, why);
+    }
+
     private void markFinished(EpisodeId id) {
         finished.add(id);
+        var active = fronts.remove(id);
+        if (active != null) { book.finishNormal(id, active.allowance); }
         splits.remove(id);
     }
 

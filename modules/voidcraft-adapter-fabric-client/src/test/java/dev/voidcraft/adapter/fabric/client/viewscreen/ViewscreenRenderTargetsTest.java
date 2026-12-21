@@ -3,16 +3,36 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.voidcraft.client.viewscreen.ViewerHeader;
 import dev.voidcraft.client.viewscreen.ViewscreenImage;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.viewscreen.ViewerView;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** Candidate collection remains bounded when a dense panel wall exceeds its retained scratch pool. */
 class ViewscreenRenderTargetsTest {
+
+    @Test
+    void hiddenBridgePanelCannotSpendAnExteriorPassUnlessItsFeedIsRequested() {
+        ViewscreenRenderTargets targets = new ViewscreenRenderTargets();
+        targets.passesEnabled(false);
+        for (int frame = 0; frame < 10; frame++) {
+            targets.beginFrame();
+            boolean visible = frame == 9;
+            targets.submit(3, 33, 7, frame == 7 ? 49 : 3, ViewscreenSignalState.LIVE, POSE, 1,
+                    ViewerView.FWD, ViewerHeader.Track.OFF, ViewscreenImage.SMALLEST, ViewscreenImage.SMALLEST,
+                    visible);
+            if (frame == 1 || frame == 7) targets.requestView(33, 1920);
+            if (frame == 4) targets.requestShip(7, 1920);
+            targets.finishFrame(0);
+            boolean expected = visible || frame == 1 || frame == 2 || frame == 4 || frame == 5 || frame == 8;
+            assertEquals(expected, targets.status().stream().anyMatch(slot -> slot.panelId() == 3), "frame " + frame);
+        }
+    }
 
     @Test
     void guiDemandPromotesOnlyItsExistingEligiblePanelAndExpires() {

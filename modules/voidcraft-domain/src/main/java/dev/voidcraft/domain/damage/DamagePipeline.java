@@ -249,7 +249,7 @@ public final class DamagePipeline {
      * @return the view the resolve and the split observation share
      */
     public CellOccupancy occupancyView() {
-        return cell -> sampleWithPending(cell).map(BlockSample::solid);
+        return cell -> sampleWithPending(cell).map(StructuralPartition::carriesLoad);
     }
 
     /**
@@ -389,7 +389,7 @@ public final class DamagePipeline {
         if (patch.deferred()) {
             return DamageResult.unavailable(contactFault(ship, patch.stop(), Optional.empty()));
         }
-        if (patch.changes().isEmpty() && patch.shocks().isEmpty()) {
+        if (patch.changes().isEmpty() && patch.shocks().isEmpty() && patch.absorption().isEmpty()) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, ship, "CONTACT_READ_ONLY"));
         }
         if (patch.scannedCells() > config.maxScanCellsPerHit()
@@ -438,10 +438,11 @@ public final class DamagePipeline {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.STATE_CAPACITY, ship));
         }
         SplitObservation split = emptied.isEmpty() ? uncut()
-                : StructuralPartition.observe(cell -> hull.sample(cell).map(BlockSample::solid),
+                : StructuralPartition.observe(cell -> hull.sample(cell).map(StructuralPartition::carriesLoad),
                         emptied, config.partitionVisitBudget()).orElseThrow();
         int eu = request.hullEnergy();
-        EnergyAccount account = new EnergyAccount(eu, 0, 0, eu, 0, eu, 0, 0);
+        int absorbed = patch.absorption().stream().mapToInt(debit -> debit.eu()).sum();
+        EnergyAccount account = new EnergyAccount(Math.addExact(eu, absorbed), 0, 0, eu, 0, eu, 0, 0, absorbed);
         long sequence = damageState.nextAttemptSequence(ship.ship());
         var plan = new DamagePlan(DamagePlan.SCHEMA_VERSION, ship, sequence, sequence, DamageKind.CONTACT,
                 patch.causeRef(), mutations, strikes, integrity, List.copyOf(affectedMaterials), account, split,
@@ -625,7 +626,7 @@ public final class DamagePipeline {
         long nextVersion = Math.incrementExact(previousVersion);
         DamageCommit committed = new DamageCommit(plan, tick, DamageFanOut.topics(plan), plan.split());
         try {
-            if (contactInvalidations == null) {
+            if (contactInvalidations == null || plan.dirtyCells().isEmpty()) {
                 applyPlan(plan, tick, undo);
             } else {
                 var invalidation = invalidationFor(committed, nextVersion).orElseThrow();

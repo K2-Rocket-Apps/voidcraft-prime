@@ -1,8 +1,10 @@
 package dev.voidcraft.model.physics;
 
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * What the game thread publishes for one ship at phase P10, and the only thing the physics thread
@@ -21,6 +23,7 @@ import java.util.Objects;
  * @param impulse a one-time linear impulse (N s, in its force half) and angular impulse (N m s, in its torque half) on
  *     ship axes about the centre of mass, applied on the first physics step this frame is read and never again
  *     (Issue #672: a shield bubble's resistance must not repeat when the game thread is late with the next frame)
+ * @param station controlling cell and independent load, or null for a frame without station demand
  */
 public record ActuatorFrame(
         ShipHandle ship,
@@ -28,7 +31,31 @@ public record ActuatorFrame(
         TickStamp sourceTick,
         ActuatorGeneration generation,
         Wrench wrench,
-        Wrench impulse) {
+        Wrench impulse,
+        Control station) {
+
+    public record Control(BlockCell cell, Wrench external) {
+        public Control {
+            Objects.requireNonNull(cell);
+            Objects.requireNonNull(external);
+        }
+    }
+
+    public ActuatorFrame(ShipHandle ship, long frameVersion, TickStamp sourceTick, ActuatorGeneration generation,
+            Wrench wrench, Wrench impulse) {
+        this(ship, frameVersion, sourceTick, generation, wrench, impulse, null);
+    }
+
+    /** Wrap only at the read site so the bridge can inspect the entire immutable record graph. */
+    public Optional<Control> control() {
+        return Optional.ofNullable(station);
+    }
+
+    /** Never repeat an impulse or discard a tow when the controlling console fails. */
+    public ActuatorFrame withoutControl() {
+        return station == null ? this : new ActuatorFrame(ship, frameVersion, sourceTick, generation,
+                station.external(), impulse);
+    }
 
     /** A frame with no one-time impulse. */
     public ActuatorFrame(ShipHandle ship, long frameVersion, TickStamp sourceTick, ActuatorGeneration generation,

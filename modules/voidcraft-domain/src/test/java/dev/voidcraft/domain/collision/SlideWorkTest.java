@@ -34,6 +34,36 @@ class SlideWorkTest {
     }
 
     @Test
+    void responseSharingCountsPartnersAndNotDuplicateSamples() {
+        var book = new ContactEpisodeBook(1, Set.of());
+        var cell = new dev.voidcraft.model.space.BlockCell(0, 0, 0);
+        var ab = impact(EpisodeFixtures.shipOnShip(A, ship(8), 1, 30, 64, cell));
+        var ac = impact(EpisodeFixtures.shipOnShip(A, ship(9), 1, 30, 64, cell));
+        book.observe(EpisodeFixtures.report(java.util.List.of(ac, ab, ab), java.util.List.of()),
+                1, EpisodeFixtures.OPEN, key -> true);
+        var pairs = book.snapshot().open();
+        assertEquals(2, pairs.size());
+        for (var pair : pairs) {
+            var diagnostic = book.diagnostic(pair.id()).orElseThrow();
+            assertEquals(2, diagnostic.limit().pairs());
+            var split = ImpactBudget.measure(diagnostic);
+            assertTrue(split.normal() > 0);
+            assertTrue(split.normal() + split.slide() <= split.loss() / 2);
+        }
+    }
+
+    @Test
+    void anOpeningSlideKeepsItsMeasuredTangentialLossSeparate() {
+        var witness = sliding(A, 2, 30, 29, 9_810);
+        var measured = ImpactBudget.measure(witness, 0, ImpactBudget.Limit.SINGLE);
+        assertEquals(29_500, measured.slide());
+        assertEquals(0, measured.normal());
+        assertTrue(measured.loss() >= measured.slide());
+        assertEquals(measured.slide() / 2, ImpactBudget.measure(witness, 0,
+                new ImpactBudget.Limit(2, Long.MAX_VALUE)).slide());
+    }
+
+    @Test
     void aSlipThatLosesSpeedAdmitsFrictionTimesNormalTimesDistance() {
         var book = opened(SCRAPES);
         long before = book.snapshot().open().get(0).ledger().generated();
@@ -45,6 +75,26 @@ class SlideWorkTest {
         assertEquals(29_500, slide);
         assertEquals(EpisodeRecord.EntryType.SLIDE, episode.entries().get(episode.entries().size() - 1).type());
         assertEquals(1, book.snapshot().counts().getOrDefault(EventKind.SLIDE_PENDING, 0L));
+    }
+
+    @Test
+    void aMissingSlideSurfaceOnlyRetiresTheUnspentFrictionAfterNormalSettlement() {
+        var book = opened(SCRAPES);
+        book.observe(report(impact(sliding(A, 2, 30, 29, 9_810))), 2, SCRAPES, ship -> true);
+        var both = book.snapshot().open().get(0);
+        book.lostSlide(both, 0);
+        assertEquals(both.ledger(), book.snapshot().open().get(0).ledger());
+        book.finishNormal(both.id(), 0);
+        var slip = book.snapshot().open().get(0);
+        assertEquals(29_500, slip.ledger().pending());
+        book.refuseSeparatedSlide(slip, 0);
+        assertEquals(slip.ledger(), book.snapshot().open().get(0).ledger());
+        book.lostSlide(slip, 0);
+        book.lostSlide(slip, 0);
+        var settled = book.snapshot().open().get(0).ledger();
+        assertEquals(0, settled.pending());
+        assertEquals(29_500, settled.released(WorkLedger.ReleaseReason.RESISTED));
+        assertEquals(0, settled.consumed());
     }
 
     @Test

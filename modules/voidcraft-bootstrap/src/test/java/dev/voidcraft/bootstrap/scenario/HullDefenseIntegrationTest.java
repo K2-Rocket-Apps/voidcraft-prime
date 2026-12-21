@@ -157,6 +157,17 @@ class HullDefenseIntegrationTest {
         }
     }
 
+    @Test
+    void polarizationCannotGateACrashAcrossTheWholeShip() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        rig.lowerShields();
+        assertTrue(rig.fields().setPolarization(rig.handle(), true, rig.harness.tick()).applied());
+        rig.run(800, () -> rig.fields().polarizationPermille(rig.ship) > 0);
+        assertTrue(rig.fields().polarizationPermille(rig.ship) > 0);
+        assertEquals(Optional.empty(), rig.harness.damage.contactDefenseUp(rig.ship));
+    }
+
     private static BreachFieldPhase phaseOf(Rig rig, int id) {
         return rig.report().fields().stream().filter(f -> f.id() == id).map(HullFieldReport.Field::phase).findFirst()
                 .orElse(null);

@@ -6,6 +6,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.station.ControlLease;
 import dev.voidcraft.model.station.LeaseEndReason;
+import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.thread.CalledOn;
@@ -14,6 +15,7 @@ import dev.voidcraft.model.time.TickStamp;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -57,7 +59,7 @@ public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaim
 
     private final HelmCommands helm;
     private final Set<StationRole> flightRoles;
-    private final Map<ShipKey, Long> controlling = new LinkedHashMap<>();
+    private final Map<ShipKey, ControlLease> controlling = new LinkedHashMap<>();
     /** Each ship's latest live flight-role lease, held or not: who the token goes back to after a claim. */
     private final Map<ShipKey, ControlLease> pilots = new LinkedHashMap<>();
     /** Each ship whose token a Captain's FLIGHT claim holds, and the claiming lease (ADR-0132). */
@@ -109,7 +111,14 @@ public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaim
      * @return the lease id, zero when the ship is not under control
      */
     public long controllingLease(ShipKey ship) {
-        return controlling.getOrDefault(Objects.requireNonNull(ship, "ship"), 0L);
+        var lease = controlling.get(Objects.requireNonNull(ship, "ship"));
+        return lease == null ? 0 : lease.id();
+    }
+
+    /** A second seated pilot may hold a valid lease without owning the current demand. */
+    public Optional<StationId> controllingStation(ShipKey ship, long token) {
+        var lease = controlling.get(ship);
+        return lease != null && lease.id() == token ? Optional.of(lease.station()) : Optional.empty();
     }
 
     @Override
@@ -118,7 +127,7 @@ public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaim
             return;
         }
         pilots.put(lease.ship(), lease);
-        long incumbent = controlling.getOrDefault(lease.ship(), 0L);
+        long incumbent = controllingLease(lease.ship());
         if (incumbent != 0L
                 && incumbent != lease.id()
                 && helm.tokenOf(lease.ship()).filter(token -> token.id() == incumbent).isPresent()) {
@@ -128,7 +137,7 @@ public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaim
         }
         if (helm.grant(HelmCommandOrigin.SERVER, ship, lease.actor(), lease.id(), tick)
                 .isAvailable()) {
-            controlling.put(lease.ship(), lease.id());
+            controlling.put(lease.ship(), lease);
         } else {
             refusedBindings++;
         }
@@ -148,7 +157,7 @@ public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaim
         // unconditional revoke would let a late-arriving end event for a superseded lease strip
         // control from the successor that already holds it.
         if (helm.tokenOf(lease.ship()).filter(token -> token.id() == lease.id()).isEmpty()) {
-            controlling.remove(lease.ship(), lease.id());
+            if (controllingLease(lease.ship()) == lease.id()) controlling.remove(lease.ship());
             return;
         }
         // A lease handed to another seat hands the course over with it (ADR-0091); the successor's grant
@@ -177,7 +186,7 @@ public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaim
             refusedBindings++;
             return false;
         }
-        controlling.put(ship.ship(), claimant.id());
+        controlling.put(ship.ship(), claimant);
         claimed.put(ship.ship(), claimant.id());
         return true;
     }
@@ -200,7 +209,7 @@ public final class HelmLeaseBridge implements StationLeaseListener, ConsoleClaim
             }
             if (pilot != null) {
                 if (helm.grant(HelmCommandOrigin.SERVER, ship, pilot.actor(), pilot.id(), tick).isAvailable()) {
-                    controlling.put(ship.ship(), pilot.id());
+                    controlling.put(ship.ship(), pilot);
                 } else {
                     refusedBindings++;
                 }

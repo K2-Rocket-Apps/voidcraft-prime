@@ -1,0 +1,31 @@
+package dev.voidcraft.adapter.vs.client.mixin;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.entity.EntityAccess;
+import net.minecraft.world.level.entity.EntitySection;
+import net.minecraft.client.Minecraft;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+@Mixin(EntitySection.class)
+public abstract class SectionProbe {
+    @org.spongepowered.asm.mixin.Unique
+    private static final java.util.concurrent.atomic.AtomicLong vc$changes = new java.util.concurrent.atomic.AtomicLong();
+    @org.spongepowered.asm.mixin.Unique
+    private static void vc$check(EntityAccess value, String op) {
+        if(value instanceof Entity entity && entity.level().isClientSide()) {
+            boolean same=Minecraft.getInstance().isSameThread();
+            if(!same || vc$changes.incrementAndGet()==1) {
+                var stack=new StringBuilder("VCSECTION ").append(op).append(" ").append(same).append(" ")
+                    .append(entity.getId()).append(" ").append(Thread.currentThread().getName());
+                for(var e: Thread.currentThread().getStackTrace()) stack.append("\n CTRACE ").append(e);
+                System.out.println(stack.toString());
+            }
+        }
+    }
+    @Inject(method="add",at=@At("HEAD"))
+    private void vc$add(EntityAccess entity, CallbackInfo ci) { vc$check(entity,"add"); }
+    @Inject(method="remove",at=@At("HEAD"))
+    private void vc$remove(EntityAccess entity, CallbackInfoReturnable<Boolean> ci) { vc$check(entity,"remove"); }
+}

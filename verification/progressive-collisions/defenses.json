@@ -1,0 +1,1043 @@
+[
+  {
+    "case": "endeavour-rotate-30",
+    "report": "range-1797463111503-1.jsonl",
+    "ticks": 176,
+    "closing": 29.7779,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [
+      "unresolved impact energy"
+    ],
+    "authorization": "IMPACT: no authorization applied (closing 29.78 m/s)",
+    "wholeMs": {
+      "p50": 12.159,
+      "p95": 28.545,
+      "p99": 52.033,
+      "p100": 161.788,
+      "samples": 175,
+      "over50": 3
+    },
+    "collisionMs": {
+      "p50": 0.875,
+      "p95": 5.288,
+      "p99": 28.583,
+      "p100": 135.738,
+      "samples": 175,
+      "over50": 1
+    },
+    "windowTicks": 541,
+    "p95ms": 3.6278,
+    "maxMs": 135.738,
+    "sliding": 3.752,
+    "effectiveKg": 1239440.596,
+    "idealJ": 549521304.801,
+    "authorizedJ": 549521304,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 570628645.459,
+      "post": 303969159.004,
+      "external": -0.0,
+      "loss": 266659486.0,
+      "slide": 0.0,
+      "normal": 266659486.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-1",
+        "opponent": "ship#2@3",
+        "state": "VALIDATED",
+        "generated": 549521304,
+        "pending": 549521304,
+        "reserved": 0,
+        "consumed": 0,
+        "released": 0,
+        "reasons": {}
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 1,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 0,
+        "opened": 0,
+        "bowDepth": 0,
+        "spent": 0,
+        "commits": 0,
+        "struck": 0,
+        "disabled": 0,
+        "polarization": "off",
+        "sealed": 0,
+        "step": 892,
+        "preResponse": 892,
+        "responseStep": 893,
+        "mass": 2516200.0,
+        "velocityPre": [
+          0.0,
+          0.0,
+          29.99999999997272
+        ],
+        "velocityResponse": [
+          0.0,
+          0.0,
+          29.99999999997272
+        ],
+        "velocityPost": [
+          1.9632773637399128,
+          -0.0049890015702658275,
+          24.482840718314947
+        ],
+        "spinBefore": [
+          0.0,
+          0.17999924062874761,
+          0.0
+        ],
+        "spinAfter": [
+          0.0693050136409655,
+          0.6148211001289144,
+          0.02425365250878736
+        ],
+        "vzPre": 30.0,
+        "vzPost": 24.4828,
+        "spinPost": 0.6192,
+        "translationalJ": 1132290000,
+        "translationalAfterJ": 758966404,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      },
+      {
+        "ship": 2,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 0,
+        "opened": 0,
+        "bowDepth": 0,
+        "spent": 0,
+        "commits": 0,
+        "struck": 0,
+        "disabled": 0,
+        "polarization": "off",
+        "sealed": 0,
+        "step": 416,
+        "preResponse": 416,
+        "responseStep": 417,
+        "mass": 2516200.0,
+        "velocityPre": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "velocityResponse": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "velocityPost": [
+          -1.9632773637399128,
+          0.0049890015702658275,
+          5.517159281657769
+        ],
+        "spinBefore": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spinAfter": [
+          -0.0673885818910377,
+          0.32074619351319067,
+          -0.024251204479592836
+        ],
+        "vzPre": 0.0,
+        "vzPost": 5.5172,
+        "spinPost": 0.3286,
+        "translationalJ": 0,
+        "translationalAfterJ": 43144689,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-glance-30",
+    "report": "range-1797463132483-2.jsonl",
+    "ticks": 176,
+    "closing": 21.2132,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [
+      "unresolved impact energy"
+    ],
+    "authorization": "IMPACT: no authorization applied (closing 21.21 m/s)",
+    "wholeMs": {
+      "p50": 26.686,
+      "p95": 74.938,
+      "p99": 122.813,
+      "p100": 126.144,
+      "samples": 175,
+      "over50": 30
+    },
+    "collisionMs": {
+      "p50": 3.432,
+      "p95": 25.38,
+      "p99": 48.107,
+      "p100": 99.41,
+      "samples": 175,
+      "over50": 1
+    },
+    "windowTicks": 917,
+    "p95ms": 14.5167,
+    "maxMs": 135.738,
+    "sliding": 21.213,
+    "effectiveKg": 562675.506,
+    "idealJ": 126601988.851,
+    "authorizedJ": 126601988,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 566145000.021,
+      "post": 6721852.34,
+      "external": 0.0,
+      "loss": 559423147.0,
+      "slide": 257499491.0,
+      "normal": 126601988.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-2",
+        "opponent": "ship#4@3",
+        "state": "PARTIALLY_PENDING",
+        "generated": 384101479,
+        "pending": 257499491,
+        "reserved": 0,
+        "consumed": 126416672,
+        "released": 185316,
+        "reasons": {
+          "resisted": 185316
+        }
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 3,
+        "initial": 2436,
+        "netLost": 28,
+        "cells": 36,
+        "opened": 36,
+        "bowDepth": 20,
+        "spent": 98050003,
+        "commits": 20,
+        "struck": 5,
+        "disabled": 5,
+        "polarization": "off",
+        "sealed": 8,
+        "area": 0.7446101047098636,
+        "pressurePa": 961804029,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 9,
+        "firstTick": 36,
+        "lastTick": 58,
+        "shockJ": 0,
+        "removed": 36,
+        "scrapeJ": 0,
+        "failureTicks": 12,
+        "damagedSurvivors": [
+          1,
+          2,
+          7,
+          8,
+          8,
+          8,
+          9
+        ],
+        "extent": [
+          6,
+          2,
+          9
+        ],
+        "healthLost": 500,
+        "step": 481,
+        "preResponse": 481,
+        "responseStep": 482,
+        "mass": 2516200.0,
+        "velocityPre": [
+          21.21320343600246,
+          0.0,
+          21.213203435968353
+        ],
+        "velocityResponse": [
+          21.21320343600246,
+          0.0,
+          21.213203435968353
+        ],
+        "velocityPost": [
+          10.557742446773963,
+          -0.012381414578689838,
+          10.492767465883043
+        ],
+        "spinBefore": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spinAfter": [
+          -0.10610769897039352,
+          0.013934882358098371,
+          0.11053616620940585
+        ],
+        "vzPre": 21.2132,
+        "vzPost": 10.4928,
+        "spinPost": 0.1539,
+        "translationalJ": 1132290000,
+        "translationalAfterJ": 278749980,
+        "live": [
+          375,
+          374
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      },
+      {
+        "ship": 4,
+        "initial": 2436,
+        "netLost": 8,
+        "cells": 16,
+        "opened": 16,
+        "bowDepth": 20,
+        "spent": 28366669,
+        "commits": 10,
+        "struck": 2,
+        "disabled": 2,
+        "polarization": "off",
+        "sealed": 8,
+        "area": 0.7446101047098636,
+        "pressurePa": 961804029,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 4,
+        "firstTick": 38,
+        "lastTick": 54,
+        "shockJ": 0,
+        "removed": 16,
+        "scrapeJ": 0,
+        "failureTicks": 9,
+        "damagedSurvivors": [
+          4,
+          11,
+          11,
+          11
+        ],
+        "extent": [
+          4,
+          1,
+          7
+        ],
+        "healthLost": 200,
+        "step": 388,
+        "preResponse": 388,
+        "responseStep": 389,
+        "mass": 2516200.0,
+        "velocityPre": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "velocityResponse": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "velocityPost": [
+          10.65546098923116,
+          0.012381414578689838,
+          10.72043597008531
+        ],
+        "spinBefore": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spinAfter": [
+          0.10871464659762987,
+          -0.0010181000107552603,
+          -0.11313917997716451
+        ],
+        "vzPre": 0.0,
+        "vzPost": 10.7204,
+        "spinPost": 0.1569,
+        "translationalJ": 0,
+        "translationalAfterJ": 287434018,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-shield-30",
+    "report": "range-1797463155132-3.jsonl",
+    "ticks": 420,
+    "closing": 29.9818,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [],
+    "kinetic": {
+      "held": 0,
+      "overloaded": 2
+    },
+    "authorization": "IMPACT: closing 29.98 m/s above INITIAL_OVERLAP tolerance 12.00 m/s",
+    "wholeMs": {
+      "p50": 11.137,
+      "p95": 42.492,
+      "p99": 60.27,
+      "p100": 153.79,
+      "samples": 419,
+      "over50": 13
+    },
+    "collisionMs": {
+      "p50": 0.192,
+      "p95": 1.135,
+      "p99": 25.648,
+      "p100": 36.003,
+      "samples": 419,
+      "over50": 0
+    },
+    "windowTicks": 1200,
+    "p95ms": 15.9151,
+    "maxMs": 135.738,
+    "sliding": 0.0,
+    "effectiveKg": 1257893.89,
+    "idealJ": 565364363.347,
+    "authorizedJ": 565364363,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 565456999.956,
+      "post": 51535793.065,
+      "external": 0.0,
+      "loss": 513921206.0,
+      "slide": 0.0,
+      "normal": 513921206.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-3",
+        "opponent": "ship#6@3",
+        "state": "CLOSED",
+        "generated": 565364363,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 513866684,
+        "released": 51497679,
+        "reasons": {
+          "response_limit": 51443157,
+          "resisted": 54522
+        }
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 5,
+        "initial": 2436,
+        "netLost": 42,
+        "cells": 77,
+        "opened": 77,
+        "bowDepth": 8,
+        "spent": 256933342,
+        "commits": 14,
+        "struck": 26,
+        "disabled": 26,
+        "polarization": "off",
+        "sealed": 35,
+        "area": 1.8222706019878387,
+        "pressurePa": 1241765524,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 20,
+        "firstTick": 23,
+        "lastTick": 39,
+        "shockJ": 0,
+        "removed": 77,
+        "scrapeJ": 0,
+        "failureTicks": 14,
+        "damagedSurvivors": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        "extent": [
+          7,
+          5,
+          8
+        ],
+        "healthLost": 2560,
+        "step": 552,
+        "preResponse": 553,
+        "responseStep": 554,
+        "mass": 2516200.0,
+        "velocityPre": [
+          0.0,
+          0.0,
+          29.990882955871715
+        ],
+        "velocityResponse": [
+          0.0,
+          0.0,
+          29.990882955871715
+        ],
+        "velocityPost": [
+          0.0,
+          0.0,
+          10.52558954406777
+        ],
+        "spinBefore": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spinAfter": [
+          0.06427687785280894,
+          -0.007862293450356933,
+          -1.588186776101813e-20
+        ],
+        "vzPre": 29.9909,
+        "vzPost": 10.5256,
+        "spinPost": 0.0648,
+        "translationalJ": 1131601895,
+        "translationalAfterJ": 139382427,
+        "live": [
+          375,
+          366
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      },
+      {
+        "ship": 6,
+        "initial": 2436,
+        "netLost": 26,
+        "cells": 77,
+        "opened": 77,
+        "bowDepth": 8,
+        "spent": 256933342,
+        "commits": 14,
+        "struck": 26,
+        "disabled": 26,
+        "polarization": "off",
+        "sealed": 51,
+        "area": 1.8222706019878387,
+        "pressurePa": 1241765524,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 20,
+        "firstTick": 23,
+        "lastTick": 39,
+        "shockJ": 0,
+        "removed": 77,
+        "scrapeJ": 0,
+        "failureTicks": 14,
+        "damagedSurvivors": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        "extent": [
+          7,
+          5,
+          8
+        ],
+        "healthLost": 2560,
+        "step": 418,
+        "preResponse": 419,
+        "responseStep": 420,
+        "mass": 2516200.0,
+        "velocityPre": [
+          0.0,
+          0.0,
+          0.009117044101003557
+        ],
+        "velocityResponse": [
+          0.0,
+          0.0,
+          0.009117044101003557
+        ],
+        "velocityPost": [
+          0.0,
+          0.0,
+          19.474410455904945
+        ],
+        "spinBefore": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spinAfter": [
+          -0.06427687785268274,
+          0.007862293450341515,
+          1.588186776101813e-20
+        ],
+        "vzPre": 0.0091,
+        "vzPost": 19.4744,
+        "spinPost": 0.0648,
+        "translationalJ": 105,
+        "translationalAfterJ": 477137775,
+        "live": [
+          375,
+          367
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-polarized-30",
+    "report": "range-1797463188738-4.jsonl",
+    "ticks": 420,
+    "closing": 30.0,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [],
+    "authorization": "IMPACT: closing 30.00 m/s above INITIAL_OVERLAP tolerance 12.00 m/s",
+    "wholeMs": {
+      "p50": 7.227,
+      "p95": 14.88,
+      "p99": 38.881,
+      "p100": 201.316,
+      "samples": 419,
+      "over50": 4
+    },
+    "collisionMs": {
+      "p50": 0.142,
+      "p95": 0.409,
+      "p99": 0.571,
+      "p100": 2.095,
+      "samples": 419,
+      "over50": 0
+    },
+    "windowTicks": 1200,
+    "p95ms": 0.5281,
+    "maxMs": 36.0034,
+    "sliding": 0.0,
+    "effectiveKg": 1257893.89,
+    "idealJ": 566052250.678,
+    "authorizedJ": 566052250,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 566144999.999,
+      "post": 51598342.838,
+      "external": 0.0,
+      "loss": 514546657.0,
+      "slide": 0.0,
+      "normal": 514546657.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-4",
+        "opponent": "ship#8@3",
+        "state": "CLOSED",
+        "generated": 566052250,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 0,
+        "released": 566052250,
+        "reasons": {
+          "refused": 566052250
+        }
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 7,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 0,
+        "opened": 0,
+        "bowDepth": 0,
+        "spent": 0,
+        "commits": 0,
+        "struck": 0,
+        "disabled": 0,
+        "polarization": "on",
+        "sealed": 0,
+        "step": 443,
+        "preResponse": 444,
+        "responseStep": 445,
+        "mass": 2516200.0,
+        "velocityPre": [
+          0.0,
+          0.0,
+          29.99999999997272
+        ],
+        "velocityResponse": [
+          0.0,
+          0.0,
+          29.99999999997272
+        ],
+        "velocityPost": [
+          0.0,
+          0.0,
+          10.522875244328134
+        ],
+        "spinBefore": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spinAfter": [
+          0.064316002170965,
+          -0.007867076340389906,
+          1.5881867761018137e-20
+        ],
+        "vzPre": 30.0,
+        "vzPost": 10.5229,
+        "spinPost": 0.0648,
+        "translationalJ": 1132290000,
+        "translationalAfterJ": 139310550,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      },
+      {
+        "ship": 8,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 0,
+        "opened": 0,
+        "bowDepth": 0,
+        "spent": 0,
+        "commits": 0,
+        "struck": 0,
+        "disabled": 0,
+        "polarization": "on",
+        "sealed": 0,
+        "step": 336,
+        "preResponse": 337,
+        "responseStep": 338,
+        "mass": 2516200.0,
+        "velocityPre": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "velocityResponse": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "velocityPost": [
+          0.0,
+          0.0,
+          19.47712475564458
+        ],
+        "spinBefore": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spinAfter": [
+          -0.06431600217069595,
+          0.00786707634035699,
+          6.352747104407255e-20
+        ],
+        "vzPre": 0.0,
+        "vzPost": 19.4771,
+        "spinPost": 0.0648,
+        "translationalJ": 0,
+        "translationalAfterJ": 477270789,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-pair-300",
+    "report": "range-1797463221229-5.jsonl",
+    "ticks": 800,
+    "closing": 300.0,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [],
+    "authorization": "IMPACT: no authorization applied (closing 300.00 m/s)",
+    "wholeMs": {
+      "p50": 24.175,
+      "p95": 94.872,
+      "p99": 148.18,
+      "p100": 231.529,
+      "samples": 799,
+      "over50": 154
+    },
+    "collisionMs": {
+      "p50": 0.348,
+      "p95": 39.413,
+      "p99": 56.544,
+      "p100": 108.865,
+      "samples": 799,
+      "over50": 15
+    },
+    "windowTicks": 1200,
+    "p95ms": 32.2815,
+    "maxMs": 108.865,
+    "sliding": 0.0,
+    "effectiveKg": 1257893.89,
+    "idealJ": 56605225067.869,
+    "authorizedJ": 56605225067,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 56614500000.0,
+      "post": 3544610212.457,
+      "external": 0.0,
+      "loss": 53069889787.0,
+      "slide": 0.0,
+      "normal": 53069889787.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-5",
+        "opponent": "ship#10@3",
+        "state": "CLOSED",
+        "generated": 56605225067,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 14533008000,
+        "released": 42072217067,
+        "reasons": {
+          "response_limit": 3535335280,
+          "resisted": 38536881787
+        }
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 9,
+        "initial": 2436,
+        "netLost": 2333,
+        "cells": 2333,
+        "opened": 2333,
+        "bowDepth": 48,
+        "spent": 7266504000,
+        "commits": 292,
+        "struck": 375,
+        "disabled": 375,
+        "polarization": "off",
+        "sealed": 0,
+        "area": 1.8222706019878387,
+        "pressurePa": 2000000000,
+        "stop": "WORK_EXHAUSTED",
+        "peakUnits": 22,
+        "firstTick": 10,
+        "lastTick": 472,
+        "shockJ": 0,
+        "removed": 2333,
+        "scrapeJ": 0,
+        "failureTicks": 292,
+        "damagedSurvivors": [],
+        "extent": [
+          27,
+          10,
+          48
+        ],
+        "healthLost": 36940,
+        "step": 373,
+        "preResponse": 374,
+        "responseStep": 375,
+        "mass": 2516200.0,
+        "velocityPre": [
+          0.0,
+          0.0,
+          150.0
+        ],
+        "velocityResponse": [
+          0.0,
+          0.0,
+          150.0
+        ],
+        "velocityPost": [
+          0.37133020895427915,
+          0.12698672294391145,
+          -36.904655236526196
+        ],
+        "spinBefore": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spinAfter": [
+          0.60151415655329,
+          -0.07144673683689126,
+          0.0026190326281337333
+        ],
+        "vzPre": 150.0,
+        "vzPost": -36.9047,
+        "spinPost": 0.6057,
+        "translationalJ": 28307250000,
+        "translationalAfterJ": 1713667559,
+        "live": [
+          375,
+          333
+        ],
+        "networks": [
+          1,
+          0
+        ],
+        "forwardN": 0.0
+      },
+      {
+        "ship": 10,
+        "initial": 2436,
+        "netLost": 2333,
+        "cells": 2333,
+        "opened": 2333,
+        "bowDepth": 48,
+        "spent": 7266504000,
+        "commits": 292,
+        "struck": 375,
+        "disabled": 375,
+        "polarization": "off",
+        "sealed": 0,
+        "area": 1.8222706019878387,
+        "pressurePa": 2000000000,
+        "stop": "WORK_EXHAUSTED",
+        "peakUnits": 22,
+        "firstTick": 10,
+        "lastTick": 472,
+        "shockJ": 0,
+        "removed": 2333,
+        "scrapeJ": 0,
+        "failureTicks": 292,
+        "damagedSurvivors": [],
+        "extent": [
+          27,
+          10,
+          48
+        ],
+        "healthLost": 36940,
+        "step": 295,
+        "preResponse": 296,
+        "responseStep": 297,
+        "mass": 2516200.0,
+        "velocityPre": [
+          0.0,
+          0.0,
+          -150.0
+        ],
+        "velocityResponse": [
+          0.0,
+          0.0,
+          -150.0
+        ],
+        "velocityPost": [
+          -0.37133020895427915,
+          -0.12698672294391145,
+          36.904655236526196
+        ],
+        "spinBefore": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spinAfter": [
+          -0.6531727282473532,
+          0.2321315557654689,
+          -0.0017453143508997504
+        ],
+        "vzPre": -150.0,
+        "vzPost": 36.9047,
+        "spinPost": 0.6932,
+        "translationalJ": 28307250000,
+        "translationalAfterJ": 1713667559,
+        "live": [
+          375,
+          333
+        ],
+        "networks": [
+          1,
+          0
+        ],
+        "forwardN": 0.0
+      }
+    ]
+  }
+]

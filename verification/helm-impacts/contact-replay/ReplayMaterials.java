@@ -1,0 +1,43 @@
+package dev.voidcraft.adapter.vs.contact;
+
+import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
+import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
+import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
+import dev.voidcraft.domain.damage.MechanicalMaterialCatalog.Deformable;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.adapter.vs.contact.ContactMaterial.Resistance;
+
+/** Legacy dumps with no material sample. This fallback is only compiled for replay. */
+final class ReplayMaterials {
+    private static final MechanicalMaterialCatalog CATALOG =
+            new MechanicalMaterialCatalog(new ComponentDiscoveryCatalog());
+
+    static ContactMaterial.Cell recorded(int side, int x, int y, int z, String state) {
+        return new ContactMaterial.Cell(side, x, y, z, state, fromState(state));
+    }
+
+    // Historic dumps contain neither hardness nor the component registry. Keep their
+    // original terrain estimates and machinery fallback out of the sampled live path.
+    private static Resistance fromState(String state) {
+        int split = state.indexOf(':');
+        var type = new BlockTypeId(state.substring(state.indexOf('{') + 1, split),
+                state.substring(split + 1, state.indexOf('}')));
+        var material = CATALOG.resolve(new Sample(type, true, Double.NaN, Double.NaN), false);
+        if (!(material instanceof Deformable row))
+            throw new IllegalArgumentException("not deformable: " + type);
+        if (!row.profile().id().path().equals("hardness_fallback")) return Resistance.from(row);
+        return new Resistance(type.namespace().equals("minecraft") ? terrain(type.path()) : 1_600_000, .375);
+    }
+
+    private static long terrain(String k) {
+        return switch (k) {
+            case "stone", "granite", "diorite", "andesite" -> 256000;
+            case "snow", "snow_block", "oak_leaves", "spruce_leaves", "birch_leaves" -> 120200;
+            case "packed_ice", "ice", "dirt" -> 150500;
+            case "gravel", "grass_block" -> 160600;
+            case "coal_ore", "iron_ore", "emerald_ore" -> 403000;
+            case "spruce_log", "oak_log", "birch_log" -> 302000;
+            default -> 1600000;
+        };
+    }
+}

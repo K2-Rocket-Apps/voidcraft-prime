@@ -86,6 +86,7 @@ final class VsActuatorFrameExpiry {
                         (nanos - track.firstAppliedNanos) / 1_000_000L));
             }
             track.frameVersion = frameVersion;
+            track.controlFailed = false;
             track.steps = 0;
             track.expiredSteps = 0;
             track.firstAppliedNanos = nanos;
@@ -109,6 +110,15 @@ final class VsActuatorFrameExpiry {
     boolean firstStep(long engineId, long frameVersion) {
         Track track = tracks.get(engineId);
         return track != null && track.frameVersion == frameVersion && track.steps == 1;
+    }
+
+    /** After expired() has recorded this step, latch a cut through the last read of that frame.
+     * A pair can release its native filter between reads of the same mailbox slot. */
+    boolean controlFailed(long engineId, long version, boolean failed) {
+        Track track = tracks.get(engineId);
+        if (track == null || track.frameVersion != version) return failed;
+        track.controlFailed |= failed;
+        return track.controlFailed;
     }
 
     /** Forgets a ship. Game thread; the map is concurrent. */
@@ -194,6 +204,7 @@ final class VsActuatorFrameExpiry {
 
     private static final class Track {
         private long frameVersion = Long.MIN_VALUE;
+        private boolean controlFailed;
         private int steps;
         private int expiredSteps;
         private long firstAppliedNanos;

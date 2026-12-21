@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.HashSet;
 import java.util.Comparator;
 import java.util.Set;
+import java.util.Optional;
 
 /** Versioned, immutable per-ship damage persistence snapshot. */
 public record DamageStateSnapshot(
@@ -17,12 +18,21 @@ public record DamageStateSnapshot(
         long lastAcceptedSequence,
         long lastCommittedQueueId,
         List<DamageIntegrityEntry> integrity,
-        List<QueuedDamage> queued) {
+        List<QueuedDamage> queued,
+        Optional<SupportCut> support) {
+
+    public DamageStateSnapshot(int schemaVersion, ShipKey ship, long generation, long nextQueueId,
+            long nextAttemptSequence, long lastAcceptedSequence, long lastCommittedQueueId,
+            List<DamageIntegrityEntry> integrity, List<QueuedDamage> queued) {
+        this(schemaVersion, ship, generation, nextQueueId, nextAttemptSequence, lastAcceptedSequence,
+                lastCommittedQueueId, integrity, queued, Optional.empty());
+    }
 
     public static final int SCHEMA_VERSION = 1;
     public static final int MAX_INTEGRITY_ENTRIES = 1_000_000;
 
     public DamageStateSnapshot {
+        Objects.requireNonNull(support);
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(integrity, "integrity");
         Objects.requireNonNull(queued, "queued");

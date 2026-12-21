@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
 import dev.voidcraft.client.helm.ChaseCamera;
+import dev.voidcraft.client.helm.ChaseCameraBoom;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -15,6 +16,33 @@ import org.junit.jupiter.api.Test;
 
 /** The production chase framing and collision geometry together, with independently oriented moving ships. */
 class ChaseCameraCollisionTest {
+
+    @Test
+    void ridgeCoveringSternKeepsExteriorViewOnlyWhenAnotherSweepIsClear() {
+        var pivot = new Vector3d(0, 134, 0);
+        var forward = new Vector3d(0, 0, 1);
+        var bounds = new AABB(-14, 130, -23, 14, 138, 23);
+        var boom = new ChaseCameraBoom();
+        var wall = new AABB(-40, 95, -100, 40, 164, -13);
+        var calls = new java.util.ArrayList<Vec3>();
+        var view = HelmFlightView.exterior(pivot, forward, 46, new Matrix4d(), bounds, .2,
+                (anchor, eye) -> {
+                    calls.add(anchor);
+                    return wall.contains(anchor) || wall.clip(anchor, eye).isPresent() ? 0 : 1;
+                }, boom, 0);
+        assertTrue(view.isPresent());
+        assertTrue(calls.size() == 2 && calls.get(1).y > bounds.maxY);
+        var pose = view.orElseThrow();
+        assertTrue(pose.y() > 167 && pose.pitch() > 45 && pose.z() < 0);
+        assertTrue(Math.abs(pose.yaw()) < .001 && pose.roll() == 0);
+        assertTrue(HelmFlightView.exterior(pivot, forward, 46, new Matrix4d(), bounds, .2,
+                (anchor, eye) -> 0, boom, .1).isEmpty(), "no clear anchor");
+        calls.clear();
+        var clear = HelmFlightView.exterior(pivot, forward, 46, new Matrix4d(), bounds, .2,
+                (anchor, eye) -> { calls.add(anchor); return 1; }, new ChaseCameraBoom(), .2);
+        assertTrue(calls.size() == 1);
+        assertTrue(clear.orElseThrow().equals(ChaseCamera.behind(0, 134, 0, 0, 0, 1, 46)));
+    }
 
     @Test
     void movingChaseBoomMeetsOtherHullsFromDifferentRelativeAngles() {

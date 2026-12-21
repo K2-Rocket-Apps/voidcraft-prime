@@ -1,0 +1,140 @@
+[
+  {
+    "case": "endeavour-mountain-100",
+    "report": "range-1797463415553-1.jsonl",
+    "ticks": 540,
+    "closing": 95.6568,
+    "normal": [
+      0.00139,
+      0.0,
+      -1.0
+    ],
+    "problems": [],
+    "authorization": "IMPACT: no authorization applied (closing 95.66 m/s)",
+    "wholeMs": {
+      "p50": 23.83,
+      "p95": 103.735,
+      "p99": 254.171,
+      "p100": 838.597,
+      "samples": 539,
+      "over50": 70
+    },
+    "collisionMs": {
+      "p50": 10.708,
+      "p95": 44.2,
+      "p99": 197.467,
+      "p100": 316.849,
+      "samples": 539,
+      "over50": 24
+    },
+    "windowTicks": 1117,
+    "p95ms": 27.0408,
+    "maxMs": 316.8486,
+    "sliding": 5.431,
+    "effectiveKg": 2282297.551,
+    "idealJ": 10441761063.81,
+    "authorizedJ": 10441761063,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 11530738754.457,
+      "post": 137485146.22,
+      "external": 715781.576,
+      "loss": 11393969389.0,
+      "slide": 37782481.0,
+      "normal": 10441761063.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-1",
+        "opponent": "terrain",
+        "state": "CLOSED",
+        "generated": 10479543544,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 6120537336,
+        "released": 4359006208,
+        "reasons": {
+          "resisted": 4359006208
+        }
+      }
+    ],
+    "shockJ": 37333336,
+    "bodies": [
+      {
+        "ship": 1,
+        "initial": 2436,
+        "netLost": 1941,
+        "cells": 1941,
+        "opened": 1941,
+        "bowDepth": 48,
+        "spent": 6120537336,
+        "commits": 145,
+        "struck": 329,
+        "disabled": 325,
+        "polarization": "off",
+        "sealed": 0,
+        "area": 8.34396390677097e-06,
+        "pressurePa": 2000000000,
+        "stop": "FRONT_STOPPED",
+        "peakUnits": 24,
+        "firstTick": 32,
+        "lastTick": 279,
+        "shockJ": 37333336,
+        "removed": 1941,
+        "scrapeJ": 0,
+        "failureTicks": 145,
+        "damagedSurvivors": [],
+        "extent": [
+          27,
+          10,
+          44
+        ],
+        "healthLost": 32008,
+        "step": 312,
+        "preResponse": 312,
+        "responseStep": 313,
+        "mass": 2516200.0,
+        "velocityPre": [
+          0.0014688248484162614,
+          -6.133594048594659,
+          95.5376163152323
+        ],
+        "velocityResponse": [
+          0.0014688248484162614,
+          -6.133594048594659,
+          95.5376163152323
+        ],
+        "velocityPost": [
+          -0.45003035120316787,
+          2.7199628124890296,
+          -5.463697555023828
+        ],
+        "spinBefore": [
+          -0.03579974924906096,
+          -0.004692665546587575,
+          -3.85806671408291e-05
+        ],
+        "spinAfter": [
+          -0.8077547280370995,
+          0.017945291113096416,
+          0.014573120004071335
+        ],
+        "vzPre": 95.5376,
+        "vzPost": -5.4637,
+        "spinPost": 0.8081,
+        "translationalJ": 11530558349,
+        "translationalAfterJ": 47119262,
+        "live": [
+          375,
+          374
+        ],
+        "networks": [
+          1,
+          5
+        ],
+        "forwardN": 0.0
+      }
+    ]
+  }
+]

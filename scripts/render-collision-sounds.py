@@ -22,6 +22,9 @@ at pitch 0.6, the lowest a material and a structure-borne listener play it:
   scrape_end        <= 0.60 s  the grind letting go: a squeal falling away
   shield_crackle    <= 0.90 s  energy crackle: sparse sharp pops over a falling buzz
   field_thrum       <= 1.00 s  a low electric thrum: 55 Hz and its harmonics, swelling and dying
+  rock_break        <= 0.75 s  stone splitting, grit and rubble falling
+  machine_break     <= 0.75 s  fasteners popping in sequence over a seizing rotor
+  flyby             <= 0.48 s  a short vortex whistle, pitched at runtime by the fragment
   gear_failure      <= 1.20 s  a strut buckles, then its fasteners shear
   landing_thud      <= 1.20 s  a hull coming down: a deep thud with soil and a short settle
 
@@ -56,6 +59,9 @@ CEILING = {
     "collision_field_thrum": 1.00,
     "collision_landing_thud": 1.20,
     "collision_gear_failure": 1.20,
+    "collision_rock_break": 0.75,
+    "collision_machine_break": 0.75,
+    "collision_flyby": 0.48,
 }
 PEAK = {
     "collision_bump": -6.0,
@@ -69,6 +75,9 @@ PEAK = {
     "collision_field_thrum": -5.0,
     "collision_landing_thud": -2.0,
     "collision_gear_failure": -2.0,
+    "collision_rock_break": -4.0,
+    "collision_machine_break": -4.0,
+    "collision_flyby": -5.0,
 }
 QUALITY = 0
 LOOP_SAMPLES = 2 * SR
@@ -227,6 +236,31 @@ def field_thrum():
     return combat.finish(x, PEAK["collision_field_thrum"], 10, 150)
 
 
+def rock_break():
+    t = t_of(0.75)
+    rng = np.random.default_rng(6431)
+    x = grit(rng, t, 145, 2800, 0.036) + 1.1 * drop(t, 160, 54, 0.018, 0.11)
+    combat.add_pops(x, rng, 95, 0.22, 0.02, 0.64, (130, 1300), (0.007, 0.048), (0.17, 0.62))
+    return combat.finish(x, PEAK["collision_rock_break"], 1, 110, limit=1.0)
+
+
+def machine_break():
+    t = t_of(0.75)
+    rng = np.random.default_rng(6432)
+    x = drop(t, 680, 82, 0.16, 0.22) + 0.4 * drop(t, 1350, 156, 0.16, 0.2)
+    for onset, frequency in ((0, 230), (0.042, 490), (0.074, 1050), (0.175, 290), (0.32, 490)):
+        x += 0.7 * plate(t, frequency, 0.10, onset) + grit(rng, t, 900, 5100, 0.016, onset)
+    return combat.finish(x, PEAK["collision_machine_break"], 1, 110, limit=1.0)
+
+
+def flyby():
+    t = t_of(0.48)
+    rng = np.random.default_rng(6433)
+    x = combat.bandpass(rng.standard_normal(len(t)), 580, 3800)
+    x += 0.16 * np.sin(2 * np.pi * 1380 * t + 0.55 * np.sin(2 * np.pi * 43 * t))
+    return combat.finish(x * np.sin(np.pi * t / 0.48) ** 2, PEAK["collision_flyby"], 2, 35)
+
+
 def gear_failure():
     t = t_of(1.20)
     rng = np.random.default_rng(6851)
@@ -260,6 +294,9 @@ CUES = {
     "collision_field_thrum": field_thrum,
     "collision_landing_thud": landing_thud,
     "collision_gear_failure": gear_failure,
+    "collision_rock_break": rock_break,
+    "collision_machine_break": machine_break,
+    "collision_flyby": flyby,
 }
 
 

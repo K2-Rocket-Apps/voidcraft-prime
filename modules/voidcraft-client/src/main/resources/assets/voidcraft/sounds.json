@@ -1029,6 +1029,33 @@
       }
     ]
   },
+  "combat.collision_rock_break": {
+    "subtitle": "subtitles.voidcraft.combat.collision_rock_break",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_rock_break",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.collision_machine_break": {
+    "subtitle": "subtitles.voidcraft.combat.collision_machine_break",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_machine_break",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.collision_flyby": {
+    "subtitle": "subtitles.voidcraft.combat.collision_flyby",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/collision_flyby",
+        "attenuation_distance": 16
+      }
+    ]
+  },
   "combat.collision_gear_failure": {
     "subtitle": "subtitles.voidcraft.combat.collision_gear_failure",
     "sounds": [

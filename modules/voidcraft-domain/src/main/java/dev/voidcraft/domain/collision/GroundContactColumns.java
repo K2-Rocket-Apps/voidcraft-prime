@@ -13,7 +13,10 @@ import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -21,10 +24,11 @@ import java.util.Optional;
  * Issue #651 (B4): the measured columns of one ship-against-terrain contact, for {@link ContactPatch#capture}.
  *
  * <p>A2's witness names one point and one cell. The footprint is measured, not assumed: the witnessed exterior cell
- * and the eight cells beside it on the contact plane are each clipped against the world cell beneath them
- * ({@link ContactFootprint#measure}) with both cells' own resident collision shapes, at the compression pose the hull
- * would have reached had the ground not stopped it for one physics step (the pre-contact point velocity times the
- * step). A neighbour that is empty, not exterior to the ground, or that meets no ground contributes nothing, so a
+ * and the eight cells beside it on the contact plane are each clipped against the facing terrain
+ * ({@link ContactFootprint#measure}) with both resident collision shapes during the first layer of compression.
+ * Full cubes sharing a layer are clipped at the same pose. Disjoint pieces keep separate terrain paths but
+ * contribute a single area-weighted hull column. Partial shapes retain the individual shape measurement.
+ * A neighbour that is empty, not exterior to the ground, or that meets no ground contributes nothing, so a
  * one-cell nacelle tip gets one column and a flat keel up to nine. Unread or unloaded cells contribute nothing; a
  * contact with no column is not planned.
  */
@@ -48,72 +52,191 @@ public final class GroundContactColumns {
      * @return the columns, empty when none could be measured
      */
     public List<ContactPatch.Column> measure(CollisionWitness witness) {
-        if (!(witness.bodyB() instanceof CollisionWitness.Terrain)) {
-            return List.of();
+        return footprint(witness).columns();
+    }
+
+    record Footprint(List<ContactPatch.Column> columns, Map<BlockCell, List<ContactPatch.Column>> tiles,
+            Map<BlockCell, CollisionWitness> sources) {
+        static final Footprint EMPTY = new Footprint(List.of(), Map.of(), Map.of());
+
+        List<ContactPatch.Column> terrain(List<ContactPatch.Column> admitted) {
+            if (tiles.isEmpty()) { return admitted; }
+            var result = new ArrayList<ContactPatch.Column>();
+            for (var column : admitted) {
+                var parts = tiles.get(column.exterior());
+                if (parts == null) { result.add(column); } else { result.addAll(parts); }
+            }
+            return result;
+        }
+    }
+
+    // The energy witness sets one shared load. Other revalidated anchors can support it at
+    // separate points. Only use them where a common inward direction represents the same face.
+    Footprint opening(CollisionWitness primary, List<CollisionWitness> wave) {
+        var first = footprint(primary);
+        if (wave.size() < 2 || first.columns().isEmpty()) { return first; }
+        var main = primary.bodyA();
+        var hull = new ArrayList<>(first.columns());
+        var tiles = new HashMap<>(first.tiles());
+        var sources = new HashMap<BlockCell, CollisionWitness>();
+        var occupied = new HashSet<BlockCell>();
+        var direction = main.contactFrame().toModel(primary.normal());
+        for (var hit : wave) {
+            var body = hit.bodyA();
+            // The original sweep may precede this step. Require identical response samples,
+            // including motion, mass, frame, actuator generation, callback and participant.
+            double alignment = body.normal().dot(main.normal());
+            if (alignment < 1 - CollisionSweep.EPSILON || !(hit.bodyB() instanceof CollisionWitness.Terrain)
+                    || !body.after().equals(main.after())
+                    || !body.beforeResponse().equals(main.beforeResponse())
+                    || hull.stream().anyMatch(c -> c.exterior().equals(body.cell()))) {
+                continue;
+            }
+            var extra = footprint(hit, 0);
+            if (extra.columns().isEmpty()) { continue; }
+            var part = extra.columns().get(0);
+            var local = body.contactFrame().toModel(part.centroid());
+            var point = main.contactFrame().toWorld(local);
+            if (point.minus(primary.point()).length() > ContactPatch.MAX_RADIUS_METRES) { continue; }
+            var column = new ContactPatch.Column(body.cell(), point, part.areaSquareMetres(),
+                    part.depthMetres() * Math.min(1, alignment), part.firstFraction());
+            // Keep the patch path invariant before passing it to the shared planner. One
+            // auxiliary anchor cannot invalidate the primary by crossing its backing.
+            try {
+                if (occupied.isEmpty()) {
+                    for (var bearing : hull) {
+                        var start = main.contactFrame().toModel(bearing.centroid());
+                        for (var span : ContactPatch.trace(bearing, start, direction)) { occupied.add(span.cell()); }
+                    }
+                }
+                var start = main.contactFrame().toModel(point);
+                var path = ContactPatch.trace(column, start, direction);
+                if (path.stream().anyMatch(span -> occupied.contains(span.cell()))) { continue; }
+                for (var span : path) { occupied.add(span.cell()); }
+            } catch (IllegalArgumentException invalid) {
+                return first;
+            }
+            hull.add(column);
+            tiles.put(body.cell(), extra.tiles().getOrDefault(body.cell(), List.of(part)));
+            sources.put(body.cell(), hit);
+        }
+        return new Footprint(List.copyOf(hull), Map.copyOf(tiles), Map.copyOf(sources));
+    }
+
+    Footprint footprint(CollisionWitness witness) {
+        return footprint(witness, 1);
+    }
+
+    private Footprint footprint(CollisionWitness witness, int radius) {
+        if (!(witness.bodyB() instanceof CollisionWitness.Terrain target)) {
+            return Footprint.EMPTY;
         }
         CollisionWitness.Body body = witness.bodyA();
         ShipHandle ship = body.before().kinematics().ship();
         ShipFrame first = body.contactFrame();
         if (!first.isUnitScale()) {
-            return List.of();
+            return Footprint.EMPTY;
         }
-        WorldVector travel = body.preContactPointVelocity().scaled(STEP_SECONDS);
+        boolean supported = body.preContactPointVelocity().dot(witness.normal()) == 0
+                && body.preContactPointVelocity().length() > 0 && SlideMeasure.of(witness).normalForceNewtons() > 0;
+        WorldVector travel = supported ? WorldVector.ZERO : body.preContactPointVelocity().scaled(STEP_SECONDS);
         ShipFrame compressed = new ShipFrame(first.dimension(), first.modelAnchor(),
                 first.worldAnchor().plus(travel), first.rotation(), first.scale());
         ShipFrame world = new ShipFrame(first.dimension(), ORIGIN, new WorldPoint(0, 0, 0), Rotation.IDENTITY, 1);
-        ModelVector inward = body.normal();
-        double length = inward.length();
+        double length = body.normal().length();
         if (!(length > 0.5)) {
-            return List.of();
+            return Footprint.EMPTY;
         }
-        inward = inward.scaled(1 / length);
+        var inward = body.normal().scaled(1 / length);
         int axis = dominant(inward);
         List<ContactPatch.Column> columns = new ArrayList<>();
+        var layer = new ContactTiles(first, compressed, world, inward, target.cell(), witness.stepFraction(),
+                tile -> material.terrainMaterial(first.dimension(), tile).value());
+        var tiles = new HashMap<BlockCell, List<ContactPatch.Column>>();
         BlockCell witnessed = body.cell();
         ModelVector toPoint = body.point().minus(witnessed.cornerInModel());
-        for (int a = -1; a <= 1; a++) {
-            for (int b = -1; b <= 1; b++) {
+        for (int a = -radius; a <= radius; a++) {
+            for (int b = -radius; b <= radius; b++) {
                 BlockCell cell = lateral(witnessed, axis, a, b);
                 ModelPoint plane = cell.cornerInModel().plus(clamp(toPoint));
-                column(ship, first, compressed, world, cell, plane, inward, witness.stepFraction())
-                        .ifPresent(columns::add);
+                var source = material.hullMaterial(ship, cell).value().filter(CollisionMaterialPort.Sample::contact);
+                if (source.isEmpty()) { continue; }
+                if (!supported && ContactTiles.full(source.get())) {
+                    var parts = layer.measure(cell, plane);
+                    if (!parts.isEmpty()) {
+                        columns.add(ContactTiles.combine(parts));
+                        if (parts.size() > 1) { tiles.put(cell, parts); }
+                        continue;
+                    }
+                }
+                column(source.get(), first, compressed, world, cell, plane, inward, witness.stepFraction(),
+                        supported).ifPresent(columns::add);
             }
         }
-        return List.copyOf(columns);
+        if (columns.stream().noneMatch(c -> c.exterior().equals(witnessed))) {
+            // An overturned hull first bears on an edge or a vertex. Clipping through that
+            // extremum gives zero area even after a translation. A fast hull can also have
+            // passed the entire first world cell by the end of the step. Intersect the actual
+            // two witnessed shapes part way into compression, inside that first voxel.
+            double distance = travel.length();
+            if (distance > 0) {
+                double share = Math.min(1, 0.5 / distance);
+                var offset = travel.scaled(share);
+                double depth = -first.toWorld(inward).dot(offset);
+                if (depth > 0) {
+                    var pose = new ShipFrame(first.dimension(), first.modelAnchor(),
+                            first.worldAnchor().plus(offset), first.rotation(), first.scale());
+                    var middle = witnessed.cornerInModel().plus(clamp(toPoint.plus(inward.scaled(depth / 2))));
+                    material.hullMaterial(ship, witnessed).value().filter(CollisionMaterialPort.Sample::contact)
+                            .flatMap(hull -> clip(hull, first, pose, world, witnessed, middle, inward,
+                                    witness.stepFraction(), List.of(target.cell()), false))
+                            .ifPresent(c -> columns.add(0, c));
+                }
+            }
+        }
+        // A reduced page budget must keep the cell that binds this patch to the witness.
+        columns.sort(java.util.Comparator.comparing(c -> !c.exterior().equals(witnessed)));
+        return new Footprint(List.copyOf(columns), Map.copyOf(tiles), Map.of());
     }
 
-    private Optional<ContactPatch.Column> column(ShipHandle ship, ShipFrame first, ShipFrame compressed,
-            ShipFrame world, BlockCell cell, ModelPoint plane, ModelVector inward, double fraction) {
-        var hull = material.hullMaterial(ship, cell).value().filter(CollisionMaterialPort.Sample::contact);
-        if (hull.isEmpty()) {
-            return Optional.empty();
-        }
-        // The ground cells the slice can meet: the one half a block outward from the plane point at first contact,
-        // and the one just hull-side of the plane point at the compression pose (a fast hull's slice has passed
-        // below the first by the end of one step: 72 m/s moves it 1.2 m). Its depth is that one cell, so a deep
-        // slice is measured short, never long. Each is measured; the larger slice wins.
+    private Optional<ContactPatch.Column> column(CollisionMaterialPort.Sample hull, ShipFrame first,
+            ShipFrame compressed, ShipFrame world, BlockCell cell, ModelPoint plane, ModelVector inward,
+            double fraction, boolean supported) {
+        // Use the facing voxel even when the projected end point is many layers underground.
         WorldVector outward = first.toWorld(inward).scaled(-1);
         WorldPoint atFirst = first.toWorld(plane).plus(outward.scaled(0.5));
-        WorldPoint atCompression = compressed.toWorld(plane).plus(outward.scaled(-1e-6));
+        WorldPoint atInterface = ContactFootprint.alongSurface(first, compressed, plane, outward);
+        // Project the cell centre onto the facing plane. A pitched neighbour can
+        // otherwise inherit a witness on the far side of a grid edge.
+        var offset = first.toWorld(cell.centreInModel()).minus(first.toWorld(plane));
+        var facing = atFirst.plus(offset.minus(outward.scaled(offset.dot(outward))));
+        return clip(hull, first, compressed, world, cell, plane, inward, fraction,
+                List.of(grid(facing), grid(atInterface)), supported);
+    }
+
+    private static BlockCell grid(WorldPoint point) {
+        return new BlockCell((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z()));
+    }
+
+    private Optional<ContactPatch.Column> clip(CollisionMaterialPort.Sample hull, ShipFrame first, ShipFrame compressed,
+            ShipFrame world, BlockCell cell, ModelPoint plane, ModelVector inward,
+            double fraction, List<BlockCell> candidates, boolean supported) {
         ContactPatch.Column best = null;
         BlockCell previous = null;
-        for (WorldPoint outside : List.of(atFirst, atCompression)) {
-            BlockCell ground = new BlockCell((int) Math.floor(outside.x()), (int) Math.floor(outside.y()),
-                    (int) Math.floor(outside.z()));
-            if (ground.equals(previous)) {
-                continue;
-            }
+        for (BlockCell ground : candidates) {
+            if (ground.equals(previous)) { continue; }
             previous = ground;
             var terrain = material.terrainMaterial(first.dimension(), ground).value()
                     .filter(CollisionMaterialPort.Sample::contact);
             if (terrain.isEmpty()) {
                 continue;
             }
-            for (BlockCollisionBox hullBox : hull.get().shape()) {
+            for (BlockCollisionBox hullBox : hull.shape()) {
                 for (BlockCollisionBox groundBox : terrain.get().shape()) {
-                    var measured = ContactFootprint.measure(first,
+                    var measured = ContactFootprint.entry(first,
                             new ContactFootprint.Shape(compressed, cell, hullBox),
-                            new ContactFootprint.Shape(world, ground, groundBox), plane, inward, fraction);
+                            new ContactFootprint.Shape(world, ground, groundBox), plane, inward, fraction,
+                            supported);
                     if (measured.isPresent() && (best == null
                             || measured.get().areaSquareMetres() > best.areaSquareMetres())) {
                         best = measured.get();

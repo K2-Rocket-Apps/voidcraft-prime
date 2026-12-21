@@ -24,6 +24,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.ToDoubleBiFunction;
 
 /** Server-side P1 ingestion and P3 contact discovery. No result authorizes a gameplay change. */
 public final class CollisionWitnessTracker {
@@ -39,6 +41,7 @@ public final class CollisionWitnessTracker {
     static final int MAX_PAIRS = 128;
     static final int MAX_PATCHES_PER_PAIR = 128;
     static final int MAX_TESTS = 16_384;
+    private static final int MAX_CELL_PAIRS = MAX_TESTS * 4;
     static final int MAX_QUERY_CELLS = 32_768;
     static final int MAX_TERRAIN_SECTIONS = 8_192;
     /**
@@ -64,7 +67,9 @@ public final class CollisionWitnessTracker {
         INITIAL_OVERLAP, SWEEP_UNRESOLVED, PARTIAL_SHAPE, UNMODELLED_FORCES, BUDGET, OVERRUN, TOUCHING, SEPARATED,
         SUPPORT_LOST, SLEEPING, UNREACHED_GEOMETRY,
         /** Issue #676 (C9): a hull sliding on supporting ground: no new contact, measured slip and support. */
-        SLIDING
+        SLIDING,
+        /** A removal invalidated the sample without evidence of a teleport. */
+        HULL_REMOVED
     }
 
     public record Result(Classification classification, Reason reason, long callback, ShipHandle bodyA,
@@ -85,16 +90,34 @@ public final class CollisionWitnessTracker {
      * Where a {@linkplain #watch watched} ship was after one physics step the tracker checked with continuity
      * (Issue #647: the contact episode book judges separation from these, never from the absence of a result).
      */
-    public record Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame) { }
+    public record Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame,
+            boolean separationOnly, boolean terrainClear, Optional<WorldAabb> hull) {
+        public Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame,
+                boolean separationOnly, boolean terrainClear) {
+            this(dimension, callback, dimensionStep, ship, frame, separationOnly, terrainClear, Optional.empty());
+        }
+
+        public Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame,
+                boolean separationOnly) {
+            this(dimension, callback, dimensionStep, ship, frame, separationOnly, false);
+        }
+
+        public Pose(DimensionKey dimension, long callback, long dimensionStep, ShipHandle ship, ShipFrame frame) {
+            this(dimension, callback, dimensionStep, ship, frame, false);
+        }
+    }
 
     /**
      * The most poses one report carries: every body of every step a drain can hold, so watching never truncates and
      * no watched ship is starved of the consecutive poses separation needs.
      */
-    public static final int MAX_POSES = CollisionStepRing.CAPACITY * CollisionStepRing.MAX_BODIES;
+    public static final int MAX_POSES = CollisionStepRing.MAX_DRAIN * CollisionStepRing.MAX_BODIES;
 
     private record Body(CollisionStepRing.Body before, CollisionStepRing.Body after, BlockRegion extent,
-            CollisionSweep.Motion motion, WorldAabb bounds, WorldVector deltaVelocity, CollisionWitness.Engine engine) {
+            CollisionSweep.Motion motion, WorldAabb bounds, WorldVector deltaVelocity, CollisionWitness.Engine engine,
+            List<BlockCell> removed) {
+        boolean historical() { return !removed.isEmpty(); }
+        boolean crossesCut() { return historical() && before.motionGeneration() != after.motionGeneration(); }
         ShipHandle ship() { return before.sample().kinematics().ship(); }
     }
 
@@ -118,11 +141,20 @@ public final class CollisionWitnessTracker {
     private final CollisionGeometryPort geometry;
     private final Function<ShipKey, ActuatorGeneration> actuatorGeneration;
     private final Map<PairKey, PendingContact> provisional = new HashMap<>();
+    // Measured anchors for the very next physics step only. Never resubmit its impulse.
+    private final Map<PairKey, PendingContact> loaded = new HashMap<>();
     private final Map<ShipHandle, FloorSupport> supports = new HashMap<>();
     private final Map<DimensionKey, CollisionStepRing.Step> previous = new HashMap<>();
     private CollisionStepRing.Drain pending = new CollisionStepRing.Drain(List.of(), 0, 0);
     private Report latest = new Report(List.of(), Map.of(), 0, 0, 0, 0, 0, List.of(), 0, 0, List.of());
     private Set<ShipKey> watched = Set.of();
+
+    private ToDoubleBiFunction<ShipHandle, BlockCell> resistance;
+
+    /** Game-thread reading of the work needed to crush a full metre of each exposed cell. */
+    public void useResistance(ToDoubleBiFunction<ShipHandle, BlockCell> quote) {
+        resistance = quote;
+    }
 
     public CollisionWitnessTracker(CollisionStepRing ring, HullSurfaceIndex surfaces, ShipDirectory directory,
             ShipStatePort state, ShipBlockPort blocks, CollisionGeometryPort geometry,
@@ -142,6 +174,7 @@ public final class CollisionWitnessTracker {
         if (pending.dropped() != 0) {
             previous.clear();
             provisional.clear();
+            loaded.clear();
             supports.clear();
         }
     }
@@ -169,6 +202,8 @@ public final class CollisionWitnessTracker {
         previous.keySet().removeIf(dimension -> !enabled(dimension, config));
         supports.values().removeIf(support -> !enabled(support.dimension, config));
         provisional.values().removeIf(value -> !enabled(value.a.bounds.dimension(), config)
+                || nowNanos - value.a.before.sample().capturedNanos() > MAX_AGE_NANOS);
+        loaded.values().removeIf(value -> !enabled(value.a.bounds.dimension(), config)
                 || nowNanos - value.a.before.sample().capturedNanos() > MAX_AGE_NANOS);
         for (var after : pending.steps()) {
             if (!enabled(after.dimension(), config)) {
@@ -204,6 +239,11 @@ public final class CollisionWitnessTracker {
                     && support.afterCallback < after.callback());
             provisional.values().removeIf(value -> value.a.bounds.dimension().equals(after.dimension())
                     && value.a.after.sample().callback() < after.callback());
+            loaded.values().removeIf(value -> value.a.bounds.dimension().equals(after.dimension())
+                    && value.a.after.sample().callback() < after.callback());
+        }
+        if (resistance != null) {
+            forecast(work, tick, config);
         }
         latest = new Report(work.results, work.counts, work.pairs, work.tests, work.cells, work.age,
                 System.nanoTime() - started, work.physicsCaptureCostsNanos, pending.highWater(), pending.dropped(),
@@ -213,6 +253,7 @@ public final class CollisionWitnessTracker {
 
     private void fenceContacts(DimensionKey dimension) {
         provisional.values().removeIf(value -> value.a.bounds.dimension().equals(dimension));
+        loaded.values().removeIf(value -> value.a.bounds.dimension().equals(dimension));
         supports.values().removeIf(support -> support.dimension.equals(dimension));
     }
 
@@ -273,9 +314,15 @@ public final class CollisionWitnessTracker {
             }
             Body body = result.orElseThrow();
             bodies.add(body);
-            if (watched.contains(ship.ship()) && work.poses.size() < MAX_POSES) {
+            if (!body.historical() && tracking(ship, work) && work.poses.size() < MAX_POSES) {
+                var frame = sample.sample().kinematics().frame();
+                // A swept box predicts forward motion. Clearance requires the actual end pose.
+                Optional<WorldAabb> hull = readiness(body) == null
+                        && body.motion.spin().length() <= CollisionSweep.MAX_STEP_ROTATION
+                        ? Optional.of(new CollisionSweep.Motion(frame, ModelPoint.ORIGIN, WorldVector.ZERO,
+                                WorldVector.ZERO).bounds(body.extent)) : Optional.empty();
                 work.poses.add(new Pose(after.dimension(), after.callback(), after.dimensionStep(), ship,
-                        sample.sample().kinematics().frame()));
+                        frame, false, false, hull));
             }
             if (moving(body)) {
                 surfaces.demand(body.ship().ship(), tick);
@@ -288,6 +335,29 @@ public final class CollisionWitnessTracker {
         if (unboundedRefusal) {
             return;
         }
+        // Do not let the historical terrain path claim a possible ship reaction.
+        // Quarantine both participants, including when one was already unavailable.
+        List<WorldAabb> conflicts = new ArrayList<>();
+        for (Body priorBody : bodies) {
+            var pending = provisional.get(key(priorBody, null));
+            if (!priorBody.historical() && (pending == null || !pending.a.crossesCut())) { continue; }
+            for (Body other : bodies) {
+                if (other == priorBody) { continue; }
+                if (work.pairChecks++ >= MAX_PAIR_CHECKS) {
+                    work.count(Reason.BUDGET);
+                    return;
+                }
+                if (intersects(priorBody.bounds, other.bounds)) {
+                    if (priorBody.historical()) {
+                        conflicts.add(priorBody.bounds);
+                    } else {
+                        provisional.remove(key(priorBody, null));
+                    }
+                    break;
+                }
+            }
+        }
+        quarantined.addAll(conflicts);
         bodies.removeIf(body -> {
             if (quarantined.stream().noneMatch(bounds -> intersects(bounds, body.bounds))) {
                 return false;
@@ -295,19 +365,29 @@ public final class CollisionWitnessTracker {
             work.add(body, null, Classification.UNAVAILABLE, Reason.MISSING_PHYSICS);
             return true;
         });
+        if (resistance != null) { work.latest.put(after.dimension(), bodies); }
         bodies.sort(Comparator.comparingDouble((Body body) -> body.bounds.min().x())
                 .thenComparingLong(body -> body.ship().ship().value()));
         for (int i = 0; i < bodies.size(); i++) {
             Body a = bodies.get(i);
-            boolean lostSupport = supportLost(a, work);
-            if (!lostSupport) {
+            // The previous sample starts this interval. A handoff at the end cannot change
+            // which solver supplied the impulse that the tracker would otherwise measure.
+            if (a.before.ownership().terrain()) {
+                supports.remove(a.ship());
+            } else if (a.historical()) {
+                terrain(a, tick, config, work, matchProvisional(a, null, config, work));
+            } else if (!supportLost(a, work)) {
                 List<Patch> matched = matchProvisional(a, null, config, work);
-                if (moving(a)) {
+                if (matched.isEmpty() && supports.containsKey(a.ship()) && quietOnSupport(a)) {
+                    work.add(a, null, Classification.NON_DAMAGING_REST, Reason.TOUCHING);
+                } else if (moving(a)) {
                     terrain(a, tick, config, work, matched);
                 }
             }
+            if (a.historical()) { continue; }
             for (int j = i + 1; j < bodies.size(); j++) {
                 Body b = bodies.get(j);
+                if (b.historical()) { continue; }
                 if (b.bounds.min().x() > a.bounds.max().x() + MAX_PREFETCH_METRES) {
                     break;
                 }
@@ -323,12 +403,83 @@ public final class CollisionWitnessTracker {
                 }
                 Body first = a.ship().ship().value() < b.ship().ship().value() ? a : b;
                 Body second = first == a ? b : a;
+                if (first.before.ownsPairWith(second.before)) { continue; }
                 List<Patch> matched = matchProvisional(first, second, config, work);
                 if ((moving(a) || moving(b)) && intersects(a.bounds, b.bounds)) {
                     ships(first, second, tick, config, work, matched);
                 }
             }
         }
+    }
+
+    /** Pre-fetch potential material pairs once per tick with a separate, bounded geometric budget.
+     * Forecasts never produce witnesses, cause damage, classify an episode, or infer a loaded cell from air.
+     */
+    private void forecast(Work observed, TickStamp tick, CollisionConfig config) {
+        var probe = new Work();
+        probe.predicting = true;
+        for (var entry : observed.latest.entrySet()) {
+            boolean world = config.allows(
+                    dev.voidcraft.model.collision.CollisionGate.SHIP_TERRAIN_DAMAGE, entry.getKey());
+            boolean pairs = config.allows(dev.voidcraft.model.collision.CollisionGate.SHIP_SHIP_DAMAGE, entry.getKey());
+            if ((!world && !pairs) || config.calibration().isEmpty()) { continue; }
+            List<Body> future = new ArrayList<>();
+            for (var current : entry.getValue()) {
+                if (current.historical() || readiness(current) != null
+                        || current.deltaVelocity.length() > CollisionResponse.RESPONSE_FLOOR) {
+                    continue;
+                }
+                var last = current.after;
+                var k = last.sample().kinematics();
+                double duration = last.fixed() ? 0 : Math.min(.15, last.deltaSeconds() * 8);
+                var motion = new CollisionSweep.Motion(k.frame(), k.mass().centreOfMassInModel(),
+                        k.linearVelocityMetresPerSecond().scaled(duration),
+                        k.angularVelocityRadiansPerSecond().scaled(duration));
+                var body = new Body(current.before, last, current.extent, motion, motion.bounds(current.extent),
+                        WorldVector.ZERO, current.engine, List.of());
+                if (world && !last.ownership().terrain() && motion.travel().length() > 2 * duration
+                        && probe.pairChecks++ < MAX_PAIRS) {
+                    terrain(body, tick, config, probe, List.of());
+                }
+                if (!pairs) { continue; }
+                for (var other : future) {
+                    if (probe.pairChecks++ >= MAX_PAIR_CHECKS) { break; }
+                    if (last.ownsPairWith(other.after)) { continue; }
+                    if (intersects(body.bounds, other.bounds) && (moving(body) || moving(other))) {
+                        ships(body, other, tick, config, probe, List.of());
+                    }
+                }
+                future.add(body);
+            }
+        }
+        ring.publishResistance(probe.plans);
+    }
+
+    private void quote(Body a, Body b, List<Patch> patches, Work work, double limit) {
+        if (patches.isEmpty() || work.plans.size() >= 8 || work.quoted >= MAX_PATCHES_PER_PAIR) { return; }
+        var faces = new ArrayList<YieldContact.Face>();
+        var seenA = new java.util.HashSet<BlockCell>();
+        var seenB = new java.util.HashSet<BlockCell>();
+        for (var patch : patches) {
+            if (work.quoted++ >= MAX_PATCHES_PER_PAIR) { break; }
+            if (seenA.contains(patch.a.at) || seenB.contains(patch.b.at)) { continue; }
+            double force = resistance.applyAsDouble(a.ship(), patch.a.at);
+            if (b != null) {
+                force = Math.min(force, resistance.applyAsDouble(b.ship(), patch.b.at));
+            }
+            if (force > 0 && Double.isFinite(force)) {
+                faces.add(new YieldContact.Face(patch.a.at, patch.b.at, force));
+                seenA.add(patch.a.at);
+                seenB.add(patch.b.at);
+            }
+        }
+        if (!faces.isEmpty()) {
+            work.plans.add(new YieldContact.Plan(a.after, b == null ? null : b.after, faces, limit));
+        }
+    }
+
+    private boolean tracking(ShipHandle ship, Work work) {
+        return watched.contains(ship.ship()) || work.measured.contains(ship);
     }
 
     private boolean quarantine(CollisionStepRing.Body sample, List<WorldAabb> output) {
@@ -379,8 +530,11 @@ public final class CollisionWitnessTracker {
                 || !a.mass().equals(b.mass()) || !a.momentOfInertia().equals(b.momentOfInertia())) {
             return refused(work, Reason.STALE_FRAME, callback, ship);
         }
-        if (before.motionGeneration() != after.motionGeneration()
-                || after.motionGeneration() != geometry.motionGeneration(ship) || before.fixed() != after.fixed()) {
+        long liveGeneration = geometry.motionGeneration(ship);
+        boolean changed = before.motionGeneration() != liveGeneration;
+        if (before.fixed() != after.fixed() || after.motionGeneration() < before.motionGeneration()
+                || after.motionGeneration() > liveGeneration
+                || changed && !geometry.onlyHullRemovalsSince(ship, before.motionGeneration())) {
             return refused(work, Reason.TELEPORTED, callback, ship);
         }
 
@@ -406,6 +560,41 @@ public final class CollisionWitnessTracker {
                 || angle(a.frame().rotation(), b.frame().rotation()) > plausibleRotation) {
             return refused(work, Reason.TELEPORTED, callback, ship);
         }
+        List<BlockCell> removed = List.of();
+        if (changed) {
+            // A cut can complete between capture and discovery. Retain separation evidence
+            // even if the old shape cannot be reconstructed for an independent terrain hit.
+            if (tracking(ship, work) && work.poses.size() < MAX_POSES
+                    && !before.loadFreeze() && !after.loadFreeze()
+                    && velocity.length() <= 300.00001 && spin.length() <= CollisionSweep.MAX_STEP_ROTATION) {
+                work.poses.add(new Pose(dimension, callback, step.dimensionStep(), ship, b.frame(), true));
+            }
+            // The entry can occur one step before braking. Keep the same pre-edit proof on
+            // both steps. A response-free sweep alone can never authorize damage.
+            if (watched.contains(ship.ship()) && before.motionGeneration() == after.motionGeneration()
+                    && after.motionGeneration() == liveGeneration - 1) {
+                removed = geometry.removedFullCells(ship, before.motionGeneration(), after.sample().capturedNanos());
+            } else if (watched.contains(ship.ship()) && before.motionGeneration() == liveGeneration - 1
+                    && after.motionGeneration() == liveGeneration
+                    && afterVelocity.minus(velocity).minus(expected).length() < CollisionResponse.RESPONSE_FLOOR) {
+                // The edit spans the entry. Only a subsequent, stable step can supply the impulse.
+                removed = geometry.removedFullCells(ship, before.motionGeneration(), before.sample().capturedNanos());
+            }
+            if (removed.isEmpty() || removed.size() > CollisionGeometryPort.MAX_REMOVAL_HISTORY) {
+                return refused(work, Reason.HULL_REMOVED, callback, ship);
+            }
+            for (var cell : removed) {
+                if (!work.read(BlockRegion.of(cell))) {
+                    return refused(work, Reason.BUDGET, callback, ship);
+                }
+                if (geometry.hullCell(ship, cell).shape() != CollisionGeometryPort.Shape.EMPTY) {
+                    return refused(work, Reason.HULL_REMOVED, callback, ship);
+                }
+                var low = BlockRegion.between(occupiedExtent.min(), cell).min();
+                var high = BlockRegion.between(occupiedExtent.max(), cell).max();
+                occupiedExtent = BlockRegion.between(low, high);
+            }
+        }
         if (velocity.length() > 300.00001 && !before.fixed()) {
             work.add(Classification.UNCERTAIN_DEFERRED, Reason.OUT_OF_ENVELOPE, callback, ship, null);
             return Optional.empty();
@@ -416,8 +605,8 @@ public final class CollisionWitnessTracker {
         }
         var motion = new CollisionSweep.Motion(a.frame(), pivot, travel, spin);
         WorldVector reaction = before.fixed() ? WorldVector.ZERO : afterVelocity.minus(velocity).minus(expected);
-        return Optional.of(new Body(
-                before, after, occupiedExtent, motion, motion.bounds(occupiedExtent), reaction, step.engine()));
+        return Optional.of(new Body(before, after, occupiedExtent, motion, motion.bounds(occupiedExtent),
+                reaction, step.engine(), removed));
     }
 
     private static boolean usable(ShipKinematics state) {
@@ -436,6 +625,24 @@ public final class CollisionWitnessTracker {
     private static Optional<Body> refused(Work work, Reason reason, long callback, ShipHandle ship) {
         work.add(Classification.UNAVAILABLE, reason, callback, ship, null);
         return Optional.empty();
+    }
+
+    /**
+     * A stationary keel has gravitational free travel every step, even when the floor cancels
+     * it exactly. After supportLost revalidates the floor and generation, avoid rescanning
+     * the terrain if even the fastest tip is quiet at both ends. Ship pairs still run.
+     */
+    private static boolean quietOnSupport(Body body) {
+        if (!rest(body) || readiness(body) != null) { return false; }
+        var before = body.before.sample().kinematics();
+        var after = body.after.sample().kinematics();
+        WorldPoint pivot = before.frame().toWorld(body.motion.pivot());
+        double radius = body.bounds.max().minus(body.bounds.min()).length()
+                + body.bounds.min().minus(pivot).length();
+        return before.linearVelocityMetresPerSecond().length()
+                + radius * before.angularVelocityRadiansPerSecond().length() < MIN_SWEEP_SPEED
+                && after.linearVelocityMetresPerSecond().length()
+                + radius * after.angularVelocityRadiansPerSecond().length() < MIN_SWEEP_SPEED;
     }
 
     private static boolean moving(Body body) {
@@ -457,7 +664,8 @@ public final class CollisionWitnessTracker {
             work.add(a, null, Classification.UNAVAILABLE, blocked);
             return;
         }
-        var nearby = geometry.terrainSections(a.bounds.dimension(), grid(a.bounds), MAX_TERRAIN_SECTIONS);
+        var sweep = grid(a.bounds);
+        var nearby = geometry.terrainSections(a.bounds.dimension(), sweep, MAX_TERRAIN_SECTIONS);
         if (!nearby.isAvailable()) {
             Reason reason = nearby.fault().orElseThrow().code() == dev.voidcraft.model.fault.FaultCode.REQUEST_TOO_LARGE
                     ? Reason.BUDGET : Reason.UNLOADED;
@@ -465,6 +673,9 @@ public final class CollisionWitnessTracker {
             return;
         }
         if (nearby.orElseThrow().isEmpty()) {
+            if (matched.isEmpty() && a.deltaVelocity.length() <= CollisionResponse.RESPONSE_FLOOR) {
+                confirmTerrainClearance(a, sweep, work);
+            }
             work.noHit(a, null);
             return;
         }
@@ -487,18 +698,8 @@ public final class CollisionWitnessTracker {
                 scan.fail(Reason.BUDGET);
                 break;
             }
-            List<Cell> world = new ArrayList<>();
-            boolean available = visit(reach, at -> {
-                var cell = geometry.terrainCell(a.bounds.dimension(), at);
-                if (cell.shape() == CollisionGeometryPort.Shape.UNAVAILABLE) {
-                    return false;
-                }
-                if (cell.shape() != CollisionGeometryPort.Shape.EMPTY) {
-                    world.add(new Cell(at, cell, terrainMotion.bounds(BlockRegion.of(at))));
-                }
-                return true;
-            });
-            if (!available) {
+            var world = terrainCells(a.bounds.dimension(), terrainMotion, reach, work);
+            if (world == null) {
                 scan.fail(Reason.UNLOADED);
                 break;
             }
@@ -516,12 +717,83 @@ public final class CollisionWitnessTracker {
                 scan.fail(work.queryFailure);
                 break;
             }
+            // Restore removed full cells as obstacles only. A nearer cut or its
+            // newly exposed neighbours must never validate an impact on backing.
+            if (a.historical()) {
+                if (!work.read(a.removed.size())) {
+                    scan.fail(Reason.BUDGET);
+                    break;
+                }
+                modelCells = new ArrayList<>(modelCells);
+            }
+            for (var cell : a.removed) {
+                var swept = a.motion.bounds(BlockRegion.of(cell));
+                if (intersects(swept, solid)) {
+                    var full = new CollisionGeometryPort.Cell(CollisionGeometryPort.Shape.FULL_CELL, 0);
+                    modelCells.add(new Cell(cell, full, swept));
+                }
+            }
             scan.test(modelCells, terrainMotion, world);
+            if (scan.idleBearing) {
+                work.add(a, null, Classification.NON_DAMAGING_REST, Reason.TOUCHING);
+                return;
+            }
             if (scan.failure != null) {
                 break;
             }
         }
         scan.finish(config);
+    }
+
+    private record TerrainRegion(DimensionKey dimension, BlockRegion region) { }
+
+    /** Discovery runs synchronously on the game thread before edits. Reuse only the static side of a sweep.
+     * Residency and the entire logical read budget are checked on every step, including cache hits.
+     */
+    private List<Cell> terrainCells(DimensionKey dimension, CollisionSweep.Motion motion,
+            BlockRegion reach, Work work) {
+        var key = new TerrainRegion(dimension, reach);
+        var known = work.terrain.get(key);
+        if (known != null) { return known; }
+        List<Cell> world = new ArrayList<>();
+        if (!visit(reach, at -> {
+            var cell = geometry.terrainCell(dimension, at);
+            if (cell.shape() == CollisionGeometryPort.Shape.UNAVAILABLE) { return false; }
+            if (cell.shape() != CollisionGeometryPort.Shape.EMPTY) {
+                world.add(new Cell(at, cell, motion.bounds(BlockRegion.of(at))));
+            }
+            return true;
+        })) { return null; }
+        // Retain at most one step's worth of cells across all bodies and dimensions in this drain.
+        if (work.terrain.size() < MAX_TERRAIN_SECTIONS && work.cachedCells + world.size() <= MAX_QUERY_CELLS) {
+            work.terrain.put(key, world);
+            work.cachedCells += world.size();
+        }
+        return world;
+    }
+
+    // Passing the side of a finite cliff need never produce positive separation along
+    // its original normal. Prove a gap around the entire observed hull, not just the
+    // predicted sweep. Missing sections and speculative probes supply no evidence.
+    private void confirmTerrainClearance(Body body, BlockRegion sweep, Work work) {
+        for (int i = work.poses.size() - 1; i >= 0; i--) {
+            Pose pose = work.poses.get(i);
+            if (pose.callback() != body.after.sample().callback()) { break; }
+            if (!pose.ship().equals(body.ship()) || pose.separationOnly()) { continue; }
+            var current = new CollisionSweep.Motion(pose.frame(), ModelPoint.ORIGIN,
+                    WorldVector.ZERO, WorldVector.ZERO).bounds(body.extent);
+            double gap = ContactEpisodeBook.SEPARATION_METRES;
+            var pad = new WorldVector(gap, gap, gap);
+            var bounds = new WorldAabb(pose.dimension(), current.min().plus(pad.scaled(-1)), current.max().plus(pad));
+            var padded = grid(bounds);
+            if (!sweep.contains(padded.min()) || !sweep.contains(padded.max())) {
+                var terrain = geometry.terrainSections(pose.dimension(), padded, MAX_TERRAIN_SECTIONS);
+                if (!terrain.isAvailable() || !terrain.orElseThrow().isEmpty()) { return; }
+            }
+            work.poses.set(i, new Pose(pose.dimension(), pose.callback(), pose.dimensionStep(),
+                    pose.ship(), pose.frame(), false, true, pose.hull()));
+            return;
+        }
     }
 
     private void ships(Body a, Body b, TickStamp tick, CollisionConfig config, Work work, List<Patch> matched) {
@@ -702,20 +974,72 @@ public final class CollisionWitnessTracker {
         private final List<Patch> patches = new ArrayList<>();
         private final List<Patch> matched;
         private Reason failure;
+        private record Anchor(BlockCell a, BlockCell b) { }
+        private final Map<Anchor, Patch> predecessors;
+        private final List<Patch> bearing;
+        private final Set<BlockCell> embeddedA;
+        private final Set<BlockCell> embeddedB;
+        private boolean overlapUnavailable;
         private Reason contactWithoutHit;
         private WorldVector firstOverlapNormal;
+        // Only the cells actually intersecting at the start can invalidate a parallel
+        // entry. A single terrain pair spans the whole landscape around this ship.
+        private record Overlap(WorldVector normal, Overlap next) {
+            boolean parallel(WorldVector axis) {
+                for (var entry = this; entry != null; entry = entry.next) {
+                    if (Math.abs(axis.dot(entry.normal)) > 0.95) { return true; }
+                }
+                return false;
+            }
+        }
+
+        private final Map<BlockCell, Overlap> hullOverlaps = new HashMap<>();
+        private final Map<BlockCell, Overlap> groundOverlaps = new HashMap<>();
+        private final boolean seekingRest;
+        private boolean idleBearing;
         private Cell supportHull;
         /** Issue #676 (C9): the first overlapping cells of a ship pair, where a flank slide is witnessed. */
         private Cell overlapA;
         private Cell overlapB;
         private Cell supportWorld;
         private double firstFraction = Double.POSITIVE_INFINITY;
+        // Support may be discovered after the earliest sweep. Keep the first wave excluding
+        // that potential seam too, under the same patch cap. No second geometry pass.
+        private List<Patch> beyondSeam;
+        private static final Comparator<Patch> ARRIVAL = Comparator
+                .comparingDouble((Patch p) -> p.sweep.fraction())
+                .thenComparing(p -> p.a.at, ContactPatch.CELL_ORDER)
+                .thenComparing(p -> p.b.at, ContactPatch.CELL_ORDER);
+        private java.util.PriorityQueue<Patch> alternatives;
+        private int seamHeight;
+        private double nextFraction;
 
         PairScan(Body a, Body b, Work work, List<Patch> matched) {
             this.a = a;
             this.b = b;
             this.work = work;
             this.matched = matched;
+            // A stationary capital ship can have more simultaneous keel contacts than the
+            // entire tick budget. Only a real full-cell floor bearing can establish support.
+            // Check both ends including tip speed, and never skip a pending response.
+            seekingRest = b == null && !work.predicting && matched.isEmpty() && !a.historical()
+                    && quietOnSupport(a);
+            var prior = b == null || work.predicting ? null : loaded.remove(key(a, b));
+            if (prior != null && prior.a.after.equals(a.before) && prior.b.after.equals(b.before)
+                    && prior.revisionA == hullRevision(a) && prior.revisionB == hullRevision(b)) {
+                predecessors = new HashMap<>();
+                bearing = new ArrayList<>();
+                for (var patch : prior.patches) {
+                    predecessors.put(new Anchor(patch.a.at, patch.b.at), patch);
+                }
+            } else {
+                predecessors = Map.of();
+                bearing = List.of();
+            }
+            boolean trackOverlap = !predecessors.isEmpty() || !matched.isEmpty() && b != null;
+            embeddedA = trackOverlap ? new java.util.HashSet<>() : Set.of();
+            embeddedB = trackOverlap ? new java.util.HashSet<>() : Set.of();
+            overlapUnavailable = !trackOverlap;
         }
 
         void fail(Reason reason) {
@@ -726,15 +1050,28 @@ public final class CollisionWitnessTracker {
             if (cellsA.isEmpty() || cellsB.isEmpty()) {
                 return;
             }
+            var sweepPair = new CollisionSweep.CellPair(a.motion, motionB);
             var ordered = new ArrayList<>(cellsB);
-            ordered.sort(Comparator.comparingDouble(cell -> cell.bounds.min().x()));
-            double maxWidth = ordered.stream().mapToDouble(cell -> cell.bounds.max().x() - cell.bounds.min().x())
+            // A long keel presented broadside can exhaust the entire pair budget on disjoint z rows
+            // when sweeping along x. Use the widest distribution of cell origins for this pair.
+            int axis = widestAxis(ordered, -1);
+            ordered.sort(Comparator.comparingDouble(cell -> coordinate(cell.bounds.min(), axis)));
+            double maxWidth = ordered.stream().mapToDouble(cell ->
+                    coordinate(cell.bounds.max(), axis) - coordinate(cell.bounds.min(), axis))
                     .max().orElseThrow();
+            // Dense terrain and long parallel hulls can exhaust the candidate budget on disjoint rows
+            // before reaching the loaded face. A second projection skips those rows
+            // without changing sweep order or the limit on tested contacts.
+            var rows = (long) cellsA.size() * cellsB.size() > MAX_CELL_PAIRS
+                    ? new Rows(cellsA, ordered, widestAxis(ordered, axis)) : null;
             for (var left : cellsA) {
-                int from = firstPossible(ordered, left.bounds.min().x() - maxWidth);
-                for (int i = from; i < ordered.size(); i++) {
+                int from = firstPossible(ordered, coordinate(left.bounds.min(), axis) - maxWidth, axis);
+                var candidates = rows == null ? null : rows.forCell(left);
+                for (int i = candidates == null ? from : candidates.nextSetBit(from);
+                        i >= 0 && i < ordered.size();
+                        i = candidates == null ? i + 1 : candidates.nextSetBit(i + 1)) {
                     var right = ordered.get(i);
-                    if (right.bounds.min().x() > left.bounds.max().x()) {
+                    if (coordinate(right.bounds.min(), axis) > coordinate(left.bounds.max(), axis)) {
                         break;
                     }
                     if (!work.cellPair()) {
@@ -748,8 +1085,16 @@ public final class CollisionWitnessTracker {
                         fail(Reason.BUDGET);
                         return;
                     }
-                    var sweep = CollisionSweep.first(
-                            a.motion, BlockRegion.of(left.at), motionB, BlockRegion.of(right.at));
+                    var sweep = sweepPair.first(left.at, right.at);
+                    if (seekingRest && (sweep.status() == CollisionSweep.Status.HIT
+                            || sweep.status() == CollisionSweep.Status.OVERLAP)
+                            && sweep.normal().y() > 0.98 && sweep.separation() > -0.08
+                            && left.geometry.shape() == CollisionGeometryPort.Shape.FULL_CELL
+                            && right.geometry.shape() == CollisionGeometryPort.Shape.FULL_CELL) {
+                        rememberSupport(a, left, right);
+                        idleBearing = true;
+                        return;
+                    }
                     switch (sweep.status()) {
                         case HIT -> {
                             if (left.geometry.shape() != CollisionGeometryPort.Shape.FULL_CELL
@@ -761,6 +1106,23 @@ public final class CollisionWitnessTracker {
                         }
                         case OVERLAP -> {
                             contactWithoutHit = Reason.INITIAL_OVERLAP;
+                            if (!overlapUnavailable) {
+                                embeddedA.add(left.at);
+                                embeddedB.add(right.at);
+                                overlapUnavailable = embeddedA.size() > MAX_PATCHES_PER_PAIR
+                                        || embeddedB.size() > MAX_PATCHES_PER_PAIR;
+                            }
+                            if (!predecessors.isEmpty()) {
+                                var prior = predecessors.remove(new Anchor(left.at, right.at));
+                                if (prior != null && left.geometry.equals(prior.a.geometry)
+                                        && right.geometry.equals(prior.b.geometry)) {
+                                    bearing.add(prior);
+                                }
+                            }
+                            if (b == null && !work.predicting) {
+                                hullOverlaps.put(left.at, new Overlap(sweep.normal(), hullOverlaps.get(left.at)));
+                                groundOverlaps.put(right.at, new Overlap(sweep.normal(), groundOverlaps.get(right.at)));
+                            }
                             if (firstOverlapNormal == null) {
                                 firstOverlapNormal = sweep.normal();
                                 overlapA = left;
@@ -787,18 +1149,136 @@ public final class CollisionWitnessTracker {
             }
         }
 
-        private static int firstPossible(List<Cell> ordered, double minX) {
+        /** Index right cells by the possible lower endpoints of a left cell on a transverse axis. */
+        private static final class Rows {
+            private static final int COUNT = 64;
+            private final BitSet[] rows = new BitSet[COUNT];
+            private final int axis;
+            private final double origin;
+            private final double width;
+
+            Rows(List<Cell> left, List<Cell> right, int axis) {
+                this.axis = axis;
+                double low = Double.POSITIVE_INFINITY;
+                double high = Double.NEGATIVE_INFINITY;
+                double reach = 0;
+                for (var cell : left) {
+                    double min = coordinate(cell.bounds.min(), axis);
+                    low = Math.min(low, min);
+                    high = Math.max(high, min);
+                    reach = Math.max(reach, coordinate(cell.bounds.max(), axis) - min);
+                }
+                origin = low;
+                reach += CollisionSweep.EPSILON;
+                double widest = reach;
+                for (var cell : right) {
+                    widest = Math.max(widest,
+                            coordinate(cell.bounds.max(), axis) - coordinate(cell.bounds.min(), axis));
+                }
+                // Each right interval, expanded by the largest left span, covers at most
+                // eight row widths. The fixed row count bounds storage at eight bytes per
+                // right cell, rounded up to whole words in each row.
+                width = Math.max(widest / 4, (high - low) / (COUNT - 1));
+                for (int row = 0; row < COUNT; row++) {
+                    rows[row] = new BitSet(right.size());
+                }
+                for (int i = 0; i < right.size(); i++) {
+                    var bounds = right.get(i).bounds;
+                    int first = row(coordinate(bounds.min(), axis) - reach);
+                    int last = row(coordinate(bounds.max(), axis));
+                    for (int r = first; r <= last; r++) {
+                        rows[r].set(i);
+                    }
+                }
+            }
+
+            BitSet forCell(Cell left) {
+                return rows[row(coordinate(left.bounds.min(), axis))];
+            }
+
+            private int row(double value) {
+                return Math.max(0, Math.min(COUNT - 1, (int) Math.floor((value - origin) / width)));
+            }
+        }
+
+        private static int widestAxis(List<Cell> cells, int excluded) {
+            int axis = excluded == 0 ? 1 : 0;
+            double greatest = 0;
+            for (int i = 0; i < 3; i++) {
+                if (i == excluded) { continue; }
+                double low = Double.POSITIVE_INFINITY;
+                double high = Double.NEGATIVE_INFINITY;
+                for (var cell : cells) {
+                    double value = coordinate(cell.bounds.min(), i);
+                    low = Math.min(low, value);
+                    high = Math.max(high, value);
+                }
+                if (high - low > greatest) {
+                    axis = i;
+                    greatest = high - low;
+                }
+            }
+            return axis;
+        }
+
+        private static double coordinate(WorldPoint point, int axis) {
+            return axis == 0 ? point.x() : axis == 1 ? point.y() : point.z();
+        }
+
+        private static int firstPossible(List<Cell> ordered, double min, int axis) {
             int low = 0;
             int high = ordered.size();
             while (low < high) {
                 int mid = (low + high) >>> 1;
-                if (ordered.get(mid).bounds.min().x() < minX) {
+                if (coordinate(ordered.get(mid).bounds.min(), axis) < min) {
                     low = mid + 1;
                 } else {
                     high = mid;
                 }
             }
             return low;
+        }
+
+        private static long distance(BlockCell from, BlockCell to) {
+            return Math.abs((long) from.x() - to.x()) + Math.abs((long) from.y() - to.y())
+                    + Math.abs((long) from.z() - to.z());
+        }
+
+        // A rotating pair can first touch at one end and then sweep into a second,
+        // distant contact while some earlier cells still intersect. Require a measured
+        // anchor, a different column on each hull and two newly entering cells.
+        private boolean independentPairEntry(Patch next) {
+            if (overlapUnavailable || embeddedA.contains(next.a.at) || embeddedB.contains(next.b.at)) { return false; }
+            var anchors = matched.isEmpty() ? bearing : matched;
+            if (anchors.isEmpty()) { return false; }
+            for (var prior : anchors) {
+                var normal = prior.sweep.normal();
+                var from = a.motion.start().toWorld(prior.a.at.centreInModel());
+                var to = b.motion.start().toWorld(prior.b.at.centreInModel());
+                if (normal.dot(next.sweep.normal()) < 0.95
+                        || a.motion.start().toWorld(next.a.at.centreInModel()).minus(from).cross(normal).length()
+                        <= Math.sqrt(3)
+                        || b.motion.start().toWorld(next.b.at.centreInModel()).minus(to).cross(normal).length()
+                        <= Math.sqrt(3)) {
+                    return false;
+                }
+                if (matched.isEmpty()) {
+                    var mid = from.plus(to.minus(from).scaled(0.5));
+                    var relative = pointVelocity(a, mid, 0).minus(pointVelocity(b, mid, 0));
+                    if (relative.dot(normal) <= CollisionResponse.REST_SPEED) { return false; }
+                }
+            }
+            return true;
+        }
+
+        private boolean nextLayer(Patch next) {
+            for (var prior : bearing) {
+                if (prior.sweep.normal().dot(next.sweep.normal()) >= 0.95
+                        && distance(prior.a.at, next.a.at) + distance(prior.b.at, next.b.at) == 1) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void keep(Patch patch) {
@@ -809,40 +1289,171 @@ public final class CollisionWitnessTracker {
                     && previous.sweep.normal().dot(patch.sweep.normal()) > 0.95)) {
                 return;
             }
-            double fraction = patch.sweep.fraction();
-            if (fraction < firstFraction) {
-                firstFraction = fraction;
-                patches.removeIf(other -> other.sweep.fraction() > firstFraction + SIMULTANEOUS_FRACTION_TOLERANCE);
-            }
-            if (fraction <= firstFraction + SIMULTANEOUS_FRACTION_TOLERANCE) {
-                if (patches.size() >= MAX_PATCHES_PER_PAIR) {
-                    // A broad flat face lands on many cells in the same instant (a 7x7 keel off the block grid
-                    // touches up to 196 ground cells). The cells are visited in a fixed order, so the kept set is
-                    // deterministic; the impact is witnessed from them rather than discarded as over budget.
-                    work.truncatedPatches++;
-                } else {
-                    patches.add(patch);
+            if (b == null && !work.predicting) {
+                if (a.deltaVelocity.length() > CollisionResponse.RESPONSE_FLOOR) {
+                    if (alternatives == null) { alternatives = new java.util.PriorityQueue<>(ARRIVAL.reversed()); }
+                    if (alternatives.size() < MAX_PATCHES_PER_PAIR) {
+                        alternatives.add(patch);
+                    } else if (ARRIVAL.compare(patch, alternatives.element()) < 0) {
+                        alternatives.remove();
+                        alternatives.add(patch);
+                    }
+                }
+                if (patch.sweep.fraction() < firstFraction && Math.abs(patch.sweep.normal().y()) < 0.02
+                        && (beyondSeam == null || seamHeight != patch.b.at.y())) {
+                    // A different layer just became earliest. The old first wave is the
+                    // earliest alternative to it, independent of section traversal order.
+                    seamHeight = patch.b.at.y();
+                    if (beyondSeam == null) { beyondSeam = new ArrayList<>(); }
+                    beyondSeam.clear();
+                    nextFraction = Double.POSITIVE_INFINITY;
+                    for (var old : patches) {
+                        if (!seam(old, seamHeight)) { nextFraction = retain(beyondSeam, nextFraction, old); }
+                    }
+                }
+                if (beyondSeam != null && !seam(patch, seamHeight)) {
+                    nextFraction = retain(beyondSeam, nextFraction, patch);
                 }
             }
+            firstFraction = retain(patches, firstFraction, patch);
+        }
+
+        private static boolean seam(Patch patch, int floor) {
+            return Math.abs(patch.sweep.normal().y()) < 0.02 && patch.b.at.y() == floor;
+        }
+
+        private double retain(List<Patch> wave, double first, Patch patch) {
+            double fraction = patch.sweep.fraction();
+            if (fraction < first) {
+                first = fraction;
+                wave.removeIf(other -> other.sweep.fraction() > fraction + SIMULTANEOUS_FRACTION_TOLERANCE);
+            }
+            if (fraction <= first + SIMULTANEOUS_FRACTION_TOLERANCE) {
+                if (wave.size() >= MAX_PATCHES_PER_PAIR) {
+                    if (wave == patches) { work.truncatedPatches++; }
+                } else {
+                    wave.add(patch);
+                }
+            }
+            return first;
         }
 
         void finish(CollisionConfig config) {
+            if (work.predicting) {
+                if (failure == null && contactWithoutHit == null) {
+                    quote(a, b, patches, work, config.caps().maxImpactSpeed());
+                }
+                return;
+            }
             if (failure != null) {
                 work.add(a, b, Classification.UNAVAILABLE, failure);
                 return;
             }
+            List<Patch> measured = b == null ? List.of() : new ArrayList<>(matched);
+            finishContacts(config, measured);
+            // A deep layer may take several physics steps to reach. Keep the original
+            // pair of cells only while both are still present, overlapping and moving
+            // inward. This carries no impulse or permission to pay for the overlap.
+            if (measured.isEmpty() && !bearing.isEmpty()) {
+                for (var prior : bearing) {
+                    if (compressing(prior)) { measured.add(prior); }
+                }
+            }
+            if (!measured.isEmpty() && loaded.size() < MAX_PAIRS) {
+                loaded.put(key(a, b), new PendingContact(a, b, List.copyOf(measured),
+                        hullRevision(a), hullRevision(b)));
+            }
+        }
+
+        private boolean compressing(Patch prior) {
+            var left = prior.a.at.centreInModel();
+            var right = prior.b.at.centreInModel();
+            var normal = prior.sweep.normal();
+            var start = a.before.sample().kinematics().frame().toWorld(left)
+                    .minus(b.before.sample().kinematics().frame().toWorld(right));
+            var end = a.after.sample().kinematics().frame().toWorld(left)
+                    .minus(b.after.sample().kinematics().frame().toWorld(right));
+            return end.dot(normal) > 0 && start.minus(end).dot(normal)
+                    > CollisionResponse.REST_SPEED * a.before.deltaSeconds();
+        }
+
+        private boolean alreadyEmbedded(Patch patch) {
+            var hull = hullOverlaps.get(patch.a.at);
+            var ground = groundOverlaps.get(patch.b.at);
+            return hull != null && hull.parallel(patch.sweep.normal())
+                    || ground != null && ground.parallel(patch.sweep.normal());
+        }
+
+        // A glancing corner can leave the surface while a different column takes
+        // the reaction. Never turn a rejected entry into a hit on its own backing.
+        private boolean checkOtherColumns(List<Patch> rejected, CollisionConfig config) {
+            if (alternatives == null || !matched.isEmpty() || !work.roomFor(1)
+                    || readiness(a) != null || phantomSpin(a, rejected)) { return false; }
+            for (var first : rejected) {
+                var sweep = first.sweep;
+                double speed = -pointVelocity(a, sweep.point(), sweep.fraction()).dot(sweep.normal());
+                if (speed > config.caps().maxImpactSpeed()) { return false; }
+            }
+            var ordered = new ArrayList<>(alternatives);
+            ordered.sort(ARRIVAL);
+            for (var p : ordered) {
+                var hit = p.sweep;
+                if (supportWorld != null && seam(p, supportWorld.at.y()) || alreadyEmbedded(p)
+                        || !independent(p, rejected)) { continue; }
+                var velocity = pointVelocity(a, hit.point(), hit.fraction());
+                double closing = -velocity.dot(hit.normal());
+                if (closing <= MIN_WALL_SPEED || closing > config.caps().maxImpactSpeed()
+                        || CollisionResponse.classify(closing, a.deltaVelocity, WorldVector.ZERO, hit.normal(),
+                                a.before.fixed(), true) != CollisionResponse.MEASURED
+                        || !reachesContact(a, null, hit, true) || !loadedAtFace(a, a, p, work)) { continue; }
+                recordMeasured(a, null, a, null, p, velocity, WorldVector.ZERO, closing, work);
+                return true;
+            }
+            return false;
+        }
+
+        private static boolean independent(Patch next, List<Patch> rejected) {
+            for (var first : rejected) {
+                var normal = first.sweep.normal();
+                if (next.sweep.fraction() <= first.sweep.fraction() + SIMULTANEOUS_FRACTION_TOLERANCE
+                        || next.sweep.normal().dot(normal) < 0.95 || next.a.at.equals(first.a.at)) {
+                    return false;
+                }
+                var offset = next.b.at.centreInModel().minus(first.b.at.centreInModel());
+                var separation = new WorldVector(offset.x(), offset.y(), offset.z()).cross(normal);
+                if (separation.dot(separation) < 1) { return false; }
+            }
+            return true;
+        }
+
+        private void finishContacts(CollisionConfig config, List<Patch> measured) {
             if (b == null && supportWorld != null && !patches.isEmpty()) {
                 // Issue #676 (C9): a keel resting a few centimetres into a flat floor meets the side of the next floor
                 // cell of the same layer as it slides. That seam is the floor she is riding on, not an obstacle: a
                 // real step's top is above the supporting layer and is kept.
                 int floor = supportWorld.at.y();
-                patches.removeIf(patch -> Math.abs(patch.sweep.normal().y()) < 0.02 && patch.b.at.y() == floor);
+                patches.removeIf(patch -> seam(patch, floor));
+                if (patches.isEmpty() && beyondSeam != null && seamHeight == floor) {
+                    patches.addAll(beyondSeam);
+                }
             }
             if (contactWithoutHit == Reason.INITIAL_OVERLAP) {
-                if (b != null && matched.isEmpty()) {
-                    patches.clear();
+                if (b == null) {
+                    // The first wave may consist entirely of an already embedded hull crossing
+                    // its backing. It supplies no load. Keep looking for an independent, reached
+                    // column in the bounded sweep set, subject to the same response and rock tests.
+                    if (!patches.isEmpty() && alternatives != null && patches.stream().allMatch(this::alreadyEmbedded)
+                            && checkOtherColumns(patches, config)) {
+                        return;
+                    }
+                    patches.removeIf(this::alreadyEmbedded);
+                } else if (matched.isEmpty()) {
+                    // Require a measured entry and either a connected deeper layer or
+                    // a distinct bearing while the old contact is already withdrawing.
+                    patches.removeIf(patch -> !nextLayer(patch) && !independentPairEntry(patch));
                 } else {
-                    patches.removeIf(patch -> Math.abs(patch.sweep.normal().dot(firstOverlapNormal)) > 0.95);
+                    patches.removeIf(patch -> Math.abs(patch.sweep.normal().dot(firstOverlapNormal)) > 0.95
+                            && !independentPairEntry(patch));
                 }
             }
             if (patches.isEmpty() && contactWithoutHit == Reason.INITIAL_OVERLAP) {
@@ -883,8 +1494,15 @@ public final class CollisionWitnessTracker {
             }
             List<Patch> awaitingResponse = new ArrayList<>();
             for (var patch : patches) {
-                if (admit(a, b, a, b, patch, config, work) == Reason.NO_RESPONSE) {
+                var reason = admit(a, b, a, b, patch, config, work);
+                if (b == null && patches.size() == 1 && reason == Reason.OUT_OF_ENVELOPE) {
+                    checkOtherColumns(patches, config);
+                }
+                if (reason == Reason.NO_RESPONSE && (!a.historical()
+                        || a.removed.stream().noneMatch(cell -> distance(cell, patch.a.at) <= 1))) {
                     awaitingResponse.add(patch);
+                } else if (b != null && reason == Reason.MEASURED && measured.size() < MAX_PATCHES_PER_PAIR) {
+                    measured.add(patch);
                 }
             }
             if (!awaitingResponse.isEmpty() && provisional.size() < MAX_PAIRS) {
@@ -902,10 +1520,47 @@ public final class CollisionWitnessTracker {
         return surfaces.bounds(body.ship().ship()).map(bounds -> bounds.revision()).orElse(-1L);
     }
 
+    /** Reject even a possible terrain reaction on a cut cell, on both the free and the observed paths. */
+    private boolean clearOfTerrain(Body body, List<BlockCell> removed, Work work) {
+        var motion = body.motion;
+        var observed = body.after.sample().kinematics().frame();
+        var frames = List.of(motion.start(), motion.frame(1), observed);
+        double arc = Math.max(motion.spin().length(), angle(motion.start().rotation(), observed.rotation()));
+        for (var cell : removed) {
+            // For a linear pivot and constant angular rate the error from the chord is at most
+            // max |d²x/dt²| / 8 on [0,1]. Bound every corner even for a rotating, distant bow.
+            double radius = cell.centreInModel().minus(motion.pivot()).length() + Math.sqrt(0.75);
+            double pad = radius * arc * arc / 8;
+            var margin = new WorldVector(pad, pad, pad);
+            BlockRegion cover = null;
+            for (var frame : frames) {
+                var box = new CollisionSweep.Motion(frame, motion.pivot(), WorldVector.ZERO, WorldVector.ZERO)
+                        .bounds(BlockRegion.of(cell));
+                var part = grid(new WorldAabb(frame.dimension(), box.min().plus(margin.scaled(-1)),
+                        box.max().plus(margin)));
+                cover = cover == null ? part : BlockRegion.between(BlockRegion.between(cover.min(), part.min()).min(),
+                        BlockRegion.between(cover.max(), part.max()).max());
+            }
+            if (!work.read(cover) || !visit(cover, p -> geometry.terrainCell(body.bounds.dimension(), p).shape()
+                    == CollisionGeometryPort.Shape.EMPTY)) { return false; }
+        }
+        return true;
+    }
+
     private List<Patch> matchProvisional(Body a, Body b, CollisionConfig config, Work work) {
         var contact = provisional.remove(key(a, b));
-        if (contact == null || !contact.a.after.equals(a.before) || contact.revisionA != hullRevision(a)
+        if (contact == null || a.crossesCut() || !contact.a.after.equals(a.before)
+                || contact.revisionA != hullRevision(a)
                 || b != null && (!contact.b.after.equals(b.before) || contact.revisionB != hullRevision(b))) {
+            return List.of();
+        }
+        if (contact.a.crossesCut()) {
+            if (b != null || a.historical() || !clearOfTerrain(contact.a, contact.a.removed, work)
+                    || !clearOfTerrain(a, contact.a.removed, work)) {
+                work.add(a, b, Classification.UNAVAILABLE, Reason.HULL_REMOVED);
+                return List.of();
+            }
+        } else if (!contact.a.removed.equals(a.removed)) {
             return List.of();
         }
         var patches = contact.patches;
@@ -927,12 +1582,56 @@ public final class CollisionWitnessTracker {
             }
         }
         List<Patch> validated = new ArrayList<>();
+        List<Patch> advancing = new ArrayList<>();
         for (var patch : patches) {
-            if (admit(contact.a, contact.b, a, b, patch, config, work) == Reason.MEASURED) {
+            Reason reason = admit(contact.a, contact.b, a, b, patch, config, work);
+            if (reason == Reason.MEASURED) {
                 validated.add(patch);
+            } else if (b == null && !contact.a.crossesCut() && reason == Reason.NO_RESPONSE) {
+                nextRock(contact.a, a, patch, work).ifPresent(advancing::add);
             }
         }
+        if (validated.isEmpty() && !advancing.isEmpty()) {
+            provisional.put(key(a, null), new PendingContact(a, null, List.copyOf(advancing), contact.revisionA, -1));
+        }
         return validated;
+    }
+
+    /**
+     * A fast bow can cross several layers before the native step reports resistance.
+     * An initial overlap alone is never a witness. From a revalidated entry, follow
+     * the same local point through solid rock and require a fresh full-cell sweep
+     * this step. Save only the new step, never an old velocity or impulse.
+     */
+    private Optional<Patch> nextRock(Body previous, Body body, Patch entry, Work work) {
+        var local = previous.motion.frame(entry.sweep.fraction()).toModel(entry.sweep.point());
+        var end = body.after.sample().kinematics().frame().toWorld(local);
+        var last = new BlockCell(floor(end.x()), floor(end.y()), floor(end.z()));
+        if (last.equals(entry.b.at) || end.minus(entry.sweep.point()).dot(entry.sweep.normal()) >= 0) {
+            return Optional.empty();
+        }
+        var dimension = body.bounds.dimension();
+        var cover = BlockRegion.between(entry.b.at, last);
+        var middle = observedContact(previous, entry.sweep);
+        if (!cover.contains(new BlockCell(floor(middle.x()), floor(middle.y()), floor(middle.z())))
+                || !work.read(cover)) { return Optional.empty(); }
+        var target = geometry.terrainCell(dimension, last);
+        if (target.shape() != CollisionGeometryPort.Shape.FULL_CELL
+                || !visit(cover, cell -> cell.equals(last)
+                        || geometry.terrainCell(dimension, cell).shape() == CollisionGeometryPort.Shape.FULL_CELL)
+                || !work.cellPair() || !work.test()) { return Optional.empty(); }
+        var grid = new ShipFrame(dimension, ModelPoint.ORIGIN, new WorldPoint(0, 0, 0), Rotation.IDENTITY, 1);
+        var ground = new CollisionSweep.Motion(grid, ModelPoint.ORIGIN, WorldVector.ZERO, WorldVector.ZERO);
+        var hull = BlockRegion.of(entry.a.at);
+        var rock = BlockRegion.of(last);
+        var hit = CollisionSweep.first(body.motion, hull, ground, rock);
+        if (hit.status() != CollisionSweep.Status.HIT || hit.normal().dot(entry.sweep.normal()) < 0.95
+                || !reachesContact(body, null, hit, false)) { return Optional.empty(); }
+        double closing = -pointVelocity(body, hit.point(), hit.fraction()).dot(hit.normal());
+        if (CollisionResponse.classify(closing, body.deltaVelocity, WorldVector.ZERO, hit.normal(),
+                body.before.fixed(), true) != CollisionResponse.NO_RESPONSE) { return Optional.empty(); }
+        return Optional.of(new Patch(new Cell(entry.a.at, entry.a.geometry, body.motion.bounds(hull)),
+                new Cell(last, target, ground.bounds(rock)), hit));
     }
 
     private static boolean phantomSpin(Body body, List<Patch> patches) {
@@ -975,7 +1674,9 @@ public final class CollisionWitnessTracker {
         WorldVector velocityA = pointVelocity(sweptA, point, hit.fraction());
         WorldVector velocityB = b == null ? WorldVector.ZERO : pointVelocity(sweptB, point, hit.fraction());
         double closing = -velocityA.minus(velocityB).dot(normal);
-        double geometryLimit = b == null ? wallLimit(a, patch.b.at, normal) : 300;
+        double geometryLimit = b != null || closing <= MIN_WALL_SPEED
+                || loadedAtFace(sweptA, responseA, patch, work)
+                ? 300 : wallLimit(a, patch.b.at, normal);
         double limit = Math.min(config.caps().maxImpactSpeed(), geometryLimit);
         if (closing > limit + 1.0e-5) {
             work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.OUT_OF_ENVELOPE);
@@ -999,16 +1700,7 @@ public final class CollisionWitnessTracker {
             case NO_RESPONSE -> work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.NO_RESPONSE);
             case UNEXPLAINED_RESPONSE ->
                 work.add(a, b, Classification.UNCERTAIN_DEFERRED, Reason.UNEXPLAINED_RESPONSE);
-            case MEASURED -> {
-                var bodyA = witnessBody(sweptA, a, patch.a.at, hit, velocityA);
-                CollisionWitness.Target target = b == null
-                        ? new CollisionWitness.Terrain(patch.b.at, patch.b.geometry.stateId())
-                        : witnessBody(sweptB, b, patch.b.at, hit, velocityB);
-                var witness = new CollisionWitness(a.bounds.dimension(), bodyA, target, point, normal,
-                        hit.fraction(), closing, Optional.empty(), CollisionWitness.Confidence.MEASURED, sweptA.engine,
-                        CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, hit.separation());
-                work.add(a, b, Classification.VALIDATED, Reason.MEASURED, witness);
-            }
+            case MEASURED -> recordMeasured(sweptA, sweptB, a, b, patch, velocityA, velocityB, closing, work);
         }
         return switch (response) {
             case MEASURED -> Reason.MEASURED;
@@ -1016,6 +1708,19 @@ public final class CollisionWitnessTracker {
             case UNEXPLAINED_RESPONSE -> Reason.UNEXPLAINED_RESPONSE;
             case NON_DAMAGING_REST -> Reason.TOUCHING;
         };
+    }
+
+    private void recordMeasured(Body sweptA, Body sweptB, Body a, Body b, Patch patch,
+            WorldVector velocityA, WorldVector velocityB, double closing, Work work) {
+        var hit = patch.sweep;
+        var bodyA = witnessBody(sweptA, a, patch.a.at, hit, velocityA);
+        CollisionWitness.Target target = b == null
+                ? new CollisionWitness.Terrain(patch.b.at, patch.b.geometry.stateId())
+                : witnessBody(sweptB, b, patch.b.at, hit, velocityB);
+        var witness = new CollisionWitness(a.bounds.dimension(), bodyA, target, hit.point(), hit.normal(),
+                hit.fraction(), closing, Optional.empty(), CollisionWitness.Confidence.MEASURED, sweptA.engine,
+                CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, hit.separation());
+        work.add(a, b, Classification.VALIDATED, Reason.MEASURED, witness);
     }
 
     private static boolean reachesContact(Body a, Body b, CollisionSweep.Result hit, boolean mayHaveRebounded) {
@@ -1048,10 +1753,95 @@ public final class CollisionWitnessTracker {
     }
 
     private void rememberSupport(Body body, Cell hull, Cell floor) {
+        if (body.historical()) { return; }
         if (supports.size() < CollisionStepRing.MAX_BODIES) {
             supports.put(body.ship(), new FloorSupport(body.bounds.dimension(), hull.at, floor.at,
                     floor.geometry.stateId(), body.before.motionGeneration(), body.after.sample().callback()));
         }
+    }
+
+    /**
+     * On a thin or oblique surface, require same-step evidence that the struck point stayed in
+     * the witnessed solid, or rebounded within the available time. For an adjacent-step
+     * response require the same hull point to reverse within continuous backing or slow
+     * while still advancing inside the same full cell.
+     * The measured reaction test and configured ceiling still apply.
+     */
+    private boolean loadedAtFace(Body swept, Body response, Patch patch, Work work) {
+        var hit = patch.sweep;
+        var rock = patch.b.at;
+        var point = observedContact(swept, hit);
+        double gap = point.minus(hit.point()).dot(hit.normal());
+        var inside = new BlockCell(floor(point.x()), floor(point.y()), floor(point.z()));
+        if (gap < -CONTACT_REACH_SLOP_METRES || gap <= 0 && inside.equals(rock)) {
+            // A high speed, oblique entry can already have traversed the surface voxel.
+            // Require solid backing through the measured point, including the intervening layer.
+            if (!inside.equals(rock) && !solidCover(swept, rock, inside, work)) {
+                return swept == response && observedPointVelocity(swept, point).dot(hit.normal())
+                        > CollisionResponse.REST_SPEED && stillBearing(swept, patch, work);
+            }
+            if (swept == response) { return true; }
+            // matchProvisional has checked adjacent samples, both original cells and the hull revision.
+            // Trace the very same material point. A change to centre velocity alone is insufficient.
+            ModelPoint local = swept.motion.frame(hit.fraction()).toModel(hit.point());
+            var end = response.after.sample().kinematics().frame().toWorld(local);
+            var last = new BlockCell(floor(end.x()), floor(end.y()), floor(end.z()));
+            double inward = -observedPointVelocity(response, end).dot(hit.normal());
+            if (inward >= -CollisionResponse.REST_SPEED) {
+                // Crushing need not reverse motion. Both endpoints of the response must
+                // still be in the same solid voxel. Neither a through-pass nor braking
+                // after slipping off the side can qualify from the earlier entry alone.
+                if (inward < 0 || !last.equals(inside)) { return false; }
+                double incoming = -observedPointVelocity(swept, point).dot(hit.normal());
+                double advance = point.minus(end).dot(hit.normal());
+                double dt = response.before.deltaSeconds();
+                return incoming - inward >= CollisionResponse.RESPONSE_FLOOR
+                        && advance > 0 && advance + CONTACT_REACH_SLOP_METRES >= inward * dt
+                        && advance <= incoming * dt + CONTACT_REACH_SLOP_METRES;
+            }
+            return last.equals(inside) || solidCover(response, inside, last, work)
+                    || reboundedOffSide(response, hit.normal(), point, end, inside, last, work);
+        }
+        return swept == response && gap >= -CONTACT_REACH_SLOP_METRES && reachesContact(swept, null, hit, true)
+                && observedPointVelocity(response, point).dot(hit.normal()) >= -CollisionResponse.REST_SPEED;
+    }
+
+    // The adjacent sample started inside verified full rock. A corner may rebound through a
+    // lateral edge into air. Require retreat along the original load normal as well as motion
+    // through that one side, both explained by the measured point velocity in this step.
+    private boolean reboundedOffSide(Body response, WorldVector normal, WorldPoint point, WorldPoint end,
+            BlockCell inside, BlockCell last, Work work) {
+        var side = new WorldVector(last.x() - inside.x(), last.y() - inside.y(), last.z() - inside.z());
+        if (side.dot(side) != 1 || Math.abs(side.dot(normal)) > 0.05) { return false; }
+        var travel = end.minus(point);
+        var velocity = observedPointVelocity(response, end);
+        double dt = response.before.deltaSeconds();
+        double retreat = travel.dot(normal);
+        double lateral = travel.dot(side);
+        return retreat > 0 && retreat <= velocity.dot(normal) * dt + CONTACT_REACH_SLOP_METRES
+                && velocity.dot(side) > 0 && lateral > 0
+                && lateral <= velocity.dot(side) * dt + CONTACT_REACH_SLOP_METRES
+                && work.read(BlockRegion.of(last))
+                && geometry.terrainCell(response.bounds.dimension(), last).shape() == CollisionGeometryPort.Shape.EMPTY;
+    }
+
+    // A point can leave a side edge while the same two cells still bear on the entry face.
+    // Re-test those cells at the observed pose. Reject a near miss, side contact or exit.
+    private static boolean stillBearing(Body body, Patch patch, Work work) {
+        if (!work.cellPair() || !work.test()) { return false; }
+        var frame = body.after.sample().kinematics().frame();
+        var grid = new ShipFrame(frame.dimension(), ModelPoint.ORIGIN, new WorldPoint(0, 0, 0), Rotation.IDENTITY, 1);
+        var hull = new CollisionSweep.Motion(frame, ModelPoint.ORIGIN, WorldVector.ZERO, WorldVector.ZERO);
+        var ground = new CollisionSweep.Motion(grid, ModelPoint.ORIGIN, WorldVector.ZERO, WorldVector.ZERO);
+        var end = CollisionSweep.first(hull, BlockRegion.of(patch.a.at), ground, BlockRegion.of(patch.b.at));
+        return end.status() == CollisionSweep.Status.OVERLAP && end.normal().dot(patch.sweep.normal()) >= 0.95;
+    }
+
+    // A rectangular cover is conservative on oblique tracks. No air or unavailable cells.
+    private boolean solidCover(Body body, BlockCell start, BlockCell end, Work work) {
+        var cover = BlockRegion.between(start, end);
+        return work.read(cover) && visit(cover, cell -> geometry.terrainCell(body.bounds.dimension(), cell)
+                .shape() == CollisionGeometryPort.Shape.FULL_CELL);
     }
 
     private double wallLimit(Body a, BlockCell front, WorldVector normal) {
@@ -1205,6 +1995,12 @@ public final class CollisionWitnessTracker {
     }
 
     private static final class Work {
+        final Map<TerrainRegion, List<Cell>> terrain = new HashMap<>();
+        int cachedCells;
+        final Map<DimensionKey, List<Body>> latest = new java.util.LinkedHashMap<>();
+        final List<YieldContact.Plan> plans = new ArrayList<>();
+        int quoted;
+        boolean predicting;
         final List<Result> results = new ArrayList<>();
         final Map<Reason, Integer> counts = new EnumMap<>(Reason.class);
         int pairChecks;
@@ -1217,6 +2013,9 @@ public final class CollisionWitnessTracker {
         long age;
         final List<Long> physicsCaptureCostsNanos = new ArrayList<>();
         final List<Pose> poses = new ArrayList<>();
+        // The episode book first sees new witnesses after this drain. Preserve departure
+        // poses on subsequent steps of the same drain without watching unrelated ships.
+        final Set<ShipHandle> measured = new java.util.HashSet<>();
         Reason queryFailure;
 
         int stepCells;
@@ -1230,7 +2029,10 @@ public final class CollisionWitnessTracker {
         }
 
         boolean read(BlockRegion region) {
-            long count = region.cellCount();
+            return read(region.cellCount());
+        }
+
+        boolean read(long count) {
             if (count > MAX_QUERY_CELLS - stepCells || count > (long) MAX_QUERY_CELLS * MAX_STEPS_BUDGETED - cells) {
                 return false;
             }
@@ -1241,7 +2043,7 @@ public final class CollisionWitnessTracker {
 
         boolean cellPair() {
             cellPairs++;
-            return ++stepCellPairs <= MAX_TESTS * 4 && cellPairs <= MAX_TESTS * 4 * MAX_STEPS_BUDGETED;
+            return ++stepCellPairs <= MAX_CELL_PAIRS && cellPairs <= MAX_CELL_PAIRS * MAX_STEPS_BUDGETED;
         }
 
         boolean test() {
@@ -1284,8 +2086,17 @@ public final class CollisionWitnessTracker {
         }
 
         void add(Body a, Body b, Classification classification, Reason reason, CollisionWitness witness) {
+            if (a.historical() && witness != null && (reason != Reason.MEASURED
+                    || a.removed.stream().anyMatch(cell -> PairScan.distance(cell, witness.bodyA().cell()) <= 1))) {
+                add(Classification.UNAVAILABLE, Reason.HULL_REMOVED, a.after.sample().callback(), a.ship(), null);
+                return;
+            }
             count(reason);
             if (results.size() < MAX_OUTPUTS) {
+                if (reason == Reason.MEASURED && witness != null) {
+                    measured.add(a.ship());
+                    if (b != null) { measured.add(b.ship()); }
+                }
                 results.add(new Result(classification, reason, a.after.sample().callback(), a.ship(),
                         Optional.ofNullable(b).map(Body::ship), Optional.ofNullable(witness)));
             }

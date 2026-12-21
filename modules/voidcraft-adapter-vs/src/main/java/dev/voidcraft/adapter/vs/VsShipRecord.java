@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
+import dev.voidcraft.domain.hullfield.HullFieldTypes;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.planet.PlanetTransfer.Id;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -8,8 +10,11 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -32,6 +37,9 @@ final class VsShipRecord {
     private final long engineId;
     private final ShipPhysicsBridge bridge;
     private final AtomicLong collisionMotionGeneration = new AtomicLong(1);
+    // Game thread only. An intervening teleport, replacement or authored edit breaks the interval.
+    private long removalStart;
+    private long removalEnd;
     private long collisionActiveAtNanos;
 
 
@@ -42,7 +50,10 @@ final class VsShipRecord {
     private TickStamp stateEnteredAt;
     private LifecycleReason lastTransitionReason;
     private final VsCapitalDragState capitalDrag;
-    private int activeChunkCount = -1;
+    private LongOpenHashSet previousColumns = new LongOpenHashSet();
+    private LongOpenHashSet currentColumns = new LongOpenHashSet();
+    private long residencyTick = Long.MIN_VALUE;
+    private int renewalWindow;
     private ShipPhysicsResidency.ChunkRect worldFootprint;
     private boolean worldFootprintOverBudget;
     private long worldFootprintBudgetEvents;
@@ -95,6 +106,52 @@ final class VsShipRecord {
         return collisionMotionGeneration;
     }
 
+    static boolean fieldPhase(BlockTypeId desired, boolean sameBlock) {
+        return sameBlock && HullFieldTypes.BREACH_FIELD_BLOCK.equals(desired);
+    }
+
+    private long cutGeneration;
+    private long cutBegan;
+    private List<BlockCell> cutCells = List.of();
+
+    List<BlockCell> removedFullCells(long generation, long capturedNanos) {
+        return generation == cutGeneration && collisionMotionGeneration.get() == generation + 1
+                && cutBegan - capturedNanos > 0 && onlyHullRemovalsSince(generation) ? cutCells : List.of();
+    }
+
+    void collisionEdit(boolean onlyFieldPhases, boolean damageRemoval) {
+        collisionEdit(onlyFieldPhases, damageRemoval, 0, 0, List.of());
+    }
+
+    void collisionEdit(boolean onlyFieldPhases, boolean damageRemoval, long before, long began,
+            List<BlockCell> fullCells) {
+        // A phase update on the same field changes neither mass nor collision shape. Its
+        // structure notification still goes out. Adding or losing the field changes VS mass.
+        if (onlyFieldPhases && !damageRemoval) { return; }
+        long generation = collisionMotionGeneration.incrementAndGet();
+        cutCells = List.of();
+        if (damageRemoval) {
+            recordHullRemoval(generation);
+            if (before == generation - 1 && !fullCells.isEmpty()) {
+                cutGeneration = before;
+                cutBegan = began;
+                cutCells = List.copyOf(fullCells);
+            }
+        }
+    }
+
+    void recordHullRemoval(long generation) {
+        if (removalEnd != generation - 1) {
+            removalStart = generation - 1;
+        }
+        removalEnd = generation;
+    }
+
+    boolean onlyHullRemovalsSince(long generation) {
+        return generation > 0 && generation >= removalStart && generation < removalEnd
+                && removalEnd == collisionMotionGeneration.get();
+    }
+
     long collisionActiveAtNanos() {
         return collisionActiveAtNanos;
     }
@@ -103,13 +160,40 @@ final class VsShipRecord {
         return bridge;
     }
 
-    /** @return how many shipyard chunks the engine last reported her blocks in, -1 before the first */
-    int activeChunkCount() {
-        return activeChunkCount;
+    // Compare membership, not just the count. A transfer or simultaneous loss
+    // and rebuild can change every column without changing the number of them.
+    void beginResidency(long tick) {
+        var scratch = previousColumns;
+        previousColumns = currentColumns;
+        currentColumns = scratch;
+        currentColumns.clear();
+        // At 0.1x there can be ten native ticks between calls. Renew every phase
+        // crossed since the last call, including across a change of scale. After
+        // a missed period, counter wrap or transfer, reacquire the whole footprint.
+        long elapsed = tick - residencyTick;
+        if (residencyTick == Long.MIN_VALUE || tick < residencyTick
+                || elapsed >= ShipPhysicsResidency.RENEW_PERIOD_TICKS) {
+            elapsed = 0;
+            previousColumns.clear();
+            worldFootprint = null;
+        }
+        renewalWindow = (int) elapsed;
+        residencyTick = tick;
     }
 
-    void activeChunkCount(int count) {
-        activeChunkCount = count;
+    boolean renewShipyard(int x, int z) {
+        return newShipyardColumn(x, z) || ShipPhysicsResidency.renewsWithin(x, z, residencyTick, renewalWindow);
+    }
+
+    boolean renewWorld(int x, int z) {
+        return worldFootprint == null || !worldFootprint.contains(x, z)
+                || ShipPhysicsResidency.renewsWithin(x, z, residencyTick, renewalWindow);
+    }
+
+    boolean newShipyardColumn(int x, int z) {
+        long column = ((long) x << 32) | (z & 0xffffffffL);
+        currentColumns.add(column);
+        return !previousColumns.contains(column);
     }
 
     /** @return the world chunks last ticketed for her physics, or null when none are (she is at rest) */
@@ -177,6 +261,7 @@ final class VsShipRecord {
                     ? ShipLifecycleState.MISSING : ShipLifecycleState.RECONCILING;
             changed = Optional.of(transitionTo(target, LifecycleReason.DIMENSION_CHANGED, tick));
         }
+        residencyTick = Long.MIN_VALUE;
         dimension = next;
         return changed;
     }
@@ -268,6 +353,8 @@ final class VsShipRecord {
         ShipLifecycleTransition transition =
                 new ShipLifecycleTransition(before, after, state, target, reason, tick);
         handle = after;
+        removalStart = 0;
+        removalEnd = 0;
         state = target;
         stateEnteredAt = tick;
         lastTransitionReason = reason;

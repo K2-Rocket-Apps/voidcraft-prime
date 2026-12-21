@@ -1,0 +1,40 @@
+{
+  "trace": "range-1797465765875-1.jsonl",
+  "originalErrors": [
+    "server changed during reconnect",
+    "client-a changed during reconnect",
+    "client-b changed during reconnect"
+  ],
+  "ships": [
+    {
+      "restored": {
+        "-28669952,131,12290073": "voidcraft:beam_mount",
+        "-28669952,132,12290071": "voidcraft:hull_plating"
+      },
+      "air": 34,
+      "pendingRepairs": 75,
+      "breachFields": 41,
+      "savedDigest": "c02c46662853bb11",
+      "digestBeforeGuestReturned": "c02c46662853bb11",
+      "rejoinedDigest": "c02c46662853bb11",
+      "ship": 1,
+      "backend": "6",
+      "lastAbsentTick": 5760
+    },
+    {
+      "restored": {
+        "-28665856,131,12290073": "voidcraft:beam_mount",
+        "-28665856,132,12290071": "voidcraft:hull_plating"
+      },
+      "air": 34,
+      "pendingRepairs": 75,
+      "breachFields": 41,
+      "savedDigest": "6b7eab757edbe483",
+      "digestBeforeGuestReturned": "6b7eab757edbe483",
+      "rejoinedDigest": "6b7eab757edbe483",
+      "ship": 2,
+      "backend": "7",
+      "lastAbsentTick": 5760
+    }
+  ]
+}

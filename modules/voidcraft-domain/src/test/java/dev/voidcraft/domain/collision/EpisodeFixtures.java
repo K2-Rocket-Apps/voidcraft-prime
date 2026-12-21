@@ -140,7 +140,7 @@ final class EpisodeFixtures {
                 ActuatorGeneration.INITIAL, 1, callback + 1, callback + 1);
         CollisionWitness.Body body = new CollisionWitness.Body(before, before, after, frame, new BlockCell(0, 0, 0),
                 new ModelPoint(0.5, 0, 0.5), new ModelVector(0, 1, 0), velocity,
-                Optional.of(new WorldVector(0, normalImpulse, 0)));
+                Optional.of(new WorldVector(MASS * (slipAfter - slip), normalImpulse, 0)));
         WorldPoint point = frame.toWorld(body.point());
         return new CollisionWitness(SPACE, body, new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), point,
                 new WorldVector(0, 1, 0), 0.5, 0.5, Optional.empty(), CollisionWitness.Confidence.MEASURED,

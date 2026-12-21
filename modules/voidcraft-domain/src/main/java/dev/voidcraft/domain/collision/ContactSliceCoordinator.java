@@ -112,6 +112,11 @@ public final class ContactSliceCoordinator {
         /** @return empty when committed, else why not */
         Optional<String> commit();
 
+        /** Advance the local wave only after the physical mutation succeeded, before journalling COMMITTED. */
+        default Optional<dev.voidcraft.model.collision.CrushProgress> continuationAfterCommit() {
+            return Optional.empty();
+        }
+
         /** Drops the staged plan without committing it. */
         void abandon();
     }
@@ -186,6 +191,10 @@ public final class ContactSliceCoordinator {
             return reservation;
         }
         Entry intent = Entry.intent(reserved.slice(), reserved.toA(), reserved.toB());
+        var record = book.snapshot().open().stream().filter(row -> row.id().equals(episode)).findFirst();
+        if (record.isPresent() && record.get().progress().isPresent()) {
+            intent = intent.checkpoint(record.get());
+        }
         if (!write(intent)) {
             book.acknowledge(rolledBack(reserved.slice()), now);
             return new ContactEpisodeBook.ReserveRefused("the slice journal could not be written: " + lastFault);
@@ -217,6 +226,12 @@ public final class ContactSliceCoordinator {
      */
     @CalledIn(TickPhase.P8_COMMIT)
     public Result settle(SliceRef slice, List<Side> sides, long now) {
+        return settle(slice, sides, now, null);
+    }
+
+    /** World edits require a committed hull side in the same slice and a durable pre-write marker. */
+    @CalledIn(TickPhase.P8_COMMIT)
+    Result settle(SliceRef slice, List<Side> sides, long now, java.util.function.LongSupplier terrain) {
         Key key = Key.of(slice);
         Result recorded = results.get(key);
         if (recorded != null) {
@@ -310,6 +325,10 @@ public final class ContactSliceCoordinator {
                 continue;
             }
             committed.add(side.ship());
+            var advanced = side.continuationAfterCommit();
+            if (advanced.isPresent() && entry.checkpoint().isPresent()) {
+                entry = entry.checkpoint(entry.checkpoint().get().withProgress(advanced.get()));
+            }
             entry = entry.with(shareOf(entry, side.ship()).committed(side.joules(), side.eu(), side.calibration()));
             entries.put(key, entry);
             // The commit is the truth now; a journal that cannot record it is reported, and the probe answers this
@@ -318,6 +337,24 @@ public final class ContactSliceCoordinator {
             if (committed.size() == 1 && passed.size() > 1) {
                 faults.at(FaultPoint.BETWEEN_COMMITS, slice);
             }
+        }
+        if (entry.worldShare() > 0 && entry.a().committed()) {
+            var marked = entry.world(ContactSliceJournal.Stage.COMMITTING, 0);
+            if (terrain == null || journal == ContactSliceJournal.NONE || !write(marked)) {
+                reasons.add("terrain refused: no durable plan");
+                entry = entry.world(ContactSliceJournal.Stage.REFUSED, 0);
+            } else {
+                faults.at(FaultPoint.BETWEEN_COMMITS, slice);
+                entry = marked;
+                try {
+                    entry = entry.world(ContactSliceJournal.Stage.COMMITTED, terrain.getAsLong());
+                } catch (RuntimeException uncertain) {
+                    reasons.add("terrain uncertain: " + uncertain);
+                }
+                write(entry);
+            }
+            entries.put(key, entry);
+            reasons.add("terrainJ=" + entry.worldConsumed() + "/" + entry.worldShare());
         }
         Receipt receipt = entry.receipt(slice);
         return finish(slice, receipt, committed, reasons.isEmpty() ? "committed" : String.join("; ", reasons), now);
@@ -343,7 +380,7 @@ public final class ContactSliceCoordinator {
             faults.at(FaultPoint.BEFORE_PUBLISH, slice);
         } else if (entry != null) {
             // Nothing committed: the book holds the whole answer, and a crash before its write rolls back the same way.
-            remove(key);
+            if (!remove(key)) { entries.put(key, entry.settledAt(ack.version(), now)); }
         }
         switch (receipt.outcome()) {
             case COMMITTED -> slicesCommitted++;
@@ -377,8 +414,7 @@ public final class ContactSliceCoordinator {
             boolean saved = id != null && book.durableVersion(id) >= entry.ackVersion();
             boolean gone = id == null && now - entry.settledTick() >= graceTicks;
             if (saved || gone) {
-                entries.remove(entry.key());
-                remove(entry.key());
+                if (remove(entry.key())) { entries.remove(entry.key()); }
             }
         }
     }
@@ -398,12 +434,14 @@ public final class ContactSliceCoordinator {
         }
     }
 
-    private void remove(Key key) {
+    private boolean remove(Key key) {
         try {
             journal.remove(key);
+            return true;
         } catch (IOException | RuntimeException failure) {
             journalFailures++;
             lastFault = "journal remove " + key.text() + ": " + failure.getMessage();
+            return false;
         }
     }
 

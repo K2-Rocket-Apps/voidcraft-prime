@@ -91,7 +91,7 @@ public record ActuatorFeasibility(
         if (sample.operatingState() == ComponentOperatingState.DESTROYED) {
             return ActuatorExclusionReason.DESTROYED;
         }
-        if (sample.operatingState() == ComponentOperatingState.INOPERATIVE) {
+        if (sample.operatingState().inoperative()) {
             return ActuatorExclusionReason.INOPERATIVE;
         }
         if (sample.controlState() == ActuatorControlState.DISABLED) {

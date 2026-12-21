@@ -22,6 +22,16 @@ class RecentImpactsTest {
             Optional.empty(), 1, 1, 1, new BlockCell(0, 0, 0));
 
     @Test
+    void theHelmCountsConsecutiveFracturesOfTheSameCrash() {
+        var impacts = new RecentImpacts(() -> 7);
+        for (int i = 0; i < 3; i++) {
+            impacts.accept(new ImpactReport(SHIP, EPISODE, ShieldRegion.FORWARD, ImpactReport.Layer.HULL, false,
+                    100, 12_000_000, 8, i));
+        }
+        assertEquals(24, impacts.of(SHIP).orElseThrow().cells());
+    }
+
+    @Test
     void aHelmIsAnsweredForTenSecondsWithHerLastImpact() {
         AtomicLong tick = new AtomicLong(1_000);
         RecentImpacts impacts = new RecentImpacts(tick::get);

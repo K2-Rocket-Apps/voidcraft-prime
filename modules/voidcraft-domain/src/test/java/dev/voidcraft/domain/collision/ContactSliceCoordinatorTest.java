@@ -74,6 +74,7 @@ class ContactSliceCoordinatorTest {
         final Map<ShipKey, byte[]> shards = new HashMap<>();
         final List<ShipKey> commitOrder = new ArrayList<>();
         int journalWrites;
+        boolean failRemoval;
 
         ContactSliceJournal journal() {
             return new ContactSliceJournal() {
@@ -85,6 +86,7 @@ class ContactSliceCoordinatorTest {
 
                 @Override
                 public void remove(Key key) {
+                    if (failRemoval) { throw new IllegalStateException("read only"); }
                     journal.remove(key);
                 }
             };
@@ -161,6 +163,33 @@ class ContactSliceCoordinatorTest {
             @Override
             public void abandon() { }
         };
+    }
+
+    @Test
+    void excessiveCheckpointCannotPoisonFollowingReservations() {
+        var book = rammed();
+        var opening = episode(book);
+        var excessive = new dev.voidcraft.model.collision.CrushProgress(opening.ledger().generated() + 1,
+                Optional.empty(), Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> book.checkpoint(opening.id(), excessive));
+        var coordinator = new ContactSliceCoordinator(book, new World().journal(), ContactSliceCoordinator.Faults.NONE);
+        assertInstanceOf(Reserved.class, coordinator.reserve(opening.id(), 70, 30, 2));
+    }
+
+    @Test
+    void aMissingTerrainSideNeverTransfersItsReservedShareToHullDamage() {
+        World world = new World();
+        ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
+        book.observe(report(impact(EpisodeFixtures.ontoGround(A, 1, 80))), 1, OPEN, ship -> true);
+        var id = book.snapshot().open().get(0).id();
+        var coordinator = new ContactSliceCoordinator(book, world.journal(), ContactSliceCoordinator.Faults.NONE);
+        var reserved = assertInstanceOf(Reserved.class, coordinator.reserve(id, 200, 90, 1));
+        var hull = side(world, A.ship(), 200, Preflight.PASS, false);
+        Result receipt = coordinator.settle(reserved.slice(), List.of(hull), 1);
+        assertEquals(200, receipt.consumedA());
+        assertEquals(0, receipt.consumedB());
+        assertEquals(90, receipt.refused());
+        assertEquals(90, world.journal.values().iterator().next().receipt(reserved.slice()).refused());
     }
 
     private static ContactEpisodeBook rammed() {
@@ -361,6 +390,23 @@ class ContactSliceCoordinatorTest {
             assertEquals(generated, ledger.consumed() + ledger.releasedTotal() + ledger.pending());
             assertTrue(result.detail().contains("PROTECTED"), result.detail());
         }
+    }
+
+    @Test
+    void failedUnlinkIsRetriedAfterDurableShardWrite() {
+        World world = new World();
+        ContactEpisodeBook book = rammed();
+        EpisodeId id = episode(book).id();
+        var coordinator = new ContactSliceCoordinator(book, world.journal(), ContactSliceCoordinator.Faults.NONE);
+        Reserved reserved = assertInstanceOf(Reserved.class, coordinator.reserve(id, 70, 30, 2));
+        coordinator.settle(reserved.slice(), List.of(side(world, A.ship(), 70, Preflight.PASS, false)), 2);
+        world.flush(book);
+        world.failRemoval = true;
+        coordinator.prune(3, 0);
+        assertEquals(1, world.journal.size());
+        world.failRemoval = false;
+        coordinator.prune(4, 0);
+        assertTrue(world.journal.isEmpty());
     }
 
     @Test

@@ -12,8 +12,8 @@ import java.util.TreeSet;
 /**
  * Reads {@code voidcraft-collision.properties} (Issue #660). An unknown key, a bad value, a value above a ceiling, a
  * newer version, or a gate turned on before its implementation exists refuses the whole file by name; the caller then
- * keeps collisions off. Nothing is clamped and nothing falls back to "on". A key left out takes its default: every
- * implemented gate on ({@link CollisionConfig#DEFAULT_GATES}, owner decision D-18) and, with no calibration keys,
+ * keeps collisions off. Nothing is clamped and nothing falls back to "on". A key left out takes its default: the
+ * survival gates on ({@link CollisionConfig#DEFAULT_GATES}, owner decision D-18) and, with no calibration keys,
  * {@link CollisionCalibration#SURVIVAL_DEFAULT}.
  *
  * <pre>

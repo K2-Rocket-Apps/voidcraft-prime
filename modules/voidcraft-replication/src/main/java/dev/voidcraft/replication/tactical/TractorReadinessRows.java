@@ -106,7 +106,7 @@ public final class TractorReadinessRows {
         return new TractorEmitterReadiness(
                 slot,
                 gradeOf(emitter.grade()),
-                emitter.state() != ComponentOperatingState.INOPERATIVE
+                !emitter.state().inoperative()
                         && emitter.state() != ComponentOperatingState.DESTROYED,
                 emitter.pendingMode().filter(TractorMode::engages).isPresent(),
                 linkMode,

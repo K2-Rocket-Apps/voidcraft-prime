@@ -9,7 +9,8 @@
     "ParticleEngineHideMixin",
     "RaycastRenderBoundsMixin",
     "ShipTeleportInterpolationMixin",
-    "SoundEngineHideMixin"
+    "SoundEngineHideMixin",
+    "VsPacketClientThreadMixin"
   ],
   "injectors": {
     "defaultRequire": 1

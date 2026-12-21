@@ -68,6 +68,18 @@ public final class ContactDamagePlan {
         if (!current.orElseThrow().equals(revision())) {
             return Optional.of(new Refusal(Stop.STALE_REVISION, Optional.empty()));
         }
+        for (var debit : absorption) {
+            var sampled = view.sample(target, revision(), debit.cell(), tick);
+            if (!sampled.isAvailable()) {
+                return Optional.of(new Refusal(fault(sampled.fault().orElseThrow().code()), Optional.of(debit.cell())));
+            }
+            var data = sampled.orElseThrow();
+            if (data.protectedCell() || data.surface() != dev.voidcraft.domain.surface.SurfaceCellState.EXTERIOR
+                    || !data.material().equals(debit.expected())) {
+                return Optional.of(new Refusal(data.protectedCell() ? Stop.PROTECTED : Stop.CHANGED_PROFILE,
+                        Optional.of(debit.cell())));
+            }
+        }
         for (Change change : changes()) {
             BlockCell cell = change.integrity().cell();
             var sampled = view.sample(target, revision(), cell, tick);
@@ -114,6 +126,7 @@ public final class ContactDamagePlan {
 
     private final SliceRef slice;
     private final Revision revision;
+    private final List<ContactPolarization.Debit> absorption;
     private final List<Change> changes;
     private final List<StructuralShock.Strike> shocks;
     private final ContactCrushPlanner.Cursor next;
@@ -130,12 +143,21 @@ public final class ContactDamagePlan {
             long authorized, Stop stop, int scanned, ContactCrushPlanner.Limits limits,
             int exitedColumns, int stoppedColumns) {
         this(slice, revision, changes, List.of(), next, authorized, stop, scanned, limits, exitedColumns,
-                stoppedColumns);
+                stoppedColumns, List.of());
+    }
+
+    ContactDamagePlan(SliceRef slice, Revision revision, List<Change> changes, ContactCrushPlanner.Cursor next,
+            long authorized, Stop stop, int scanned, ContactCrushPlanner.Limits limits,
+            int exitedColumns, int stoppedColumns, List<ContactPolarization.Debit> absorption) {
+        this(slice, revision, changes, List.of(), next, authorized, stop, scanned, limits, exitedColumns,
+                stoppedColumns, absorption);
     }
 
     private ContactDamagePlan(SliceRef slice, Revision revision, List<Change> changes,
             List<StructuralShock.Strike> shocks, ContactCrushPlanner.Cursor next, long authorized, Stop stop,
-            int scanned, ContactCrushPlanner.Limits limits, int exitedColumns, int stoppedColumns) {
+            int scanned, ContactCrushPlanner.Limits limits, int exitedColumns, int stoppedColumns,
+            List<ContactPolarization.Debit> absorption) {
+        this.absorption = List.copyOf(absorption);
         this.slice = slice;
         this.revision = revision;
         this.changes = List.copyOf(changes);
@@ -153,7 +175,7 @@ public final class ContactDamagePlan {
         this.mutationLimit = limits.mutations();
         this.exitedColumns = exitedColumns;
         this.stoppedColumns = stoppedColumns;
-        long work = 0;
+        long work = fieldWork();
         for (Change change : changes) {
             work = Math.addExact(work, change.work().value());
         }
@@ -185,8 +207,17 @@ public final class ContactDamagePlan {
         long crush = authorized.value() - shockWork();
         return new ContactDamagePlan(slice, revision, changes, shock.strikes(), next, crush, stop, scanned,
                 new ContactCrushPlanner.Limits(scanLimit, mutationLimit + shockUnits(shock.strikes())),
-                exitedColumns, stoppedColumns);
+                exitedColumns, stoppedColumns, absorption);
     }
+
+    private long fieldWork() {
+        return absorption.stream().mapToLong(ContactPolarization.Debit::joules).sum();
+    }
+
+    /** Only the remaining material share goes through the material conversion. */
+    public Joules materialWork() { return new Joules(spent.value() - fieldWork()); }
+
+    public List<ContactPolarization.Debit> absorption() { return absorption; }
 
     private long shockWork() {
         return shocks.stream().mapToLong(strike -> strike.work().value()).sum();

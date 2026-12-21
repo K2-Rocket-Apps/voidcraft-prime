@@ -681,7 +681,7 @@ final class CoscoSandbox {
         /** A door whose motor can answer: not wrecked, not inoperative. */
         private static boolean working(ComponentRecord record) {
             return record.operatingState() != dev.voidcraft.model.component.ComponentOperatingState.DESTROYED
-                    && record.operatingState() != dev.voidcraft.model.component.ComponentOperatingState.INOPERATIVE;
+                    && !record.operatingState().inoperative();
         }
 
         void start(ScenarioRun run, CoscoHull hull) {

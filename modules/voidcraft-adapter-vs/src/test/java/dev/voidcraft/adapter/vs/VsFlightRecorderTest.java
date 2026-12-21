@@ -37,7 +37,9 @@ class VsFlightRecorderTest {
         callback += CALLBACKS_PER_STEP;
         nanos += 16_666_667L;
         return recorder.record(7L, epoch, callback, nanos, DT, new double[] {0, atY, 0}, new double[] {0, vy, 0}, ZERO,
-                MASS, G, new double[] {0, forceY, 0}, ZERO, 1L, 1L, false, ZERO, new double[] {0, liftY, 0});
+                MASS, G, new double[] {0, forceY, 0}, ZERO, 1L, 1L, false,
+                new VsAirSample(nanos, new VsAirSample.Force(0, 0, 0, true),
+                        new VsAirSample.Force(0, liftY, 0, true)));
     }
 
     @Test

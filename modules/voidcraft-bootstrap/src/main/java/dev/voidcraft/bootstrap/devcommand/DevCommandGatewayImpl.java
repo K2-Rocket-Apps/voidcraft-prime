@@ -297,8 +297,8 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         if (episodes == null) {
             throw new DevCommandGatewayException("contact episodes are not composed (their store did not open)");
         }
-        return episodes.inspect(ship, episode, collisionConfig == null
-                ? dev.voidcraft.model.collision.CollisionConfig.OFF : collisionConfig.config());
+        return DevInspections.withSupport(ctx, ship, episodes.inspect(ship, episode, collisionConfig == null
+                ? dev.voidcraft.model.collision.CollisionConfig.OFF : collisionConfig.config()));
     }
 
     @Override

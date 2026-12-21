@@ -1,0 +1,92 @@
+import dev.voidcraft.model.repair.RepairTarget;
+import dev.voidcraft.persistence.repair.RepairTaskCodec;
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.TreeSet;
+import java.util.zip.InflaterInputStream;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+
+/** Offline only. Mirror ShipColumnsCensus' scan order in an already saved 1.20.1 space shipyard. */
+class CollisionSavedCensus {
+    public static void main(String[] args) throws IOException {
+        Path world = Path.of(args[0]);
+        for (String request : Arrays.copyOfRange(args, 1, args.length)) {
+            String[] parts = request.split(":");
+            String ship = parts[0];
+            int[] b = Arrays.stream(parts[1].split("[,.]+")).mapToInt(Integer::parseInt).toArray();
+            System.out.println("SHIP " + ship);
+            for (int cx = b[0] >> 4; cx <= (b[3] - 1) >> 4; cx++) {
+                for (int cz = b[2] >> 4; cz <= (b[5] - 1) >> 4; cz++) {
+                    readColumn(world.resolve("dimensions/voidcraft/space/region"), b, cx, cz);
+                }
+            }
+            var tasks = new RepairTaskCodec().decode(Files.readAllBytes(
+                    world.resolve("voidcraft/repair-tasks/ship-" + ship + ".dat")));
+            if (tasks.ship().value() != Long.parseLong(ship)) { throw new IOException("wrong repair file"); }
+            for (var task : tasks.tasks()) {
+                var c = task.target() instanceof RepairTarget.Block block
+                        ? block.cell() : ((RepairTarget.Component) task.target()).cell();
+                System.out.println("TASK " + c.x() + "," + c.y() + "," + c.z() + " " + task.causeRef());
+            }
+        }
+    }
+
+    private static void readColumn(Path region, int[] b, int cx, int cz) throws IOException {
+        Path file = region.resolve("r." + (cx >> 5) + "." + (cz >> 5) + ".mca");
+        try (var input = new RandomAccessFile(file.toFile(), "r")) {
+            input.seek(((cx & 31) + (cz & 31) * 32) * 4L);
+            int location = input.readInt();
+            input.seek((location >>> 8) * 4096L);
+            int size = input.readInt();
+            if (size <= 1 || size > (location & 255) * 4096 - 4 || input.readByte() != 2) {
+                throw new IOException("missing or unsupported chunk");
+            }
+            byte[] raw = new byte[size - 1];
+            input.readFully(raw);
+            try (var data = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(raw)))) {
+                var chunk = NbtIo.read(data);
+                if (chunk.getInt("xPos") != cx || chunk.getInt("zPos") != cz) {
+                    throw new IOException("wrong saved column");
+                }
+                for (Tag tag : chunk.getList("sections", 10)) {
+                    var section = (CompoundTag) tag;
+                    int sy = section.getInt("Y");
+                    if (sy >= (b[1] >> 4) && sy <= ((b[4] - 1) >> 4)) {
+                        readSection(section.getCompound("block_states"), b, cx, sy, cz);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void readSection(CompoundTag states, int[] b, int cx, int sy, int cz) {
+        var palette = states.getList("palette", 10);
+        if (palette.isEmpty()) { return; }
+        var words = states.getLongArray("data");
+        int bits = Math.max(4, 32 - Integer.numberOfLeadingZeros(palette.size() - 1));
+        int per = 64 / bits;
+        for (int x = Math.max(b[0], cx * 16); x < Math.min(b[3], cx * 16 + 16); x++) {
+            for (int y = Math.max(b[1], sy * 16); y < Math.min(b[4], sy * 16 + 16); y++) {
+                for (int z = Math.max(b[2], cz * 16); z < Math.min(b[5], cz * 16 + 16); z++) {
+                    int i = (x & 15) + 16 * (z & 15) + 256 * (y & 15);
+                    int index = words.length == 0 ? 0 : (int) (words[i / per] >>> ((i % per) * bits)) & ((1 << bits) - 1);
+                    var block = palette.getCompound(index);
+                    String name = block.getString("Name");
+                    if (name.equals("minecraft:air")) { continue; }
+                    var props = block.getCompound("Properties");
+                    var values = new TreeSet<String>();
+                    for (String k : props.getAllKeys()) { values.add(k + "=" + props.getString(k)); }
+                    String state = values.isEmpty() ? "" : "[" + String.join(",", values) + "]";
+                    System.out.println(x + "," + y + "," + z + "=Block{" + name + "}" + state);
+                }
+            }
+        }
+    }
+}

@@ -158,6 +158,7 @@ class PhysicsBridgeValueTest {
     @Test
     @DisplayName("every value crossing the bridge is a record, an enum, or a primitive wrapper")
     void bridgePayloadsAreImmutableShapes() {
+        assertTrue(bridgePayloadClosure().contains(ActuatorFrame.Control.class), "the closure must reach the helm");
         for (Class<?> type : bridgePayloadClosure()) {
             boolean acceptable = type.isRecord() || type.isEnum() || type.isPrimitive()
                     || type == String.class || Number.class.isAssignableFrom(type)

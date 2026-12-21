@@ -40,6 +40,15 @@ class CollisionCommandTest {
     }
 
     @Test
+    void rangeCanStageAnOpposingBowClearOfThePad() {
+        assertEquals(new CollisionCommand.Target("2", "opposing", 15), CollisionCommand.parse("target 2 opposing 15"));
+        assertEquals(new CollisionCommand.Target("2", "raise", 40), CollisionCommand.parse("target 2 raise 40"));
+        for (String invalid : new String[] {"raise 257", "raise -1", "opposing 1001", "opposing NaN"}) {
+            assertThrows(IllegalArgumentException.class, () -> CollisionCommand.parse("target 2 " + invalid));
+        }
+    }
+
+    @Test
     void malformedOrUnboundedInputCannotReachMutation() {
         for (String text : new String[] {"", "drop 1 NaN", "ram 1 2 Infinity", "ram 1 2 -1",
                 "ram 1 2 10 offset 0 0", "ram 1 2 10 spin 0 0 0 spin 1 0 0", "reset extra",

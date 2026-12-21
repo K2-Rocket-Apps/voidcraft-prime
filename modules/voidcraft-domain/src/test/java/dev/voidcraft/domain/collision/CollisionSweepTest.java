@@ -19,6 +19,28 @@ final class CollisionSweepTest {
     private static final double EPSILON = 2.0e-7;
 
     @Test
+    void rotatingGlanceBoundsTheLastPossibleContactOnTheSeparatingAxis() {
+        var a = motion(0, 0, 0, new WorldVector(.5, 2, 0), new WorldVector(0, 0, .01));
+        var b = motion(1, 0, 0, WorldVector.ZERO, WorldVector.ZERO);
+        var hit = CollisionSweep.first(a, CELL, b, CELL);
+        assertEquals(CollisionSweep.Status.HIT, hit.status());
+        // The lower edge cannot clear before half a step minus the rotational displacement.
+        // At .51 even the farthest corner has moved at least 1.02 - sqrt(3) * .01 > 1.
+        assertTrue(hit.exitBound() > .49 && hit.exitBound() < .51);
+        assertEquals(hit.exitBound(), CollisionSweep.first(b, CELL, a, CELL).exitBound(), EPSILON);
+    }
+
+    @Test
+    void translatingGlanceClipsBothEndsOfTheContactWindow() {
+        var a = motion(0, 0, 0, new WorldVector(1, 1.25, 0), WorldVector.ZERO);
+        var b = motion(1.5, -.25, 0, WorldVector.ZERO, WorldVector.ZERO);
+        var hit = CollisionSweep.first(a, CELL, b, CELL);
+        assertEquals(CollisionSweep.Status.HIT, hit.status());
+        assertEquals(.5, hit.fraction(), EPSILON);
+        assertEquals(.6, hit.exitBound(), EPSILON);
+    }
+
+    @Test
     void translationAndNormalAreAccurateAtWorldScale() {
         for (double origin : new double[] {0, 40_000, 2_000_000, 29_999_000}) {
             var a = motion(origin, 0, origin, new WorldVector(5, 0, 0), WorldVector.ZERO);
@@ -122,6 +144,26 @@ final class CollisionSweepTest {
         var adjacent = motion(1.00001, 0, 0, WorldVector.ZERO, WorldVector.ZERO);
         assertEquals(CollisionSweep.Status.HIT, CollisionSweep.first(falling, CELL, below, CELL).status());
         assertEquals(CollisionSweep.Status.MISS, CollisionSweep.first(falling, CELL, adjacent, CELL).status());
+    }
+
+    @Test
+    void repeatedCellSweepsAgreeExactlyWithIndependentRegions() {
+        for (double angle : new double[] {0, 1e-6, 0.03, 0.13}) {
+            var moving = motion(3, 1, -4, new WorldVector(-3, -1, 4), new WorldVector(angle, 0, 0));
+            var frame = new ShipFrame(DIMENSION, ModelPoint.ORIGIN, new WorldPoint(0.5, 0, 0),
+                    Rotation.ofAxisAngle(1, 2, 3, 0.5), 1);
+            var target = new CollisionSweep.Motion(frame, ModelPoint.ORIGIN, WorldVector.ZERO,
+                    new WorldVector(0, angle * 0.3, 0));
+            var pair = new CollisionSweep.CellPair(moving, target);
+            for (int x = -4; x <= 4; x++) {
+                for (int z = -4; z <= 4; z++) {
+                    var left = new BlockCell(x, 0, z);
+                    var right = new BlockCell(-x, 0, 1);
+                    var independent = CollisionSweep.first(moving, BlockRegion.of(left), target, BlockRegion.of(right));
+                    assertEquals(independent, pair.first(left, right));
+                }
+            }
+        }
     }
 
     private static CollisionSweep.Motion motion(double x, double y, double z, WorldVector travel, WorldVector spin) {

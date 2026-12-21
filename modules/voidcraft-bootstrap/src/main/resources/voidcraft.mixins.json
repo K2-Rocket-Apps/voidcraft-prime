@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "LevelBlockChangeMixin",
+    "ShipWeatherMixin",
     "ServerLevelEntityGetterAccessor",
     "VsPacketServerThreadMixin",
     "VsActiveChunksSerializationMixin",
@@ -12,6 +13,7 @@
     "VsShipDeltaFanOutMixin",
     "AssemblerAttributionMixin",
     "VsTransferReloadMixin",
+    "VsContactQueueMixin",
     "ServerPlayerHeldUseReachMixin"
   ],
   "injectors": {

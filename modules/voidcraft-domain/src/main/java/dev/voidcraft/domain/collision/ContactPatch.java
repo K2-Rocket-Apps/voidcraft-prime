@@ -3,6 +3,7 @@ package dev.voidcraft.domain.collision;
 import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.collision.CollisionCaps;
 import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.collision.CrushProgress;
 import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.collision.EpisodeRecord;
 import dev.voidcraft.model.damage.ContactSource;
@@ -13,6 +14,7 @@ import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -24,9 +26,35 @@ import java.util.Optional;
 public final class ContactPatch {
     public static final int MAX_CELLS = CollisionCaps.CELLS_CEILING;
     public static final double MAX_DEPTH_METRES = 64;
-    private static final double MAX_RADIUS_METRES = 128;
+    static final double MAX_RADIUS_METRES = 128;
     static final Comparator<BlockCell> CELL_ORDER = Comparator.comparingInt(BlockCell::x)
             .thenComparingInt(BlockCell::y).thenComparingInt(BlockCell::z);
+
+    /**
+     * Resolve the whole measured face against one revision before imposing a page limit. A buried
+     * neighbour cannot share the force. An unreadable one must delay the survey, since ignoring
+     * it could increase pressure on every other column.
+     */
+    static Optional<List<Column>> exposed(List<Column> measured, ContactCrushView view, ShipHandle target,
+            ContactCrushView.Revision revision, TickStamp tick) {
+        var exposed = new ArrayList<Column>();
+        for (var column : measured) {
+            var read = view.sample(target, revision, column.exterior(), tick);
+            if (!read.isAvailable()) { return Optional.empty(); }
+            var cell = read.orElseThrow();
+            if (cell.surface() == dev.voidcraft.domain.surface.SurfaceCellState.EXTERIOR
+                    && cell.material().contact()) {
+                exposed.add(column);
+            }
+        }
+        return Optional.of(List.copyOf(exposed));
+    }
+
+    /** A scrape only wears the first metre of the surface that can be processed this tick. */
+    static List<Column> track(List<Column> exposed, CollisionCaps caps) {
+        return exposed.stream().limit(caps.maxCellsPerPatch()).map(c -> new Column(c.exterior(), c.centroid(),
+                c.areaSquareMetres(), Math.min(1.0, c.depthMetres()), c.firstFraction())).toList();
+    }
 
     /**
      * One disjoint portion of the measured manifold. The geometry producer clips the contact area and travel to
@@ -95,6 +123,67 @@ public final class ContactPatch {
     private final List<Path> paths;
     /** Issue #676 (C9): a sliding contact's surface track, crushed in shear one surface layer deep. */
     private final boolean scrape;
+    private final boolean transmitted;
+
+    /** Restore the coordinate binding only. A new resident read supplies every plan cell. */
+    ContactPatch(EpisodeRecord record, boolean sideA, CrushProgress.Side saved) {
+        episode = record.id();
+        ordinal = saved.ordinal();
+        var anchor = record.patches().get(ordinal);
+        target = sideA ? record.a() : record.b().orElseThrow();
+        source = record.b().isEmpty() ? ContactSource.terrain(episode.dimension(), anchor.cellB())
+                : ContactSource.ship(episode.dimension(), sideA ? record.b().get() : record.a(),
+                        saved.responsibility());
+        var point = sideA ? anchor.pointA() : anchor.pointB().orElseThrow();
+        frame = new ShipFrame(episode.dimension(), point, anchor.world(), saved.orientation(), 1);
+        frameVersion = saved.frameVersion();
+        witnessCallback = episode.firstCallback();
+        worldNormal = sideA ? anchor.normal() : anchor.normal().scaled(-1);
+        inwardNormal = frame.toModel(worldNormal);
+        localCentroid = saved.centre();
+        worldCentroid = frame.toWorld(localCentroid);
+        areaSquareMetres = saved.area();
+        closingSpeed = saved.closing();
+        tangentialVelocity = WorldVector.ZERO;
+        pressurePa = 0;
+        scrape = false;
+        transmitted = true;
+        paths = List.of();
+    }
+
+    /** Face-connected structural loads inherit their original contact identity and local direction. */
+    ContactPatch(ContactPatch origin, List<Column> cells, double pressure, boolean opening) {
+        if (origin.scrape || cells.isEmpty() || cells.size() > MAX_CELLS || !(pressure > 0)
+                || !Double.isFinite(pressure)) {
+            throw new IllegalArgumentException("invalid transmitted load");
+        }
+        episode = origin.episode;
+        ordinal = origin.ordinal;
+        target = origin.target;
+        source = origin.source;
+        frame = origin.frame;
+        frameVersion = origin.frameVersion;
+        witnessCallback = origin.witnessCallback;
+        worldNormal = origin.worldNormal;
+        inwardNormal = origin.inwardNormal;
+        closingSpeed = origin.closingSpeed;
+        tangentialVelocity = origin.tangentialVelocity;
+        pressurePa = pressure;
+        scrape = false;
+        transmitted = !opening;
+        areaSquareMetres = cells.stream().mapToDouble(Column::areaSquareMetres).sum();
+        var weighted = WorldVector.ZERO;
+        var loaded = new ArrayList<Path>();
+        for (var cell : cells) {
+            weighted = weighted.plus(cell.centroid().minus(origin.worldCentroid).scaled(cell.areaSquareMetres()));
+            loaded.add(new Path(cell, frame.toModel(cell.centroid()), List.of(new Span(cell.exterior(), 0, 1))));
+        }
+        paths = List.copyOf(loaded);
+        worldCentroid = origin.worldCentroid.plus(weighted.scaled(1 / areaSquareMetres));
+        localCentroid = frame.toModel(worldCentroid);
+    }
+
+    boolean transmitted() { return transmitted; }
 
     /**
      * Binds server-measured manifold columns to the witness's pose and motion. A2's point witness alone supplies
@@ -136,6 +225,7 @@ public final class ContactPatch {
     private ContactPatch(EpisodeRecord admitted, int ordinal, ShipHandle target, CollisionWitness witness,
             double pressurePa, List<Column> columns, int maxCells, boolean scrape) {
         this.scrape = scrape;
+        this.transmitted = false;
         this.episode = admitted.id();
         this.target = Objects.requireNonNull(target);
         CollisionWitness.Body a = witness.bodyA();
@@ -211,7 +301,7 @@ public final class ContactPatch {
         this.paths = List.copyOf(traces);
     }
 
-    private static List<Span> trace(Column column, ModelPoint entry, ModelVector normal) {
+    static List<Span> trace(Column column, ModelPoint entry, ModelVector normal) {
         BlockCell cell = column.exterior();
         requireInCell(entry.x(), cell.x());
         requireInCell(entry.y(), cell.y());
@@ -268,7 +358,7 @@ public final class ContactPatch {
     public ModelVector inwardNormal() { return inwardNormal; }
     public double areaSquareMetres() { return areaSquareMetres; }
     public double closingSpeed() { return closingSpeed; }
-    public double firstFraction() { return paths.get(0).column().firstFraction(); }
+    public double firstFraction() { return paths.isEmpty() ? 0 : paths.get(0).column().firstFraction(); }
     public WorldVector tangentialVelocity() { return tangentialVelocity; }
     public double pressurePa() { return pressurePa; }
     public List<Column> columns() { return paths.stream().map(Path::column).toList(); }

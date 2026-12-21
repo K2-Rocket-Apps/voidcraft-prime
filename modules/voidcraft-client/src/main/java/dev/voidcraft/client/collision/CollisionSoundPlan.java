@@ -42,7 +42,19 @@ public final class CollisionSoundPlan {
         /** Ordinary plating and anything not named here. */
         PLATING(1.0),
         /** Armour plate: rings low. */
-        ARMOR(0.8);
+        ARMOR(0.8),
+        MACHINERY(1.1),
+        STONE(0.9);
+
+        public static Material of(CollisionCue.Fracture fracture) {
+            return switch (fracture) {
+                case GLASS -> GLASS;
+                case ARMOR -> ARMOR;
+                case MACHINERY -> MACHINERY;
+                case STONE -> STONE;
+                default -> PLATING;
+            };
+        }
 
         private final double pitch;
 
@@ -81,6 +93,14 @@ public final class CollisionSoundPlan {
         }
     }
 
+    /** Aboard, hull conduction survives a vacuum. A blocked exterior path attenuates airborne sound. */
+    public static double transmission(CombatAudio.HullVantage vantage, boolean vacuum, boolean blocked) {
+        if (vantage != CombatAudio.HullVantage.OUTSIDE) {
+            return blocked ? 0.75 : 1;
+        }
+        return vacuum ? 0 : blocked ? 0.35 : 1;
+    }
+
     private CollisionSoundPlan() {
     }
 
@@ -98,6 +118,13 @@ public final class CollisionSoundPlan {
      */
     public static Planned plan(CollisionCue.Kind kind, CollisionCue.Band band, CollisionCue.Against against,
             Material material, CombatAudio.HullVantage vantage, AccessibilityConfig config, double collisionVolume) {
+        return plan(kind, band, against, material, vantage, config, collisionVolume, -1);
+    }
+
+    /** A wall or ceiling impact does not have a landing transient. The normal points out of the hull. */
+    public static Planned plan(CollisionCue.Kind kind, CollisionCue.Band band, CollisionCue.Against against,
+            Material material, CombatAudio.HullVantage vantage, AccessibilityConfig config, double collisionVolume,
+            double outwardY) {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(band, "band");
         Objects.requireNonNull(against, "against");
@@ -112,7 +139,7 @@ public final class CollisionSoundPlan {
             case GEAR_FAILURE -> plan.add(CombatCue.COLLISION_GEAR_FAILURE, weight(band), metal);
             case CONTACT_CUE -> plan.add(CombatCue.COLLISION_BUMP, 0.5, metal);
             case CRUSH -> {
-                boolean ground = against == CollisionCue.Against.GROUND;
+                boolean ground = against == CollisionCue.Against.GROUND && outwardY < -0.7;
                 switch (band) {
                     case LIGHT -> {
                         if (ground) {
@@ -146,6 +173,13 @@ public final class CollisionSoundPlan {
             case BREACH -> plan.add(CombatCue.DECOMPRESSION, weight(band), 1.0);
             case SHIELD_CONTACT -> plan.add(CombatCue.COLLISION_SHIELD_CRACKLE, weight(band), 1.0);
             case FIELD_ABSORB -> plan.add(CombatCue.COLLISION_FIELD_THRUM, weight(band), 1.0);
+        }
+        if (kind == CollisionCue.Kind.CRUSH || kind == CollisionCue.Kind.SCRAPE) {
+            if (material == Material.STONE) {
+                plan.add(CombatCue.COLLISION_ROCK_BREAK, weight(band), metal);
+            } else if (material == Material.MACHINERY) {
+                plan.add(CombatCue.COLLISION_MACHINE_BREAK, weight(band), metal);
+            }
         }
         return plan.build();
     }

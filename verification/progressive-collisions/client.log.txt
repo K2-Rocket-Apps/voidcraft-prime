@@ -1,0 +1,44 @@
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH MODERATE against=SHIP material=ARMOR vantage=OUTSIDE ship=6 episode=ce-1-1 cues=[COLLISION_IMPACT_MODERATE@0.80/0.80]
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH MODERATE ship=6 episode=ce-1-1 at=(0.47, 164.79, 339.97) particles=8
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH MODERATE against=SHIP material=ARMOR vantage=OUTSIDE ship=7 episode=ce-1-1 cues=[COLLISION_IMPACT_MODERATE@0.80/0.80]
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH MODERATE ship=7 episode=ce-1-1 at=(0.39, 164.79, 342.22) particles=8
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH MODERATE ship=6 episode=ce-1-1 decision=CLUSTERED
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH MODERATE ship=6 episode=ce-1-1 at=(0.47, 164.76, 338.83) particles=8
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH MODERATE ship=7 episode=ce-1-1 decision=CLUSTERED
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH MODERATE ship=7 episode=ce-1-1 at=(0.38, 164.76, 343.36) particles=8
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH MODERATE ship=6 episode=ce-1-1 decision=CLUSTERED
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH MODERATE ship=7 episode=ce-1-1 decision=CLUSTERED
+[16:15:02] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH MODERATE against=SHIP material=PLATING vantage=OUTSIDE ship=6 episode=ce-1-1 cues=[COLLISION_IMPACT_MODERATE@0.80/1.00]
+[16:15:19] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH MODERATE against=SHIP material=ARMOR vantage=OUTSIDE ship=8 episode=ce-1-2 cues=[COLLISION_IMPACT_MODERATE@0.80/0.80]
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH HEAVY against=SHIP material=PLATING vantage=OUTSIDE ship=8 episode=ce-1-2 cues=[COLLISION_IMPACT_HEAVY@0.90/1.00, COLLISION_CRUSH@0.63/1.00]
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=8 episode=ce-1-2 at=(0.47, 164.25, 337.35) particles=12
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH HEAVY against=SHIP material=PLATING vantage=OUTSIDE ship=9 episode=ce-1-2 cues=[COLLISION_IMPACT_HEAVY@0.90/1.00]
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=9 episode=ce-1-2 at=(0.38, 164.25, 342.46) particles=12
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH HEAVY ship=8 episode=ce-1-2 decision=CLUSTERED
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=8 episode=ce-1-2 at=(0.45, 165.14, 337.34) particles=12
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH HEAVY ship=9 episode=ce-1-2 decision=CLUSTERED
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=9 episode=ce-1-2 at=(0.36, 165.14, 342.48) particles=12
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH HEAVY against=SHIP material=ARMOR vantage=OUTSIDE ship=8 episode=ce-1-2 cues=[COLLISION_IMPACT_HEAVY@0.90/0.80, COLLISION_CRUSH@0.63/0.80]
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=8 episode=ce-1-2 at=(0.94, 164.09, 336.80) particles=12
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=9 episode=ce-1-2 at=(-0.15, 164.08, 343.01) particles=2
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH HEAVY ship=8 episode=ce-1-2 decision=CLUSTERED
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=8 episode=ce-1-2 at=(0.23, 164.42, 337.09) particles=12
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH HEAVY ship=9 episode=ce-1-2 decision=CLUSTERED
+[16:15:20] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=9 episode=ce-1-2 at=(0.54, 164.42, 342.72) particles=10
+[16:15:21] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH SEVERE against=SHIP material=PLATING vantage=OUTSIDE ship=8 episode=ce-1-2 cues=[COLLISION_IMPACT_SEVERE@1.00/1.00]
+[16:15:21] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH SEVERE ship=8 episode=ce-1-2 at=(0.35, 164.24, 335.10) particles=12
+[16:15:21] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH SEVERE ship=9 episode=ce-1-2 at=(0.26, 164.24, 344.71) particles=12
+[16:15:21] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH SEVERE against=SHIP material=PLATING vantage=OUTSIDE ship=8 episode=ce-1-2 cues=[COLLISION_IMPACT_SEVERE@1.00/1.00]
+[16:15:21] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH SEVERE ship=8 episode=ce-1-2 at=(0.34, 163.47, 334.77) particles=12
+[16:15:21] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH SEVERE ship=9 episode=ce-1-2 at=(0.25, 163.47, 345.05) particles=12
+[16:15:21] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH SEVERE ship=8 episode=ce-1-2 decision=CLUSTERED
+[16:15:21] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH SEVERE ship=9 episode=ce-1-2 decision=CLUSTERED
+[16:15:21] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH SEVERE ship=8 episode=ce-1-2 decision=CLUSTERED
+[16:15:21] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH SEVERE ship=9 episode=ce-1-2 decision=CLUSTERED
+[16:15:43] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH HEAVY against=SHIP material=PLATING vantage=OUTSIDE ship=10 episode=ce-1-3 cues=[COLLISION_IMPACT_HEAVY@0.90/1.00, COLLISION_CRUSH@0.63/1.00]
+[16:15:43] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=10 episode=ce-1-3 at=(0.32, 163.01, 389.15) particles=12
+[16:15:43] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=11 episode=ce-1-3 at=(0.23, 163.01, 403.66) particles=12
+[16:15:43] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=10 episode=ce-1-3 at=(0.27, 163.64, 387.99) particles=12
+[16:15:43] [Render thread/INFO] (voidcraft/collision) collision vfx CRUSH HEAVY ship=11 episode=ce-1-3 at=(0.18, 163.64, 404.82) particles=12
+[16:15:44] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH SEVERE against=SHIP material=PLATING vantage=OUTSIDE ship=10 episode=ce-1-3 cues=[COLLISION_IMPACT_SEVERE@1.00/1.00]
+[16:15:44] [Render thread/INFO] (voidcraft/collision) collision audio CRUSH SEVERE against=SHIP material=PLATING vantage=OUTSIDE ship=10 episode=ce-1-3 cues=[COLLISION_IMPACT_SEVERE@1.00/1.00]

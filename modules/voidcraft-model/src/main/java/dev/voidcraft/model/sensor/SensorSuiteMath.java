@@ -38,7 +38,7 @@ public final class SensorSuiteMath {
         Objects.requireNonNull(contribution, "contribution");
         return contribution.powered()
                 && contribution.operatingState() != ComponentOperatingState.DESTROYED
-                && contribution.operatingState() != ComponentOperatingState.INOPERATIVE
+                && !contribution.operatingState().inoperative()
                 && contribution.healthPermille() >= contribution.tuning().minimumHealthPermille()
                 && contribution.state().heat() < contribution.tuning().heatLimit();
     }

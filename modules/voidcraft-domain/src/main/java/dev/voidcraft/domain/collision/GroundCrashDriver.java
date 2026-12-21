@@ -8,6 +8,7 @@ import dev.voidcraft.model.collision.CollisionCue;
 import dev.voidcraft.model.collision.CollisionGate;
 import dev.voidcraft.model.collision.CollisionLayerKind;
 import dev.voidcraft.model.collision.CollisionWitness;
+import dev.voidcraft.model.collision.CrushProgress;
 import dev.voidcraft.model.collision.EpisodeId;
 import dev.voidcraft.model.collision.EpisodeRecord;
 import dev.voidcraft.model.collision.EpisodeState;
@@ -51,9 +52,8 @@ import java.util.function.Supplier;
  *   back so its work returns to pending for the next tick.</li>
  * </ol>
  *
- * <p>A hull whose shield faces or hull polarization are up takes no ground-crash damage at all: the contact would
- * have to pass that layer, and shield-against-body (#672) and polarization under impact (#674) are later slices. The
- * request therefore always names both layers {@code NOT_CONSULTED}, truthfully, because nothing reaches them.
+ * <p>The legacy shield gate can refuse a crash. Hull polarization instead absorbs the covered columns' share
+ * inside the contact transaction.
  *
  * <p>Nothing here applies damage without {@link CollisionGate#SHIP_TERRAIN_DAMAGE}, the dimension's switch and a
  * configured calibration: a refused conversion plans nothing and reserves nothing. The pressure each column is loaded
@@ -80,7 +80,7 @@ public final class GroundCrashDriver {
 
         /**
          * @param ship the crashed hull
-         * @return the defensive layer that is up (a charged shield face, hull polarization), empty for bare hull
+         * @return the shield barrier preventing contact, empty when the hull is reachable
          */
         Optional<String> defenseUp(ShipHandle ship);
 
@@ -181,6 +181,30 @@ public final class GroundCrashDriver {
         });
     }
 
+    private TerrainFracture terrain;
+    private final Map<EpisodeId, TerrainFracture.Plan> excavation = new LinkedHashMap<>();
+    private long excavatedJoules;
+
+    public void useTerrain(TerrainFracture terrain) {
+        this.terrain = Objects.requireNonNull(terrain);
+    }
+
+    private long hullShare(EpisodeRecord episode, CollisionWitness witness, ContactPatch patch, long available,
+            GroundContactColumns.Footprint footprint, long now) {
+        var settings = config.get();
+        // Several physics steps can arrive together. A measured strike that also cleared
+        // in this report shares its opening work with both surfaces. Never start a cut
+        // for an old separated contact or for slip after the normal load has gone.
+        boolean opening = !patch.scrape() && episode.openedTick() == now && episode.slices().isEmpty();
+        if (terrain == null || (episode.separated() && !opening) || settings.calibration().isEmpty()
+                || !settings.allows(CollisionGate.TERRAIN_DEFORMATION, episode.id().dimension())) {
+            return available;
+        }
+        var quote = terrain.plan(patch, witness, available, settings.caps().maxCellsPerPatch(), footprint);
+        excavation.put(episode.id(), quote);
+        return available - quote.joules();
+    }
+
     private CollisionCueBook cues;
     private final ContactEpisodeBook book;
     private final ContactSliceCoordinator coordinator;
@@ -191,17 +215,13 @@ public final class GroundCrashDriver {
     /** A successful edit whose surface index has not published the new revision yet. */
     private final Map<EpisodeId, ContactDamagePlan> awaitingSurface = new LinkedHashMap<>();
     /** Issue #679 (D3): the shock share each episode's first slice still owes, set aside from its crush. */
+    private final Map<EpisodeId, StructuralFront> fronts = new LinkedHashMap<>();
     private final Map<EpisodeId, Long> shockShares = new LinkedHashMap<>();
     private long shockStrikes;
     private long shockJoules;
     private final Set<EpisodeId> finished = new HashSet<>();
     /** Issue #676 (C9): the witness step each episode's last scrape wore, so one footprint is never worn twice. */
     private final java.util.Map<EpisodeId, Long> scraped = new java.util.HashMap<>();
-    /**
-     * Issue #676 (C9): the episode's generated work when its crush (or last scrape) ended. A live episode admits new
-     * work only by sliding, so a scrape spends at most what was generated since: never an impact's leftover.
-     */
-    private final java.util.Map<EpisodeId, Long> slideBase = new java.util.HashMap<>();
     /** Issue #676 (C9): the joules scrapes of each episode have committed, so slide work is spent once. */
     private final java.util.Map<EpisodeId, Long> slideSpent = new java.util.HashMap<>();
     private long scrapes;
@@ -215,6 +235,7 @@ public final class GroundCrashDriver {
     private long crushedCells;
     private long committedJoules;
     private String lastRefusal = "none";
+    private int nextEpisode;
 
     public GroundCrashDriver(ContactEpisodeBook book, Supplier<CollisionConfig> config, GroundContactColumns columns,
             Damage damage) {
@@ -251,10 +272,16 @@ public final class GroundCrashDriver {
     public void resolve(TickStamp tick) {
         long now = tick.tick();
         staged.clear();
+        excavation.clear();
         Set<EpisodeId> open = new HashSet<>();
         CollisionConfig current = config.get();
         int planned = 0;
-        for (EpisodeRecord episode : book.snapshot().open()) {
+        // Continue after the last attempted episode. A nonresident page must not monopolize P7.
+        var records = book.snapshot().open();
+        int start = records.size() <= EPISODES_PER_TICK ? 0 : nextEpisode % records.size();
+        for (int index = 0; index < records.size(); index++) {
+            int position = (start + index) % records.size();
+            var episode = records.get(position);
             open.add(episode.id());
             if (planned < EPISODES_PER_TICK && episode.b().isEmpty() && finished.contains(episode.id())
                     && episode.ledger().pending() > 0 && !episode.awaitingSettlement()
@@ -264,7 +291,7 @@ public final class GroundCrashDriver {
                 // Issue #676 (C9): the impact's crush is done, and the hull has slid since: wear the footprint it
                 // now stands on, one surface layer deep, with the measured sliding work.
                 try {
-                    if (scrapeStart(episode, now)) {
+                    if (scrapeStart(episode, tick)) {
                         finished.remove(episode.id());
                     }
                 } catch (RuntimeException refused) {
@@ -278,6 +305,7 @@ public final class GroundCrashDriver {
                 continue;
             }
             planned++;
+            nextEpisode = position + 1;
             try {
                 plan(episode, current.energy(), tick, now);
             } catch (RuntimeException refused) {
@@ -289,9 +317,9 @@ public final class GroundCrashDriver {
         }
         cursors.keySet().retainAll(open);
         awaitingSurface.keySet().retainAll(open);
+        fronts.keySet().retainAll(open);
         finished.retainAll(open);
         scraped.keySet().retainAll(open);
-        slideBase.keySet().retainAll(open);
         slideSpent.keySet().retainAll(open);
     }
 
@@ -299,16 +327,15 @@ public final class GroundCrashDriver {
      * Issue #676 (C9): binds the slide's newest witness as a surface track and starts a cursor over the pending slide
      * work. Only a witness newer than the last one worn, of this hull on terrain, with measured slip, is used.
      */
-    private boolean scrapeStart(EpisodeRecord episode, long now) {
+    private boolean scrapeStart(EpisodeRecord episode, TickStamp tick) {
+        long now = tick.tick();
         var planner = damage.planner();
         var view = damage.view();
         if (planner.isEmpty() || view.isEmpty() || damage.defenseUp(episode.a(), Optional.empty()).isPresent()) {
             return false;
         }
-        Optional<CollisionWitness> latest = book.latestWitness(episode.a().ship())
-                .flatMap(CollisionWitnessTracker.Result::witness).filter(w -> groundSlip(w, episode));
-        Optional<CollisionWitness> chosen = latest.isPresent() ? latest
-                : book.slideWitness(episode.id()).filter(w -> groundSlip(w, episode));
+        Optional<CollisionWitness> chosen = book.slideWitness(episode.id())
+                .filter(w -> groundSlip(w, episode));
         if (chosen.isEmpty()) {
             return scrapeMiss("no sliding witness");
         }
@@ -317,25 +344,29 @@ public final class GroundCrashDriver {
         if (step <= scraped.getOrDefault(episode.id(), episode.id().firstCallback() - 1)) {
             return scrapeMiss("witness already worn");
         }
-        SlideMeasure slide = SlideMeasure.of(witness);
-        List<ContactPatch.Column> measured = columns.measure(witness);
-        if (measured.isEmpty()) {
-            return scrapeMiss("no measured footprint");
-        }
-        var caps = config.get().caps();
-        List<ContactPatch.Column> surface = new ArrayList<>();
-        for (ContactPatch.Column column : measured) {
-            if (surface.size() == caps.maxCellsPerPatch()) {
-                break;
-            }
-            surface.add(new ContactPatch.Column(column.exterior(), column.centroid(), column.areaSquareMetres(),
-                    Math.min(1.0, column.depthMetres()), column.firstFraction()));
-        }
         var revision = view.get().revision(episode.a());
         if (!revision.isAvailable()) {
             return scrapeMiss("no hull revision");
         }
-        double area = surface.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
+        var anchor = view.get().sample(episode.a(), revision.orElseThrow(), witness.bodyA().cell(), tick);
+        if (!anchor.isAvailable()) { return scrapeMiss("surface unavailable"); }
+        var cell = anchor.orElseThrow();
+        if (!cell.surface().occupied() && !cell.material().contact()) {
+            scraped.put(episode.id(), step);
+            book.lostSlide(episode, slideSpent.getOrDefault(episode.id(), 0L));
+            return scrapeMiss("surface removed");
+        }
+        SlideMeasure slide = SlideMeasure.of(witness);
+        var footprint = columns.footprint(witness);
+        List<ContactPatch.Column> measured = footprint.columns();
+        if (measured.isEmpty()) {
+            return scrapeMiss("no measured footprint");
+        }
+        var caps = config.get().caps();
+        var face = ContactPatch.exposed(measured, view.get(), episode.a(), revision.orElseThrow(), tick);
+        if (face.isEmpty() || face.get().isEmpty()) { return scrapeMiss("track unavailable"); }
+        double area = face.get().stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
+        var surface = ContactPatch.track(face.get(), caps);
         // A surface wears when the contact pressure drives its asperities past their shear yield; what it can spend
         // is the friction work the book admitted, never more.
         double pressure = Math.min(MechanicalWorkCeiling.PRESSURE, slide.normalForceNewtons() / area);
@@ -347,13 +378,13 @@ public final class GroundCrashDriver {
             return scrapeMiss("patch refused");
         }
         // Slide work accumulates across steps until one cell's surface can give; an impact's leftover is never spent.
-        long budget = Math.min(episode.ledger().pending(), episode.ledger().generated()
-                - slideBase.getOrDefault(episode.id(), episode.ledger().generated())
+        long budget = Math.min(episode.ledger().pending(), ImpactBudget.slideAdmitted(episode)
                 - slideSpent.getOrDefault(episode.id(), 0L));
         scraped.put(episode.id(), step);
         if (budget <= 0) {
             return scrapeMiss("no slide work since the crush");
         }
+        budget = hullShare(episode, witness, patch, budget, footprint, tick.tick());
         cursors.put(episode.id(), planner.get().start(episode, patch, revision.orElseThrow(), new Joules(budget),
                 Joules.ZERO));
         scrapes++;
@@ -383,11 +414,16 @@ public final class GroundCrashDriver {
         }
         Optional<String> defense = damage.defenseUp(episode.a(), Optional.empty());
         if (defense.isPresent()) {
-            // Shield-against-body (#672) and polarization under impact (#674) are later slices. Until they land, a
-            // crash into a raised defense deals nothing rather than reaching the hull through it.
-            lastRefusal = defense.get() + " up: contact through it is #672/#674";
+            lastRefusal = defense.get() + " up: contact blocked";
+            book.refusePending(episode.id());
             finish(episode.id(), now, "gated: " + defense.get() + " up", 0);
             return;
+        }
+        var previous = fronts.get(episode.id());
+        if (previous != null && !previous.bound(episode, true)) {
+            fronts.remove(episode.id());
+            cursors.remove(episode.id());
+            awaitingSurface.remove(episode.id());
         }
         ContactDamagePlan acknowledged = awaitingSurface.get(episode.id());
         if (acknowledged != null) {
@@ -413,10 +449,42 @@ public final class GroundCrashDriver {
         }
         ContactCrushPlanner.Cursor cursor = cursors.get(episode.id());
         if (cursor == null) {
-            cursor = start(episode, planner.get(), view.get(), now);
+            if (!fronts.containsKey(episode.id()) && episode.progress().isPresent()) {
+                var saved = episode.progress().get();
+                if (saved.a().isEmpty()) {
+                    book.finishNormal(episode.id(), saved.allowance());
+                    finish(episode.id(), now, "no connected backing", 0);
+                    return;
+                }
+                fronts.put(episode.id(), StructuralFront.restore(episode, true, saved.a().get()));
+            }
+            var front = fronts.get(episode.id());
+            if (front == null) {
+                cursor = start(episode, planner.get(), view.get(), tick, now);
+            } else {
+                long work = ImpactBudget.remaining(episode, front.allowance());
+                if (work == 0 || !front.pending()) {
+                    finish(episode.id(), now, work == 0 ? "deformation allowance spent" : "no connected backing", 0);
+                    return;
+                }
+                var ready = front.read(view.get(), tick, config.get().caps().maxCellsPerPatch(),
+                        (double) work / front.allowance());
+                if (ready == null) { return; }
+                cursor = planner.get().start(episode, ready.patch(), ready.revision(), new Joules(work), Joules.ZERO);
+                cursors.put(episode.id(), cursor);
+            }
             if (cursor == null) {
                 return;
             }
+        }
+        // A refused reservation or deferred opening keeps the cursor, never a previous tick's
+        // world edits. Prepare those cuts again against resident blocks and current permissions.
+        if (!cursor.patch().scrape() && !excavation.containsKey(episode.id())
+                && episode.slices().stream().noneMatch(s -> s.state() == EpisodeRecord.SliceState.COMMITTED)
+                && terrain != null && config.get().allows(CollisionGate.TERRAIN_DEFORMATION, episode.id().dimension())
+                && book.diagnostic(episode.id()).isPresent()) {
+            cursor = start(episode, planner.get(), view.get(), tick, now);
+            if (cursor == null) { return; }
         }
         ContactDamagePlan plan = planner.get().plan(episode, cursor, limits, tick);
         Long share = shockShares.get(episode.id());
@@ -435,12 +503,27 @@ public final class GroundCrashDriver {
                 if (revision.isAvailable()) {
                     cursors.put(episode.id(), planner.get().reconcile(cursor, revision.orElseThrow()));
                 }
+            } else if (plan.truncated() || plan.stop() == ContactDamagePlan.Stop.NONRESIDENT
+                    || plan.stop() == ContactDamagePlan.Stop.WORK_UNAVAILABLE) {
+                return;
             } else if (plan.terminal() || plan.stop() != ContactDamagePlan.Stop.TICK_LIMIT) {
+                var held = fronts.get(episode.id());
+                if (held != null && held.stopPage()) {
+                    cursors.remove(episode.id());
+                    return;
+                }
                 finish(episode.id(), now, "stopped " + plan.stop(), 0);
             }
             return;
         }
-        var converted = energy.convert(plan.spent(), CollisionLayerKind.MATERIAL);
+        var active = fronts.get(episode.id());
+        if (active != null && !active.fits(plan)) {
+            book.overloaded(episode.id());
+            fronts.remove(episode.id());
+            finish(episode.id(), now, "front checkpoint capacity exceeded", 0);
+            return;
+        }
+        var converted = energy.convert(plan.materialWork(), CollisionLayerKind.MATERIAL);
         if (!(converted instanceof MechanicalToGameEnergy.Converted grant)) {
             lastRefusal = ((MechanicalToGameEnergy.Refused) converted).reason();
             return;
@@ -451,7 +534,8 @@ public final class GroundCrashDriver {
             lastRefusal = "no bound frame for " + episode.a();
             return;
         }
-        var reservation = coordinator.reserve(episode.id(), spent, 0, now);
+        var terrainPlan = excavation.getOrDefault(episode.id(), TerrainFracture.Plan.NONE);
+        var reservation = coordinator.reserve(episode.id(), spent, terrainPlan.joules(), now);
         if (!(reservation instanceof Reserved reserved)) {
             lastRefusal = ((ContactEpisodeBook.ReserveRefused) reservation).reason();
             return;
@@ -483,14 +567,15 @@ public final class GroundCrashDriver {
     }
 
     private ContactCrushPlanner.Cursor start(EpisodeRecord episode, ContactCrushPlanner planner,
-            ContactCrushView view, long now) {
+            ContactCrushView view, TickStamp tick, long now) {
         var diagnostic = book.diagnostic(episode.id());
         if (diagnostic.isEmpty() || !(diagnostic.get().witness().bodyB() instanceof CollisionWitness.Terrain)) {
             finish(episode.id(), now, "no terrain witness", 0);
             return null;
         }
         CollisionWitness witness = diagnostic.get().witness();
-        List<ContactPatch.Column> measured = columns.measure(witness);
+        var footprint = columns.opening(witness, diagnostic.get().terrainWave());
+        List<ContactPatch.Column> measured = footprint.columns();
         if (measured.isEmpty()) {
             finish(episode.id(), now, "no measured footprint at " + witness.bodyA().cell() + " point "
                     + witness.point() + " normal " + witness.normal() + " closing "
@@ -501,6 +586,9 @@ public final class GroundCrashDriver {
         if (!revision.isAvailable()) {
             return null;
         }
+        var face = ContactPatch.exposed(measured, view, episode.a(), revision.orElseThrow(), tick);
+        if (face.isEmpty() || face.get().isEmpty()) { return null; }
+        measured = face.get();
         double area = measured.stream().mapToDouble(ContactPatch.Column::areaSquareMetres).sum();
         double mass = diagnostic.get().trace().map(trace -> trace.effectiveNormalMassKg())
                 .filter(value -> value > 0 && Double.isFinite(value))
@@ -533,12 +621,19 @@ public final class GroundCrashDriver {
         }
         // Issue #679 (D3): once per pulse, before the crush is planned, a share of the work is set aside for structural
         // shock, so crush plus shock never exceeds what the episode holds.
-        long pending = episode.ledger().pending();
+        var budget = ImpactBudget.measure(diagnostic.get());
+        long pending = budget.remaining(episode);
+        fronts.put(episode.id(), new StructuralFront(patch, mass * witness.closingSpeed()
+                / GroundContactColumns.STEP_SECONDS, budget.principal(episode),
+                measured.subList(kept.size(), measured.size())));
+        book.checkpoint(episode.id(), new CrushProgress(budget.principal(episode),
+                StructuralFront.save(fronts.get(episode.id())), Optional.empty()));
         long share = shockShare(episode, pending);
         if (share > 0) {
             shockShares.put(episode.id(), share);
         }
-        var cursor = planner.start(episode, patch, revision.orElseThrow(), new Joules(pending - share), Joules.ZERO);
+        long hull = hullShare(episode, witness, patch, pending - share, footprint, now);
+        var cursor = planner.start(episode, patch, revision.orElseThrow(), new Joules(hull), Joules.ZERO);
         cursors.put(episode.id(), cursor);
         return cursor;
     }
@@ -558,21 +653,28 @@ public final class GroundCrashDriver {
         long now = tick.tick();
         for (Staged slice : staged) {
             long spent = slice.contact().spent().value();
-            var result = coordinator.settle(slice.slice(), List.of(side(slice)), now);
+            var cuts = excavation.getOrDefault(slice.episode(), TerrainFracture.Plan.NONE);
+            var result = coordinator.settle(slice.slice(), List.of(side(slice)), now, () -> {
+                var current = config.get();
+                var dimension = slice.episode().dimension();
+                if (!current.allows(CollisionGate.SHIP_TERRAIN_DAMAGE, dimension)
+                        || !current.allows(CollisionGate.TERRAIN_DEFORMATION, dimension)) { return 0L; }
+                return cuts.commit();
+            });
             switch (result.outcome()) {
                 case COMMITTED -> {
                     int cells = slice.contact().crushedCells().size();
                     committedSlices++;
                     committedJoules += result.consumedA();
+                    excavatedJoules += result.consumedB();
                     crushedCells += cells;
-                    record(now, slice.episode(), "committed " + result.detail(), result.consumedA(), slice.eu(),
-                            cells);
+                    record(now, slice.episode(), "committed " + result.detail(), result.consumedA(),
+                            slice.damage().energy().incoming(), cells);
                     if (slice.contact().patch().scrape()) {
-                        slideSpent.merge(slice.episode(), result.consumedA(), Long::sum);
+                        slideSpent.merge(slice.episode(), result.consumedA() + cuts.joules(), Long::sum);
                     }
                     if (cues != null) {
-                        CollisionCueBook.of(slice.contact(), result.consumedA(), now,
-                                CollisionCue.Against.GROUND).ifPresent(cues::offer);
+                        cues.committed(slice.contact(), result.consumedA(), now, CollisionCue.Against.GROUND);
                     }
                     report(slice.contact(), result.consumedA(), now);
                     if (!slice.contact().shocks().isEmpty()) {
@@ -596,6 +698,7 @@ public final class GroundCrashDriver {
             }
         }
         staged.clear();
+        excavation.clear();
     }
 
     private ContactSliceCoordinator.Side side(Staged slice) {
@@ -612,7 +715,7 @@ public final class GroundCrashDriver {
 
             @Override
             public long eu() {
-                return slice.eu();
+                return slice.damage().energy().incoming();
             }
 
             @Override
@@ -623,6 +726,15 @@ public final class GroundCrashDriver {
             @Override
             public ContactSliceCoordinator.Preflight preflight() {
                 return verdict(damage.preflight(slice.damage()));
+            }
+
+            @Override
+            public Optional<CrushProgress> continuationAfterCommit() {
+                var front = fronts.get(slice.episode());
+                if (front == null) { return Optional.empty(); }
+                front.committed(slice.contact());
+                return Optional.of(new CrushProgress(front.allowance(), StructuralFront.save(front),
+                        Optional.empty()));
             }
 
             @Override
@@ -642,6 +754,12 @@ public final class GroundCrashDriver {
     private void adopt(Staged slice) {
         var record = book.snapshot().open().stream().filter(open -> open.id().equals(slice.episode())).findFirst();
         cursors.remove(slice.episode());
+        var front = fronts.get(slice.episode());
+        if (front != null && record.isPresent()) {
+            book.checkpoint(slice.episode(), new CrushProgress(front.allowance(), StructuralFront.save(front),
+                    Optional.empty()));
+            return;
+        }
         if (record.isEmpty() || slice.contact().terminal()) {
             finished.add(slice.episode());
             return;
@@ -700,11 +818,10 @@ public final class GroundCrashDriver {
 
     private void finish(EpisodeId id, long now, String why, long joules) {
         shockShares.remove(id);
+        var front = fronts.remove(id);
+        if (front != null) { book.finishNormal(id, front.allowance()); }
         cursors.remove(id);
-        if (finished.add(id)) {
-            book.snapshot().open().stream().filter(open -> open.id().equals(id)).findFirst()
-                    .ifPresent(open -> slideBase.putIfAbsent(id, open.ledger().generated()));
-        }
+        finished.add(id);
         record(now, id, why, joules, 0, 0);
     }
 
@@ -730,7 +847,7 @@ public final class GroundCrashDriver {
         return "ground crash #651: committed=" + committedSlices + " joules=" + committedJoules + " cells="
                 + crushedCells + " rolledBack=" + rolledBack + " cursors=" + cursors.size() + " scrapes=" + scrapes
                 + " shocks=" + shockStrikes + " shockJoules=" + shockJoules + " scrapeMisses=" + scrapeMisses
-                + " lastRefusal=" + lastRefusal;
+                + " terrainJ=" + excavatedJoules + " lastRefusal=" + lastRefusal;
     }
 
     /** The highest pressure a column is loaded with: twice the strongest yield the profiles can name. */

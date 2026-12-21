@@ -1,0 +1,1196 @@
+[
+  {
+    "case": "endeavour-offset-100",
+    "report": "range-1797458646361-1.jsonl",
+    "ticks": 490,
+    "closing": 100.0,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [],
+    "wholeMs": {
+      "p50": 30.861,
+      "p95": 59.472,
+      "p99": 100.789,
+      "p100": 195.587,
+      "samples": 489,
+      "over50": 59
+    },
+    "collisionMs": {
+      "p50": 0.219,
+      "p95": 1.07,
+      "p99": 4.663,
+      "p100": 35.522,
+      "samples": 489,
+      "over50": 0
+    },
+    "windowTicks": 751,
+    "p95ms": 0.8468,
+    "maxMs": 51.7932,
+    "sliding": 0.0,
+    "effectiveKg": 1253725.764,
+    "idealJ": 6268628818.842,
+    "authorizedJ": 6268628818,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 6290499999.997,
+      "post": 80169281.059,
+      "external": 0.0,
+      "loss": 6210330718.0,
+      "slide": 0.0,
+      "normal": 6207257005.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-1",
+        "opponent": "ship#2@3",
+        "state": "CLOSED",
+        "generated": 6268628818,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 6206765730,
+        "released": 61863088,
+        "reasons": {
+          "response_limit": 61371813,
+          "resisted": 491275
+        }
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 1,
+        "initial": 2436,
+        "netLost": 1194,
+        "cells": 1202,
+        "opened": 1202,
+        "bowDepth": 31,
+        "spent": 3673118026,
+        "commits": 197,
+        "struck": 191,
+        "disabled": 190,
+        "polarization": "off",
+        "sealed": 8,
+        "area": 0.9111352264881134,
+        "pressurePa": 2000000000,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 24,
+        "firstTick": 33,
+        "lastTick": 300,
+        "shockJ": 0,
+        "removed": 1202,
+        "damagedSurvivors": [
+          1,
+          1,
+          1,
+          1,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          4,
+          4,
+          4,
+          5,
+          5,
+          5,
+          5,
+          6,
+          6,
+          6,
+          6,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          8,
+          8,
+          8,
+          8,
+          8,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11
+        ],
+        "extent": [
+          25,
+          10,
+          31
+        ],
+        "healthLost": 18921,
+        "step": 709,
+        "preResponse": 710,
+        "responseStep": 711,
+        "mass": 2516200.0,
+        "vzPre": 100.0,
+        "vzPost": 44.8033,
+        "spinPost": 0.2086,
+        "translationalJ": 12581000000,
+        "translationalAfterJ": 2526832672,
+        "live": [
+          375,
+          315
+        ],
+        "networks": [
+          1,
+          7
+        ],
+        "forwardN": 9618278.6
+      },
+      {
+        "ship": 2,
+        "initial": 2436,
+        "netLost": 791,
+        "cells": 799,
+        "opened": 799,
+        "bowDepth": 25,
+        "spent": 2533647704,
+        "commits": 144,
+        "struck": 122,
+        "disabled": 122,
+        "polarization": "off",
+        "sealed": 0,
+        "area": 0.9111352264881134,
+        "pressurePa": 2000000000,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 23,
+        "firstTick": 33,
+        "lastTick": 217,
+        "shockJ": 0,
+        "removed": 799,
+        "damagedSurvivors": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          4,
+          4,
+          4,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          7,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11
+        ],
+        "extent": [
+          25,
+          10,
+          25
+        ],
+        "healthLost": 12160,
+        "step": 412,
+        "preResponse": 413,
+        "responseStep": 414,
+        "mass": 2516200.0,
+        "vzPre": 0.0,
+        "vzPost": 55.1967,
+        "spinPost": 0.1566,
+        "translationalJ": 0,
+        "translationalAfterJ": 3834422707,
+        "live": [
+          375,
+          305
+        ],
+        "networks": [
+          1,
+          6
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-pair-5",
+    "report": "range-1797458685238-2.jsonl",
+    "ticks": 238,
+    "closing": 5.0,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [],
+    "wholeMs": {
+      "p50": 7.897,
+      "p95": 13.965,
+      "p99": 48.123,
+      "p100": 55.28,
+      "samples": 237,
+      "over50": 1
+    },
+    "collisionMs": {
+      "p50": 0.157,
+      "p95": 0.317,
+      "p99": 0.433,
+      "p100": 2.685,
+      "samples": 237,
+      "over50": 0
+    },
+    "windowTicks": 1200,
+    "p95ms": 0.5258,
+    "maxMs": 35.5216,
+    "sliding": 0.0,
+    "effectiveKg": 1257893.89,
+    "idealJ": 15723673.63,
+    "authorizedJ": 15723673,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 15726250.0,
+      "post": 1423897.937,
+      "external": 0.0,
+      "loss": 14302352.0,
+      "slide": 0.0,
+      "normal": 11218420.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-2",
+        "opponent": "ship#4@3",
+        "state": "CLOSED",
+        "generated": 15723673,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 11200000,
+        "released": 4523673,
+        "reasons": {
+          "response_limit": 4505253,
+          "resisted": 18420
+        }
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 3,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 2,
+        "opened": 2,
+        "bowDepth": 1,
+        "spent": 5600000,
+        "commits": 2,
+        "struck": 4,
+        "disabled": 2,
+        "polarization": "off",
+        "sealed": 2,
+        "area": 1.8222706019878387,
+        "pressurePa": 207086789,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 4,
+        "firstTick": 132,
+        "lastTick": 133,
+        "shockJ": 0,
+        "removed": 2,
+        "damagedSurvivors": [
+          2,
+          2
+        ],
+        "extent": [
+          1,
+          2,
+          1
+        ],
+        "healthLost": 212,
+        "step": 962,
+        "preResponse": 962,
+        "responseStep": 963,
+        "mass": 2516200.0,
+        "vzPre": 2.5,
+        "vzPost": -0.7437,
+        "spinPost": 0.0108,
+        "translationalJ": 7863125,
+        "translationalAfterJ": 695804,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      },
+      {
+        "ship": 4,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 2,
+        "opened": 2,
+        "bowDepth": 1,
+        "spent": 5600000,
+        "commits": 2,
+        "struck": 4,
+        "disabled": 2,
+        "polarization": "off",
+        "sealed": 2,
+        "area": 1.8222706019878387,
+        "pressurePa": 207086789,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 4,
+        "firstTick": 132,
+        "lastTick": 133,
+        "shockJ": 0,
+        "removed": 2,
+        "damagedSurvivors": [
+          2,
+          2
+        ],
+        "extent": [
+          1,
+          2,
+          1
+        ],
+        "healthLost": 212,
+        "step": 698,
+        "preResponse": 698,
+        "responseStep": 699,
+        "mass": 2516200.0,
+        "vzPre": -2.5,
+        "vzPost": 0.7437,
+        "spinPost": 0.0108,
+        "translationalJ": 7863125,
+        "translationalAfterJ": 695804,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-pair-30",
+    "report": "range-1797458707742-3.jsonl",
+    "ticks": 130,
+    "closing": 30.0,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [],
+    "wholeMs": {
+      "p50": 8.275,
+      "p95": 39.145,
+      "p99": 49.267,
+      "p100": 50.027,
+      "samples": 129,
+      "over50": 1
+    },
+    "collisionMs": {
+      "p50": 0.115,
+      "p95": 0.226,
+      "p99": 1.021,
+      "p100": 5.594,
+      "samples": 129,
+      "over50": 0
+    },
+    "windowTicks": 1200,
+    "p95ms": 0.3292,
+    "maxMs": 5.936,
+    "sliding": 0.0,
+    "effectiveKg": 1257893.89,
+    "idealJ": 566052250.678,
+    "authorizedJ": 566052250,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 566144999.999,
+      "post": 50953154.103,
+      "external": 0.0,
+      "loss": 515191845.0,
+      "slide": 0.0,
+      "normal": 512107913.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-3",
+        "opponent": "ship#6@3",
+        "state": "CLOSED",
+        "generated": 566052250,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 511733338,
+        "released": 54318912,
+        "reasons": {
+          "response_limit": 53944337,
+          "resisted": 374575
+        }
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 5,
+        "initial": 2436,
+        "netLost": 63,
+        "cells": 74,
+        "opened": 74,
+        "bowDepth": 8,
+        "spent": 255866669,
+        "commits": 18,
+        "struck": 25,
+        "disabled": 25,
+        "polarization": "off",
+        "sealed": 11,
+        "area": 1.8222706019878387,
+        "pressurePa": 1242520732,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 21,
+        "firstTick": 21,
+        "lastTick": 38,
+        "shockJ": 0,
+        "removed": 74,
+        "damagedSurvivors": [
+          1,
+          3,
+          3,
+          3,
+          5,
+          5,
+          6,
+          6,
+          7,
+          7
+        ],
+        "extent": [
+          7,
+          5,
+          8
+        ],
+        "healthLost": 2460,
+        "step": 435,
+        "preResponse": 435,
+        "responseStep": 436,
+        "mass": 2516200.0,
+        "vzPre": 15.0,
+        "vzPost": -4.4483,
+        "spinPost": 0.0649,
+        "translationalJ": 283072500,
+        "translationalAfterJ": 24894564,
+        "live": [
+          375,
+          373
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      },
+      {
+        "ship": 6,
+        "initial": 2436,
+        "netLost": 63,
+        "cells": 74,
+        "opened": 74,
+        "bowDepth": 8,
+        "spent": 255866669,
+        "commits": 18,
+        "struck": 25,
+        "disabled": 25,
+        "polarization": "off",
+        "sealed": 11,
+        "area": 1.8222706019878387,
+        "pressurePa": 1242520732,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 21,
+        "firstTick": 21,
+        "lastTick": 38,
+        "shockJ": 0,
+        "removed": 74,
+        "damagedSurvivors": [
+          1,
+          3,
+          3,
+          3,
+          5,
+          5,
+          6,
+          6,
+          7,
+          7
+        ],
+        "extent": [
+          7,
+          5,
+          8
+        ],
+        "healthLost": 2460,
+        "step": 338,
+        "preResponse": 338,
+        "responseStep": 339,
+        "mass": 2516200.0,
+        "vzPre": -15.0,
+        "vzPost": 4.4483,
+        "spinPost": 0.0649,
+        "translationalJ": 283072500,
+        "translationalAfterJ": 24894564,
+        "live": [
+          375,
+          373
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-pair-100",
+    "report": "range-1797458724538-4.jsonl",
+    "ticks": 490,
+    "closing": null,
+    "problems": [
+      "no validated witness",
+      "expected a single episode, check secondary contacts",
+      "missing contact solve",
+      "impact failed to progress beyond the exterior fittings",
+      "no subsystem failures"
+    ],
+    "wholeMs": {
+      "p50": 6.151,
+      "p95": 11.169,
+      "p99": 22.944,
+      "p100": 55.467,
+      "samples": 489,
+      "over50": 1
+    },
+    "collisionMs": {
+      "p50": 0.114,
+      "p95": 0.211,
+      "p99": 0.513,
+      "p100": 2.937,
+      "samples": 489,
+      "over50": 0
+    },
+    "windowTicks": 1200,
+    "p95ms": 0.2368,
+    "maxMs": 5.5941,
+    "episodes": [],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 7,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 0,
+        "opened": 0,
+        "bowDepth": 0,
+        "spent": 0,
+        "commits": 0,
+        "struck": 0,
+        "disabled": 0,
+        "polarization": "off",
+        "sealed": 0,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      },
+      {
+        "ship": 8,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 0,
+        "opened": 0,
+        "bowDepth": 0,
+        "spent": 0,
+        "commits": 0,
+        "struck": 0,
+        "disabled": 0,
+        "polarization": "off",
+        "sealed": 0,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-strake-100",
+    "report": "range-1797458760042-5.jsonl",
+    "ticks": 490,
+    "closing": 99.9999,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [],
+    "wholeMs": {
+      "p50": 23.365,
+      "p95": 38.98,
+      "p99": 81.331,
+      "p100": 97.029,
+      "samples": 489,
+      "over50": 12
+    },
+    "collisionMs": {
+      "p50": 0.188,
+      "p95": 0.467,
+      "p99": 3.968,
+      "p100": 9.99,
+      "samples": 489,
+      "over50": 0
+    },
+    "windowTicks": 1200,
+    "p95ms": 0.3215,
+    "maxMs": 9.9901,
+    "sliding": 0.126,
+    "effectiveKg": 2044555.91,
+    "idealJ": 10222763194.32,
+    "authorizedJ": 10222763194,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 10223005482.21,
+      "post": 918155488.9,
+      "external": -0.0,
+      "loss": 9304849993.0,
+      "slide": 0.0,
+      "normal": 9299837431.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-4",
+        "opponent": "ship#10@3",
+        "state": "CLOSED",
+        "generated": 10222763194,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 9299837336,
+        "released": 922925858,
+        "reasons": {
+          "response_limit": 922925763,
+          "resisted": 95
+        }
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 9,
+        "initial": 2436,
+        "netLost": 2333,
+        "cells": 2333,
+        "opened": 2333,
+        "bowDepth": 48,
+        "spent": 7266504000,
+        "commits": 321,
+        "struck": 375,
+        "disabled": 375,
+        "polarization": "off",
+        "sealed": 0,
+        "area": 1.5829738262586384,
+        "pressurePa": 2000000000,
+        "stop": "WORK_EXHAUSTED",
+        "peakUnits": 28,
+        "firstTick": 33,
+        "lastTick": 354,
+        "shockJ": 0,
+        "removed": 2333,
+        "damagedSurvivors": [],
+        "extent": [
+          27,
+          10,
+          48
+        ],
+        "healthLost": 36940,
+        "step": 393,
+        "preResponse": 394,
+        "responseStep": 395,
+        "mass": 2516200.0,
+        "vzPre": 99.9999,
+        "vzPost": -5.4876,
+        "spinPost": 0.1319,
+        "translationalJ": 12581000000,
+        "translationalAfterJ": 39556106,
+        "live": [
+          375,
+          307
+        ],
+        "networks": [
+          1,
+          0
+        ],
+        "forwardN": 0.0
+      },
+      {
+        "ship": 10,
+        "initial": 10729,
+        "netLost": 339,
+        "cells": 352,
+        "opened": 352,
+        "bowDepth": 100,
+        "spent": 2033333336,
+        "commits": 49,
+        "struck": 30,
+        "disabled": 30,
+        "polarization": "off",
+        "sealed": 13,
+        "area": 1.5829738262586384,
+        "pressurePa": 2000000000,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 18,
+        "firstTick": 33,
+        "lastTick": 399,
+        "shockJ": 0,
+        "removed": 352,
+        "damagedSurvivors": [
+          11,
+          11,
+          11,
+          11,
+          20,
+          31,
+          31,
+          31,
+          39
+        ],
+        "extent": [
+          9,
+          9,
+          9
+        ],
+        "healthLost": 3000,
+        "step": 303,
+        "preResponse": 304,
+        "responseStep": 305,
+        "mass": 10908900.0,
+        "vzPre": 0.0,
+        "vzPost": 24.3313,
+        "spinPost": 0.0431,
+        "translationalJ": 0,
+        "translationalAfterJ": 3229406658,
+        "live": [
+          761,
+          758
+        ],
+        "networks": [
+          1,
+          2
+        ],
+        "forwardN": 20000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-wall-2",
+    "report": "range-1797458796736-6.jsonl",
+    "ticks": 130,
+    "closing": 2.0,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [],
+    "wholeMs": {
+      "p50": 4.552,
+      "p95": 9.875,
+      "p99": 15.698,
+      "p100": 40.031,
+      "samples": 129,
+      "over50": 0
+    },
+    "collisionMs": {
+      "p50": 0.057,
+      "p95": 0.18,
+      "p99": 0.608,
+      "p100": 7.228,
+      "samples": 129,
+      "over50": 0
+    },
+    "windowTicks": 1200,
+    "p95ms": 0.3113,
+    "maxMs": 9.9901,
+    "sliding": 0.0,
+    "effectiveKg": 2515391.079,
+    "idealJ": 5030782.159,
+    "authorizedJ": 5030782,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 5032400.001,
+      "post": 443738.151,
+      "external": 0.0,
+      "loss": 4588661.0,
+      "slide": 0.0,
+      "normal": 0.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-5",
+        "opponent": "terrain",
+        "state": "CLOSED",
+        "generated": 5030782,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 0,
+        "released": 5030782,
+        "reasons": {
+          "response_limit": 5030782
+        }
+      }
+    ],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 11,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 0,
+        "opened": 0,
+        "bowDepth": 0,
+        "spent": 0,
+        "commits": 0,
+        "struck": 0,
+        "disabled": 0,
+        "polarization": "off",
+        "sealed": 0,
+        "step": 511,
+        "preResponse": 511,
+        "responseStep": 512,
+        "mass": 2516200.0,
+        "vzPre": 2.0,
+        "vzPost": -0.5927,
+        "spinPost": 0.0014,
+        "translationalJ": 5032400,
+        "translationalAfterJ": 443457,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-wall-30",
+    "report": "range-1797458814733-7.jsonl",
+    "ticks": 130,
+    "closing": 30.0,
+    "normal": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "problems": [],
+    "wholeMs": {
+      "p50": 7.84,
+      "p95": 40.183,
+      "p99": 75.231,
+      "p100": 81.653,
+      "samples": 129,
+      "over50": 4
+    },
+    "collisionMs": {
+      "p50": 0.069,
+      "p95": 0.892,
+      "p99": 2.204,
+      "p100": 3.209,
+      "samples": 129,
+      "over50": 0
+    },
+    "windowTicks": 1200,
+    "p95ms": 0.3418,
+    "maxMs": 9.9901,
+    "sliding": 0.0,
+    "effectiveKg": 2515390.807,
+    "idealJ": 1131925862.813,
+    "authorizedJ": 1131925862,
+    "basis": "IDEAL_ONLY",
+    "responseJ": {
+      "pre": 1132289999.994,
+      "post": 100382538.332,
+      "external": -0.0,
+      "loss": 1031907461.0,
+      "slide": 0.0,
+      "normal": 1025740571.0
+    },
+    "episodes": [
+      {
+        "separated": true,
+        "id": "ce-1-6",
+        "opponent": "terrain",
+        "state": "CLOSED",
+        "generated": 1131925862,
+        "pending": 0,
+        "reserved": 0,
+        "consumed": 1025674614,
+        "released": 106251248,
+        "reasons": {
+          "response_limit": 106185291,
+          "resisted": 65957
+        }
+      }
+    ],
+    "shockJ": 222223,
+    "bodies": [
+      {
+        "ship": 12,
+        "initial": 2436,
+        "netLost": 312,
+        "cells": 326,
+        "opened": 326,
+        "bowDepth": 14,
+        "spent": 1025674614,
+        "commits": 31,
+        "struck": 60,
+        "disabled": 60,
+        "polarization": "off",
+        "sealed": 14,
+        "area": 0.7315754880118166,
+        "pressurePa": 2000000000,
+        "stop": "LAYER_BOUNDARY",
+        "peakUnits": 22,
+        "firstTick": 13,
+        "lastTick": 45,
+        "shockJ": 20507939,
+        "removed": 326,
+        "damagedSurvivors": [
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          9,
+          9,
+          10,
+          10,
+          10
+        ],
+        "extent": [
+          15,
+          9,
+          14
+        ],
+        "healthLost": 5960,
+        "step": 435,
+        "preResponse": 435,
+        "responseStep": 436,
+        "mass": 2516200.0,
+        "vzPre": 30.0,
+        "vzPost": -8.9153,
+        "spinPost": 0.0214,
+        "translationalJ": 1132290000,
+        "translationalAfterJ": 100319005,
+        "live": [
+          375,
+          373
+        ],
+        "networks": [
+          1,
+          3
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  },
+  {
+    "case": "endeavour-wall-100",
+    "report": "range-1797458832334-8.jsonl",
+    "ticks": 490,
+    "closing": null,
+    "problems": [
+      "no validated witness",
+      "expected a single episode, check secondary contacts",
+      "missing contact solve",
+      "impact failed to progress beyond the exterior fittings",
+      "no subsystem failures"
+    ],
+    "wholeMs": {
+      "p50": 4.636,
+      "p95": 24.024,
+      "p99": 52.903,
+      "p100": 72.862,
+      "samples": 489,
+      "over50": 5
+    },
+    "collisionMs": {
+      "p50": 0.074,
+      "p95": 0.378,
+      "p99": 2.094,
+      "p100": 18.277,
+      "samples": 489,
+      "over50": 0
+    },
+    "windowTicks": 1200,
+    "p95ms": 0.2019,
+    "maxMs": 18.2774,
+    "episodes": [],
+    "shockJ": 0,
+    "bodies": [
+      {
+        "ship": 13,
+        "initial": 2436,
+        "netLost": 0,
+        "cells": 0,
+        "opened": 0,
+        "bowDepth": 0,
+        "spent": 0,
+        "commits": 0,
+        "struck": 0,
+        "disabled": 0,
+        "polarization": "off",
+        "sealed": 0,
+        "live": [
+          375,
+          375
+        ],
+        "networks": [
+          1,
+          1
+        ],
+        "forwardN": 10000000.0
+      }
+    ]
+  }
+]

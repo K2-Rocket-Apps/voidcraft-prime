@@ -22,5 +22,13 @@ public enum ComponentOperatingState {
     INOPERATIVE,
 
     /** The component has been physically destroyed and must have zero remaining health. */
-    DESTROYED
+    DESTROYED,
+
+    /** Intact or worn equipment on a section severed from the primary hull. */
+    DISCONNECTED;
+
+    /** Mechanically offline, as distinct from destruction or temporary power starvation. */
+    public boolean inoperative() {
+        return this == INOPERATIVE || this == DISCONNECTED;
+    }
 }

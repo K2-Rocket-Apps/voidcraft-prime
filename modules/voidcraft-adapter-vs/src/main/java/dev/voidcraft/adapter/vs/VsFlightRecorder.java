@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * the engine integrates it. So between two callbacks the body's velocity changed by what was applied
  * in the first ({@code F/m}), gravity, and whatever the engine's own solver added: contacts,
  * de-penetration, joints. {@code residual = (v[k] - v[k-1]) - (F[k-1]/m + g) * dt[k-1]} is therefore
- * the solver's share, and a hull that "God picked up" shows it as a residual nothing commanded.
+ * an estimate of uncommanded motion, and a hull that "God picked up" shows it as a residual nothing commanded.
  * A step whose applied force alone explains a large change has a small residual and is not an
  * incident, however violent, which is how a launch Voidcraft caused is told from one the engine did.
  *
@@ -31,7 +31,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p><b>Off by default.</b> {@code -Dvoidcraft.flightTrace=true} turns it on;
  * {@code -Dvoidcraft.flightTrace.residual=<m/s>} (default 2) and {@code ...speed=<m/s>} (default 150)
  * set the thresholds. Valkyrien Skies' own drag and lift (read from the ship's drag controller, scaled by
- * {@code ...aeroMultiplier}, its default 10) are subtracted too, so a residual is contact and solver alone.
+ * {@code ...aeroMultiplier}, default 10) are estimates from the most recent game-thread observation.
+ * Several steps can share a reading. The reported age measures time since the read. VS does not
+ * provide the force application time, so residuals may include changes in atmospheric load.
  * It is a measuring instrument, not a limit: it changes nothing the engine does.
  */
 final class VsFlightRecorder {
@@ -104,15 +106,13 @@ final class VsFlightRecorder {
      * @param frameVersion the actuator frame applied, {@code 0} for none
      * @param frameTick the server tick that frame was built on, {@code -1} for none
      * @param isStatic whether the engine has the body pinned static
-     * @param aeroDrag Valkyrien Skies' drag force as its controller last stored it (world, newtons, before
-     *        its drag multiplier); the controller runs after this callback, so this is the previous step's
-     * @param aeroLift the same for lift
+     * @param air latest game-thread drag and lift sample, in world newtons before VS scaling
      * @return the step's residual magnitude, m/s; {@code NaN} for the first step of a track
      */
     double record(long engineId, long epoch, long step, long nanos, double delta,
                   double[] position, double[] velocity, double[] omega, double mass, double gravityY,
                   double[] appliedForce, double[] appliedTorque,
-                  long frameVersion, long frameTick, boolean isStatic, double[] aeroDrag, double[] aeroLift) {
+                  long frameVersion, long frameTick, boolean isStatic, VsAirSample air) {
         Track track = tracks.get(engineId);
         if (track == null || track.epoch != epoch) {
             // A transfer can keep the engine id while changing the pose, velocity and dimension.
@@ -133,13 +133,10 @@ final class VsFlightRecorder {
         double[] residual = {Double.NaN, Double.NaN, Double.NaN};
         double residualLength = Double.NaN;
         if (previous != null && previous.mass > 0.0) {
-            // The controller ran after the previous callback; what it stored is that step's aerodynamics.
+            previous.air.update(air, nanos, aeroMultiplier);
             for (int axis = 0; axis < 3; axis++) {
-                previous.aero[axis] = aeroDrag[axis] * aeroMultiplier + aeroLift[axis] * aeroMultiplier;
-                previous.lift[axis] = aeroLift[axis] * aeroMultiplier;
-            }
-            for (int axis = 0; axis < 3; axis++) {
-                double commanded = (previous.appliedForce[axis] + previous.aero[axis]) / previous.mass * previous.delta;
+                double commanded = (previous.appliedForce[axis] + previous.air.total[axis])
+                        / previous.mass * previous.delta;
                 if (axis == 1) {
                     commanded += previous.gravityY * previous.delta;
                 }
@@ -175,7 +172,7 @@ final class VsFlightRecorder {
         Sample sample = new Sample(step, nanos, delta, position.clone(), velocity.clone(), omega.clone(), mass,
                 gravityY, appliedForce.clone(), appliedTorque.clone(), frameVersion, frameTick,
                 (nanos - track.frameSinceNanos) / 1_000_000L, isStatic, residual, residualLength,
-                new double[3], new double[3], held);
+                new AirEstimate(), held);
         track.history.addLast(sample);
         double speedNow = Math.sqrt(velocity[0] * velocity[0] + velocity[1] * velocity[1]
                 + velocity[2] * velocity[2]);
@@ -293,7 +290,8 @@ final class VsFlightRecorder {
                             + " pos=%.3f,%.3f,%.3f vel=%.4f,%.4f,%.4f omega=%.4f,%.4f,%.4f"
                             + " force=%.1f,%.1f,%.1f torque=%.1f,%.1f,%.1f a_cmd=%.4f,%.4f,%.4f"
                             + " a_aero=%.4f,%.4f,%.4f a_lift=%.4f,%.4f,%.4f"
-                            + " residual=%.4f,%.4f,%.4f |res|=%.4f frame=v%d tick=%d frame_age_ms=%d held=%s",
+                            + " residual=%.4f,%.4f,%.4f |res|=%.4f frame=v%d tick=%d frame_age_ms=%d held=%s"
+                            + " aero_source=%s aero_read_age_ms=%d drag_known=%s lift_known=%s",
                     engineId, sample.step, sample.step - trigger.step, sample.delta,
                     (sample.nanos - trigger.nanos) / 1.0e6, sample.isStatic,
                     sample.position[0], sample.position[1], sample.position[2],
@@ -303,10 +301,15 @@ final class VsFlightRecorder {
                     sample.appliedTorque[0], sample.appliedTorque[1], sample.appliedTorque[2],
                     sample.appliedForce[0] / sample.mass, sample.appliedForce[1] / sample.mass,
                     sample.appliedForce[2] / sample.mass,
-                    sample.aero[0] / sample.mass, sample.aero[1] / sample.mass, sample.aero[2] / sample.mass,
-                    sample.lift[0] / sample.mass, sample.lift[1] / sample.mass, sample.lift[2] / sample.mass,
+                    sample.air.total[0] / sample.mass, sample.air.total[1] / sample.mass,
+                    sample.air.total[2] / sample.mass,
+                    sample.air.lift[0] / sample.mass, sample.air.lift[1] / sample.mass,
+                    sample.air.lift[2] / sample.mass,
                     sample.residual[0], sample.residual[1], sample.residual[2], sample.residualLength,
-                    sample.frameVersion, sample.frameTick, sample.frameAgeMillis, sample.held));
+                    sample.frameVersion, sample.frameTick, sample.frameAgeMillis, sample.held,
+                    sample.air.reading == null ? "pending" : "game_sample", sample.air.ageMillis,
+                    sample.air.reading != null && sample.air.reading.drag().available(),
+                    sample.air.reading != null && sample.air.reading.lift().available()));
         }
         lines.add(String.format(Locale.ROOT, "FLIGHTTRACE END ship=%d trigger_step=%d", engineId, trigger.step));
         incidents.add(List.copyOf(lines));
@@ -342,10 +345,27 @@ final class VsFlightRecorder {
         }
     }
 
+    /** Filled by the following physics callback when this interval's residual is calculated. */
+    private static final class AirEstimate {
+        private final double[] total = new double[3];
+        private final double[] lift = new double[3];
+        private VsAirSample reading;
+        private long ageMillis = -1;
+
+        private void update(VsAirSample sample, long nanos, double multiplier) {
+            reading = sample;
+            ageMillis = (nanos - sample.readAtNanos()) / 1_000_000L;
+            for (int i = 0; i < 3; i++) {
+                lift[i] = sample.lift().component(i) * multiplier;
+                total[i] = sample.drag().component(i) * multiplier + lift[i];
+            }
+        }
+    }
+
     private record Sample(long step, long nanos, double delta, double[] position, double[] velocity,
                           double[] omega, double mass, double gravityY, double[] appliedForce,
                           double[] appliedTorque, long frameVersion, long frameTick, long frameAgeMillis,
-                          boolean isStatic, double[] residual, double residualLength, double[] aero,
-                          double[] lift, boolean held) {
+                          boolean isStatic, double[] residual, double residualLength, AirEstimate air,
+                          boolean held) {
     }
 }

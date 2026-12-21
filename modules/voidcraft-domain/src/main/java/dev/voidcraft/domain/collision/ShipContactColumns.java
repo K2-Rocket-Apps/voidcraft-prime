@@ -12,18 +12,22 @@ import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Issue #669 (C2): the measured columns of one ship-against-ship contact on one of its two hulls, for
  * {@link ContactPatch#capture}. The same measurement {@link GroundContactColumns} makes against terrain, with the
  * other hull's resident cell in place of the world cell: the witnessed exterior cell of the target hull and the
- * eight cells beside it on the contact plane are each clipped against the other hull's cell beyond them
+ * eight cells beside it on the contact plane are each clipped against the other hull's facing cells
  * ({@link ContactFootprint#measure}), both with their own resident collision shapes. The target is advanced by the
- * pre-contact relative point velocity for one physics step, so the compression pose is the one the two hulls would
- * have reached had neither stopped the other. A neighbour that is empty, or that meets nothing of the other hull,
+ * pre-contact relative point velocity for up to one physics step, sampling inside the first bearing layer.
+ * Each full cell clips against all occupied pieces of the opposing layer at the same instant.
+ * Partial shapes use the original shape probes.
+ * A neighbour that is empty, or that meets nothing of the other hull,
  * contributes nothing; unread or unloaded cells contribute nothing.
  */
 @CalledOn(ThreadRole.GAME)
@@ -67,6 +71,13 @@ public final class ShipContactColumns {
         }
         inward = inward.scaled(1 / length);
         int axis = dominant(inward);
+        // Adjacent target faces can share several opposing cells. Retain even empty reads only
+        // while clipping this immutable contact pose. A later revision must read both sides again.
+        var samples = new HashMap<BlockCell, Optional<CollisionMaterialPort.Sample>>();
+        Function<BlockCell, Optional<CollisionMaterialPort.Sample>> otherMaterial = tile ->
+                samples.computeIfAbsent(tile, key -> material.hullMaterial(otherShip, key).value());
+        var layer = new ContactTiles(first, compressed, otherFrame, inward, other.cell(), witness.stepFraction(),
+                otherMaterial);
         List<ContactPatch.Column> columns = new ArrayList<>();
         BlockCell witnessed = target.cell();
         ModelVector toPoint = target.point().minus(witnessed.cornerInModel());
@@ -74,48 +85,84 @@ public final class ShipContactColumns {
             for (int j = -1; j <= 1; j++) {
                 BlockCell cell = lateral(witnessed, axis, i, j);
                 ModelPoint plane = cell.cornerInModel().plus(clamp(toPoint));
-                column(targetShip, otherShip, first, compressed, otherFrame, cell, plane, inward,
-                        witness.stepFraction()).ifPresent(columns::add);
+                var sample = material.hullMaterial(targetShip, cell).value();
+                if (sample.isEmpty() || !sample.get().contact()) { continue; }
+                if (ContactTiles.full(sample.get())) {
+                    var parts = layer.measure(cell, plane);
+                    if (!parts.isEmpty()) {
+                        columns.add(ContactTiles.combine(parts));
+                        continue;
+                    }
+                }
+                column(sample.get(), otherMaterial, first, compressed, otherFrame, cell, plane, inward,
+                        witness.stepFraction(), Optional.empty()).ifPresent(columns::add);
             }
         }
+        // An edge can meet between both projected probes, especially with rotation or a thin
+        // opposing wall. Re-clip the actual witnessed pair at an intermediate compression pose.
+        // Never synthesize an area for a point or substitute an unrelated neighbour as the anchor.
+        if (columns.stream().noneMatch(column -> column.exterior().equals(witnessed))) {
+            var facing = other.cell();
+            var point = witnessed.cornerInModel().plus(clamp(toPoint));
+            double distance = travel.length();
+            var source = material.hullMaterial(targetShip, witnessed).value()
+                    .filter(CollisionMaterialPort.Sample::contact);
+            if (distance > 0 && source.isPresent()) {
+                double fraction = Math.min(1, 0.5 / distance);
+                var pose = new ShipFrame(first.dimension(), first.modelAnchor(),
+                        first.worldAnchor().plus(travel.scaled(fraction)), first.rotation(), first.scale());
+                double depth = -first.toWorld(inward).dot(travel) * fraction;
+                if (depth > 0) {
+                    var middle = witnessed.cornerInModel().plus(clamp(toPoint.plus(inward.scaled(depth / 2))));
+                    var measured = column(source.get(), otherMaterial, first, pose, otherFrame, witnessed,
+                            middle, inward, witness.stepFraction(), Optional.of(facing));
+                    if (measured.isEmpty()) {
+                        measured = column(source.get(), otherMaterial, first, pose, otherFrame, witnessed, point,
+                                inward, witness.stepFraction(), Optional.of(facing));
+                    }
+                    measured.ifPresent(columns::add);
+                }
+            }
+        }
+        // A reduced page budget must keep the cell that binds this patch to the witness.
+        columns.sort(java.util.Comparator.comparing(c -> !c.exterior().equals(witnessed)));
         return List.copyOf(columns);
     }
 
-    private Optional<ContactPatch.Column> column(ShipHandle targetShip, ShipHandle otherShip, ShipFrame first,
+    private Optional<ContactPatch.Column> column(CollisionMaterialPort.Sample hull,
+            Function<BlockCell, Optional<CollisionMaterialPort.Sample>> otherMaterial,
+            ShipFrame first,
             ShipFrame compressed, ShipFrame otherFrame, BlockCell cell, ModelPoint plane, ModelVector inward,
-            double fraction) {
-        var hull = material.hullMaterial(targetShip, cell).value().filter(CollisionMaterialPort.Sample::contact);
-        if (hull.isEmpty()) {
-            return Optional.empty();
-        }
-        // The other hull's cells the slice can meet: half a block outward from the plane point at first contact, and
-        // the one just hull-side of the plane point at the compression pose (at 100 m/s of closing the slice travels
-        // 1.7 m in a step and has passed the first). Each is measured; the larger slice wins.
+            double fraction, Optional<BlockCell> anchor) {
+        // Probe just across the initial interface and inside its facing voxel. A later
+        // layer beyond a void cannot carry this load merely because the step ended there.
         WorldVector outward = first.toWorld(inward).scaled(-1);
-        List<WorldPoint> candidates = List.of(first.toWorld(plane).plus(outward.scaled(0.5)),
-                compressed.toWorld(plane).plus(outward.scaled(-1e-6)));
+        List<WorldPoint> candidates = anchor.isPresent() ? List.of(first.toWorld(plane)) : List.of(
+                first.toWorld(plane).plus(outward.scaled(0.5)),
+                ContactFootprint.alongSurface(first, compressed, plane, outward));
         ContactPatch.Column best = null;
         BlockCell previous = null;
         for (WorldPoint outside : candidates) {
             ModelPoint inOther = otherFrame.toModel(outside);
-            BlockCell otherCell = new BlockCell((int) Math.floor(inOther.x()), (int) Math.floor(inOther.y()),
-                    (int) Math.floor(inOther.z()));
+            BlockCell otherCell = anchor.orElseGet(() -> new BlockCell((int) Math.floor(inOther.x()),
+                    (int) Math.floor(inOther.y()), (int) Math.floor(inOther.z())));
             if (otherCell.equals(previous)) {
                 continue;
             }
             previous = otherCell;
-            var opposing = material.hullMaterial(otherShip, otherCell).value()
+            var opposing = otherMaterial.apply(otherCell)
                     .filter(CollisionMaterialPort.Sample::contact);
             if (opposing.isEmpty()) {
                 continue;
             }
-            for (BlockCollisionBox hullBox : hull.get().shape()) {
+            for (BlockCollisionBox hullBox : hull.shape()) {
                 for (BlockCollisionBox otherBox : opposing.get().shape()) {
                     Optional<ContactPatch.Column> measured;
                     try {
-                        measured = ContactFootprint.measure(first,
+                        measured = ContactFootprint.entry(first,
                                 new ContactFootprint.Shape(compressed, cell, hullBox),
-                                new ContactFootprint.Shape(otherFrame, otherCell, otherBox), plane, inward, fraction);
+                                new ContactFootprint.Shape(otherFrame, otherCell, otherBox), plane, inward,
+                                fraction, false);
                     } catch (IllegalArgumentException outOfBounds) {
                         measured = Optional.empty();
                     }

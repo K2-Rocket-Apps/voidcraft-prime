@@ -45,7 +45,7 @@ public final class ArtificialGravity {
     public static boolean inService(ComponentRecord generator) {
         return generator.health().isIntact()
                 && generator.operatingState() != ComponentOperatingState.DESTROYED
-                && generator.operatingState() != ComponentOperatingState.INOPERATIVE;
+                && !generator.operatingState().inoperative();
     }
 
     /**

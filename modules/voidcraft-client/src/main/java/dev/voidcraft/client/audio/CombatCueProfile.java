@@ -127,6 +127,8 @@ public record CombatCueProfile(
             case COLLISION_IMPACT_MODERATE -> 64;
             case COLLISION_IMPACT_HEAVY, COLLISION_CRUSH, COLLISION_LANDING_THUD, COLLISION_GEAR_FAILURE -> 96;
             case COLLISION_IMPACT_SEVERE -> 128;
+            case COLLISION_ROCK_BREAK, COLLISION_MACHINE_BREAK -> 48;
+            case COLLISION_FLYBY -> 16;
         };
     }
 
@@ -335,6 +337,8 @@ public record CombatCueProfile(
             // lowest a material and a structure-borne listener together play it, rounded up a tick. A 100-contact
             // burst is clustered per episode before it reaches these (CollisionSoundPlan), so a few voices suffice.
             // Bump 0.35 s -> 12 ticks; moderate 0.80 s -> 27; heavy 1.40 s -> 47; severe 2.40 s -> 80.
+            case COLLISION_ROCK_BREAK, COLLISION_MACHINE_BREAK -> new CombatCueProfile(0.75, 0.6, 27, 1, 2);
+            case COLLISION_FLYBY -> new CombatCueProfile(0.6, 0.8, 13, 1, 2);
             case COLLISION_BUMP -> new CombatCueProfile(0.6, 0.6, 13, 3, 4);
             case COLLISION_IMPACT_MODERATE -> new CombatCueProfile(0.8, 0.6, 28, 2, 3);
             case COLLISION_IMPACT_HEAVY -> new CombatCueProfile(0.9, 0.6, 48, 2, 3);

@@ -14,7 +14,6 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,7 +49,7 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     private final Map<ShipHandle, Map<BlockPos, BlockState>> census = new HashMap<>();
     private final Map<ShipHandle, Set<BlockPos>> dirty = new HashMap<>();
     private final Map<ShipHandle, BlockRegion> regions = new HashMap<>();
-    private final Map<ShipHandle, String> fullDigests = new HashMap<>();
+    private final Map<ShipHandle, RangeDigest> fullDigests = new HashMap<>();
     /** Dirty cells the census follows between two ticks; above a carve's largest removal (#666). */
     private static final int CENSUS_DIRTY_CELLS = 16_384;
 
@@ -158,15 +157,16 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     }
 
     @Override
-    public void move(Body body, WorldPoint position, WorldVector velocity, WorldVector spin) {
+    public void move(Body body, WorldPoint position, WorldVector velocity, WorldVector spin, boolean opposing) {
         requireThread();
         ServerLevel level = level(body.frame().dimension());
         long id = ships.engineIdFor(body.ship().ship()).orElseThrow();
         // The supported teleport command already used by VsTestShipFixture.turn, with its velocity triples.
         // A range launch deliberately normalises orientation to world axes for reproducible fixture geometry.
         String command = String.format(Locale.ROOT,
-                "vs teleport @v[id=%d] %.9f %.9f %.9f (0 0 0) (%.9f %.9f %.9f) (%.9f %.9f %.9f)",
-                id, position.x(), position.y(), position.z(), velocity.x(), velocity.y(), velocity.z(),
+                "vs teleport @v[id=%d] %.9f %.9f %.9f (0 %d 0) (%.9f %.9f %.9f) (%.9f %.9f %.9f)",
+                id, position.x(), position.y(), position.z(), opposing ? 180 : 0,
+                velocity.x(), velocity.y(), velocity.z(),
                 spin.x(), spin.y(), spin.z());
         ships.markCollisionTeleport(body.ship());
         int result = server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withLevel(level)
@@ -228,6 +228,27 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         return "collision fixture=" + request.kind() + " blocks=" + plan.size() + " dimension=" + dimension;
     }
 
+    @Override
+    public void damaged(dev.voidcraft.model.damage.DamagePlan plan) {
+        if (!census.containsKey(plan.ship()) || plan.mutations().isEmpty()) { return; }
+        var pending = dirty.computeIfAbsent(plan.ship(), key -> new HashSet<>());
+        if (pending.size() + plan.mutations().size() > CENSUS_DIRTY_CELLS) {
+            recount(plan.ship());
+            return;
+        }
+        for (var mutation : plan.mutations()) { pending.add(pos(mutation.cell())); }
+    }
+
+    private void projected(ShipHandle ship, BlockPos at) {
+        if (!census.containsKey(ship)) { return; }
+        var pending = dirty.computeIfAbsent(ship, key -> new HashSet<>());
+        if (pending.size() >= CENSUS_DIRTY_CELLS && !pending.contains(at)) {
+            recount(ship);
+            return;
+        }
+        pending.add(at.immutable());
+    }
+
     private void recount(ShipHandle ship) {
         census.remove(ship);
         dirty.remove(ship);
@@ -237,6 +258,9 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     @Override
     public BlockCell referenceCell(Body body) {
         requireThread();
+        if (!CollisionBodyPort.fullCensus(body.extent())) {
+            throw new IllegalArgumentException("rest requires a whole-hull census");
+        }
         BlockPos at = census.get(body.ship()).keySet().stream()
                 .min(java.util.Comparator.<BlockPos>comparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ)
                         .thenComparingInt(BlockPos::getY)).orElseThrow();
@@ -247,10 +271,19 @@ public final class VsCollisionBodies implements CollisionBodyPort {
     public Blocks blocks(Body body) {
         requireThread();
         ServerLevel level = level(body.frame().dimension());
+        BlockRegion region = regions.get(body.ship());
+        if (region == null) { throw new IllegalStateException("select the range face before recording"); }
+        int cells = 0;
+        MessageDigest digest = RangeDigest.sha256();
+        for (BlockPos at : BlockPos.betweenClosed(pos(region.min()), pos(region.max()))) {
+            String value = at.toShortString() + "=" + level.getBlockState(at) + "\n";
+            digest.update(value.getBytes(StandardCharsets.UTF_8));
+            cells++;
+        }
+        if (!CollisionBodyPort.fullCensus(body.extent())) {
+            return Blocks.patch(region, HexFormat.of().formatHex(digest.digest()));
+        }
         Map<BlockPos, BlockState> states = census.computeIfAbsent(body.ship(), key -> {
-            if (body.extent().cellCount() > 1000000) {
-                throw new IllegalArgumentException("range census limited to 1,000,000 extent cells; no capital claim");
-            }
             Map<BlockPos, BlockState> initial = new HashMap<>();
             for (BlockPos at : BlockPos.betweenClosed(pos(body.extent().min()), pos(body.extent().max()))) {
                 BlockState state = level.getBlockState(at);
@@ -265,22 +298,8 @@ public final class VsCollisionBodies implements CollisionBodyPort {
                 if (state.isAir()) { states.remove(at); } else { states.put(at, state); }
             }
         }
-        BlockRegion region = regions.getOrDefault(body.ship(), body.extent());
-        if (!fullDigests.containsKey(body.ship()) || (changed != null && !changed.isEmpty())) {
-            MessageDigest whole = sha256();
-            states.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
-                    whole.update((entry.getKey().toShortString() + "=" + entry.getValue() + "\n")
-                            .getBytes(StandardCharsets.UTF_8)));
-            fullDigests.put(body.ship(), HexFormat.of().formatHex(whole.digest()));
-        }
-        int cells = 0;
-        MessageDigest digest = sha256();
-        for (BlockPos at : BlockPos.betweenClosed(pos(region.min()), pos(region.max()))) {
-            String value = at.toShortString() + "=" + level.getBlockState(at) + "\n";
-            digest.update(value.getBytes(StandardCharsets.UTF_8));
-            cells++;
-        }
-        return new Blocks(states.size(), fullDigests.get(body.ship()), cells,
+        var whole = fullDigests.computeIfAbsent(body.ship(), key -> new RangeDigest(8192, 1 << 20));
+        return new Blocks(states.size(), whole.digest(states, changed == null ? Set.of() : changed), cells,
                 HexFormat.of().formatHex(digest.digest()));
     }
 
@@ -294,6 +313,7 @@ public final class VsCollisionBodies implements CollisionBodyPort {
                     .orElseThrow(() -> new IllegalStateException("collision body has no engine ship: " + body)));
         }
         ships.observeCollisionPhysics(bodies.isEmpty() ? null : observations);
+        ships.observeRangeProjections(bodies.isEmpty() ? null : this::projected);
         observations.select(bodies);
         contacts.select(engineIds);
         census.clear();
@@ -413,11 +433,6 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         ResourceLocation key = new ResourceLocation(id);
         if (!BuiltInRegistries.BLOCK.containsKey(key)) { throw new IllegalArgumentException("missing block " + id); }
         return BuiltInRegistries.BLOCK.get(key).defaultBlockState();
-    }
-
-    private static MessageDigest sha256() {
-        try { return MessageDigest.getInstance("SHA-256"); }
-        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 
     private static BlockPos pos(BlockCell cell) { return new BlockPos(cell.x(), cell.y(), cell.z()); }

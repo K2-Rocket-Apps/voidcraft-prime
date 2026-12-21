@@ -98,6 +98,161 @@ class ShipCrashDriverIntegrationTest {
                 CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
     }
 
+    private static CollisionConfig paged(CollisionConfig base, int cells) {
+        var c = base.caps();
+        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), cells,
+                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
+        return new CollisionConfig(base.gates(), base.dimensions(), caps, Optional.of(CALIBRATION));
+    }
+
+    @Test
+    void aSingleCellPageKeepsTheRestOfTheMeasuredFaceAheadOfTheBacking() {
+        var base = config(true);
+        var cfg = paged(base, 1);
+        Rig rig = new Rig(cfg, PLATE, PLATE, 180, 0);
+        rig.crash();
+        rig.tick();
+        var progress = rig.book.drainDirty().get(0).episodes().get(0).progress().orElseThrow();
+        for (var side : List.of(progress.a().orElseThrow(), progress.b().orElseThrow())) {
+            assertTrue(side.opening(), side.toString());
+            assertEquals(8, side.layer(), rig.driver.recent() + " " + side);
+            assertEquals(8, side.waiting().stream().limit(8).map(cut -> cut.cell()).distinct().count());
+        }
+        for (int i = 1; i < 9; i++) {
+            rig.revision = new ContactCrushView.Revision(1, i + 1);
+            rig.tick();
+        }
+        assertEquals(18, rig.pressures.size(), rig.driver.recent().toString());
+        for (double load : rig.pressures) {
+            assertEquals(rig.pressures.get(0), load, 1e-5);
+        }
+    }
+
+    @Test
+    void unreadableMaterialBeyondTheFirstPageCannotTransferTheLoad() {
+        var base = config(true);
+        var cfg = paged(base, 1);
+        Rig rig = new Rig(cfg, PLATE, PLATE, 180, 0);
+        rig.crash();
+        long work = rig.episode().ledger().pending();
+        assertTrue(work > 0);
+        rig.missingFace = true;
+        rig.tick();
+        assertTrue(rig.pressures.isEmpty(), rig.driver.recent().toString());
+        assertEquals(work, rig.episode().ledger().pending());
+        rig.missingFace = false;
+        rig.tick();
+        assertEquals(2, rig.pressures.size());
+        assertEquals(rig.pressures.get(0), rig.pressures.get(1), 1e-5);
+    }
+
+    @Test
+    void aSmallPageCannotMultiplyScrapePressure() {
+        assertEquals(scrapePressure(9), scrapePressure(1), 1e-5);
+    }
+
+    private static double scrapePressure(int cells) {
+        var base = new CollisionConfig(EnumSet.of(CollisionGate.SHIP_SHIP_DAMAGE, CollisionGate.SCRAPE_DAMAGE),
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
+        var cfg = paged(base, cells);
+        Rig rig = new Rig(cfg, PLATE, PLATE, 2, 0);
+        rig.crash();
+        for (int i = 0; i < 4; i++) {
+            rig.tick();
+        }
+        rig.pressures.clear();
+        for (int step = 0; step < 20 && rig.pressures.isEmpty(); step++) {
+            rig.graze(rig.callback + 2 + 2L * step, 30 - step, 29 - step, rig.mass * 9.81 * 12 / 60);
+            rig.tick();
+        }
+        assertTrue(!rig.pressures.isEmpty(), rig.driver.recent().toString());
+        return rig.pressures.get(0);
+    }
+
+    @Test
+    void buriedNeighboursDoNotCarryTheOpeningForce() {
+        // Only the middle of three rows can bear. The common force now acts on a third of the area.
+        assertEquals(3 * openingPressure(9, false), openingPressure(9, true), 1e-5);
+    }
+
+    @Test
+    void aSmallerPlanningPageDoesNotConcentrateTheOpeningForce() {
+        assertEquals(openingPressure(9, false), openingPressure(1, false), 1e-5);
+        assertEquals(openingPressure(9, true), openingPressure(1, true), 1e-5);
+    }
+
+    private static double openingPressure(int cells, boolean recessed) {
+        var base = config(true);
+        var cfg = paged(base, cells);
+        Rig rig = new Rig(cfg, PLATE, PLATE, 180, 0);
+        rig.recessed = recessed;
+        rig.crash();
+        rig.tick();
+        assertEquals(2, rig.pressures.size(), rig.driver.recent().toString());
+        assertEquals(rig.pressures.get(0), rig.pressures.get(1), 1e-5);
+        return rig.pressures.get(0);
+    }
+
+    @Test
+    void identicalOuterPlatesCanTransferLoadIntoDifferentBackingAreas() {
+        Rig rig = new Rig(config(true), PLATE, PLATE, 180, 0);
+        // Behind B's three-by-three face, only a single central strut connects.
+        for (var cell : List.copyOf(rig.world.placedBlocks(rig.b).keySet())) {
+            if (Math.abs(cell.z()) > 1 || (cell.x() != -2 && (cell.y() != 1 || cell.z() != 0))) {
+                rig.world.authorBlockChange(rig.b, new dev.voidcraft.model.block.BlockMutation.RemoveBlock(cell));
+            }
+        }
+        rig.crash();
+        for (int i = 1; i <= 12; i++) {
+            rig.revision = new ContactCrushView.Revision(1, i);
+            rig.tick();
+        }
+        var receipts = rig.episodeOrRecent().slices();
+        assertTrue(receipts.get(0).consumedA() > 0 && receipts.get(0).consumedB() > 0);
+        assertTrue(receipts.stream().skip(1).anyMatch(s -> s.consumedB() > 0 && s.consumedA() == 0),
+                rig.driver.recent().toString());
+    }
+
+    @Test
+    void scrapeCannotBypassTheShipCollisionGate() {
+        var cfg = new CollisionConfig(EnumSet.of(CollisionGate.SCRAPE_DAMAGE),
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
+        var rig = new Rig(cfg, PLATE, PLATE, 2, 0);
+        rig.graze(10, 30, 20, 300_000);
+        var ledger = rig.episodeOrRecent().ledger();
+        assertTrue(ledger.generated() > 0);
+        assertEquals(0, ledger.pending());
+    }
+
+    @Test
+    void lateralBuriedColumnsMustNotCancelTheEntireExposedStrike() {
+        Rig rig = new Rig(config(true), PLATE, PLATE, 60, 0);
+        rig.recessed = true;
+        rig.crash();
+        rig.tick();
+        var ledger = rig.episodeOrRecent().ledger();
+        assertTrue(ledger.consumed() > 0, rig.driver.recent().toString());
+        assertTrue(rig.state.integrityCount(rig.a) > 0 && rig.state.integrityCount(rig.b) > 0);
+    }
+
+    @Test
+    void punchingThroughTheLastFittingDoesNotTurnAirIntoARigidHull() {
+        Rig rig = new Rig(config(true), PLATE, ARMOR, 180, 0);
+        for (var cell : List.copyOf(rig.world.placedBlocks(rig.a).keySet())) {
+            if (!cell.equals(new BlockCell(2, 1, 0))) {
+                rig.world.authorBlockChange(rig.a, new dev.voidcraft.model.block.BlockMutation.RemoveBlock(cell));
+            }
+        }
+        rig.crash();
+        for (int i = 1; i < 15; i++) {
+            rig.revision = new ContactCrushView.Revision(1, i);
+            rig.tick();
+        }
+        assertTrue(rig.world.placedBlocks(rig.a).isEmpty());
+        assertEquals(0, rig.episodeOrRecent().slices().stream().mapToLong(EpisodeRecord.Slice::consumedB).sum(),
+                rig.driver.recent().toString());
+    }
+
     @Test
     void twoEqualHullsBothLosePlatingInOneSlice() {
         Rig rig = new Rig(config(true), PLATE, PLATE, 60, 0);
@@ -147,6 +302,30 @@ class ShipCrashDriverIntegrationTest {
         assertEquals(0, rig.episodeOrRecent().slices().size());
         assertEquals(75, rig.blocks(rig.a));
         assertEquals(75, rig.blocks(rig.b));
+    }
+
+    @Test
+    void aBubbleThatRecoversAfterFailureCannotCancelWorkAlreadyTransmittedInsideTheHull() {
+        Rig control = new Rig(config(true), PLATE, PLATE, 180, 0);
+        Rig recovered = new Rig(config(true), PLATE, PLATE, 180, 0);
+        for (Rig rig : List.of(control, recovered)) {
+            rig.crash();
+            rig.tick();
+            assertTrue(rig.episode().ledger().consumed() > 0 && rig.episode().ledger().pending() > 0,
+                    rig.driver.recent().toString());
+        }
+        long opening = control.episode().ledger().consumed();
+        recovered.defenseB = Optional.of("shield");
+        for (int tick = 0; tick < 12; tick++) {
+            control.revision = recovered.revision = new ContactCrushView.Revision(1, tick + 2);
+            control.tick();
+            recovered.tick();
+        }
+        long paid = control.episodeOrRecent().ledger().consumed();
+        assertTrue(paid > opening);
+        assertEquals(paid, recovered.episodeOrRecent().ledger().consumed(), recovered.driver.recent().toString());
+        assertEquals(control.blocks(control.a), recovered.blocks(recovered.a));
+        assertEquals(control.blocks(control.b), recovered.blocks(recovered.b));
     }
 
     @Test
@@ -249,6 +428,9 @@ class ShipCrashDriverIntegrationTest {
         long callback = 10;
         Optional<String> defenseB = Optional.empty();
         boolean protectB;
+        boolean recessed;
+        boolean missingFace;
+        final List<Double> pressures = new java.util.ArrayList<>();
         final List<dev.voidcraft.model.damage.ContactSource> asked = new ArrayList<>();
 
         Rig(CollisionConfig config, BlockTypeId hullA, BlockTypeId hullB, double speed, double away) {
@@ -331,6 +513,7 @@ class ShipCrashDriverIntegrationTest {
 
                         @Override
                         public DamageResult<DamagePlan> admit(ContactDamageRequest request) {
+                            pressures.add(request.plan().patch().pressurePa());
                             return engine.admitContact(DamageOrigin.SERVER, request);
                         }
 
@@ -378,13 +561,14 @@ class ShipCrashDriverIntegrationTest {
             var normal = new ModelVector(-1, 0, 0);
             // Equal masses, perfectly plastic: each side's impulse is the reduced mass times the closing speed.
             double impulse = mass / 2 * (speed - away);
+            var centre = new WorldVector((speed + away) / 2, 0, 0);
             var bodyA = new CollisionWitness.Body(sample(handleA, FRAME_A, propsA, velocityA, callback),
                     sample(handleA, FRAME_A, propsA, velocityA, callback),
-                    sample(handleA, FRAME_A, propsA, velocityA, callback + 1), FRAME_A, new BlockCell(2, 1, 0),
+                    sample(handleA, FRAME_A, propsA, centre, callback + 1), FRAME_A, new BlockCell(2, 1, 0),
                     entryA, normal, velocityA, Optional.of(new WorldVector(-impulse, 0, 0)));
             var bodyB = new CollisionWitness.Body(sample(handleB, FRAME_B, propsB, velocityB, callback),
                     sample(handleB, FRAME_B, propsB, velocityB, callback),
-                    sample(handleB, FRAME_B, propsB, velocityB, callback + 1), FRAME_B, new BlockCell(-2, 1, 0),
+                    sample(handleB, FRAME_B, propsB, centre, callback + 1), FRAME_B, new BlockCell(-2, 1, 0),
                     entryB, normal, velocityB, Optional.of(new WorldVector(impulse, 0, 0)));
             var witness = new CollisionWitness(FRAME_A.dimension(), bodyA, bodyB, FRAME_A.toWorld(entryA),
                     new WorldVector(-1, 0, 0), .5, speed - away, Optional.empty(),
@@ -408,15 +592,19 @@ class ShipCrashDriverIntegrationTest {
             var entryB = new ModelPoint(-2, 1.5, .5);
             var normal = new ModelVector(-1, 0, 0);
             var before = new WorldVector(0.5, 0, slip);
-            var after = new WorldVector(0, 0, slipAfter);
+            // Equal masses exchange the measured tangential impulse. No unmodelled thruster braking.
+            double delta = (slip - slipAfter) / 2;
+            var after = new WorldVector(0, 0, slip - delta);
             var bodyA = new CollisionWitness.Body(sample(handleA, FRAME_A, propsA, before, step),
                     sample(handleA, FRAME_A, propsA, before, step),
                     sample(handleA, FRAME_A, propsA, after, step + 1), FRAME_A, new BlockCell(2, 1, 0),
-                    entryA, normal, before, Optional.of(new WorldVector(-normalImpulse, 0, 0)));
+                    entryA, normal, before, Optional.of(new WorldVector(-normalImpulse, 0, -mass * delta)));
             var bodyB = new CollisionWitness.Body(sample(handleB, FRAME_B, propsB, WorldVector.ZERO, step),
                     sample(handleB, FRAME_B, propsB, WorldVector.ZERO, step),
-                    sample(handleB, FRAME_B, propsB, WorldVector.ZERO, step + 1), FRAME_B, new BlockCell(-2, 1, 0),
-                    entryB, normal, WorldVector.ZERO, Optional.of(new WorldVector(normalImpulse, 0, 0)));
+                    sample(handleB, FRAME_B, propsB, new WorldVector(0, 0, delta), step + 1), FRAME_B,
+                    new BlockCell(-2, 1, 0),
+                    entryB, normal, WorldVector.ZERO,
+                    Optional.of(new WorldVector(normalImpulse, 0, mass * delta)));
             var witness = new CollisionWitness(FRAME_A.dimension(), bodyA, bodyB, FRAME_A.toWorld(entryA),
                     new WorldVector(-1, 0, 0), .5, 0.5, Optional.empty(),
                     CollisionWitness.Confidence.MEASURED, new CollisionWitness.Engine("fake", "test"),
@@ -477,13 +665,17 @@ class ShipCrashDriverIntegrationTest {
 
         @Override
         public ShipResult<Cell> sample(ShipHandle target, Revision expected, BlockCell cell, TickStamp tick) {
+            if (missingFace && target.equals(handleB) && cell.equals(new BlockCell(-2, 2, 1))) {
+                return ShipResult.unavailable(dev.voidcraft.model.fault.FaultCode.REGION_NOT_RESIDENT);
+            }
             ShipKey ship = key(target);
             return world.blocks().sample(world.handleOf(ship), cell).map(block -> {
                 Sample material = block.solid() ? material(block.type()) : Sample.EMPTY;
                 var occupants = registry.inRegion(ship, BlockRegion.of(cell)).orElseThrow().stream()
                         .map(item -> new DamageOccupant(item.key(), cell, item.health())).toList();
                 SurfaceCellState surface = !block.solid() ? SurfaceCellState.EMPTY
-                        : boundary(cell) ? SurfaceCellState.EXTERIOR : SurfaceCellState.INTERIOR;
+                        : boundary(cell) && (!recessed || cell.y() == 1)
+                                ? SurfaceCellState.EXTERIOR : SurfaceCellState.INTERIOR;
                 return new Cell(surface, material, false, occupants);
             });
         }

@@ -1,6 +1,8 @@
 package dev.voidcraft.model.collision;
 
+import dev.voidcraft.model.damage.ContactSource;
 import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
@@ -35,11 +37,11 @@ import java.util.zip.CRC32;
 public final class ContactEpisodeCodec {
 
     /** The schema this build writes and reads. */
-    public static final short VERSION = 2;
+    public static final short VERSION = 3;
     /** The schema before Issue #664 (B6) stored each episode's contact authorization; read as an impact. */
     public static final short VERSION_WITHOUT_AUTHORIZATION = 1;
     /** The largest shard file this build reads or writes. */
-    public static final int MAX_BYTES = 256 * 1024;
+    public static final int MAX_BYTES = 32 * 1024 * 1024;
     /** The most episodes one shard holds. */
     public static final int MAX_EPISODES = 64;
 
@@ -129,7 +131,7 @@ public final class ContactEpisodeCodec {
             if (version > VERSION) {
                 throw new NewerEpisodeSchemaException("schema " + version + " is newer than " + VERSION);
             }
-            if (version != VERSION && version != VERSION_WITHOUT_AUTHORIZATION) {
+            if (version < VERSION_WITHOUT_AUTHORIZATION) {
                 throw new CorruptEpisodeFileException("unknown schema " + version);
             }
             CRC32 crc = new CRC32();
@@ -230,7 +232,9 @@ public final class ContactEpisodeCodec {
         out.writeLong(ledger.reserved());
         out.writeLong(ledger.consumed());
         for (WorkLedger.ReleaseReason reason : WorkLedger.ReleaseReason.values()) {
-            out.writeLong(ledger.released(reason));
+            if (reason.ordinal() <= WorkLedger.ReleaseReason.DORMANT_EXPIRED.ordinal()) {
+                out.writeLong(ledger.released(reason));
+            }
         }
         out.writeLong(e.sequence());
         out.writeByte(e.history().size());
@@ -251,6 +255,65 @@ public final class ContactEpisodeCodec {
         out.writeDouble(authorization.tolerance());
         out.writeDouble(authorization.closingSpeed());
         out.writeBoolean(authorization.exceeded());
+        out.writeLong(ledger.released(WorkLedger.ReleaseReason.RESPONSE_LIMIT));
+        out.writeLong(ledger.released(WorkLedger.ReleaseReason.RESISTED));
+        out.writeBoolean(e.progress().isPresent());
+        if (e.progress().isPresent()) {
+            var progress = e.progress().get();
+            out.writeLong(progress.allowance());
+            writeSide(out, progress.a());
+            writeSide(out, progress.b());
+        }
+    }
+
+    private static void writeSide(DataOutputStream out, Optional<CrushProgress.Side> side) throws IOException {
+        out.writeBoolean(side.isPresent());
+        if (side.isEmpty()) { return; }
+        var wave = side.get();
+        out.writeByte(wave.ordinal());
+        var r = wave.orientation();
+        writeTriple(out, r.x(), r.y(), r.z());
+        out.writeDouble(r.w());
+        out.writeLong(wave.frameVersion());
+        out.writeByte(wave.responsibility().ordinal());
+        writeTriple(out, wave.centre().x(), wave.centre().y(), wave.centre().z());
+        writeTriple(out, wave.area(), wave.closing(), wave.force());
+        out.writeDouble(wave.pressure());
+        out.writeBoolean(wave.opening());
+        out.writeShort(wave.layer());
+        out.writeShort(wave.waiting().size());
+        for (var candidate : wave.waiting()) {
+            var cell = candidate.cell();
+            out.writeByte(candidate.faces());
+            out.writeShort(cell.x() - (int) wave.centre().x());
+            out.writeShort(cell.y() - (int) wave.centre().y());
+            out.writeShort(cell.z() - (int) wave.centre().z());
+        }
+    }
+
+    private static Optional<CrushProgress.Side> readSide(DataInputStream in) throws IOException {
+        if (!in.readBoolean()) { return Optional.empty(); }
+        int ordinal = in.readUnsignedByte();
+        var rotation = new Rotation(in.readDouble(), in.readDouble(), in.readDouble(), in.readDouble());
+        long frame = in.readLong();
+        var role = pick(ContactSource.Responsibility.values(), in.readUnsignedByte());
+        var centre = new ModelPoint(in.readDouble(), in.readDouble(), in.readDouble());
+        double area = in.readDouble();
+        double speed = in.readDouble();
+        double force = in.readDouble();
+        double pressure = in.readDouble();
+        boolean opening = in.readBoolean();
+        int layer = in.readUnsignedShort();
+        int count = bounded(in.readUnsignedShort(), CrushProgress.Side.MAX_WAITING);
+        List<CrushProgress.Candidate> cells = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            int mask = in.readUnsignedByte();
+            var cell = new BlockCell((int) centre.x() + in.readShort(), (int) centre.y() + in.readShort(),
+                    (int) centre.z() + in.readShort());
+            cells.add(new CrushProgress.Candidate(cell, mask));
+        }
+        return Optional.of(new CrushProgress.Side(ordinal, rotation, frame, role, centre, area, speed, force,
+                layer, pressure, opening, cells));
     }
 
     private static EpisodeRecord read(DataInputStream in, short version) throws IOException {
@@ -312,9 +375,10 @@ public final class ContactEpisodeCodec {
         long consumed = in.readLong();
         Map<WorkLedger.ReleaseReason, Long> released = new EnumMap<>(WorkLedger.ReleaseReason.class);
         for (WorkLedger.ReleaseReason reason : WorkLedger.ReleaseReason.values()) {
-            released.put(reason, in.readLong());
+            if (reason.ordinal() <= WorkLedger.ReleaseReason.DORMANT_EXPIRED.ordinal()) {
+                released.put(reason, in.readLong());
+            }
         }
-        WorkLedger ledger = new WorkLedger(generated, pending, reserved, consumed, released);
         long sequence = in.readLong();
         int historyCount = bounded(in.readUnsignedByte(), EpisodeRecord.MAX_HISTORY);
         List<EpisodeRecord.Transition> history = new ArrayList<>(historyCount);
@@ -327,14 +391,21 @@ public final class ContactEpisodeCodec {
         long progressTick = in.readLong();
         long dormantSince = in.readLong();
         ContactAuthorization authorization = ContactAuthorization.LEGACY;
-        if (version >= VERSION) {
+        if (version >= 2) {
             authorization = new ContactAuthorization(pick(ContactAuthorization.Kind.values(), in.readUnsignedByte()),
                     pick(ContactAuthorization.Cause.values(), in.readUnsignedByte()), in.readDouble(),
                     in.readDouble(), in.readBoolean());
         }
+        if (version >= 3) {
+            released.put(WorkLedger.ReleaseReason.RESPONSE_LIMIT, in.readLong());
+            released.put(WorkLedger.ReleaseReason.RESISTED, in.readLong());
+        }
+        Optional<CrushProgress> progress = version >= 3 && in.readBoolean()
+                ? Optional.of(new CrushProgress(in.readLong(), readSide(in), readSide(in))) : Optional.empty();
+        WorkLedger ledger = new WorkLedger(generated, pending, reserved, consumed, released);
         return new EpisodeRecord(id, handleA, handleB, state, held, patches, first, last, watermark, apart,
                 separated, armed, pulses, continuing, entries, slices, nextSlice, ledger, sequence, history,
-                openedTick, progressTick, dormantSince, authorization);
+                openedTick, progressTick, dormantSince, authorization, progress);
     }
 
     private static <T> T pick(T[] values, int ordinal) throws IOException {

@@ -19,7 +19,18 @@ public interface CollisionBodyPort {
     /** A solid reference cell opposite the range's +X and +Z carves, selected once after the census. */
     dev.voidcraft.model.space.BlockCell referenceCell(Body body);
 
-    record Blocks(long count, String digest, int regionCells, String regionDigest) { }
+    /** A complete extent scan is only allowed for small range bodies. */
+    static boolean fullCensus(BlockRegion extent) {
+        return extent.cellCount() <= 1_000_000;
+    }
+
+    /** The region is always measured. A missing whole-hull census is explicit, never reported as an empty hull. */
+    record Blocks(long count, String digest, int regionCells, String regionDigest) {
+        public static Blocks patch(BlockRegion region, String digest) {
+            if (region.cellCount() > 729) { throw new IllegalArgumentException("oversized range patch"); }
+            return new Blocks(-1, "", (int) region.cellCount(), digest);
+        }
+    }
     /**
      * One point of an engine-reported contact (#644, ADR-0166), copied as the engine gave it: world position, the
      * engine's normal, its separation in metres (negative is penetration) and relative velocity (A minus B).
@@ -36,9 +47,11 @@ public interface CollisionBodyPort {
     Body body(String token);
     void struckFace(Body body, String axis, double direction);
     double supportHeight(Body body);
-    void move(Body body, WorldPoint position, WorldVector velocity, WorldVector spin);
+    void move(Body body, WorldPoint position, WorldVector velocity, WorldVector spin, boolean opposing);
     String fixture(CollisionCommand.Fixture request, DimensionKey dimension);
     Blocks blocks(Body body);
+    /** Invalidate the range census for silent, successfully committed damage transactions. */
+    void damaged(dev.voidcraft.model.damage.DamagePlan plan);
     void observe(List<ShipHandle> bodies);
     List<Observation> drain();
     long dropped();

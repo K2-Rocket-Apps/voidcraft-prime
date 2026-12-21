@@ -58,7 +58,7 @@ public final class TurboliftDirectory {
     public static boolean inService(ComponentRecord pad) {
         return pad.health().isIntact()
                 && pad.operatingState() != ComponentOperatingState.DESTROYED
-                && pad.operatingState() != ComponentOperatingState.INOPERATIVE;
+                && !pad.operatingState().inoperative();
     }
 
     /**

@@ -8,12 +8,13 @@ import dev.voidcraft.client.audio.CombatAudio.HullVantage;
 import dev.voidcraft.client.audio.CombatCueProfile;
 import dev.voidcraft.client.audio.CuePlay;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.collision.CollisionSoundPlan.Material;
+import dev.voidcraft.client.collision.CollisionSoundPlan.Planned;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.collision.CollisionCue.Against;
 import dev.voidcraft.model.collision.CollisionCue.Band;
+import dev.voidcraft.model.collision.CollisionCue.Fracture;
 import dev.voidcraft.model.collision.CollisionCue.Kind;
-import dev.voidcraft.client.collision.CollisionSoundPlan.Material;
-import dev.voidcraft.client.collision.CollisionSoundPlan.Planned;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +32,31 @@ final class CollisionSoundPlanTest {
     }
 
     @Test
+    void machineryAndStoneBreakWithTheirOwnSounds() {
+        for (var fracture : List.of(Fracture.STONE, Fracture.MACHINERY)) {
+            var material = Material.of(fracture);
+            var expected = fracture == Fracture.STONE ? CombatCue.COLLISION_ROCK_BREAK
+                    : CombatCue.COLLISION_MACHINE_BREAK;
+            assertTrue(cues(plan(Kind.CRUSH, Band.HEAVY, Against.SHIP, material, HullVantage.OUTSIDE))
+                    .contains(expected));
+            assertFalse(cues(plan(Kind.CONTACT_CUE, Band.HEAVY, Against.SHIP, material, HullVantage.OUTSIDE))
+                    .contains(expected));
+        }
+        assertEquals(Material.ARMOR, Material.of(Fracture.ARMOR));
+        assertEquals(Material.GLASS, Material.of(Fracture.GLASS));
+    }
+
+    @Test
+    void exteriorVacuumStopsAirborneSoundAndOcclusionMufflesButKeepsHullConduction() {
+        assertEquals(0, CollisionSoundPlan.transmission(HullVantage.OUTSIDE, true, false));
+        assertEquals(1, CollisionSoundPlan.transmission(HullVantage.OUTSIDE, false, false));
+        assertTrue(CollisionSoundPlan.transmission(HullVantage.OUTSIDE, false, true) < 1);
+        for (var aboard : List.of(HullVantage.ABOARD_NEAR, HullVantage.ABOARD_FAR)) {
+            assertTrue(CollisionSoundPlan.transmission(aboard, true, true) > 0);
+        }
+    }
+
+    @Test
     void eachCrushBandHasItsOwnImpact() {
         assertEquals(List.of(CombatCue.COLLISION_BUMP),
                 cues(plan(Kind.CRUSH, Band.LIGHT, Against.SHIP, Material.PLATING, HullVantage.OUTSIDE)));
@@ -40,6 +66,13 @@ final class CollisionSoundPlanTest {
                 cues(plan(Kind.CRUSH, Band.HEAVY, Against.SHIP, Material.PLATING, HullVantage.OUTSIDE)));
         assertEquals(List.of(CombatCue.COLLISION_IMPACT_SEVERE, CombatCue.COLLISION_CRUSH),
                 cues(plan(Kind.CRUSH, Band.SEVERE, Against.SHIP, Material.PLATING, HullVantage.OUTSIDE)));
+    }
+
+    @Test
+    void strikingACliffSidewaysDoesNotSoundLikeALanding() {
+        assertEquals(List.of(CombatCue.COLLISION_IMPACT_HEAVY, CombatCue.COLLISION_CRUSH),
+                cues(CollisionSoundPlan.plan(Kind.CRUSH, Band.HEAVY, Against.GROUND, Material.ARMOR,
+                        HullVantage.OUTSIDE, CONFIG, 1, 0)));
     }
 
     @Test

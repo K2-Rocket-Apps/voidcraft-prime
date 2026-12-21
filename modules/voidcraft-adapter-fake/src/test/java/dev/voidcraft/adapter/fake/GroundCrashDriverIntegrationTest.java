@@ -9,6 +9,8 @@ import dev.voidcraft.domain.collision.CollisionWitnessTracker;
 import dev.voidcraft.domain.collision.ContactCrushPlanner;
 import dev.voidcraft.domain.collision.ContactCrushView;
 import dev.voidcraft.domain.collision.ContactEpisodeBook;
+import dev.voidcraft.domain.collision.ContactSliceCoordinator;
+import dev.voidcraft.domain.collision.ContactSliceJournal;
 import dev.voidcraft.domain.collision.GroundContactColumns;
 import dev.voidcraft.domain.collision.GroundCrashDriver;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
@@ -93,6 +95,384 @@ class GroundCrashDriverIntegrationTest {
                 CollisionConfig.GATES_OFF.caps(), calibrated ? Optional.of(CALIBRATION) : Optional.empty());
     }
 
+    private Rig excavator(double speed) {
+        return new Rig(new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE,
+                CollisionGate.TERRAIN_DEFORMATION), EnumSet.allOf(CollisionDimension.class),
+                CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION)), speed, 100_000);
+    }
+
+    @Test
+    void retiredShardCannotReopenAnUnprunedCheckpoint() throws Exception {
+        var rig = new Rig(config(true, true), 100, 100_000);
+        rig.driver.limitRangeSlice(2);
+        rig.crash();
+        rig.tick();
+        assertTrue(!ContactSliceJournal.recover(List.of(), rig.receipts.values()).isEmpty());
+        var writes = new java.util.ArrayList<ContactSliceJournal.Entry>();
+        ContactSliceJournal journal = new ContactSliceJournal() {
+            public void write(Entry entry) { writes.add(entry); }
+            public void remove(Key key) { throw new IllegalStateException("interrupted before prune"); }
+        };
+        var empty = new ContactEpisodeBook.ShardWrite(rig.ship, List.of(), Map.of());
+        journal.beforeShard(empty, rig.receipts.values());
+        writes.forEach(entry -> rig.receipts.put(entry.key(), entry));
+        assertTrue(ContactSliceJournal.recover(List.of(), rig.receipts.values()).isEmpty());
+    }
+
+    @Test
+    void offsetKeelPaysForAllOverlappingGroundCellsOnceAcrossSharedSeams() {
+        Rig rig = excavator(120);
+        rig.shift = .375;
+        rig.crash();
+        rig.tick();
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(32 * 256_000L, slice.consumedB());
+        assertEquals(slice.consumedA() + slice.consumedB(), rig.episodeOrRecent().ledger().consumed());
+        assertEquals(32, rig.dug.size());
+        for (int x = -1; x <= 2; x++) {
+            for (int z = -1; z <= 2; z++) {
+                assertTrue(rig.dug.contains(new BlockCell(x, 63, z)));
+                assertTrue(rig.dug.contains(new BlockCell(x, 62, z)));
+            }
+        }
+    }
+
+    @Test
+    void simultaneousSeparatedKeelContactsShareTheOpeningWorkAndBothReachStone() {
+        Rig single = excavator(120);
+        single.crash();
+        single.tick();
+        for (double slope : new double[] {0, .000076}) {
+            Rig rig = excavator(120);
+            rig.extra = 2;
+            rig.slope = slope;
+            rig.crash();
+            rig.tick();
+            var event = rig.episodeOrRecent();
+            assertEquals(2, event.patches().size());
+            assertEquals(single.episodeOrRecent().ledger().generated(), event.ledger().generated());
+            assertTrue(rig.dug.contains(new BlockCell(2, 63, 0)), rig.dug::toString);
+            assertTrue(rig.dug.contains(new BlockCell(2, 62, 0)));
+            assertEquals(20, rig.dug.size());
+            var slice = event.slices().get(0);
+            assertEquals(20 * 256_000L, slice.consumedB());
+            assertEquals(slice.consumedA() + slice.consumedB(), event.ledger().consumed());
+        }
+    }
+
+    @Test
+    void revalidatedEarlierRidgeEntrySharesOnlyItsConfirmedResponse() {
+        Rig rig = excavator(120);
+        rig.extra = 2;
+        rig.previousEntry = true;
+        rig.slope = .000076;
+        rig.crash();
+        rig.tick();
+        var event = rig.episodeOrRecent();
+        assertEquals(2, event.patches().size());
+        assertTrue(rig.dug.contains(new BlockCell(2, 63, 0)), rig.dug::toString);
+        assertEquals(20 * 256_000L, event.slices().get(0).consumedB());
+    }
+
+    @Test
+    void aProtectedExtraContactDoesNotSpendItsRayOrPermitExcavationBehindIt() {
+        Rig rig = excavator(120);
+        rig.extra = 2;
+        rig.denied.add(new BlockCell(2, 63, 0));
+        rig.crash();
+        rig.tick();
+        assertEquals(18, rig.dug.size());
+        assertTrue(!rig.dug.contains(new BlockCell(2, 62, 0)));
+        assertEquals(18 * 256_000L, rig.episodeOrRecent().slices().get(0).consumedB());
+    }
+
+    @Test
+    void anotherWitnessOnAnAlreadyMeasuredColumnCannotWidenTheExcavation() {
+        Rig rig = excavator(120);
+        rig.extra = 1;
+        rig.crash();
+        rig.tick();
+        assertEquals(18, rig.dug.size());
+        assertEquals(18 * 256_000L, rig.episodeOrRecent().slices().get(0).consumedB());
+    }
+
+    @Test
+    void aWholeResponseInsideOneServerTickStillSharesItsOpeningWorkWithStone() {
+        // Flight 16 recorded admission, separation and the opening receipt in tick 326.
+        Rig rig = excavator(120);
+        rig.clearWithinReport = true;
+        rig.crash();
+        assertTrue(rig.episodeOrRecent().separated());
+        rig.tick();
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(18 * 256_000L, slice.consumedB());
+        assertEquals(slice.consumedA() + slice.consumedB(), rig.episodeOrRecent().ledger().consumed());
+        assertEquals(18, rig.dug.size());
+    }
+
+    @Test
+    void evenAnOpeningStrikeThatAlreadyClearedMustRespectALateVeto() {
+        Rig rig = excavator(120);
+        rig.clearWithinReport = true;
+        rig.crash();
+        rig.driver.resolve(rig.world.tick());
+        assertTrue(rig.dug.isEmpty());
+        rig.denied.add(new BlockCell(0, 63, 0));
+        rig.driver.commit(rig.world.tick());
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(16 * 256_000L, slice.consumedB());
+        assertEquals(2 * 256_000L, slice.refused());
+        assertTrue(!rig.dug.contains(new BlockCell(0, 62, 0)));
+    }
+
+    @Test
+    void aSeparatedContactCannotExcavateReplacementGroundOnALaterTick() {
+        Rig rig = excavator(120);
+        rig.clearWithinReport = true;
+        rig.crash();
+        assertTrue(rig.episodeOrRecent().separated());
+        rig.world.advanceTick();
+        rig.tick();
+        assertTrue(rig.dug.isEmpty());
+    }
+
+    @Test
+    void aTwoMetreIntrusionPaysForTwoLayersOfRockInsideTheActualKeel() {
+        Rig rig = excavator(120);
+        rig.crash();
+        rig.tick();
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(18 * 256_000L, slice.consumedB());
+        assertTrue(slice.consumedA() > 0);
+        assertEquals(slice.consumedA() + slice.consumedB(), rig.episodeOrRecent().ledger().consumed());
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                assertTrue(rig.dug.contains(new BlockCell(x, 63, z)));
+                assertTrue(rig.dug.contains(new BlockCell(x, 62, z)));
+            }
+        }
+        assertEquals(18, rig.dug.size());
+        rig.driver.commit(rig.world.tick());
+        assertEquals(18, rig.dug.size());
+    }
+
+    @Test
+    void aPitchedKeelReachesRockAcrossTheClearanceBeforeTheContactPlane() {
+        // Flight layerh: two centroids still had 6.7 mm and 27.9 mm of clearance.
+        assertTiltedExcavation(.25);
+    }
+
+    @Test
+    void aPitchedKeelAtTheGridBoundaryStillFindsTheRockUnderEachColumn() {
+        assertTiltedExcavation(0);
+    }
+
+    private void assertTiltedExcavation(double offset) {
+        Rig rig = excavator(120);
+        rig.offset = offset;
+        rig.tilt = .02;
+        rig.crash();
+        rig.tick();
+        assertTrue(rig.dug.contains(new BlockCell(1, 63, 0)), rig.dug::toString);
+        assertTrue(rig.dug.contains(new BlockCell(1, 62, 0)), rig.dug::toString);
+        assertTrue(!rig.dug.contains(new BlockCell(1, 61, 0)));
+        assertEquals(256_000L * rig.dug.size(), rig.episodeOrRecent().slices().get(0).consumedB());
+    }
+
+    @Test
+    void aHullNormalAtTheRidgeStillLetsEachCentroidReachTheTerrainFace() {
+        // Ridge flight 5: contact on the terrain voxel face, SAT normal tilted by 0.0237 rad.
+        // Rotate the impact onto the ground and retain the tilt between the hull and the world.
+        Rig rig = excavator(138);
+        rig.tilt = Math.asin(.02370123378470349);
+        rig.hullNormal = true;
+        rig.geology.put(new BlockCell(1, 63, 0), Sample.EMPTY);
+        rig.crash();
+        rig.tick();
+        assertTrue(rig.dug.contains(new BlockCell(0, 63, 0)), rig.dug::toString);
+        assertTrue(rig.dug.contains(new BlockCell(0, 62, 0)), rig.dug::toString);
+        assertTrue(!rig.dug.contains(new BlockCell(1, 62, 0)), rig.dug::toString);
+        assertEquals(256_000L * rig.dug.size(), rig.episodeOrRecent().slices().get(0).consumedB());
+    }
+
+    @Test
+    void airBeyondTheWitnessPlaneStillStopsTheExcavationRay() {
+        Rig rig = excavator(120);
+        rig.tilt = .02;
+        rig.geology.put(new BlockCell(1, 63, 0), Sample.EMPTY);
+        rig.crash();
+        rig.tick();
+        assertTrue(!rig.dug.contains(new BlockCell(1, 62, 0)));
+    }
+
+    @Test
+    void overlappingRaysCannotCutAProtectedTileOrChargeTwiceForItsBacking() {
+        Rig rig = excavator(120);
+        rig.shift = .375;
+        rig.denied.add(new BlockCell(0, 63, 0));
+        rig.crash();
+        rig.driver.resolve(rig.world.tick());
+        assertTrue(rig.dug.isEmpty());
+        rig.denied.add(new BlockCell(1, 63, 1));
+        rig.driver.commit(rig.world.tick());
+        assertEquals(28, rig.dug.size());
+        for (int y = 62; y <= 63; y++) {
+            assertTrue(!rig.dug.contains(new BlockCell(0, y, 0)));
+            assertTrue(!rig.dug.contains(new BlockCell(1, y, 1)));
+        }
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(28 * 256_000L, slice.consumedB());
+        assertEquals(2 * 256_000L, slice.refused());
+        assertEquals(slice.consumedA() + slice.consumedB(), rig.episodeOrRecent().ledger().consumed());
+    }
+
+    @Test
+    void aProtectedColumnOrARevocationBetweenPlanningAndCommitShieldsItsBacking() {
+        Rig rig = excavator(120);
+        rig.denied.add(new BlockCell(0, 63, 0));
+        rig.crash();
+        rig.driver.resolve(rig.world.tick());
+        assertTrue(rig.dug.isEmpty());
+        rig.denied.add(new BlockCell(1, 63, 1));
+        rig.driver.commit(rig.world.tick());
+        assertEquals(14, rig.dug.size());
+        assertTrue(rig.dug.stream().noneMatch(cell -> cell.x() == cell.z() && cell.x() >= 0));
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(14 * 256_000L, slice.consumedB());
+        assertEquals(2 * 256_000L, slice.refused());
+    }
+
+    @Test
+    void openingReservationRetryDoesNotDropExcavation() {
+        Rig rig = excavator(120);
+        rig.crash();
+        rig.failWrite = true;
+        rig.tick();
+        assertEquals(0, rig.dug.size());
+        rig.failWrite = false;
+        rig.tick();
+        assertEquals(18, rig.dug.size(), rig.driver.recent().toString());
+    }
+
+    @Test
+    void naturalCanopyAndRockBehindItEachRequireTheirOwnWork() {
+        // Ridge 18b. Every one of the six occupied first reads was spruce leaves.
+        Rig rig = excavator(120);
+        var leaves = new Sample(new BlockTypeId("minecraft", "spruce_leaves"), true, .2, .2);
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                rig.geology.put(new BlockCell(x, 63, z), leaves);
+            }
+        }
+        rig.crash();
+        rig.tick();
+        var slice = rig.episodeOrRecent().slices().get(0);
+        assertEquals(18, rig.dug.size());
+        assertEquals(9 * (120_200L + 256_000L), slice.consumedB());
+        assertEquals(slice.consumedA() + slice.consumedB(), rig.episodeOrRecent().ledger().consumed());
+    }
+
+    @Test
+    void noCutThroughProtectedReplacedOrUnrecognisedFoliage() {
+        Rig rig = excavator(120);
+        var oak = new Sample(new BlockTypeId("minecraft", "oak_leaves"), true, .2, .2);
+        var other = new Sample(new BlockTypeId("mod", "oak_leaves"), true, .2, .2);
+        rig.geology.put(new BlockCell(-1, 63, 0), other);
+        rig.geology.put(new BlockCell(0, 63, 0), oak);
+        rig.geology.put(new BlockCell(1, 63, 0), oak);
+        rig.crash();
+        rig.driver.resolve(rig.world.tick());
+        rig.denied.add(new BlockCell(0, 63, 0));
+        rig.geology.put(new BlockCell(1, 63, 0), other);
+        rig.driver.commit(rig.world.tick());
+        assertEquals(12, rig.dug.size());
+        assertTrue(rig.dug.stream().noneMatch(cell -> cell.z() == 0));
+        assertEquals(2 * (120_200L + 256_000L), rig.episodeOrRecent().slices().get(0).refused());
+    }
+
+    @Test
+    void replacementUnknownConstructionAndBedrockAreNeverExcavated() {
+        Rig rig = excavator(120);
+        rig.geology.put(new BlockCell(0, 63, 0), new Sample(new BlockTypeId("minecraft", "bedrock"), true, -1, 0));
+        rig.geology.put(new BlockCell(1, 63, 0), new Sample(new BlockTypeId("mod", "machine"), true, 1, 0));
+        rig.crash();
+        rig.driver.resolve(rig.world.tick());
+        rig.geology.put(new BlockCell(-1, 63, 0), new Sample(new BlockTypeId("minecraft", "dirt"), true, 1, 0));
+        rig.driver.commit(rig.world.tick());
+        assertEquals(12, rig.dug.size());
+        assertTrue(rig.dug.stream().noneMatch(cell -> cell.z() == 0));
+    }
+
+    @Test
+    void aLevelSlidingFootprintCutsTheLeadingEdgeWithoutChargingTheSameRockTwice() {
+        var cfg = new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE,
+                CollisionGate.SCRAPE_DAMAGE, CollisionGate.TERRAIN_DEFORMATION),
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
+        for (int sign : List.of(-1, 1)) {
+            Rig rig = new Rig(cfg, 1.5, 100_000);
+            rig.crash();
+            rig.tick();
+            rig.slide(sign * 120, sign * 80, 300_000, 0);
+            rig.tick();
+            assertEquals(15, rig.dug.size(), rig.driver.describe());
+            assertEquals(15, Set.copyOf(rig.dug).size());
+            for (int x = -1; x <= 3; x++) {
+                for (int z = -1; z <= 1; z++) {
+                    assertTrue(rig.dug.contains(new BlockCell(sign * x, 63, z)));
+                }
+            }
+            assertEquals(15 * 86_800L, rig.episodeOrRecent().slices().stream()
+                    .mapToLong(EpisodeRecord.Slice::consumedB).sum());
+        }
+    }
+
+    @Test
+    void aSlidingFootprintCutsTheLeadingEdgeWithoutChargingTheSameRockTwice() {
+        var cfg = new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE,
+                CollisionGate.SCRAPE_DAMAGE, CollisionGate.TERRAIN_DEFORMATION),
+                EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
+        for (int sign : List.of(-1, 1)) {
+            Rig rig = new Rig(cfg, 1.5, 100_000);
+            rig.crash();
+            rig.tick();
+            rig.slide(sign * 120, sign * 80, 300_000);
+            rig.tick();
+            assertEquals(15, rig.dug.size(), rig.driver.describe());
+            assertEquals(15, Set.copyOf(rig.dug).size());
+            for (int x = -1; x <= 3; x++) {
+                for (int z = -1; z <= 1; z++) {
+                    assertTrue(rig.dug.contains(new BlockCell(sign * x, 63, z)));
+                }
+            }
+            assertEquals(15 * 86_800L, rig.episodeOrRecent().slices().stream()
+                    .mapToLong(EpisodeRecord.Slice::consumedB).sum());
+        }
+    }
+
+    @Test
+    void aCommittedGroundSliceNeverReexcavatesAfterAReboot() throws Exception {
+        Rig rig = excavator(120);
+        rig.crash();
+        rig.tick();
+        long paid = rig.episodeOrRecent().ledger().consumed();
+        assertEquals(18, rig.dug.size());
+        rig.restart();
+        rig.dug.clear(); // replacement terrain in the same place
+        rig.tick();
+        assertTrue(rig.dug.isEmpty());
+        assertTrue(rig.episodeOrRecent().ledger().consumed() >= paid);
+    }
+
+    @Test
+    void excavationRequiresBothWorkAndAnOperatorGrant() {
+        for (Rig rig : List.of(new Rig(config(true, true), 120, 100_000), excavator(2),
+                new Rig(config(true, false), 120, 100_000))) {
+            rig.crash();
+            rig.tick();
+            assertTrue(rig.dug.isEmpty());
+        }
+    }
+
     @Test
     void aHardLandingCrushesTheKeelAndSettlesExactlyTheWorkItUsed() {
         Rig rig = new Rig(config(true, true), 60, 20_000);
@@ -136,9 +516,119 @@ class GroundCrashDriverIntegrationTest {
         assertEquals(after.ledger().consumed(), impact.joules());
     }
 
+    @Test
+    void elasticReboundAndGentleSettlingHaveNoDeformationWork() {
+        for (double speed : List.of(2.0, 60.0)) {
+            Rig rig = new Rig(config(true, true), speed, 20_000);
+            rig.crash(speed == 2 ? 0 : speed);
+            rig.tick();
+            assertEquals(75, rig.world.placedBlocks(rig.ship).size());
+            var ledger = rig.episodeOrRecent().ledger();
+            assertEquals(0, ledger.consumed());
+            assertEquals(ledger.generated(), ledger.releasedTotal());
+        }
+    }
+
+    @Test
+    void committedWaveRestartsWithoutTheOriginalWitnessOrReplayingTheKeel() throws Exception {
+        var control = new Rig(config(true, true), 100, 100_000);
+        var rebooted = new Rig(config(true, true), 100, 100_000);
+        for (Rig rig : List.of(control, rebooted)) {
+            rig.driver.limitRangeSlice(2);
+            rig.crash();
+            rig.tick();
+            long first = rig.episode().ledger().consumed();
+            assertTrue(first > 0);
+            rig.tick();
+            assertEquals(first, rig.episode().ledger().consumed(), "awaiting surface publication");
+            if (rig == rebooted) {
+                rig.restart();
+                rig.driver.limitRangeSlice(2);
+                assertEquals(first, rig.episode().ledger().consumed());
+            }
+            for (int step = 2; step < 120; step++) {
+                rig.revision = new ContactCrushView.Revision(1, step);
+                rig.tick();
+            }
+            var ledger = rig.episodeOrRecent().ledger();
+            assertTrue(ledger.consumed() > first, rig.driver.recent().toString());
+            assertEquals(0, ledger.pending() + ledger.reserved());
+            assertEquals(ledger.generated(), ledger.consumed() + ledger.releasedTotal());
+        }
+        assertEquals(control.episodeOrRecent().ledger(), rebooted.episodeOrRecent().ledger());
+        assertEquals(control.world.placedBlocks(control.ship), rebooted.world.placedBlocks(rebooted.ship));
+    }
+
+    @Test
+    void recoveringTheFirstCommittedJournalWithoutAShardKeepsTheNextWave() {
+        var rig = new Rig(config(true, true), 100, 100_000);
+        rig.driver.limitRangeSlice(2);
+        rig.crash();
+        rig.tick();
+        var first = rig.episode();
+        long paid = first.ledger().consumed();
+        assertTrue(paid > 0);
+        var journals = rig.receipts.values();
+        rig.book = new ContactEpisodeBook(2, Set.of());
+        rig.book.rehydrate(ContactSliceJournal.recover(List.of(), journals),
+                ContactSliceJournal.probe(journals, List.of()), rig.world.tick().tick());
+        rig.bindDriver();
+        assertEquals(first.nextSlice(), rig.episode().nextSlice());
+        assertEquals(paid, rig.episode().ledger().consumed());
+        assertEquals(0, rig.episode().ledger().reserved());
+        for (int step = 2; step < 10; step++) {
+            rig.revision = new ContactCrushView.Revision(1, step);
+            rig.tick();
+        }
+        assertTrue(rig.episodeOrRecent().ledger().consumed() > paid);
+    }
+
     private static CollisionConfig scrapes() {
         return new CollisionConfig(EnumSet.of(CollisionGate.SHIP_TERRAIN_DAMAGE, CollisionGate.SCRAPE_DAMAGE),
                 EnumSet.allOf(CollisionDimension.class), CollisionConfig.GATES_OFF.caps(), Optional.of(CALIBRATION));
+    }
+
+    private static CollisionConfig paged(CollisionConfig base, int cells) {
+        var c = base.caps();
+        var caps = new dev.voidcraft.model.collision.CollisionCaps(c.maxJoulesPerEpisode(), cells,
+                c.maxPendingEpisodesPerShip(), c.maxPendingEpisodesServer(), c.maxImpactSpeed(), c.shockPermille());
+        return new CollisionConfig(base.gates(), base.dimensions(), caps, Optional.of(CALIBRATION));
+    }
+
+    @Test
+    void aSingleCellPageKeepsTheRestOfTheMeasuredFaceAheadOfTheBacking() {
+        var base = config(true, true);
+        var cfg = paged(base, 1);
+        Rig rig = new Rig(cfg, 180, 20_000);
+        rig.crash();
+        rig.tick();
+        var progress = rig.book.drainDirty().get(0).episodes().get(0).progress().orElseThrow();
+        for (var side : List.of(progress.a().orElseThrow())) {
+            assertTrue(side.opening(), side.toString());
+            assertEquals(8, side.layer(), rig.driver.recent() + " " + side);
+            assertEquals(8, side.waiting().stream().limit(8).map(cut -> cut.cell()).distinct().count());
+        }
+    }
+
+    @Test
+    void aSmallPageCannotMultiplyScrapePressure() {
+        assertEquals(scrapePressure(9), scrapePressure(1), 1e-5);
+    }
+
+    private static double scrapePressure(int cells) {
+        var base = scrapes();
+        var cfg = paged(base, cells);
+        Rig rig = new Rig(cfg, 1.5, 20_000);
+        rig.crash();
+        for (int i = 0; i < 4; i++) {
+            rig.tick();
+        }
+        for (int step = 0; step < 20 && rig.scrapePressures.isEmpty(); step++) {
+            rig.slide(30 - step, 29 - step, 20_000 * 9.81 * 0.05 * 12);
+            rig.tick();
+        }
+        assertTrue(!rig.scrapePressures.isEmpty(), rig.driver.recent().toString());
+        return rig.scrapePressures.get(0);
     }
 
     @Test
@@ -366,13 +856,18 @@ class GroundCrashDriverIntegrationTest {
     }
 
     private static final class Rig implements ContactCrushView, CollisionMaterialPort {
+        final List<Double> scrapePressures = new java.util.ArrayList<>();
+        final Map<BlockCell, Sample> geology = new LinkedHashMap<>();
+        final List<BlockCell> dug = new ArrayList<>();
+        final Set<BlockCell> denied = new java.util.HashSet<>();
         final FakeShipWorld world = new FakeShipWorld();
         final ShipKey ship;
         final ShipHandle handle;
         final DamageState state = new DamageState(DamageRuntimeConfig.defaults());
         final DamageEngine engine;
-        final ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
-        final GroundCrashDriver driver;
+        ContactEpisodeBook book = new ContactEpisodeBook(1, Set.of());
+        GroundCrashDriver driver;
+        final Map<ContactSliceJournal.Key, ContactSliceJournal.Entry> receipts = new LinkedHashMap<>();
         final CollisionConfig config;
         final double speed;
         final double mass;
@@ -438,7 +933,24 @@ class GroundCrashDriverIntegrationTest {
             handle = world.handleOf(ship);
             shields.bindActiveFrames(world.directory(), world.state(), world.tick());
             engine.beginTick(world.tick());
-            driver = new GroundCrashDriver(book, () -> this.config, new GroundContactColumns(this),
+            bindDriver();
+        }
+
+        boolean failWrite;
+
+        void bindDriver() {
+            var journal = new ContactSliceJournal() {
+                @Override
+                public void write(Entry entry) {
+                    if (failWrite) { throw new IllegalStateException("disk unavailable"); }
+                    receipts.put(entry.key(), entry);
+                }
+
+                @Override
+                public void remove(Key key) { receipts.remove(key); }
+            };
+            var coordinator = new ContactSliceCoordinator(book, journal, ContactSliceCoordinator.Faults.NONE);
+            driver = new GroundCrashDriver(book, coordinator, () -> this.config, new GroundContactColumns(this),
                     new GroundCrashDriver.Damage() {
                         @Override
                         public Optional<ContactCrushPlanner> planner() {
@@ -462,6 +974,9 @@ class GroundCrashDriverIntegrationTest {
 
                         @Override
                         public DamageResult<DamagePlan> admit(ContactDamageRequest request) {
+                            if (request.plan().patch().scrape()) {
+                                scrapePressures.add(request.plan().patch().pressurePa());
+                            }
                             return engine.admitContact(DamageOrigin.SERVER, request);
                         }
 
@@ -480,41 +995,104 @@ class GroundCrashDriverIntegrationTest {
                             engine.abandonContact(plan);
                         }
                     });
+            driver.useTerrain(new dev.voidcraft.domain.collision.TerrainFracture(this,
+                    new MechanicalMaterialCatalog(new ComponentDiscoveryCatalog()), (dimension, cell, sample) ->
+                            denied.contains(cell) ? Optional.empty()
+                                    : Optional.of(() -> !denied.contains(cell) && dug.add(cell))));
         }
 
+        void restart() throws Exception {
+            var saved = book.drainDirty().get(0);
+            var bytes = dev.voidcraft.model.collision.ContactEpisodeCodec.encode(ship, saved.episodes());
+            var loaded = dev.voidcraft.model.collision.ContactEpisodeCodec.decode(ship, bytes);
+            assertEquals(saved.episodes(), loaded);
+            assertTrue(loaded.get(0).progress().isPresent());
+            book = new ContactEpisodeBook(2, Set.of());
+            book.rehydrate(loaded, ContactEpisodeBook.CommitProbe.NOTHING_COMMITS, world.tick().tick());
+            bindDriver();
+        }
+
+        private boolean clearWithinReport;
+
         void crash() {
-            var entry = new ModelPoint(.5, 0, .5);
+            crash(0);
+        }
+
+        private boolean hullNormal;
+        private double tilt;
+        private double shift;
+        private int extra;
+        private boolean previousEntry;
+        private double slope;
+        private double offset = .25;
+
+        void crash(double rebound) {
+            var frame = tilt == 0 && shift == 0 ? FRAME : new ShipFrame(FRAME.dimension(), ModelPoint.ORIGIN,
+                    new WorldPoint(tilt == 0 ? shift : offset, 64, shift),
+                    Rotation.ofAxisAngle(0, 0, 1, tilt), 1);
+            var entry = new ModelPoint(tilt == 0 ? .5 : 0, 0, .5);
+            var normal = hullNormal ? frame.toWorld(new ModelVector(0, 1, 0)) : new WorldVector(0, 1, 0);
             var velocity = new WorldVector(0, -speed, 0);
             var props = new MassProperties(mass, new ModelPoint(.5, 1.5, .5));
             var before = sample(props, velocity, callback);
-            var after = sample(props, velocity, callback + 1);
-            var body = new CollisionWitness.Body(before, before, after, FRAME, new BlockCell(0, 0, 0), entry,
-                    new ModelVector(0, 1, 0), velocity, Optional.of(new WorldVector(0, mass * speed, 0)));
+            var after = sample(props, new WorldVector(0, rebound, 0), callback + 1);
+            var body = new CollisionWitness.Body(before, before, after, frame, new BlockCell(0, 0, 0), entry,
+                    frame.toModel(normal), velocity,
+                    Optional.of(new WorldVector(0, mass * (speed + rebound), 0)));
             var witness = new CollisionWitness(FRAME.dimension(), body,
-                    new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), FRAME.toWorld(entry),
-                    new WorldVector(0, 1, 0), .5, speed, Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                    new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), frame.toWorld(entry),
+                    normal, .5, -velocity.dot(normal), Optional.empty(), CollisionWitness.Confidence.MEASURED,
                     new CollisionWitness.Engine("fake", "test"),
                     CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
             var result = new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,
                     CollisionWitnessTracker.Reason.MEASURED, callback + 1, handle, Optional.empty(),
                     Optional.of(witness));
-            book.observe(new CollisionWitnessTracker.Report(List.of(result), Map.of(), 0, 0, 0, 0, 0, List.of(), 0,
-                    0, List.of()), world.tick().tick(), config, key -> true);
+            var results = new java.util.ArrayList<CollisionWitnessTracker.Result>();
+            results.add(result);
+            if (extra != 0) {
+                var at = new ModelPoint(extra + .5, 0, .5);
+                var up = new WorldVector(slope, Math.sqrt(1 - slope * slope), 0);
+                var start = previousEntry ? sample(props, velocity, callback - 1) : before;
+                var second = new CollisionWitness.Body(start, before, after, frame, new BlockCell(extra, 0, 0),
+                        at, frame.toModel(up), velocity, body.derivedImpulse());
+                var hit = new CollisionWitness(FRAME.dimension(), second,
+                        new CollisionWitness.Terrain(new BlockCell(extra, 63, 0), 1), frame.toWorld(at),
+                        up, .5, -velocity.dot(up), Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                        witness.engine(), witness.provenance(), 0);
+                results.add(new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,
+                        CollisionWitnessTracker.Reason.MEASURED, callback + 1, handle, Optional.empty(),
+                        Optional.of(hit)));
+            }
+            var poses = new ArrayList<CollisionWitnessTracker.Pose>();
+            if (clearWithinReport) {
+                for (int i = 2; i <= 4; i++) {
+                    poses.add(new CollisionWitnessTracker.Pose(FRAME.dimension(), callback + i, callback + i,
+                            handle, FRAME, false, true));
+                }
+            }
+            book.observe(new CollisionWitnessTracker.Report(results, Map.of(), 0, 0, 0, 0, 0, List.of(), 0,
+                    0, poses), world.tick().tick(), config, key -> true);
         }
 
         /** Issue #676 (C9): the hull slides along the ground in +x, pressed down by its own weight. */
         void slide(double slip, double slipAfter, double normalImpulse) {
+            slide(slip, slipAfter, normalImpulse, -0.5);
+        }
+
+        void slide(double slip, double slipAfter, double normalImpulse, double vertical) {
             callback += 2;
             var entry = new ModelPoint(.5, 0, .5);
-            var velocity = new WorldVector(slip, -0.5, 0);
+            var velocity = new WorldVector(slip, vertical, 0);
             var props = new MassProperties(mass, new ModelPoint(.5, 1.5, .5));
             var before = sample(props, velocity, callback);
             var after = sample(props, new WorldVector(slipAfter, 0, 0), callback + 1);
             var body = new CollisionWitness.Body(before, before, after, FRAME, new BlockCell(0, 0, 0), entry,
-                    new ModelVector(0, 1, 0), velocity, Optional.of(new WorldVector(0, normalImpulse, 0)));
+                    new ModelVector(0, 1, 0), velocity,
+                    Optional.of(new WorldVector(mass * (slipAfter - slip), normalImpulse, 0)));
             var witness = new CollisionWitness(FRAME.dimension(), body,
                     new CollisionWitness.Terrain(new BlockCell(0, 63, 0), 1), FRAME.toWorld(entry),
-                    new WorldVector(0, 1, 0), .5, .5, Optional.empty(), CollisionWitness.Confidence.MEASURED,
+                    new WorldVector(0, 1, 0), .5, Math.max(.001, -vertical), Optional.empty(),
+                    CollisionWitness.Confidence.MEASURED,
                     new CollisionWitness.Engine("fake", "test"),
                     CollisionWitness.Provenance.SWEPT_OCCUPIED_CELLS_AND_BODY_RESPONSE, 0);
             var result = new CollisionWitnessTracker.Result(CollisionWitnessTracker.Classification.VALIDATED,
@@ -576,7 +1154,8 @@ class GroundCrashDriverIntegrationTest {
 
         @Override
         public ShipResult<Sample> terrainMaterial(DimensionKey dimension, BlockCell cell) {
-            return ShipResult.of(cell.y() <= 63 ? new Sample(STONE, true, 1.5, 6) : Sample.EMPTY);
+            return ShipResult.of(!dug.contains(cell) && cell.y() <= 63
+                    ? geology.getOrDefault(cell, new Sample(STONE, true, 1.5, 6)) : Sample.EMPTY);
         }
     }
 }

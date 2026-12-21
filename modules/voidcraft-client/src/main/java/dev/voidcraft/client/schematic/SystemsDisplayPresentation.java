@@ -305,7 +305,7 @@ public final class SystemsDisplayPresentation {
         if (row.state() == ComponentOperatingState.DESTROYED) {
             return Condition.DESTROYED;
         }
-        if (row.state() == ComponentOperatingState.INOPERATIVE) {
+        if (row.state().inoperative()) {
             return Condition.OFFLINE;
         }
         if (row.state() == ComponentOperatingState.DEGRADED) {
@@ -680,12 +680,18 @@ public final class SystemsDisplayPresentation {
      */
     static ConsoleText weaponLabel(ShipSystemsProjection projection, SystemsComponentRow row, Condition condition) {
         ConsoleText type = ConsoleText.of(typeKey(projection.typeOf(row)));
-        ConsoleText state = ConsoleText.of(condition.key());
+        ConsoleText state = ConsoleText.of(conditionKey(row, condition));
         if (row.grade() == dev.voidcraft.model.component.ComponentGrade.STANDARD) {
             return ConsoleText.of("voidcraft.systems.weapons.row", type, state);
         }
         return ConsoleText.of("voidcraft.systems.weapons.row_classed",
                 ConsoleText.of(keyOf("voidcraft.component_class", row.grade())), type, state);
+    }
+
+    /** An offline component can still be intact. Tell the crew when its support needs repair. */
+    public static String conditionKey(SystemsComponentRow row, Condition condition) {
+        return row.state() == ComponentOperatingState.DISCONNECTED
+                ? "voidcraft.systems.condition.disconnected" : condition.key();
     }
 
     private static Section hullSection(ShipSystemsProjection projection) {

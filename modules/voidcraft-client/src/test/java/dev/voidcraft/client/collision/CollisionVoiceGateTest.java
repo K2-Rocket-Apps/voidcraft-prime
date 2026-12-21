@@ -12,6 +12,18 @@ import org.junit.jupiter.api.Test;
 final class CollisionVoiceGateTest {
 
     @Test
+    void anOverloadedFieldNeverSilencesTheHullBreakThatFollowedInTheSameSlice() {
+        var gate = new CollisionVoiceGate();
+        var key = new Key(7, 1, 3);
+        var field = new Key(7, 1, 3, true);
+        assertEquals(Decision.SOUND, gate.offer(field, Band.HEAVY, 100));
+        assertEquals(Decision.SOUND, gate.offer(key, Band.MODERATE, 100));
+        assertEquals(Decision.CLUSTERED, gate.offer(field, Band.HEAVY, 100));
+        assertEquals(Decision.CLUSTERED, gate.offer(key, Band.MODERATE, 100));
+        assertEquals(2, gate.sounded());
+    }
+
+    @Test
     void aClusterIsOneVoiceUnlessItEscalates() {
         CollisionVoiceGate gate = new CollisionVoiceGate();
         Key key = new Key(7, 1, 3);

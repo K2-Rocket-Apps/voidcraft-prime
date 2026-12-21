@@ -96,7 +96,19 @@ public final class DevInspections {
     static List<String> condition(DevCommandContext ctx, ShipKey ship) {
         var conditions = ctx.conditions()
                 .orElseThrow(() -> new DevCommandException("no ship condition is attached on this server"));
-        return condition(conditions, ctx.repairs(), ship);
+        return withSupport(ctx, ship, condition(conditions, ctx.repairs(), ship));
+    }
+
+    static List<String> withSupport(DevCommandContext ctx, ShipKey ship, List<String> report) {
+        List<String> lines = new ArrayList<>(report);
+        ctx.damageDriver().state().support(ship).ifPresent(cut -> {
+            lines.add("structural support " + cut.verdict() + " ce-" + cut.generation() + "-" + cut.ordinal()
+                    + " tick " + cut.tick() + " regions " + cut.regions().size()
+                    + " visits last tick " + ctx.damageDriver().state().supportVisits(ship));
+            cut.regions().stream().limit(CONDITION_LIST_CAP).forEach(region -> lines.add(
+                    "  disconnected " + region.count() + " cells " + region.box().min() + " to " + region.box().max()));
+        });
+        return lines;
     }
 
     /** Formats the existing read-only condition view for an authorized operator. */

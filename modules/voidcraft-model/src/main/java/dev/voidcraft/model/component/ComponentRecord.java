@@ -114,6 +114,9 @@ public record ComponentRecord(
         if (operatingState == ComponentOperatingState.DESTROYED && health.isIntact()) {
             throw new IllegalArgumentException("DESTROYED requires zero remaining health, got " + health);
         }
+        if (operatingState == ComponentOperatingState.DISCONNECTED && !health.isIntact()) {
+            throw new IllegalArgumentException("DISCONNECTED requires remaining health, got " + health);
+        }
         if (operatingState == ComponentOperatingState.OPERATIONAL && !health.isIntact()) {
             throw new IllegalArgumentException("OPERATIONAL requires remaining health, got " + health);
         }

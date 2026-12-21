@@ -47,7 +47,11 @@ public record WorkLedger(long generated, long pending, long reserved, long consu
         /** Nobody planned it within the pending horizon. */
         EXPIRED,
         /** The ship stayed nonresident beyond the dormant horizon. */
-        DORMANT_EXPIRED
+        DORMANT_EXPIRED,
+        /** Ideal work excluded by the measured response or recoverable load. */
+        RESPONSE_LIMIT,
+        /** No more connected material yielded under this load. */
+        RESISTED
     }
 
     /** An empty ledger. */

@@ -102,11 +102,13 @@ public final class CollisionRange {
             var body = port.body(target.ship());
             WorldVector velocity = switch (target.mode()) {
                 case "away" -> new WorldVector(0, 0, target.speed());
-                case "toward" -> new WorldVector(0, 0, -target.speed());
+                case "toward", "opposing" -> new WorldVector(0, 0, -target.speed());
                 default -> WorldVector.ZERO;
             };
             WorldVector spin = target.mode().equals("spin") ? new WorldVector(0, target.speed(), 0) : WorldVector.ZERO;
-            port.move(body, body.frame().worldAnchor(), velocity, spin);
+            WorldPoint at = body.frame().worldAnchor();
+            if (target.mode().equals("raise")) { at = at.plus(new WorldVector(0, target.speed(), 0)); }
+            port.move(body, at, velocity, spin, target.mode().equals("opposing"));
             return List.of("collision target=" + target.ship() + " mode=" + target.mode() + " value=" + target.speed());
         }
         if (command instanceof CollisionCommand.Drop drop) {
@@ -148,15 +150,16 @@ public final class CollisionRange {
             direction = ram.speed() == 0 ? direction : angled.velocity().scaled(1.0 / ram.speed());
         }
         boolean miss = ram.offset().length() > 0;
-        String axis = Math.abs(direction.x()) > Math.abs(direction.z()) ? "x" : "z";
-        double plane = axis.equals("x") ? aim.x() : aim.z();
+        String axis = dev.voidcraft.domain.collision.CollisionLaunch.axis(direction);
+        double plane = axis.equals("x") ? aim.x() : axis.equals("y") ? aim.y() : aim.z();
+        double along = axis.equals("x") ? direction.x() : axis.equals("y") ? direction.y() : direction.z();
         begin(text, miss ? "miss" : "speed", target == null ? List.of(body) : List.of(body, target), ram.speed(),
-                plane, axis, axis.equals("x") ? Math.signum(direction.x()) : Math.signum(direction.z()));
+                plane, axis, Math.signum(along));
         launch(body, origin.plus(ram.offset()), direction.scaled(ram.speed()), ram.spin());
     }
 
     private void launch(CollisionBodyPort.Body body, WorldPoint point, WorldVector velocity, WorldVector spin) {
-        try { port.move(body, point, velocity, spin); }
+        try { port.move(body, point, velocity, spin, false); }
         catch (RuntimeException failure) { finish("launch-refused: " + failure.getMessage()); throw failure; }
     }
 
@@ -191,6 +194,7 @@ public final class CollisionRange {
         start.put("type", "start"); start.put("schema", 3); start.put("case", kind); start.put("command", command);
         start.put("speed", speed);
         start.put("plane", plane);
+        start.put("alignedCrushTicks", true);
         start.put("axis", axis);
         start.put("direction", direction);
         start.put("ticks", duration); start.put("bodies", selected.stream().map(b -> b.ship().ship().value()).toList());
@@ -201,6 +205,52 @@ public final class CollisionRange {
         start.put("java", System.getProperty("java.version"));
         start.put("jvm", java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
         writer.offer(gson.toJson(start));
+    }
+
+    /** Called only after the damage transaction has committed. No extra world reads on the commit path. */
+    public void committed(dev.voidcraft.model.damage.DamagePlan plan,
+            dev.voidcraft.domain.damage.ContactDamageRequest contact) {
+        if (writer == null) { return; }
+        var selected = bodies.stream().filter(body -> body.ship().equals(plan.ship())).findFirst();
+        if (selected.isEmpty()) { return; }
+        port.damaged(plan);
+        if (contact == null) { return; }
+        var crush = contact.plan();
+        int bow = selected.get().extent().max().z();
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("type", "crush");
+        row.put("ship", plan.ship().ship().value());
+        // Damage is committed before tick() increments the counter for this server tick.
+        row.put("tick", ticks + 1);
+        row.put("episode", crush.slice().episode().text());
+        row.put("slice", crush.slice().slice());
+        row.put("spent", crush.spent().value());
+        row.put("stop", crush.stop());
+        row.put("area", crush.patch().areaSquareMetres());
+        row.put("pressure", crush.patch().pressurePa());
+        row.put("scanned", crush.scannedCells());
+        row.put("units", crush.mutationUnits());
+        row.put("cells", crush.crushedCells().size());
+        row.put("destroyed", crush.openedCells().stream().map(CollisionRange::cell).toList());
+        row.put("changes", crush.changes().stream().map(c -> Map.of("cell", cell(c.integrity().cell()),
+                "before", c.integrity().before(), "after", c.integrity().after(), "work", c.work().value(),
+                "material", c.integrity().type().toString())).toList());
+        row.put("shockJ", crush.shocks().stream().mapToLong(s -> s.work().value()).sum());
+        row.put("scrape", crush.patch().scrape());
+        row.put("opened", crush.openedCells().size());
+        row.put("bowDepth", crush.openedCells().stream().mapToInt(c -> bow - c.z() + 1).max().orElse(0));
+        row.put("components", plan.componentStrikes().stream().map(strike -> Map.of(
+                "key", strike.key().toString(), "before", strike.healthBefore().current(),
+                "after", strike.healthAfter().current(), "cell", cell(strike.cell()))).toList());
+        writer.offer(gson.toJson(row));
+    }
+
+    public void timing(long whole, long collision) {
+        if (writer != null) {
+            writer.offer(gson.toJson(Map.of("type", "timing", "tick", ticks, "wholeNs", whole,
+                    "collisionNs", collision)));
+            if (ticks >= duration) { finish("complete"); }
+        }
     }
 
     public void tick() {
@@ -243,8 +293,8 @@ public final class CollisionRange {
                 }
                 var blocks = port.blocks(body);
                 writer.offer(gson.toJson(Map.of("type", "blocks", "ship", body.ship().ship().value(), "tick", ticks,
-                        "count", blocks.count(), "digest", blocks.digest(), "regionCells", blocks.regionCells(),
-                        "regionDigest", blocks.regionDigest())));
+                        "fullCensus", blocks.count() >= 0, "count", blocks.count(), "digest", blocks.digest(),
+                        "regionCells", blocks.regionCells(), "regionDigest", blocks.regionDigest())));
             }
         } catch (RuntimeException failure) {
             finish("observation-refused: " + failure.getMessage());
@@ -254,7 +304,6 @@ public final class CollisionRange {
         long elapsed = System.nanoTime() - began;
         cost += elapsed;
         maxCost = Math.max(maxCost, elapsed);
-        if (ticks >= duration) { finish("complete"); }
     }
 
     private void writeWitnesses() {

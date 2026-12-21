@@ -316,6 +316,15 @@ class SystemsDisplayPresentationTest {
         assertEquals(ConsoleText.of("voidcraft.systems.unit.mw", 2.4), SystemsDisplayPresentation.watts(2_400_000));
     }
 
+    @Test
+    void supportLossHasItsOwnCaptionAndCountsAsOffline() {
+        var row = row(ComponentOperatingState.DISCONNECTED, Optional.empty());
+        var condition = SystemsDisplayPresentation.conditionOf(row);
+        assertEquals(Condition.OFFLINE, condition);
+        assertEquals(ConsoleText.of("voidcraft.systems.condition.disconnected"),
+                SystemsDisplayPresentation.weaponLabel(hurtFrigate(), row, condition).args().get(1));
+    }
+
     private static ShipSystemsProjection hurtFrigate() {
         List<SystemsShieldFace> faces = new ArrayList<>();
         for (ShieldRegion region : ShieldRegion.values()) {

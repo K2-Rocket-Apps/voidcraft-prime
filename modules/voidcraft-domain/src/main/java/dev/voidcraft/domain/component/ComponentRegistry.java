@@ -376,6 +376,12 @@ public final class ComponentRegistry {
             return live;
         }
         ComponentRecord before = live.orElseThrow();
+        // A repair can restore integrity but only restored physical support can carry loads.
+        if (before.operatingState() == ComponentOperatingState.DISCONNECTED && health.isIntact()
+                && cause != ComponentCause.STRUCTURAL_SUPPORT
+                && operatingState != ComponentOperatingState.INOPERATIVE) {
+            operatingState = ComponentOperatingState.DISCONNECTED;
+        }
         Optional<ComponentTypeDescriptor> descriptor = catalog.find(before.typeId());
         if (descriptor.isEmpty()) {
             return ComponentResult.unavailable(ComponentFault.of(ComponentFaultCode.UNKNOWN_TYPE, key, ship));

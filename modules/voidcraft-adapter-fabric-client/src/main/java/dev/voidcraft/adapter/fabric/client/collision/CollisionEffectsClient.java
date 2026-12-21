@@ -9,13 +9,17 @@ import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.collision.CollisionEffectPlan;
 import dev.voidcraft.contract.collision.CollisionEventProjection;
 import dev.voidcraft.contract.collision.CollisionEventWire;
+import dev.voidcraft.model.collision.CollisionCue.Fracture;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.ParticleStatus;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.level.block.Blocks;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 import org.slf4j.Logger;
@@ -92,13 +96,26 @@ public final class CollisionEffectsClient {
                 event.anchor().z()));
         long seed = event.generation() * 0x9E3779B97F4A7C15L ^ event.ordinal() * 0xC2B2AE3D27D4EB4FL ^ event.tick();
         for (CollisionEffectPlan.Spawn spawn : CollisionEffectPlan.plan(event.kind(), event.band(), event.anchor(),
-                event.normal(), event.pathEnd(), granted, seed)) {
+                event.normal(), event.pathEnd(), granted, seed, event.fracture(), event.against())) {
             Vector3d at = transform.get().transformPosition(new Vector3d(spawn.at().x(), spawn.at().y(),
                     spawn.at().z()));
             Vector3d velocity = transform.get().transformDirection(new Vector3d(spawn.velocity().x(),
                     spawn.velocity().y(), spawn.velocity().z()));
-            client.level.addParticle(particle(spawn.particle()), at.x, at.y, at.z, velocity.x, velocity.y,
-                    velocity.z);
+            var options = particle(spawn.particle(), event.fracture());
+            if (spawn.particle() == CollisionEffectPlan.Particle.SHARD
+                    && client.options.particles().get() == ParticleStatus.ALL
+                    && client.gameRenderer.getMainCamera().getPosition().distanceToSqr(at.x, at.y, at.z) <= 1024) {
+                // The vanilla terrain factory randomises its input speed. Restore the directed trajectory.
+                var shard = client.particleEngine.createParticle(options, at.x, at.y, at.z,
+                        velocity.x, velocity.y, velocity.z);
+                if (shard != null) {
+                    shard.setParticleSpeed(velocity.x, velocity.y, velocity.z);
+                    shard.setLifetime(16);
+                    CollisionAudioClient.flyby(client, shard, velocity);
+                }
+            } else {
+                client.level.addParticle(options, at.x, at.y, at.z, velocity.x, velocity.y, velocity.z);
+            }
             drawn++;
         }
         if (logged < LOGGED) {
@@ -111,11 +128,20 @@ public final class CollisionEffectsClient {
         }
     }
 
-    private static ParticleOptions particle(CollisionEffectPlan.Particle particle) {
+    private static ParticleOptions particle(CollisionEffectPlan.Particle particle, Fracture fracture) {
         return switch (CollisionEffectPlan.visible(particle, AccessibilityHolder.get().flashReduced())) {
             case SPARK -> ParticleTypes.ELECTRIC_SPARK;
             case DUST -> ParticleTypes.LARGE_SMOKE;
             case PUFF -> ParticleTypes.CLOUD;
+            case PLUME -> ParticleTypes.CAMPFIRE_COSY_SMOKE;
+            case SHARD -> new BlockParticleOption(ParticleTypes.BLOCK, switch (fracture) {
+                case STONE -> Blocks.STONE.defaultBlockState();
+                case GLASS -> Blocks.GLASS.defaultBlockState();
+                case MACHINERY -> Blocks.COPPER_BLOCK.defaultBlockState();
+                case ARMOR -> Blocks.NETHERITE_BLOCK.defaultBlockState();
+                case PLATING -> Blocks.IRON_BLOCK.defaultBlockState();
+                case OTHER, NONE -> Blocks.GRAY_CONCRETE.defaultBlockState();
+            });
         };
     }
 

@@ -7,7 +7,11 @@ import dev.voidcraft.domain.collision.ContactSliceJournal.Share;
 import dev.voidcraft.domain.collision.ContactSliceJournal.Stage;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.persistence.io.FileReplace;
+import dev.voidcraft.model.collision.ContactEpisodeCodec;
+import dev.voidcraft.model.collision.EpisodeRecord;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -36,9 +40,9 @@ import java.util.regex.Pattern;
 public final class FileContactSliceJournal implements ContactSliceJournal {
 
     /** The format's version; a newer one is set aside, never guessed at. */
-    public static final int VERSION = 1;
-    /** A journal file is a few hundred bytes; anything above this is not one. */
-    public static final int MAX_BYTES = 4_096;
+    public static final int VERSION = 3;
+    /** Bound the encoded episode, two full queues, receipt and checksum before reading. */
+    public static final int MAX_BYTES = 640 * 1024;
 
     private static final Pattern NAME = Pattern.compile("slice-(\\d+)-(\\d+)-(\\d+)\\.journal");
     private static final String HEADER = "voidcraft-collision-slice";
@@ -184,10 +188,15 @@ public final class FileContactSliceJournal implements ContactSliceJournal {
         Key key = entry.key();
         text.append("slice ").append(key.generation()).append(' ').append(key.ordinal()).append(' ')
                 .append(key.slice()).append('\n');
-        text.append("world ").append(entry.worldShare()).append('\n');
+        text.append("world ").append(entry.worldShare()).append(' ').append(entry.worldStage()).append(' ')
+                .append(entry.worldConsumed()).append('\n');
         text.append("settled ").append(entry.ackVersion()).append(' ').append(entry.settledTick()).append('\n');
         share(text, "a", entry.a());
         entry.b().ifPresent(b -> share(text, "b", b));
+        entry.checkpoint().ifPresent(record -> {
+            byte[] bytes = ContactEpisodeCodec.encode(record.id().a(), List.of(record));
+            text.append("episode ").append(java.util.Base64.getEncoder().encodeToString(bytes)).append('\n');
+        });
         text.append("end\n");
         return text.toString();
     }
@@ -209,23 +218,38 @@ public final class FileContactSliceJournal implements ContactSliceJournal {
             int at = 0;
             String[] header = fields(lines[at++], HEADER, 2);
             int version = Integer.parseInt(header[1]);
-            if (version != VERSION) {
+            if (version > VERSION || version < 1) {
                 throw new IOException("journal version " + version + ", this build reads " + VERSION);
             }
             String[] slice = fields(lines[at++], "slice", 4);
             Key key = new Key(Long.parseLong(slice[1]), Long.parseLong(slice[2]), Long.parseLong(slice[3]));
-            long world = Long.parseLong(fields(lines[at++], "world", 2)[1]);
+            String[] terrain = fields(lines[at++], "world", version >= 3 ? 4 : 2);
+            long world = Long.parseLong(terrain[1]);
             String[] settled = fields(lines[at++], "settled", 3);
             Share a = share(fields(lines[at++], "a", 7));
             Optional<Share> b = Optional.empty();
             if (lines[at].startsWith("b ")) {
                 b = Optional.of(share(fields(lines[at++], "b", 7)));
             }
+            Optional<EpisodeRecord> checkpoint = Optional.empty();
+            if (version >= 2 && lines[at].startsWith("episode ")) {
+                var bytes = java.util.Base64.getDecoder().decode(fields(lines[at++], "episode", 2)[1]);
+                try {
+                    var records = ContactEpisodeCodec.decode(a.ship(), bytes);
+                    if (records.size() != 1) { throw new IOException("invalid checkpoint count"); }
+                    checkpoint = Optional.of(records.get(0));
+                } catch (ContactEpisodeCodec.CorruptEpisodeFileException
+                        | ContactEpisodeCodec.NewerEpisodeSchemaException invalid) {
+                    throw new IOException("invalid episode checkpoint", invalid);
+                }
+            }
             fields(lines[at++], "end", 1);
             if (at != lines.length - 1 || !lines[at].isEmpty()) {
                 throw new IOException("trailing text after end");
             }
-            return new Entry(key, a, b, world, Long.parseLong(settled[1]), Long.parseLong(settled[2]));
+            return new Entry(key, a, b, world, Long.parseLong(settled[1]), Long.parseLong(settled[2]),
+                    checkpoint, version >= 3 ? Stage.valueOf(terrain[2]) : Stage.RESERVED,
+                    version >= 3 ? Long.parseLong(terrain[3]) : 0);
         } catch (ArrayIndexOutOfBoundsException truncated) {
             throw new IOException("truncated", truncated);
         } catch (IllegalArgumentException malformed) {
@@ -254,8 +278,16 @@ public final class FileContactSliceJournal implements ContactSliceJournal {
 
     private void writeAtomically(Path file, byte[] bytes) throws IOException {
         Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.write(temporary, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-                StandardOpenOption.WRITE, StandardOpenOption.SYNC);
+        // SYNC on a stream forces every intermediate 8 KiB chunk. The receipt becomes visible only
+        // at rename, so force the complete temporary file (including metadata) once before that.
+        try (var channel = FileChannel.open(temporary, StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+            var buffer = ByteBuffer.wrap(bytes);
+            while (buffer.hasRemaining()) {
+                channel.write(buffer);
+            }
+            channel.force(true);
+        }
         FileReplace.atomically(temporary, file);
         try {
             directoryForce.force(file.getParent());

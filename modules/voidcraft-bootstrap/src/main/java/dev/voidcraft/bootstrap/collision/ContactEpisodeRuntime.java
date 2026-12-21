@@ -39,7 +39,7 @@ public final class ContactEpisodeRuntime {
     /** Issue #668 (C1): the slice journal and the one coordinator every collision commit goes through. */
     private final dev.voidcraft.persistence.collision.FileContactSliceJournal journal;
     private final dev.voidcraft.domain.collision.ContactSliceCoordinator coordinator;
-    private List<dev.voidcraft.domain.collision.ContactSliceJournal.Key> bootEntries = List.of();
+    private List<dev.voidcraft.domain.collision.ContactSliceJournal.Entry> bootEntries = List.of();
     private final List<String> bootLines;
     private long lastWrite = Long.MIN_VALUE;
     private long bytesWritten;
@@ -84,8 +84,16 @@ public final class ContactEpisodeRuntime {
             var journal = dev.voidcraft.persistence.collision.FileContactSliceJournal.open(directory.resolve("slices"));
             var slices = journal.load();
             ContactEpisodeBook book = new ContactEpisodeBook(store.generation(), loaded.fenced());
-            book.rehydrate(loaded.episodes(), dev.voidcraft.domain.collision.ContactSliceJournal.probe(
+            var records = dev.voidcraft.domain.collision.ContactSliceJournal.recover(loaded.episodes(),
+                    slices.entries());
+            book.rehydrate(records, dev.voidcraft.domain.collision.ContactSliceJournal.probe(
                     slices.entries(), slices.unreadableEpisodes()), tick);
+            for (var record : records) {
+                if (slices.unreadableEpisodes().stream().anyMatch(lost ->
+                        lost[0] == record.id().generation() && lost[1] == record.id().ordinal())) {
+                    book.refusePending(record.id());
+                }
+            }
             for (ShipKey ship : swept) {
                 book.forget(ship, tick);
             }
@@ -97,8 +105,7 @@ public final class ContactEpisodeRuntime {
             for (String line : lines) {
                 LOGGER.info("Voidcraft {}", line);
             }
-            runtime.bootEntries = slices.entries().stream()
-                    .map(dev.voidcraft.domain.collision.ContactSliceJournal.Entry::key).toList();
+            runtime.bootEntries = List.copyOf(slices.entries());
             runtime.writeAll(tick);
             return Optional.of(runtime);
         } catch (IOException | RuntimeException failed) {
@@ -276,6 +283,8 @@ public final class ContactEpisodeRuntime {
         boolean anyFailed = false;
         for (ContactEpisodeBook.ShardWrite write : book.drainDirty()) {
             try {
+                journal.beforeShard(write, bootEntries);
+                journal.beforeShard(write, coordinator.held());
                 bytesWritten += store.write(write);
                 book.written(write);
             } catch (IOException | RuntimeException failed) {
@@ -289,16 +298,21 @@ public final class ContactEpisodeRuntime {
         lastWriteNanos = System.nanoTime() - started;
         if (!anyFailed) {
             // The book's saved ledger now holds every boot-time settlement: the journal need not answer them again.
-            for (var key : bootEntries) {
+            var failed = new java.util.ArrayList<dev.voidcraft.domain.collision.ContactSliceJournal.Entry>();
+            for (var entry : bootEntries) {
+                var key = entry.key();
                 try {
                     journal.remove(key);
-                } catch (IOException removeFailed) {
+                } catch (IOException | RuntimeException removeFailed) {
+                    failed.add(entry);
                     LOGGER.warn("Voidcraft collision slice {} journal not removed: {}", key.text(),
                             removeFailed.toString());
                 }
             }
-            bootEntries = List.of();
-            coordinator.prune(tick, ContactEpisodeBook.CONTINUATION_TICKS + 200);
+            bootEntries = List.copyOf(failed);
+            // A journal now contains enough geometry to resume a front even without a shard.
+            // Retire closed intents once the retirement itself has reached disk.
+            coordinator.prune(tick, 0);
         }
     }
 

@@ -118,6 +118,7 @@ final class WeaponRaycastFixture implements ShipBlockPort {
 
     @Override
     public void addStructureListener(ShipStructureListener listener) {
-        throw new UnsupportedOperationException("not needed by WeaponRaycast");
+        // DamageEngine observes committed cuts. This read-only fixture never commits a block plan.
+        java.util.Objects.requireNonNull(listener, "listener");
     }
 }

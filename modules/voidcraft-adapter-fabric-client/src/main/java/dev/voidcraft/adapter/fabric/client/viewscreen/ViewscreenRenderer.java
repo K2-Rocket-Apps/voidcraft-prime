@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.hud.OverlayContacts;
@@ -213,9 +214,18 @@ public final class ViewscreenRenderer {
         ViewscreenImage seen = ViewscreenImage.forCoverage(panel.width(), panel.height(),
                 graphics.viewscreenWidth(), graphics.viewscreenHeight(),
                 coverage(panel, distance) * targets.coveragePercent() / 100.0);
+        // A bridge panel can face the seated player and face away from the helm
+        // camera. Do not schedule another world render for its back. This extra
+        // test can only narrow the set admitted at the player's position above.
+        boolean visibleFromCamera = true;
+        if (HelmFlightView.chasing()) {
+            Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            visibleFromCamera = facesPlayer(shipToWorld.get(), screenFacing, centre, eye)
+                    && distanceToPanel(shipToWorld.get(), panel, eye) <= ViewscreenRenderPlan.MAX_DISTANCE_METRES;
+        }
         ViewscreenImage panelImage = seen;
         TARGETS.submit(panelId, viewKey, shipId.get(), distance, screen.signal(), framed.get().pose(),
-                screen.zoom(), view, framed.get().track(), panelImage, seen);
+                screen.zoom(), view, framed.get().track(), panelImage, seen, visibleFromCamera);
         return TARGETS.pictureFor(panelId);
     }
 

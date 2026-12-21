@@ -84,9 +84,9 @@ ADR-0152 Amendment 5 adds nine, synthesised by `scripts/render-transporter-sound
 
 ### The collision cues
 
-Issue #684 (E2) adds twelve, synthesised by `scripts/render-collision-sounds.py` (`--only <names>`, `--verify`;
-about 112 KiB at libvorbis quality 0). They play from `CollisionAudioClient`, which E1's `voidcraft:collision_event`
-receiver hands every event to after its particles (and even with `-Dvoidcraft.collisionVfx=off`), so each follows a
+The fifteen collision cues are synthesised by `scripts/render-collision-sounds.py` (`--only <names>`, `--verify`;
+about 132 KiB at libvorbis quality 0). They play from `CollisionAudioClient`, which E1's `voidcraft:collision_event`
+receiver hands every event to before its particles (and even with `-Dvoidcraft.collisionVfx=off`), so each follows a
 **committed** slice; a rolled-back, refused or protected plan sends no event and so makes no sound. A breach hands off
 to `DECOMPRESSION` rather than adding a second rush.
 
@@ -104,19 +104,25 @@ to `DECOMPRESSION` rather than adding a second rush.
 | `FIELD_ABSORB` | `COLLISION_FIELD_THRUM` |
 | `BREACH` | `DECOMPRESSION` |
 
-The struck cell's block bends the metal cues' pitch: glass 1.3, plating 1.0, armour (explosion resistance 20 or more)
-0.8; energy cues keep 1.0. Where it is heard is the hull impact's convention (`CombatAudio.HullVantage`), not a second
-one: outside the struck ship at the anchor through the air; aboard within 16 blocks at the anchor at 0.8 of the pitch
-(structure-borne); aboard further off at the listener, at 0.75 of the pitch and 0.7 of the weight. Every play is
-floored at the pitch its budget was sized for (0.6 for the collision cues). The wire's version 2 carries whether the
+Wire version 3 adds the material of a committed fracture. Glass rings at 1.3, plating at 1.0 and armour at 0.8.
+A broken machine adds a seizing rotor and popping fasteners. Broken stone adds a crack and falling rubble.
+Events with no fracture retain the client-side surface estimate. Energy cues keep their base pitch.
+Outside the ship the anchor is the source. Aboard, a listener within 16 blocks hears the source at 0.8 pitch.
+Further away aboard, the sound follows the listener at 0.75 pitch and 0.7 weight.
+The minimum pitch is 0.8 for a flyby and 0.6 for other collision samples. The wire also carries whether the
 hull met the ground or a ship (`CollisionCue.Against`).
 
 A positioned one-shot follows its local point until the sample ends or its hull leaves the client.
-The existing aboard mix also applies in a sealed room. The client does not infer pressure from block state.
+A solid obstruction along a ray of up to 128 m reduces the exterior mix to 35% and the aboard mix to 75%.
+In the space dimension, only listeners aboard the affected ship hear structure-borne impacts. This rule
+does not resolve individual compartment pressure or atmospheric pockets.
+With full particles, an unobstructed fragment travelling at least 20 m/s and projected to pass within 2 m
+in the next six ticks can whistle past. Its voice follows the actual client particle and its pitch tracks
+radial speed. Vacuum, the collision volume slider and the voice budget also govern this sound.
 Gear failure and kinetic interception require their own authoritative event kinds (#665 and #672).
 
-`CollisionVoiceGate` keeps one voice per episode for 8 ticks (a harder band of the same episode still sounds)
-and up to four clusters a tick. It reserves the last slot for HEAVY or SEVERE. Muted and inaudible one-shots
+`CollisionVoiceGate` keeps one voice per episode and layer (field or hull) for 8 ticks
+and up to four clusters a tick. Escalations can still sound. It reserves the last slot for HEAVY or SEVERE. Muted and inaudible one-shots
 spend no slots. Each layer also passes its own `CueRateLimiter` budget. At most two grinds play
 (`CollisionScrapeLoops.MAX_LOOPS`), each stopped when no scrape event kept it alive for 20 ticks, after 200 ticks
 whatever happens, when its ship leaves the client, or on disconnect, so a lost packet can never leave one playing.

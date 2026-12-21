@@ -47,6 +47,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
@@ -98,6 +99,12 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
 
     private final PropulsionSystem propulsion;
     private final PropulsionCommands propulsionCommands;
+    private java.util.function.Function<ControlToken, Optional<BlockCell>> controlStation = token -> Optional.empty();
+
+    public void useControlStation(java.util.function.Function<ControlToken, Optional<BlockCell>> resolver) {
+        controlStation = Objects.requireNonNull(resolver);
+    }
+
     private final Optional<BoundedCausalJournal> journal;
     private final AutopilotTargetFixes fixes;
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
@@ -769,7 +776,7 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
                         session.autopilot.isPresent() ? HoverVertical.FINE : session.vertical,
                         liftCapacity(ship.ship(), bound.kinematics()), corridorFloor(ship.ship(), session));
         var submitted = propulsionCommands.requestAcceleration(
-                PropulsionCommandOrigin.SERVER, ship, demand);
+                PropulsionCommandOrigin.SERVER, ship, demand, session.token.flatMap(controlStation));
         if (!submitted.isAvailable()) {
             session.status = HelmStatus.ALLOCATOR_FAILED;
             journalTransition(ship.ship(), tick, session, "helm:allocator");
