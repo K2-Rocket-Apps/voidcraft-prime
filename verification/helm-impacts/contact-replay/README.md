@@ -1984,3 +1984,19 @@ caller-supplied bound on extra acceleration. Include the curvature term
 and fail when the swept hull could leave the acquired volume. The test
 uses the full hull and a lower boundary that encloses the first pose but
 excludes the later descent.
+
+### A rolling plate leaving one tile for the next
+
+The underside hit in flight 203 removed 192 and 15 cells at 36.50 m/s.
+A 37.65 m/s descent removed 363 more. The flight failed at 31454 with
+1,881 upper cells and 19,168 surveyed terrain cells. A rolling plate
+crossed the seam between two packed ice blocks at z = 62. The calculated
+impulse against the first tile switched from 4.75 kN s to 103 kN s
+between trials. A corner leaving just before the end of a step had a
+different speed bound than one leaving at the end.
+
+For a first approach, use the same bound for departing and persistent
+edges. Limit both by the actual time in contact and swept depth. The
+recorded interval converges in 12 passes and spends 32.120 kJ without
+additional failures or remaining intersections. This does not qualify
+the failed live flight.

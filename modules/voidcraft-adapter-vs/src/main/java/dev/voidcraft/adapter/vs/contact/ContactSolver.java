@@ -1905,13 +1905,16 @@ class ContactSolver {
             double normalSpeed = relativeSpeed();
             if (floor && !plane) {
                 double duration = (depart - t) * dt;
+                // The contact can end mid-step. Use its measured duration
+                // for both velocity bounds, preserving the limit as the
+                // exit time approaches the end of the interval.
                 floorPressure(x, y, t, normalSpeed, depth / duration);
                 normalSpeed = relativeSpeed();
-                // A departing or already loaded ledge can only compress
+                // A previously loaded ledge can only compress
                 // through the current pressure point's normal approach.
                 if (normalSpeed <= 0) continue;
                 double approach = normalSpeed;
-                if (!initiallyEmbedded && depart == 1 && normalSpeed * duration < depth) {
+                if (!initiallyEmbedded && normalSpeed * duration < depth) {
                     // The leading corner can sweep farther than the pressure
                     // centre for any entry time. A tiny positive time must
                     // give the same bound as a touch at the start. Exclude

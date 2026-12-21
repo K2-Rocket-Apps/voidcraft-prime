@@ -35,6 +35,7 @@ final class Rest {
         run("floor200", 1677, 0, true);
         run("floor201", 2194, 0, true);
         run("floor202", 1627, 0, true);
+        run("floor203", 1881, 0, true);
         run("floor137", 1298, 0, true);
         run("floor135", 951, 0, true);
         run("floor135", 951, 0, true, true);
@@ -126,6 +127,7 @@ final class Rest {
             case "floor200" -> 18414;
             case "floor201" -> 19661;
             case "floor202" -> 18414;
+            case "floor203" -> 19168;
             case "floor137" -> 19690;
             case "floor134" -> 18240;
             default -> 0;
@@ -239,6 +241,7 @@ final class Rest {
                     case "floor127" -> "VCLOAD ADD 22542 35930 1 ";
                     case "floor130" -> "VCLOAD ADD 22488 35432 1 ";
                     case "floor134" -> "VCLOAD ADD 16866 29162 1 ";
+                    case "floor203" -> "VCLOAD ADD 17490 31454 1 ";
                     case "floor137" -> "VCLOAD ADD 17262 30674 1 ";
                     case "floor198" -> "VCLOAD ADD 16152 29600 1 ";
                     case "floor199" -> "VCLOAD ADD 16434 29906 1 ";
