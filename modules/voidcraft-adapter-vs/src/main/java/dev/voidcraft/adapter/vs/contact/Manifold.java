@@ -134,7 +134,11 @@ final class Manifold {
     }
 
     void axes(Body a, Body b) {
-        for (int i = 0; i < 6; i++) axes[i].zero().setComponent(i % 3, 1).rotate(i < 3 ? a.q : b.q);
+        axes(a.q, b.q);
+    }
+
+    void axes(Quaterniondc a, Quaterniondc b) {
+        for (int i = 0; i < 6; i++) axes[i].zero().setComponent(i % 3, 1).rotate(i < 3 ? a : b);
         for (int i = 0; i < 9; i++) axes[i / 3].cross(axes[3 + i % 3], axes[6 + i]);
         for (int i = 0; i < 15; i++) {
             span[i] = 0;

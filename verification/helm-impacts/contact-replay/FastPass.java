@@ -195,7 +195,9 @@ final class FastPass {
                 double energy = a.energy() + b.energy();
                 var linear = Replay.momentum(a).add(Replay.momentum(b));
                 var spin = Replay.angular(a).add(Replay.angular(b));
+                long start = System.nanoTime();
                 var out = solver.step(a, b, DT, 32);
+                long elapsed = System.nanoTime() - start;
                 if (out == null) throw new AssertionError("refused sustained pair at " + key);
                 Replay.check(energy - a.energy() - b.energy(), out.spent(), .01);
                 Replay.check(out.materialWork(), out.spent(), .01);
@@ -216,7 +218,10 @@ final class FastPass {
                         throw new AssertionError("unresolved final load " + out);
                     if (!(out.spent() > 0)) throw new AssertionError("unpaid final contact");
                     if (shift == 0) Replay.check(expected, out.spent(), .01);
-                    if (verify != null) verify.check(solver, a, b, data);
+                    if (verify != null) {
+                        verify.check(solver, a, b, data);
+                        System.out.printf("dv[%d]=%g time=%.3fms ", axis, shift, elapsed / 1e6);
+                    }
                     System.out.println("sustained continuation " + trace + " " + out);
                 }
             }

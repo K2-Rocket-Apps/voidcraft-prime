@@ -234,7 +234,7 @@ class ContactSolver {
         // uses a different velocity and must not supply this rate.
         final Vector3d terminalSpin = new Vector3d();
 
-        private final Vector3d modelArm = new Vector3d(), jump = new Vector3d();
+        final Vector3d modelArm = new Vector3d(), jump = new Vector3d();
         private final Vector3d offset = new Vector3d(), sweep = new Vector3d(), rate = new Vector3d();
         final Vector3d displacement = new Vector3d();
 
@@ -735,7 +735,7 @@ class ContactSolver {
         }
     }
 
-    final Axis[] axes = new Axis[36];
+    Axis[] axes = new Axis[36];
     int directions;
 
     void prepare() {
@@ -1055,7 +1055,7 @@ class ContactSolver {
     }
 
     private final Bearing[] bearings = new Bearing[8];
-    private int bearingCount;
+    int bearingCount;
 
     Bearing bearing(TrialCell x, TrialCell y) {
         for (int i = 0; i < bearingCount; i++)
@@ -1890,11 +1890,16 @@ class ContactSolver {
     }
 
     double solve(double dt) {
+        return solve(dt, null);
+    }
+
+    private double solve(double dt, ClassicCompression path) {
         clearLoads();
         double paid = 0, realized = 0;
         boolean shared = false, bearing = false;
         for (var pair : pairs) {
             TrialCell x = pair.x, y = pair.y;
+            if (path != null) path.peak(x, y);
             double t = sweep(x, y);
             if (t > 1) continue;
             boolean floor = Double.isInfinite(rightBody.mass)
@@ -1997,6 +2002,11 @@ class ContactSolver {
                     shared = true;
                 }
             }
+            // During reversal net motion can be much smaller than the maximum
+            // stroke. Use the latter for the mean compressive force. Account
+            // for the signed work of this force on the entire moving pair below.
+            double netTravel = travel;
+            if (path != null) travel = Math.max(travel, depth);
             if (travel <= 0) return Double.NaN;
             int a = plane ? planeFace(x, t) : x.face(normal, u.end), b = y.face(normal, v.end);
             double ca = x.span(a, normal, u), cb = y.span(b, normal, v);
@@ -2132,7 +2142,10 @@ class ContactSolver {
             groundMoment.fma(weight * (wx + wy) / speed, ab);
             double amount = weight * dt * (wx + wy + extraction) / travel;
             if (weight == 1 && amount > 0) bearing = true;
-            realized += weight * weight * (wx + wy);
+            if (path != null) {
+                realized += netTravel * amount / dt;
+                shared = true;
+            } else realized += weight * weight * (wx + wy);
             if (amount > 0) preconditionContact(.525 * dt * amount / travel, ratio);
             j.fma(amount, dir);
             torqueA.fma(amount, aa);
@@ -2307,13 +2320,17 @@ class ContactSolver {
         StepResult result = null;
         try {
             int used = 0;
+            ClassicCompression path = null;
             while (used < budget) {
                 refreshDoors();
                 if (!refreshSoil()) return null;
-                result = local(a, b, dt, budget - used, authorize, submission);
+                retryTurn = false;
+                result = local(a, b, dt, budget - used, authorize, submission, path);
                 if (result != null)
                     return used == 0 ? result : result.afterRetries(used);
-                if ((submission != null && submission.attempted) || !interrupted()) return null;
+                if (submission != null && submission.attempted) return null;
+                if (retryTurn && path == null) path = new ClassicCompression(this);
+                else if (!interrupted()) return null;
                 used += trialPasses;
             }
             return null;
@@ -2341,9 +2358,10 @@ class ContactSolver {
     }
 
     private int trialPasses;
+    private boolean retryTurn;
 
     private StepResult local(Body a, Body b, double dt, int budget,
-            java.util.function.DoublePredicate authorize, Submission submission) {
+            java.util.function.DoublePredicate authorize, Submission submission, ClassicCompression path) {
         if (Double.isInfinite(b.mass)) {
             transport.zero();
         } else {
@@ -2410,13 +2428,15 @@ class ContactSolver {
                 b.q.set(v.rot);
                 return new StepResult(0, pass, 0, receiptCount(), receiptCount());
             }
-            pairs(a, b);
+            if (path == null) pairs(a, b);
+            else path.candidates(a, b, path.predict(q, z, dt));
             for (int i = 0; i < 9; i++) {
                 Arrays.fill(matrix[i], 0);
                 matrix[i][i] = 1;
             }
             routing = true;
-            double work = solve(dt);
+            double work = path == null ? solve(dt) : solve(dt, path);
+            if (path != null) path.place(-1);
             routing = false;
             if (interrupted()) return null;
             // A rolling wreck can lose the last bearing point on a trial.
@@ -2583,6 +2603,19 @@ class ContactSolver {
             // Convergence of the impulse alone does not prove kinematic feasibility.
             // Check all survivors (including missed candidates) before publishing any edits.
             if (intersections(a, b, Geometry.PROPOSED) != 0) return null;
+            if (path != null) {
+                if (!clearPath(path, a, b)) return null;
+            } else if (work > 0 && Double.isFinite(b.mass)
+                    && ClassicCompression.coasting(u) && ClassicCompression.coasting(v)
+                    && b.p.sub(a.p, axis).dot(b.v.sub(a.v, lever)) < 0
+                    && axis.dot(lever.fma(1 / a.mass + 1 / b.mass, p)) > 0) {
+                var check = new ClassicCompression(this);
+                check.predict(q, z, dt);
+                if (!clearPath(check, a, b)) {
+                    retryTurn = true;
+                    return null;
+                }
+            }
             // A projection during the trial invalidates the proposed impulse and every cut.
             // Until this point both inputs still hold their unmodified pair-frame poses.
             if (interrupted() || !authorize.test(work) || interrupted()) return null;
@@ -2617,6 +2650,18 @@ class ContactSolver {
             return new StepResult(work, pass, materialWork, firstReceipt, receiptCount());
         }
         return null;
+    }
+
+    private boolean clearPath(ClassicCompression path, Body a, Body b) {
+        try {
+            for (int i = ClassicCompression.COUNT - 2; i >= 0; i--) {
+                path.place(i);
+                if (scan(a, b, Geometry.PROPOSED).raw() != 0) return false;
+            }
+            return true;
+        } finally {
+            path.place(-1);
+        }
     }
 
     static void placeCube(TrialCell c, Body b) {

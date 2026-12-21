@@ -22,7 +22,7 @@ final class CompressionTurn {
     }
 
     private static void run(int axis, double change) throws Exception {
-        FastPass.sustainedPair("vs5ag-turn.txt.gz", 18611, 18755, 602, 1.008364197281137E7, axis, change,
+        FastPass.sustainedPair("vs5ag-turn.txt.gz", 18611, 18755, 602, 1.0069290197308091E7, axis, change,
                 (solver, a, b, data) -> check(solver, a, b, data, axis, change));
     }
 
