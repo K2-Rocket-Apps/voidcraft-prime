@@ -191,6 +191,14 @@ class ContactSolver {
             return trim(k, axis, p, d, sign, span(k, axis, p), w, r, yieldAt(k, w, r));
         }
 
+        double cost(double d, double projection, double w, double ramp, double stress) {
+            if (d <= 0) return 0;
+            double len = d / projection;
+            if (len >= w - 1e-12) return left;
+            double plastic = len < ramp ? len * len / ramp : 2 * len - ramp;
+            return left * (plastic * stress + len * len) / (w * w + (2 * w - ramp) * stress);
+        }
+
         double trim(int k, Vector3d axis, Pose p, double d, double sign,
                     double projection, double w, double ramp, double stress) {
             if (d <= 0) return 0;
@@ -201,8 +209,7 @@ class ContactSolver {
                 return spend;
             }
             double shift = -.5 * Math.copySign(len, sign * p.end[k].dot(axis));
-            double plastic = len < ramp ? len * len / ramp : 2 * len - ramp;
-            double work = left * (plastic * stress + len * len) / (w * w + (2 * w - ramp) * stress);
+            double work = cost(d, projection, w, ramp, stress);
             left -= work;
             size.setComponent(k, w - len);
             offset.setComponent(k, offset.get(k) + shift);
@@ -2136,6 +2143,24 @@ class ContactSolver {
                 firstFailure(depth, la, lb, limitA, limitB,
                         slopeA * la + flowA * Math.min(1, la / ra),
                         slopeB * lb + flowB * Math.min(1, lb / rb) + inertial * ratioB * ratioB);
+            }
+            // A hardened remnant can carry a large instantaneous force
+            // despite having very little fracture work left. During a
+            // resolved turn compare the two admissible modes at the peak.
+            // Through-fracture needs enough projected stroke to cross the
+            // entire remnant and must pay its full remaining quote. Keep
+            // ordinary dual-face yielding on ties and at first failure.
+            if (path != null && la < limitA && lb < limitB && (depth >= limitA || depth >= limitB)) {
+                double joint = x.cost(la, ca, wa, rampA, stressA) + y.cost(lb, cb, wb, rampB, stressB);
+                boolean fractureA = x.left < x.q.price && depth >= limitA && x.left < joint;
+                boolean fractureB = y.left < y.q.price && depth >= limitB && y.left < joint;
+                if (fractureA && (!fractureB || x.left < y.left)) {
+                    la = limitA;
+                    lb = 0;
+                } else if (fractureB && (!fractureA || y.left < x.left)) {
+                    la = 0;
+                    lb = limitB;
+                }
             }
             double wx = x.trim(a, normal, u, la, 1, ca, wa, rampA, stressA);
             double wy = y.trim(b, normal, v, lb, -1, cb, wb, rampB, stressB);
