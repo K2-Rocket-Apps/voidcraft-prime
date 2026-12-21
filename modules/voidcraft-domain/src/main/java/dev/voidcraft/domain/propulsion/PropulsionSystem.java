@@ -498,7 +498,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                     .orElse(Wrench.ZERO);
             var source = fresh ? solvedStations.get(key) : null;
             ActuatorFrame frame = new ActuatorFrame(ship, version, tick, generation, wrench, impulse,
-                    source == null ? Optional.empty() : Optional.of(new ActuatorFrame.Control(source, externalWrench)));
+                    source == null ? null : new ActuatorFrame.Control(source, externalWrench));
             // Retained so the published half of the flight chain is observable. One immutable
             // frame per active ship, replaced each tick and dropped on retirement, which is the
             // same boundedness frameVersions already has. Without it a developer could see the
