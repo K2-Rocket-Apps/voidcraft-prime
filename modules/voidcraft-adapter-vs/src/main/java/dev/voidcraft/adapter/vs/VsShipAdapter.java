@@ -3314,26 +3314,7 @@ public final class VsShipAdapter {
                 return ShipResult.of(BlockSection.empty(min));
             }
             LevelChunkSection section = sections[index];
-            java.util.IdentityHashMap<BlockState, Short> seen = new java.util.IdentityHashMap<>();
-            List<BlockSection.Entry> palette = new ArrayList<>();
-            short[] indices = new short[BlockSection.CELLS];
-            for (int dx = 0; dx < BlockSection.EDGE; dx++) {
-                for (int dy = 0; dy < BlockSection.EDGE; dy++) {
-                    for (int dz = 0; dz < BlockSection.EDGE; dz++) {
-                        // LevelChunkSection takes coordinates within the section, which is exactly
-                        // what dx, dy, dz are: the shipyard grid is the ship's model grid.
-                        BlockState state = section.getBlockState(dx, dy, dz);
-                        Short known = seen.get(state);
-                        if (known == null) {
-                            known = (short) palette.size();
-                            seen.put(state, known);
-                            palette.add(entryOf(state));
-                        }
-                        indices[BlockSection.index(dx, dy, dz)] = known;
-                    }
-                }
-            }
-            return ShipResult.of(BlockSection.of(min, palette, indices));
+            return ShipResult.of(BlockSection.capture(min, section::getBlockState, this::entryOf));
         }
 
         /** What {@link #sampleAt} would answer for a state, less the cell. */

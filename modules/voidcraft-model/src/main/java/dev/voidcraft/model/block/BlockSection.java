@@ -2,10 +2,13 @@ package dev.voidcraft.model.block;
 
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * One 16-cube of a ship's block space, read in one call: what each of its 4,096 cells holds, as a
@@ -107,6 +110,48 @@ public final class BlockSection {
             }
         }
         return new BlockSection(requireAligned(min), List.copyOf(palette), indices.clone());
+    }
+
+    /** States within a single nonempty section, in local coordinates. */
+    @FunctionalInterface
+    public interface Cells<T> {
+        T read(int x, int y, int z);
+    }
+
+    /**
+     * Capture canonical states in index order. A state identity denotes one
+     * palette entry for this read only. Neither the source nor its states
+     * are retained. Only this method writes the freshly allocated indices,
+     * so the defensive second copy required by {@link #of} is unnecessary.
+     */
+    public static <T> BlockSection capture(BlockCell min, Cells<T> cells, Function<T, Entry> describe) {
+        requireAligned(min);
+        var seen = new IdentityHashMap<T, Short>();
+        var palette = new ArrayList<Entry>();
+        short[] indices = new short[CELLS];
+        int cursor = 0;
+        T previous = null;
+        short current = 0;
+        for (int x = 0; x < EDGE; x++) {
+            for (int y = 0; y < EDGE; y++) {
+                for (int z = 0; z < EDGE; z++) {
+                    T state = Objects.requireNonNull(cells.read(x, y, z));
+                    // Long runs of empty space or identical plating need one lookup.
+                    if (state != previous) {
+                        Short known = seen.get(state);
+                        if (known == null) {
+                            known = (short) palette.size();
+                            seen.put(state, known);
+                            palette.add(describe.apply(state));
+                        }
+                        previous = state;
+                        current = known;
+                    }
+                    indices[cursor++] = current;
+                }
+            }
+        }
+        return new BlockSection(min, List.copyOf(palette), indices);
     }
 
     /**
