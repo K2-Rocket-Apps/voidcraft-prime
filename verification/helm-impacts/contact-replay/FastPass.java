@@ -49,6 +49,7 @@ final class FastPass {
     }
 
     public static void main(String[] args) throws Exception {
+        sustainedPair("orbit193.txt.gz", 31145, 32333, 1778, 63.375763488);
         sustainedPair("orbit179.txt.gz", 23855, 26741, 177, 505.111);
         sustainedPair("orbit176.txt.gz", 24977, 30437, 173, 2636.633);
         flight("orbit152.txt.gz", 48617, 48653, true);
@@ -134,6 +135,12 @@ final class FastPass {
             var solver = new ContactSolver(cells);
             for (int key = first; key <= last; key += 6) {
                 var header = file.readLine().split(" ");
+                while (header[0].equals("APERTURE")) {
+                    if (header.length != 6 || !solver.projectDoor(Integer.parseInt(header[1]),
+                            Integer.parseInt(header[2]), Integer.parseInt(header[3]), Integer.parseInt(header[4]),
+                            header[5])) throw new AssertionError("unrecognized door at " + key);
+                    header = file.readLine().split(" ");
+                }
                 if (Integer.parseInt(header[0]) != key) throw new AssertionError("missing step " + key);
                 var data = new ArrayList<String>();
                 for (String line; !(line = file.readLine()).equals(".");) data.add(line);
@@ -157,7 +164,7 @@ final class FastPass {
                             || solver.localOverlaps(a, b) != 0 || out.passes() > 32)
                         throw new AssertionError("unresolved final load " + out);
                     Replay.check(expected, out.spent(), .01);
-                    System.out.println("30 m/s sustained continuation " + out);
+                    System.out.println("sustained continuation " + trace + " " + out);
                 }
             }
             if (file.readLine() != null) throw new AssertionError("unconsumed pair samples");

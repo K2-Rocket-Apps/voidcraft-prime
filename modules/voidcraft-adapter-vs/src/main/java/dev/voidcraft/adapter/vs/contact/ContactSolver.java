@@ -2268,6 +2268,7 @@ class ContactSolver {
         resolveTies = false;
         double best = Double.POSITIVE_INFINITY;
         boolean damp = false;
+        boolean unloadedRestart = false;
         double initial = 0;
         int improved = 0, firstSecant = 2, falling = 0;
         double previousDelta = Double.POSITIVE_INFINITY;
@@ -2410,6 +2411,7 @@ class ContactSolver {
                         cached = false;
                     } else {
                         resolveTies = true;
+                        unloadedRestart = work == 0;
                     }
                     firstSecant = pass + 2;
                     for (int i = 0; i < H.length; i++) {
@@ -2460,9 +2462,13 @@ class ContactSolver {
                 // trial until we have a measured secant. This changes only
                 // the search point, never the converged impulse or work.
                 double relaxation = bearing && pass == 1 ? .5 : 1;
-                // Under-relax only the first three missed improvements.
-                // This scales the search step, never the submitted load.
-                if (damp && pass > improved && pass - improved <= 3) relaxation = .25;
+                // A restarted pair can alternate between unloaded and
+                // bearing faces even after the first three corrections.
+                // While above the best residual, shorten the search step.
+                // A new minimum takes the full step. Neither the physical
+                // load nor the convergence tolerance changes.
+                if ((unloadedRestart && delta > best) || (damp && pass > improved && pass - improved <= 3))
+                    relaxation = .25;
                 for (int i = 0; i < 9; i++)
                     for (int h = 0; h < 9; h++) point[i] -= relaxation * H[i][h] * val[h];
                 p.set(point[0], point[1], point[2]);

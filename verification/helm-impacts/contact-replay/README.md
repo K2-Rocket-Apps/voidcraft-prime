@@ -1861,3 +1861,18 @@ experimental adapter in a prepared orbit with defenses disabled.
   shape bounds came directly from this flight. The damping heuristic
   changes only the next proposed search point. Overlap, energy and
   authorization checks still apply to the complete final reaction.
+
+* Orbit193 reached 100.014 m/s using the prepared adapter callback.
+  Both pressure door cells on the piloted hull opened before first
+  contact. The APERTURE records carry their measured side, coordinates
+  and state. Replaying with the doors closed changes the work even
+  before the failed interval. After 1,778 failures, a correction
+  crossed from a loaded trial to zero work and the solver restarted
+  with no bearing load. A diagnostic extension needed 70 passes for
+  63.375763 J. The solver keeps the same 32-pass limit.
+  On an unloaded restart the solver takes a shorter correction until
+  it beats its prior residual. In the regression, the previous 198
+  intervals still match the live work and receipt counts. Step 32333
+  now takes 31 passes with no additional breaks and no unresolved
+  local overlap. This verifies continuation at the measured poses.
+  It does not establish a safe handoff to native geometry.
