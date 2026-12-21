@@ -140,8 +140,38 @@ def audit(lines, ids, *, landing):
 
 def before_contact(lines, step, ships):
     """Split contact commands from forces already scheduled before the solve."""
-    by_ship, incoming, outgoing = {}, {}, {}
+    by_ship, incoming, outgoing, _ = split_loads(lines, step)
     frame = {}
+    for line in lines:
+        p = line.partition('VCERODE ')[2].split()
+        if p and p[0] in ('INPUT', 'EXTERNAL', 'MAPPED') and int(p[1]) == step:
+            if p[0] in frame:
+                raise ValueError('duplicate frame')
+            frame[p[0]] = list(map(float, p[2:]))
+            if len(frame[p[0]]) != dict(INPUT=28, EXTERNAL=8, MAPPED=12)[p[0]] or not all(
+                    map(math.isfinite, frame[p[0]])):
+                raise ValueError("invalid scheduled frame")
+    if (set(by_ship) != set(ships) or len(set(ships)) != 2 or len(ships) != 2
+            or len(incoming) != 2 or {v[0] for v in by_ship.values()} != incoming.keys()
+            or not outgoing.keys() <= incoming.keys() or not {'INPUT', 'EXTERNAL'} <= frame.keys()):
+        raise ValueError(f'incomplete body binding at {step}')
+    result = []
+    for side, ship in enumerate(ships):
+        body, expected = by_ship[ship]
+        i = side * 3
+        q = frame['INPUT'][18+4*side:22+4*side]
+        force, torque = total_loads(incoming[body], q)
+        if not (math.dist(force+torque, expected) < 1e-5 and
+                math.dist(force, frame['EXTERNAL'][2+i:5+i]) < 1e-5):
+            raise ValueError(f'incorrect external force or torque at {step}')
+        mapped = frame.get('MAPPED', [0.]*12)
+        check_reaction(outgoing.get(body, ()), mapped, i, step)
+        result.append(incoming[body])
+    return result
+
+
+def split_loads(lines, step):
+    by_ship, incoming, outgoing = {}, {}, {}
     dispatch = None
     for line in lines:
         p = line.partition('VCLOAD ADD ')[2].split()
@@ -162,41 +192,83 @@ def before_contact(lines, step, ships):
             if ship in by_ship or len(p) != 9:
                 raise ValueError('duplicate or incomplete binding')
             by_ship[ship] = body, list(map(float, p[3:]))
-        p = line.partition('VCERODE ')[2].split()
-        if p and p[0] in ('INPUT', 'EXTERNAL', 'MAPPED') and int(p[1]) == step:
-            if p[0] in frame:
-                raise ValueError('duplicate frame')
-            frame[p[0]] = list(map(float, p[2:]))
-            if len(frame[p[0]]) != dict(INPUT=28, EXTERNAL=8, MAPPED=12)[p[0]] or not all(
-                    map(math.isfinite, frame[p[0]])):
-                raise ValueError("invalid scheduled frame")
-    if (set(by_ship) != set(ships) or len(set(ships)) != 2 or len(ships) != 2
-            or len(incoming) != 2 or {v[0] for v in by_ship.values()} != incoming.keys()
-            or not outgoing.keys() <= incoming.keys() or not {'INPUT', 'EXTERNAL'} <= frame.keys()):
-        raise ValueError(f'incomplete body binding at {step}')
+    return by_ship, incoming, outgoing, dispatch
+
+
+def total_loads(loads, q):
+    force, torque = [0.]*3, [0.]*3
+    for kind, vec, arm in loads:
+        load = rotate(q, vec) if kind == 'RT' else vec
+        total = torque if kind.endswith('T') else force
+        for j in range(3):
+            total[j] += load[j]
+        if arm:
+            torque = [x+y for x, y in zip(torque, cross(rotate(q, arm), vec))]
+    return force, torque
+
+
+def check_reaction(commands, mapped, i, step):
+    wanted = {key: mapped[j:j+3] for key, j in [('P', i), ('T', i+6)] if any(mapped[j:j+3])}
+    for key, vec, arm in commands:
+        if (key not in wanted or math.hypot(*arm) > 1e-6 or
+                not math.dist([x/60 for x in vec], wanted.pop(key)) < 1e-6):
+            raise ValueError(f'wrong or repeated contact load at {step}')
+    if wanted:
+        raise ValueError(f'missing reaction at {step}')
+
+
+def landing(lines, owner):
+    """Predict the falling body's next state from scheduled external loads and the proposed impulse."""
+    grouped, inputs, applied = {}, {}, {}
+    for line in lines:
+        p = line.partition('LAND ')[2].split()
+        if p and p[0] in ('INPUT', 'LOAD', 'STATIC'):
+            k = int(p[1])
+            data = list(map(float, p[2:]))
+            if not all(map(math.isfinite, data)):
+                raise ValueError('nonfinite ground observation')
+            if p[0] == 'INPUT':
+                if k in inputs or len(data) != 33:
+                    raise ValueError('invalid ground input')
+                inputs[k] = data
+            else:
+                if k in applied or len(data) < 6:
+                    raise ValueError('invalid ground reaction')
+                applied[k] = data[:6] if p[0] == 'STATIC' else [-v for v in data[:6]]
+        words = line.partition('VCLOAD ')[2].split()
+        binding = line.partition('VCLOADMAP ')[2].split()
+        if words or binding:
+            key = int(words[2] if words else binding[0])
+            grouped.setdefault(key, []).append(line)
     result = []
-    for side, ship in enumerate(ships):
-        body, expected = by_ship[ship]
-        i = side * 3
-        q = frame['INPUT'][18+4*side:22+4*side]
-        force, torque = [0.]*3, [0.]*3
-        for kind, vec, arm in incoming[body]:
-            load = rotate(q, vec) if kind == 'RT' else vec
-            total = torque if kind.endswith('T') else force
-            for j in range(3):
-                total[j] += load[j]
-            if arm:
-                torque = [x+y for x, y in zip(torque, cross(rotate(q, arm), vec))]
-        if not (math.dist(force+torque, expected) < 1e-5 and
-                math.dist(force, frame['EXTERNAL'][2+i:5+i]) < 1e-5):
-            raise ValueError(f'incorrect external force or torque at {step}')
-        mapped = frame.get('MAPPED', [0.]*12)
-        wanted = {key: mapped[j:j+3] for key, j in [('P', i), ('T', i+6)] if any(mapped[j:j+3])}
-        for key, vec, arm in outgoing.get(body, ()):
-            if (key not in wanted or math.hypot(*arm) > 1e-6 or
-                    not math.dist([x/60 for x in vec], wanted.pop(key)) < 1e-6):
-                raise ValueError(f'wrong or repeated contact load at {step}')
-        if wanted:
-            raise ValueError(f'missing reaction at {step}')
-        result.append(incoming[body])
+    for k in list(inputs)[:-1]:
+        if k+6 not in inputs or k not in applied:
+            raise ValueError('missing ground interval')
+        group = grouped.get(k, [])
+        mapping, incoming, outgoing, batch = split_loads(group, k)
+        if owner not in mapping or len(mapping) != len({m[0] for m in mapping.values()}):
+            raise ValueError('ambiguous native owner')
+        body, expected = mapping[owner]
+        fence = [n for n, line in enumerate(group) if f'VCLOAD END {batch} {k} ' in line]
+        if (len(fence) != 1 or group[fence[0]].split()[-2:] != ['1', str(1/60)]
+                or any('VCLOAD ADD ' in l or 'VCLOADMAP ' in l for l in group[fence[0]+1:])
+                or not outgoing.keys() <= {body}):
+            raise ValueError(f'invalid ground dispatch {k}')
+        a, b = inputs[k], inputs[k+6]
+        # A stationary body can have no nonzero loads before support.
+        if body not in incoming and (any(expected) or any(a[9:15])):
+            raise ValueError(f"missing external force at {k}")
+        incoming.setdefault(body, [])
+        q = a[29:33]
+        force, torque = total_loads(incoming[body], q)
+        if (not math.dist(force+torque, expected) < 1e-5 or not math.dist(expected, a[9:15]) < 1e-5
+                or any(a[18:24])):
+            raise ValueError(f'unexplained force at {k}')
+        impulse, moment = applied[k][:3], applied[k][3:]
+        check_reaction(outgoing.get(body, ()), impulse + [0.]*3 + moment, 0, k)
+        trial = incoming[body] + [('F', [60*x for x in impulse], []), ('T', [60*x for x in moment], [])]
+        v, w = advance(a[3:6], a[6:9], a[24], a[25], q, trial)
+        result.append(Residual(k, body, math.dist(v, b[3:6]), math.dist(w, b[6:9])))
+    if not result:
+        raise ValueError('missing measured landing')
     return result

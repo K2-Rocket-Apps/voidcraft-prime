@@ -54,3 +54,32 @@ class Coast(unittest.TestCase):
                     [s.replace('26738 7 2 ', '26738 6 2 ') for s in lines]]:
             with self.assertRaises(ValueError):
                 scheduled_loads.before_contact(bad, 26738, (6, 7))
+
+
+class Landing(unittest.TestCase):
+    def test_ground_prediction_uses_only_the_precontact_queue_and_the_proposed_reaction(self):
+        import fall_balance
+        lines = Path(__file__).with_name('keel128-landing.txt').read_text().splitlines()
+        raw, = fall_balance.audit(lines)
+        self.assertGreater(raw.angular_error, 2e-5)
+        checked, = scheduled_loads.landing(lines, 6)
+        self.assertLess(max(checked.linear, checked.angular), 1e-9)
+        copied = next(s for s in lines if ' 1 T -7.083' in s)
+        for bad in (lines[:-2] + [copied] + lines[-2:],
+                    [s for s in lines if s != copied],
+                    [s for s in lines if not s.startswith('VCLOAD END')],
+                    [s for s in lines if ' 1 RT ' not in s],
+                    [s.replace('31100 6 1 ', '31100 6 2 ') for s in lines]):
+            with self.assertRaises(ValueError):
+                scheduled_loads.landing(bad, 6)
+
+    def test_at_rest_no_external_force_requires_two_zero_readings_and_a_real_dispatch(self):
+        lines = Path(__file__).with_name('keel128-static.txt').read_text().splitlines()
+        checked, = scheduled_loads.landing(lines, 6)
+        self.assertLess(max(checked.linear, checked.angular), 1e-9)
+        for bad in ([s.replace('6 1 0.0', '6 1 1e-10') for s in lines],
+                    [s.replace('8.35165270274274E-12 0.0', '8.35165270274274E-12 1e-10') for s in lines],
+                    [s for s in lines if '40064 1 T ' not in s],
+                    [s for s in lines if '40064 1 P ' not in s]):
+            with self.assertRaises(ValueError):
+                scheduled_loads.landing(bad, 6)

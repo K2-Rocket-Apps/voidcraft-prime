@@ -8,6 +8,8 @@ import math
 import sys
 
 import fall_balance
+import host_balance
+import scheduled_loads
 import owned_receipts
 
 
@@ -24,11 +26,16 @@ def check_terrain_owner(lines):
     strict = any('LAND MAPPED ' in l or 'LAND IDENTITY ' in l for l in lines)
 
     def complete():
-        if strict:
-            require(seen == mapped.keys() == identities.keys(), 'incomplete identity evidence')
+        if strict and current is not None:
+            # VS reports claims only for filtered bodies. The other visible
+            # ship must be present in both observations and have no claim.
+            require(seen == identities.keys() and mapped.keys() == {owner}, 'incomplete identity evidence')
             for ship in seen:
-                first, at_filter = mapped[ship]
                 sampled, live = identities[ship]
+                if ship != owner:
+                    require(0 <= sampled <= live, 'invalid observer generation')
+                    continue
+                first, at_filter = mapped[ship]
                 require(first == sampled and 0 <= first <= at_filter <= live, 'inconsistent motion generations')
 
     for line in lines:
@@ -58,7 +65,7 @@ def check_terrain_owner(lines):
         elif p[0] == 'IDENTITY':
             require(len(p) == 6 and int(p[1]) == current and p[3] == 'true', 'body changed during solve')
             ship = int(p[2])
-            require(ship in mapped and ship not in identities, 'ambiguous body')
+            require((ship != owner or ship in mapped) and ship not in identities, 'ambiguous body')
             identities[ship] = int(p[4]), int(p[5])
         elif p[0] == 'WITNESS':
             require(len(p) == 5 and int(p[1]) == current, 'wrong ground interval')
@@ -103,6 +110,16 @@ def require_motion(rows):
                 f'{name} {getattr(worst, name)} at {worst.step}')
 
 
+def verify_landing(lines, rows, owner):
+    # The instantaneous comparison holds arms fixed. In the measured
+    # dispatch, local arms and torques rotate throughout the 20 substeps.
+    measured = scheduled_loads.landing(lines, owner)
+    require([r.step for r in measured] == [r.step for r in rows], 'incomplete dispatch history')
+    for r in measured:
+        require(r.linear < 1e-6 and r.angular < 1e-6, f'unexplained ground impulse at {r.step}')
+    return max(r.linear for r in measured), max(r.angular for r in measured)
+
+
 def audit(lines):
     def event(name):
         return [line.partition(name+' ')[2].split() for line in lines if name+' ' in line]
@@ -139,8 +156,21 @@ def audit(lines):
     result = dict(pair_losses=counts, ground_losses=len(hits), descent=y,
                   work=math.fsum(r.model for r in active), completed_intervals=len(rows),
                   max_dv=max(r.linear_error for r in rows), max_dw=max(r.angular_error for r in rows))
+    if event('VCLOADMAP') or event('VCLOAD') or event('LAND IDENTITY'):
+        owner = int(claims[0][4])
+        observers = {int(r[1]) for r in event('VCLOADMAP')} - {owner}
+        require(len(observers) == 1, 'ambiguous pair')
+        pair_rows = host_balance.audit(lines, require_submission=True, gravity_y=-10,
+                                       ships=(owner, observers.pop()))
+        require(len(pair_rows) > 1 and all(r.velocity_error is not None and r.velocity_error < 1e-6
+                and r.spin_error is not None and r.spin_error < 1e-6 for r in pair_rows[:-1]),
+                'unexplained ship impulse')
+        result['instant_dv'], result['instant_dw'] = result['max_dv'], result['max_dw']
+        result['max_dv'], result['max_dw'] = verify_landing(lines, rows, owner)
+        result['pair_intervals'] = len(pair_rows) - 1
+    else:
+        require_motion(rows)
     print(json.dumps(result))
-    require_motion(rows)
     require(not pair.pending_at_last_load, 'pair still had pending edits')
     return result
 

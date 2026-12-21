@@ -59,6 +59,11 @@ class MappedIdentity(unittest.TestCase):
                 'LAND MAPPED 30 6 true 0 29 30', 'LAND IDENTITY 30 6 true 29 30',
                 'LAND WITNESS 30 6 true 0']
         check_terrain_owner(rows)
+        observer = ["LAND IDENTITY 30 7 true 13 13", "LAND WITNESS 30 7 false 0"]
+        check_terrain_owner(rows + observer)
+        for invalid in (observer[:1], observer[1:], ["LAND MAPPED 30 7 false 0 13 13"] + observer):
+            with self.assertRaises(ValueError):
+                check_terrain_owner(rows + invalid)
         for bad in [rows[:2]+rows[3:], rows[:3]+rows[4:], rows+rows[3:4],
                     [l.replace('6 true 29 30', '6 false 29 30') for l in rows],
                     [l.replace('6 true 29 30', '6 true 28 30') for l in rows],
@@ -67,3 +72,30 @@ class MappedIdentity(unittest.TestCase):
                     [l.replace('29 30', '29 28') for l in rows]]:
             with self.subTest(rows=bad), self.assertRaises(ValueError):
                 check_terrain_owner(bad)
+
+
+class MeasuredMotion(unittest.TestCase):
+    def test_rolling_force_requires_matching_intervals_and_successors(self):
+        from pathlib import Path
+        import fall_balance
+        import vertical_flight
+        lines = Path(__file__).with_name('keel128-landing.txt').read_text().splitlines()
+        rows = fall_balance.audit(lines)
+        with self.assertRaises(ValueError):
+            require_motion(rows)
+        dv, dw = vertical_flight.verify_landing(lines, rows, 6)
+        self.assertLess(max(dv, dw), 1e-9)
+        for changed, timeline in [(lines, []), (lines, rows+rows),
+                                  ([l for l in lines if 'VCLOADMAP ' not in l], rows)]:
+            with self.assertRaises(ValueError):
+                vertical_flight.verify_landing(changed, timeline, 6)
+        for axis in [6, 9]:
+            altered = []
+            for line in lines:
+                if line.startswith('LAND INPUT 31106 '):
+                    parts = line.split()
+                    parts[axis] = str(float(parts[axis]) + 1e-4)
+                    line = ' '.join(parts)
+                altered.append(line)
+            with self.assertRaises(ValueError):
+                vertical_flight.verify_landing(altered, rows, 6)
