@@ -2849,3 +2849,19 @@ two added 563 then 1,000 losses. Only the first two damaged submissions
 preceded reversal. The video still looks like one hull swallowing the
 other. At the last measured host pose the full cubes overlapped by up to
 0.647 m and the solver had not handed control back. This fails acceptance.
+
+**vs3s** repeated the oblique E5 into E3 approach after checking panel
+visibility from the chase camera. A feed explicitly requested by the GUI
+still requires an eligible player. There was one secondary submission
+against 64 in vs3r. The main view submitted five loss stages before
+reversal and six overall, from 13 batches with new losses and 31 solver
+stages. Timing varies by run. This does not establish an FPS gain. The
+largest jump between damaged submissions was 951 losses over 14.33 m.
+The clip still obscures the smaller hull during impact.
+
+At 101.31 m/s the pair closed 39.98 m. By reversal 873 of the 2,031
+failures had been applied. The final save lost 1,933 cells from the
+target and 98 from the attacker. The 5.999 GJ material ledger split
+between 5.827 GJ for removals and 0.172 GJ for 479 partial cuts. At
+shutdown 58 pairs of full cubes still intersected. The held pair, late
+edits and large draw gap continue to fail acceptance.

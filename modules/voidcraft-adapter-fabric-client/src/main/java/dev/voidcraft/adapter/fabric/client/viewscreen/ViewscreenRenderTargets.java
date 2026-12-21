@@ -235,9 +235,27 @@ public final class ViewscreenRenderTargets {
             ViewerHeader.Track track,
             ViewscreenImage panelImage,
             ViewscreenImage seenImage) {
+        submit(panelId, viewKey, shipId, distanceMetres, signal, pose, shipZoom, view, track,
+                panelImage, seenImage, true);
+    }
+
+    void submit(
+            long panelId,
+            long viewKey,
+            long shipId,
+            double distanceMetres,
+            ViewscreenSignalState signal,
+            ViewscreenPose pose,
+            int shipZoom,
+            ViewerView view,
+            ViewerHeader.Track track,
+            ViewscreenImage panelImage,
+            ViewscreenImage seenImage,
+            boolean visibleFromCamera) {
         Candidate candidate = findCandidate(panelId);
         if (candidate.frame != frame || distanceMetres < candidate.distanceMetres) {
             candidate.set(frame, panelId, viewKey, distanceMetres, signal, pose);
+            candidate.visibleFromCamera = visibleFromCamera;
             candidate.shipId = shipId;
             candidate.zoom = shipZoom;
             candidate.view = view;
@@ -259,6 +277,9 @@ public final class ViewscreenRenderTargets {
             candidate.demanded = frame - demandFrame >= 0 && frame - demandFrame <= 1
                     && (demandView != 0 && candidate.viewKey == demandView
                     || demandShip != 0 && candidate.shipId == demandShip);
+            // GUI demand can arrive after tile collection. Keep player eligibility
+            // mandatory even when a console requests a panel outside the chase view.
+            if (!candidate.visibleFromCamera && !candidate.demanded) continue;
             if (candidate.demanded) {
                 var cap = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
                 ViewscreenImage gui = ViewscreenImage.forCoverage(1, candidate.panelImage.layout().tallestPanel(),
@@ -743,6 +764,7 @@ public final class ViewscreenRenderTargets {
         private long shipId;
         private boolean visual;
         private boolean demanded;
+        private boolean visibleFromCamera;
         private double distanceMetres;
         private ViewscreenSignalState signal = ViewscreenSignalState.NO_SIGNAL;
         private ViewscreenPose pose;
