@@ -14,6 +14,7 @@ import org.joml.Vector3d;
 final class Rest {
     public static void main(String[] args) throws Exception {
         run("floor198", 1779, 0, true);
+        run("floor199", 1673, 0, true);
         run("floor137", 1298, 0, true);
         run("floor135", 951, 0, true);
         run("floor135", 951, 0, true, true);
@@ -101,6 +102,7 @@ final class Rest {
             case "floor130" -> 16848;
             case "floor135" -> 18994;
             case "floor198" -> 18704;
+            case "floor199" -> 18646;
             case "floor137" -> 19690;
             case "floor134" -> 18240;
             default -> 0;
@@ -198,6 +200,7 @@ final class Rest {
                         : tag.equals("floor130") ? "VCLOAD ADD 22488 35432 1 "
                         : tag.equals("floor134") ? "VCLOAD ADD 16866 29162 1 "
                         : tag.equals("floor198") ? "VCLOAD ADD 16152 29600 1 "
+                        : tag.equals("floor199") ? "VCLOAD ADD 16434 29906 1 "
                         : tag.equals("floor137") ? "VCLOAD ADD 17262 30674 1 " : "VCLOAD ADD 22542 35930 1 ");
                 check(loads.force().distance(triple(d, 10)), 0, 1e-8);
                 check(loads.torque(a.q).distance(triple(d, 13)), 0, 1e-8);

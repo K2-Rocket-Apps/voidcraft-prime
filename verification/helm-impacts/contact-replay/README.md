@@ -1900,3 +1900,15 @@ its previous limit. The replay now converges in nine iterations, charges
 remaining material and kinetic energy, verifies momentum against ground
 reaction, and requires zero final overlaps. The failed live run remains
 a failure independent of this replay.
+
+The repeat at 43.70 m/s upward and 38.71 m/s downward (flight 199)
+reached a different edge. A hull plate rolled away from a raised tile
+after entry 44.2% into the step. At the final pose the fastest point
+approached at 2.67 m/s. Earlier in the sweep the same velocity field
+reached 2.86 m/s. Limiting the stroke by the final pose alone left
+0.21 mm of overlap. The support bound now includes both endpoints of
+the linear sweep. It limits the cut to the measured closing distance
+and uses the original pressure point to compute work and torque.
+The floor199 regression reconstructs all 1,673 survivors, 18,646 terrain
+cells and six loads at step 29906. The corrected result spends 52.52 MJ
+and issues 28 receipts in nine iterations.

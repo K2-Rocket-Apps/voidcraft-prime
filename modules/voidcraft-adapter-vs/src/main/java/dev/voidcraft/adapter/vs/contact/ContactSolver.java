@@ -1887,8 +1887,13 @@ class ContactSolver {
                     // material on the surviving box. Its normal velocity is
                     // affine in the lever with gradient n cross omega.
                     // Retain the common pressure point for torque and work.
-                    double center = normalSpeed + gradient.dot(x.y.sub(at, lever));
-                    approach = Math.max(approach, center + x.radius(gradient, u.end));
+                    double end = gradient.dot(x.y.sub(at, lever)) + x.radius(gradient, u.end);
+                    // The earlier support can be faster as the hull rolls
+                    // away. Bound the same affine velocity field over both
+                    // endpoint boxes of the linear sweep. This cannot extend
+                    // the cut past the measured closure or move the load.
+                    double start = gradient.dot(x.x.sub(at, lever)) + x.radius(gradient, u.start);
+                    approach += Math.max(0, Math.max(start, end));
                 }
                 depth = Math.min(depth, approach * duration);
             } else if (!Double.isInfinite(rightBody.mass)) {
