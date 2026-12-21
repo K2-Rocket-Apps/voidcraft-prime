@@ -1506,3 +1506,16 @@ bounded by actual stroke. The same independent geometry check still
 rejects the pair without its own residual entry. The recorded step now
 resolves in 29 passes with 36.351 kJ, zero new failures and three
 certified partial contacts. This work was absent from the failed live run.
+
+### Flat bearing surface in a mixed survey
+
+Flight 123 failed on the 961-cell wreck at step 31772. The replay reads
+the exact 19,168 floor cells from floor123.rows.gz (x, y, z, run length
+in x, crush, slip, block state). The ice platform far from a contact on
+grass prevented recognition of a continuous bearing surface. At a seam
+the trial charged 2,810 J over 1.51 nm of sliding travel with the nominal
+point already lifting. The solve exhausted 32 iterations. On a protected
+floor, verify a complete local patch around the swept hull cell before
+using continuous support. Individual tiles still apply at edges, material
+changes and steps. Rest compares this survey with a flat control. Both
+spend 68.19 kJ in seven passes and agree in translation and spin.

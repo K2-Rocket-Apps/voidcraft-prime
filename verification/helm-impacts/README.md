@@ -2299,3 +2299,34 @@ for the pair phase with EXTERNAL and AIR traces. This checks that both
 native masses, commands and recorded forecasts match the solver input.
 The successor measurement can still show unmodelled force. Inspect
 those residuals separately from contact work and from the saved census.
+
+### Scheduled force audit on the isolated Classic host
+
+Run `python3 -m unittest test_scheduled_loads` here. The two samples
+from keel125 contain every nonzero Java wrapper force and torque in
+one dispatch, followed by the next measured state. Body indices 1 and
+2 are specific to this recording. They are different from VS ship IDs
+6 and 7. Supply indices independently in survey order. The checks
+cover a wrong order, missing rotational torque, repeated force,
+missing ship, mixed dispatches, nonfinite input and a missing fence.
+
+VCLOAD ADD is recorded on return from a Java wrapper call. Fields are
+dispatch number, overworld callback, native body index, load type, vector
+and optional local lever. F and T are world loads. RF and RT rotate with
+the body. P is a world force applied at a moving local lever. VCLOAD END
+is the batch before simulation, with dispatch, callback, world count
+and dt. Use only the instrumented one-world batches, including the
+intervening empty dispatches, and one complete sequence of samples at
+a time. Include the last successor. The first interval after each
+claim was outside the recording window. This check uses gravity
+-10 m/s² and the measured scalar moment at the start of each interval.
+
+The combined flight lost 1,158 cells in ship contact and 393 more on
+landing. Of the 4,872 initial cells, 3,321 remained in the save.
+Pair steps 26228 onward gave 268 body comparisons and ground steps
+30332 onward gave 1,982. Peak linear and angular residuals were
+3.50e-10 m/s and 2.11e-12 rad/s. These loads include the collision
+itself. They can verify integration after submission, never authorize
+the same collision a second time. The earlier forecast still missed
+loads, five native witness checks crossed motion generation changes,
+and the wreck never entered sustained static support. Acceptance failed.
