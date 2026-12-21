@@ -1352,8 +1352,15 @@ class ContactSolver {
         firstBox.prepare(x, a, t);
         secondBox.prepare(y, b, t);
         for (int k = 0; k < rounds; k++) {
+            long px = Double.doubleToRawLongBits(at.x);
+            long py = Double.doubleToRawLongBits(at.y);
+            long pz = Double.doubleToRawLongBits(at.z);
             firstBox.apply(at, x.size);
             secondBox.apply(at, y.size);
+            // The boxes do not change within this search. Only an exact
+            // fixed point of the complete round proves the rest identical.
+            if (px == Double.doubleToRawLongBits(at.x) && py == Double.doubleToRawLongBits(at.y)
+                    && pz == Double.doubleToRawLongBits(at.z)) break;
         }
     }
 

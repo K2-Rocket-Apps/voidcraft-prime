@@ -89,6 +89,19 @@ class Replay {
         y.y.set(0, 0, .78);
         m.normal.set(0, 0, 1);
         m.u.v.set(0, 0, 13.2);
+        // The two cubes meet at the same face. Once one complete round
+        // returns the identical point, further projections repeat it.
+        class Widths extends Vector3d {
+            int reads;
+            @Override public double get(int axis) { reads++; return super.get(axis); }
+        }
+        var widths = new Widths();
+        x.size = widths.set(1);
+        m.at.set(0, 0, .5);
+        m.projectPair(x, m.u, y, m.v, 0, 4);
+        if (widths.reads > 3 || !m.at.equals(new Vector3d(0, 0, .5)))
+            throw new AssertionError("repeated fixed pressure projection " + widths.reads);
+        x.size = new Vector3d(1);
         for (double spin : new double[] {.001, -.001, .01, -.01}) {
             m.at.set(0, 0, .5);
             m.u.w.set(0, -spin, 0);
