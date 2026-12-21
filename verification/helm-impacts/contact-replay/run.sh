@@ -16,6 +16,7 @@ java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.ScalarBody
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.RebuiltInertia
 java -Xmx192m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Issued
 java -Xmx192m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.PairBridge
+java -Xmx192m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.ShipBuildTest
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.WrenchTest
 java -Xmx96m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.ForceWindowTest
 java -Xmx192m -ea -cp "build:$jar" dev.voidcraft.adapter.vs.contact.Paused

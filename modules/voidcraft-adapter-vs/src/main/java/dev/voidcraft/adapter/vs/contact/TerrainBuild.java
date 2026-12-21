@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.RandomAccess;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 /**
@@ -58,9 +57,7 @@ final class TerrainBuild implements AutoCloseable {
         }
     }
 
-    private final Thread owner = Thread.currentThread();
-    private final long generation;
-    private CompletableFuture<ContactSolver> building;
+    private final ContactBuild<ContactSolver> building;
 
     TerrainBuild(Executor worker, List<ContactMaterial.Cell> cells, boolean excavate, long generation) {
         this(worker, cells, excavate, generation, null);
@@ -70,38 +67,20 @@ final class TerrainBuild implements AutoCloseable {
     // Reconcile by cell on the worker before publishing any terrain index.
     TerrainBuild(Executor worker, List<ContactMaterial.Cell> cells, boolean excavate, long generation,
             ShipContact.History history) {
-        this.generation = generation;
         var stock = cells instanceof Stock survey ? survey.freeze() : List.copyOf(cells);
-        var caller = owner;
-        building = CompletableFuture.supplyAsync(() -> {
-            if (Thread.currentThread() == caller) throw new IllegalStateException("inline terrain build");
+        building = new ContactBuild<>(worker, generation, () -> {
             var solver = ContactSolver.terrain(stock, excavate);
             if (history != null) history.restore(solver.grid.left);
             return solver;
-        }, worker);
+        });
     }
 
-    // Nonblocking, single-use handoff. An invalidated snapshot cannot be
-    // revived by returning to an earlier generation.
     ContactSolver poll(long current) {
-        checkOwner();
-        if (current != generation) close();
-        var result = building;
-        if (result == null || !result.isDone()) return null;
-        building = null;
-        return result.getNow(null);
-    }
-
-    private void checkOwner() {
-        if (owner != Thread.currentThread()) throw new IllegalStateException("wrong survey thread");
+        return building.poll(current);
     }
 
     @Override
     public void close() {
-        checkOwner();
-        // An already running build can finish on the worker. Detaching the
-        // result prevents any subsequent publication to the physics thread.
-        if (building != null) building.cancel(false);
-        building = null;
+        building.close();
     }
 }
