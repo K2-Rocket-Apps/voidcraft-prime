@@ -10,8 +10,7 @@ uniform vec2 TerrainOffset;
 
 out vec4 materialsLow;
 out vec4 materialsHigh;
-out vec3 grassTint;
-out vec3 waterTint;
+out vec3 terrainTint;
 out vec2 terrainPosition;
 out vec3 terrainBlock;
 
@@ -27,8 +26,7 @@ void main() {
     float total = dot(materialsLow + materialsHigh, vec4(1.0));
     materialsLow /= total;
     materialsHigh /= total;
-    grassTint = mix(Color.rgb, vec3(0.52, 0.68, 0.31), materialsLow.w);
-    waterTint = mix(vec3(0.247, 0.463, 0.894), Color.rgb, materialsLow.w);
+    terrainTint = Color.rgb;
     terrainPosition = Position.xz + TerrainOffset;
     terrainBlock = Position;
 }

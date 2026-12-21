@@ -80,7 +80,8 @@ public final class TerrainLodPass {
     private final Map<Tile, Future<TerrainLodMesh>> pending = new LinkedHashMap<>();
     private final Map<Tile, GpuTile> cache = new LinkedHashMap<>();
     private final List<GpuTile> visible = new ArrayList<>();
-    private final BufferBuilder builder = new BufferBuilder(TerrainLodMesh.MAX_VERTICES * VERTEX_FORMAT.getVertexSize());
+    private final BufferBuilder builder =
+            new BufferBuilder(TerrainLodMesh.MAX_VERTICES * VERTEX_FORMAT.getVertexSize());
     private final Matrix4f modelView = new Matrix4f();
     private final double[] depthRange = new double[2];
     private TerrainLodSettings settings = TerrainLodSettings.defaults();
@@ -157,7 +158,8 @@ public final class TerrainLodPass {
     private static boolean active(Camera camera) {
         Minecraft client = Minecraft.getInstance();
         return shader != null && shader == PASS.sourceShader && PASS.source != null && !PASS.failed
-                && !RenderPass.secondary() && PASS.eligible(client) && camera.isInitialized() && camera.getFluidInCamera() == FogType.NONE
+                && !RenderPass.secondary() && PASS.eligible(client) && camera.isInitialized()
+                && camera.getFluidInCamera() == FogType.NONE
                 && !PASS.level.effects().isFoggyAt(camera.getBlockPosition().getX(), camera.getBlockPosition().getZ())
                 && !client.gui.getBossOverlay().shouldCreateWorldFog()
                 && !(camera.getEntity() instanceof LivingEntity living

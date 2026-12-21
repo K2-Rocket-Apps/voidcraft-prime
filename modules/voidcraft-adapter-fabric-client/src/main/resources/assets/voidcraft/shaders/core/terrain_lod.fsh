@@ -11,8 +11,7 @@ uniform mat4 TerrainSpritesHigh;
 
 in vec4 materialsLow;
 in vec4 materialsHigh;
-in vec3 grassTint;
-in vec3 waterTint;
+in vec3 terrainTint;
 in vec2 terrainPosition;
 in vec3 terrainBlock;
 
@@ -49,10 +48,10 @@ void main() {
     float threshold = 0.42 + 0.20 * noise;
     float altitude = terrainBlock.y - TerrainSeaLevel;
     int material = 0;
-    vec3 tint = grassTint;
+    vec3 tint = mix(terrainTint, vec3(0.52, 0.68, 0.31), materialsLow.w);
     if (altitude < 0.08) {
         material = 3;
-        tint = waterTint;
+        tint = mix(vec3(0.247, 0.463, 0.894), terrainTint, materialsLow.w);
     } else if (materialsHigh.z > threshold) {
         material = 6;
         tint = vec3(1.0);
