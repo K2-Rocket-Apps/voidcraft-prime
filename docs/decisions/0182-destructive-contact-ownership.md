@@ -196,3 +196,26 @@ any incomplete pair. The live experiment uses an independent observer at
 that boundary. Normal gameplay still requires admission, geometry and
 defense authorization, guaranteed cleanup on incomplete dispatch and
 durable delivery before ownership can be enabled.
+
+### Server survey mass source (issue #995)
+
+A removed voxel changes both the moving mass and its moment about the
+surviving hull. The public ship inertia gives a total. The public block
+registration event can register collision shapes but cannot query the
+resolved weight of an existing block. A private copy of the mass data
+packs would miss other providers and server configuration changes.
+
+Allow one adapter-only ADR-0002 exception for the pinned VS 2.4.11
+`BlockStateInfo.get(BlockState)` lookup. Read only the first component
+on the server thread. The second component is an internal shape handle
+and must never leave VS. `VsHullSurveyTest` checks that the host still
+uses the first component for both states in its block-change path.
+Requalify this contract and the measured hull totals on a pin change.
+
+A survey spans server budgets. Check both handles, dimensions, extents
+and motion generations before and after each slice. A missing chunk,
+unknown weight or unsupported shape invalidates both sides. Discard
+any observations from a failed survey. Recheck after worker completion
+and compare each total against the host before admission. Configuration
+reloads, permissions and defense changes still need owner invalidation.
+Preparing a survey alone confers no authority to claim a contact.

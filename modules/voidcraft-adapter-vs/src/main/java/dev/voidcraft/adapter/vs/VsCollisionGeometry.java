@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.adapter.vs.contact.ContactMaterial;
+import dev.voidcraft.adapter.vs.contact.ShipBuild;
 import dev.voidcraft.adapter.vs.contact.TerrainCapture;
 import dev.voidcraft.domain.collision.CollisionGeometryPort;
 import dev.voidcraft.domain.collision.CollisionMaterialPort;
@@ -29,6 +30,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.shapes.Shapes;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
+import org.valkyrienskies.mod.common.BlockStateInfo;
 
 /** Game-thread-only geometry for the witness tracker. Chunk reads never request loading. */
 public final class VsCollisionGeometry implements CollisionGeometryPort, CollisionMaterialPort {
@@ -163,6 +165,40 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
     public Cell hullCell(ShipHandle ship, BlockCell cell) {
         var dimension = ships.collisionDimension(ship);
         return dimension == null ? UNAVAILABLE : shapes.read(ships.levelOf(dimension), cell);
+    }
+
+    /** Both suppliers revalidate ship epochs, dimensions and geometry around each server slice. */
+    public VsHullSurvey surveyHulls(ShipHandle first, ShipHandle second,
+            java.util.function.BiConsumer<ShipBuild.Voxel, BlockState> observe) {
+        var dimension = ships.collisionDimension(first);
+        var level = dimension == null ? null : ships.levelOf(dimension);
+        if (level == null || !level.getServer().isSameThread())
+            throw new IllegalStateException("hull survey needs a live server level");
+        return new VsHullSurvey(() -> binding(first, level), () -> binding(second, level), (side, x, y, z) -> {
+            var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+            if (chunk == null || level.isOutsideBuildHeight(y))
+                throw new IllegalStateException("missing shipyard cell");
+            var at = new BlockPos(x, y, z);
+            var state = chunk.getBlockState(at);
+            if (state.isAir()) return null;
+            var handle = side == 0 ? first : second;
+            var sample = hullMaterial(handle, new BlockCell(x, y, z)).orElseThrow();
+            var cell = ContactMaterial.Cell.sampled(side, x, y, z, state.toString(), sample);
+            kotlin.Pair<Double, ?> info = BlockStateInfo.INSTANCE.get(state);
+            if (info == null) throw new IllegalStateException("unresolved ship block mass");
+            var voxel = new ShipBuild.Voxel(cell, info.getFirst());
+            observe.accept(voxel, state);
+            return voxel;
+        });
+    }
+
+    private VsHullSurvey.Hull binding(ShipHandle ship, ServerLevel level) {
+        if (!level.getServer().isSameThread()) throw new IllegalStateException("off-thread hull survey");
+        var dimension = ships.collisionDimension(ship);
+        if (dimension == null || ships.levelOf(dimension) != level)
+            throw new IllegalStateException("changed ship dimension");
+        return new VsHullSurvey.Hull(ship, dimension, ships.blocks().extentOf(ship).orElseThrow(),
+                motionGeneration(ship));
     }
 
     @Override
