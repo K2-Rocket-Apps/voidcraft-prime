@@ -1858,6 +1858,21 @@ receipt index, side and coordinates in the same order as EDIT. STEP supplies
 the native mass at entry, cumulative losses at exit and a concurrent count
 of acknowledged edits. Do not sum the per-step work twice across sides.
 
+On paired traces LOCAL binds the global callback to the dimension's step.
+Use the local counter for LOSS and the global one for ACTIVE, EXTERNAL and
+RESULT. Other dimensions can fire between callbacks. ACTIVE must match the
+mass left in the stock ledger at the start of the solve. EXTERNAL measures
+what the host still integrates. RESULT closes the interval with the next
+failure index and the receipt prefix observed before publication. These
+records can arrive before the corresponding block changes reach the client.
+
+Run 192 used the prepared pair callback at 100.146 m/s with two full
+Endeavours. All 891 steps matched the survivor census. The peak excess
+host mass for each ship was 369,200 and 1,050,600 kg respectively. Both
+differences fell to zero. That reconciliation did not fix the late world
+edits. Only 441 of the first 1,776 losses were applied at first opening.
+Three more followed. The client sample was incomplete.
+
 In the interrupted weigh130 flight, at 32879 the target still weighed
 2,340,800 kg in the host against 2,131,400 kg of surviving cells on entry.
 The incoming ship weighed 2,220,200 kg against 1,773,600 kg. The first 603
