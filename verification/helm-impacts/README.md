@@ -2478,3 +2478,48 @@ figures do not cover between-tick work or qualify total server performance.
 In flights 202 and 203 the first terrain edit was already complete before
 the server timer started. The verifier rejects those captures for ground
 tick timing. Their block counts and separate physics timing remain useful.
+
+### First isolated vertical acceptance through settlement
+
+On the branch at 20c2b0ccf, flight 204 completed the automated seated
+Survival sequence in an integrated Minecraft world. The regular Endeavour
+ascended and stopped, then the Endeavour 5 ascended from below and braked
+through the helm. Both had 2,436 blocks. Experimental pair ownership
+released before the upper wreck struck the protected grass and ice floor.
+Legacy collision damage and defenses were disabled.
+
+| Phase | Vertical speed at first work | Work | Upper losses | Lower losses |
+|---|---:|---:|---:|---:|
+| Underside | 44.34 m/s closing | 1,103.41 MJ | 267 | 15 |
+| Fall | 38.93 m/s downward | 1,803.42 MJ | 558 | 0 |
+
+The first strike removed 12 upper lift engines and 58 power conduits.
+The fall removed the helm, tactical console and eight thrusters. All
+4,032 surviving positions and block IDs matched the world save. The
+force queue comparison covered 10,146 observations. Across 221 pair and
+2,447 landing intervals the velocity and angular velocity errors stayed
+below 5 × 10⁻¹⁰ in SI units with the host's measured load schedule.
+The last 2,262 completed intervals held continuously for 37.7 s.
+The peak ship callback took 141.86 ms. The ground tick clock started
+late, so no ground tick budget conclusion follows.
+
+The included vertical_flight.py reproduced the result from the extracted
+log and census in Voidcraft-orbit204-evidence.zip. The archive SHA-256 is
+`6cbaa770bf1673f47175a680aef5f2a9aaef8f10b2f1e82e1647a4b9343bd0c8`.
+This demonstrates one isolated trajectory. The test-only registry,
+experimental editor, camera switch to spectator after the strike, and
+protected floor all matter. The equipment census cannot establish
+post-impact control, power delivery or propulsion. Keep #1006 and #1007
+open for production integration, repeatability and normal gameplay.
+
+Flight 205 repeated the isolated pass with the server timer ahead of
+terrain sampling. At 44.29 m/s the collision consumed 1,149.97 MJ,
+removing 276 upper and 19 lower cells. At 38.83 m/s the fall consumed
+1,760.13 MJ and removed another 528 cells. The save matched all 4,049
+survivors. The audit closed 231 pair and 2,420 landing intervals and
+matched 10,076 queue observations. Of the 13 ticks with ground edits,
+two exceeded 50 ms. Ground delivery ticks had median 20.53 ms and
+maximum 60.25 ms. Peak loaded ship and terrain callbacks were 147.11
+and 73.80 ms. This fails the performance goal. The same standalone
+verification was repeated against Voidcraft-orbit205-evidence.zip,
+SHA-256 `35656a1172b179ede8f485f9a799d4ffaa270b3fcc0839daac0d1de84cb57ef3`.
