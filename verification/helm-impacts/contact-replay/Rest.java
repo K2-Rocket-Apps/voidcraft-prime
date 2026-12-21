@@ -14,6 +14,7 @@ import org.joml.Vector3d;
 final class Rest {
     public static void main(String[] args) throws Exception {
         run("floor119", 758);
+        run("floor119", 758, 0, true);
         run("floor113", 758);
         check(ContactSolver.supportSign(1, -1), -.5, 1e-12);
         check(ContactSolver.supportSign(-1, 1), .5, 1e-12);
@@ -46,6 +47,10 @@ final class Rest {
     }
 
     private static Manifold.Body run(String tag, int count, double shift) throws Exception {
+        return run(tag, count, shift, false);
+    }
+
+    private static Manifold.Body run(String tag, int count, double shift, boolean pads) throws Exception {
         var d = Arrays.stream(Files.readAllLines(Path.of(tag + ".txt")).get(0).trim().split(" "))
                 .mapToDouble(Double::parseDouble).toArray();
         boolean history = tag.startsWith("floor1") || tag.equals("wreck") || tag.equals("pivot") || tag.equals("heel") || tag.equals("lean") || tag.equals("bank");
@@ -72,7 +77,21 @@ final class Rest {
         int high = live ? 256 : 128;
         var grass = ContactMaterial.Resistance.sampled(new dev.voidcraft.domain.collision.CollisionMaterialPort.Sample(
                 new dev.voidcraft.model.block.BlockTypeId("minecraft", "grass_block"), true, .6f, .6f), false);
-        for (int x = -half; x < half; x++)
+        if (pads) {
+            var ice = ContactMaterial.Resistance.sampled(new dev.voidcraft.domain.collision.CollisionMaterialPort.Sample(
+                    new dev.voidcraft.model.block.BlockTypeId("minecraft", "packed_ice"), true, .5f, .5f), false);
+            for (int z = 19; z < 147; z++) {
+                for (int x = -64; x < 64; x++) {
+                    cells.add(new ContactMaterial.Cell(1, x, -61, z, "Block{minecraft:grass_block}[snowy=false]", grass));
+                    if (Math.abs(x) > 14) continue;
+                    if (z >= 56 && z <= 112)
+                        cells.add(new ContactMaterial.Cell(1, x, -60, z, "Block{minecraft:packed_ice}", ice));
+                    if (z >= 62 && z <= 118)
+                        cells.add(new ContactMaterial.Cell(1, x, -59, z, "Block{minecraft:packed_ice}", ice));
+                }
+            }
+            if (cells.size() != count + 19690) throw new AssertionError("wrong launch pad coverage");
+        } else for (int x = -half; x < half; x++)
             for (int z = low; z < high; z++)
                 cells.add(tag.startsWith("floor1")
                         ? new ContactMaterial.Cell(1, x, -61, z, "Block{minecraft:grass_block}[snowy=false]", grass)

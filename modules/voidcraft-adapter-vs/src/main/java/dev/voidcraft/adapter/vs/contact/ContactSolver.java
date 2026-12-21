@@ -2054,7 +2054,10 @@ class ContactSolver {
         // the last measured reaction only if it opposes downward motion
         // without predicting lift over the integrated step. The other
         // estimate is reserved for one restart. Neither is applied.
-        boolean supported = continuousFloor && Double.isInfinite(b.mass)
+        // Mixed protected tiles can carry a persistent load as well. This
+        // enables the initial guess only. Each surface still uses its own
+        // geometry and resistance, including the exposed sides of steps.
+        boolean supported = (continuousFloor || !excavate) && Double.isInfinite(b.mass)
                 && j.lengthSquared() > 0 && j.isFinite() && torqueA.isFinite();
         var previousResidual = supported ? new Vector3d() : null;
         boolean wasLoaded = false;

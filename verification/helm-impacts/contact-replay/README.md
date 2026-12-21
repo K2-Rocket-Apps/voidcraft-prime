@@ -1483,3 +1483,12 @@ pads above the grass. The 19690 surveyed cells included 3306 extra cells,
 exactly two 29 by 57 pads. The saved floor after scenario cleanup contained
 only 16384 grass and dirt cells. The control cannot certify that mixed
 surface. Eight ownership observations also failed on the live recording.
+
+The second floor119 control adds both launch pads in the measured
+128 by 128 window following the stock scenario geometry. It uses
+grass throughout below the pads. The saved world had a mixture of
+dirt and grass at that elevation. Starting the search from zero on
+this stepped surface ran out of iterations. Reusing the last bearing
+estimate for protected terrain closes the new case in 15 passes at
+855.362 J. The local contact calculation still treats the individual
+sides, corners and materials separately.
