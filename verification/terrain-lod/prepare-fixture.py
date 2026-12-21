@@ -19,7 +19,7 @@ def replace(old, new):
 replace('LOGGER.info("{} harness installed mode={}", TAG, MODE);',
         'LOGGER.info("{} harness installed mode={}", TAG, MODE);\n        TerrainFlightProbe.register();')
 replace('1280, 720);', '960, 540);\n        GLFW.glfwSetWindowPos(client.getWindow().getWindow(), 0, 0);')
-replace('creating a superflat world', 'creating the seeded terrain comparison world')
+replace('creating a superflat world', 'opening the seeded terrain comparison world')
 replace('createFreshLevel("planet-ascent"', 'createFreshLevel("terrain-lod-flight"')
 replace('WorldPresets.FLAT', 'WorldPresets.NORMAL')
 replace('command(client, "time set noon");',
@@ -36,6 +36,19 @@ replace('        client.createWorldOpenFlows().createFreshLevel("terrain-lod-fli
             return;
         }
         client.createWorldOpenFlows().createFreshLevel("terrain-lod-flight",""")
+replace('    private static void join(Minecraft client) {',
+        """    private static void join(Minecraft client) {
+        if ("1".equals(System.getenv("TERRAIN_REOPEN"))
+                && client.screen instanceof net.minecraft.client.gui.screens.BackupConfirmScreen confirm) {
+            for (var child : confirm.children()) {
+                if (child instanceof net.minecraft.client.gui.components.Button button
+                        && button.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents content
+                        && content.getKey().equals("selectWorld.backupJoinSkipButton")) {
+                    button.onPress();
+                    return;
+                }
+            }
+        }""")
 replace('        command(client, "tp @s 0 128 0 0 0");',
         """        command(client, "gamemode creative");
         command(client, "tp @s 0 128 0 0 0");""")
