@@ -2,12 +2,44 @@ package dev.voidcraft.adapter.vs.contact;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import org.joml.Vector3dc;
 
 /**
  * One half-open survey. The caller supplies the world and geometry generation
  * and enters advance only from its server tick. No world reference is retained.
  */
 public final class TerrainCapture {
+    public record Footprint(int minX, int minZ, int maxX, int maxZ) { }
+
+    /**
+     * Choose which columns to prefetch for a descending body above a known elevation.
+     * This is only a scheduling hint. Drag, steering or rotation can carry the wreck
+     * elsewhere. Recheck coverage of the actual sweep before every owned interval.
+     */
+    public static Footprint descent(Vector3dc position, Vector3dc velocity, double elevation,
+            double downwardAcceleration, int radius) {
+        double height = position.y() - elevation;
+        if (!(position.isFinite() && velocity.isFinite() && velocity.y() < 0 && height > 0
+                && Double.isFinite(height) && downwardAcceleration >= 0
+                && Double.isFinite(downwardAcceleration) && radius > 0))
+            throw new IllegalArgumentException("invalid descent");
+        // Rationalize the positive root to avoid cancellation at high speed.
+        double speed = Math.hypot(velocity.y(), Math.sqrt(downwardAcceleration) * Math.sqrt(height) * Math.sqrt(2));
+        double time = height / (.5 * speed - .5 * velocity.y());
+        if (!(time > 0 && Double.isFinite(time))) throw new IllegalArgumentException("invalid flight time");
+        int x = column(position.x() + time * velocity.x());
+        int z = column(position.z() + time * velocity.z());
+        return new Footprint(Math.subtractExact(x, radius), Math.subtractExact(z, radius),
+                Math.addExact(x, radius), Math.addExact(z, radius));
+    }
+
+    private static int column(double projected) {
+        double coordinate = Math.floor(projected);
+        if (!(coordinate >= Integer.MIN_VALUE && coordinate <= Integer.MAX_VALUE))
+            throw new IllegalArgumentException("invalid projected column");
+        return (int) coordinate;
+    }
+
     public interface Source {
         /** Acquire a resident column without loading it. Rechecked on every resume. */
         boolean resident(int x, int z);

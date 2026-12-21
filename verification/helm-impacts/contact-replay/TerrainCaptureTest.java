@@ -49,6 +49,24 @@ final class TerrainCaptureTest {
 
     public static void main(String[] args) throws Exception {
         emptySections();
+        // Keel118 step 31016, then the measured bound refusal at 32408.
+        var footprint = TerrainCapture.descent(new org.joml.Vector3d(-17.02048, 145.49464, -80.75690),
+                new org.joml.Vector3d(-1.63092, -39.56397, -10.65428), -60, 10, 64);
+        if (footprint.minZ() > -101 - 30 || footprint.maxZ() < -100 + 30
+                || footprint.minX() > -25 - 30 || footprint.maxX() < -24 + 30
+                || footprint.maxX() - footprint.minX() != 128 || footprint.maxZ() - footprint.minZ() != 128)
+            throw new AssertionError("missed falling wreck or unbounded survey");
+        var coasting = TerrainCapture.descent(new org.joml.Vector3d(0, 100, 0),
+                new org.joml.Vector3d(-.05, -10, 3), 0, 0, 4);
+        if (coasting.minX() != -5 || coasting.minZ() != 26)
+            throw new AssertionError("zero gravity projection or negative rounding");
+        for (double vy : new double[]{0, 1, Double.NaN}) {
+            try {
+                TerrainCapture.descent(new org.joml.Vector3d(0, 1, 0),
+                        new org.joml.Vector3d(0, vy, 0), 0, 10, 8);
+                throw new AssertionError("invalid descent");
+            } catch (IllegalArgumentException expected) { }
+        }
         // ridge104: the integrated client initializes the adapter classes
         // before the server thread can own the first terrain measurement.
         var init = new FutureTask<>(() -> new TerrainCapture(-17, 48, -1, -15, 51, 1, 7));
