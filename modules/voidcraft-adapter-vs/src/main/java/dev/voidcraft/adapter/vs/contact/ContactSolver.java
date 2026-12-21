@@ -864,7 +864,10 @@ class ContactSolver {
                     shearPlane.set(k).mul(dir);
                 }
                 if (begin >= -EPS && end >= -EPS) {
-                    if (!routing) rejectedAxis = index;
+                    if (!routing) {
+                        rejectedAxis = h == index && h < FACES
+                                ? FIXED_START + h + (dir < 0 ? FACES : 0) : index;
+                    }
                     return 2;
                 }
                 if (end >= -EPS) hi = Math.min(hi, begin / (begin - end));
@@ -1174,11 +1177,25 @@ class ContactSolver {
     private byte[] separators = new byte[64];
     private int rejectedAxis;
 
-    // Recheck one plane before repeating the full ordering sweep. The index is
-    // only a hint. Rotation can change which axes exist and their order, so
-    // use both endpoints and both radii from this trial, exactly as in sweep.
-    // No scheduled pair or material work sweep can bypass the full test.
+    static final int FIXED_START = 30;
+    private static final int FACES = 6;
+
+    // A wait list lives only inside one cached search. retry restores the
+    // committed geometry before every ordering sweep. Slots 0..5 start on
+    // the original hull faces even when their end axes change. Retain the
+    // separating sign there and always test the new endpoint. Other axes
+    // can move between slots, so their hints still require both endpoints.
+    // The work sweep never uses these hints.
     boolean stillSeparate(TrialCell x, TrialCell y, int index) {
+        if (index >= FIXED_START) {
+            int signed = index - FIXED_START;
+            int face = signed < FACES ? signed : signed - FACES;
+            if (face >= FACES || face >= directions || axes[face].slot != face) return false;
+            var axis = axes[face];
+            double e = y.y.sub(x.y, last).dot(axis.last);
+            double z = axis.radius(6, x.size) + axis.radius(9, y.size);
+            return (signed < FACES ? e : -e) - z >= -EPS;
+        }
         if (index < 0 || index >= directions) return false;
         var axis = axes[index];
         double s = y.x.sub(x.x, delta).dot(axis.first);

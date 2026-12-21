@@ -49,7 +49,17 @@ final class FastPass {
     }
 
     public static void main(String[] args) throws Exception {
-        try (var source = new GZIPInputStream(Files.newInputStream(Path.of("orbit152.txt.gz")));
+        flight("orbit152.txt.gz", 48617, 48653, true);
+        flight("orbit161.txt.gz", 31217, 32219, false);
+    }
+
+    // Orbit 161 held both hulls in contact under continued helm input. Bound the
+    // search work across two seconds of sustained load, without weakening the
+    // measured position, work, receipt or individual interval checks.
+    private static void flight(String trace, int start, int end, boolean refused) throws Exception {
+        int passes = 0;
+        var checks = new int[2];
+        try (var source = new GZIPInputStream(Files.newInputStream(Path.of(trace)));
                 var file = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8))) {
             var cells = new ArrayList<ContactMaterial.Cell>();
             for (int n = 0; n < 4872; n++) {
@@ -58,17 +68,29 @@ final class FastPass {
                         Integer.parseInt(s[2]), Integer.parseInt(s[3]), s[4],
                         new ContactMaterial.Resistance(Long.parseLong(s[5]), Double.parseDouble(s[6]))));
             }
-            var solver = new ContactSolver(cells);
-            for (int key = 48617; key <= 48653; key += 6) {
+            var solver = new ContactSolver(cells) {
+                @Override
+                boolean stillSeparate(TrialCell x, TrialCell y, int hint) {
+                    boolean skip = super.stillSeparate(x, y, hint);
+                    if (skip) {
+                        checks[0]++;
+                        if (hint >= FIXED_START) checks[1]++;
+                        if (super.sweep(x, y) <= 1) throw new AssertionError("missed moving contact");
+                    }
+                    return skip;
+                }
+            };
+            for (int key = start; key <= end; key += 6) {
                 if (Integer.parseInt(file.readLine()) != key) throw new AssertionError("missing live interval");
                 var data = new ArrayList<String>();
                 for (String line; !(line = file.readLine()).equals(".");) data.add(line);
-                var step = key == 48653 ? null : row(data, "STEP");
+                var step = refused && key == end ? null : row(data, "STEP");
                 var a = replay(data, key, 0, solver.u, step);
                 var b = replay(data, key, 1, solver.v, step);
                 double energy = a.energy() + b.energy();
                 var out = solver.step(a, b, DT, 32);
                 if (out == null) throw new AssertionError("refused high speed interval " + key);
+                if (!refused && key >= end - 119 * 6) passes += out.passes();
                 Replay.check(energy - a.energy() - b.energy(), out.spent(), .01);
                 Replay.check(out.materialWork(), out.spent(), .01);
                 if (step != null) {
@@ -80,6 +102,14 @@ final class FastPass {
                     throw new AssertionError("incomplete continuation " + out);
                 } else System.out.println("300 m/s continued " + out);
             }
+            if (file.readLine() != null) throw new AssertionError("unconsumed samples");
+        }
+        if (!refused) {
+            System.out.println("two seconds sustained passes " + passes);
+            if (passes != 1438) throw new AssertionError("changed measured solve path " + passes);
+            System.out.println("fixed start checks saved " + checks[1] + " of " + checks[0]);
+            if (checks[0] == 0 || 2 * checks[1] < checks[0])
+                throw new AssertionError("repeated fixed endpoint checks");
         }
     }
 }
