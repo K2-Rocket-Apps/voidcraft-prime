@@ -201,6 +201,11 @@ class ContactSolver {
 
         double trim(int k, Vector3d axis, Pose p, double d, double sign,
                     double projection, double w, double ramp, double stress) {
+            return trim(k, axis, p, d, sign, projection, w, ramp, stress, 1);
+        }
+
+        double trim(int k, Vector3d axis, Pose p, double d, double sign,
+                    double projection, double w, double ramp, double stress, double fraction) {
             if (d <= 0) return 0;
             double len = d / projection;
             if (len >= w - 1e-12) {
@@ -209,7 +214,7 @@ class ContactSolver {
                 return spend;
             }
             double shift = -.5 * Math.copySign(len, sign * p.end[k].dot(axis));
-            double work = cost(d, projection, w, ramp, stress);
+            double work = fraction * cost(d, projection, w, ramp, stress);
             left -= work;
             size.setComponent(k, w - len);
             offset.setComponent(k, offset.get(k) + shift);
@@ -1919,6 +1924,8 @@ class ContactSolver {
 
     private double solve(double dt, ClassicCompression path) {
         clearLoads();
+        boolean freeTrial = path == null && trialPasses == 1;
+        if (freeTrial) reloadOnly = true;
         double paid = 0, realized = 0;
         boolean shared = false, bearing = false;
         boolean endpoint = false;
@@ -2175,8 +2182,14 @@ class ContactSolver {
                     lb = limitB;
                 }
             }
-            double wx = x.trim(a, normal, u, la, 1, ca, wa, rampA, stressA);
-            double wy = y.trim(b, normal, v, lb, -1, cb, wb, rampB, stressB);
+            if (freeTrial && (la >= ra || lb >= rb)) reloadOnly = false;
+            // Use the footprint integral only if the free motion stays in
+            // the reload regime. Never prorate a fracture or a plastic cut.
+            double fraction = path != null && reloadOnly && la < ra && lb < rb
+                            && la < limitA && lb < limitB
+                    ? path.pressureFraction(x, a, y, b, depth) : 1;
+            double wx = x.trim(a, normal, u, la, 1, ca, wa, rampA, stressA, fraction);
+            double wy = y.trim(b, normal, v, lb, -1, cb, wb, rampB, stressB, fraction);
             // Split the impulse into the foundation reaction and momentum of ejecta.
             // Only the latter carries kinetic energy. Impact losses and irreversible
             // work in the solid materials are distinct entries.
@@ -2413,6 +2426,7 @@ class ContactSolver {
 
     private int trialPasses;
     private boolean retryTurn;
+    private boolean reloadOnly;
 
     private StepResult local(Body a, Body b, double dt, int budget,
             java.util.function.DoublePredicate authorize, Submission submission, ClassicCompression path) {
@@ -2428,6 +2442,13 @@ class ContactSolver {
         double[][] H = new double[9][9];
         double[] lastX = new double[9], lastF = new double[9];
         for (int i = 0; i < 9; i++) H[i][i] = 1;
+        // For a purely reloading contact the accepted endpoint proposal
+        // is a close initial guess. It has not been submitted to the host.
+        if (path != null && reloadOnly) {
+            p.set(j);
+            q.set(torqueA);
+            z.set(torqueB);
+        }
         beginLoads(a, b);
         double delta = 0;
         resolveTies = false;

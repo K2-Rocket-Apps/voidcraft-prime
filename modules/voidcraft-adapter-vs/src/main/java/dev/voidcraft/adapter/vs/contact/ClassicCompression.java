@@ -64,6 +64,7 @@ final class ClassicCompression {
     private final int[] directions = new int[COUNT];
     private final double[] bounds = new double[COUNT];
     private double window;
+    private double peakBound;
     private final Axis[] original;
     private final ContactSolver solver;
 
@@ -163,6 +164,7 @@ final class ClassicCompression {
             double fall = deepest - bounds[peak + 1];
             if (rise + fall > 0) time += .5 * (rise - fall) / (rise + fall);
         }
+        peakBound = deepest;
         window = time / COUNT;
     }
 
@@ -185,6 +187,52 @@ final class ClassicCompression {
     void endpoint(TrialCell x, TrialCell y) {
         window = 1;
         select(x, y, COUNT - 1);
+    }
+
+    // In the quadratic reload range the local work is proportional to
+    // indentation squared. Keep the persistent compression over the entire
+    // face. Integrate the transient wedge max(d - a*x - b*y, 0) above it
+    // over the unit square. Use normalized lengths to avoid subtracting
+    // nearly equal powers when a tangent is nearly parallel.
+    static double wedge(double peak, double floor, double a, double b) {
+        if (floor >= peak) return 1;
+        double d = peak - floor;
+        double h = Math.max(a, b) / d, w = Math.min(a, b) / d;
+        double first, second;
+        if (h + w <= 1) {
+            first = 1 - .5 * (h + w);
+            second = first * first + (h * h + w * w) / 12;
+        } else if (w >= 1) {
+            first = 1 / (6 * h * w);
+            second = first / 2;
+        } else {
+            first = (1 - w + w * w / 3) / (2 * h);
+            second = (1 - 1.5 * w + w * w - .25 * w * w * w) / (3 * h);
+            if (h < 1) {
+                double r = 1 - h;
+                double cap = r * r * r / (6 * h * w);
+                first -= cap;
+                second -= .5 * cap * r;
+            }
+        }
+        return (floor * floor + d * (2 * floor * first + d * second)) / (peak * peak);
+    }
+
+    double pressureFraction(TrialCell x, int i, TrialCell y, int j, double stroke) {
+        if (window >= 1 || bounds[COUNT - 1] >= peakBound) return 1;
+        // A separating axis is a face normal or a cross product of two
+        // edges. In either case at most two tangent projections contribute.
+        var n = solver.normal;
+        double a = 0, b = 0;
+        for (int k = 0; k < 3; k++) {
+            double first = k == i ? 0 : Math.abs(n.dot(solver.u.end[k]) * x.size.get(k));
+            double second = k == j ? 0 : Math.abs(n.dot(solver.v.end[k]) * y.size.get(k));
+            b = Math.max(b, Math.min(a, first));
+            a = Math.max(a, first);
+            b = Math.max(b, Math.min(a, second));
+            a = Math.max(a, second);
+        }
+        return wedge(stroke, stroke * bounds[COUNT - 1] / peakBound, a, b);
     }
 
     double loadedFraction(double span) {
