@@ -28,32 +28,43 @@ final class Burst {
         // material carried across steps, even at identical host velocities.
         double[] revised = {47286606.92720592, 122968407.89365613, 248008265.5373764, 566932796.5404913,
                 671696433.2445053, 364511973.3301477, 362866018.20948815};
-        int[] counts = {11, 47, 114, 277, 482, 670, 730};
+        int[] counts = {11, 47, 114, 277, 482, 670, 729};
+        double[] continuous = {48482460.912498385, 123415122.72173667, 253100323.0572879, 581937008.4215329,
+                687567029.3045343, 372658816.7766601, 372119596.4111145};
         double[] shared = {48482460.912498385, 123415122.72173667, 253100323.05730307, 581937008.2774471,
                 686891043.4455407, 372551276.8913414, 372112907.18999577};
-        for (int run = -3; run < repeats; run++) {
+        for (int run = -4; run < repeats; run++) {
             boolean original = run == -3;
             boolean edge = run == -1;
+            boolean oldShared = run == -4;
             var solver = run < 0 ? new ContactSolver(cells) {
                 @Override
                 double resolvedFraction(double extraTravel) {
                     // Historical snapshots gave the entire load to any faster feature.
-                    return 1;
+                    return oldShared ? super.resolvedFraction(extraTravel) : 1;
                 }
 
                 @Override
                 boolean retainMateWork() {
-                    return false;
+                    return oldShared;
                 }
 
                 @Override
                 double reloadStroke(double initial, double end, double ramp) {
-                    return original ? end : super.reloadStroke(initial, end, ramp);
+                    // Frozen pre-keel114 control. Preserve the old initial slope
+                    // here so historical snapshots still test their original law.
+                    if (original) return end;
+                    if (end <= initial) return 0;
+                    if (end >= ramp || initial <= 0) return end;
+                    double span = Math.min(initial, ramp - initial);
+                    if (end - initial >= span) return end;
+                    double remaining = 1 - Math.sqrt((end - initial) / span);
+                    return end - initial * remaining * remaining;
                 }
 
                 @Override
                 double entryStroke(TrialCell x, TrialCell y, double stroke, double entry, double exit) {
-                    return edge ? super.entryStroke(x, y, stroke, entry, exit) : stroke;
+                    return edge || oldShared ? super.entryStroke(x, y, stroke, entry, exit) : stroke;
                 }
             } : new ContactSolver(cells);
             long peak = 0, total = 0;
@@ -87,10 +98,19 @@ final class Burst {
                 long elapsed = System.nanoTime() - start;
                 peak = Math.max(elapsed, peak);
                 total += elapsed;
-                double count = run >= 0 ? counts[i / 3] : edge && i == 18 ? 749 : step[3];
+                double count = run >= 0 ? counts[i / 3] : oldShared ? (i == 18 ? 730 : counts[i / 3])
+                        : edge && i == 18 ? 749 : step[3];
                 if (result == null || solver.failureCount != count || solver.unresolved(a, b) != 0)
                     throw new AssertionError("contact regression at " + step[0]);
-                if (run >= 0) check(result.spent(), shared[i / 3], .001);
+                if (run >= 0 && i == 12) {
+                    var pair = new ContactSolver.Pair(solver.all.get(1190), solver.all.get(3534), 0);
+                    var residual = solver.reloading.remove(pair);
+                    if (residual == null || !(residual > 0 && residual < .001817588)
+                            || solver.unresolved(a, b) != 1) throw new AssertionError("uncertified rotating reload");
+                    solver.reloading.put(pair, residual);
+                }
+                if (run >= 0) check(result.spent(), continuous[i / 3], .001);
+                else if (oldShared) check(result.spent(), shared[i / 3], .001);
                 else if (edge) check(result.spent(), revised[i / 3], .001);
                 else if (original) check(result.spent(), step[2], .001);
                 else check(result.spent(), step[2], .001 + 1e-9 * step[2]);

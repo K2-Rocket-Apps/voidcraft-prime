@@ -882,8 +882,13 @@ class ContactSolver {
                 } else if (depth < ramp) {
                     double stroke = reloadStroke(-gap, depth, ramp);
                     if (stroke <= 0) return 2;
-                    if (stroke < depth && hi == 1 && -terminal - stroke < -gap)
-                        reloading.put(new Pair(x, y, 0), -terminal - stroke);
+                    // Rotation can switch the limiting axis. Use the same
+                    // projected stroke as the pressure solve, not the larger
+                    // penetration along the original face. The final SAT
+                    // check must independently fit within this smaller bound.
+                    double residual = depth - stroke;
+                    if (hi == 1 && residual > 0 && residual < -gap)
+                        reloading.put(new Pair(x, y, 0), residual);
                     depth = stroke;
                 }
             }

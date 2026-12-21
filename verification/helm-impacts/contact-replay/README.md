@@ -1444,3 +1444,21 @@ makes the step unsafe again. The older reload fixture now retains ten
 raw intersections, five requiring explicit evidence instead of four.
 All full-cube intersections remain relevant to native release. This one
 interval provides no evidence that the ships ultimately disengage.
+
+### A rotating contact can change its limiting axis (#995)
+
+The first live run with continuous reload (keel115) stopped at 26276.
+On the fifth interval of the older seven-step burst the same error
+occurred after the impulse converged. Both recordings now require the
+specific reloading plate pair to retain its proof. Removing the proof
+must fail the final geometry check. The allowance is the projected
+bearing depth less the stroke actually charged on the new limiting axis.
+It must be smaller than the inherited compression, and the remaining
+material must independently fit that allowance in the final geometry.
+A larger original-face estimate cannot be used as an exemption.
+
+The live run stopped after 373 paid edits. Its replay adds 192 failures
+and 556.519 MJ in the next interval. Those are offline results. Burst
+preserves the previous 730-failure regression with its original law
+alongside the new 729-failure trajectory. Linear and angular momentum,
+kinetic work, receipts and geometry remain checked at every interval.
