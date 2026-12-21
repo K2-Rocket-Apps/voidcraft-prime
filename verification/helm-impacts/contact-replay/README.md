@@ -1775,3 +1775,36 @@ During delivery the server took a median 96 ms between tick starts.
 Eight of 18 ticks exceeded 50 ms. In the other five impacts the ships
 remained interlocked at shutdown. These flights do not qualify the
 ordinary server path or establish safe release.
+
+## High speed refusal and worker handoff
+
+The 1,770 client tick cutoff in orbit150 occurred about a kilometre
+before contact. Orbit152 instead kept recording through the high speed
+approach. At step 48635 radial closing speed was 299.83 m/s and axial
+speed was 299.99 m/s. The next three paid totals were 4, 92 and 261
+lost cells before a refusal at 48653. The game world had 195 edits at
+that instant and all 261 in the save. No subsequent work is credited
+to the live run. Its end-to-end ledger fails.
+
+FastPass reads orbit152.txt.gz. The first 4,872 rows hold the measured
+cells with the resistance and slip quotes from that run. Each following
+interval contains the engine inputs, the pre-reaction force queues and
+a dot delimiter. The first six include the original STEP records. The
+last contains inputs only. The replay requires agreement with the six
+committed intervals, additional paid failures within the original solve
+budget on the seventh, closed work and no surviving overlap.
+
+At 48653 the previous iteration alternated between leaving about 6 nm
+on one side and 5 nm on the other. Each remnant could take load from
+the next layer. The retry now treats the failures as simultaneous only
+when the swept closure covers both strokes and the difference falls
+within the Classic centre measurement precision. Both full costs enter
+the work balance. The replay took 28 passes for 493.16 MJ, with another
+179 failures. This is a replay result only.
+
+Orbit154 dispatched the two-hull build in 25 ms. Both hulls were ready
+after 299 ms, well ahead of first contact. At 100.146 m/s the target
+lost 478 cells and the piloted ship lost 1,176. The physics thread
+observed 910 server edits at first reversal. All 1,654 were visible by
+the first outward client sample. At step 34085 the target repeated its
+pose. The test rejected that step and could not release the pair.

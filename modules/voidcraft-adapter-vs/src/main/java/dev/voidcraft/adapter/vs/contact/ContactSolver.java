@@ -1945,6 +1945,18 @@ class ContactSolver {
                     lb = limitB;
                     la = strokeAt(forceB, slopeA, flowA, ra, limitA);
                 }
+                // At coincident failure a nanometre remnant can alternately
+                // carry the next layer on either hull. On the stalled retry
+                // treat the two failures as simultaneous only within the
+                // measured model-centre precision, and only when the sweep
+                // actually covers both complete strokes. Both trims still
+                // charge the full remaining work before publication.
+                if (resolveTies && depth >= limitA + limitB
+                        && limitA - la <= ShedMass.ORIGIN_PRECISION * ca
+                        && limitB - lb <= ShedMass.ORIGIN_PRECISION * cb) {
+                    la = limitA;
+                    lb = limitB;
+                }
             } else if (la >= limitA || lb >= limitB) {
                 if (x.left <= y.left + inertial * limitB * Math.min(1, limitB / depth)
                                 && depth >= limitA

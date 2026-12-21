@@ -1,0 +1,85 @@
+package dev.voidcraft.adapter.vs.contact;
+
+import static dev.voidcraft.adapter.vs.contact.WrenchTest.vec;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.zip.GZIPInputStream;
+import org.joml.Matrix3d;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+
+/** Two Endeavours, first work at 299.83 m/s. The seventh live step was refused. */
+final class FastPass {
+    private static final double DT = 1. / 60;
+
+    private static double[] row(List<String> lines, String tag) {
+        var line = lines.stream().filter(s -> s.startsWith("VCERODE " + tag + " ")).findFirst().orElseThrow();
+        return Arrays.stream(line.split(" ")).skip(3).mapToDouble(Double::parseDouble).toArray();
+    }
+
+    private static Manifold.Body replay(List<String> data, int key, int side, ContactSolver.Pose trial,
+            double[] step) {
+        var active = row(data, "ACTIVE");
+        var host = row(data, "HOST");
+        var in = row(data, "INPUT");
+        int i = 3 * side, j = 18 + 4 * side;
+        var body = new Manifold.Body(vec(active, 2 + i), vec(in, i),
+                new Quaterniond(in[j], in[j+1], in[j+2], in[j+3]), vec(active, 8 + i), vec(active, 14 + i),
+                active[side], new Matrix3d().scaling(in[26 + side]));
+        var batch = data.stream().filter(s -> s.startsWith("VCLOAD ADD ")).findFirst().orElseThrow().split(" ")[2];
+        var loads = WrenchTest.recorded(data, "VCLOAD ADD " + batch + " " + key + " " + (side + 1) + " ");
+        trial.drive = loads.predict(body.spin, body.q, DT, host[6 + side]);
+        var arm = new Vector3d(body.origin).sub(vec(host, i));
+        // The rejected interval has no host STEP row. Reconstruct its world lever
+        // directly from the measured origins and the host rotation.
+        var lever = step == null ? new Vector3d(arm).rotate(body.q)
+                : body.p.sub(vec(step, 10 + i), new Vector3d());
+        body.spin.fma(.525, trial.drive.angularChange());
+        body.v.fma(.525 * DT / row(data, "EXTERNAL")[side], loads.force())
+                .add(body.spin.sub(vec(active, 14 + i), new Vector3d()).cross(lever));
+        trial.track(new ShedMass.Frame(body, arm, vec(row(data, "REBASE"), i)));
+        return body;
+    }
+
+    public static void main(String[] args) throws Exception {
+        try (var source = new GZIPInputStream(Files.newInputStream(Path.of("orbit152.txt.gz")));
+                var file = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8))) {
+            var cells = new ArrayList<ContactMaterial.Cell>();
+            for (int n = 0; n < 4872; n++) {
+                var s = file.readLine().split(" ");
+                cells.add(new ContactMaterial.Cell(Integer.parseInt(s[0]), Integer.parseInt(s[1]),
+                        Integer.parseInt(s[2]), Integer.parseInt(s[3]), s[4],
+                        new ContactMaterial.Resistance(Long.parseLong(s[5]), Double.parseDouble(s[6]))));
+            }
+            var solver = new ContactSolver(cells);
+            for (int key = 48617; key <= 48653; key += 6) {
+                if (Integer.parseInt(file.readLine()) != key) throw new AssertionError("missing live interval");
+                var data = new ArrayList<String>();
+                for (String line; !(line = file.readLine()).equals(".");) data.add(line);
+                var step = key == 48653 ? null : row(data, "STEP");
+                var a = replay(data, key, 0, solver.u, step);
+                var b = replay(data, key, 1, solver.v, step);
+                double energy = a.energy() + b.energy();
+                var out = solver.step(a, b, DT, 32);
+                if (out == null) throw new AssertionError("refused high speed interval " + key);
+                Replay.check(energy - a.energy() - b.energy(), out.spent(), .01);
+                Replay.check(out.materialWork(), out.spent(), .01);
+                if (step != null) {
+                    Replay.check(out.spent(), step[1], .01);
+                    if (solver.failureCount != step[2] || a.p.distance(vec(step, 16)) > 1e-7
+                            || b.p.distance(vec(step, 19)) > 1e-7) throw new AssertionError("drift at " + key);
+                } else if (out.firstReceipt() != 261 || out.receiptEnd() <= out.firstReceipt()
+                        || !(out.spent() > 0) || solver.localOverlaps(a, b) != 0) {
+                    throw new AssertionError("incomplete continuation " + out);
+                } else System.out.println("300 m/s continued " + out);
+            }
+        }
+    }
+}

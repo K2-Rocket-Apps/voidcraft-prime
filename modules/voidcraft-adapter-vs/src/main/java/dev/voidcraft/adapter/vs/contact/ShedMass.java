@@ -14,6 +14,7 @@ import org.joml.Vector3dc;
  * uses that convention without resolving individual debris trajectories.
  */
 final class ShedMass {
+    static final double ORIGIN_PRECISION = 2e-6;
     private final int side;
     private final Map<ContactMaterial.Cell, Double> mass;
     final Vector3d momentum = new Vector3d(), angular = new Vector3d();
@@ -42,7 +43,7 @@ final class ShedMass {
                 || expectedMass != host.mass || !host.origin.isFinite()
                 || classic != null && !classic.rebuilt(host)) return Double.POSITIVE_INFINITY;
         double error = host.origin.distance(expectedOrigin);
-        return error <= 2e-6 ? error : Double.POSITIVE_INFINITY;
+        return error <= ORIGIN_PRECISION ? error : Double.POSITIVE_INFINITY;
     }
 
     ShedMass(int side, Map<ContactMaterial.Cell, Double> mass) {
@@ -63,7 +64,7 @@ final class ShedMass {
     record Frame(Body body, Vector3d arm, Vector3d jump) {}
 
     private boolean rebuilt(Body host) {
-        return host.origin.distance(expectedOrigin) <= 2e-6 && classic.rebuilt(host);
+        return host.origin.distance(expectedOrigin) <= ORIGIN_PRECISION && classic.rebuilt(host);
     }
 
     boolean matchesSurvey(Body host) {
