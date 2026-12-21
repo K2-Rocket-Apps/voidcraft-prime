@@ -19,6 +19,33 @@ import org.junit.jupiter.api.Test;
 class VsShipRecordTest {
 
     @Test
+    void newlyOccupiedColumnsAreTicketedEvenWhenTheHullChunkCountDidNotChange() {
+        var record = new VsShipRecord(new ShipKey(1L), 7L, new DimensionKey("minecraft", "overworld"),
+                2, new TickStamp(0L));
+        record.transitionTo(ShipLifecycleState.DISCOVERED, LifecycleReason.APPEARED_IN_LOADED_SET, new TickStamp(1));
+        var same = new ShipPhysicsResidency.ChunkRect(-2, 0, 1, 20);
+        record.beginResidency(1);
+        assertTrue(record.newShipyardColumn(-100, 0));
+        assertTrue(record.newShipyardColumn(-101, 0));
+        record.worldFootprint(same);
+        record.beginResidency(2);
+        assertFalse(record.newShipyardColumn(-101, 0));
+        assertTrue(record.newShipyardColumn(-100, 1));
+        assertEquals(same, record.worldFootprint());
+        record.beginResidency(3);
+        assertFalse(record.newShipyardColumn(-100, 1));
+        assertTrue(record.newShipyardColumn(-100, 0));
+        record.beginResidency(100);
+        assertTrue(record.newShipyardColumn(-100, 0));
+        assertTrue(record.worldFootprint() == null);
+        record.worldFootprint(same);
+        record.observeDimension(new DimensionKey("voidcraft", "space"), new TickStamp(101));
+        record.beginResidency(101);
+        assertTrue(record.newShipyardColumn(-100, 0));
+        assertTrue(record.worldFootprint() == null);
+    }
+
+    @Test
     void removalHistoryRequiresACaptureBeforeOneUninterruptedCut() {
         var record = new VsShipRecord(new ShipKey(1L), 7L, new DimensionKey("minecraft", "overworld"),
                 2, new TickStamp(0L));

@@ -13,6 +13,7 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -49,7 +50,9 @@ final class VsShipRecord {
     private TickStamp stateEnteredAt;
     private LifecycleReason lastTransitionReason;
     private final VsCapitalDragState capitalDrag;
-    private int activeChunkCount = -1;
+    private LongOpenHashSet previousColumns = new LongOpenHashSet();
+    private LongOpenHashSet currentColumns = new LongOpenHashSet();
+    private long residencyTick = Long.MIN_VALUE;
     private ShipPhysicsResidency.ChunkRect worldFootprint;
     private boolean worldFootprintOverBudget;
     private long worldFootprintBudgetEvents;
@@ -156,13 +159,24 @@ final class VsShipRecord {
         return bridge;
     }
 
-    /** @return how many shipyard chunks the engine last reported her blocks in, -1 before the first */
-    int activeChunkCount() {
-        return activeChunkCount;
+    // Compare membership, not just the count. A transfer or simultaneous loss
+    // and rebuild can change every column without changing the number of them.
+    void beginResidency(long tick) {
+        var scratch = previousColumns;
+        previousColumns = currentColumns;
+        currentColumns = scratch;
+        currentColumns.clear();
+        if (tick != residencyTick + 1) {
+            previousColumns.clear();
+            worldFootprint = null;
+        }
+        residencyTick = tick;
     }
 
-    void activeChunkCount(int count) {
-        activeChunkCount = count;
+    boolean newShipyardColumn(int x, int z) {
+        long column = ((long) x << 32) | (z & 0xffffffffL);
+        currentColumns.add(column);
+        return !previousColumns.contains(column);
     }
 
     /** @return the world chunks last ticketed for her physics, or null when none are (she is at rest) */
@@ -230,6 +244,7 @@ final class VsShipRecord {
                     ? ShipLifecycleState.MISSING : ShipLifecycleState.RECONCILING;
             changed = Optional.of(transitionTo(target, LifecycleReason.DIMENSION_CHANGED, tick));
         }
+        residencyTick = Long.MIN_VALUE;
         dimension = next;
         return changed;
     }

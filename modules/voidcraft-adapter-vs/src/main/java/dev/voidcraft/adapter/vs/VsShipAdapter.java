@@ -1627,10 +1627,9 @@ public final class VsShipAdapter {
         }
         long now = tick.tick();
         IShipActiveChunksSet active = ship.getActiveChunksSet();
-        boolean changed = active.getSize() != record.activeChunkCount();
-        record.activeChunkCount(active.getSize());
+        record.beginResidency(now);
         active.forEach((chunkX, chunkZ) -> {
-            if (changed || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
+            if (record.newShipyardColumn(chunkX, chunkZ) || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
                 ticketPhysics(level, record.key(), chunkX, chunkZ);
             }
         });
