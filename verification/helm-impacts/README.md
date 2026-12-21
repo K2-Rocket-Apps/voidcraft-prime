@@ -2671,3 +2671,36 @@ The adapter's ContactFrames transfers the latest paid changes and both
 poses as one interval. It bounds pending entries by survey size and
 rejects broken continuity. It neither installs the renderer nor changes
 the rate at which the server may safely commit world edits.
+
+The command also compares render submission order in the integrated
+client.log with the first outward host sample from hull_advance. It
+requires an intact draw followed by at least two reductions in total
+survivors before that sample. A correct old frame arriving after the
+turn cannot earn credit. This checks log order within one process,
+not screen presentation time or a remote client's latency. In vs3k
+only 3057 and 3070 qualified. The 3086 submission followed the turn.
+
+**vs5l** tested the adapter buffer in the disposable transport with two
+Endeavour 5s at 101.32 m/s. This rear impact closed 19.02 m during
+compression, with failures on 16 closing steps. At reversal the server
+had committed 233 of 568 failures. At shutdown all 570 removals matched
+the save. The target lost 243 blocks including four reactor cores and four
+main engines. The attacking ship lost 327 including its helm. Removed
+material cost 13.924 GJ and 275 surviving cells accounted for 3.537 GJ.
+The worst server tick took 368 ms and the peak pair callback took 139 ms.
+
+All 121 sampled draw steps matched the geometry checksums. **Only 3045
+showed losses before reversal**. The next changed count at 3057 appeared
+after host sample 18347. The video jumps from separated to apparently
+joined hulls. The paid boxes at 1,121 next host poses intersected by at
+most 2.12e-9 m. Replacing them with whole cells in that comparison
+produced up to 0.927 m of overlap. The pair still had 79 overlapping
+native cell pairs at exit. This fails progression, performance and handoff.
+
+For steps 3034 through 4151, the 374 update payloads totalled 502,826
+bytes before compression. Sending each step separately would have cost
+1,294,062 bytes for the same interval. Count 181 bytes per batch and
+68 per distinct changed cell, compared with 173 bytes per individual
+step and 68 per change. This excludes the initial survey, packet framing,
+and the four final solver steps after the last batch. The 61% reduction
+in update bytes did not solve the timing failure.

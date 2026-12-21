@@ -59,8 +59,40 @@ def verify(lines, data):
     return len(seen), during
 
 
+def before_turn(lines, turn):
+    """Require successive losses in render submissions before host reversal.
+
+    Only for the integrated log, after verify() has checked both survivor sets.
+    The order of log writes cannot certify presentation time on the display.
+    """
+    original = sum('VCSHAPE ' in line for line in lines)
+    stages = []
+    previous = None
+    reversed_motion = False
+    for line in lines:
+        if 'VCPAIR LOCAL ' in line:
+            host, _ = map(int, line.partition('VCPAIR LOCAL ')[2].split())
+            if host == turn:
+                if reversed_motion:
+                    raise ValueError('duplicate turn')
+                reversed_motion = True
+        if 'VCDRAW ' in line and not reversed_motion:
+            step, _, left, _, right, _ = map(int, line.partition('VCDRAW ')[2].split())
+            total = left + right
+            if previous is None and total != original:
+                raise ValueError('missing intact draw')
+            if previous is not None and total < previous:
+                stages.append(step)
+            previous = total
+    if not reversed_motion or len(stages) < 2:
+        raise ValueError(f'insufficient draws before reversal at {turn}: {stages}')
+    return stages
+
+
 if __name__ == '__main__':
     import sys
+    from hull_advance import measure
     folder = Path(sys.argv[1])
-    print(verify((folder / 'client.log').read_text().splitlines(),
-                 (folder / 'logs/contact-frames.bin').read_bytes()))
+    lines = (folder / 'client.log').read_text().splitlines()
+    print(verify(lines, (folder / 'logs/contact-frames.bin').read_bytes()))
+    print('Before reversal', before_turn(lines, measure(lines).turn))

@@ -55,3 +55,14 @@ class PairDraw(unittest.TestCase):
         self.assertEqual((5, [3057, 3070, 3086]), self.verify(survey + draws, data))
         with self.assertRaisesRegex(ValueError, 'progressive'):
             self.verify(survey + [row for row in draws if ' 3070 ' not in row and ' 3086 ' not in row], data)
+
+    def test_integrated_log_rejects_delayed_or_unchanged_draws_before_reversal(self):
+        from pair_draw import before_turn
+        initial = 'VCDRAW 39 39 2 50 2 70'
+        turn = 'VCPAIR LOCAL 307 42'
+        trace = self.lines + [initial, self.first, self.last]
+        self.assertEqual([40, 41], before_turn(trace + [turn], 307))
+        for rows in (trace, trace + [turn, turn], trace[:-1] + [self.first, turn, self.last],
+                     trace[:5] + [turn, self.first, self.last], trace[5:] + [turn]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                before_turn(rows, 307)
