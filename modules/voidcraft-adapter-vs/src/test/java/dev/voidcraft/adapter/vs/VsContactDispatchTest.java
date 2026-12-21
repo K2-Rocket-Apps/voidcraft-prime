@@ -36,7 +36,8 @@ class VsContactDispatchTest {
         handles.put(id, new ShipHandle(new ShipKey(id), ShipEpoch.INITIAL));
         var slot = new ForceWindow.Slot();
         bodies.put(id, (PhysShip) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{PhysShip.class, ForceWindow.Body.class}, (obj, method, args) -> switch (method.getName()) {
+                new Class<?>[]{PhysShip.class, ForceWindow.Body.class},
+                (obj, method, args) -> switch (method.getName()) {
                     case "getId" -> id;
                     case "isStatic" -> false;
                     case "queueEmpty" -> true;
