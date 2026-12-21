@@ -3128,3 +3128,54 @@ hull. On overflow, disconnect or decoding failure discard the stream
 and request a new survey before masking native drawing again. Counts
 and bytes bound client buffering only. The server determines all loss,
 work and release. The production network path is still unconnected.
+
+### Native trajectory at first reversal — failing release check (#1020)
+
+Run `bash contact-replay/run.sh compression-turn` from this directory.
+Keep this test red until the host trajectory and the paid geometry agree.
+It is currently separate from the historical replay of previously accepted
+endpoints. Neither that replay nor a green Gradle build implies acceptance.
+
+The fixture vs5ag-turn.txt.gz records the first 25 contact intervals of
+the full 101.305 m/s Endeavour 5 pair. It uses the two 2,436-cell surveys
+with the same coordinates, types, collision shapes and resistance quotes
+as the vs5n pair. The log supplies the current states, poses, pre-contact
+loads, host rebases, work and receipt ranges. Explicit EMPTY markers after
+the helm cut distinguish a coasting pair from missing records.
+
+At 18755 the solver had already accepted 602 failures. It spent another
+10,083,641.97 J with no new failure and passed its endpoint check. In that
+one interval thrust was zero, the surviving masses were fixed and the
+reaction was applied as a constant force. Reconstruct the translation
+from the native velocity and endpoint, not the velocity of the rebased
+survivor centre. Integrate the moment about the actual rotating arm.
+The check reproduces a maximum of 92 simultaneous intersecting pairs
+inside the callback and zero at its end. The independent Python check on
+recorded host queues found a maximum penetration of 6.30 mm. This is a
+prediction at substeps, not access to the closed native solver.
+
+Two exploratory alternatives were rejected in a disposable replay.
+Routing all faces through the sample of closest centre separation failed
+to converge in the normal 32 passes. In an isolated zero-drive comparison,
+20 smaller internal solves using fixed survivor mass and no intermediate
+host rebuild took 88 passes and spent 7.514 MJ. Their own endpoints were
+clear. Projecting the net impulse and moment as one Classic reaction
+left 111 intersecting pairs at the end. This comparison does not model
+a native callback at each substep. Neither alternative ships.
+
+### Inbox and ordered native return — live recordings
+
+vs5ai used the bounded inbox and the corrected actuator payload at
+101.320 m/s. The camera jumped from intact to 400 missing blocks across
+18.12 m, with only that damaged submission before reversal. The first
+damage packet waited about 260 ms for a suitable render opportunity.
+The world had confirmed 115 of 596 failures. All 598 final losses were
+saved (236 target, 362 attacker), 233 pairs of whole cells remained
+intersecting and the peak tick was 150.69 ms. This run fails.
+
+In vs5aj at 29.994 m/s the world confirmed all 53 compression failures
+before reversal. The camera submitted 27 by then. The save lost 37 target
+and 18 attacker cells. The final VCRECEIVE at 2888 preceded VCUNMASK 2888
+and both VCNATIVE events. No whole cells intersected at the last measured
+pose. The video shows separation. The peak tick was 207.10 ms and the
+Classic path check still flagged 3.22 mm. Only handoff is established.

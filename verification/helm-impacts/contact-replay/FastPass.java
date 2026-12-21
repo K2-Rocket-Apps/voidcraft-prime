@@ -19,7 +19,7 @@ import org.joml.Vector3d;
 final class FastPass {
     private static final double DT = 1. / 60;
 
-    private static double[] row(List<String> lines, String tag) {
+    static double[] row(List<String> lines, String tag) {
         var line = lines.stream().filter(s -> s.startsWith("VCERODE " + tag + " ")).findFirst().orElseThrow();
         return Arrays.stream(line.split(" ")).skip(3).mapToDouble(Double::parseDouble).toArray();
     }
@@ -33,8 +33,13 @@ final class FastPass {
         var body = new Manifold.Body(vec(active, 2 + i), vec(in, i),
                 new Quaterniond(in[j], in[j+1], in[j+2], in[j+3]), vec(active, 8 + i), vec(active, 14 + i),
                 active[side], new Matrix3d().scaling(in[26 + side]));
-        var batch = data.stream().filter(s -> s.startsWith("VCLOAD ADD ")).findFirst().orElseThrow().split(" ")[2];
-        var loads = WrenchTest.recorded(data, "VCLOAD ADD " + batch + " " + key + " " + (side + 1) + " ");
+        var batch = data.stream().filter(s -> s.startsWith("VCLOAD ADD "))
+                .map(s -> s.split(" ")[2]).findFirst();
+        if (batch.isEmpty() != data.contains("VCLOAD EMPTY " + key)
+                || batch.isEmpty() && Arrays.stream(row(data, "EXTERNAL")).skip(2).anyMatch(x -> x != 0)) {
+            throw new AssertionError("missing recorded force at " + key);
+        }
+        var loads = WrenchTest.recorded(data, "VCLOAD ADD " + batch.orElse("") + " " + key + " " + (side + 1) + " ");
         trial.drive = loads.predict(body.spin, body.q, DT, host[6 + side]);
         var arm = new Vector3d(body.origin).sub(vec(host, i));
         // The rejected interval has no host STEP row. Reconstruct its world lever
@@ -138,8 +143,23 @@ final class FastPass {
         sustainedPair(trace, first, last, total, expected, 0, 0);
     }
 
+    @FunctionalInterface
+    interface Endpoint {
+        void check(ContactSolver solver, Manifold.Body a, Manifold.Body b, List<String> data);
+    }
+
+    static void sustainedPair(String trace, int first, int last, int total, double expected, Endpoint verify)
+            throws Exception {
+        sustainedPair(trace, first, last, total, expected, 0, 0, verify);
+    }
+
     private static void sustainedPair(String trace, int first, int last, int total, double expected,
             int axis, double shift) throws Exception {
+        sustainedPair(trace, first, last, total, expected, axis, shift, null);
+    }
+
+    private static void sustainedPair(String trace, int first, int last, int total, double expected,
+            int axis, double shift, Endpoint verify) throws Exception {
         try (var source = new GZIPInputStream(Files.newInputStream(Path.of(trace)));
                 var file = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8))) {
             var cells = new ArrayList<ContactMaterial.Cell>();
@@ -196,6 +216,7 @@ final class FastPass {
                         throw new AssertionError("unresolved final load " + out);
                     if (!(out.spent() > 0)) throw new AssertionError("unpaid final contact");
                     if (shift == 0) Replay.check(expected, out.spent(), .01);
+                    if (verify != null) verify.check(solver, a, b, data);
                     System.out.println("sustained continuation " + trace + " " + out);
                 }
             }
