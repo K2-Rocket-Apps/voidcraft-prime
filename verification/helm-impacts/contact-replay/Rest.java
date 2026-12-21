@@ -13,8 +13,26 @@ import org.joml.Vector3d;
 /** Test static equilibrium using the surviving material before drop5 callback 30416. */
 final class Rest {
     public static void main(String[] args) throws Exception {
+        // Linearly increasing pressure on a triangle, a trapezoid and
+        // the same fully bearing face as the plane solution.
+        check(ContactSolver.partialCentroid(1, 1, .5), .75, 1e-12);
+        check(ContactSolver.partialCentroid(-1, 1, .5), -.75, 1e-12);
+        check(ContactSolver.partialCentroid(1, 0, .75), .5, 1e-12);
+        check(ContactSolver.partialCentroid(0, 1, .75), 0, 1e-12);
+        check(ContactSolver.partialCentroid(1, 1, 2 - 1e-12), 1./6, 1e-12);
+        check(ContactSolver.partialCentroid(1, .5, 1), 13./28, 1e-12);
+        check(ContactSolver.partialCentroid(.5, 1, 1), 3./14, 1e-12);
+        for (double rise : new double[]{-1, -.35, .35, 1}) {
+            double other = 1.35 - Math.abs(rise);
+            for (double depth : new double[]{.2, .35, .7, 1, 1.1, 1.35, 1.6})
+                quadrature(rise, other, depth);
+            for (double d : new double[]{.35, 1, 1.35})
+                check(ContactSolver.partialCentroid(rise, other, d - 1e-10),
+                        ContactSolver.partialCentroid(rise, other, d + 1e-10), 1e-9);
+        }
         run("floor198", 1779, 0, true);
         run("floor199", 1673, 0, true);
+        run("floor200", 1677, 0, true);
         run("floor137", 1298, 0, true);
         run("floor135", 951, 0, true);
         run("floor135", 951, 0, true, true);
@@ -103,6 +121,7 @@ final class Rest {
             case "floor135" -> 18994;
             case "floor198" -> 18704;
             case "floor199" -> 18646;
+            case "floor200" -> 18414;
             case "floor137" -> 19690;
             case "floor134" -> 18240;
             default -> 0;
@@ -201,6 +220,7 @@ final class Rest {
                         : tag.equals("floor134") ? "VCLOAD ADD 16866 29162 1 "
                         : tag.equals("floor198") ? "VCLOAD ADD 16152 29600 1 "
                         : tag.equals("floor199") ? "VCLOAD ADD 16434 29906 1 "
+                        : tag.equals("floor200") ? "VCLOAD ADD 16548 29942 1 "
                         : tag.equals("floor137") ? "VCLOAD ADD 17262 30674 1 " : "VCLOAD ADD 22542 35930 1 ");
                 check(loads.force().distance(triple(d, 10)), 0, 1e-8);
                 check(loads.torque(a.q).distance(triple(d, 13)), 0, 1e-8);
@@ -374,7 +394,7 @@ final class Rest {
             var residual = m.reloading.get(new ContactSolver.Pair(plate, tile, 0));
             if (residual == null || m.unresolved(a, b) != 0)
                 throw new AssertionError("lost continuous floor withdrawal");
-            check(residual, .0000241479167995, 1e-9);
+            check(residual, .00015108180323567, 1e-9);
             check(plate.q.left, 639775.9317195457, 0);
             m.reloading.clear();
             if (m.unresolved(a, b) != 1) throw new AssertionError("accepted without withdrawal proof");
@@ -385,6 +405,22 @@ final class Rest {
         check(h.sub(angular(a)).sub(b.p.cross(m.groundMomentum, new Vector3d()))
                 .distance(m.groundMoment), 0, .01);
         System.out.println("rotating contact " + result);
+    }
+
+    // Independent midpoint quadrature, measured from the centre of the face.
+    private static void quadrature(double rise, double other, double depth) {
+        double load = 0, moment = 0;
+        int n = 512;
+        for (int i = 0; i < n; i++) {
+            double x = (2. * i + 1) / n - 1;
+            for (int j = 0; j < n; j++) {
+                double y = (2. * j + 1) / n - 1;
+                double pressure = Math.max(0, depth - .5 * (Math.abs(rise) - x * rise + other * (1 - y)));
+                load += pressure;
+                moment += x * pressure;
+            }
+        }
+        check(ContactSolver.partialCentroid(rise, other, depth), moment / load, 2e-5);
     }
 
     private static void reject(ContactSolver solver, Manifold.Body a, Manifold.Body b) {

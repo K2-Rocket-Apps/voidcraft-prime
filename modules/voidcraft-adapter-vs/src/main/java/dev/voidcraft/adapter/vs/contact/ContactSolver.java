@@ -1771,6 +1771,39 @@ class ContactSolver {
                 && insideFloor(x.y, v.p, v.rot);
     }
 
+    // Integrate positive linear pressure max(depth - a*x - b*y, 0)
+    // over a unit face measured from its deepest corner. Return the
+    // first moment along the requested tangent in signed half widths.
+    static double partialCentroid(double rise, double other, double depth) {
+        double a = Math.abs(rise), b = Math.abs(other);
+        if (a == 0) return 0;
+        if (depth >= a + b) return planeCentroid(rise, depth - .5 * (a + b));
+        double position;
+        if (depth <= Math.min(a, b)) {
+            // Triangular patch. Pressure vanishes at both intercepts.
+            position = 1 - depth / (2 * a);
+        } else if (depth <= Math.max(a, b)) {
+            // Trapezoid. Integrate across the steep tangent first. Work
+            // in units of depth to avoid differencing nearly equal powers.
+            double r = Math.min(a, b) / depth;
+            double area = 1 - r + r * r / 3;
+            if (a > b) {
+                double moment = (1 - .5 * r) * (1 - r + .5 * r * r);
+                position = 1 - 2 * depth * moment / (3 * a * area);
+            } else {
+                position = r * (2 - r) / (6 * area);
+            }
+        } else {
+            // Only the far corner is unloaded. Add back the negative
+            // triangle in the integral over the whole rectangle.
+            double gap = a + b - depth;
+            double missing = gap * (gap / a) * (gap / b) / 6;
+            double mean = depth - .5 * (a + b);
+            position = (a / 6 - missing * (1 - gap / (2 * a))) / (mean + missing);
+        }
+        return Math.copySign(position, rise);
+    }
+
     // For a fully loaded rectangular face with linear bearing pressure,
     // the first moment of a tangent divided by load and half-width is
     // the edge-to-edge rise divided by six times the mean indentation.
@@ -1830,8 +1863,9 @@ class ContactSolver {
         at.set(x.x).lerp(x.y, t);
         for (int k = 0; k < 3; k++) {
             side.set(u.start[k]).lerp(u.end[k], t).normalize();
-            double sign = k == face || depth <= spread ? supportSign(side.dot(normal), u.end[k].dot(normal))
-                    : planeCentroid(u.end[k].dot(normal) * x.size.get(k), depth - .5 * spread);
+            double rise = u.end[k].dot(normal) * x.size.get(k);
+            double sign = k == face ? supportSign(side.dot(normal), u.end[k].dot(normal))
+                    : partialCentroid(rise, spread - Math.abs(rise), depth);
             at.fma(.5 * sign * x.size.get(k), side);
         }
         return t;

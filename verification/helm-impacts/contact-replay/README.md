@@ -767,7 +767,7 @@ increasing the budget or releasing a partially crushed wreck.
 
 The bank fixture begins at callback 29930 of tow33. The wreck has 896
 surviving cells. Its loaded corner crosses the seam between two protected
-ground tiles while lifting. Compression falls from 0.354 mm to 0.024 mm.
+ground tiles while lifting. Compression falls from 0.354 mm to 0.151 mm with partial face pressure.
 The new tile has no pair history. On this continuous floor only, allow
 withdrawal up to the smaller of the measured face loss and the yield
 ramp. Require strict separation progress with no fresh cut to that cell.
@@ -1261,8 +1261,8 @@ and a protected bedrock surface. A tiny rotation of a flat face used to
 switch its entire reaction between opposite corners. The first interval
 exhausted all 32 passes. For a fully engaged rectangle the pressure point
 now follows the first moment of a linear distribution across both face
-tangents. Partial support retains the measured approaching feature. The
-rotating bank regression still requires its original withdrawal residual.
+tangents. For partial support see the flight 200 result below. The
+rotating bank regression checks the withdrawal residual and unchanged material.
 
 The first three 60 Hz steps produced cumulative counts of 0, 1,141 and
 2,436 failures. Of the initial 113.229 GJ, 7.552859 GJ went into material
@@ -1912,3 +1912,26 @@ and uses the original pressure point to compute work and torque.
 The floor199 regression reconstructs all 1,673 survivors, 18,646 terrain
 cells and six loads at step 29906. The corrected result spends 52.52 MJ
 and issues 28 receipts in nine iterations.
+
+### Rolling across a partially supported face
+
+Flight 200 removed 234 upper and 17 lower cells on the ascent and 525
+more when the upper ship came down. The settlement failed at step 29942.
+Replay the 1,677 remaining upper cells against 18,414 terrain cells with
+six measured loads. One pressure point moved almost half a metre when
+the far corner unloaded. The response alternated between two moments
+even with 90 diagnostic iterations.
+
+Measure both tangent coordinates by integrating positive linear pressure
+from the deepest corner. The loaded region grows continuously from a
+triangle through a trapezoid to a rectangle with one corner clipped,
+then the full rectangle. Check against an independent 512 by 512
+midpoint sum and test each transition from both directions. In bank,
+the change in torque leaves 0.151 mm of compression in place of 0.024 mm.
+The seam is still withdrawing and the plate retains the same material.
+Clearing the withdrawal proof still invalidates the pose.
+
+Flight 200 now replays in eight passes with 69.7194 MJ of work and no
+new failure receipts. The earlier floor198 and floor199 steps each take
+nine passes and spend 81.6612 MJ and 52.5096 MJ respectively, still
+producing four and 28 receipts. These are single-step replay results.
