@@ -61,7 +61,7 @@ void main() {
     } else if (materialsHigh.y > threshold || normal.y < 0.65) {
         material = 5;
         tint = vec3(1.0);
-    } else if (materialsHigh.x > threshold || (materialsLow.w > 0.25 && altitude < 3.0)) {
+    } else if (materialsHigh.x > threshold) {
         material = 4;
         tint = vec3(1.0);
     }

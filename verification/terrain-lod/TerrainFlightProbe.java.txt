@@ -120,10 +120,14 @@ final class TerrainFlightProbe {
                     screen.keyPressed(GLFW.GLFW_KEY_X, 0, 0);
                     screen.keyReleased(GLFW.GLFW_KEY_X, 0, 0);
                 }
-                client.player.connection.sendCommand("effect give @s minecraft:blindness 7 0 true");
+                client.player.connection.sendCommand("effect give @s minecraft:blindness 30 0 true");
             }
             case 45 -> {
-                LOG.info("TERRAIN CHECK blindness active={}", client.player.hasEffect(MobEffects.BLINDNESS));
+                if (!client.player.hasEffect(MobEffects.BLINDNESS)) {
+                    checks--;
+                    return false;
+                }
+                LOG.info("TERRAIN CHECK blindness active=true");
                 shot(client, "terrain-check-blindness");
                 client.player.connection.sendCommand("effect clear @s minecraft:blindness");
             }

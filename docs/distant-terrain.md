@@ -43,8 +43,9 @@ server payloads associated with the pass. The client render thread uploads and c
 clears all mesh work and GPU allocations. Camera-relative offsets are computed in double precision before
 conversion to the vertex pipeline.
 
-A quadtree selects world-aligned cells. Its 512 m bootstrap tiles use just 41 generator columns per tile, before
-cache reuse. Finer tiles refine nearer terrain with 2–32 m interior spacing. Neighboring tile edges use the same
+A quadtree selects world-aligned cells. Its 512 m bootstrap tiles use 41 generator columns over inland terrain
+and open water, before cache reuse. Mixed land and water use a finer grid to retain shoreline shapes. Finer tiles
+refine nearer terrain with 2–32 m interior spacing. Neighboring tile edges use the same
 height profile, including where fine and coarse edges meet a bootstrap tile. The horizon fades within the nearest
 unfinished or skipped region, which keeps cold tile edges outside the visible terrain. At the vanilla edge, a
 depth-tested overlap fills background pixels behind opaque vanilla and ship geometry.

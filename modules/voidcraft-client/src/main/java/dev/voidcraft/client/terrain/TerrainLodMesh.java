@@ -85,7 +85,7 @@ public final class TerrainLodMesh {
 
         TerrainLodMesh build() {
             int size = tile.blocks();
-            int step = size == TerrainLodPlan.ROOT ? ROOT_EDGE : size / CELLS;
+            int step = size == TerrainLodPlan.ROOT && !crossesShore() ? ROOT_EDGE : size / CELLS;
             for (int z = 0; z < size; z += step) {
                 for (int x = 0; x < size; x += step) {
                     ShadedColumn fill = sample(x + step / 2, z + step / 2);
@@ -97,6 +97,23 @@ public final class TerrainLodMesh {
                 }
             }
             return new TerrainLodMesh(vertices, count, bottom, top);
+        }
+
+        private boolean crossesShore() {
+            boolean water = false;
+            boolean land = false;
+            int waterWeight = MAX_WEIGHT << (Material.WATER.ordinal() * WEIGHT_BITS);
+            for (int z = 0; z <= TerrainLodPlan.ROOT; z += ROOT_EDGE) {
+                for (int x = 0; x <= TerrainLodPlan.ROOT; x += ROOT_EDGE) {
+                    boolean submerged = sample(x, z).materialsLow() == waterWeight;
+                    water |= submerged;
+                    land |= !submerged;
+                    if (water && land) {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private void side(Point centre, int x, int z, int dx, int dz, int length, boolean outside) {
