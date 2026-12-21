@@ -6,12 +6,13 @@ import java.util.Arrays;
 final class ContactIndex {
     // The low word is the second cell id. It follows all first-body ids so zero cannot occur.
     private long[] keys = new long[128];
-    private double[] times = new double[128];
+    private ContactSolver.Pair[] entries = new ContactSolver.Pair[128];
     private byte[] planes = new byte[128];
     private int size;
 
     void clear() {
         Arrays.fill(keys, 0);
+        Arrays.fill(entries, null);
         size = 0;
     }
 
@@ -25,16 +26,16 @@ final class ContactIndex {
 
     private void grow() {
         long[] old = keys;
-        double[] previous = times;
+        var previous = entries;
         byte[] selected = planes;
         keys = new long[Math.multiplyExact(old.length, 2)];
-        times = new double[keys.length];
+        entries = new ContactSolver.Pair[keys.length];
         planes = new byte[keys.length];
         for (int i = 0; i < old.length; i++) {
             if (old[i] == 0) continue;
             int j = slot(old[i]);
             keys[j] = old[i];
-            times[j] = previous[i];
+            entries[j] = previous[i];
             planes[j] = selected[i];
         }
     }
@@ -50,13 +51,11 @@ final class ContactIndex {
         size++;
         keys[i] = key;
         planes[i] = -1;
-        times[i] = Double.NaN;
         return i;
     }
 
-    double time(long key) {
-        int i = slot(key);
-        return keys[i] == 0 ? Double.NaN : times[i];
+    ContactSolver.Pair entry(long key) {
+        return entries[slot(key)];
     }
 
     int plane(long key) {
@@ -64,9 +63,9 @@ final class ContactIndex {
         return keys[i] == 0 ? -1 : planes[i];
     }
 
-    void enter(long key, double time) {
+    void enter(long key, ContactSolver.Pair entry) {
         int i = reserve(key);
-        times[i] = time;
+        entries[i] = entry;
     }
 
     void slide(long key, int plane) {

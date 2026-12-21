@@ -1147,15 +1147,15 @@ class ContactSolver {
         // Entry times only fix the ordering within a single physics callback.
         // The work pass must always sweep again against the latest clipped cells.
         long key = ((long) x.id << 32) | y.id;
-        double entry = contacts.time(key);
-        if (Double.isNaN(entry)) {
+        Pair entry = contacts.entry(key);
+        if (entry == null) {
             rejectedAxis = -1;
             double toi = sweep(x, y);
             if (toi > 1) return;
-            entry = toi;
+            entry = new Pair(x, y, toi);
             contacts.enter(key, entry);
         }
-        pairs.add(new Pair(x, y, entry));
+        pairs.add(entry);
     }
 
     private static double extent(double origin, int low, int count) {

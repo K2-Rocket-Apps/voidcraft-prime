@@ -599,7 +599,7 @@ class Replay {
                     double sweep(TrialCell x, TrialCell y) {
                         long key = ((long) x.id << 32) | y.id;
                         if (!routing) sortSweeps++;
-                        if (!routing && !Double.isNaN(contacts.time(key)))
+                        if (!routing && contacts.entry(key) != null)
                             throw new AssertionError("sorting repeated a known sweep");
                         return super.sweep(x, y);
                     }
