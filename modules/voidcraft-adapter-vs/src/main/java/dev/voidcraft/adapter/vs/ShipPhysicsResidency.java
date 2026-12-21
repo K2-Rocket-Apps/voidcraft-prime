@@ -193,7 +193,12 @@ final class ShipPhysicsResidency {
      * @return true on this chunk's tick of the period
      */
     static boolean renewsOn(int chunkX, int chunkZ, long tick) {
+        return renewsWithin(chunkX, chunkZ, tick, 1);
+    }
+
+    // The age of the most recent scheduled renewal is in [0, period).
+    static boolean renewsWithin(int chunkX, int chunkZ, long tick, int elapsed) {
         int phase = Math.floorMod(chunkX * 7 + chunkZ * 13, RENEW_PERIOD_TICKS);
-        return Math.floorMod(tick, RENEW_PERIOD_TICKS) == phase;
+        return Math.floorMod(tick - phase, RENEW_PERIOD_TICKS) < elapsed;
     }
 }

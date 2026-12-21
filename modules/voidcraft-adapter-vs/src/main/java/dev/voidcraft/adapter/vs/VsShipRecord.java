@@ -53,6 +53,7 @@ final class VsShipRecord {
     private LongOpenHashSet previousColumns = new LongOpenHashSet();
     private LongOpenHashSet currentColumns = new LongOpenHashSet();
     private long residencyTick = Long.MIN_VALUE;
+    private int renewalWindow;
     private ShipPhysicsResidency.ChunkRect worldFootprint;
     private boolean worldFootprintOverBudget;
     private long worldFootprintBudgetEvents;
@@ -166,11 +167,27 @@ final class VsShipRecord {
         previousColumns = currentColumns;
         currentColumns = scratch;
         currentColumns.clear();
-        if (tick != residencyTick + 1) {
+        // At 0.1x there can be ten native ticks between calls. Renew every phase
+        // crossed since the last call, including across a change of scale. After
+        // a missed period, counter wrap or transfer, reacquire the whole footprint.
+        long elapsed = tick - residencyTick;
+        if (residencyTick == Long.MIN_VALUE || tick < residencyTick
+                || elapsed >= ShipPhysicsResidency.RENEW_PERIOD_TICKS) {
+            elapsed = 0;
             previousColumns.clear();
             worldFootprint = null;
         }
+        renewalWindow = (int) elapsed;
         residencyTick = tick;
+    }
+
+    boolean renewShipyard(int x, int z) {
+        return newShipyardColumn(x, z) || ShipPhysicsResidency.renewsWithin(x, z, residencyTick, renewalWindow);
+    }
+
+    boolean renewWorld(int x, int z) {
+        return worldFootprint == null || !worldFootprint.contains(x, z)
+                || ShipPhysicsResidency.renewsWithin(x, z, residencyTick, renewalWindow);
     }
 
     boolean newShipyardColumn(int x, int z) {

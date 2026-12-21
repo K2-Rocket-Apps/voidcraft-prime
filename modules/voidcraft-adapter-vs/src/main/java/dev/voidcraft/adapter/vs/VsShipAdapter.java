@@ -1639,11 +1639,11 @@ public final class VsShipAdapter {
         if (level == null) {
             return;
         }
-        long now = tick.tick();
+        // Native ticket expiry continues during skipped simulation steps (ADR-0059).
         IShipActiveChunksSet active = ship.getActiveChunksSet();
-        record.beginResidency(now);
+        record.beginResidency(server.getTickCount());
         active.forEach((chunkX, chunkZ) -> {
-            if (record.newShipyardColumn(chunkX, chunkZ) || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
+            if (record.renewShipyard(chunkX, chunkZ)) {
                 ticketPhysics(level, record.key(), chunkX, chunkZ);
             }
         });
@@ -1676,11 +1676,9 @@ public final class VsShipAdapter {
             releaseWorldResidency(record);
             return;
         }
-        ShipPhysicsResidency.ChunkRect last = record.worldFootprint();
         for (int chunkX = footprint.minX(); chunkX <= footprint.maxX(); chunkX++) {
             for (int chunkZ = footprint.minZ(); chunkZ <= footprint.maxZ(); chunkZ++) {
-                if (last == null || !last.contains(chunkX, chunkZ)
-                        || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
+                if (record.renewWorld(chunkX, chunkZ)) {
                     ticketPhysics(level, record.key(), chunkX, chunkZ);
                 }
             }
