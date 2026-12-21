@@ -255,6 +255,10 @@ final class PairBridge implements ShipContact.Reaction {
                 pair.confirm(j, pair.cell(j));
             }
             if (!pair.drained()) throw new AssertionError("undelivered");
+            // Orbit 158 advanced from 730 to 734 server edits between two reads
+            // of one physics interval. Geometry and work must share one snapshot.
+            if (paid.applied() != 0 || pair.applied() != paid.end() || paid.end() <= paid.applied())
+                throw new AssertionError("server delivery rewrote the completed interval");
             System.out.println("two full hulls, veto, retry, paid cells " + pair.issued());
             return;
         }

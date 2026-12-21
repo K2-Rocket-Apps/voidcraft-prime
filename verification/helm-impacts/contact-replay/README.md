@@ -1808,3 +1808,33 @@ lost 478 cells and the piloted ship lost 1,176. The physics thread
 observed 910 server edits at first reversal. All 1,654 were visible by
 the first outward client sample. At step 34085 the target repeated its
 pose. The test rejected that step and could not release the pair.
+
+### Server delivery during a through pass (#995)
+
+In orbit158 the piloted Endeavour reached 295.351 m/s radial speed
+(295.486 m/s axial) with its centre about 1.42 m higher. Both complete
+hulls started at 2,516,200 kg. The first 80 consecutive solve intervals
+through 52031 accounted for 7.692 GJ of work and 44.417 GJ carried
+away with shed mass. At closest approach only 526 of the first 2,249
+losses were applied. The first outward client observation also saw 526.
+Tracking stopped at tick 1762 with only 848 visible. The save lost
+1,456 on the target and 989 on the piloted hull including both helms.
+Both reached the last depth index, including empty space.
+
+The complete audit failed. A host pose froze for 129 callbacks across
+several pauses after the through pass. Also, at 51887 the two reads
+of server progress around the overlap check saw 730 then 734. Steps
+52559, 52655 and 52763 had the same race. ShipContact.Result now
+captures the acknowledged count once after publication. Observers
+must use that number for both records. PairBridge retains the result
+through delivery and checks that the live count advances independently.
+This does not change the speed of world edits or validate missing poses.
+
+The separate orbit159 control returned the throttle slider to zero
+before first contact at 1.895 m/s. The two ships moved together at
+about 0.947 m/s. All 4,872 cells remained in the save. Over 1,223
+intervals the solver measured 2.258 MJ work with no mass exported.
+They remained in contact at shutdown. The destructive-flight judge
+correctly refused this as proof of destructive contact and release.
+Both flights used automated Survival helm input and the isolated
+experimental adapter in a prepared orbit with defenses disabled.

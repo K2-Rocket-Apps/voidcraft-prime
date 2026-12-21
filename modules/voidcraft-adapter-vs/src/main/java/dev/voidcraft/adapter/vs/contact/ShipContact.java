@@ -83,8 +83,12 @@ public final class ShipContact {
         boolean allow(ContactMaterial.Cell cell, double before, double after);
     }
 
-    /** Joules for this interval. Export is separate from irreversible contact work. */
-    public record Result(double work, double material, double exported, int passes, int first, int end) { }
+    /**
+     * Joules for this interval. Export is separate from irreversible contact work.
+     * Both the geometry and energy ledgers use the same server acknowledgement
+     * count at commit. A later live read can already include more edits.
+     */
+    public record Result(double work, double material, double exported, int passes, int first, int end, int applied) { }
 
     private final ContactSolver solver;
     private final ContactEdits edits;
@@ -232,6 +236,7 @@ public final class ShipContact {
                         survivor(r, previousB, solver.v)));
             }, work -> work == 0 && !correction || reaction.submit());
             if (out == null) return null;
+            int applied = edits.applied();
             double beforeA = left.energy, beforeB = right.energy;
             left.update(l, solver);
             right.update(r, solver);
@@ -243,7 +248,7 @@ public final class ShipContact {
             stale = false;
             loaded = out.spent() > 0;
             return new Result(out.spent(), out.materialWork(), (left.energy - beforeA) + (right.energy - beforeB),
-                    out.passes(), out.firstReceipt(), out.receiptEnd());
+                    out.passes(), out.firstReceipt(), out.receiptEnd(), applied);
         } finally {
             busy = false;
         }
