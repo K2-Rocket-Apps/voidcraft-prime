@@ -2153,6 +2153,19 @@ tasks after the end hook. The separate interval between starts includes
 waiting and is not CPU time. Server allocation excludes the physics, render
 and network threads. Check `delivery.py` and `client_delivery.py` separately.
 
+Run `python3 contact_cost.py client.log --physics` on the 60 Hz pair
+probe. Join TIME and STEP by increasing firing ID. Report the count of
+all timed intervals, then compute duration percentiles over positive
+work only. TIME covers the solver boundary including the review,
+submission and its instrumentation. STEP includes extra instrumentation
+around the solve. The time between two server ticks cannot measure either.
+
+In flight 137 the loaded sample covered 99 of 153 intervals. The median
+solver wall time was 1.68 ms, p95 was 54.52 ms and the peak was 176.30 ms
+at step 26420 (72.63 ms of physics thread CPU). Eighteen instrumented
+callbacks exceeded 1/60 s. Across 46 delivery ticks the server hook
+exceeded 50 ms once. Neither measurement qualifies performance for play.
+
 The isolated timed78 run hit at 99.95 m/s. At their respective reversals
 both the server and client had delivered all 1,658 initial losses. A later
 contact brought the total to 1,659. Across 68 ticks the median hook duration

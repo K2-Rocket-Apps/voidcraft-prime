@@ -107,6 +107,44 @@ def summarize(lines):
                 delivery_span_ms=(edits[-1][0]-edits[0][0])/1e6)
 
 
+def physics(lines, hz=60):
+    """Pair solver and enclosing instrumented callback during positive contact work."""
+    if not 0 < hz < math.inf:
+        raise ValueError('invalid physics frequency')
+    pending = None
+    previous = intervals = 0
+    loaded = []
+    for line in lines:
+        fields = line.partition('VCERODE ')[2].split()
+        if not fields or fields[0] not in ('TIME', 'STEP'):
+            continue
+        if fields[0] == 'TIME':
+            step, wall, cpu = map(int, fields[1:])
+            if pending or step <= previous or wall <= 0 or cpu < 0:
+                raise ValueError('invalid solver sample')
+            pending = step, wall, cpu
+            continue
+        if not pending or len(fields) < 10 or int(fields[1]) != pending[0]:
+            raise ValueError('unmatched solver sample')
+        previous, wall, cpu = pending
+        pending = None
+        spent, callback = float(fields[3]), int(fields[9])
+        if not 0 <= spent < math.inf or callback < wall:
+            raise ValueError('invalid contact span')
+        if spent > 0:
+            loaded.append((previous, wall, cpu, callback))
+        intervals += 1
+    if pending or not loaded:
+        raise ValueError('missing contact timing')
+    return dict(intervals=intervals, loaded=len(loaded),
+                loaded_solver_wall_ms=percentiles(r[1] for r in loaded),
+                loaded_solver_cpu_ms=percentiles(r[2] for r in loaded),
+                loaded_callback_ms=percentiles(r[3] for r in loaded),
+                loaded_over_interval=sum(r[3] * hz > 1e9 for r in loaded),
+                peak_step=max(loaded, key=lambda r: r[3])[0])
+
+
 if __name__ == '__main__':
     with open(sys.argv[1]) as stream:
-        print(json.dumps(summarize(stream), indent=2))
+        report = physics(stream) if '--physics' in sys.argv[2:] else summarize(stream)
+        print(json.dumps(report, indent=2))

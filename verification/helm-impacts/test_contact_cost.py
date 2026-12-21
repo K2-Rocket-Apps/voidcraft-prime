@@ -62,3 +62,35 @@ class ContactCost(unittest.TestCase):
                 summarize(changed)
         with self.assertRaises(ValueError):
             summarize(trace[:4]+trace[5:])
+
+
+class SolverCost(unittest.TestCase):
+    def setUp(self):
+        self.trace = [
+            'VCERODE TIME 20 900000 800000',
+            'VCERODE STEP 20 140 0 0 0 0 0 1 1600000',
+            'VCERODE TIME 26 55000000 28000000',
+            'VCERODE STEP 26 110 100 12 7 0 0 5 62000000',
+            'VCERODE TIME 32 1000000 900000',
+            'VCERODE STEP 32 -4 600 15 15 0 0 3 2100000']
+
+    def test_impact_and_free_callbacks_have_separate_denominators(self):
+        from contact_cost import physics
+        result = physics(iter(self.trace))
+        self.assertEqual(result['intervals'], 3)
+        self.assertEqual(result['loaded'], 2)
+        self.assertEqual(result['loaded_solver_wall_ms'], dict(p50=1, p95=55, p99=55, maximum=55))
+        self.assertEqual(result['loaded_solver_cpu_ms']['maximum'], 28)
+        self.assertEqual(result['loaded_callback_ms']['maximum'], 62)
+        self.assertEqual(result['loaded_over_interval'], 1)
+        self.assertEqual(result['peak_step'], 26)
+
+    def test_rejects_incomplete_costs_and_impossible_spans(self):
+        from contact_cost import physics
+        for rows in ([], self.trace[:2], self.trace[:-1], self.trace[1:],
+                     self.trace + self.trace, self.trace[:2] + self.trace[3:],
+                     [s.replace('55000000', '95000000') for s in self.trace],
+                     [s.replace('28000000', '-1') for s in self.trace],
+                     [s.replace('110 100', '110 NaN') for s in self.trace]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                physics(rows)
