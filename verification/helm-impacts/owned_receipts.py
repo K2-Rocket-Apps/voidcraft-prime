@@ -78,6 +78,83 @@ def _saved_losses(lines, saved, batches):
     return tuple(counts)
 
 
+def crc32c(data):
+    """Castagnoli CRC, as stored by the JDK CRC32C implementation."""
+    table = []
+    for i in range(256):
+        for _ in range(8):
+            i = (i >> 1) ^ (0x82f63b78 if i & 1 else 0)
+        table.append(i)
+    crc = 0xffffffff
+    for value in data:
+        crc = table[(crc ^ value) & 255] ^ (crc >> 8)
+    return crc ^ 0xffffffff
+
+
+def audit_pair_archive(data, lines, saved):
+    """Reconcile one initially intact, held pair with its archived shapes, host ledger and disk census."""
+    import struct
+    lines = list(lines)
+    work, exported, _, counts = audit_pair_stop(lines, saved)
+    require(len(data) >= 8 and crc32c(data[:-4]) == int.from_bytes(data[-4:], 'big'), 'invalid archive CRC')
+    offset = 0
+
+    def unpack(fmt):
+        nonlocal offset
+        size = struct.calcsize('>' + fmt)
+        require(offset + size <= len(data) - 4, 'truncated contact archive')
+        values = struct.unpack_from('>' + fmt, data, offset)
+        offset += size
+        return values
+
+    def string():
+        size, = unpack('H')
+        require(size > 0, 'empty name')
+        return unpack(str(size) + 's')[0]
+
+    stock, loss, edits = {}, [], []
+    for line in lines:
+        row = line.partition('VCERODE ')[2].split()
+        if row[:1] == ['STOCK']:
+            stock[tuple(map(int, row[2:]))] = int(row[1])
+        elif row[:1] == ['LOSS']:
+            loss.append((int(row[1]), *map(int, row[3:])))
+        elif row[:1] == ['EDIT']:
+            edits.append(int(row[5]))
+
+    magic, generation, ordinal = unpack('4sqq')
+    require(magic == b'VCP1' and min(generation, ordinal) > 0, 'invalid archive key')
+    string()
+    string()
+    first, epoch, second, other, a, b, issued, applied = unpack('4q4i')
+    require(first != second and min(first, epoch, second, other) > 0, 'invalid ship binding')
+    require(a + b == len(stock) and min(a, b) > 0 and issued == applied == sum(counts), 'incomplete archive')
+    lost, partial = {}, []
+    for side, count in enumerate((a, b)):
+        for _ in range(count):
+            pos = unpack('iii')
+            require(stock.pop(pos, None) == side, 'different stock')
+            string()
+            price, slip, fixed, *geometry = unpack('qdB13d')
+            lo, hi, left, widths, centres = geometry[:3], geometry[3:6], geometry[6], geometry[7:10], geometry[10:]
+            require(0 <= left <= price and price > 0 and math.isfinite(slip) and slip >= 0 and fixed == 0,
+                    'invalid material work')
+            for low, high, width, centre in zip(lo, hi, widths, centres):
+                require(0 <= low < high <= 1 and 0 < width and low <= .5+centre-width/2+1e-10
+                        and .5+centre+width/2 <= high+1e-10, 'invalid surviving shape')
+            if left == 0:
+                lost[(side, *pos)] = price
+            elif left < price:
+                partial.append(price-left)
+    for expected, price in zip(loss, edits):
+        actual = unpack('qBiii')
+        require(actual == expected and lost.pop(actual[1:], None) == price, 'wrong paid cell or cost')
+    require(not lost and offset == len(data)-4, 'extra archive data or unconfirmed losses')
+    removed, residual = sum(edits), math.fsum(partial)
+    require(math.isclose(work, removed + residual, rel_tol=1e-10, abs_tol=.01), 'unbalanced deformation')
+    return work, removed, residual, len(partial), exported
+
+
 def audit_pair_stop(lines, saved):
     """Check one isolated pair terminated while held. This does not prove release or host integration."""
     records, batches, work, exported = [], [], [], []

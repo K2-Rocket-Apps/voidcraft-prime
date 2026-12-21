@@ -300,10 +300,51 @@ final class PairBridge implements ShipContact.Reaction {
             // of one physics interval. Geometry and work must share one snapshot.
             if (paid.applied() != 0 || pair.applied() != paid.end() || paid.end() <= paid.applied())
                 throw new AssertionError("server delivery rewrote the completed interval");
+            archive(frozen);
             System.out.println("two full hulls, veto, retry, paid cells " + pair.issued());
             return;
         }
         throw new AssertionError("no collision");
+    }
+
+    private static void archive(ShipContact.Snapshot snapshot) throws Exception {
+        var left = new dev.voidcraft.model.ship.ShipHandle(new dev.voidcraft.model.ship.ShipKey(4),
+                dev.voidcraft.model.ship.ShipEpoch.INITIAL);
+        var right = new dev.voidcraft.model.ship.ShipHandle(new dev.voidcraft.model.ship.ShipKey(8),
+                dev.voidcraft.model.ship.ShipEpoch.INITIAL);
+        var space = new dev.voidcraft.model.space.DimensionKey("voidcraft", "space");
+        var key = new ShipArchive.Key(4, 29, space, left, right);
+        var bytes = new java.io.ByteArrayOutputStream();
+        ShipArchive.write(bytes, key, snapshot);
+        var image = bytes.toByteArray();
+        int count = snapshot.count(0) + snapshot.count(1);
+        var read = ShipArchive.read(new java.io.ByteArrayInputStream(image), key, count);
+        if (read.applied() != snapshot.applied() || read.issued() != snapshot.issued())
+            throw new AssertionError("lost terminal tail");
+        for (int side = 0; side < 2; side++) {
+            if (read.count(side) != snapshot.count(side)) throw new AssertionError("different hull");
+            for (int i = 0; i < read.count(side); i++)
+                if (!snapshot.at(side, i).equals(read.at(side, i)))
+                    throw new AssertionError("lost surviving material");
+        }
+        for (int i = 0; i < read.issued(); i++) {
+            if (!read.failure(i).equals(snapshot.failure(i)) || read.failedAt(i) != snapshot.failedAt(i))
+                throw new AssertionError("reordered paid work");
+        }
+        rejectImage(image, new ShipArchive.Key(4, 29, space, right, left), count);
+        rejectImage(image, new ShipArchive.Key(4, 30, space, left, right), count);
+        rejectImage(image, key, count - 1);
+        rejectImage(java.util.Arrays.copyOf(image, image.length - 1), key, count);
+        rejectImage(java.util.Arrays.copyOf(image, image.length + 1), key, count);
+        image[image.length / 2] ^= 1;
+        rejectImage(image, key, count);
+    }
+
+    private static void rejectImage(byte[] data, ShipArchive.Key key, int max) {
+        try {
+            ShipArchive.read(new java.io.ByteArrayInputStream(data), key, max);
+            throw new AssertionError("accepted wrong archive");
+        } catch (java.io.IOException expected) { }
     }
 
     private static void checkSnapshot(ShipContact.Snapshot snapshot, ContactSolver reference) {
