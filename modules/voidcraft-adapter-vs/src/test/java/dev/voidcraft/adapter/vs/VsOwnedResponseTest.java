@@ -31,6 +31,9 @@ class VsOwnedResponseTest {
     private final List<Vector3d> forces = new ArrayList<>();
     private final List<Vector3d> torques = new ArrayList<>();
     private boolean missing;
+    private final Vector3d firstScale = new Vector3d(1);
+    private final Vector3d secondScale = new Vector3d(1);
+    private int disables;
     private final Vector3d targetVelocity = new Vector3d();
 
     private PhysShip body(long id) {
@@ -38,6 +41,7 @@ class VsOwnedResponseTest {
         var transform = Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{ShipTransform.class}, (obj, method, args) -> switch (method.getName()) {
                     case "getPosition" -> position;
+                    case "getScaling" -> id == 5 ? firstScale : secondScale;
                     case "getPositionInModel" -> new Vector3d();
                     case "getRotation" -> new Quaterniond();
                     default -> throw new AssertionError(method.getName());
@@ -67,7 +71,8 @@ class VsOwnedResponseTest {
     private final PhysLevel level = (PhysLevel) Proxy.newProxyInstance(getClass().getClassLoader(),
             new Class<?>[]{PhysLevel.class}, (obj, method, args) -> switch (method.getName()) {
                 case "getDimension" -> "space";
-                case "disableCollisionBetween", "enableCollisionBetween" -> true;
+                case "disableCollisionBetween" -> { disables++; yield true; }
+                case "enableCollisionBetween" -> true;
                 case "getShipById" -> {
                     long id = (Long) args[0];
                     assertTrue(id == 5 || id == 9);
@@ -75,6 +80,27 @@ class VsOwnedResponseTest {
                 }
                 default -> throw new AssertionError(method.getName());
             });
+
+    @Test
+    void unsupportedScaleMustStayNativeEvenWhenTheOtherHullMatches() {
+        firstScale.set(2);
+        assertFalse(filters.acquireIsolated(level, floor, 1, .2));
+        firstScale.set(1);
+        secondScale.y = 1.1;
+        assertFalse(filters.acquireIsolated(level, pair, 2, .2));
+        secondScale.y = Double.NaN;
+        assertFalse(filters.acquireIsolated(level, pair, 3, .2));
+        assertEquals(0, disables);
+    }
+
+    @Test
+    void changedScaleAfterAcquisitionCannotDeliverOneSidedForces() {
+        assertTrue(filters.acquireIsolated(level, pair, 1, .2));
+        secondScale.z = .5;
+        assertFalse(filters.react(level, pair, 2, .02, impulse, moment, new Vector3d(moment).negate()));
+        assertTrue(forces.isEmpty());
+        assertTrue(torques.isEmpty());
+    }
 
     @Test
     void lateDrainInOneDimensionDoesNotCancelAnIndependentContactOrReopenASpentStep() {

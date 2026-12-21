@@ -360,7 +360,13 @@ final class VsContactFilters {
     }
 
     private static boolean liveBody(PhysShip body, long id) {
-        return body != null && body.getId() == id && !body.isStatic();
+        if (body == null || body.getId() != id || body.isStatic()) return false;
+        // The survey and lever arms assume one metre per model unit (ADR-0006).
+        // Recheck before sending either reaction as well as before acquisition.
+        var transform = body.getTransform();
+        if (transform == null) return false;
+        var scale = transform.getScaling();
+        return scale != null && scale.x() == 1 && scale.y() == 1 && scale.z() == 1;
     }
 
     // A body with multiple owned contacts needs a joint solve. Other ships
