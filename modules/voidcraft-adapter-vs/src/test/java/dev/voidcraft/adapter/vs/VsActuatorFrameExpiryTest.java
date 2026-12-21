@@ -26,6 +26,26 @@ import org.junit.jupiter.api.Test;
 class VsActuatorFrameExpiryTest {
 
     @Test
+    void releasingContactCannotRestartAStillHeldFrameFromTheLostHelm() {
+        var expiry = new VsActuatorFrameExpiry(0);
+        expiry.expired(7, 538, 1);
+        assertFalse(expiry.controlFailed(7, 538, false));
+        expiry.expired(7, 538, 2);
+        assertTrue(expiry.controlFailed(7, 538, true));
+        assertFalse(expiry.firstStep(7, 538));
+        expiry.expired(7, 538, 3);
+        assertTrue(expiry.controlFailed(7, 538, false), "contact driver released while frame is held");
+        expiry.expired(8, 538, 4);
+        assertFalse(expiry.controlFailed(8, 538, false));
+        expiry.expired(7, 539, 5);
+        assertFalse(expiry.controlFailed(7, 539, false));
+        assertTrue(expiry.controlFailed(7, 539, true));
+        expiry.forget(7);
+        expiry.expired(7, 539, 6);
+        assertFalse(expiry.controlFailed(7, 539, false));
+    }
+
+    @Test
     void aFrameReplacedEveryTickNeverExpires() {
         VsActuatorFrameExpiry expiry = new VsActuatorFrameExpiry(15);
         for (long version = 1; version <= 1_000; version++) {

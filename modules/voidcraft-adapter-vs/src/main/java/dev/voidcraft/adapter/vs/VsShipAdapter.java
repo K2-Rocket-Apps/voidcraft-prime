@@ -2108,6 +2108,13 @@ public final class VsShipAdapter {
             ActuatorFrame frame = pending.orElse(null);
             boolean expired = frame != null
                     && frameExpiry.expired(view.engineId(), frame.frameVersion(), System.nanoTime());
+            if (frame != null && frame.control().isPresent()) {
+                boolean cut = driver != null
+                        && driver.failed(view.engineId(), frame.ship(), frame.control().orElseThrow().cell());
+                if (frameExpiry.controlFailed(view.engineId(), frame.frameVersion(), cut)) {
+                    frame = frame.withoutControl();
+                }
+            }
             double weightSupport = 0.0;
             Vector3d brake = null;
             if (frame != null) {

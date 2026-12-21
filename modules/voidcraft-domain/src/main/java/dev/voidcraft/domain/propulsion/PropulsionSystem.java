@@ -40,6 +40,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.telemetry.CausalConsumer;
@@ -107,6 +108,9 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     private final Optional<BoundedCausalJournal> journal;
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
+    // A handover can change the next request between P6 and P10. Keep the source of the solved demand.
+    private final Map<ShipKey, BlockCell> requestStations = new LinkedHashMap<>();
+    private final Map<ShipKey, BlockCell> solvedStations = new LinkedHashMap<>();
     private final Map<ShipKey, AccelerationRequest> requests = new LinkedHashMap<>();
     private final Map<ShipKey, CachedSamples> sampleCache = new LinkedHashMap<>();
     private final Set<ShipKey> dirtySets = new LinkedHashSet<>();
@@ -224,12 +228,20 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     @CalledIn({TickPhase.P3_INGEST_COMMANDS, TickPhase.P6_SOLVE_SYSTEMS})
     PropulsionResult<AccelerationRequest> requestAcceleration(
             ShipHandle ship, AccelerationRequest request) {
+        return requestAcceleration(ship, request, Optional.empty());
+    }
+
+    @CalledIn({TickPhase.P3_INGEST_COMMANDS, TickPhase.P6_SOLVE_SYSTEMS})
+    PropulsionResult<AccelerationRequest> requestAcceleration(
+            ShipHandle ship, AccelerationRequest request, Optional<BlockCell> control) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(request, "request");
         PropulsionResult<ShipHandle> live = requireLive(ship);
         if (!live.isAvailable()) {
             return PropulsionResult.unavailable(live.fault().orElseThrow());
         }
+        if (control.isPresent()) requestStations.put(ship.ship(), control.orElseThrow());
+        else requestStations.remove(ship.ship());
         requests.put(ship.ship(), request);
         return PropulsionResult.of(request);
     }
@@ -294,6 +306,9 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                 kinematics.mass().centreOfMassInModel(), settings);
         PropulsionSolution solution = new PropulsionSolution(
                 ship, tick, request, demand, feasibility, allocation, generation);
+        var source = requestStations.get(key);
+        if (source == null) solvedStations.remove(key);
+        else solvedStations.put(key, source);
         solutions.put(key, solution);
         journalTransition(solution);
         return PropulsionResult.of(solution);
@@ -481,7 +496,9 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
                     .filter(stamped -> stamped.freshFor(ship, tick))
                     .map(ExternalWrenchSource.ExternalWrench::wrench)
                     .orElse(Wrench.ZERO);
-            ActuatorFrame frame = new ActuatorFrame(ship, version, tick, generation, wrench, impulse);
+            var source = fresh ? solvedStations.get(key) : null;
+            ActuatorFrame frame = new ActuatorFrame(ship, version, tick, generation, wrench, impulse,
+                    source == null ? Optional.empty() : Optional.of(new ActuatorFrame.Control(source, externalWrench)));
             // Retained so the published half of the flight chain is observable. One immutable
             // frame per active ship, replaced each tick and dropped on retirement, which is the
             // same boundedness frameVersions already has. Without it a developer could see the
@@ -599,12 +616,16 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             views.remove(key);
             solutions.remove(key);
             requests.remove(key);
+            requestStations.remove(key);
+            solvedStations.remove(key);
             markDirty(key);
         }
         if (transition.to() == ShipLifecycleState.RETIRED) {
             liveHandles.remove(key);
             views.remove(key);
             requests.remove(key);
+            requestStations.remove(key);
+            solvedStations.remove(key);
             sampleCache.remove(key);
             dirtySets.remove(key);
             generations.remove(key);

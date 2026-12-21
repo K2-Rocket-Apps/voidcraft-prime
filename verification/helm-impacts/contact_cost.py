@@ -187,8 +187,56 @@ def terrain(lines, hz=60):
                 peak_step=max(loaded, key=lambda r: r[1])[0])
 
 
+def pair(lines, hz=60, stride=6):
+    """Single pair, 60 Hz on a six-dimension host clock. TIME excludes the diagnostic overlap scan."""
+    if not 0 < hz < math.inf or stride <= 0:
+        raise ValueError('invalid pair clock')
+    previous = pending = None
+    callbacks, loaded, solve, cpu = [], [], [], []
+    for line in lines:
+        fields = line.partition('VCPAIR ')[2].split()
+        if not fields:
+            continue
+        if fields[0] == 'TIME':
+            step, wall, used = map(int, fields[1:])
+            if pending or wall <= 0 or used < 0:
+                raise ValueError('invalid pair timer')
+            pending = step, wall, used
+        elif fields[0] == 'RESULT':
+            if len(fields) != 14:
+                raise ValueError('invalid pair result')
+            step, work, elapsed = int(fields[1]), float(fields[2]), int(fields[10])
+            if (not math.isfinite(work) or work < 0 or elapsed <= 0
+                    or previous is not None and step != previous + stride):
+                raise ValueError('missing or invalid pair interval')
+            if pending:
+                stamp, wall, used = pending
+                if stamp != step or wall > elapsed or len(solve) != len(callbacks):
+                    raise ValueError('mismatched pair timer')
+                solve.append(wall)
+                if work > 0:
+                    cpu.append(used)
+            elif solve:
+                raise ValueError('missing pair timer')
+            if work > 0:
+                loaded.append(len(callbacks))
+            callbacks.append(elapsed)
+            previous, pending = step, None
+    if pending or not loaded:
+        raise ValueError('incomplete pair timing')
+    result = dict(intervals=len(callbacks), loaded=len(loaded),
+                  instrumented_callback_ms=percentiles(callbacks),
+                  loaded_callback_ms=percentiles(callbacks[i] for i in loaded),
+                  loaded_callback_over_interval=sum(callbacks[i] * hz > 1e9 for i in loaded))
+    if solve:
+        result.update(solve_ms=percentiles(solve), loaded_cpu_ms=percentiles(cpu),
+                      loaded_solve_ms=percentiles(solve[i] for i in loaded),
+                      loaded_solve_over_interval=sum(solve[i] * hz > 1e9 for i in loaded))
+    return result
+
+
 if __name__ == '__main__':
     with open(sys.argv[1]) as stream:
-        measure = terrain if '--terrain' in sys.argv[2:] else physics if '--physics' in sys.argv[2:] else summarize
+        measure = {'--terrain': terrain, '--physics': physics, '--pair': pair}[sys.argv[2]] if len(sys.argv) > 2 else summarize
         report = measure(stream)
         print(json.dumps(report, indent=2))

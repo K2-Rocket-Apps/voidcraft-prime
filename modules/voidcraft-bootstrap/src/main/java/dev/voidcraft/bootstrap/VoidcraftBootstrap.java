@@ -2809,6 +2809,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0130: a single-seat ship's Conn holds the stick as a Helm does.
         HelmLeaseBridge helmLeases = new HelmLeaseBridge(helmCommands, HelmLeaseBridge.PILOT_ROLES);
         stationProtocol.addLeaseListener(helmLeases);
+        helm.useControlStation(token -> helmLeases.controllingStation(token.ship(), token.id())
+                .flatMap(stations::descriptor)
+                .filter(station -> station.ship().equals(token.ship()))
+                .map(station -> station.cell()));
         PowerCommands powerCommands =
                 new PowerCommands(power, new StationSwitchAuthority(stationProtocol));
         PowerAllocationCommands allocationCommands =

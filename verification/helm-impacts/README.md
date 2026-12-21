@@ -3003,3 +3003,46 @@ suppression at the last transmitted step, stop drawing the paired pose,
 and observe nonempty native chunk lists for both original ships. This
 check cannot establish pixel visibility or the persistence of individual
 deformed faces in the ordinary renderer.
+
+### Failed control stations during compression
+
+In the instrumented seated Endeavour 5 pair vs5ac the solver removed the
+attacking helm at 17657. Forward drive continued during the edit backlog
+through 17705. A surviving inertial velocity cannot establish this defect.
+Check the source console, actuator version and actual engine force.
+
+The helm lease identifies the control station that produced the solved
+request. After both physics callbacks accept the reaction the pair records
+fully failed cells by side. On the next force read a matching control
+station loses its continuous demand. Preserve independent external load,
+one-use impulse and original actuator version. Latch the cut across repeated
+reads of that version even after filter release. A replacement frame is
+checked separately. This covers a lost controlling station in a prepared
+pair. It does not model individual engine losses ahead of game-thread edits.
+
+In vs5af at 101.31 m/s the helm failed at 18605. VCCUTDRIVE intercepted
+145.30 MN at 18611 on frame 538. Engine samples at 18635 and 18665 showed
+zero drive. Relative travel was 18.58 m, down from 20.56 m in vs5ac.
+These flights differ in scheduling as well. The held-frame release
+regression was added separately after this flight.
+
+Run `python3 powered_pair.py client.log 1 2`. Through compression the
+active hulls started with 37.290 GJ, gained 1.086 GJ of forecast drive
+and 0.954 GJ between samples, spent 18.385 GJ on material, exported
+4.011 GJ with failed mass and ended with 16.934 GJ. The native balance
+residual was −0.35 J. At shutdown the archive accounted for 15.489 GJ
+of removals and 2.902 GJ of partial work on 283 surviving cells. All 594
+removals (259 target, 335 attacker) were in the save. Only 58 were
+confirmed at reversal.
+
+Use `python3 contact_cost.py client.log --pair` for this six-dimension
+trace. Each VCPAIR TIME sample encloses the solve before the diagnostic
+native overlap scan. Loaded CPU peaked at 16.22 ms, elapsed solve time
+at 39.03 ms. Twenty loaded solves exceeded 1/60 s. Peak server tick was
+202.34 ms. This is a software-rendered, instrumented integrated client.
+
+The video still fails. Of 16 loss stages, four were sent and three
+appeared in the main pass. The camera missed the intact paired pose and
+jumped 460 failures over 12.86 m. Native control could not resume with
+155 full-box overlaps. The sampled cut shapes had less than 5e-9 m of
+overlap, which does not verify the paths between samples.

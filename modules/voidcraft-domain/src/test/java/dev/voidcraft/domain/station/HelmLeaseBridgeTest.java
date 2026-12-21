@@ -153,6 +153,8 @@ class HelmLeaseBridgeTest {
             assertEquals(pilots, helm.tokenOf(SHIP_KEY).orElseThrow().id());
             assertEquals(PILOT, helm.tokenOf(SHIP_KEY).orElseThrow().holder());
             assertTrue(copilots != pilots);
+            assertEquals(helmStation.id(), bridge.controllingStation(SHIP_KEY, pilots).orElseThrow());
+            assertTrue(bridge.controllingStation(SHIP_KEY, copilots).isEmpty());
         }
 
         @Test

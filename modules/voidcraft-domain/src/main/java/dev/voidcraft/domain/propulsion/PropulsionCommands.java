@@ -14,6 +14,7 @@ import dev.voidcraft.model.propulsion.PropulsionFaultCode;
 import dev.voidcraft.model.propulsion.PropulsionResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.thread.CalledIn;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
@@ -56,6 +57,13 @@ public final class PropulsionCommands {
     @CalledIn({TickPhase.P3_INGEST_COMMANDS, TickPhase.P6_SOLVE_SYSTEMS})
     public PropulsionResult<AccelerationRequest> requestAcceleration(
             PropulsionCommandOrigin origin, ShipHandle ship, AccelerationRequest request) {
+        return requestAcceleration(origin, ship, request, Optional.empty());
+    }
+
+    /** Station identity is resolved by the server from the token used for this demand. */
+    @CalledIn({TickPhase.P3_INGEST_COMMANDS, TickPhase.P6_SOLVE_SYSTEMS})
+    public PropulsionResult<AccelerationRequest> requestAcceleration(
+            PropulsionCommandOrigin origin, ShipHandle ship, AccelerationRequest request, Optional<BlockCell> control) {
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(request, "request");
@@ -63,7 +71,7 @@ public final class PropulsionCommands {
             return PropulsionResult.unavailable(
                     PropulsionFault.of(PropulsionFaultCode.UNAUTHORIZED_ORIGIN, ship));
         }
-        return system.requestAcceleration(ship, request);
+        return system.requestAcceleration(ship, request, control);
     }
 
     /**

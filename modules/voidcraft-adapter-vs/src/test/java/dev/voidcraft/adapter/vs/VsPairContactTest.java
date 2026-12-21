@@ -172,6 +172,33 @@ class VsPairContactTest {
     }
 
     @Test
+    void physicsKnowsAFailedControlCellBeforeItsMinecraftEdit() throws IOException {
+        var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
+        var a = install(9, poses.get(0));
+        var b = install(5, poses.get(1));
+        ((Vector3d) b.velocity()).mul(2);
+        var contact = prepare(a, b);
+        var filters = new VsContactFilters();
+        var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
+        var geometry = new ArrayList<ShipContact.Geometry>();
+        var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
+                (cell, before, after) -> true, geometry::add, () -> failures++, () -> failures++);
+        assertTrue(driver.schedule(level, space, Map.of(space, 1L), 1, DT, ids::get, false,
+                () -> { }, () -> failures++));
+        drain(9);
+        drain(5);
+        assertEquals(0, failures);
+        assertEquals(0, contact.applied());
+        assertTrue(contact.issued() > 0);
+        var broken = contact.cell(0);
+        long engine = broken.side() == 0 ? 9L : 5L;
+        var console = new dev.voidcraft.model.space.BlockCell(broken.x(), broken.y(), broken.z());
+        assertTrue(driver.failed(engine, ids.get(engine), console));
+        assertFalse(driver.failed(engine, handle(15), console));
+        assertFalse(driver.failed(engine, ids.get(engine), new dev.voidcraft.model.space.BlockCell(0, 0, 0)));
+    }
+
+    @Test
     void adapterSchedulesOneReactionAndOnlyPublishesAfterTheSecondDrain() throws IOException {
         var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
         var a = install(9, poses.get(0));

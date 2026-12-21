@@ -124,3 +124,39 @@ class TerrainCost(unittest.TestCase):
                     self.rows[:-1] + [self.rows[-1].replace('53000010', '30000000')]]:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 terrain(bad)
+
+
+class PairCost(unittest.TestCase):
+    def setUp(self):
+        self.rows = [
+            'VCPAIR TIME 30 26000000 16000000',
+            'VCPAIR RESULT 30 0 0 0 1 0 0 0 0 29000000 0 0 0',
+            'VCPAIR TIME 36 1000000 700000',
+            'VCPAIR RESULT 36 5 5 0 3 0 1 0 0 19000000 0 0 0',
+            'VCPAIR TIME 42 18000000 12000000',
+            'VCPAIR RESULT 42 4 4 0 4 1 1 0 1 22000000 0 0 0']
+
+    def test_pair_ownership_includes_cold_acquisition_without_counting_it_as_work(self):
+        from contact_cost import pair
+        cost = pair(self.rows)
+        self.assertEqual((3, 2), (cost['intervals'], cost['loaded']))
+        self.assertEqual(29, cost['instrumented_callback_ms']['maximum'])
+        self.assertEqual(22, cost['loaded_callback_ms']['maximum'])
+        self.assertEqual(18, cost['loaded_solve_ms']['maximum'])
+        self.assertEqual(12, cost['loaded_cpu_ms']['maximum'])
+        self.assertEqual(1, cost['loaded_solve_over_interval'])
+        self.assertEqual(2, cost['loaded_callback_over_interval'])
+        old = pair(self.rows[1::2])
+        self.assertNotIn('loaded_solve_ms', old)
+        self.assertEqual(cost['loaded_callback_ms'], old['loaded_callback_ms'])
+
+    def test_rejects_missing_duplicate_or_corrupt_physics_samples(self):
+        from contact_cost import pair
+        for bad in [[], self.rows[:2], self.rows[:2]+self.rows[4:], self.rows[:-1],
+                    self.rows[1:], self.rows + self.rows, self.rows[:2]+self.rows[3:]]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                pair(bad)
+        for old, new in [('1000000 ', '31000000 '), ('700000','-1'), ('5 5','nan 5'),
+                         ('29000000','0'), ('TIME 36','TIME 42')]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                pair([row.replace(old,new) for row in self.rows])

@@ -2,9 +2,12 @@ package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.adapter.vs.contact.ShipContact;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.LongFunction;
 import org.joml.Vector3d;
@@ -27,6 +30,11 @@ final class VsPairDriver {
     private final Runnable released, rejected;
     private final Map<Long, ShipHandle> bindings;
     private VsContactDispatch pending;
+
+    // Physics thread only. Changes arrive after both host callbacks have accepted the reaction.
+    // Keep the losses through seat changes and the entire edit backlog, including after a fault.
+    private final Set<BlockCell> leftLosses = new HashSet<>();
+    private final Set<BlockCell> rightLosses = new HashSet<>();
     private boolean failed;
 
     VsPairDriver(VsContactFilters filters, VsContactFilters.Pair key, long leftId, ShipContact contact,
@@ -49,6 +57,18 @@ final class VsPairDriver {
         bindings = Map.of(key.firstId(), key.first(), key.secondId(), key.second());
         pair = new VsPairContact(filters, contact, key.dimension(), leftId, bindings.get(leftId),
                 rightId, bindings.get(rightId));
+    }
+
+    boolean failed(long id, ShipHandle ship, BlockCell cell) {
+        return ship.equals(bindings.get(id)) && (id == leftId ? leftLosses : rightLosses).contains(cell);
+    }
+
+    private void remember(ShipContact.Geometry frame) {
+        for (var change : frame.changes()) {
+            if (change.remaining() != 0) continue;
+            var at = change.cell();
+            (at.side() == 0 ? leftLosses : rightLosses).add(new BlockCell(at.x(), at.y(), at.z()));
+        }
     }
 
     boolean in(String dimension) {
@@ -110,7 +130,10 @@ final class VsPairDriver {
         dispatch.afterReaction(() -> {
             pending = null;
             var result = pair.result();
-            if (result != null) geometry.accept(result.geometry());
+            if (result != null) {
+                remember(result.geometry());
+                geometry.accept(result.geometry());
+            }
             if (pair.released()) released.run();
             publish.run();
         });
