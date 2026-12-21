@@ -138,7 +138,7 @@ public final class ShipContact {
     }
 
     public double releaseGap(Sample a, Sample b, double dt, double margin) {
-        if (busy || loaded || previousA.lengthSquared() != 0 || previousB.lengthSquared() != 0)
+        if (busy || loaded || !left.settled(a.origin(), previousA) || !right.settled(b.origin(), previousB))
             return Double.NEGATIVE_INFINITY;
         return Envelope.release(solver, a.body(), b.body(), edits.applied(), dt, margin, left, right);
     }

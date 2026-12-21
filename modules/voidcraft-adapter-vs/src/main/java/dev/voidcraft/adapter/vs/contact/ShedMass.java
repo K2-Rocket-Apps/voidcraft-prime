@@ -28,6 +28,15 @@ final class ShedMass {
     // A game-thread block edit and a native mass update are different events.
     // Use the same two-micrometre shipyard precision as the independent
     // mass census. Charge even accepted origin drift to the clearance margin.
+    // A rebuilt origin can differ permanently from the independently
+    // accumulated centroid. A correction is due only when the arm changes.
+    // Envelope.release still checks native mass, inertia and centroid error.
+    boolean settled(Vector3dc origin, Vector3dc previous) {
+        return expectedOrigin.x - origin.x() == previous.x()
+                && expectedOrigin.y - origin.y() == previous.y()
+                && expectedOrigin.z - origin.z() == previous.z();
+    }
+
     double originError(ContactSolver solver, int expectedSide, Body host) {
         if (side != expectedSide || solver != owner || !current(solver)
                 || expectedMass != host.mass || !host.origin.isFinite()

@@ -43,6 +43,26 @@ final class PairBridge implements ShipContact.Reaction {
         var free = new ShipContact.Drive(zero, zero, zero, zero, new Vector3d(0, -10, 0));
         double dt = 1. / 60;
         ShipContact.Permission allowed = (cell, before, after) -> kg.containsKey(cell) && before > after;
+        // In keel116 both masses matched, but the upper centre had a
+        // persistent 0.43 micrometre difference after the native rebuild.
+        var left = Replay.body(poses.get(0));
+        var right = Replay.body(poses.get(1));
+        right.p.z -= 150;
+        right.v.z = -12;
+        var departing = new ShipContact(cells, kg, sample(left), sample(right));
+        var mapping = new ShipContact.Reaction() {
+            @Override public boolean review(ShipContact.Proposal p) { return p.impulse().lengthSquared() == 0; }
+            @Override public boolean submit() { return true; }
+        };
+        left.origin.x += 4.32e-7;
+        if (departing.releaseGap(sample(left), sample(right), dt, .02) > 0)
+            throw new AssertionError("pending lever change");
+        var coast = departing.step(1, sample(left), sample(right), free, free, dt, 32, allowed, mapping);
+        if (coast == null || coast.work() != 0 || !(departing.releaseGap(sample(left), sample(right), dt, .02) > 0))
+            throw new AssertionError("keel116 stable measured arm prevented release");
+        left.origin.x += 4e-8;
+        if (departing.releaseGap(sample(left), sample(right), dt, .02) > 0)
+            throw new AssertionError("unsettled second rebuild");
         var reference = new ContactSolver(cells);
         boolean partial = false;
         for (int i = 1; i <= 12; i++) {
