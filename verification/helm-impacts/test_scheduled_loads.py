@@ -8,6 +8,31 @@ class Loads(unittest.TestCase):
     def setUp(self):
         self.lines = Path(__file__).with_name('keel125-loads.txt').read_text().splitlines()
 
+    def test_orbit143_stationary_target_has_no_scheduled_load_before_contact(self):
+        lines = Path(__file__).with_name('orbit143-approach.txt').read_text().splitlines()
+        left, right = scheduled_loads.before_contact(lines, 31031, (6, 7))
+        self.assertEqual(0, len(left))
+        self.assertEqual(2, len(right))
+        empty = 'VCQUEUE 31031 6 0.0 0.0'
+        for bad in [[s for s in lines if s != empty], lines + [empty],
+                    [s.replace(empty, 'VCQUEUE 31031 6 0.0 0.1') for s in lines],
+                    [s.replace(empty, 'VCQUEUE 31031 6 nan 0.0') for s in lines],
+                    [s.replace('31031 6 1 0.0', '31031 6 1 1.0') for s in lines],
+                    [s.replace('31031 6 1 ', '31031 6 2 ') for s in lines],
+                    [s for s in lines if ' 2 RT ' not in s],
+                    ['VCLOAD ADD 20190 31031 3 F 0 0 0'] + lines]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                scheduled_loads.before_contact(bad, 31031, (6, 7))
+
+    def test_step_uses_measured_gravity_including_space(self):
+        zero = [0.] * 3
+        for g in (0., -10., -1.6):
+            speed, spin = scheduled_loads.advance(zero, zero, 2516200., 1.e9, [0., 0., 0., 1.], [], gravity_y=g)
+            self.assertAlmostEqual(speed[1], g / 60)
+            self.assertEqual(spin, zero)
+        with self.assertRaises(ValueError):
+            scheduled_loads.advance(zero, zero, 1., 1., [0., 0., 0., 1.], [], gravity_y=float('nan'))
+
     def test_native_submission_matches_both_next_velocities(self):
         rows = scheduled_loads.pair(self.lines, (1, 2))
         self.assertEqual([(26228, 1), (26228, 2)], [(r.step, r.body) for r in rows])

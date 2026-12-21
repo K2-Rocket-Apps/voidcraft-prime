@@ -47,10 +47,10 @@ def position_error(f, nxt, side):
     return math.dist(measured, f['STEP'][17+i:20+i])
 
 
-def survivor_end(f, side, loads):
+def survivor_end(f, side, loads, gravity_y=-10.):
     """Rebuild the survivor endpoint without MAPPED or the next measurement.
 
-    Scheduled traces use the measured Classic 60 Hz, -10 m/s² test world.
+    Scheduled traces use Classic at 60 Hz and the test world's gravity.
     Resolve the contact turn on the survivor. Integrate it with the queued
     loads on the carrier, then transfer only the external change in spin
     to the survivor centre. Never add a second copy of the contact moment.
@@ -62,7 +62,7 @@ def survivor_end(f, side, loads):
     turn = [f['SPIN'][1+i+t] - start[13+i+t] for t in range(3)]
     initial = pose[15+i:18+i]
     reaction = ('T', [v * 60 * inertia for v in turn], [])
-    linear, spin = advance([0.]*3, initial, mass, inertia, start[j:j+4], loads+[reaction])
+    linear, spin = advance([0.]*3, initial, mass, inertia, start[j:j+4], loads+[reaction], gravity_y=gravity_y)
     lever = [pose[3+i+t] - f['DRIVE'][13+i+t] for t in range(3)]
     external = cross([spin[t]-initial[t]-turn[t] for t in range(3)], lever)
     sign = (2*side-1)/pose[1+side]
@@ -115,7 +115,7 @@ def audit(lines, *, require_submission=False, gravity_y=0., ships=None):
     if ships is not None:
         from scheduled_loads import advance, before_contact
         for line in lines:
-            for marker, index in [('VCLOAD ADD ', 1), ('VCLOADMAP ', 0), ('VCERODE ', 1)]:
+            for marker, index in [('VCLOAD ADD ', 1), ('VCLOADMAP ', 0), ('VCQUEUE ', 0), ('VCERODE ', 1)]:
                 parts = line.partition(marker)[2].split()
                 if parts and (marker != 'VCERODE ' or parts[0] in ('INPUT', 'EXTERNAL', 'MAPPED')):
                     staged.setdefault(int(parts[index]), []).append(line)
@@ -284,9 +284,7 @@ def audit(lines, *, require_submission=False, gravity_y=0., ships=None):
                     if not math.isclose(v[t], speed, rel_tol=1e-12, abs_tol=1e-10):
                         raise ValueError(f'forecast differs from drive and gravity at {k} side {side}')
             if scheduled[side] is not None:
-                if gravity_y != -10:
-                    raise ValueError('wrong scheduled test world')
-                expected, expected_w = survivor_end(f, side, scheduled[side])
+                expected, expected_w = survivor_end(f, side, scheduled[side], gravity_y)
                 if 'TERMINAL' in f and not math.dist(f['TERMINAL'][1+i:4+i], expected_w) < 1e-8:
                     raise ValueError(f'invalid terminal rate at {k}')
             if first.work == 0:
@@ -328,7 +326,8 @@ def audit(lines, *, require_submission=False, gravity_y=0., ships=None):
                 pre = scheduled[side]
                 q = start[19+4*side:23+4*side]
                 applied = ('T', [x*60 for x in target[7+i:10+i]], [])
-                _, angular = advance(host[1+i:4+i], host[7+i:10+i], sample.host, native, q, pre+[applied])
+                _, angular = advance(host[1+i:4+i], host[7+i:10+i], sample.host, native, q, pre+[applied],
+                                     gravity_y=gravity_y)
             dv = max(dv, math.dist(predicted, nxt['DRIVE'][1+i:4+i]))
             dw = max(dw, math.dist(angular, nxt['DRIVE'][7+i:10+i]))
         if abs(work - first.work) > .01:

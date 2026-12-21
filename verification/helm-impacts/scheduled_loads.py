@@ -18,12 +18,12 @@ class Residual(NamedTuple):
     angular: float
 
 
-def advance(v, w, mass, moment, q, loads, *, orientation=False):
+def advance(v, w, mass, moment, q, loads, *, orientation=False, gravity_y=-10.):
     if min(mass, moment) <= 0 or abs(math.hypot(*q) - 1) > 1e-8:
         raise ValueError('invalid body')
     v, w = list(v), list(w)
     for _ in range(20):
-        f, t = [0., -10 * mass, 0.], [0., 0., 0.]
+        f, t = [0., gravity_y * mass, 0.], [0., 0., 0.]
         for kind, vec, arm in loads:
             a = rotate(q, vec) if kind.startswith('R') else vec
             out = t if kind.endswith('T') else f
@@ -151,6 +151,17 @@ def before_contact(lines, step, ships):
             if len(frame[p[0]]) != dict(INPUT=28, EXTERNAL=8, MAPPED=12)[p[0]] or not all(
                     map(math.isfinite, frame[p[0]])):
                 raise ValueError("invalid scheduled frame")
+    # The wrapper only emits ADD for an actual command. A resting target
+    # can have none. Require the independent queue comparison and a zero
+    # native force and moment for that same body on that exact step.
+    if len(incoming) < 2:
+        for ship, (body, expected) in by_ship.items():
+            if body in incoming or any(expected):
+                continue
+            checks = [line.partition('VCQUEUE ')[2].split() for line in lines if 'VCQUEUE ' in line]
+            checks = [row for row in checks if row[:2] == [str(step), str(ship)]]
+            if len(checks) == 1 and len(checks[0]) == 4 and all(float(v) == 0 for v in checks[0][2:]):
+                incoming[body] = []
     if (set(by_ship) != set(ships) or len(set(ships)) != 2 or len(ships) != 2
             or len(incoming) != 2 or {v[0] for v in by_ship.values()} != incoming.keys()
             or not outgoing.keys() <= incoming.keys() or not {'INPUT', 'EXTERNAL'} <= frame.keys()):
