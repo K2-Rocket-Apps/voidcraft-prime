@@ -153,7 +153,7 @@ final class FastPass {
         sustainedPair(trace, first, last, total, expected, axis, shift, null);
     }
 
-    static void sustainedPair(String trace, int first, int last, int total, Double expected,
+    static void sustainedPair(String trace, int first, int last, int total, double expected,
             int axis, double shift, Endpoint verify) throws Exception {
         try (var source = new GZIPInputStream(Files.newInputStream(Path.of(trace)));
                 var file = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8))) {
@@ -216,11 +216,12 @@ final class FastPass {
                             || out.receiptEnd() != Integer.parseInt(header[6]))
                         throw new AssertionError("drift at " + key);
                 } else {
-                    if (header.length != 1 || out.firstReceipt() != total || out.receiptEnd() != total
+                    if (header.length != 1 || out.firstReceipt() != total
+                            || out.receiptEnd() != (turning ? solver.receiptCount() : total)
                             || solver.localOverlaps(a, b) != 0 || out.passes() > 32)
                         throw new AssertionError("unresolved final load " + out);
                     if (!(out.spent() > 0)) throw new AssertionError("unpaid final contact");
-                    if (shift == 0 && expected != null) Replay.check(expected, out.spent(), .01);
+                    if (shift == 0) Replay.check(expected, out.spent(), .01);
                     if (verify != null) {
                         verify.check(solver, a, b, data);
                         System.out.printf("dv[%d]=%g time=%.3fms ", axis, shift, elapsed / 1e6);

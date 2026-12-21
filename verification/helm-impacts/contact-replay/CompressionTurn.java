@@ -9,7 +9,7 @@ import org.joml.Vector3d;
 /**
  * Full Endeavour 5 pairs at reversal. Reconstruct the 20 poses independently
  * from recorded native velocities, scheduled loads and the submitted moment.
- * These intervals have fixed mass, one has a rotating torque and point force.
+ * The host masses are fixed during each callback. Removed mass is exported after the solve.
  */
 final class CompressionTurn {
     private static final double DT = 1. / 60;
@@ -19,16 +19,14 @@ final class CompressionTurn {
         for (int axis = 0; axis < 3; axis++) {
             for (double change : new double[]{-.05, -.01, -.001, .001, .01, .05}) run(axis, change);
         }
-        // The host refused this interval. There is no recorded final work
-        // to compare against. Still require a single, fully paid response.
-        FastPass.sustainedPair("vs5al-turn.txt.gz", 17849, 17993, 600, null, 2, 0,
-                (solver, a, b, data) -> check(solver, a, b, data, 2, 0));
     }
 
     private static void run(int axis, double change) throws Exception {
-        FastPass.sustainedPair("vs5ak-turn.txt.gz", 18515, 18659, 605, 6512102.692053286, axis, change,
+        FastPass.sustainedPair("vs5al-turn.txt.gz", 17849, 17993, 600, 6214762.385972396, axis, change,
                 (solver, a, b, data) -> check(solver, a, b, data, axis, change));
-        FastPass.sustainedPair("vs5ag-turn.txt.gz", 18611, 18755, 602, 9981227.088118635, axis, change,
+        FastPass.sustainedPair("vs5ak-turn.txt.gz", 18515, 18659, 605, 3088454.4320431477, axis, change,
+                (solver, a, b, data) -> check(solver, a, b, data, axis, change));
+        FastPass.sustainedPair("vs5ag-turn.txt.gz", 18611, 18755, 602, 6269342.946127401, axis, change,
                 (solver, a, b, data) -> check(solver, a, b, data, axis, change));
     }
 
@@ -48,9 +46,12 @@ final class CompressionTurn {
     static StepResult submit(ContactSolver solver, Manifold.Body a, Manifold.Body b, String dataKey) {
         int[] counts = new int[2];
         double[] cost = new double[1];
+        int first = solver.receiptCount();
+        var proposed = new java.util.HashSet<ContactMaterial.Cell>();
         var out = solver.step(a, b, DT, 32, (work, cuts) -> {
             counts[0]++;
             return cuts.check((cell, before, remaining) -> {
+                if (remaining == 0 && !proposed.add(cell)) throw new AssertionError("duplicate failure");
                 cost[0] += before - remaining;
                 return remaining >= 0 && before > remaining;
             });
@@ -62,6 +63,11 @@ final class CompressionTurn {
         if (out == null) throw new AssertionError("unresolved compression "
                 + dataKey + " within 32 passes");
         if (counts[0] != 1 || counts[1] != 1) throw new AssertionError("expected one authorization and submission");
+        if (out.firstReceipt() != first || out.receiptEnd() != solver.receiptCount() || proposed.isEmpty())
+            throw new AssertionError("expected paid remnant failures");
+        for (int i = first; i < out.receiptEnd(); i++)
+            if (!proposed.remove(solver.failure(i))) throw new AssertionError("unapproved failure " + i);
+        if (!proposed.isEmpty()) throw new AssertionError("uncommitted failure");
         return out;
     }
 
