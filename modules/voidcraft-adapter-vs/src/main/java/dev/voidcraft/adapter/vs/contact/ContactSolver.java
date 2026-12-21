@@ -2233,6 +2233,8 @@ class ContactSolver {
         double delta = 0;
         resolveTies = false;
         double best = Double.POSITIVE_INFINITY;
+        boolean damp = false;
+        double initial = 0;
         int improved = 0, firstSecant = 2, falling = 0;
         double previousDelta = Double.POSITIVE_INFINITY;
         // A rolling wreck can still carry most of its weight. Start from
@@ -2344,6 +2346,15 @@ class ContactSolver {
                 // recent half-history, keep refining the same planes.
                 // Restarting here discarded a converging correction in
                 // the sustained 30 m/s pair, just before the pass limit.
+                // At the first full pair history, look for a correction
+                // that has stopped contracting. Fewer than five halvings
+                // in nine passes and a modest reversal indicate a slow
+                // oscillation. Large jumps can mean a change of contact
+                // face and still go through the ordinary restart path.
+                if (pass == 1) initial = delta;
+                if (Double.isFinite(b.mass) && pass == H.length && delta > best && delta < 2 * best
+                        && best > Math.scalb(initial, -(H.length + 1) / 2))
+                    damp = true;
                 falling = delta < previousDelta ? falling + 1 : 0;
                 previousDelta = delta;
                 if (delta < best) {
@@ -2415,6 +2426,9 @@ class ContactSolver {
                 // trial until we have a measured secant. This changes only
                 // the search point, never the converged impulse or work.
                 double relaxation = bearing && pass == 1 ? .5 : 1;
+                // Under-relax only the first three missed improvements.
+                // This scales the search step, never the submitted load.
+                if (damp && pass > improved && pass - improved <= 3) relaxation = .25;
                 for (int i = 0; i < 9; i++)
                     for (int h = 0; h < 9; h++) point[i] -= relaxation * H[i][h] * val[h];
                 p.set(point[0], point[1], point[2]);

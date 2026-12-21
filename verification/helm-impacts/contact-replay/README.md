@@ -1852,3 +1852,12 @@ experimental adapter in a prepared orbit with defenses disabled.
   the 4,872 boxes are partial. Each sample header gives the global step
   and, where available, the host work, material work, exported energy,
   pass count and first and final receipt indices.
+
+* Orbit179 reached 30.07 m/s with the ordinary three-second residency
+  lead. Both ships stayed engaged after 177 failures. Sample 26741
+  oscillated between contact faces. A diagnostic search needed 37
+  passes for 505.110724 J of material work. The regression preserves
+  the 32-pass ceiling and checks all 481 preceding samples. Its live
+  shape bounds came directly from this flight. The damping heuristic
+  changes only the next proposed search point. Overlap, energy and
+  authorization checks still apply to the complete final reaction.

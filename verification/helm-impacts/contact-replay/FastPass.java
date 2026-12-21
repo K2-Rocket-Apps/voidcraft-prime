@@ -49,7 +49,8 @@ final class FastPass {
     }
 
     public static void main(String[] args) throws Exception {
-        sustainedPair();
+        sustainedPair("orbit179.txt.gz", 23855, 26741, 177, 505.111);
+        sustainedPair("orbit176.txt.gz", 24977, 30437, 173, 2636.633);
         flight("orbit152.txt.gz", 48617, 48653, true);
         flight("orbit161.txt.gz", 31217, 32219, false);
     }
@@ -114,10 +115,11 @@ final class FastPass {
         }
     }
 
-    // Flight 176. Match the 910 accepted host intervals before attempting the
+    // Replay every accepted interval in these sustained flights before attempting the
     // refused one. Receipts, contact work and positions are distinct checks.
-    private static void sustainedPair() throws Exception {
-        try (var source = new GZIPInputStream(Files.newInputStream(Path.of("orbit176.txt.gz")));
+    private static void sustainedPair(String trace, int first, int last, int total, double expected)
+            throws Exception {
+        try (var source = new GZIPInputStream(Files.newInputStream(Path.of(trace)));
                 var file = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8))) {
             var cells = new ArrayList<ContactMaterial.Cell>();
             for (int n = 0; n < 4872; n++) {
@@ -130,7 +132,7 @@ final class FastPass {
                                 box[3], box[4], box[5])));
             }
             var solver = new ContactSolver(cells);
-            for (int key = 24977; key <= 30437; key += 6) {
+            for (int key = first; key <= last; key += 6) {
                 var header = file.readLine().split(" ");
                 if (Integer.parseInt(header[0]) != key) throw new AssertionError("missing step " + key);
                 var data = new ArrayList<String>();
@@ -145,16 +147,16 @@ final class FastPass {
                 if (out == null) throw new AssertionError("refused sustained pair at " + key);
                 Replay.check(energy - a.energy() - b.energy(), out.spent(), .01);
                 Replay.check(out.materialWork(), out.spent(), .01);
-                if (key < 30437) {
+                if (key < last) {
                     Replay.check(Double.parseDouble(header[1]), out.spent(), .01);
                     if (out.firstReceipt() != Integer.parseInt(header[5])
                             || out.receiptEnd() != Integer.parseInt(header[6]))
                         throw new AssertionError("drift at " + key);
                 } else {
-                    if (header.length != 1 || out.firstReceipt() != 173 || out.receiptEnd() != 173
+                    if (header.length != 1 || out.firstReceipt() != total || out.receiptEnd() != total
                             || solver.localOverlaps(a, b) != 0 || out.passes() > 32)
                         throw new AssertionError("unresolved final load " + out);
-                    Replay.check(2636.633, out.spent(), .01);
+                    Replay.check(expected, out.spent(), .01);
                     System.out.println("30 m/s sustained continuation " + out);
                 }
             }
