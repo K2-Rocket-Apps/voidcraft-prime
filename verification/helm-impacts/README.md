@@ -2770,3 +2770,33 @@ render origins alone cannot determine what players saw. Consecutive
 camera offsets can come from different render targets. Use RenderPass.kind()
 at submission, verify the geometry of both passes and count only the main
 framebuffer for the intact and successive pre-turn stages.
+
+### Testing the space between recorded poses (#1020)
+
+Run `python3 accepted_shapes.py client.log logs/contact-frames.bin --host --interpolate`.
+Run again without `--interpolate` to isolate measured endpoint intersections.
+The optional path check follows fixed points on the two models, accounting
+for changes in local mass origin. It interpolates translation and shortest
+rotation from one recorded pose to the next. It checks at least the midpoint
+and subdivides further to bound relative point travel per sample by 0.25 m.
+A discontinuity requiring more than 4,096 subdivisions rejects the check.
+Use the ending survivors for the entire interval. This gives the claimant
+credit for all paid openings. The whole-cube comparison still uses endpoints.
+
+This catches a fast cube crossing another intact cube and a rotating tip
+passing through an intact layer even when both endpoints are clear. It can
+miss brief contacts, does not include an interval before the first pose
+and cannot establish the actual native path or time of failure. A nonzero
+result over 1e-7 m fails this diagnostic and needs separate investigation.
+It does not establish clipping by the measured amount in Minecraft.
+
+On **vs5p** the main view submitted 6 then 335 cumulative losses before
+reversal, followed by 534 then 536. The two ships closed 18.00 m at
+101.31 m/s initial closing speed. All 536 removals had already reached the
+world at reversal. The save confirmed 214 and 322 losses. Six of 15 delivery
+ticks exceeded 50 ms and the maximum was 155.23 ms. The video still shows
+the hulls joined. The maximum overlap at 1,186 measured subsequent host
+poses was below 1e-10 m. At the last sample whole cells overlapped by up
+to 0.839 m and the pair remained held. The interpolated check flags
+0.027 mm at step 3074 and, on vs5o, 0.307 mm at step 3059. Neither flight
+establishes safe release or continuous clearance between callbacks.

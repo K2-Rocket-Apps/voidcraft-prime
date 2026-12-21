@@ -108,7 +108,39 @@ def penetration(a, b):
     return max(0., float(overlap.min(axis=1).max()))
 
 
-def audit(lines, data):
+def between(previous, current, actual):
+    """Sample survivor motion along a chord and shortest rotation.
+
+    A fixed model point, not the moving centre of mass, defines each chord.
+    Use final survivors at both ends so a paid opening stays open. This is
+    an additional diagnostic, not a reconstruction of native substeps.
+    """
+    if any(not len(group[0]) for group in actual):
+        return
+    old = Rotation.from_quat(previous[:, 6:])
+    new = Rotation.from_quat(current[:, 6:])
+    rotation = (new * old.inv()).as_rotvec()
+    # Track the previous origins in the new frame, including mass rebasing.
+    end = current[:, :3] + new.apply(previous[:, 3:6] - current[:, 3:6])
+    movement = end - previous[:, :3]
+    travel = np.linalg.norm(movement[1] - movement[0])
+    local = []
+    for side, (points, axes, widths) in enumerate(actual):
+        offsets = (points - end[side]) @ axes.T
+        radius = np.linalg.norm(abs(offsets) + .5 * widths, axis=1).max()
+        travel += radius * np.linalg.norm(rotation[side])
+        local.append(offsets)
+    count = max(2, int(np.ceil(travel / .25)))
+    if count > 4096:
+        raise ValueError('discontinuous motion')
+    for i in range(1, count):
+        t = i / count
+        basis = (Rotation.from_rotvec(t * rotation) * old).as_matrix().transpose(0, 2, 1)
+        origin = previous[:, :3] + t * movement
+        yield [(local[j] @ basis[j] + origin[j], basis[j], actual[j][2]) for j in (0, 1)]
+
+
+def audit(lines, data, *, interpolate=False):
     index, stock = {}, []
     for line in lines:
         if 'VCSHAPE ' not in line:
@@ -129,6 +161,7 @@ def audit(lines, data):
         raise ValueError('invalid survey bounds')
     widths, shifts = hi - lo, .5 * (hi + lo - 1)
     remaining = np.full(len(index), np.inf)
+    previous = None
     for step, poses, changes in frames(data):
         seen = set()
         for side, x, y, z, value, *shape in changes:
@@ -148,8 +181,12 @@ def audit(lines, data):
             local = centres[live] - pose[3:6]
             actual.append(((local + shifts[live]) @ axes + pose[:3], axes, widths[live]))
             cubes.append((local @ axes + pose[:3], axes, np.ones_like(local)))
-        yield Measurement(step, len(changes), int((remaining == 0).sum()),
-                          penetration(*actual), penetration(*cubes))
+        depth = penetration(*actual)
+        if interpolate and previous is not None:
+            for sample in between(previous, poses, actual):
+                depth = max(depth, penetration(*sample))
+        yield Measurement(step, len(changes), int((remaining == 0).sum()), depth, penetration(*cubes))
+        previous = poses
 
 
 if __name__ == '__main__':
@@ -157,14 +194,18 @@ if __name__ == '__main__':
     from pathlib import Path
     lines = Path(sys.argv[1]).read_text().splitlines()
     data = Path(sys.argv[2]).read_bytes()
-    if sys.argv[3:] == ['--host']:
-        data = next_host(lines, data)
-    elif sys.argv[3:]:
+    args = sys.argv[3:]
+    if set(args) - {'--host', '--interpolate'} or len(args) != len(set(args)):
         raise SystemExit('unexpected arguments')
-    samples = list(audit(lines, data))
+    interpolate = '--interpolate' in args
+    if '--host' in args:
+        data = next_host(lines, data)
+    samples = list(audit(lines, data, interpolate=interpolate))
     print(len(samples), 'accepted intervals')
-    print('deepest actual', max(samples, key=lambda r: r.depth))
+    print('deepest including interpolated samples' if interpolate else 'deepest actual', max(samples, key=lambda r: r.depth))
     print('deepest whole cubes', max(samples, key=lambda r: r.cube_depth))
     print('last', samples[-1])
     if any(r.depth > 1e-7 for r in samples):
+        if interpolate:
+            raise SystemExit('intersection in sampled path, inspect endpoints separately')
         raise SystemExit('intersecting accepted shapes')

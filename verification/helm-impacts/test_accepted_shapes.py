@@ -44,3 +44,33 @@ class AcceptedShapes(unittest.TestCase):
                     lines[:5] + [lines[9]] + lines[6:], lines + sample(3016)]:
             with self.subTest(length=len(bad)), self.assertRaises(ValueError):
                 c.next_host(bad, self.data)
+
+    def test_endpoints_can_miss_passage_through_a_surviving_layer(self):
+        c = self.check
+        rows = [f'VCSHAPE {s} 0 0 0 0 0 0 1 1 1' for s in (0, 1)]
+
+        def pose(x, local=0):
+            return [x, 0., 0., local, 0., 0., 0., 0., 0., 1.]
+
+        first = c.HEADER.pack(8, *pose(0), *pose(-2), 0)
+        last = c.HEADER.pack(9, *pose(0), *pose(3), 0)
+        crossing = first + last
+        self.assertEqual([0., 0.], [r.depth for r in c.audit(rows, crossing)])
+        self.assertGreater(max(r.depth for r in c.audit(rows, crossing, interpolate=True)), .9)
+        # The moving centre changes when material is lost. A change of local
+        # origin alone cannot move the same model point through the other ship.
+        shifted = first + c.HEADER.pack(9, *pose(0), *pose(3, 5), 0)
+        self.assertEqual(0., max(r.depth for r in c.audit(rows, shifted, interpolate=True)))
+        opened = first + c.HEADER.pack(9, *pose(0), *pose(3), 1) + c.CHANGE.pack(
+            0, 0, 0, 0, 0., 1., 1., 1., 0., 0., 0.)
+        self.assertEqual(0., max(r.depth for r in c.audit(rows, opened, interpolate=True)))
+
+    def test_rotating_tip_cannot_cross_an_intact_cell_between_endpoints_unnoticed(self):
+        c = self.check
+        rows = ['VCSHAPE 0 3 0 0 0 0 0 1 1 1', 'VCSHAPE 1 0 0 0 0 0 0 1 1 1']
+        target = [0., 3., 0., .5, .5, .5, 0., 0., 0., 1.]
+        start = [0., 0., 0., .5, .5, .5, 0., 0., 0., 1.]
+        end = start[:6] + [0., 0., 1., 0.]
+        data = c.HEADER.pack(1, *start, *target, 0) + c.HEADER.pack(2, *end, *target, 0)
+        self.assertEqual([0., 0.], [r.depth for r in c.audit(rows, data)])
+        self.assertGreater(max(r.depth for r in c.audit(rows, data, interpolate=True)), .85)
