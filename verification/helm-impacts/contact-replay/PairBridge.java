@@ -30,7 +30,26 @@ final class PairBridge implements ShipContact.Reaction {
         return new ShipContact.Sample(b.p, b.origin, b.q, b.v, b.spin, b.mass, b.I);
     }
 
+    private static void indicators() {
+        // Keel120 lost power to 23 surviving conduits. The alert indicator
+        // changed on the west-facing engineering console in the same tick range.
+        for (String state : new String[]{"power_conduit}[load=1]", "power_conduit_strategic}[load=1]",
+                "engineering_console}[alert_level=1,facing=west]", "computer_station}[alert_level=1,facing=west]"}) {
+            var initial = "Block{voidcraft:" + state;
+            var cell = new ContactMaterial.Cell(0, -28669963, 133, 12290060, initial,
+                    new ContactMaterial.Resistance(1600000, .375));
+            if (!cell.sameStructure(initial.replace("=1", "=0")) || !cell.sameStructure(initial.replace("=1", "=3")))
+                throw new AssertionError("rejected powered indicator " + state);
+            for (var bad : new String[]{initial.replace("=1", "=4"), initial.replace("=1", "=12"),
+                    initial.replace("=1", "=2").replace("voidcraft:", "other:"),
+                    initial.replace("=1", "=0").replace("west", "east").replace("load=", "heat="),
+                    initial.replace("=1", "=0").replace("]", ",open=true]")})
+                if (cell.sameStructure(bad)) throw new AssertionError("accepted different block " + bad);
+        }
+    }
+
     private void run() throws Exception {
+        indicators();
         var poses = Files.readAllLines(Path.of("approach100.txt"));
         var a = Replay.body(poses.get(0));
         var b = Replay.body(poses.get(1));

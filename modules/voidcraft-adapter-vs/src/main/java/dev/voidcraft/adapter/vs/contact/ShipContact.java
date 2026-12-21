@@ -101,7 +101,7 @@ public final class ShipContact {
         }
 
         void restore(Manifold.Node[] target) {
-            ContactSolver.restore(source, target, (cell, state) -> cell.state().equals(state));
+            ContactSolver.restore(source, target, ContactMaterial.Cell::sameStructure);
         }
     }
 

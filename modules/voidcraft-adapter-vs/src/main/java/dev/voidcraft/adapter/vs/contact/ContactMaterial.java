@@ -58,6 +58,29 @@ public final class ContactMaterial {
             return new Cell(side, x, y, z, state, Resistance.sampled(sample, false), false, sample.shape().get(0));
         }
 
+        // Only for material history between sealed episodes. Edit authorization
+        // still requires a fresh survey and exact world identity. Both these
+        // display levels span 0..3 and leave the collision shape unchanged.
+        boolean sameStructure(String next) {
+            if (state.equals(next)) return true;
+            if (next.length() != state.length() || !state.startsWith("Block{voidcraft:")) return false;
+            int level;
+            if (state.startsWith("Block{voidcraft:power_conduit}[load=")
+                    || state.startsWith("Block{voidcraft:power_conduit_strategic}[load=")) {
+                level = state.indexOf('=') + 1;
+                if (level + 2 != state.length() || !state.endsWith("]")) return false;
+            } else if (state.contains("_console}[alert_level=")
+                    || state.startsWith("Block{voidcraft:computer_station}[alert_level=")) {
+                level = state.indexOf('=') + 1;
+                if (level + 1 >= state.length() || state.charAt(level + 1) != ','
+                        || !state.substring(0, level).endsWith("}[alert_level=")) return false;
+            } else return false;
+            return state.charAt(level) >= '0' && state.charAt(level) <= '3'
+                    && next.charAt(level) >= '0' && next.charAt(level) <= '3'
+                    && state.regionMatches(0, next, 0, level)
+                    && state.regionMatches(level + 1, next, level + 1, state.length() - level - 1);
+        }
+
         boolean fullCube() {
             return shape.equals(BlockCollisionBox.FULL_CELL);
         }
