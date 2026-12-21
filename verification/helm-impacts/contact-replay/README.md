@@ -1587,3 +1587,29 @@ opening, and separately removes each plate's history. All must refuse.
 Both replays spend 49.712 kJ and certify all 24 contacts without new
 failures. The 1,635 full-cube intersections still forbid native release.
 This criterion is a model assumption awaiting further flight validation.
+
+### Survivor velocity and rolling support in keel128 and keel130
+
+The carrier can still contain removed mass. Flight 128, step 26210,
+caught a discrepancy of 0.470 mm/s in the upper hull. After integrating
+queued forces over all 20 host substeps, the remaining error was the
+difference between the final spin and the work sample crossed with the
+change of lever. PairBridge applies the captured external forces on
+a pair of stock hulls. The Python replay independently reconstructs
+the change in velocity from the measured forces, contact impulse and
+surviving mass. Keep the work sample for material and export accounting.
+Use the rate integrated with the orientation for the endpoint correction.
+
+Flight 130 at 56.34 m/s lost 1,119 upper and 76 lower blocks. Across
+232 measured ship intervals the peak survivor discrepancy was below
+4e-10 m/s and the net energy discrepancy was −0.216 J. The upper ship
+subsequently lost 286 more blocks on protected ground. The run failed
+at step 35432. Rest replays its 1,031 remaining blocks against the
+16,848 surveyed terrain cells with the recorded external forces.
+
+At the fourth trial the force residual had decreased to 1.58 N s but
+a rolling moment over 1,000 N m s remained. A reversal in force alone
+triggered repeated bisections and a restart. Compare the combined
+force and moment residuals using the inverse mass and inertia. This
+changes the search direction only. The replay converges in 12 of the
+same 32 passes and consumes 1,264.161 J without a new removal.

@@ -2120,6 +2120,8 @@ class ContactSolver {
         boolean supported = (continuousFloor || !excavate) && Double.isInfinite(b.mass)
                 && j.lengthSquared() > 0 && j.isFinite() && torqueA.isFinite();
         var previousResidual = supported ? new Vector3d() : null;
+        var previousMomentResidual = supported ? new Vector3d() : null;
+        var inverseMoment = supported ? new Vector3d() : null;
         boolean wasLoaded = false;
         boolean bearing = supported && j.y < 0 && a.v.y <= .525 * j.y / a.mass;
         Vector3d previousImpulse = supported ? new Vector3d(j) : null;
@@ -2185,13 +2187,21 @@ class ContactSolver {
                 // resolution carries no evidence that a corner crossed the
                 // contact. Keep refining the measured force and moment
                 // instead of bisecting until the warm start is discarded.
-                if (pass >= firstSecant && .525 * dt * previousResidual.length() > EPS * a.mass
-                        && previousResidual.dot(rx, ry, rz) < -4 * previousResidual.lengthSquared()) {
+                // Compare the complete response in the kinetic energy metric.
+                // The force alone may cross zero while the rolling moment
+                // dominates and still points in its previous direction.
+                double mx = q.x - torqueA.x, my = q.y - torqueA.y, mz = q.z - torqueA.z;
+                a.inverse.transform(previousMomentResidual, inverseMoment).mul(a.mass);
+                double norm2 = previousResidual.lengthSquared() + previousMomentResidual.dot(inverseMoment);
+                double projection = previousResidual.dot(rx, ry, rz) + inverseMoment.dot(mx, my, mz);
+                if (pass >= firstSecant && .525 * dt * Math.sqrt(norm2) > EPS * a.mass
+                        && projection < -4 * norm2) {
                     p.lerp(new Vector3d(lastX[0], lastX[1], lastX[2]), .5);
                     q.lerp(new Vector3d(lastX[3], lastX[4], lastX[5]).mul(15), .5);
                     continue;
                 }
                 previousResidual.set(rx, ry, rz);
+                previousMomentResidual.set(mx, my, mz);
             }
             // A fixed foundation receives angular momentum but its moment
             // cannot change a trial pose. Its lever depends on the arbitrary
