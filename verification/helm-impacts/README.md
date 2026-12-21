@@ -1955,7 +1955,7 @@ diagnostic for these test flights, never a quota for material failure.
 | centre100 | 1,658 | 748 | 910 | 1,231 | 20.32 ms |
 | centre130 | 2,388 | 1,040 | 1,348 | 1,497 | 31.93 ms |
 
-Run `python3 vertical_flight.py client.log` against the complete log of
+Run `python3 vertical_flight.py client.log census.txt` against the complete log of
 the isolated two-ship underside test with a protected floor and no tow.
 Check simultaneous damage on both sides, transfer of the surviving upper
 hull, a separate claim while falling, distinct ground edits and two
@@ -1963,7 +1963,12 @@ seconds of continuous support. Compare each measured response with its
 successor, retaining the external-load prediction errors separately. One
 final input closes the last measured interval. Do not claim the response
 to the final command without another observation. Independently compare
-both saved hulls and inspect the video.
+both saved hulls and inspect the video. Export the census from the saved
+shipyard as one `x,y,z=Block{namespace:id}` per survivor, including both
+ships. Properties may follow the ID. Each initial hull must have 2,436
+surveyed positions. Match the surviving upper ship at the handoff and
+both final sets by position and block ID. The mass and block breakdown
+measure surviving parts. Test propulsion and power separately.
 
 The earlier tow36 probe deliberately pulled the wreck upward after the
 first hold. It reached support again after a second claim. It does not

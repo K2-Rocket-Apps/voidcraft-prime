@@ -168,3 +168,44 @@ class GroundRegistration(unittest.TestCase):
         rows = ['LAND CLAIM true 30 0.8 0 6 0 0 0', 'LAND INPUT 30', 'LAND WITNESS 30 6 true 0']
         with self.assertRaises(ValueError):
             check_terrain_owner(rows, require_registry=True)
+
+
+class SurvivorCensus(unittest.TestCase):
+    def setUp(self):
+        self.trace = ['VCERODE STOCK 0 0 1 2', 'VCERODE STOCK 0 0 2 2', 'VCERODE STOCK 0 0 3 2',
+                      'VCERODE STOCK 1 4 1 2', 'VCERODE STOCK 1 4 2 2',
+                      'VCERODE MASS 0 1 2 1000 Block{test:hull}',
+                      'VCERODE MASS 0 2 2 1500 Block{test:computer}',
+                      'VCERODE MASS 0 3 2 1200 Block{test:door}[open=false]',
+                      'VCERODE MASS 4 1 2 1000 Block{test:hull}',
+                      'VCERODE MASS 4 2 2 2000 Block{test:helm}',
+                      'LAND HULL 0 2 2 Block{test:computer}', 'LAND HULL 0 3 2 Block{test:door}[open=true]',
+                      'LAND EDIT 9 0 0 100 0 2 2 Block{test:computer}',
+                      'VCERODE LOSS 5 0 1 4 2 2', 'VCERODE LOSS 5 1 0 0 1 2']
+        self.saved = ['4,1,2=Block{test:hull}', '0,3,2=Block{test:door}[open=true]']
+
+    def test_split_ground_and_ship_losses_by_identity(self):
+        from vertical_flight import survivor_census
+        result = survivor_census(self.trace, [1, 1], self.saved)
+        self.assertEqual([{'test:hull': 1}, {'test:helm': 1}], result['pair_blocks'])
+        self.assertEqual({'test:computer': 1}, result['fall_blocks'])
+        self.assertEqual([1200, 1000], result['surviving_kg'])
+
+    def test_unchanged_totals_cannot_mask_wrong_side_reused_or_replaced_cells(self):
+        from vertical_flight import survivor_census
+        for i, before, after in [(10, '0 2 2', '0 1 2'), (12, '0 2 2', '4 1 2'),
+                                 (12, '0 2 2', '0 1 2'), (13, '0 1 4', '0 0 4'),
+                                 (14, '1 0 0', '1 0 4'), (11, 'door', 'plating'),
+                                 (6, '1500', 'nan'), (12, 'computer', 'helm')]:
+            changed = self.trace.copy()
+            changed[i] = changed[i].replace(before, after)
+            with self.subTest(line=changed[i]), self.assertRaises(ValueError):
+                survivor_census(changed, [1, 1], self.saved)
+        for invalid in [self.saved[:1], self.saved * 2, [self.saved[0].replace('hull', 'helm'), self.saved[1]]]:
+            with self.assertRaises(ValueError):
+                survivor_census(self.trace, [1, 1], invalid)
+
+    def test_missing_save_is_incomplete_evidence(self):
+        from vertical_flight import survivor_census
+        with self.assertRaisesRegex(ValueError, 'missing saved census'):
+            survivor_census(self.trace, [1, 1], None)

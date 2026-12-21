@@ -3,6 +3,7 @@
 Checks measured intervals only. The final support command has no successor.
 The world census and client video remain independent acceptance checks.
 """
+from collections import Counter
 import json
 import math
 import sys
@@ -178,7 +179,67 @@ def verify_survivors(rows):
     return max(r.survivor_error for r in measured), math.fsum(r.energy_error for r in measured)
 
 
-def audit(lines):
+def survivor_census(lines, counts, saved=None, expected=None):
+    """Reconcile receipts and the handoff by shipyard position, independent of log flush order."""
+    def events(key):
+        for line in lines:
+            if key + ' ' in line:
+                yield line.partition(key + ' ')[2].split()
+
+    def block(state):
+        # A pressure door can change state between surveys.
+        require(state.startswith('Block{') and '}' in state, 'invalid block identity')
+        return state[6:state.index('}')]
+
+    def xyz(values):
+        require(len(values) == 3, 'missing coordinates')
+        return tuple(map(int, values))
+
+    sides, stock, mass = {}, {}, {}
+    for r in events('VCERODE STOCK'):
+        at = xyz(r[1:])
+        require(at not in sides and r[0] in ('0', '1'), 'invalid survey membership')
+        sides[at] = int(r[0])
+    for r in events('VCERODE MASS'):
+        at = xyz(r[:3])
+        require(len(r) == 5 and at not in mass and 0 < float(r[3]) < math.inf, 'invalid voxel mass')
+        stock[at], mass[at] = block(r[4]), float(r[3])
+    require(stock and sides.keys() == stock.keys(), 'incomplete voxel census')
+    if expected is not None:
+        require(Counter(sides.values()) == {0: expected, 1: expected}, 'incomplete hull survey')
+
+    pair = [Counter(), Counter()]
+    for i, r in enumerate(events('VCERODE LOSS')):
+        at = xyz(r[3:])
+        require(at in stock and int(r[1]) == i and int(r[2]) == sides[at], 'misattributed pair removal')
+        pair[sides[at]][stock.pop(at)] += 1
+    require([sum(c.values()) for c in pair] == counts, 'pair count mismatch')
+    landing = {}
+    for r in events('LAND HULL'):
+        at = xyz(r[:3])
+        require(len(r) == 4 and at not in landing, 'ambiguous landing geometry')
+        landing[at] = block(r[3])
+    require(landing == {at: name for at, name in stock.items() if sides[at] == 0}, 'wrong surviving hull')
+
+    fall = Counter()
+    for i, r in enumerate(events('LAND EDIT')):
+        at = xyz(r[4:7])
+        require(len(r) == 8 and r[1] == '0' and int(r[2]) == i and at in landing
+                and stock.get(at) == block(r[7]), 'misattributed ground removal')
+        fall[stock.pop(at)] += 1
+    require(saved is not None, 'missing saved census')
+    final = {}
+    for line in saved:
+        position, _, state = line.strip().partition('=')
+        at = xyz(position.split(','))
+        require(at not in final, 'duplicate saved position')
+        final[at] = block(state)
+    require(final == stock, 'saved cells disagree with paid removals')
+    return dict(pair_blocks=pair, fall_blocks=fall, save_checked=saved is not None,
+                surviving_kg=[math.fsum(mass[p] for p in stock if sides[p] == side) for side in (0, 1)])
+
+
+def audit(lines, saved=None):
     def event(name):
         return [line.partition(name+' ')[2].split() for line in lines if name+' ' in line]
 
@@ -232,11 +293,14 @@ def audit(lines):
             result['queue_observations'] = verify_queues(lines)
     else:
         require_motion(rows)
+    result.update(survivor_census(lines, counts, saved, expected=2436))
     print(json.dumps(result))
     require(not pair.pending_at_last_load, 'pair still had pending edits')
     return result
 
 
 if __name__ == '__main__':
-    with open(sys.argv[1]) as source:
-        audit(source.read().splitlines())
+    if len(sys.argv) != 3:
+        sys.exit('usage: vertical_flight.py client.log census.txt')
+    with open(sys.argv[1]) as source, open(sys.argv[2]) as saved:
+        audit(source.read().splitlines(), saved)
