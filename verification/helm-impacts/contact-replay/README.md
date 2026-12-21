@@ -1876,3 +1876,27 @@ experimental adapter in a prepared orbit with defenses disabled.
   now takes 31 passes with no additional breaks and no unresolved
   local overlap. This verifies continuation at the measured poses.
   It does not establish a safe handoff to native geometry.
+
+### The first touch of a rotating edge at the start of a step
+
+The full Endeavour in flight 198 took 237 losses from the underside strike
+and another 420 in the subsequent descent. The Endeavour 5 lost 15 cells.
+The save contained 4,200 of the 4,872 surveyed cells. The ground solve
+rejected interval 29600 at a vertical velocity of −12.64 m/s.
+
+The floor198 replay in Rest uses 1,779 measured survivors, the 18,704
+terrain cells, the previous reaction, the actual inertia, and the six
+wrapper loads of the rejected step. The first contact of a light strip
+with a raised ice tile was within numerical precision of the start of
+the interval. The estimated pressure point moved less than the fastest
+closing corner. The old speed limit on the cut left about 1.86 mm of
+overlap after nine iterations, which the final geometry check rejected.
+
+For a first touch at time zero that stays in contact, bound the measured
+closure by the maximum approach speed over the rotating cell. Use the
+same pressure point for moment and work. Existing penetration retains
+its previous limit. The replay now converges in nine iterations, charges
+81.6654 MJ and produces four receipts. It checks the work against the
+remaining material and kinetic energy, verifies momentum against ground
+reaction, and requires zero final overlaps. The failed live run remains
+a failure independent of this replay.

@@ -704,6 +704,7 @@ class ContactSolver {
     boolean routing;
     final Vector3d shearPlane = new Vector3d();
     double depth, depart;
+    private boolean initiallyEmbedded;
     final Vector3d shallow = new Vector3d();
 
     static final class Axis {
@@ -882,7 +883,8 @@ class ContactSolver {
         }
         if (hi <= 0) return 2;
         depart = hi;
-        if (gap < -EPS) {
+        initiallyEmbedded = gap < -EPS;
+        if (initiallyEmbedded) {
             if (terminal >= gap) return 2;
             normal.set(shallow);
             if (routing && resolveTies && Double.isFinite(rightBody.mass)) {
@@ -1875,8 +1877,12 @@ class ContactSolver {
                 // through the current pressure point's normal approach.
                 if (normalSpeed <= 0) continue;
                 double approach = normalSpeed;
-                if (t > 0 && depart == 1 && normalSpeed * dt >= depth && normalSpeed * duration < depth) {
-                    // A new edge that stays embedded rotates past that point.
+                if (depart == 1 && normalSpeed * duration < depth
+                        && (t > 0 ? normalSpeed * dt >= depth : !initiallyEmbedded)) {
+                    // A rotating edge can first touch exactly at the start of
+                    // the interval. Its leading corner still sweeps farther
+                    // than the centre of pressure. Exclude existing penetration
+                    // so this cannot charge a previous stroke again.
                     // Bound the measured closure by the fastest advancing
                     // material on the surviving box. Its normal velocity is
                     // affine in the lever with gradient n cross omega.
