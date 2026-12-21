@@ -19,6 +19,8 @@ class ClientDelivery(unittest.TestCase):
         self.assertEqual(1, result.count("if (pair() && second) replicatedHulls(client);"))
         self.assertIn("getChunkNow", result)
         self.assertEqual(1, result.count("VCSTREAM CLIENT "))
+        self.assertEqual(1, result.count("HELMPOSE "))
+        self.assertIn("getRenderTransform().getShipToWorld()", result)
         self.assertNotIn("KiteAxial", result)
         for invalid in (source + source, result, ""):
             with self.assertRaises(ValueError):

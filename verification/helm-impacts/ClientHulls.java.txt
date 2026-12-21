@@ -24,6 +24,18 @@
         return java.util.Base64.getEncoder().encodeToString(found.toByteArray());
     }
 
+    // Anchor the local lattice near zero before writing it out. The columns
+    // are the rendered model axes, independent of the centre of mass.
+    private static String hullPose(Ship ship, int baseX) {
+        if (!(ship instanceof org.valkyrienskies.core.api.ships.ClientShip clientShip)) return "missing";
+        var m = clientShip.getRenderTransform().getShipToWorld();
+        var p = m.transformPosition(new org.joml.Vector3d(baseX + .5, 128.5, 12290026.5));
+        return p.x + " " + p.y + " " + p.z + " "
+                + m.m00() + " " + m.m01() + " " + m.m02() + " "
+                + m.m10() + " " + m.m11() + " " + m.m12() + " "
+                + m.m20() + " " + m.m21() + " " + m.m22();
+    }
+
     private static void replicatedHulls(Minecraft client) {
         Ship a = null;
         Ship b = null;
@@ -43,6 +55,7 @@
         double closing = new org.joml.Vector3d(a.getVelocity()).sub(b.getVelocity()).dot(delta) / delta.length();
         var left = occupancy(client, -28669965);
         var right = occupancy(client, -28665869);
+        LOGGER.info("HELMPOSE {} {} {}", watchTicks, hullPose(a, -28669965), hullPose(b, -28665869));
         LOGGER.info("VCSTREAM CLIENT {} {}", System.nanoTime(), watchTicks);
         LOGGER.info("HELMHULL {} {} {} {}", watchTicks, closing, left, right);
     }

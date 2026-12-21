@@ -2590,3 +2590,30 @@ voxel at survey time, check the current block type, then call
 This only compares the live physical sample. A production editor still needs
 authorization and a record of continuity through block replacement, unload
 and restart. Never use the comparison as permission to mutate a world.
+
+### Rejecting interpenetration in the two Endeavour surveys (#1020)
+
+Run `python3 render_contact.py /path/to/client.log` on the instrumented pair.
+The probe samples the two render transforms and the two replicated block sets
+in one client tick. The check uses 15 separating axes on pairs of originally
+full collision boxes that the client still reports present. Face contact is
+allowed. Any positive intersection over 1e-7 m fails the flight. This samples
+occupied space, not the actual triangles submitted to the GPU. It cannot
+certify between-tick motion, smaller shapes, a collision that never happened
+or a different hull layout. Also run the motion and edit checks.
+
+The compressed captures contain just VCSHAPE, HELMPOSE and HELMHULL.
+Both are **failed** flights. Unit tests verify that the detector rejects them.
+
+| E5 into | speed m/s | first bad tick | peak pairs | peak with only final survivors | final pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| E3 (vs3f) | 98.81 | 158 | 1251 | 500 | 352 |
+| E5 (vs5f) | 101.32 | 114 | 1292 | 416 | 283 |
+
+The fourth numeric column intersects each sample with the final occupied
+masks before testing. It gives delivery every possible advantage, even
+removing material before it failed. The residual intersections disprove
+a delivery-only explanation. This is a diagnostic, never an acceptance
+mode. The solver can shorten and shift a surviving box while the world
+still represents it as a full block. A loss count alone cannot establish
+that the space which the other hull occupies has really opened.
