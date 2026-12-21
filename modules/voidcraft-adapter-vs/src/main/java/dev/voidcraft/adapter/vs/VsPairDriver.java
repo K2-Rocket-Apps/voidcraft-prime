@@ -65,7 +65,7 @@ final class VsPairDriver {
     // explicitly in that case, including when retirement is already waiting.
     void missingStep() {
         if (pending != null) pending.close();
-        if (pair.held()) reject();
+        if (pair.held() && !pair.stopping()) reject();
     }
 
     private void reject() {
@@ -77,7 +77,7 @@ final class VsPairDriver {
     }
 
     private boolean skipped() {
-        if (pair.held()) reject();
+        if (pair.held() && !pair.stopping()) reject();
         return false;
     }
 
@@ -86,7 +86,7 @@ final class VsPairDriver {
     boolean schedule(PhysLevel level, DimensionKey dimension, Map<DimensionKey, Long> clocks, long step,
             double dt, LongFunction<ShipHandle> live, boolean nativeLoad, Runnable publish, Runnable refuse) {
         expire();
-        if (failed || pair.released() || pending != null) return false;
+        if (failed || pair.stopping() || pair.released() || pending != null) return false;
         if (nativeLoad || !(dt > 0 && dt <= .1) || !key.dimension().equals(level.getDimension())
                 || !bindings.get(leftId).equals(live.apply(leftId))
                 || !bindings.get(rightId).equals(live.apply(rightId))) return skipped();

@@ -117,6 +117,34 @@ class VsPairContactTest {
     }
 
     @Test
+    void callbacksAfterFinalStopCannotRearmOrReportAPhantomFailure() throws IOException {
+        var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
+        var contact = prepare(install(9, poses.get(0)), install(5, poses.get(1)));
+        var filters = new VsContactFilters();
+        var key = new VsContactFilters.Pair("space", 9, ids.get(9L), 5, ids.get(5L));
+        var driver = new VsPairDriver(filters, key, 9, contact, new Vector3d(), 120, 32,
+                (cell, before, after) -> true, () -> failures++);
+        var frames = new ArrayList<Long>();
+        assertTrue(driver.schedule(level, space, Map.of(space, 1L), 1, DT, ids::get, false,
+                () -> frames.add(1L), () -> failures++));
+        drain(9);
+        drain(5);
+        assertTrue(filters.owns(key));
+        int before = contact.issued();
+        assertTrue(driver.retire(0));
+        assertFalse(driver.schedule(level, space, Map.of(space, 2L), 2, DT, ids::get, false,
+                () -> frames.add(2L), () -> failures++));
+        driver.missingStep();
+        assertEquals(0, failures);
+        assertEquals(before, contact.issued());
+        assertEquals(List.of(1L), frames);
+        assertEquals(2, drains);
+        assertEquals(1, disables);
+        assertEquals(0, enables);
+        assertTrue(filters.owns(key));
+    }
+
+    @Test
     void losingTheDimensionWhileOneDrainIsPendingRefusesExactlyThatStep() throws IOException {
         var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
         var contact = prepare(install(9, poses.get(0)), install(5, poses.get(1)));

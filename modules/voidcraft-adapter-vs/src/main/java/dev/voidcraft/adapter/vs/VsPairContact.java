@@ -26,7 +26,7 @@ final class VsPairContact {
     private boolean held, failed, released;
     private final CountDownLatch retired = new CountDownLatch(1);
     private VsContactDispatch pending;
-    private boolean stopping;
+    private volatile boolean stopping;
     private ShipContact.Result result;
 
     VsPairContact(VsContactFilters filters, ShipContact contact, String dimension,
@@ -37,6 +37,7 @@ final class VsPairContact {
         key = new VsContactFilters.Pair(dimension, leftId, left, rightId, Objects.requireNonNull(right));
     }
 
+    boolean stopping() { return stopping; }
     boolean held() { return held; }
     boolean released() { return released; }
     ShipContact.Result result() { return result; }
