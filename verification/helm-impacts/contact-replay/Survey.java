@@ -64,6 +64,24 @@ final class Survey {
             throw new AssertionError("missed vertical prefetch");
         var lo = new Vector3d(needed.minX(),needed.minY(),needed.minZ());
         var hi = new Vector3d(needed.maxX(),needed.maxY(),needed.maxZ());
+        if (!Envelope.covered(m.grid.left, body, 1., 10., lo, hi))
+            throw new AssertionError("rejected the entire preloaded descent");
+        if (Envelope.covered(m.grid.left, body, Double.NaN, 10., lo, hi)
+                || Envelope.covered(m.grid.left, body, 1., -1., lo, hi))
+            throw new AssertionError("invalid motion bound");
+        // Bracket the initial hull, including all original cubes. Its
+        // bottom will leave this box well before the end of the descent.
+        double floor = Double.POSITIVE_INFINITY;
+        for (var node : m.grid.left) {
+            var c = node.c;
+            var centre = new Vector3d(c.x() + .5, c.y() + .5, c.z() + .5)
+                    .sub(body.origin).rotate(body.q).add(body.p);
+            floor = Math.min(floor, centre.y - 1);
+        }
+        var shortSurvey = new Vector3d(lo.x, floor, lo.z);
+        if (!Envelope.covered(m.grid.left, body, 0., 0., shortSurvey, hi)
+                || Envelope.covered(m.grid.left, body, 1., 10., shortSurvey, hi))
+            throw new AssertionError("admitted descent through the lower survey boundary");
         for (int i = 0; i <= 60; i++) {
             if (!Envelope.covered(m.grid.left,body,.79,lo,hi)) throw new AssertionError("miss at " + i);
             body.p.fma(1./60,body.v);

@@ -34,6 +34,7 @@ final class Rest {
         run("floor199", 1673, 0, true);
         run("floor200", 1677, 0, true);
         run("floor201", 2194, 0, true);
+        run("floor202", 1627, 0, true);
         run("floor137", 1298, 0, true);
         run("floor135", 951, 0, true);
         run("floor135", 951, 0, true, true);
@@ -124,6 +125,7 @@ final class Rest {
             case "floor199" -> 18646;
             case "floor200" -> 18414;
             case "floor201" -> 19661;
+            case "floor202" -> 18414;
             case "floor137" -> 19690;
             case "floor134" -> 18240;
             default -> 0;
@@ -202,6 +204,21 @@ final class Rest {
             a.spin.set(triple(d, 7));
             var force = triple(d, 10).add(triple(d, 19)).add(0, -10 * a.mass, 0);
             var torque = triple(d, 13).fma(60 * a.I.m00(), triple(d, 22));
+            if (tag.equals("floor202")) {
+                var loads = WrenchTest.recorded(Files.readAllLines(Path.of(tag + ".loads.txt")),
+                        "VCLOAD ADD 23580 35912 1 ");
+                check(loads.force().distance(triple(d, 10)), 0, 1e-8);
+                check(loads.torque(a.q).distance(triple(d, 13)), 0, 1e-8);
+                var stop = Support.arrest(m, a, -60, force, torque, 1. / 60);
+                if (stop == null) throw new AssertionError("detached ledge invalidated grass support");
+                check(a.energy() + stop.externalWork() - stop.heat() - stop.integrationLoss() - stop.stored(), 0, 1e-6);
+                check(new Vector3d(a.v).mul(a.mass).fma(1./60, force).add(stop.impulse()).length(), 0, 1e-6);
+                check(a.I.transform(a.spin, new Vector3d()).fma(1./60, torque).add(stop.moment()).length(), 0, 1e-6);
+                a.p.z += .02;
+                if (m.localOverlaps(a, b) == 0 || Support.arrest(m, a, -60, force, torque, 1./60) != null)
+                    throw new AssertionError("held through raised ice");
+                return a;
+            }
             if (tag.equals("floor135") || tag.equals("floor130")) {
                 var stop = Support.arrest(m, a, -60, force, torque, 1. / 60);
                 if (blocked) {

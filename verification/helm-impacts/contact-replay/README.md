@@ -1958,3 +1958,29 @@ prices and warm start for flights 200 and 201. All numbered floor cases
 now use the measured material and previous impulse. For queue captures,
 assert the queue identity, input step, record count, force and moment
 before solving. The results above use the corrected loader.
+
+### Resting beside the raised ice in flight 202
+
+The pair released and the subsequent descent ran to completion. At
+43.02 m/s relative vertical speed the underside impact removed 224 upper
+and 17 lower cells. At 39.63 m/s downward the upper ship lost another
+589 cells. All 4,042 surviving cells matched the save. The wreck still
+lost material under its own weight and failed the two-second support
+requirement.
+
+At step 35912 there were 1,627 remaining upper cells and 18,414 surveyed
+terrain cells. The outward bounds of a tilted plate reached the ice at
+z = 56. The actual plate cleared the ice by about 8.9 mm. Selecting the
+raised surface invalidated the lower supporting grass. Test oriented
+boxes against the tile expanded by the maximum travel of any corner
+during braking. Preserve the original braking and endpoint load checks.
+Translating this wreck 20 mm into the ledge must still invalidate arrest.
+The replay loads the six external inputs before the two reaction entries.
+The scalar inertia comes from LAND INPUT, which also supplies the pose.
+
+The rotating descent survey now checks continuous bounds directly. Each
+original cube uses its measured lever, linear and angular velocity and a
+caller-supplied bound on extra acceleration. Include the curvature term
+and fail when the swept hull could leave the acquired volume. The test
+uses the full hull and a lower boundary that encloses the first pose but
+excludes the later descent.

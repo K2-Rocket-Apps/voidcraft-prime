@@ -60,6 +60,27 @@ final class Envelope {
             throw new IllegalArgumentException("invalid survey forecast");
         var lo = new Vector3d(Double.POSITIVE_INFINITY);
         var hi = new Vector3d(Double.NEGATIVE_INFINITY);
+        bounds(hull, body, seconds, acceleration, margin, lo, hi);
+        return new Region(section(lo.x, false), section(lo.y, false), section(lo.z, false),
+                section(hi.x, true), section(hi.y, true), section(hi.z, true));
+    }
+
+    // A flight can outgrow its original survey during a turn. Check the
+    // unsnapped swept bounds using the actual lever of every original cube.
+    // The caller supplies a point acceleration bound for the interval.
+    static boolean covered(Node[] hull, Body body, double seconds, double acceleration,
+            Vector3d min, Vector3d max) {
+        if (hull.length == 0 || !valid(body) || !(seconds >= 0 && acceleration >= 0)
+                || !Double.isFinite(seconds + acceleration) || !min.isFinite() || !max.isFinite()) return false;
+        var lo = new Vector3d(Double.POSITIVE_INFINITY);
+        var hi = new Vector3d(Double.NEGATIVE_INFINITY);
+        bounds(hull, body, seconds, acceleration, 0, lo, hi);
+        return lo.x >= min.x && lo.y >= min.y && lo.z >= min.z
+                && hi.x <= max.x && hi.y <= max.y && hi.z <= max.z;
+    }
+
+    private static void bounds(Node[] hull, Body body, double seconds, double acceleration,
+            double margin, Vector3d lo, Vector3d hi) {
         var start = new Vector3d();
         var end = new Vector3d();
         double halfTimeSquared = .5 * seconds * seconds;
@@ -77,8 +98,6 @@ final class Envelope {
                 hi.setComponent(k, Math.max(hi.get(k), Math.max(start.get(k), end.get(k)) + pad));
             }
         }
-        return new Region(section(lo.x, false), section(lo.y, false), section(lo.z, false),
-                section(hi.x, true), section(hi.y, true), section(hi.z, true));
     }
 
     static boolean covered(Node[] hull, Body body, double travel, Vector3d min, Vector3d max) {

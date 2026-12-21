@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.vs.contact.Manifold.Node;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import org.joml.Intersectiond;
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
@@ -118,6 +119,15 @@ final class Support {
         var x = ship.q.transformInverse(new Vector3d(1, 0, 0)).absolute();
         var y = ship.q.transformInverse(new Vector3d(0, 1, 0)).absolute();
         var z = ship.q.transformInverse(new Vector3d(0, 0, 1)).absolute();
+        var worldX = new Vector3d(1, 0, 0);
+        var worldY = new Vector3d(0, 1, 0);
+        var worldZ = new Vector3d(0, 0, 1);
+        var axisX = ship.q.transform(worldX, new Vector3d());
+        var axisY = ship.q.transform(worldY, new Vector3d());
+        var axisZ = ship.q.transform(worldZ, new Vector3d());
+        var half = new Vector3d();
+        var tile = new Vector3d();
+        var extent = new Vector3d();
         var offset = new Vector3d();
         var center = new Vector3d();
         double turn = ship.spin.length() * travelTime;
@@ -143,7 +153,14 @@ final class Support {
             for (int j = Math.min(top, (int) hi); j > tier && j + 1 >= lo; j--) {
                 for (int i = (int) (center.x - dx); i <= center.x + dx; i++) {
                     for (int k = (int) (center.z - dz); k <= center.z + dz; k++) {
-                        if (solver.at(i, j, k) != null) {
+                        // A rotated plate's enclosing box can straddle
+                        // a ledge without touching it. Expand the terrain
+                        // cube by the same upper bound on corner motion
+                        // before testing all 15 separating axes.
+                        if (solver.at(i, j, k) != null
+                                && Intersectiond.testObOb(center, axisX, axisY, axisZ, half.set(node.size).mul(.5),
+                                        tile.set(i + .5, j + .5, k + .5), worldX, worldY, worldZ,
+                                        extent.set(.5 + pad))) {
                             tier = j;
                             if (tier == top) return top;
                         }
