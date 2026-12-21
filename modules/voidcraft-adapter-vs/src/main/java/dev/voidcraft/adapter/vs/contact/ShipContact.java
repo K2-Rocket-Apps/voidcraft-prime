@@ -295,6 +295,55 @@ public final class ShipContact {
         }
     }
 
+    /** Model-space dimensions and shift from the centre of the original voxel. */
+    public record Residual(ContactMaterial.Cell cell, double remaining,
+            double width, double height, double depth, double dx, double dy, double dz) { }
+
+    /**
+     * Terminal snapshot for a recovery writer. A confirmation may race the
+     * handoff but can never move this snapshot's acknowledgement boundary.
+     * Taking the snapshot is constant time. Read it in slices or on a worker,
+     * then release it. Its backing arrays live until the writer finishes.
+     */
+    public static final class Snapshot {
+        private final Manifold.Node[] first, second;
+        private final ContactEdits edits;
+        private final int applied;
+
+        private Snapshot(ShipContact pair) {
+            first = pair.solver.grid.left;
+            second = pair.solver.grid.right;
+            edits = pair.edits;
+            applied = edits.applied();
+        }
+
+        private Manifold.Node[] cells(int side) {
+            return switch (side) {
+                case 0 -> first;
+                case 1 -> second;
+                default -> throw new IllegalArgumentException("unknown hull");
+            };
+        }
+
+        public int count(int side) { return cells(side).length; }
+        public int issued() { return edits.issued(); }
+        public int applied() { return applied; }
+        public long failedAt(int index) { return edits.step(index); }
+        public ContactMaterial.Cell failure(int index) { return edits.cell(index); }
+
+        public Residual at(int side, int index) {
+            var node = cells(side)[index];
+            return new Residual(node.c, node.left, node.size.x, node.size.y, node.size.z,
+                    node.shift.x, node.shift.y, node.shift.z);
+        }
+    }
+
+    /** No partial step can enter the snapshot, including one still submitting its forces. */
+    public Snapshot snapshot() {
+        if (retired.getCount() != 0) throw new IllegalStateException("contact producer still active");
+        return new Snapshot(this);
+    }
+
     /**
      * Terminal server shutdown only, after retiring this pair from dispatch.
      * Refuse new intervals even if a host submission is still publishing.

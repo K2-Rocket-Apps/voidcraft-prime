@@ -27,6 +27,10 @@ final class PairBridge implements ShipContact.Reaction {
                 // Orbit 173 stopped during the final physics step. A zero
                 // backlog does not imply that its producer is finished.
                 if (pair.retire(1)) throw new AssertionError("in-flight step reported final");
+                try {
+                    pair.snapshot();
+                    throw new AssertionError("snapshotted an unsettled step");
+                } catch (IllegalStateException expected) { }
                 Thread.currentThread().interrupt();
                 try {
                     if (pair.retire(1000) || !Thread.currentThread().isInterrupted())
@@ -274,6 +278,7 @@ final class PairBridge implements ShipContact.Reaction {
                 if (!kg.containsKey(pair.cell(j)) || pair.failedAt(j) != i) throw new AssertionError("wrong cut");
                 if (j + 1 < pair.issued()) pair.confirm(j, pair.cell(j));
             }
+            var frozen = pair.snapshot();
             var window = new EditWindow(100);
             Runnable unexpected = () -> { throw new AssertionError("duplicate or unbudgeted drain"); };
             if (pair.stopAndDrain(window, () -> 0, unexpected)) throw new AssertionError("lost tail");
@@ -286,6 +291,11 @@ final class PairBridge implements ShipContact.Reaction {
                 pair.confirm(last, pair.cell(last));
             }) || !pair.stopAndDrain(window, () -> 2, unexpected) || !pair.drained())
                 throw new AssertionError("undelivered tail");
+            if (frozen.applied() != pair.applied() - 1 || frozen.issued() != pair.issued()
+                    || frozen.failure(frozen.applied()) != pair.cell(frozen.applied())
+                    || frozen.failedAt(frozen.applied()) != i || pair.snapshot().applied() != pair.applied())
+                throw new AssertionError("unconfirmed tail changed after handoff");
+            java.util.concurrent.CompletableFuture.runAsync(() -> checkSnapshot(frozen, reference)).join();
             // Orbit 158 advanced from 730 to 734 server edits between two reads
             // of one physics interval. Geometry and work must share one snapshot.
             if (paid.applied() != 0 || pair.applied() != paid.end() || paid.end() <= paid.applied())
@@ -294,6 +304,24 @@ final class PairBridge implements ShipContact.Reaction {
             return;
         }
         throw new AssertionError("no collision");
+    }
+
+    private static void checkSnapshot(ShipContact.Snapshot snapshot, ContactSolver reference) {
+        int removed = 0;
+        for (int side = 0; side < 2; side++) {
+            var expected = side == 0 ? reference.grid.left : reference.grid.right;
+            if (snapshot.count(side) != expected.length) throw new AssertionError("incomplete stock");
+            for (int j = 0; j < expected.length; j++) {
+                var value = snapshot.at(side, j);
+                var cell = expected[j];
+                if (!value.cell().equals(cell.c) || value.remaining() != cell.left
+                        || !cell.size.equals(value.width(), value.height(), value.depth())
+                        || !cell.shift.equals(value.dx(), value.dy(), value.dz()))
+                    throw new AssertionError("different residual " + j);
+                if (value.remaining() == 0) removed++;
+            }
+        }
+        if (removed != snapshot.issued()) throw new AssertionError("missing terminal removal");
     }
 
     private static void withheld(ShipContact pair) {
