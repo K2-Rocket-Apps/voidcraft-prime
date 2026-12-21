@@ -73,11 +73,26 @@ final class PairBridge implements ShipContact.Reaction {
             advance(reference, a, b, dt, paid);
             if (paid.end() == 0) {
                 if (paid.exported() != 0) throw new AssertionError("export without failure");
+                withheld(pair);
+                pair.seal();
+                var old = pair.history(0);
+                var other = pair.history(1);
+                try {
+                    ShipContact.resume(cells, kg, sample(a), sample(b), old, pair.history(0));
+                    throw new AssertionError("same hull used twice");
+                } catch (IllegalArgumentException expected) { }
+                var fresh = ShipContact.resume(cells, kg, sample(a), sample(b), old, null);
+                fresh.seal();
+                checkHistory(fresh.history(0), reference.grid.left);
+                checkHistory(fresh.history(1), new ContactSolver(cells).grid.right);
+                pair = ShipContact.resume(cells, kg, sample(a), sample(b), old, other);
+                if (pair.issued() != 0 || pair.drained()) throw new AssertionError("stale receipt state");
                 partial = true;
                 continue;
             }
             if (!partial || !(paid.exported() > 0)) throw new AssertionError("missing load history or export");
             pair.seal();
+            withheld(pair);
             if (pair.drained()) throw new AssertionError("lost paid work");
             for (int j = 0; j < pair.issued(); j++) {
                 if (!kg.containsKey(pair.cell(j)) || pair.failedAt(j) != i) throw new AssertionError("wrong cut");
@@ -88,6 +103,24 @@ final class PairBridge implements ShipContact.Reaction {
             return;
         }
         throw new AssertionError("no collision");
+    }
+
+    private static void withheld(ShipContact pair) {
+        try {
+            pair.history(0);
+            throw new AssertionError("export during active or undelivered contact");
+        } catch (IllegalStateException expected) { }
+    }
+
+    private static void checkHistory(ShipContact.History history, Manifold.Node[] expected) {
+        var target = java.util.Arrays.stream(expected).map(n -> new Manifold.Node(n.c)).toArray(Manifold.Node[]::new);
+        history.restore(target);
+        for (int i = 0; i < target.length; i++) {
+            var n = target[i];
+            var e = expected[i];
+            if (e.left != n.left || !e.size.equals(n.size) || !e.shift.equals(n.shift))
+                throw new AssertionError("lost deformation " + i);
+        }
     }
 
     private static void advance(ContactSolver reference, Manifold.Body a, Manifold.Body b,

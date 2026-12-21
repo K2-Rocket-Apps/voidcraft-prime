@@ -88,6 +88,47 @@ public final class ShipContact {
         edits = new ContactEdits(solver);
     }
 
+    /**
+     * Material from one sealed side. Retain just the nodes, never the contact
+     * solver, its opposing ship or the old impulses. Once sealed, neither
+     * the remaining work nor the dimensions of these nodes can change.
+     */
+    public static final class History {
+        private final Manifold.Node[] source;
+
+        private History(Manifold.Node[] source) {
+            this.source = source;
+        }
+
+        void restore(Manifold.Node[] target) {
+            ContactSolver.restore(source, target, (cell, state) -> cell.state().equals(state));
+        }
+    }
+
+    /** Capture on the physics thread after native release and delivery. */
+    public History history(int side) {
+        if (busy || !edits.drained()) throw new IllegalStateException("unfinished contact");
+        return switch (side) {
+            case 0 -> new History(solver.grid.left);
+            case 1 -> new History(solver.grid.right);
+            default -> throw new IllegalArgumentException("unknown hull");
+        };
+    }
+
+    /**
+     * The owner supplies each history by ship identity, or null for a fresh
+     * hull. Check the whole new survey before returning a usable contact.
+     */
+    public static ShipContact resume(List<ContactMaterial.Cell> cells, Map<ContactMaterial.Cell, Double> weights,
+            Sample a, Sample b, History first, History second) {
+        if (first != null && second != null && first.source == second.source)
+            throw new IllegalArgumentException("duplicate hull history");
+        var next = new ShipContact(cells, weights, a, b);
+        if (first != null) first.restore(next.solver.grid.left);
+        if (second != null) second.restore(next.solver.grid.right);
+        return next;
+    }
+
     public boolean mayMeet(Sample a, Sample b, double horizon, double margin) {
         return Envelope.mayMeet(solver, a.body(), b.body(), horizon, margin);
     }

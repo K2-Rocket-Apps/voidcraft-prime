@@ -534,7 +534,7 @@ class ContactSolver {
         }
     }
 
-    private static void restore(
+    static void restore(
             Node[] survivors, Node[] targets,
             java.util.function.BiPredicate<ContactMaterial.Cell, String> matches) {
         var byLocation = new HashMap<Location, Node>();
