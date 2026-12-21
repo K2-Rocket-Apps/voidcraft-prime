@@ -1911,12 +1911,11 @@ class ContactSolver {
                 // through the current pressure point's normal approach.
                 if (normalSpeed <= 0) continue;
                 double approach = normalSpeed;
-                if (depart == 1 && normalSpeed * duration < depth
-                        && (t > 0 ? normalSpeed * dt >= depth : !initiallyEmbedded)) {
-                    // A rotating edge can first touch exactly at the start of
-                    // the interval. Its leading corner still sweeps farther
-                    // than the centre of pressure. Exclude existing penetration
-                    // so this cannot charge a previous stroke again.
+                if (!initiallyEmbedded && depart == 1 && normalSpeed * duration < depth) {
+                    // The leading corner can sweep farther than the pressure
+                    // centre for any entry time. A tiny positive time must
+                    // give the same bound as a touch at the start. Exclude
+                    // pre-existing penetration to avoid recharging old work.
                     // Bound the measured closure by the fastest advancing
                     // material on the surviving box. Its normal velocity is
                     // affine in the lever with gradient n cross omega.

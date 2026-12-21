@@ -33,6 +33,7 @@ final class Rest {
         run("floor198", 1779, 0, true);
         run("floor199", 1673, 0, true);
         run("floor200", 1677, 0, true);
+        run("floor201", 2194, 0, true);
         run("floor137", 1298, 0, true);
         run("floor135", 951, 0, true);
         run("floor135", 951, 0, true, true);
@@ -89,7 +90,7 @@ final class Rest {
     private static Manifold.Body run(String tag, int count, double shift, boolean pads, boolean blocked) throws Exception {
         var d = Arrays.stream(Files.readAllLines(Path.of(tag + ".txt")).get(0).trim().split(" "))
                 .mapToDouble(Double::parseDouble).toArray();
-        boolean history = tag.startsWith("floor1") || tag.equals("wreck") || tag.equals("pivot") || tag.equals("heel") || tag.equals("lean") || tag.equals("bank");
+        boolean history = tag.startsWith("floor") || tag.equals("wreck") || tag.equals("pivot") || tag.equals("heel") || tag.equals("lean") || tag.equals("bank");
         var a = new Manifold.Body(triple(d, 1), triple(d, 27), new Quaterniond(d[30], d[31], d[32], d[33]),
                 new Vector3d(), new Vector3d(), d[25], new Matrix3d().scale(history ? d[34] : d[26]));
         a.p.add(shift, 0, -shift);
@@ -122,6 +123,7 @@ final class Rest {
             case "floor198" -> 18704;
             case "floor199" -> 18646;
             case "floor200" -> 18414;
+            case "floor201" -> 19661;
             case "floor137" -> 19690;
             case "floor134" -> 18240;
             default -> 0;
@@ -165,7 +167,7 @@ final class Rest {
             if (cells.size() != count + 19690) throw new AssertionError("wrong launch pad coverage");
         } else for (int x = -half; x < half; x++)
             for (int z = low; z < high; z++)
-                cells.add(tag.startsWith("floor1")
+                cells.add(tag.startsWith("floor")
                         ? new ContactMaterial.Cell(1, x, -61, z, "Block{minecraft:grass_block}[snowy=false]", grass)
                         : Replay.recordedCell(1, x, -61, z, "Block{minecraft:grass_block}"));
         if (blocked) cells.add(new ContactMaterial.Cell(1, -35, -60, 47, "Block{minecraft:grass_block}", grass));
@@ -213,19 +215,34 @@ final class Rest {
                 if (tag.equals("floor135")) return a;
             } else if (Support.arrest(m, a, -60, force, torque, 1. / 60) != null)
                 throw new AssertionError("held an unbalanced wreck");
-            if (tag.equals("floor126") || tag.equals("floor127") || tag.equals("floor130") || tag.equals("floor134") || tag.equals("floor137") || tag.equals("floor198")) {
-                var loads = WrenchTest.recorded(Files.readAllLines(Path.of(tag + ".loads.txt")),
-                        tag.equals("floor126") ? "VCLOAD ADD 6588 36440 1 "
-                        : tag.equals("floor130") ? "VCLOAD ADD 22488 35432 1 "
-                        : tag.equals("floor134") ? "VCLOAD ADD 16866 29162 1 "
-                        : tag.equals("floor198") ? "VCLOAD ADD 16152 29600 1 "
-                        : tag.equals("floor199") ? "VCLOAD ADD 16434 29906 1 "
-                        : tag.equals("floor200") ? "VCLOAD ADD 16548 29942 1 "
-                        : tag.equals("floor137") ? "VCLOAD ADD 17262 30674 1 " : "VCLOAD ADD 22542 35930 1 ");
+            if (survey > 0 && !tag.equals("floor123")) {
+                var lines = Files.readAllLines(Path.of(tag + ".loads.txt"));
+                var prefix = switch (tag) {
+                    case "floor126" -> "VCLOAD ADD 6588 36440 1 ";
+                    case "floor127" -> "VCLOAD ADD 22542 35930 1 ";
+                    case "floor130" -> "VCLOAD ADD 22488 35432 1 ";
+                    case "floor134" -> "VCLOAD ADD 16866 29162 1 ";
+                    case "floor137" -> "VCLOAD ADD 17262 30674 1 ";
+                    case "floor198" -> "VCLOAD ADD 16152 29600 1 ";
+                    case "floor199" -> "VCLOAD ADD 16434 29906 1 ";
+                    case "floor200" -> "VCLOAD ADD 16548 29942 1 ";
+                    case "floor201" -> "VCLOAD ADD 16086 29546 1 ";
+                    default -> throw new AssertionError("unknown load identity for " + tag);
+                };
+                int expected = switch (tag) {
+                    case "floor127", "floor130", "floor134" -> 4;
+                    default -> 6;
+                };
+                if (lines.size() != expected || lines.stream().anyMatch(row -> !row.startsWith(prefix))
+                        || Long.parseLong(prefix.split(" ")[3]) != d[0])
+                    throw new AssertionError("wrong force queue for " + tag);
+                var loads = WrenchTest.recorded(lines, prefix);
                 check(loads.force().distance(triple(d, 10)), 0, 1e-8);
                 check(loads.torque(a.q).distance(triple(d, 13)), 0, 1e-8);
                 m.u.drive = loads.predict(a.spin, a.q, 1./60, a.I.m00());
             }
+            if (survey > 0 && !tag.equals("floor123") && (m.u.drive == null || !history))
+                throw new AssertionError("missing measured loads or geometry history for " + tag);
             corner(m, a, b, d, false);
             return a;
         }

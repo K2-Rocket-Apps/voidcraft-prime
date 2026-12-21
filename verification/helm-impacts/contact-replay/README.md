@@ -1931,7 +1931,30 @@ the change in torque leaves 0.151 mm of compression in place of 0.024 mm.
 The seam is still withdrawing and the plate retains the same material.
 Clearing the withdrawal proof still invalidates the pose.
 
-Flight 200 now replays in eight passes with 69.7194 MJ of work and no
+Flight 200 now replays in nine passes with 69.7195 MJ of work and no
 new failure receipts. The earlier floor198 and floor199 steps each take
 nine passes and spend 81.6612 MJ and 52.5096 MJ respectively, still
 producing four and 28 receipts. These are single-step replay results.
+
+### Entry at a fraction of a picosecond
+
+Flight 201 lost 240 and 17 cells on the ascent at 38.36 m/s. The
+Endeavour then struck packed ice at 36.57 m/s. Only two additional cells
+failed before step 29546 rejected the trial. The entry time was about
+9.8e-13 of the step. The time-zero corner rule did not apply, and the
+velocity at the pressure centre left 0.117 mm of overlap. Apply the same
+support bound at any first entry that persists to the end of the step.
+Keep both the duration and measured depth limits. An initially embedded
+face still uses its own reload path.
+
+The floor201 fixture has 2,194 surviving cells and 19,661 terrain cells.
+It resolves in six passes, spends 22.4807 MJ and produces four receipts.
+The flight itself failed. Its 4,613 saved cells cover both ships.
+
+The first replay loader for 199–201 omitted the individual force queues,
+although it applied their net force and torque. It also inferred history
+from the first digit of the flight number, losing the recorded material
+prices and warm start for flights 200 and 201. All numbered floor cases
+now use the measured material and previous impulse. For queue captures,
+assert the queue identity, input step, record count, force and moment
+before solving. The results above use the corrected loader.
