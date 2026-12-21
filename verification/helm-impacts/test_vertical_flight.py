@@ -15,6 +15,19 @@ def supported():
 
 
 class Ground(unittest.TestCase):
+    def test_terrain_claim_tracks_the_falling_ship_among_observers(self):
+        from vertical_flight import check_terrain_owner
+        rows = ['LAND CLAIM true 30 0.8 0 6 0 0 0', 'LAND INPUT 30',
+                'LAND WITNESS 30 7 false 0', 'LAND WITNESS 30 6 true 0',
+                'LAND INPUT 36', 'LAND WITNESS 36 6 true 0']
+        check_terrain_owner(rows)
+        for bad in [rows[:3]+rows[4:], rows+rows[-1:], rows[:-1], rows+['LAND MISSING 36'],
+                    rows+['LAND WITNESS 36 7 true 0'], rows+['LAND WITNESS 30 7 false 0'],
+                    rows[:-1]+['LAND WITNESS 36 6 true 1'], rows[:-1]+['LAND WITNESS 42 6 true 0'],
+                    rows[:-1]+['LAND WITNESS 36 7 true 0']]:
+            with self.assertRaises(ValueError):
+                check_terrain_owner(bad)
+
     def test_recheck_support_from_next_measurement(self):
         rows = ground(supported())
         self.assertEqual((len(rows), rows[-1].kind), (120, 'support'))

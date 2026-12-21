@@ -16,6 +16,36 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def check_terrain_owner(lines):
+    """A second ship may remain visible after the pair filter is released."""
+    owner = current = None
+    seen = set()
+    for line in lines:
+        p = line.partition('LAND ')[2].split()
+        if not p:
+            continue
+        if p[0] == 'CLAIM':
+            require(owner is None and len(p) == 9 and p[1] == 'true', 'invalid claim')
+            first, owner = int(p[2]), int(p[5])
+            require(owner != int(p[4]) and 0 < float(p[3]) < math.inf, 'invalid ground binding')
+        elif p[0] == 'INPUT':
+            require(owner is not None and len(p) >= 2, 'unclaimed interval')
+            step = int(p[1])
+            require(step == (first if current is None else current + 6)
+                    and (current is None or owner in seen), 'missing ground witness')
+            current = step
+            seen.clear()
+        elif p[0] == 'WITNESS':
+            require(len(p) == 5 and int(p[1]) == current, 'wrong ground interval')
+            ship = int(p[2])
+            require(ship not in seen and p[3] == ('true' if ship == owner else 'false')
+                    and int(p[4]) == 0, 'misattributed terrain ownership')
+            seen.add(ship)
+        elif p[0] == 'MISSING':
+            raise ValueError('missing native filter')
+    require(current is not None and owner in seen, 'missing final ground witness')
+
+
 def ground(lines):
     measured = []
     last = None
@@ -67,6 +97,7 @@ def audit(lines):
     drive = next(r for r in event('VCERODE DRIVE') if r[0] == first[0])
     require(float(drive[5]) > float(drive[2]) and float(drive[17]) < float(drive[14]),
             'no ascending lower ship')
+    check_terrain_owner(lines)
     rows = ground(lines)
     steps = event('LAND STEP')
     active = [r for r in rows if r.model > 0]

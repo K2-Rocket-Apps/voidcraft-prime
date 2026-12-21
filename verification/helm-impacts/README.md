@@ -2283,3 +2283,19 @@ the longest solve took 121 ms, and the native velocity prediction still
 missed by up to 0.00728 m/s. Full acceptance failed. The command audit
 permits gaps only between a recorded release and a fresh claim on the
 same body pair. It preserves survivor continuity across those gaps.
+
+### Vertical handoff with another visible ship
+
+For the automated two-helm experiment, record one `LAND WITNESS step
+engineId terrain peerCount` row for every observed body after mapping
+the confirmed filters and before the next input. The native engine ID
+must come from the same generation as the witness. An unrelated ship
+may still be visible. Only the falling hull named by the ground claim
+can hold the terrain filter during this isolated test. No peer filter
+may remain. Earlier single-body count diagnostics cannot certify this.
+
+Run `python3 host_balance.py client.log --submitted --gravity-y -10`
+for the pair phase with EXTERNAL and AIR traces. This checks that both
+native masses, commands and recorded forecasts match the solver input.
+The successor measurement can still show unmodelled force. Inspect
+those residuals separately from contact work and from the saved census.
