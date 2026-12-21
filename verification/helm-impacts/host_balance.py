@@ -5,6 +5,7 @@ and DRIVE describe the native body. ACTIVE describes the survivor before
 external loads, INPUT after .525 of the forecast. Never combine native
 command work with physical work. The final sample has no measured successor.
 """
+import argparse
 import csv
 import math
 import sys
@@ -53,6 +54,10 @@ def coast_sweep(f, side, mass, inertia):
     offset = cross(change, initial)
     force = [((start[7+i+t]-pose[9+i+t])/.525 - offset[t]) * mass/inertia
              - air[t]/(60*inertia) for t in range(3)]
+    # Gravity and aerodynamic drag act centrally. Only the measured drive
+    # force is attached to the rotating engine lever.
+    if 'EXTERNAL' in f:
+        force = [v / (60 * inertia) for v in f['EXTERNAL'][3+i:6+i]]
     torque = [a-b for a,b in zip(change, cross(lever, force))]
     for _ in range(20):
         omega = [x+(y+z)/20 for x,y,z in zip(omega, torque, cross(lever, force))]
@@ -63,10 +68,14 @@ def coast_sweep(f, side, mass, inertia):
     return cross(f['SPIN'][1+i:4+i], [a-b for a,b in zip(initial, current)])
 
 
-def audit(lines, *, require_submission=False):
+def audit(lines, *, require_submission=False, gravity_y=0.):
     lines = list(lines)
     timing = mass_timing.audit(lines)
     sizes = dict(ACTIVE=21, DRIVE=19, INPUT=29, HOST=9, SPIN=7, EXPORTED=17, STEP=26, MAPPED=13)
+    if not math.isfinite(gravity_y):
+        raise ValueError('nonfinite gravity')
+    if gravity_y or any(line.partition('VCERODE ')[2].startswith('EXTERNAL ') for line in lines):
+        sizes.update(EXTERNAL=9, AIR=7)
     if any(line.partition('VCERODE ')[2].startswith('REBASE ') for line in lines):
         sizes['REBASE'] = 7
     if any('VCERODE OFFSET ' in line for line in lines):
@@ -202,6 +211,22 @@ def audit(lines, *, require_submission=False):
             exported += outgoing
             if outgoing < 0 or (sample.after == mass and outgoing != 0):
                 raise ValueError(f'invalid exported energy at {k}')
+            if 'EXTERNAL' in f:
+                # Compare the actual applied load to the solver input on both
+                # native bodies, including the final step without a successor.
+                force = f['EXTERNAL']
+                if sample.host != force[1+side]:
+                    raise ValueError(f'wrong drive mass at {k}')
+                arm = [pose[3+i+t] - host[13+i+t] for t in range(3)]
+                delta = [spin[t] - pose[15+i+t] for t in range(3)]
+                turn_motion = cross(delta, arm)
+                for t in range(3):
+                    acceleration = (force[3+i+t] + f['AIR'][1+i+t]) / sample.host
+                    if t == 1:
+                        acceleration += gravity_y
+                    speed = pose[9+i+t] + .525 / 60 * acceleration + turn_motion[t]
+                    if not math.isclose(v[t], speed, rel_tol=1e-12, abs_tol=1e-10):
+                        raise ValueError(f'forecast differs from drive and gravity at {k} side {side}')
             if first.work == 0:
                 sweep = coast_sweep(f, side, sample.host, native)
                 for t in range(3):
@@ -244,8 +269,13 @@ def audit(lines, *, require_submission=False):
 
 
 if __name__ == '__main__':
-    with open(sys.argv[1]) as source:
-        rows = audit(source, require_submission="--submitted" in sys.argv[2:])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("trace")
+    parser.add_argument("--submitted", action="store_true")
+    parser.add_argument("--gravity-y", type=float, default=0.)
+    args = parser.parse_args()
+    with open(args.trace) as source:
+        rows = audit(source, require_submission=args.submitted, gravity_y=args.gravity_y)
     out = csv.writer(sys.stdout)
     out.writerow(Result._fields)
     out.writerows(rows)

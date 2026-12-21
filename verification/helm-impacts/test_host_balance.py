@@ -29,6 +29,24 @@ def pair():
 
 
 class HostBalance(unittest.TestCase):
+    def test_upward_drive_and_gravity_must_match_both_live_masses(self):
+        # Two 2 kg native hosts. The left projected survivor is only 1 kg
+        # after the first interval. Central air load supports half the right.
+        controls = []
+        for step in (0, 6, 12):
+            controls.extend([f'VCERODE EXTERNAL {step} 2 2 0 20 0 0 10 0',
+                             f'VCERODE AIR {step} 0 0 0 0 10 0'])
+        self.assertEqual(audit(pair()), audit(pair() + controls, gravity_y=-10))
+        for changed in (controls[1:], controls + controls[:1], controls[:-1],
+                        [c.replace('2 2 0 20', '1 2 0 20') for c in controls],
+                        [c.replace('0 10 0', '0 11 0') for c in controls]):
+            with self.assertRaises(ValueError):
+                audit(pair() + changed, gravity_y=-10)
+        with self.assertRaises(ValueError):
+            audit(pair() + controls, gravity_y=0)
+        with self.assertRaises(ValueError):
+            audit(pair(), gravity_y=-10)
+
     def test_owned_commands_must_match_the_adapter_and_be_submitted_once(self):
         replies = ['VCERODE PARITY 0 1e-9 0 0 0', 'VCERODE RESPONSE 0 balanced',
                    'VCERODE PARITY 6 0 0 0 5.76e-9', 'VCERODE RESPONSE 6 mapped']
