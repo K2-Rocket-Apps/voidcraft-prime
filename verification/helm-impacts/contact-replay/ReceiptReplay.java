@@ -248,11 +248,22 @@ final class ReceiptReplay {
         if (!blocked.isEmpty()) throw new AssertionError("ridge97 pilot intersects " + blocked);
     }
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws IOException, InterruptedException {
         rotatingDeck();
         delayedTrace();
         sharedWakeup();
         latePublication();
+        // Flight 133. The stopped Minecraft executor ran the task inline
+        // on the VS thread. Never enter a server edit from there.
+        var notifications = new java.util.concurrent.atomic.AtomicInteger();
+        var stopped = new EditWindow.Signal(Runnable::run, notifications::incrementAndGet);
+        var physics = new Thread(stopped::publish);
+        physics.start();
+        physics.join();
+        require(notifications.get() == 0);
+        stopped.publish();
+        require(notifications.get() == 1);
+        stopped.close();
         sharedTime();
         noWakeAfterExhaustion();
         occupiedHeight();

@@ -54,13 +54,14 @@ public final class EditWindow {
     }
 
     /**
-     * Physics publishes after writing the volatile batch. Only the server
+     * Construct on the server thread. Physics publishes after writing the volatile batch. Only the server
      * executor reads that batch and enters the same window as the tick
      * hooks. This signal is advisory. Those hooks still poll on rejection.
      */
     public static final class Signal implements AutoCloseable {
         private final EditWindow window;
         private final Executor server;
+        private final Thread serverThread = Thread.currentThread();
         private final Runnable drain;
         private final AtomicBoolean pending = new AtomicBoolean();
         private volatile boolean closed;
@@ -86,7 +87,9 @@ public final class EditWindow {
                     // A new batch can arrive while draining. Release the
                     // flag before sampling so that it can wake us again.
                     pending.set(false);
-                    if (ready()) drain.run();
+                    // During shutdown Minecraft can execute tasks inline on
+                    // the caller. Keep delivery on the binding server thread.
+                    if (Thread.currentThread() == serverThread && ready()) drain.run();
                 });
             } catch (RejectedExecutionException stopped) {
                 pending.set(false);
