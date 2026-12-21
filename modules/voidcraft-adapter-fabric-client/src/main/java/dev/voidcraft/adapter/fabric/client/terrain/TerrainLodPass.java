@@ -283,13 +283,17 @@ public final class TerrainLodPass {
                 return;
             }
             try {
-                var changed = savedAudit.get();
+                Set<Tile> changed = new HashSet<>();
+                savedAudit.get().forEach((tile, oldRevision) -> {
+                    GpuTile current = cache.get(tile);
+                    if (current != null && current.savedRevision() == oldRevision && !outdated.contains(tile)) {
+                        changed.add(tile);
+                    }
+                });
                 if (!changed.isEmpty()) {
-                    invalidate(tile -> {
-                        GpuTile current = cache.get(tile);
-                        return current != null && current.savedRevision() == changed.getOrDefault(tile, Long.MIN_VALUE)
-                                && !outdated.contains(tile);
-                    });
+                    // Fence newly queued neighbors too. They can already see the newer saved edge.
+                    invalidate(tile -> changed.contains(tile) || (!cache.containsKey(tile)
+                            && changed.stream().anyMatch(tile::touches)));
                 }
             } catch (InterruptedException cancelled) {
                 Thread.currentThread().interrupt();

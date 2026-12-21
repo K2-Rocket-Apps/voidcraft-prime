@@ -131,6 +131,11 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
                     && other.x + other.blocks <= x + blocks && other.z + other.blocks <= z + blocks;
         }
 
+        public boolean touches(Tile other) {
+            return x <= other.x + other.blocks && other.x <= x + blocks
+                    && z <= other.z + other.blocks && other.z <= z + blocks;
+        }
+
         public boolean affectedByChunk(int chunkX, int chunkZ) {
             int x0 = chunkX * CHUNK;
             int z0 = chunkZ * CHUNK;
