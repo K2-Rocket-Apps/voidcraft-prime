@@ -1613,3 +1613,23 @@ triggered repeated bisections and a restart. Compare the combined
 force and moment residuals using the inverse mass and inertia. This
 changes the search direction only. The replay converges in 12 of the
 same 32 passes and consumes 1,264.161 J without a new removal.
+
+### Pressure on rotating contact patches in keel132
+
+In the 52.52 m/s underside flight both hulls were separating at their
+centres by step 26390. The 858 earlier removals had all been applied.
+One locally loaded pair still swept 0.6 mm, but its original pressure
+point was opening with effectively no slip. A rejected trial tried to
+pay 249 J using a speed below 1e-10 m/s. The resulting impulse was never
+submitted. The frame includes all 4,872 cells and the queue file records
+the twelve original external commands.
+
+On the retry, for previously yielded faces in contact throughout the
+interval within projected elastic travel, compare the closing patch at
+both ends when the starting relative motion cannot account for even
+the mean speed of the closing ramp. Use a common momentum reference
+for both endpoints. The stroke, convergence tests, geometry checks and
+work equation still apply. Replaying the frame spends 505.859 kJ over
+21 passes, with zero new failures or unresolved contacts. Applying the
+same correction indiscriminately also changed stable sliding contacts
+and broke the 5 m/s control and cpu100. Both remain regression checks.

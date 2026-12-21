@@ -513,7 +513,7 @@ class Replay {
             String[] v = line.split(" ");
             int side = Integer.parseInt(v[0]), x = Integer.parseInt(v[1]);
             int y = Integer.parseInt(v[2]), z = Integer.parseInt(v[3]);
-            if (tag.equals("keel124") || tag.equals("keel121") || tag.equals("keel115") || tag.equals("keel114") || tag.equals("keel112") || tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
+            if (tag.equals("keel132") || tag.equals("keel124") || tag.equals("keel121") || tag.equals("keel115") || tag.equals("keel114") || tag.equals("keel112") || tag.equals("keel23") || tag.equals("lock30") || tag.equals("spin42") || tag.equals("fall37") || tag.equals("lock31") || tag.equals("cargo130") || tag.equals("window100") || tag.equals("cpu100") || tag.equals("straight100")) {
                 if (v.length != 14) throw new AssertionError("missing live resistance");
                 var r = new ContactMaterial.Resistance(Long.parseLong(v[12]), Double.parseDouble(v[13]));
                 cells.add(new ContactMaterial.Cell(side, x, y, z, v[4], r));
@@ -616,7 +616,7 @@ class Replay {
             if (c.q.left == 0) m.failureCount++;
         }
         boolean measuredContact = switch (tag) {
-            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel124", "keel121", "keel115", "keel114", "keel112", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
+            case "underside", "interlocked", "peel", "turn", "grazing", "pressure", "oblique", "reload", "slip", "seam", "sky100", "bearing100", "keel132", "keel124", "keel121", "keel115", "keel114", "keel112", "keel23", "lock30", "lock31", "spin42", "fall37", "cargo130", "window100", "cpu100", "straight100" -> true;
             default -> false;
         };
         if (tag.equals("lane100") || measuredContact) {
@@ -628,6 +628,13 @@ class Replay {
                             .toArray();
             m.u.drive = forecast(a, recorded, 0, gravity);
             m.v.drive = forecast(b, recorded, 1, gravity);
+            if (tag.equals("keel132")) {
+                var loads = Files.readAllLines(Path.of(tag + ".loads.txt"));
+                m.u.drive = WrenchTest.recorded(loads, "VCLOAD ADD 12834 26390 1 ")
+                        .predict(triple(recorded, 6), a.q, 1./60, recorded[38]);
+                m.v.drive = WrenchTest.recorded(loads, "VCLOAD ADD 12834 26390 2 ")
+                        .predict(triple(recorded, 9), b.q, 1./60, recorded[39]);
+            }
         }
         // A remote target must not even be transformed while solving this contact.
         for (var c : m.all.subList(original, m.all.size())) {
@@ -878,6 +885,7 @@ class Replay {
         run("keel115");
         run("keel121");
         run("keel124");
+        run("keel132");
         run("sky100");
         run("seam");
         run("slip");

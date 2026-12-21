@@ -1524,7 +1524,7 @@ class ContactSolver {
         else at.set(pressurePoint);
     }
 
-    private final Vector3d leading = new Vector3d();
+    private final Vector3d leading = new Vector3d(), entryPressure = new Vector3d();
     private final Vector3d[] features = {new Vector3d(), new Vector3d(), new Vector3d()};
     private final double[] featureSpeeds = new double[3];
 
@@ -1724,6 +1724,12 @@ class ContactSolver {
         return t;
     }
 
+    private double elasticDepth(TrialCell x, TrialCell y) {
+        int a = x.face(normal, u.end), b = y.face(normal, v.end);
+        return x.ramp(a, x.size.get(a)) * Math.abs(normal.dot(u.end[a]))
+                + y.ramp(b, y.size.get(b)) * Math.abs(normal.dot(v.end[b]));
+    }
+
     double solve(double dt) {
         clearLoads();
         double paid = 0;
@@ -1765,6 +1771,27 @@ class ContactSolver {
                 double duration = (depart - t) * dt;
                 closingPatch(x, y, t, shift, normalSpeed, depth / duration, duration);
                 normalSpeed = relativeSpeed();
+                // During a full interval of rolling contact, the original
+                // patch can already be separating while another part of
+                // the same faces carries the new compression. Sample the
+                // other endpoint in the same momentum frame. Move the
+                // pressure centre only as far as the midpoint of the
+                // closing speed ramp requires, without increasing stroke.
+                double target = .5 * depth / duration;
+                if (resolveTies && t == 0 && depart == 1 && slip.lengthSquared() < target * target
+                        && x.q.left < x.q.price && y.q.left < y.q.price
+                        && depth <= elasticDepth(x, y)) {
+                    entryPressure.set(at);
+                    double endShift = -.525 * dt;
+                    at.set(x.y).lerp(y.y, .5);
+                    projectPair(x, u, y, v, 1, 4);
+                    at.fma(endShift, transport);
+                    closingPatch(x, y, 1, endShift, relativeSpeed(), depth / duration, duration);
+                    double gain = relativeSpeed() - normalSpeed;
+                    if (gain > 0) at.lerp(entryPressure, 1 - Math.min(1, (target - normalSpeed) / gain));
+                    else at.set(entryPressure);
+                    normalSpeed = relativeSpeed();
+                }
             }
             slip.fma(-normalSpeed, normal);
             double ratio = Math.min(shear(x), shear(y));
