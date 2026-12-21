@@ -192,6 +192,25 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
         });
     }
 
+    /** Re-read the owned cell on the server thread after a visible state change.
+     * This checks the physical sample only. It grants no permission to edit.
+     */
+    public boolean unchangedHullMaterial(ServerLevel level, ShipHandle ship, ShipBuild.Voxel surveyed,
+            BlockState current) {
+        if (!level.getServer().isSameThread() || current.isAir()) return false;
+        var dimension = ships.collisionDimension(ship);
+        if (dimension == null || ships.levelOf(dimension) != level) return false;
+        var c = surveyed.cell();
+        var chunk = level.getChunkSource().getChunkNow(c.x() >> 4, c.z() >> 4);
+        var at = new BlockPos(c.x(), c.y(), c.z());
+        if (chunk == null || chunk.getBlockState(at) != current || !ships.ownsCollisionCell(ship, level, at))
+            return false;
+        var sample = readMaterial(level, at);
+        if (!sample.isAvailable()) return false;
+        kotlin.Pair<Double, ?> info = BlockStateInfo.INSTANCE.get(current);
+        return info != null && surveyed.matchesSample(current.toString(), sample.orElseThrow(), info.getFirst());
+    }
+
     private VsHullSurvey.Hull binding(ShipHandle ship, ServerLevel level) {
         if (!level.getServer().isSameThread()) throw new IllegalStateException("off-thread hull survey");
         var dimension = ships.collisionDimension(ship);

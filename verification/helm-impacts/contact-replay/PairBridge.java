@@ -56,6 +56,7 @@ final class PairBridge implements ShipContact.Reaction {
         // Keel120 lost power to 23 surviving conduits. The alert indicator
         // changed on the west-facing engineering console in the same tick range.
         for (String state : new String[]{"power_conduit}[load=1]", "power_conduit_strategic}[load=1]",
+                "power_conduit_supercapital}[load=1]",
                 "engineering_console}[alert_level=1,facing=west]", "computer_station}[alert_level=1,facing=west]"}) {
             var initial = "Block{voidcraft:" + state;
             var cell = new ContactMaterial.Cell(0, -28669963, 133, 12290060, initial,

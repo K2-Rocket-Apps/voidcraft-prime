@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.vs.contact;
 
+import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
+import dev.voidcraft.model.block.BlockCollisionBox;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import java.nio.file.Files;
@@ -58,7 +61,42 @@ final class ShipBuildTest {
         } catch (IllegalStateException expected) { }
     }
 
+    // In the Endeavour 5 vs 3 flight the 1,450th edit saw the core go offline.
+    private static void powerCut() {
+        var r = new ContactMaterial.Resistance(409000, .32444987775061124);
+        var on = "Block{voidcraft:transporter_core}[charge=0,condition=active,facing=west,motion=idle]";
+        var off = on.replace("active", "offline");
+        java.util.function.Function<String, ShipBuild.Voxel> read = state -> new ShipBuild.Voxel(
+                new ContactMaterial.Cell(0, -28669946, 130, 12290053, state, r), 1000);
+        var original = read.apply(on);
+        var fresh = read.apply(off);
+        var core = new Sample(new BlockTypeId("voidcraft", "transporter_core"), true, 2, 3);
+        var measured = new ShipBuild.Voxel(ContactMaterial.Cell.sampled(0, 1, 2, 3, on, core), 1000);
+        if (!measured.matchesSample(off, core, 1000) || measured.matchesSample(off, Sample.EMPTY, 1000)
+                || measured.matchesSample(off, new Sample(new BlockTypeId("voidcraft", "transporter_core_light"), true, 2, 3), 1000)
+                || measured.matchesSample(off, core, Double.NaN)
+                || measured.matchesSample(off, new Sample(new BlockTypeId("minecraft", "bedrock"), true, -1, 0), 1000)
+                || measured.matchesSample(off, new Sample(core.type(), true, 2, 3, java.util.List.of(
+                        new BlockCollisionBox(0, 0, 0, 1, .5, 1), new BlockCollisionBox(0, .5, 0, 1, 1, 1))), 1000))
+            throw new AssertionError("invalid or changed resurvey");
+
+        if (!original.sameMaterial(fresh) || !fresh.sameMaterial(original))
+            throw new AssertionError("power indicator lost the outstanding edit");
+        for (var changed : new String[]{off.replace("west", "east"), off.replace("charge=0", "charge=1"),
+                off.replace("idle", "charging"), off.replace("core", "core_light"), off.replace("offline", "damaged")})
+            if (original.sameMaterial(read.apply(changed))) throw new AssertionError(changed);
+        if (original.sameMaterial(null) || original.sameMaterial(new ShipBuild.Voxel(fresh.cell(), 999))
+                || original.sameMaterial(new ShipBuild.Voxel(new ContactMaterial.Cell(1, -28669946, 130, 12290053, off, r), 1000))
+                || original.sameMaterial(new ShipBuild.Voxel(new ContactMaterial.Cell(0, -28669946, 130, 12290054, off, r), 1000))
+                || original.sameMaterial(new ShipBuild.Voxel(new ContactMaterial.Cell(0, -28669946, 130, 12290053,
+                        off, new ContactMaterial.Resistance(409001, r.slip())), 1000))
+                || original.sameMaterial(new ShipBuild.Voxel(new ContactMaterial.Cell(0, -28669946, 130, 12290053,
+                        off, r, false, new BlockCollisionBox(0, 0, 0, 1, .5, 1)), 1000)))
+            throw new AssertionError("different physical voxel");
+    }
+
     public static void main(String[] args) throws Exception {
+        powerCut();
         var poses = Files.readAllLines(Path.of("approach100.txt"));
         var a = Replay.body(poses.get(0));
         var b = Replay.body(poses.get(1));

@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs.contact;
 
+import dev.voidcraft.domain.collision.CollisionMaterialPort.Sample;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -19,6 +20,28 @@ public final class ShipBuild implements AutoCloseable {
             Objects.requireNonNull(cell);
             if (!(kilograms > 0 && Double.isFinite(kilograms)))
                 throw new IllegalArgumentException("invalid measured voxel mass");
+        }
+
+        /** Replacements may have become empty, protected or multi-box since the original survey. */
+        public boolean matchesSample(String state, Sample sample, double mass) {
+            if (mass != kilograms || sample.shape().size() != 1 || state == null
+                    || !state.startsWith("Block{" + sample.type() + "}")) return false;
+            try {
+                return sameMaterial(new Voxel(ContactMaterial.Cell.sampled(
+                        cell.side(), cell.x(), cell.y(), cell.z(), state, sample), mass));
+            } catch (IllegalArgumentException unsupported) {
+                return false;
+            }
+        }
+
+        /** Structural comparison only. The server must still bind the ship and authorize the edit. */
+        boolean sameMaterial(Voxel fresh) {
+            if (fresh == null || kilograms != fresh.kilograms) return false;
+            var other = fresh.cell;
+            return cell.side() == other.side() && cell.x() == other.x() && cell.y() == other.y()
+                    && cell.z() == other.z() && !cell.protectedTerrain() && !other.protectedTerrain()
+                    && cell.resistance().equals(other.resistance()) && cell.shape().equals(other.shape())
+                    && cell.sameStructure(other.state());
         }
     }
 

@@ -82,6 +82,7 @@ public final class ContactMaterial {
             if (next.length() != state.length() || !state.startsWith("Block{voidcraft:")) return false;
             int level;
             if (state.startsWith("Block{voidcraft:power_conduit}[load=")
+                    || state.startsWith("Block{voidcraft:power_conduit_supercapital}[load=")
                     || state.startsWith("Block{voidcraft:power_conduit_strategic}[load=")) {
                 level = state.indexOf('=') + 1;
                 if (level + 2 != state.length() || !state.endsWith("]")) return false;
