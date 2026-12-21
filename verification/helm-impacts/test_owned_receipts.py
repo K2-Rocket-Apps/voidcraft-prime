@@ -161,3 +161,28 @@ class OwnedReceipts(unittest.TestCase):
         for kind in ('RESPONSE','MAPPED','PRECHECK','REVIEWED','STEP'):
             with self.subTest(kind=kind), self.assertRaises(ValueError):
                 audit(trace[:11]+[' VCERODE '+kind+' 23 0 0 2 2']+trace[11:])
+
+    def test_pair_termination_uses_actual_dimension_steps_and_final_acknowledgements(self):
+        from owned_receipts import audit_pair_stop
+        # Orbit 169's last power conduit. Local 5442 is global callback 32651.
+        rows = [
+            'VCERODE STOCK 0 -28669950 129 12290035', 'VCERODE STOCK 1 15 7 30',
+            'VCPAIR LOCAL 32645 5441', 'VCERODE CLAIM true 32645 pair',
+            'VCPAIR RESULT 32645 0 0 0 1 0 0 0 0 35 0 0 0',
+            'VCPAIR LOCAL 32651 5442', 'VCERODE PRECHECK 5442 true 40 0',
+            'VCERODE SENT 5442 true 0 0', 'VCPAIR RESULT 32651 40 40 8 9 0 1 0 5 83 0 0 3',
+            'VCPAIR STOP 0 1 1 true', 'VCERODE LOSS 5442 0 0 -28669950 129 12290035',
+            'VCERODE EDIT 850 0 1 0 100 90 400']
+        saved = {(15, 7, 30)}
+        self.assertEqual(audit_pair_stop(rows, saved), (40, 8, 1, (1, 0)))
+        for old, new in [('STOP 0 1 1 true','STOP 0 1 0 false'), ('STOP','NO'),
+                         ('LOCAL 32651 5442', 'LOCAL 32651 5443'), ('SENT 5442 true','SENT 5442 false'),
+                         ('LOSS 5442','LOSS 32651'), ('RESULT 32651','RESULT 32650'), ('40 40','40 20'),
+                         ('40 40','40 nan'), ('8 9 0 1', '8 9 1 1'), ('EDIT','NO'), ('PRECHECK','NO')]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                audit_pair_stop([line.replace(old, new) for line in rows], saved)
+        for extra in (rows[5], rows[7], rows[8], 'VCERODE FAULT pair 32657 1 0', 'PHYSICS THREAD CRASHED'):
+            with self.assertRaises(ValueError):
+                audit_pair_stop(rows + [extra], saved)
+        with self.assertRaises(ValueError):
+            audit_pair_stop(rows, saved | {(-28669950, 129, 12290035)})

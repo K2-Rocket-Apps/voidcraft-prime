@@ -94,7 +94,9 @@ public final class ShipContact {
     private final ContactEdits edits;
     private final ShedMass left, right;
     private final Vector3d previousA = new Vector3d(), previousB = new Vector3d();
-    private boolean busy;
+    private final Object lifecycle = new Object();
+    private volatile boolean stopping;
+    private volatile boolean busy;
     private boolean loaded;
     private Body observedA, observedB;
     private double observedDelta;
@@ -168,7 +170,8 @@ public final class ShipContact {
 
     /** Filter lead check for an eligible pair. Margin bounds extra point travel in metres. */
     public double entryGap(Sample a, Sample b, double seconds, double margin) {
-        if (busy || observedA != null || solver.failureCount != 0 || edits.drained()) return Double.NEGATIVE_INFINITY;
+        if (stopping || busy || observedA != null || solver.failureCount != 0 || edits.drained())
+            return Double.NEGATIVE_INFINITY;
         var first = a.body();
         var second = b.body();
         double gap = Envelope.entryGap(solver, first, second, seconds, margin);
@@ -183,7 +186,8 @@ public final class ShipContact {
     }
 
     public double releaseGap(Sample a, Sample b, double dt, double margin) {
-        if (busy || stale || loaded || !left.settled(a.origin(), previousA) || !right.settled(b.origin(), previousB))
+        if (stopping || busy || stale || loaded || !left.settled(a.origin(), previousA)
+                || !right.settled(b.origin(), previousB))
             return Double.NEGATIVE_INFINITY;
         var first = a.body();
         var second = b.body();
@@ -199,11 +203,14 @@ public final class ShipContact {
     /** A refusal returns null. The caller must retain ownership and handle the failed interval. */
     public Result step(long id, Sample a, Sample b, Drive driveA, Drive driveB, double dt, int budget,
             Permission permission, Reaction reaction) {
-        if (busy) throw new IllegalStateException("nested host callback");
         Objects.requireNonNull(permission);
         Objects.requireNonNull(reaction);
         if (!(dt > 0 && Double.isFinite(dt) && budget > 0)) throw new IllegalArgumentException("invalid interval");
-        busy = true;
+        synchronized (lifecycle) {
+            if (busy) throw new IllegalStateException("nested host callback");
+            if (stopping) return null;
+            busy = true;
+        }
         try {
             var hostA = a.body();
             var hostB = b.body();
@@ -250,8 +257,28 @@ public final class ShipContact {
             return new Result(out.spent(), out.materialWork(), (left.energy - beforeA) + (right.energy - beforeB),
                     out.passes(), out.firstReceipt(), out.receiptEnd(), applied);
         } finally {
-            busy = false;
+            synchronized (lifecycle) {
+                busy = false;
+                if (stopping) edits.seal();
+            }
         }
+    }
+
+    /**
+     * Terminal server shutdown only, after retiring this pair from dispatch.
+     * Refuse new intervals even if a host submission is still publishing.
+     * Never wait on physics or hold the gate while calling either host.
+     * False leaves the contact owned for a later poll or durable recovery.
+     * Only the normal, revalidating server writer may acknowledge the tail.
+     */
+    public boolean stopAndDrain(EditWindow window, java.util.function.LongSupplier clock, Runnable writer) {
+        synchronized (lifecycle) {
+            stopping = true;
+            if (busy) return false;
+            edits.seal();
+        }
+        if (!edits.drained()) window.drain(clock, writer);
+        return edits.drained();
     }
 
     public void seal() { edits.seal(); }

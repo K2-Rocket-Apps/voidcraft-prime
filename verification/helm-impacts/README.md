@@ -2343,3 +2343,38 @@ itself. They can verify integration after submission, never authorize
 the same collision a second time. The earlier forecast still missed
 loads, five native witness checks crossed motion generation changes,
 and the wreck never entered sustained static support. Acceptance failed.
+
+### Pair shutdown during a pending hull edit
+
+Orbit 169 closed the integrated server with 153 failures and 152 confirmed
+removals. The stock survey and save both contained the power conduit at
+(-28669950, 129, 12290035). Its load indicator changed, but it was still
+present. The last failure belonged to dimension step 5442, global callback
+32651. Comparing those two identifiers directly misattributes the edit.
+
+For the isolated two-ship handler, record each VCPAIR LOCAL before its
+result, VCERODE PRECHECK and SENT for each submitted reaction, and VCPAIR
+STOP with confirmed count before the shutdown pass, issued count, final
+confirmed count and the boolean returned by stopAndDrain. Keep recording
+the original STOCK, LOSS and EDIT rows. After a complete world save,
+extract the remaining shipyard coordinates independently and run this
+from verification/helm-impacts with the two paths as arguments.
+
+```sh
+python3 - client.log.gz census <<'PY'
+import gzip, sys
+from owned_receipts import audit_pair_stop
+with open(sys.argv[2]) as f:
+    saved = {tuple(map(int, line.split('=')[0].split(','))) for line in f}
+with gzip.open(sys.argv[1], 'rt') as f:
+    print(audit_pair_stop(f, saved))
+PY
+```
+
+The result gives contact work in joules, energy exported with failed
+material in joules, edits confirmed during shutdown, and saved losses by
+side. A pass covers only the terminal server delivery of this held pair.
+It cannot certify a clean release, replication before reversal, persistence
+of partial deformation or recovery after a process crash. A false return
+from stopAndDrain requires another poll or durable recovery. Never clear an
+undelivered contact on the strength of a shutdown notification.

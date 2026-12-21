@@ -9,7 +9,7 @@ import org.joml.Vector3d;
 final class PairBridge implements ShipContact.Reaction {
     ShipContact pair;
     int sent, reviews;
-    boolean accept;
+    boolean accept, stopOnSubmit;
     ShipContact.Proposal pending;
 
     @Override public boolean review(ShipContact.Proposal proposal) {
@@ -22,6 +22,12 @@ final class PairBridge implements ShipContact.Reaction {
 
     @Override public boolean submit() {
         if (pair.issued() != 0 || pending == null) throw new AssertionError("incorrect submission order");
+        if (accept && stopOnSubmit) {
+            var check = java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                    pair.stopAndDrain(new EditWindow(1), () -> 0, () -> { throw new AssertionError("premature drain"); }));
+            if (check.orTimeout(2, java.util.concurrent.TimeUnit.SECONDS).join())
+                throw new AssertionError("shutdown raced past host submission");
+        }
         sent++;
         return accept;
     }
@@ -199,13 +205,14 @@ final class PairBridge implements ShipContact.Reaction {
             if (pair.step(i, x, y, free, free, dt, 32, (c,p,r) -> false, this) != null || sent != start + 1)
                 throw new AssertionError("bypassed cell veto");
             accept = true;
+            stopOnSubmit = partial;
             var paid = pair.step(i, x, y, free, free, dt, 32, allowed, this);
             if (paid == null || paid.work() <= 0 || paid.material() <= 0 || sent != start + 2
                     || !first.equals(pending.impulse()) || paid.end() != pair.issued())
                 throw new AssertionError("retry failed " + paid + " sends=" + sent + " distance=" + first.distance(pending.impulse()));
             try {
-                pair.step(i, x, y, free, free, dt, 32, allowed, this);
-                throw new AssertionError("duplicate accepted");
+                var duplicate = pair.step(i, x, y, free, free, dt, 32, allowed, this);
+                if (!stopOnSubmit || duplicate != null) throw new AssertionError("duplicate accepted");
             } catch (IllegalStateException expected) { }
             if (sent != start + 2 || reviews < 2) throw new AssertionError("duplicate impulse");
             advance(reference, a, b, dt, paid);
@@ -247,14 +254,25 @@ final class PairBridge implements ShipContact.Reaction {
                 continue;
             }
             if (!partial || !(paid.exported() > 0)) throw new AssertionError("missing load history or export");
-            pair.seal();
+            // Orbit 169 closed with 153 paid cuts and only 152 confirmations.
+            // Simulate the last missing acknowledgement on this complete pair.
             withheld(pair);
-            if (pair.drained()) throw new AssertionError("lost paid work");
             for (int j = 0; j < pair.issued(); j++) {
                 if (!kg.containsKey(pair.cell(j)) || pair.failedAt(j) != i) throw new AssertionError("wrong cut");
-                pair.confirm(j, pair.cell(j));
+                if (j + 1 < pair.issued()) pair.confirm(j, pair.cell(j));
             }
-            if (!pair.drained()) throw new AssertionError("undelivered");
+            var window = new EditWindow(100);
+            Runnable unexpected = () -> { throw new AssertionError("duplicate or unbudgeted drain"); };
+            if (pair.stopAndDrain(window, () -> 0, unexpected)) throw new AssertionError("lost tail");
+            if (pair.step(i + 1, x, y, free, free, dt, 32, allowed, this) != null || sent != start + 2)
+                throw new AssertionError("reopened contact during shutdown");
+            window.beginTick();
+            if (pair.stopAndDrain(window, () -> 0, () -> {})) throw new AssertionError("unconfirmed tail");
+            if (!pair.stopAndDrain(window, () -> 1, () -> {
+                int last = pair.applied();
+                pair.confirm(last, pair.cell(last));
+            }) || !pair.stopAndDrain(window, () -> 2, unexpected) || !pair.drained())
+                throw new AssertionError("undelivered tail");
             // Orbit 158 advanced from 730 to 734 server edits between two reads
             // of one physics interval. Geometry and work must share one snapshot.
             if (paid.applied() != 0 || pair.applied() != paid.end() || paid.end() <= paid.applied())

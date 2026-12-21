@@ -38,9 +38,13 @@ def audit(lines):
 
 def saved_losses(lines, saved):
     """Reconcile a pair's complete shipyard census, including deferred receipt output."""
+    return _saved_losses(lines, saved, [])
+
+
+def _saved_losses(lines, saved, batches):
     stock, lost = {}, set()
     counts = [0, 0]
-    failures, edits, batches = [], [], []
+    failures, edits = [], []
     for line in lines:
         row = line.partition('VCERODE ')[2].split()
         if not row:
@@ -72,6 +76,61 @@ def saved_losses(lines, saved):
         cursor = end
     require(cursor == len(failures) == len(edits), 'unconfirmed failures')
     return tuple(counts)
+
+
+def audit_pair_stop(lines, saved):
+    """Check one isolated pair terminated while held. This does not prove release or host integration."""
+    records, batches, work, exported = [], [], [], []
+    active = previous = claimed = checked = shutdown = None
+    issued = applied = 0
+    sent = False
+    for line in lines:
+        require('PHYSICS THREAD CRASHED' not in line and 'VCERODE FAULT' not in line, 'failed flight')
+        pair = line.partition('VCPAIR ')[2].split()
+        event = line.partition('VCERODE ')[2].split()
+        if pair[:1] == ['LOCAL']:
+            require(not active and not shutdown, 'out of order samples')
+            active = tuple(map(int, pair[1:]))
+            step, local = active
+            require(not previous or (step > previous[0] and local == previous[1]+1), 'lost interval')
+        elif event[:1] == ['CLAIM']:
+            require(active and not claimed and event[1:] == ['true', str(active[0]), 'pair'], 'invalid claim')
+            claimed = active
+        elif event[:1] == ['PRECHECK']:
+            require(active and checked is None and event[1:3] == [str(active[1]), 'true']
+                    and int(event[4]) == issued, 'invalid proposal')
+            checked = float(event[3])
+        elif event[:1] == ['SENT']:
+            require(active and checked is not None and not sent
+                    and event[1:] == [str(active[1]), 'true', str(issued), str(issued)], 'invalid submission')
+            sent = True
+        elif pair[:1] == ['RESULT']:
+            require(active and claimed and len(pair) == 14 and int(pair[1]) == active[0], 'invalid result')
+            cost, material, energy = map(float, pair[2:5])
+            passes, first, end, confirmed = map(int, pair[5:9])
+            require(all(map(math.isfinite, (cost, material, energy))) and min(cost, material) >= 0
+                    and math.isclose(cost, material, abs_tol=.01), 'invalid work')
+            require((sent and checked == cost) or (not sent and checked is None and cost == 0),
+                    'missing submission')
+            require(0 < passes <= 32 and issued == first <= end and applied <= confirmed <= first
+                    and (cost > 0 or first == end), 'invalid receipt range')
+            issued, applied = end, confirmed
+            batches.append((active[1], end))
+            work.append(cost)
+            exported.append(energy)
+            previous, active, checked, sent = active, None, None, False
+        elif pair[:1] == ['STOP']:
+            require(previous and not active and not shutdown and pair[-1] == 'true', 'unsettled stop')
+            shutdown = tuple(map(int, pair[1:-1]))
+            start, count, final = shutdown
+            require(applied <= start <= issued == count == final, 'unpaid shutdown tail')
+        elif event[:1] in (['STOCK'], ['LOSS'], ['EDIT']):
+            records.append(line)
+        elif event[:1] in (['STEP'], ['RETURN']) or pair[:1] in (['REJECTION'], ['STALL']):
+            raise ValueError('expected one held contact')
+    require(shutdown and not active, 'missing shutdown handoff')
+    counts = _saved_losses(records, saved, batches)
+    return math.fsum(work), math.fsum(exported), issued - shutdown[0], counts
 
 
 def audit_drain(lines, saved_losses):
