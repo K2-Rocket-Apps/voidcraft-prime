@@ -270,6 +270,39 @@ class VsPairContactTest {
     }
 
     @Test
+    void missingSecondDrainExpiresAtTheNextLocalCallbackOnly() throws IOException {
+        var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
+        var contact = prepare(install(9, poses.get(0)), install(5, poses.get(1)));
+        var pair = new VsPairContact(new VsContactFilters(), contact, "space", 9, ids.get(9L), 5, ids.get(5L));
+        var clock = new HashMap<>(Map.of(space, 1L));
+        var left = ((ForceWindow.Body) ships.get(9L)).contactSlot();
+        var right = ((ForceWindow.Body) ships.get(5L)).contactSlot();
+        try (var first = VsContactDispatch.at(level, space, clock, 1, ids, ids::get);
+                var next = VsContactDispatch.at(level, space, clock, 2, ids, ids::get)) {
+            assertTrue(pair.arm(first, DT, 3 * DT, .02, new Vector3d(), 32,
+                    (cell, before, after) -> true, () -> failures++));
+            drain(9);
+            clock.put(new DimensionKey("minecraft", "overworld"), 99L);
+            assertFalse(pair.arm(next, DT, 3 * DT, .02, new Vector3d(), 32,
+                    (cell, before, after) -> true, () -> failures++));
+            assertTrue(left.armed() && right.armed());
+            assertEquals(0, failures);
+            assertFalse(pair.retire(0));
+            clock.put(space, 2L);
+            assertFalse(pair.arm(next, DT, 3 * DT, .02, new Vector3d(), 32,
+                    (cell, before, after) -> true, () -> failures++));
+            assertEquals(1, failures);
+            assertFalse(left.armed() || right.armed());
+            assertTrue(pair.retire(0));
+            drain(5);
+            assertTrue(forces.isEmpty());
+            assertEquals(0, disables);
+            assertEquals(0, contact.issued());
+        }
+        assertEquals(1, failures);
+    }
+
+    @Test
     void cancelledIntervalNotifiesOwnerBeforeTerminalStopCompletes() throws IOException {
         var poses = Files.readAllLines(DATA.resolve("approach100.txt"));
         var contact = prepare(install(9, poses.get(0)), install(5, poses.get(1)));

@@ -103,6 +103,12 @@ final class VsContactDispatch implements AutoCloseable {
                 && member.ship.equals(live.apply(member.id));
     }
 
+    // The physics owner calls this before arming a replacement. Skipping a
+    // host queue (for example on unload) leaves no second drain to cancel us.
+    void expire() {
+        if (!closed && step != current.getAsLong()) close();
+    }
+
     private boolean valid(Binding a, Binding b) {
         return !closed && step > 0 && step == current.getAsLong() && dimension.equals(level.getDimension())
                 && present(a) && (b == null || a.id != b.id && present(b) && !a.ship.ship().equals(b.ship.ship()));

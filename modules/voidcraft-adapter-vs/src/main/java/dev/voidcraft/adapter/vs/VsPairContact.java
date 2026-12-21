@@ -25,7 +25,8 @@ final class VsPairContact {
     private long last;
     private boolean held, failed, released;
     private final CountDownLatch retired = new CountDownLatch(1);
-    private boolean pending, stopping;
+    private VsContactDispatch pending;
+    private boolean stopping;
     private ShipContact.Result result;
 
     VsPairContact(VsContactFilters filters, ShipContact contact, String dimension,
@@ -42,14 +43,18 @@ final class VsPairContact {
 
     boolean arm(VsContactDispatch dispatch, double dt, double horizon, double margin,
             Vector3dc gravity, int budget, ShipContact.Permission permission, Runnable rejected) {
+        // Only the physics thread writes pending. Expire the old queue even
+        // when the server has requested retirement. A missing local interval
+        // must reject once and detach both slots before any new submission.
+        if (pending != null) pending.expire();
         if (failed || released || !(dt > 0 && dt <= horizon && horizon <= .1)
                 || !(margin >= 0 && Double.isFinite(margin)) || !gravity.isFinite() || budget <= 0) return false;
         Objects.requireNonNull(permission);
         Objects.requireNonNull(rejected);
         var acceleration = new Vector3d(gravity);
         synchronized (retired) {
-            if (stopping || pending) return false;
-            pending = true;
+            if (stopping || pending != null) return false;
+            pending = Objects.requireNonNull(dispatch);
         }
         boolean armed = false;
         try {
@@ -72,7 +77,7 @@ final class VsPairContact {
 
     private void finish() {
         synchronized (retired) {
-            pending = false;
+            pending = null;
             if (stopping) closeProducer();
         }
     }
@@ -88,7 +93,7 @@ final class VsPairContact {
         if (waitNanos < 0) throw new IllegalArgumentException("negative wait");
         synchronized (retired) {
             stopping = true;
-            if (!pending) closeProducer();
+            if (pending == null) closeProducer();
         }
         try {
             return retired.await(waitNanos, TimeUnit.NANOSECONDS);
