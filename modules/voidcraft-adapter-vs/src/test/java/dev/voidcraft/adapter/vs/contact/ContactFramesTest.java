@@ -68,6 +68,32 @@ class ContactFramesTest {
     }
 
     @Test
+    void oneCoalescedWakeSendsTheFinalPoseThenResumesNativeDrawingExactlyOnce() {
+        var events = new java.util.ArrayList<String>();
+        Runnable drain = () -> frames.sendNext(batch -> events.add("pose " + batch.last()), () -> events.add("resume"));
+        drain.run();
+        send(9, shape(a, .5));
+        send(10, shape(b, 0));
+        frames.finish();
+        drain.run();
+        assertEquals(List.of("pose 10", "resume"), events);
+        drain.run();
+        assertEquals(2, events.size());
+    }
+
+    @Test
+    void aFailedFinalSendCannotSignalACompleteHandoff() {
+        send(7);
+        frames.finish();
+        assertThrows(IllegalStateException.class, () -> frames.sendNext(batch -> {
+            throw new IllegalStateException("disconnected");
+        }, () -> { throw new AssertionError(); }));
+        assertTrue(frames.invalid());
+        frames.sendNext(batch -> { throw new AssertionError(); }, () -> { throw new AssertionError(); });
+        assertFalse(frames.finished());
+    }
+
+    @Test
     void releaseWaitsForTheLastBatchAndCannotRestartTheOldSurvey() {
         send(4, shape(a, 0));
         send(5);

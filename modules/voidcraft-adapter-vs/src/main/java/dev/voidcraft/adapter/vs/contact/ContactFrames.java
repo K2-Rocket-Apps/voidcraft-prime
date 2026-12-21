@@ -26,6 +26,7 @@ public final class ContactFrames implements Consumer<Geometry> {
     private final IdentityHashMap<Cell, Integer> index = new IdentityHashMap<>();
     private final AtomicReference<Buffer> pending;
     private Buffer spare;
+    private boolean resumed, sending;
     private long prior;
     private boolean started, deformed;
     private volatile boolean invalid, closed;
@@ -110,6 +111,30 @@ public final class ContactFrames implements Consumer<Geometry> {
         buffer.end = null;
         buffer.count = 0;
         return new Batch(buffer.first, end.step(), end.left(), end.right(), changes);
+    }
+
+    /**
+     * Server thread only, as an alternative to polling manually. The last
+     * geometry change and release can share a single wake. Queue both on
+     * the same ordered connection before returning. An interrupted stream
+     * needs a fresh survey because the drained delta cannot be replayed.
+     */
+    public void sendNext(Consumer<Batch> send, Runnable resume) {
+        if (resumed || sending || invalid) return;
+        sending = true;
+        try {
+            var frame = poll();
+            if (frame != null) send.accept(frame);
+            if (finished()) {
+                resume.run();
+                resumed = true;
+            }
+        } catch (RuntimeException failure) {
+            invalid = true;
+            throw failure;
+        } finally {
+            sending = false;
+        }
     }
 
     /** Physics writer only, after native collision has resumed for both ships. */
