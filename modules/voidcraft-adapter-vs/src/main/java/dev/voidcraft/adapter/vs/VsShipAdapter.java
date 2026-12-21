@@ -244,11 +244,13 @@ public final class VsShipAdapter {
      * Issue #279: one ticket at each chunk Valkyrien Skies' physics has to hold for a ship to keep moving,
      * at the chunk's own position, which is the only kind the engine counts ({@link ShipPhysicsResidency}).
      * Timed like {@link #BLOCK_RESIDENCY_TICKET}, and for the same reason: renewed while needed, it simply
-     * lapses after, with no release path to forget and nothing written to the saved forced-chunk state.
+     * lapses after, with nothing written to the saved forced-chunk state. Minecraft already indexes
+     * tickets by position. Distinguish their owners within each chunk, so unloading one ship after
+     * an impact cannot remove the other ship's coverage until its next renewal.
      */
-    private static final TicketType<ChunkPos> PHYSICS_RESIDENCY_TICKET = TicketType.create(
+    static final TicketType<ShipKey> PHYSICS_RESIDENCY_TICKET = TicketType.create(
             "voidcraft_ship_physics_residency",
-            Comparator.comparingLong(ChunkPos::toLong),
+            Comparator.comparingLong(ShipKey::value),
             ShipPhysicsResidency.TICKET_LIFESPAN_TICKS);
 
     /**
@@ -1629,7 +1631,7 @@ public final class VsShipAdapter {
         record.activeChunkCount(active.getSize());
         active.forEach((chunkX, chunkZ) -> {
             if (changed || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
-                ticketPhysics(level, chunkX, chunkZ);
+                ticketPhysics(level, record.key(), chunkX, chunkZ);
             }
         });
         if (!worldResidency) {
@@ -1666,7 +1668,7 @@ public final class VsShipAdapter {
             for (int chunkZ = footprint.minZ(); chunkZ <= footprint.maxZ(); chunkZ++) {
                 if (last == null || !last.contains(chunkX, chunkZ)
                         || ShipPhysicsResidency.renewsOn(chunkX, chunkZ, now)) {
-                    ticketPhysics(level, chunkX, chunkZ);
+                    ticketPhysics(level, record.key(), chunkX, chunkZ);
                 }
             }
         }
@@ -1710,15 +1712,15 @@ public final class VsShipAdapter {
         for (int chunkX = last.minX(); chunkX <= last.maxX(); chunkX++) {
             for (int chunkZ = last.minZ(); chunkZ <= last.maxZ(); chunkZ++) {
                 ChunkPos pos = new ChunkPos(chunkX, chunkZ);
-                level.getChunkSource().removeRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, pos);
+                level.getChunkSource().removeRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, record.key());
             }
         }
     }
 
     /** A ticking ticket at one chunk's own position (level 32: the engine reads only ticking chunks). */
-    private static void ticketPhysics(ServerLevel level, int chunkX, int chunkZ) {
+    private static void ticketPhysics(ServerLevel level, ShipKey owner, int chunkX, int chunkZ) {
         ChunkPos pos = new ChunkPos(chunkX, chunkZ);
-        level.getChunkSource().addRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, pos);
+        level.getChunkSource().addRegionTicket(PHYSICS_RESIDENCY_TICKET, pos, 1, owner);
     }
 
     /**

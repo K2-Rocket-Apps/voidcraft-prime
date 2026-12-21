@@ -3,6 +3,8 @@ package dev.voidcraft.adapter.vs;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.ship.ShipKey;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -14,6 +16,20 @@ import org.junit.jupiter.api.Test;
  * question these cannot answer; that every chunk is covered and renewed in time is not.
  */
 class ShipPhysicsResidencyTest {
+
+    @Test
+    void releasingOneWreckCannotRevokeTheOtherHullsTicketAtTheSameChunk() {
+        // DistanceManager orders tickets within each position. Equal entries
+        // coalesce, so a key consisting only of that position loses one owner.
+        var tickets = new TreeSet<>(VsShipAdapter.PHYSICS_RESIDENCY_TICKET.getComparator());
+        assertTrue(tickets.add(new ShipKey(6)));
+        assertTrue(tickets.add(new ShipKey(7)));
+        tickets.add(new ShipKey(7));
+        assertEquals(2, tickets.size());
+        assertTrue(tickets.remove(new ShipKey(6)));
+        assertEquals(1, tickets.size());
+        assertTrue(tickets.contains(new ShipKey(7)));
+    }
 
     @Test
     @DisplayName("the world footprint covers her bound, padded, and reaches ahead along her velocity only")
