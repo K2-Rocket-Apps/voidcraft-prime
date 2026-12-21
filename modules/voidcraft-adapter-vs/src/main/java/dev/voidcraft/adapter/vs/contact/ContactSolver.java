@@ -1926,6 +1926,7 @@ class ContactSolver {
             if (path != null) path.peak(x, y);
             double t = sweep(x, y);
             if (t > 1) continue;
+            if (path != null) depth = path.stroke(x, y, depart, depth);
             boolean floor = Double.isInfinite(rightBody.mass)
                     && (!excavate || y.q.c.protectedTerrain());
             boolean plane = floor && onTop(x, y);
@@ -2650,9 +2651,9 @@ class ContactSolver {
             if (path != null) {
                 if (!clearPath(path, a, b)) return null;
             } else if (work > 0 && Double.isFinite(b.mass)
-                    && ClassicCompression.scheduled(u) && ClassicCompression.scheduled(v)
-                    && b.p.sub(a.p, axis).dot(b.v.sub(a.v, lever)) < 0
-                    && axis.dot(lever.fma(1 / a.mass + 1 / b.mass, p)) > 0) {
+                    && ClassicCompression.scheduled(u) && ClassicCompression.scheduled(v)) {
+                // A rolling hull can still compress one edge after its centre
+                // has begun to recede. Check the loaded surfaces themselves.
                 var check = new ClassicCompression(this);
                 check.predict(q, z, dt);
                 if (!clearPath(check, a, b)) {

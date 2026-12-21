@@ -76,7 +76,7 @@ final class ClassicCompression {
         return pose.measured && pose.drive != null && pose.drive.scheduled() != null;
     }
 
-    // Centre reversal is only an admission hint. Evaluate each pair at
+    // The closest centre pose helps find candidates. Evaluate each pair at
     // its own maximum because different parts turn at different times.
     int predict(Vector3d ma, Vector3d mb, double dt) {
         left.predict(solver.leftBody, solver.u, ma, -1, dt);
@@ -164,6 +164,16 @@ final class ClassicCompression {
             if (rise + fall > 0) time += .5 * (rise - fall) / (rise + fall);
         }
         window = time / COUNT;
+    }
+
+    // An interior peak can be followed by withdrawal. A stroke reduced
+    // for a sliding edge must still clear the measured bearing plane there.
+    // For a through sweep neither body necessarily rests on that plane.
+    double stroke(TrialCell x, TrialCell y, double exit, double swept) {
+        if (window >= 1 || exit < 1) return swept;
+        var n = solver.normal;
+        double gap = Math.abs(n.dot(y.y.sub(x.y, solver.delta)));
+        return Math.max(swept, x.radius(n, solver.u.end) + y.radius(n, solver.v.end) - gap);
     }
 
     double loadedFraction(double span) {
