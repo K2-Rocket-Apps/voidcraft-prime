@@ -41,6 +41,25 @@ final class VsContactDispatch implements AutoCloseable {
         this.live = live;
     }
 
+    @FunctionalInterface
+    interface PairStep {
+        boolean run(PhysLevel level, long step, PhysShip left, PhysShip right, HostLoads a, HostLoads b);
+    }
+
+    // Preserve survey order even when VS drains the higher id first. Check
+    // the structural owner's identities against this dispatch before arming.
+    boolean armPair(VsContactFilters.Pair pair, long leftId, PairStep solve, Runnable rejected) {
+        if (closed || pair.second() == null || !dimension.equals(pair.dimension())
+                || !pair.first().equals(survey.get(pair.firstId()))
+                || !pair.second().equals(survey.get(pair.secondId()))
+                || leftId != pair.firstId() && leftId != pair.secondId()) return false;
+        long rightId = leftId == pair.firstId() ? pair.secondId() : pair.firstId();
+        var left = level.getShipById(leftId);
+        var right = level.getShipById(rightId);
+        return left != null && right != null && left.getId() == leftId && right.getId() == rightId
+                && arm(left, right, (a, b) -> solve.run(level, step, left, right, a, b), rejected);
+    }
+
     boolean arm(PhysShip first, PhysShip second, BiPredicate<HostLoads, HostLoads> submit, Runnable rejected) {
         if (closed || window != null || !(first instanceof ForceWindow.Body left)
                 || second != null && !(second instanceof ForceWindow.Body)
