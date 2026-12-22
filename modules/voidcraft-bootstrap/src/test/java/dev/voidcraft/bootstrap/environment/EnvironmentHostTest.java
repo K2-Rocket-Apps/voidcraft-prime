@@ -16,6 +16,8 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.environment.CrewDoseState;
 import dev.voidcraft.model.environment.EnvironmentProtection;
 import dev.voidcraft.model.environment.EnvironmentTuning;
+import dev.voidcraft.model.environment.ShelterKind;
+import dev.voidcraft.model.environment.ShelterStatus;
 import dev.voidcraft.model.environment.ShipThermalState;
 import dev.voidcraft.model.environment.StellarExposure;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -107,6 +109,19 @@ class EnvironmentHostTest {
         ComponentRecord struck = registry.get(core.key()).orElseThrow();
         assertEquals(98, struck.health().current());
         assertEquals(ComponentOperatingState.DEGRADED, struck.operatingState());
+    }
+
+    @Test
+    @DisplayName("the inspect line names the shelter and what the flux would be without it")
+    void telemetryNamesTheShelter() {
+        EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
+        ShipKey ship = new ShipKey(6);
+        var sheltered = new StellarExposure(1.0, 1_000, Optional.empty(), 0.0,
+                Optional.of(new ShelterStatus("voidcraft:cradle_field", "Cradle Field deflector screen",
+                        ShelterKind.FIELD, 1_000, 99.0)));
+        host.runtime().book().sample(ship, 20L, sheltered, EnvironmentProtection.NONE, EnvironmentTuning.defaults());
+        String line = host.report(ship);
+        assertTrue(line.contains("shelter=voidcraft:cradle_field:1000 unsheltered=99.000"), line);
     }
 
     @Test
