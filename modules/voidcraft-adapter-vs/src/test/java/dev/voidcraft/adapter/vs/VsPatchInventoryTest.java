@@ -44,7 +44,9 @@ class VsPatchInventoryTest {
     }
 
     private static void add(Map<String, String> applied, String loader, String side, JsonArray names) {
-        names.forEach(name -> applied.put(loader + ":" + name.getAsString(), side));
+        // The jar names mod_compat.create.client.MixinValueBox in both lists. The common list applies on both sides, so
+        // the client entry after it adds nothing.
+        names.forEach(name -> applied.putIfAbsent(loader + ":" + name.getAsString(), side));
     }
 
     private static List<String> lines(Map<String, String> mixins) {
