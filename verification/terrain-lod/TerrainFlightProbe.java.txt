@@ -16,7 +16,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -30,6 +29,8 @@ import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.events.PhysTickEvent;
+import org.valkyrienskies.core.api.ships.PhysShip;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /** Measures the existing ascent fixture using actual rendered frames and integrated server ticks. */
@@ -44,7 +45,10 @@ final class TerrainFlightProbe {
             Integer.parseInt(System.getenv().getOrDefault("TERRAIN_FRAME_PAUSE_MS", "0")))) * 1_000_000L;
     private static final int START_Y = Integer.parseInt(System.getenv().getOrDefault("TERRAIN_FLIGHT_Y", "780"));
     private static final AtomicLong SERVER_TICKS = new AtomicLong();
-    private static final AtomicReference<Impulse> NEXT_IMPULSE = new AtomicReference<>();
+    private static final AtomicLong STRESS_SHIP = new AtomicLong(-1);
+    private static StressCourse course;
+    private static volatile StressResult stressResult;
+    private static volatile boolean stressEscaped;
     private static final long[] TIMES = new long[20_000];
     private static long started;
     private static long firstServerTick;
@@ -67,10 +71,12 @@ final class TerrainFlightProbe {
     private static double highestY;
     private static int sampledEast;
     private static int sampledWest;
-    private static double eastStart = Double.NaN;
-    private static double westStart = Double.NaN;
-    private static double eastPosition;
-    private static double westPosition;
+    private static double eastTravel;
+    private static double westTravel;
+    private static double downTravel;
+    private static double cameraOrigin = Double.NaN;
+    private static double cameraEastEdge;
+    private static double cameraWestTravel;
     private static double descentSpeed;
     private static long lastChase;
     private static boolean stationary;
@@ -109,20 +115,7 @@ final class TerrainFlightProbe {
             }
         });
         if (STRESS) {
-            ValkyrienSkies.api().getPhysTickEvent().on((event, handler) -> {
-                Impulse impulse = NEXT_IMPULSE.get();
-                double seconds = event.getDelta();
-                if (impulse == null || !Double.isFinite(seconds) || seconds <= 0) return;
-                var ship = event.getWorld().getShipById(impulse.ship());
-                if (ship == null || ship.isStatic() || !NEXT_IMPULSE.compareAndSet(impulse, null)) return;
-                // Accelerate the real body for one physics step at its centre of mass. A teleport
-                // can defer its native move during chunk streaming and does not exercise a continuous turn.
-                var force = new Vector3d(impulse.east(), impulse.up(), 0).sub(ship.getVelocity())
-                        .mul(ship.getMass() / seconds);
-                ship.applyWorldForceToBodyPos(force, new Vector3d());
-                LOG.info("TERRAIN FLIGHT IMPULSE east={} up={} ship={} physicsStepSeconds={}",
-                        impulse.east(), impulse.up(), impulse.ship(), seconds);
-            });
+            ValkyrienSkies.api().getPhysTickEvent().on((event, handler) -> tickStressCourse(event));
         }
         ServerTickEvents.END_SERVER_TICK.register(server -> SERVER_TICKS.incrementAndGet());
     }
@@ -155,6 +148,9 @@ final class TerrainFlightProbe {
 
     static boolean observe(Minecraft client, boolean helmPresent) {
         long now = System.nanoTime();
+        if (stressEscaped) {
+            throw new IllegalStateException("The native stress hull left the fixture course");
+        }
         if (finished || !helmPresent || !HelmFlightView.chasing() || client.player == null) {
             if (STRESS && !finished && lastChase != 0 && now - lastChase > 12_000_000_000L) {
                 throw new IllegalStateException("The fast terrain fixture lost the Endeavour's chase view");
@@ -216,16 +212,20 @@ final class TerrainFlightProbe {
                 "TERRAIN FLIGHT %s frames=%d fps=%.2f low1fps=%.2f p50ms=%.2f p95ms=%.2f p99ms=%.2f "
                 + "ramPeakMiB=%.1f vboPeakMiB=%.3f serverTPS=%.2f startY=%.1f endY=%.1f highestY=%.1f "
                 + "radiusMean=%.1f radiusMax=%.1f noCoverage=%d/%d peakSpeed=%.1f peakHorizontal=%.1f reverse=%.1f "
-                + "eastSamples=%d westSamples=%d eastTravel=%.1f westTravel=%.1f descentSpeed=%.1f",
+                + "eastSamples=%d westSamples=%d eastTravel=%.1f westTravel=%.1f "
+                + "downTravel=%.1f descentSpeed=%.1f cameraEast=%.1f cameraWest=%.1f",
                 label, count, count / frameSeconds, tail / slowestSeconds, ms(0.50), ms(0.95), ms(0.99),
                 rssHighKiB / 1024.0, gpuHigh / 1048576.0, tps, firstY, lastY, highestY,
                 radiusSum / measuredFrames, largestRadius, noCoverage, measuredFrames,
                 peakSpeed, peakHorizontal, reverseSpeed, sampledEast, sampledWest,
-                signedTravel(eastStart, eastPosition), signedTravel(westPosition, westStart), descentSpeed));
+                eastTravel, westTravel, downTravel, descentSpeed, cameraEastTravel(), cameraWestTravel));
     }
 
     private static boolean nextLeg(Minecraft client, long now) {
         double seconds = (now - legStarted) * 1e-9;
+        if (STRESS && leg != 0) {
+            return finishStressCourse();
+        }
         int key;
         String name;
         switch (leg) {
@@ -235,20 +235,16 @@ final class TerrainFlightProbe {
                 name = "forward";
             }
             case 1 -> {
-                if (STRESS ? sampledEast < 3 || signedTravel(eastStart, eastPosition) < 220 : seconds < 8) {
-                    return false;
-                }
+                if (seconds < 8) return false;
                 key = GLFW.GLFW_KEY_S;
                 name = "reverse";
             }
             case 2 -> {
-                if (STRESS ? sampledWest < 3 || signedTravel(westPosition, westStart) < 220 : seconds < 10) {
-                    return false;
-                }
+                if (seconds < 10) return false;
                 key = GLFW.GLFW_KEY_LEFT_SHIFT;
                 name = "descend";
             }
-            default -> { return seconds >= 6 && (!STRESS || descentSpeed >= 10); }
+            default -> { return seconds >= 6; }
         }
         if (!(client.screen instanceof HelmConsoleScreen screen)) {
             return false;
@@ -256,24 +252,104 @@ final class TerrainFlightProbe {
         screen.keyPressed(key, 0, 0);
         screen.keyReleased(key, 0, 0);
         if (STRESS) {
-            switch (leg) {
-                case 0 -> impulse(client, 135, 0);
-                case 1 -> impulse(client, -135, 0);
-                default -> impulse(client, 0, -60);
-            }
+            cameraOrigin = cameraEastEdge = client.gameRenderer.getMainCamera().getPosition().x;
+            STRESS_SHIP.set(VsClientShipTransforms.shipCarrying(client.player).orElseThrow());
+        } else {
+            LOG.info("TERRAIN FLIGHT LEG {} y={} peakLegSpeed={}", name, lastY, legSpeed);
         }
-        LOG.info("TERRAIN FLIGHT LEG {} y={} peakLegSpeed={}", name, lastY, legSpeed);
         legSpeed = 0;
         leg++;
         legStarted = now;
         return false;
     }
 
-    private static void impulse(Minecraft client, int east, int up) {
-        long id = VsClientShipTransforms.shipCarrying(client.player).orElseThrow();
-        if (!NEXT_IMPULSE.compareAndSet(null, new Impulse(id, east, up))) {
-            throw new IllegalStateException("Previous terrain fixture impulse was never consumed");
+    private static boolean finishStressCourse() {
+        StressResult done = stressResult;
+        if (done == null || lastY > done.descentY() - 160 || highestY - lastY < 120
+                || cameraEastTravel() < 160 || cameraWestTravel < 160) {
+            return false;
         }
+        sampledEast = done.eastSamples();
+        sampledWest = done.westSamples();
+        eastTravel = done.eastTravel();
+        westTravel = done.westTravel();
+        downTravel = done.downTravel();
+        peakHorizontal = Math.max(peakHorizontal, done.horizontal());
+        reverseSpeed = done.reverse();
+        descentSpeed = done.downSpeed();
+        return true;
+    }
+
+    private static void tickStressCourse(PhysTickEvent event) {
+        long id = STRESS_SHIP.get();
+        double seconds = event.getDelta();
+        if (id < 0 || stressResult != null || stressEscaped || !Double.isFinite(seconds) || seconds <= 0) return;
+        PhysShip ship = event.getWorld().getShipById(id);
+        if (ship == null || ship.isStatic()) return;
+        var centre = ship.getTransform().getPositionInWorld();
+        if (course == null) {
+            course = new StressCourse(centre.x());
+            impulse(ship, seconds, 135, 0, "forward");
+            return;
+        }
+        if (Math.abs(centre.x() - course.startX) > 512) {
+            applyVelocity(ship, seconds, 0, 0);
+            stressEscaped = true;
+            return;
+        }
+        var velocity = ship.getVelocity();
+        course.horizontal = Math.max(course.horizontal, Math.abs(velocity.x()));
+        // Use the real physics position to schedule turns even when native chunk work delays client updates.
+        switch (course.leg) {
+            case 0 -> {
+                if (velocity.x() >= 60 && centre.x() - course.lastObserved >= 5) {
+                    course.eastSamples++;
+                    course.lastObserved = centre.x();
+                }
+                if (centre.x() - course.origin >= 320 && course.eastSamples >= 3) {
+                    course.eastTravel = centre.x() - course.origin;
+                    course.origin = course.lastObserved = centre.x();
+                    course.leg++;
+                    impulse(ship, seconds, -135, 0, "reverse");
+                }
+            }
+            case 1 -> {
+                course.reverse = Math.max(course.reverse, -velocity.x());
+                if (velocity.x() <= -60 && course.lastObserved - centre.x() >= 5) {
+                    course.westSamples++;
+                    course.lastObserved = centre.x();
+                }
+                if (course.origin - centre.x() >= 320 && course.westSamples >= 3) {
+                    course.westTravel = course.origin - centre.x();
+                    course.descentY = centre.y();
+                    course.leg++;
+                    impulse(ship, seconds, 0, -60, "descend");
+                }
+            }
+            default -> {
+                course.downSpeed = Math.max(course.downSpeed, -velocity.y());
+                if (course.descentY - centre.y() >= 240 && course.downSpeed >= 10) {
+                    applyVelocity(ship, seconds, 0, 0);
+                    stressResult = new StressResult(course.eastSamples, course.westSamples,
+                            course.eastTravel, course.westTravel, course.horizontal, course.reverse,
+                            course.descentY, course.descentY - centre.y(), course.downSpeed);
+                }
+            }
+        }
+    }
+
+    private static void impulse(PhysShip ship, double seconds, int east, int up, String label) {
+        LOG.info("TERRAIN FLIGHT LEG {} y={} peakLegSpeed={}",
+                label, ship.getTransform().getPositionInWorld().y(), ship.getVelocity().length());
+        applyVelocity(ship, seconds, east, up);
+        LOG.info("TERRAIN FLIGHT IMPULSE east={} up={} ship={} physicsStepSeconds={}",
+                east, up, ship.getId(), seconds);
+    }
+
+    private static void applyVelocity(PhysShip ship, double seconds, int east, int up) {
+        // One physical step at the centre of mass keeps the hull's position and rotation continuous.
+        var force = new Vector3d(east, up, 0).sub(ship.getVelocity()).mul(ship.getMass() / seconds);
+        ship.applyWorldForceToBodyPos(force, new Vector3d());
     }
 
     private static void measureMotion(Minecraft client) {
@@ -286,25 +362,6 @@ final class TerrainFlightProbe {
             peakSpeed = Math.max(peakSpeed, velocity.length());
             legSpeed = Math.max(legSpeed, velocity.length());
             peakHorizontal = Math.max(peakHorizontal, lateral);
-            double x = ship.getTransform().getPositionInWorld().x();
-            if (leg == 1 && velocity.x() >= 60) {
-                if (Double.isNaN(eastStart)) {
-                    eastStart = eastPosition = x;
-                    sampledEast++;
-                } else if (x - eastPosition >= 5) {
-                    eastPosition = x;
-                    sampledEast++;
-                }
-            }
-            if (leg == 2 && velocity.x() <= -60) {
-                if (Double.isNaN(westStart)) {
-                    westStart = westPosition = x;
-                    sampledWest++;
-                } else if (westPosition - x >= 5) {
-                    westPosition = x;
-                    sampledWest++;
-                }
-            }
             if (leg == 1 && lateral > 12) {
                 firstVx = velocity.x() / lateral;
                 firstVz = velocity.z() / lateral;
@@ -316,12 +373,15 @@ final class TerrainFlightProbe {
         });
     }
 
-    private static double signedTravel(double from, double to) {
-        return Double.isNaN(from) || Double.isNaN(to) ? 0 : Math.max(0, to - from);
-    }
-
     private static void measureTerrain(Vec3 eye) {
         try {
+            if (STRESS && leg != 0 && HelmFlightView.chasing()) {
+                if (Double.isNaN(cameraOrigin)) {
+                    cameraOrigin = cameraEastEdge = eye.x;
+                }
+                cameraEastEdge = Math.max(cameraEastEdge, eye.x);
+                cameraWestTravel = Math.max(cameraWestTravel, cameraEastEdge - eye.x);
+            }
             Object pass = PASS.get(null);
             float radius = PLAN.get(pass) == null ? 0 : (float) COVERAGE.invoke(pass, eye);
             gpuHigh = Math.max(gpuHigh, GPU.getInt(pass));
@@ -494,5 +554,30 @@ final class TerrainFlightProbe {
         }
     }
 
-    private record Impulse(long ship, int east, int up) { }
+    private static double cameraEastTravel() {
+        return Double.isNaN(cameraOrigin) ? 0 : cameraEastEdge - cameraOrigin;
+    }
+
+    private static final class StressCourse {
+        private final double startX;
+        private int leg;
+        private int eastSamples;
+        private int westSamples;
+        private double origin;
+        private double lastObserved;
+        private double eastTravel;
+        private double westTravel;
+        private double horizontal;
+        private double reverse;
+        private double descentY;
+        private double downSpeed;
+
+        private StressCourse(double x) {
+            startX = x;
+            origin = lastObserved = x;
+        }
+    }
+
+    private record StressResult(int eastSamples, int westSamples, double eastTravel, double westTravel,
+            double horizontal, double reverse, double descentY, double downTravel, double downSpeed) { }
 }

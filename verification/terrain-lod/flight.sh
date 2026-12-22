@@ -242,8 +242,10 @@ impulses = set(re.findall(r"TERRAIN FLIGHT IMPULSE east=(-?\d+) up=(-?\d+)", tra
 stats = dict(re.findall(r"(\w+)=([^ ]+)", result[1])) if result else {}
 if (not stats or not descend or not {("135", "0"), ("-135", "0"), ("0", "-60")} <= impulses
         or min(int(stats["eastSamples"]), int(stats["westSamples"])) < 3
-        or min(float(stats["eastTravel"]), float(stats["westTravel"])) < 220
-        or float(stats["descentSpeed"]) < 10 or float(descend[1]) - float(stats["endY"]) < 20):
+        or min(float(stats["eastTravel"]), float(stats["westTravel"])) < 320
+        or float(stats["downTravel"]) < 240 or float(stats["descentSpeed"]) < 10
+        or min(float(stats["cameraEast"]), float(stats["cameraWest"])) < 160
+        or float(descend[1]) - float(stats["endY"]) < 160):
     raise SystemExit("The client did not observe two sustained high-speed legs and an actual descent")
 PY
 fi

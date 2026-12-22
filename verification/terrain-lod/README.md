@@ -82,8 +82,10 @@ discrete VRAM usage. Run the capture separately from the timed recordings.
 
 Set `TERRAIN_STRESS=1` alongside `TERRAIN_ROUTE=1` to launch and reverse the real hull with a one-step
 Valkyrien Skies physics impulse targeting 135 m/s horizontally. The witness requires three
-distinct motion observations and at least 220 m of displacement in each direction, followed by a measured
-descent. Set `TERRAIN_LIFECYCLE=1` to follow the flight with a long-distance spectator teleport and a Nether
+distinct motion observations and at least 320 m of physics displacement in each direction. The physics
+callback keeps the course bounded when native chunk work delays client motion updates. The client also
+has to observe 160 m of camera travel in each direction and the resulting descent. Set
+`TERRAIN_LIFECYCLE=1` to follow the flight with a long-distance spectator teleport and a Nether
 round trip. The witness checks terrain state at each destination.
 
 On software-rendered hosts, an optional `TERRAIN_FRAME_PAUSE_MS` can yield CPU time to the integrated server
