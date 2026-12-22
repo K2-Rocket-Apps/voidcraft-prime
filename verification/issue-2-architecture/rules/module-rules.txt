@@ -12,6 +12,7 @@
 #   permit          <module-id|*> <package-prefix>
 #   permit-test     <module-id|*> <package-prefix>
 #   signature-forbid <module-id|*> <package-prefix> <code>
+#   confine         <module-id> <package-prefix> <allowed-from-package> <code>
 #
 # * "allowlist" modules may reference only their own package prefix, the
 #   packages of modules named in an "allow" edge, and prefixes granted by
@@ -26,6 +27,9 @@
 #   or protected declaration, even when the module is permitted to use the type
 #   internally. This is what stops the VS adapter from handing a raw Valkyrien
 #   Skies object to a caller that is not allowed to name one.
+# * "confine" narrows an "allow" edge, or a module's own packages, to one place:
+#   inside that module only the named package and those below it may refer to
+#   the prefix. Main sources and their classes only; a test may still name it.
 # * "permit-test" applies only under a module's own <source-root>/src/test/
 #   tree. A nested src/test/ under src/main/ does not grant the exception.
 # * For one reference the longest matching "permit"/"permit-test"/"forbid" prefix wins; at
@@ -256,6 +260,11 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreCon
 # raw VS object returned to a caller moves VS operations outside the adapter
 # without any module naming a VS package.
 signature-forbid * org.valkyrienskies         VS_IN_PUBLIC_SIGNATURE
+# The composition root may build on the ship engine's adapter, but only one small package of it may know which engine
+# that is. Every other class there asks dev.voidcraft.bootstrap.engine for its ships, so another engine is a second
+# binding rather than an edit to every hook. The first prefix covers the adapter's client half too.
+confine voidcraft-bootstrap dev.voidcraft.adapter.vs          dev.voidcraft.bootstrap.engine.vs SHIP_ENGINE_OUTSIDE_BINDING
+confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine    SHIP_ENGINE_OUTSIDE_BINDING
 
 # --------------------------------------------------------------------------
 # GeckoLib containment (ADR-0173)

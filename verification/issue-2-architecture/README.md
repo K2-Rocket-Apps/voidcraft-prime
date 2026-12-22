@@ -69,6 +69,8 @@ and reports every violation in a source tree. It detects:
 - references inside **non-source resources** — mixin configs, mod metadata,
   service declarations, and build scripts;
 - module-to-module edges against a declared, acyclic graph;
+- a package only one place inside a module may name (`confine`), which is how the
+  composition root keeps the ship engine's adapter behind one binding;
 - undeclared third-party packages in inward modules;
 - files filed under a package their module does not own.
 
@@ -76,8 +78,8 @@ Comments, string literals, character literals, and text blocks are removed
 before analysis, so prose that names a forbidden package is not a violation.
 
 `fixtures/compliant` is the approved 14-module layout and must report zero
-violations. `fixtures/violating` carries **27 deliberately seeded violations**
-across 19 source files, one resource, 12 modules, and seven detection origins,
+violations. `fixtures/violating` carries **28 deliberately seeded violations**
+across 20 source files, one resource, 12 modules, and seven detection origins,
 listed by hand in `fixtures/violating/expected-violations.txt`; every declared
 rule code is fired by at least one fixture. The run fails if the detected set
 differs in either direction, so the fixture tree proves detection instead of

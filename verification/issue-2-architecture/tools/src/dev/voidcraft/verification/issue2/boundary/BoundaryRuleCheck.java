@@ -259,7 +259,7 @@ public final class BoundaryRuleCheck {
                     }
                     continue;
                 }
-                ModuleRules.Decision decision = rules.resolve(module, reference.symbol(),
+                ModuleRules.Decision decision = rules.resolveFrom(module, unit.declaredPackage(), reference.symbol(),
                         isTestSource(module, unit.relativePath()));
                 if (!decision.allowed()) {
                     violations.add(new Violation(unit.relativePath(), reference.line(), decision.code(),

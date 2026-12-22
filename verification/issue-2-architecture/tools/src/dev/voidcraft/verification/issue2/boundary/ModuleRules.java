@@ -45,6 +45,13 @@ public final class ModuleRules {
         }
     }
 
+    /**
+     * A {@code confine} rule: inside {@code moduleId}, only {@code allowedFrom} and the packages below it may name
+     * {@code prefix}. An {@code allow} edge opens a whole module; this narrows one again to a single package of it.
+     */
+    public record ConfineRule(String moduleId, String prefix, String allowedFrom, String code) {
+    }
+
     /** Outcome of resolving one reference against the rule set. */
     public record Decision(boolean allowed, String code, String detail) {
 
@@ -63,13 +70,16 @@ public final class ModuleRules {
     private final Map<String, Set<String>> allowedEdges;
     private final List<PrefixRule> prefixRules;
     private final List<PrefixRule> signatureRules;
+    private final List<ConfineRule> confineRules;
     private final Set<String> referenceRoots;
 
     private ModuleRules(List<Module> modules,
                         Map<String, Set<String>> allowedEdges,
                         List<PrefixRule> prefixRules,
-                        List<PrefixRule> signatureRules) {
+                        List<PrefixRule> signatureRules,
+                        List<ConfineRule> confineRules) {
         this.signatureRules = signatureRules;
+        this.confineRules = confineRules;
         this.byId = new LinkedHashMap<>();
         for (Module module : modules) {
             this.byId.put(module.id(), module);
@@ -165,7 +175,26 @@ public final class ModuleRules {
         return null;
     }
 
-    /** Resolves one reference made from {@code from} against the whole rule set. */
+    /**
+     * Resolves one reference made by a class or package of {@code from}, the {@code confine} rules included. A test may
+     * name what production code may not: it checks the confined code from outside.
+     */
+    public Decision resolveFrom(Module from, String referrer, String reference, boolean testSource) {
+        if (!testSource) {
+            for (ConfineRule rule : confineRules) {
+                if (rule.moduleId().equals(from.id()) && prefixMatches(rule.prefix(), reference)
+                        && !prefixMatches(rule.allowedFrom(), referrer)) {
+                    return Decision.denied(rule.code(), rule.prefix());
+                }
+            }
+        }
+        return resolve(from, reference, testSource);
+    }
+
+    /**
+     * Resolves one reference that no package made, such as one in a resource, against the module's own rules. The
+     * {@code confine} rules say which package may name something, so they do not apply here.
+     */
     public Decision resolve(Module from, String reference) {
         return resolve(from, reference, false);
     }
@@ -247,6 +276,7 @@ public final class ModuleRules {
         Map<String, Set<String>> edges = new LinkedHashMap<>();
         List<PrefixRule> prefixRules = new ArrayList<>();
         List<PrefixRule> signatureRules = new ArrayList<>();
+        List<ConfineRule> confineRules = new ArrayList<>();
         List<String> lines = Files.readAllLines(rulesFile, StandardCharsets.UTF_8);
 
         for (int index = 0; index < lines.size(); index++) {
@@ -286,6 +316,12 @@ public final class ModuleRules {
                             "signature-forbid <module-id|*> <package-prefix> <code>");
                     signatureRules.add(new PrefixRule(parts[1], stripTrailingDot(parts[2]), false, parts[3], false));
                 }
+                case "confine" -> {
+                    require(parts.length == 5, where,
+                            "confine <module-id> <package-prefix> <allowed-from-package> <code>");
+                    confineRules.add(new ConfineRule(parts[1], stripTrailingDot(parts[2]), stripTrailingDot(parts[3]),
+                            parts[4]));
+                }
                 default -> throw new IllegalArgumentException(where + ": unknown directive " + parts[0]);
             }
         }
@@ -312,12 +348,15 @@ public final class ModuleRules {
                 requireKnownModule(ids, rule.moduleId());
             }
         }
+        for (ConfineRule rule : confineRules) {
+            requireKnownModule(ids, rule.moduleId());
+        }
         List<String> cycle = findCycle(ids, edges);
         if (cycle != null) {
             throw new IllegalArgumentException("declared module dependency graph contains a cycle: "
                     + String.join(" -> ", cycle));
         }
-        return new ModuleRules(modules, edges, prefixRules, signatureRules);
+        return new ModuleRules(modules, edges, prefixRules, signatureRules, confineRules);
     }
 
     private static String stripTrailingSlash(String value) {

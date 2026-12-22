@@ -118,7 +118,8 @@ public final class BytecodeBoundaryCheck {
                 }
 
                 for (String reference : parsed.referencedTypes()) {
-                    ModuleRules.Decision decision = rules.resolve(module, reference, classRoot.testSource());
+                    ModuleRules.Decision decision = rules.resolveFrom(module, parsed.binaryName(), reference,
+                            classRoot.testSource());
                     if (!decision.allowed()) {
                         violations.add(new Violation(parsed.binaryName(), decision.code(),
                                 module.id(), reference, ORIGIN_REFERENCE));
