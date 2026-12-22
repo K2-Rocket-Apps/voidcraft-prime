@@ -397,6 +397,8 @@ public final class VsShipAdapter {
     }
 
     private final Map<ShipKey, BlockRegion> authoredRegions = new LinkedHashMap<>();
+    /** What the commit now running has changed beside its plan, or null when none is. */
+    private VsCommitSideEffects sideEffects;
     private BiConsumer<ShipKey, BlockCell> blockReplaced = (ship, cell) -> { };
     private final AtomicReference<List<PhysicsShipView>> physicsViews =
             new AtomicReference<>(List.of());
@@ -2537,8 +2539,15 @@ public final class VsShipAdapter {
         // The transfer census fingerprints actual states, including system projections and edits while fenced.
         if (record != null) { record.transferCellChanged(); }
         capitalDragFor(managed.getId()).workload().changed();
-        if (record == null || PROJECTED_STATE_MUTATION_DEPTH.get() > 0) { return; }
-        BlockCell cell = new BlockCell(position.getX(), position.getY(), position.getZ());
+        if (record == null) { return; }
+        if (PROJECTED_STATE_MUTATION_DEPTH.get() > 0) {
+            if (replacedType && sideEffects != null) { sideEffects.changed(record, position); }
+            return;
+        }
+        authored(record, new BlockCell(position.getX(), position.getY(), position.getZ()), replacedType);
+    }
+
+    private void authored(VsShipRecord record, BlockCell cell, boolean replacedType) {
         if (replacedType) {
             blockReplaced.accept(record.key(), cell);
         }
@@ -3286,6 +3295,8 @@ public final class VsShipAdapter {
         // publishes nothing (ShipBlockPort), published one anyway, a tick late. A hull under fire then had its
         // component discovery restarted by every hit, and a phaser placed on it was never registered. A
         // commit that notifies publishes its own event below, so the echo was only ever a duplicate.
+        // What Minecraft changes beside the plan is not an echo: a door falls off when its floor is broken. Those
+        // cells are reported once the commit is over, undone or not, because an undo does not put the door back.
         @Override
         public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
             return unobserved(() -> commit(plan, true));
@@ -3300,14 +3311,19 @@ public final class VsShipAdapter {
         private ShipResult<CommittedPlan> unobserved(Supplier<ShipResult<CommittedPlan>> commit) {
             int depth = PROJECTED_STATE_MUTATION_DEPTH.get();
             PROJECTED_STATE_MUTATION_DEPTH.set(depth + 1);
+            VsCommitSideEffects outer = sideEffects;
+            VsCommitSideEffects mine = new VsCommitSideEffects();
+            sideEffects = mine;
             try {
                 return commit.get();
             } finally {
+                sideEffects = outer;
                 if (depth == 0) {
                     PROJECTED_STATE_MUTATION_DEPTH.remove();
                 } else {
                     PROJECTED_STATE_MUTATION_DEPTH.set(depth);
                 }
+                mine.report((record, cell) -> authored(record, cell, true));
             }
         }
 
@@ -3367,7 +3383,7 @@ public final class VsShipAdapter {
                         throw new ShipApiContractViolation(
                                 "unknown block mutation " + mutation.getClass().getName());
                     }
-                    level.setBlock(pos, desired, Block.UPDATE_ALL);
+                    sideEffects.write(level, pos, desired);
                     // A plan that named state properties may meet a block that rewrites its own state when it is
                     // placed (a hopper's enabled, a wire's power): ADR-0144 D3 says such a property is ignored, not
                     // refused, so only the block and its facing must have taken.
@@ -3390,7 +3406,7 @@ public final class VsShipAdapter {
                 ShipApiContractViolation rollbackFailure = null;
                 for (Map.Entry<BlockPos, BlockState> entry : before.entrySet()) {
                     try {
-                        level.setBlock(entry.getKey(), entry.getValue(), Block.UPDATE_ALL);
+                        sideEffects.write(level, entry.getKey(), entry.getValue());
                         if (!level.getBlockState(entry.getKey()).equals(entry.getValue())) {
                             throw new ShipApiContractViolation(
                                     "live block mutation rollback failed at " + entry.getKey());

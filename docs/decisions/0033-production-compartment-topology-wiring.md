@@ -88,6 +88,10 @@ and this record adds `DamageCommitObserver` — invoked in P8 **after the whole 
 succeeded**, never before, because an observer that saw a plan whose shield half then rolled back
 would mint a breach for a cell the hull still holds.
 
+A block that Minecraft itself takes away while the plan is written is not in the plan: a vanilla door falls off when the
+block under it is destroyed. The adapter keeps such cells (`VsCommitSideEffects`) and reports them as an ordinary change
+on the next tick, for damage and for every other Ship API commit, so the room opens through the empty doorway.
+
 **A committed plan that empties a cell the mirror believed sealed mints a `BREACH` connector
 there** — sealed meaning `CellSubstance.sealsGas()`, which is plating *and a closed door*, so
 shooting an airlock door opens the room the way shooting the plating beside it does rather than
