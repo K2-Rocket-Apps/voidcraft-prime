@@ -67,6 +67,8 @@ Local rigs that build hulls beside Sol to measure flight, gravity or terrain (`s
 
 ## Performance
 
-A sample is one analytic step per ship, not a block walk, plus one distance check per shelter. `StellarExposureTest` integrates 64 ships for 200 one-second steps. On 2026-12-17, OpenJDK 21.0.13, that loop took 6912 microseconds and stayed under the test's half-second ceiling. There is no client render pass, so this change does not move client frame time. No server MSPT or heap number is claimed for the live tick yet.
+A sample is one analytic step per ship, not a block walk, plus one distance check per shelter. `StellarExposureTest` integrates 64 ships for 200 one-second steps. On 2026-12-17, OpenJDK 21.0.13, that loop took 6912 microseconds and stayed under the test's half-second ceiling. There is no client render pass, so this change does not move client frame time.
+
+`EnvironmentStepBenchmarkTest` times the sample step of one server tick (all four jar stars' math for one Sol, two shelters). On an AMD Ryzen 7 8845HS, JDK 17, Windows: 1 ship 3.9 µs, 8 ships 5.2 µs, 32 ships 27.6 µs (32 ships are spread over ticks by `ships_per_tick`). That is the sample step only, not shield billing, harm or persistence, and not a live server MSPT.
 
 The 31 Fabric module jars that failed dependency verification were republished with a new signature only. Every class byte matches the copy nested in the still-pinned `fabric-api-0.92.6+1.20.1` bundle. `gradle/verification-metadata.xml` now trusts the new digest as primary and keeps the previous digest. Verification was not disabled.

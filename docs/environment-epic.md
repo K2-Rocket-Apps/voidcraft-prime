@@ -73,6 +73,8 @@ Engineering status words and the Captain `ship_systems` feed show external radia
 
 ## ENV-6 — Proof
 
+Done in `EnvironmentEndeavourIntegrationTest` (the sandbox Endeavour through the production power, shield, component and condition systems) and `EnvironmentStepBenchmarkTest`. A live dedicated-server run and two real client viewers are still not recorded.
+
 Integration on an Endeavour-scale fixture: shielded and unshielded approach, prolonged warning, shield failure, crew dose, retreat, cooling, two viewers seeing one snapshot, restart. Benchmark the server step for 1, 8 and 32 active ships and record the numbers from that run. No client render pass, so no FPS claim. Independent review of the branch, fixes re-run.
 
 ## Phase 2
