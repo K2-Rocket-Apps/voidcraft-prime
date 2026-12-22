@@ -32,6 +32,8 @@ Design and authority rules are in
 | The ship accelerates | You feel nothing; the dampers absorb it. |
 | F5 rear or front view | Your camera and your own avatar stand along the ship's up. The front view reverses your look within the deck frame. Nearby hull or world blocks shorten the normal four-block camera boom. |
 | A generator is destroyed or unpowered and no other covers you | "Artificial gravity lost" appears. You are back under the world's gravity, with the velocity you had, and slide on a tilted deck. |
+| Rock, another ship or a boat in your way | You are stopped by it and slide along it, whichever way she is turned (ADR-0079 Amendment 6). |
+| Honey, soul sand, slime, cobwebs and other blocks that act on whoever touches them | They act on you as they do anywhere. |
 | Walking out an airlock onto open hull | While there is hull under your feet and a field reaches you, you stay on it, like magnetic boots. Step off and you fall normally. |
 
 ## Under way
@@ -40,6 +42,10 @@ The field holds you at any speed she flies. Your client tells the server where y
 tick. The server judges the field from that, not from your world position, which your client works out from its
 own slightly old picture of where she is. Before this fix (Issue #513), walking the deck at speed got you released
 and flung, from about 40 m/s on the Endeavour. See ADR-0079 Amendment 1.
+
+What you drop, throw or shoot, and what you leave behind when you die, starts with her speed at your feet, so it stays
+aboard. If you log out standing on her deck you come back to the same place on it, wherever she has flown to. A sprint
+costs the hunger of the distance you ran along her deck, not of the distance she flew.
 
 The field still lets you go when you walk off her, when her floor under you is destroyed, when no served generator
 reaches you, and when she is unloaded. A deck or frame that cannot be read for a moment is waited out for about a
@@ -70,7 +76,8 @@ half as much again. The felt change picks a tier: a jolt from 0.5 m/s (nothing y
 3 m/s (Slowness II), a knockdown from 8 m/s (Slowness IV, Weakness and Nausea) and an injury from 15 m/s (a knockdown
 and up to 12 health). Nobody is moved or teleported. Each player is assessed once a pulse; `collision stats` prints the
 tier counts on its `crew effects #681` line, and the server log has one `crew ...` line on `voidcraft/collision` for
-each assessment.
+each assessment. Mobs she carries are assessed the same way: one on her deck as standing, one riding something or in a
+seat as seated.
 
 ## Diagnostics
 
@@ -92,7 +99,8 @@ each assessment.
 - Your own F5 avatar follows the deck; other clients still see a world-upright avatar. Torso yaw follows the held
   look directly, without vanilla's world-space torso lag. Vanilla shadows, fire and debug hitbox drawing retain
   their world-space behavior; the simulation hitbox is unchanged.
-- Mobs, dropped items and projectiles are not affected by the field.
+- Mobs, dropped items and projectiles are not held by the field: they fall as the world they are in makes them.
+- The experience a crew member drops when they die starts without her speed.
 
 ## Third-person rendering
 

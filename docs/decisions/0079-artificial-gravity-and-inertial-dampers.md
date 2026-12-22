@@ -400,3 +400,39 @@ powered dampers cannot absorb).
   the hold accepted; one riding a seat on her sits; one aboard and held by nothing floats. A stagger is two seconds
   of Slowness II, a knockdown three of Slowness IV, Weakness and Nausea, and an injury a knockdown plus vanilla
   "flew into a wall" damage. Each assessment is logged on `voidcraft/collision` as `crew <ship> <player> <tier> ...`.
+- **Mobs too (2026-12-22).** A crash threw the crew about and left a cow beside them standing. Every living mob the hull
+  carries (`VsShipAdapter.mobsAboard`: Valkyrien Skies drags it on her deck, or it sits in her seat) is now assessed
+  after the players by the same rules: as standing, or as seated when it rides something. The gate, the dampers, the
+  tiers and the once-a-pulse ledger are the same.
+
+## Amendment 6: A held player is still in the world (2026-12-22)
+
+A held player was simulated in her frame against her own blocks and nothing else, and vanilla's bookkeeping about them
+was left reading world positions. This amendment closes both. Nothing in it runs for a player no field holds, away
+from ships, or in a world without them, unless it says so.
+
+- **What is in the way.** A held player walked through rock, other ships and boats. The client now gathers, once a
+  tick, what is near their step and is not part of her: world blocks, the blocks of other loaded ships and the entities
+  vanilla collides with (`VsCrewSurroundings`). Her own blocks are still resolved by vanilla's
+  `Entity.collideBoundingBox`. The rest is turned relative to her, which vanilla cannot sweep, so
+  `ShipSpaceObstacles` sweeps the player's upright box against turned ones and slides along what it meets, as vanilla
+  does: nothing they are already inside stops them, and a surface up to about 45 degrees is a floor. What she carries
+  them into pushes them out by at most half a block a tick. With nothing near, vanilla's answer is the whole answer.
+- **What her blocks do.** Soul sand, honey, slime, cobwebs, berry bushes and every other block that acts on whoever
+  touches or stands on it now does (`CrewDeckEffects`). Vanilla's own methods run with the player's position put in her
+  frame for the length of the call, on the client, which is where vanilla decides them for a player.
+- **What they let go of.** An item dropped, a thing thrown or shot, and what they leave when they die now start with
+  her speed at their feet (`VsHeldCrew`). They had none: D7 forgets Valkyrien Skies' drag of a held player every tick,
+  and that drag is what Valkyrien Skies reads to add a ship's speed to a drop.
+- **Where they log out.** For the same reason a held player's saved position was a world point she had left behind.
+  Their place on her deck is now saved with them and given back when they log in, if she is still in that world.
+- **Hunger and travel statistics.** Vanilla measures each movement packet from the server's copy of the player, which
+  has already been carried on with her, so ten seconds of sprint at 100 m/s cost several times the hunger. Aboard a
+  ship, held or not, `CrewTravel` counts the step between two points of her frame. Riding statistics are unchanged.
+- **Building into somebody.** Vanilla compares a new block's box with everyone's. A ship's block is in the shipyard and
+  the people are in the world, so the two never met, and Valkyrien Skies mended that only for whoever was building.
+  `VsShipObstruction` asks where the block really is, for everyone else and for mobs. Of a held player it asks in her
+  frame, because they stand along her up.
+- **Limits.** The experience a held player drops on death starts without her speed. A player who logs out on a ship
+  that then changes world is placed by their world position, as before.
+- **Checks.** `scripts/people-aboard-smoke.py server` and `client`.

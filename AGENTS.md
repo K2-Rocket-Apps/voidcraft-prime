@@ -1102,6 +1102,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   through its newer transform. Every release is logged on `voidcraft/gravity` with its cause;
   `/voidcraftdev gravity` and `/voidcraftdev residency` print the holds and each ship's physics residency budget;
   `-Dvoidcraft.gravity.pose=off` is the before half of `scripts/crew-speed-smoke.sh`.
+  `python3 scripts/people-aboard-smoke.py server|client` (ADR-0079 Amendment 6, ADR-0170 A8) checks what surrounds the
+  crew: hunger, drops, arrows, death and logout under way, mobs in a crash, blocks built into somebody, beds and
+  falling things on Luna and Mars, a snow layer at every stage of a planet crossing, and a held player walking into a
+  boulder, another ship and a boat; same Gradle rule
+  ([`verification/world-people-aboard/`](verification/world-people-aboard/README.md)).
   `/voidcraftdev dampers` (Issue #682, ADR-0079 Amendment 4) prints each generator's inertial damper: rated
   acceleration and pulse headroom by class, served power and health (`DamperBook`, `damper.*` collision config keys).
 - **The holographic Tactical console** (Issue #505, [ADR-0135](docs/decisions/0135-tactical-v3-target-page.md)

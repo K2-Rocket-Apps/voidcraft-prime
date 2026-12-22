@@ -7,6 +7,7 @@ import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
 import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
+import dev.voidcraft.client.gravity.ShipSpaceObstacles;
 import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.gravity.DeckSupport;
 import dev.voidcraft.model.space.BlockCell;
@@ -86,11 +87,15 @@ public final class CrewGravityClient {
     static final double FALL_LIMIT = 64.0;
     /** Minecraft's own walking step, used for stairs and slabs on the deck. */
     static final double STEP_HEIGHT = 0.6;
+    /** The most a held player is pushed out of a rock her flight carried them into, blocks a tick. */
+    private static final double PUSHED_PER_TICK = 0.5;
     /**
      * How far below the collision footprint a boarding player's deck is looked for: the server's
      * own rule, shared through {@link DeckSupport}. Only actual movement collision counts.
      */
     static final int DECK_SEARCH_CELLS = DeckSupport.SEARCH_CELLS;
+
+    private static final CrewDeckEffects EFFECTS = new CrewDeckEffects();
 
     private static long serverShip;
     private static boolean serverHeld;
@@ -518,6 +523,7 @@ public final class CrewGravityClient {
         yaw = local.yawDegrees();
         pitch = local.pitchDegrees();
         onGround = false;
+        EFFECTS.reset();
         jumpCooldown = 0;
         active = true;
         boardings++;
@@ -616,7 +622,7 @@ public final class CrewGravityClient {
             int climb = (player.input.jumping ? 1 : 0) - (player.input.shiftKeyDown ? 1 : 0);
             velocity.y += climb * player.getAbilities().getFlyingSpeed() * 3.0;
         } else if (player.input.jumping && onGround && jumpCooldown == 0) {
-            double jump = 0.42;
+            double jump = 0.42 * EFFECTS.jumpFactor(player, box(player, feet.x(), feet.y(), feet.z()));
             if (player.hasEffect(MobEffects.JUMP)) {
                 jump += 0.1 * (player.getEffect(MobEffects.JUMP).getAmplifier() + 1);
             }
@@ -635,28 +641,51 @@ public final class CrewGravityClient {
             velocity.y = Math.max(velocity.y, player.isShiftKeyDown() ? 0.0 : -0.15);
         }
         Vec3 wanted = new Vec3(velocity.x, velocity.y, velocity.z);
-        AABB box = box(player, feet.x(), feet.y(), feet.z());
-        if (!flying && wanted.y <= 0.0 && onGround && player.isShiftKeyDown()) {
-            wanted = backOffFromEdge(level, box, wanted);
+        Optional<Vec3> caught = CrewDeckEffects.caught(player);
+        if (caught.isPresent()) {
+            wanted = wanted.multiply(caught.get());
+            velocity.zero();
         }
-        Vec3 moved = collide(level, box, wanted, onGround);
+        AABB box = box(player, feet.x(), feet.y(), feet.z());
+        ShipSpaceObstacles obstacles = CrewDeckCollision.around(player, ship, box, wanted.length() + STEP_HEIGHT);
+        if (!obstacles.isEmpty()) {
+            // Her flight may have carried them into a rock since the last tick: her own blocks still hold.
+            Vector3d out = obstacles.pushOut(CrewDeckCollision.body(box), PUSHED_PER_TICK);
+            Vec3 pushed = collide(level, box, new Vec3(out.x, out.y, out.z), false);
+            feet.add(pushed.x, pushed.y, pushed.z);
+            box = box.move(pushed);
+        }
+        if (!flying && wanted.y <= 0.0 && onGround && player.isShiftKeyDown()) {
+            wanted = backOffFromEdge(level, box, wanted, obstacles);
+        }
+        CrewDeckCollision.Moved result = CrewDeckCollision.move(level, box, wanted, onGround, obstacles);
+        Vec3 moved = result.step();
         boolean blockedX = !Mth.equal(wanted.x, moved.x);
         boolean blockedZ = !Mth.equal(wanted.z, moved.z);
         boolean blockedY = wanted.y != moved.y;
         feet.add(moved.x, moved.y, moved.z);
-        onGround = blockedY && wanted.y < 0.0;
+        onGround = result.grounded();
         player.horizontalCollision = blockedX || blockedZ;
         player.verticalCollision = blockedY;
         player.verticalCollisionBelow = onGround;
-        if (blockedX) {
-            velocity.x = 0;
+        if (result.turnedAside()) {
+            // A face at any angle stops only the motion into it, as Valkyrien Skies has it for the crew it carries.
+            Vector3d back = new Vector3d(moved.x - wanted.x, 0, moved.z - wanted.z);
+            if (back.lengthSquared() > 1e-6) {
+                back.normalize();
+                velocity.fma(-back.dot(velocity), back);
+            }
+        } else {
+            if (blockedX) {
+                velocity.x = 0;
+            }
+            if (blockedZ) {
+                velocity.z = 0;
+            }
         }
-        if (blockedZ) {
-            velocity.z = 0;
-        }
-        if (blockedY) {
-            velocity.y = 0;
-        }
+        Vec3 after = EFFECTS.afterStep(player, box.move(moved), new Vec3(velocity.x, velocity.y, velocity.z), moved,
+                blockedY, onGround);
+        velocity.set(after.x, after.y, after.z);
         if (climbing && (player.horizontalCollision || player.input.jumping)) {
             velocity.y = 0.2;
         }
@@ -677,17 +706,18 @@ public final class CrewGravityClient {
      * crouching player's step is cut back, 0.05 at a time, until a step's worth below it is not
      * empty. On an open hull in vacuum, a step off is fatal.
      */
-    static Vec3 backOffFromEdge(Level level, AABB box, Vec3 movement) {
+    static Vec3 backOffFromEdge(Level level, AABB box, Vec3 movement, ShipSpaceObstacles obstacles) {
         double step = 0.05;
         double x = movement.x;
         double z = movement.z;
-        while (x != 0.0 && level.noCollision(box.move(x, -STEP_HEIGHT, 0.0))) {
+        while (x != 0.0 && CrewDeckCollision.clear(level, box.move(x, -STEP_HEIGHT, 0.0), obstacles)) {
             x = x < step && x >= -step ? 0.0 : x > 0.0 ? x - step : x + step;
         }
-        while (z != 0.0 && level.noCollision(box.move(0.0, -STEP_HEIGHT, z))) {
+        while (z != 0.0 && CrewDeckCollision.clear(level, box.move(0.0, -STEP_HEIGHT, z), obstacles)) {
             z = z < step && z >= -step ? 0.0 : z > 0.0 ? z - step : z + step;
         }
-        while (x != 0.0 && z != 0.0 && level.noCollision(box.move(x, -STEP_HEIGHT, z))) {
+        while (x != 0.0 && z != 0.0
+                && CrewDeckCollision.clear(level, box.move(x, -STEP_HEIGHT, z), obstacles)) {
             x = x < step && x >= -step ? 0.0 : x > 0.0 ? x - step : x + step;
             z = z < step && z >= -step ? 0.0 : z > 0.0 ? z - step : z + step;
         }
@@ -696,7 +726,7 @@ public final class CrewGravityClient {
 
     /**
      * Minecraft's own collision, including its step up onto a stair or slab, run against the ship's
-     * blocks where they are stored: unrotated, in her shipyard.
+     * blocks where they are stored: unrotated, in her shipyard. What is not hers is {@link CrewDeckCollision}'s.
      */
     static Vec3 collide(Level level, AABB box, Vec3 movement, boolean grounded) {
         Vec3 moved = movement.lengthSqr() == 0.0

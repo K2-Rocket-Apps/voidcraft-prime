@@ -51,7 +51,8 @@
     "EntityRenderDispatcherDissolveMixin",
     "ItemInHandRendererDissolveMixin",
     "ClientLevelHullSkinMixin",
-    "GameRendererFlakKickMixin"
+    "GameRendererFlakKickMixin",
+    "EntityDeckFrameAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
