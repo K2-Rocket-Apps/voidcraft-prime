@@ -4233,7 +4233,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
     }
 
-    /** When this server tick began, for the whole-tick time {@code space stats} reports; the server thread's alone. */
+    /** What each whole tick costs, for {@code space stats} and the match's tick lines; the server thread's alone. */
     private final ServerTickMeter tickMeter = new ServerTickMeter();
 
     private void startTick(MinecraftServer server) {
