@@ -294,6 +294,7 @@ class MatchHullInStepsIntegrationTest {
             for (int tick = 0; tick < 600 && boot.runtime.status().contains("Crash sweep: running"); tick++) {
                 boot.harness.step(null);
             }
+            boot.harness.step(null);
             assertEquals(0, boot.stage.liveShips(), "ships, killed " + killed);
             assertEquals(0, boot.stage.forcedChunks(), "forced chunks, killed " + killed);
 

@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
@@ -382,7 +383,8 @@ public final class ScenarioBuild {
 
     /**
      * Assembles a ship on a plate, fits it with a blueprint, and waits until discovery has authored
-     * what the blueprint promises.
+     * what the blueprint promises. Her blocks go in with one plan, or in a scenario that asks for
+     * {@link ScenarioDefinition#hullBlocksPerTick()}, over several ticks as {@link #streamedShip}'s do.
      *
      * @param phase setup or running
      * @param name the ship's scenario name
@@ -403,6 +405,8 @@ public final class ScenarioBuild {
         Holder<ScenarioStage.PlateTicket> ticket = new Holder<>();
         Holder<Integer> commits = new Holder<>();
         Holder<ScenarioStage.ForcedChunks> shipyard = new Holder<>();
+        StreamCursor cursor = new StreamCursor();
+        Holder<ShipKey> unfinished = new Holder<>();
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioStep.of(phase, key + "-assemble", "Valkyrien Skies to assemble " + name
                 + "'s plate and Voidcraft to discover it", 600,
@@ -452,9 +456,14 @@ public final class ScenarioBuild {
                     built.ticket(ticket.value);
                     ctx.addShip(built);
                     ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + key);
-                    shipyard.value = ctx.stage().forceLoad(ctx.dimension(),
-                            centre.x() - SHIPYARD_MARGIN, centre.z() - SHIPYARD_MARGIN,
-                            centre.x() + SHIPYARD_MARGIN, centre.z() + SHIPYARD_MARGIN);
+                    int minX = centre.x() - SHIPYARD_MARGIN;
+                    int minZ = centre.z() - SHIPYARD_MARGIN;
+                    int maxX = centre.x() + SHIPYARD_MARGIN;
+                    int maxZ = centre.z() + SHIPYARD_MARGIN;
+                    // A build in steps waits for a chunk that is not there yet, so this tick need not.
+                    shipyard.value = hullBlocksPerTick(run).isPresent()
+                            ? ctx.stage().forceLoadInBackground(ctx.dimension(), minX, minZ, maxX, maxZ)
+                            : ctx.stage().forceLoad(ctx.dimension(), minX, minZ, maxX, maxZ);
                     ctx.resources().hold(name + " shipyard force-load", () -> {
                         if (shipyard.value != null) {
                             ctx.stage().release(shipyard.value);
@@ -475,10 +484,30 @@ public final class ScenarioBuild {
                     if (handle.isEmpty()) {
                         return StepOutcome.CONTINUE;
                     }
+                    commits.value++;
+                    OptionalInt perTick = hullBlocksPerTick(run);
+                    if (perTick.isPresent()) {
+                        if (unfinished.value == null) {
+                            ship.hullOrigin(origin.apply(run, ship));
+                            cursor.start(blueprint.apply(run, ship).asSource());
+                            cursor.startTick = ctx.now().tick();
+                            holdUnfinished(ctx, name, ship.key(), unfinished);
+                        }
+                        StepOutcome streamed = stream(run, name, handle.orElseThrow(), ship.hullOrigin(), cursor,
+                                perTick.getAsInt(), true);
+                        if (!cursor.hasNext()) {
+                            BlockCell from = ship.hullOrigin();
+                            cursor.source.rooms().forEach((cell, room) -> ctx.systems().rooms().name(ship.key(),
+                                    new BlockCell(from.x() + cell.x(), from.y() + cell.y(), from.z() + cell.z()),
+                                    room));
+                            run.note(name + ": committed " + cursor.blocks + " blocks at hull origin " + from + ": "
+                                    + cursor.summary(ctx.now().tick()));
+                        }
+                        return streamed;
+                    }
                     BlockCell at = origin.apply(run, ship);
                     ship.hullOrigin(at);
                     Blueprint blocks = blueprint.apply(run, ship);
-                    commits.value++;
                     var committed = ctx.systems().blocks().commit(new BlockMutationPlan(
                             handle.orElseThrow(), new PlanId(PLAN_ID - ctx.runNumber()), blocks.mutationsAt(at)));
                     if (committed.isAvailable()) {
@@ -491,7 +520,9 @@ public final class ScenarioBuild {
                     return code == FaultCode.REGION_NOT_RESIDENT ? StepOutcome.CONTINUE
                             : StepOutcome.fail(name + "'s blocks were refused: " + code);
                 },
-                run -> "its shipyard region never became resident after " + commits.value + " attempts").asStaging());
+                run -> "its shipyard region never became resident after " + commits.value + " attempts"
+                        + (unfinished.value == null ? "" : ", with " + cursor.blocks + " of "
+                                + cursor.source.blockCount() + " blocks committed")).asStaging());
         steps.add(ScenarioStep.await(phase, key + "-discovered",
                 "discovery to author " + name + "'s components and consoles",
                 400, run -> {
@@ -501,6 +532,7 @@ public final class ScenarioBuild {
                     ScenarioShip ship = run.context().ship(name);
                     new ScenarioReadouts(run.context().systems()).frame(ship).ifPresent(ship::fitted);
                     keepOnlyHerExtent(run, name, shipyard);
+                    letGoFinished(run.context(), unfinished);
                     return true;
                 },
                 run -> "still missing " + missing(run.context(), name, fitted)).asStaging());
@@ -838,33 +870,12 @@ public final class ScenarioBuild {
                     if (handle.isEmpty()) {
                         return StepOutcome.CONTINUE;
                     }
-                    int budget = run.context().stage().buildTuning()
-                            .map(ScenarioStage.BuildTuning::mutationsPerTick)
-                            .orElseGet(ScenarioBuild::buildMutationsPerTick);
-                    int committedThisTick = 0;
-                    while (committedThisTick < budget && cursor.hasNext()) {
-                        List<BlockMutation> mutations = cursor.peekPlan(at.value);
-                        long started = System.nanoTime();
-                        var committed = ctx.systems().blocks().commit(new BlockMutationPlan(
-                                handle.orElseThrow(), new PlanId(PLAN_ID - ctx.runNumber()), mutations));
-                        long nanos = System.nanoTime() - started;
-                        if (!committed.isAvailable()) {
-                            FaultCode code = committed.fault().orElseThrow().code();
-                            if (code == FaultCode.REGION_NOT_RESIDENT) {
-                                cursor.stalls++;
-                                break;
-                            }
-                            return StepOutcome.fail(name + "'s blocks were refused: " + code + " at section "
-                                    + cursor.currentSection());
-                        }
-                        cursor.accept(mutations.size(), nanos);
-                        committedThisTick += mutations.size();
-                    }
+                    StepOutcome streamed = stream(run, name, handle.orElseThrow(), at.value, cursor,
+                            tunedMutationsPerTick(run), false);
                     if (!cursor.hasNext()) {
                         run.beat(name + " built: " + cursor.summary(ctx.now().tick()));
-                        return StepOutcome.DONE;
                     }
-                    return committedThisTick > 0 ? StepOutcome.PROGRESS : StepOutcome.CONTINUE;
+                    return streamed;
                 },
                 run -> "committed " + cursor.blocks + " of " + (source.value == null ? "?" : source.value.blockCount())
                         + " blocks; the next section's shipyard was never resident (" + cursor.stalls + " waits)",
@@ -891,6 +902,83 @@ public final class ScenarioBuild {
                 },
                 run -> "still missing " + missing(run.context(), name, fitted.apply(run)), true));
         return steps;
+    }
+
+    /**
+     * One tick's share of a hull that is built over several: plans of whole sections, keel up, each committed whole or
+     * not at all. A plan whose shipyard is not resident is tried again next tick, so no block is skipped.
+     *
+     * @param run the run
+     * @param name the ship's scenario name
+     * @param ship the ship
+     * @param at where the hull's origin is
+     * @param cursor how far the build has come
+     * @param perTick how many blocks a tick may commit
+     * @param exactly whether that is never passed, for which a section is split if it has to be; if not, the last plan
+     *     of a tick may run over it
+     * @return done once every block is in
+     */
+    private static StepOutcome stream(ScenarioRun run, String name, ShipHandle ship, BlockCell at, StreamCursor cursor,
+            int perTick, boolean exactly) {
+        ScenarioContext ctx = run.context();
+        int committedThisTick = 0;
+        while (committedThisTick < perTick && cursor.hasNext()) {
+            List<BlockMutation> mutations = cursor.peekPlan(at, exactly
+                    ? Math.min(STREAMED_PLAN_MUTATIONS, perTick - committedThisTick) : STREAMED_PLAN_MUTATIONS);
+            long started = System.nanoTime();
+            var committed = ctx.systems().blocks().commit(new BlockMutationPlan(
+                    ship, new PlanId(PLAN_ID - ctx.runNumber()), mutations));
+            long nanos = System.nanoTime() - started;
+            if (!committed.isAvailable()) {
+                FaultCode code = committed.fault().orElseThrow().code();
+                if (code == FaultCode.REGION_NOT_RESIDENT) {
+                    cursor.stalls++;
+                    break;
+                }
+                return StepOutcome.fail(name + "'s blocks were refused: " + code + " at section "
+                        + cursor.currentSection());
+            }
+            cursor.accept(mutations.size(), nanos);
+            committedThisTick += mutations.size();
+        }
+        if (!cursor.hasNext()) {
+            return StepOutcome.DONE;
+        }
+        return committedThisTick > 0 ? StepOutcome.PROGRESS : StepOutcome.CONTINUE;
+    }
+
+    /** How many blocks of a hull {@link #ship} may commit in one tick, or empty when it commits her whole. */
+    private static OptionalInt hullBlocksPerTick(ScenarioRun run) {
+        OptionalInt asked = run.definition().hullBlocksPerTick();
+        return asked.isEmpty() ? asked
+                : OptionalInt.of(Math.max(1, Math.min(asked.getAsInt(), tunedMutationsPerTick(run))));
+    }
+
+    private static int tunedMutationsPerTick(ScenarioRun run) {
+        return run.context().stage().buildTuning().map(ScenarioStage.BuildTuning::mutationsPerTick)
+                .orElseGet(ScenarioBuild::buildMutationsPerTick);
+    }
+
+    /**
+     * Holds a ship still, and her rooms' first air back, while only some of her blocks are in: half built she can tip,
+     * and a room closed after the others were given their air would be a vacuum. A run that ends first undoes both.
+     */
+    private static void holdUnfinished(ScenarioContext ctx, String name, ShipKey ship, Holder<ShipKey> unfinished) {
+        unfinished.value = ship;
+        ctx.stage().holdStill(ship, true);
+        ctx.systems().atmosphere().holdArrival(ship);
+        ctx.resources().hold(name + " held still while unfinished", () -> letGoFinished(ctx, unfinished));
+    }
+
+    /** Undoes {@link #holdUnfinished} once; a ship committed whole was never held, and is left alone. */
+    private static void letGoFinished(ScenarioContext ctx, Holder<ShipKey> unfinished) {
+        ShipKey ship = unfinished.value;
+        if (ship == null) {
+            return;
+        }
+        unfinished.value = null;
+        ctx.systems().atmosphere().arrived(ship);
+        ctx.stage().holdStill(ship, false);
     }
 
     private static boolean keepWholeArena(ScenarioRun run) {
@@ -956,7 +1044,10 @@ public final class ScenarioBuild {
         private List<HullSource.SectionKey> sections = List.of();
         private HullSource source;
         private int next;
+        /** How many blocks of the next section are in already, when a plan ended inside it. */
+        private int within;
         private int planSections;
+        private int planWithin;
         private final List<Long> commitNanos = new ArrayList<>();
         long blocks;
         int plans;
@@ -968,7 +1059,9 @@ public final class ScenarioBuild {
             source = hull;
             sections = hull.sections();
             next = 0;
+            within = 0;
             planSections = 0;
+            planWithin = 0;
             blocks = 0;
             plans = 0;
             stalls = 0;
@@ -984,10 +1077,11 @@ public final class ScenarioBuild {
         }
 
         /**
-         * The next plan's mutations: whole sections from the cursor until the plan would pass
-         * {@value #STREAMED_PLAN_MUTATIONS} blocks. Not consumed until {@link #accept}.
+         * The next plan's mutations: whole sections from the cursor until the plan would pass {@code limit} blocks. A
+         * section that is over the limit by itself is taken in parts; at {@value #STREAMED_PLAN_MUTATIONS}, all a
+         * section can hold, none is. Not consumed until {@link #accept}.
          */
-        List<BlockMutation> peekPlan(BlockCell origin) {
+        List<BlockMutation> peekPlan(BlockCell origin, int limit) {
             List<BlockMutation> mutations = new ArrayList<>();
             int taken = 0;
             int index = next;
@@ -1007,19 +1101,27 @@ public final class ScenarioBuild {
                                 properties));
                     }
                 });
-                if (taken > 0 && mutations.size() + section.size() > STREAMED_PLAN_MUTATIONS) {
+                List<BlockMutation> left = index == next ? section.subList(within, section.size()) : section;
+                if (taken > 0 && mutations.size() + left.size() > limit) {
                     break;
                 }
-                mutations.addAll(section);
+                if (left.size() > limit) {
+                    planSections = 0;
+                    planWithin = within + limit;
+                    return List.copyOf(left.subList(0, limit));
+                }
+                mutations.addAll(left);
                 taken++;
                 index++;
             }
             planSections = taken;
+            planWithin = 0;
             return mutations;
         }
 
         void accept(int mutations, long nanos) {
             next += planSections;
+            within = planWithin;
             planSections = 0;
             blocks += mutations;
             plans++;

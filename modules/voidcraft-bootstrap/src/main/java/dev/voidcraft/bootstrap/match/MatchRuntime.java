@@ -165,6 +165,12 @@ public final class MatchRuntime implements MatchControl {
     }
 
     /**
+     * The most blocks of a hull a match commits in one tick (Issue #473). At the 0.38 ms a block that a cold, slow CI
+     * machine took it is about 100 ms. An Endeavour takes 10 ticks and a Strake about 40.
+     */
+    static final int HULL_BLOCKS_PER_TICK = 256;
+
+    /**
      * Issue #315's staging: take the fixed arena and check each spawn is clear, then build every slot's ship at her
      * spawn with no pad, turned so her bow faces the other side's.
      */
@@ -2226,6 +2232,11 @@ public final class MatchRuntime implements MatchControl {
         @Override
         public boolean oneStagingStepPerTick() {
             return true;
+        }
+
+        @Override
+        public OptionalInt hullBlocksPerTick() {
+            return OptionalInt.of(HULL_BLOCKS_PER_TICK);
         }
 
         @Override

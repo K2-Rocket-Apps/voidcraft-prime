@@ -80,6 +80,18 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * The most blocks of a hull that {@link ScenarioBuild#ship} commits in one server tick. The match runtime sets it,
+     * because a whole Endeavour in one tick took a slow server 913 ms (Issue #473). While she is unfinished she is held
+     * still and her rooms wait for their air, as a streamed capital hull's do. Everything else keeps the default, which
+     * commits her in one plan.
+     *
+     * @return the number of blocks, or empty to commit a hull whole
+     */
+    default java.util.OptionalInt hullBlocksPerTick() {
+        return java.util.OptionalInt.empty();
+    }
+
+    /**
      * How many of something a starter may choose, typed after the scenario's name; a scenario with
      * none refuses a number.
      *
