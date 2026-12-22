@@ -82,6 +82,18 @@ class RepairDamageListenerTest {
     }
 
     @Test
+    @DisplayName("nor when water has run into the hole it left")
+    void destroyedInAFloodedCellIsNotAComponentTask() {
+        Rig rig = new Rig();
+        BlockCell cell = new BlockCell(5, 1, 0);
+        rig.blocks.place(cell, new BlockTypeId("minecraft", "water"));
+        ComponentRecord consumer = rig.register(cell);
+        rig.damage(consumer, 0, ComponentOperatingState.DESTROYED);
+        rig.repairs.settle(new TickStamp(5L));
+        assertTrue(rig.repairs.tasks(SHIP).isEmpty(), "no component stands in the water: " + rig.repairs.tasks(SHIP));
+    }
+
+    @Test
     @DisplayName("a removed component's work order goes with it")
     void removalDropsTheTask() {
         Rig rig = new Rig();

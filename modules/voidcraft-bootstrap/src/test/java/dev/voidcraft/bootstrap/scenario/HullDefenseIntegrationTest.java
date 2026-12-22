@@ -138,6 +138,11 @@ class HullDefenseIntegrationTest {
             }
         }
 
+        /** Something runs into a cell of her, as the world reports any change that is not the engine's own. */
+        void flood(BlockCell cell, BlockTypeId with) {
+            harness.world.authorBlockChange(ship, new BlockMutation.SetBlock(cell, with));
+        }
+
         BlockTypeId at(BlockCell cell) {
             BlockTypeId type = harness.world.placedBlocks(ship).get(cell);
             return type == null ? BlockTypeId.AIR : type;
@@ -607,4 +612,73 @@ class HullDefenseIntegrationTest {
                 .noneMatch(HullFieldTypes.BREACH_FIELD_BLOCK::equals), "and no field block anywhere");
     }
 
+    /**
+     * Water, lava or a fire that gets into a hole does not close it, so it does not keep a field out of it: a hole that
+     * flooded before any field could take it, a field cell that water got into, and one that flooded while she was
+     * unloaded are all sealed as an empty hole is.
+     */
+    @Test
+    void aFloodedHoleIsSealedLikeAnEmptyOne() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        rig.lowerShields();
+        BlockCell aim = rig.faceCell(ShieldRegion.STARBOARD);
+        List<BlockCell> skin = new ArrayList<>(rig.shell().cells());
+        // As in the test above: with no shell yet, the hole waits, and the water is in it before any field is.
+        rig.harness.hullShells.forget(rig.ship);
+        rig.blast(aim, ShieldRegion.STARBOARD, 6_000, 1);
+        List<BlockCell> holed = skin.stream().filter(cell -> rig.at(cell).equals(BlockTypeId.AIR)).toList();
+        assertFalse(holed.isEmpty(), "the blast holed her skin: " + rig.outcomes);
+        for (int i = 0; i < holed.size(); i++) {
+            rig.flood(holed.get(i), RUNS_IN.get(i % RUNS_IN.size()));
+            // And she lies in it: it stands against the hole outside her as well.
+            BlockCell beyond = holed.get(i).offset((int) Math.round(ShieldRegion.STARBOARD.outwardAxis().x()), 0, 0);
+            if (!skin.contains(beyond) && rig.at(beyond).equals(BlockTypeId.AIR)) {
+                rig.flood(beyond, WATER);
+            }
+        }
+        rig.run(600, () -> sealed(rig, holed));
+        assertTrue(sealed(rig, holed), "the flooded hole was sealed: " + standing(rig, holed) + " fields "
+                + rig.report().fields() + " warnings " + rig.report().warnings());
+
+        // Water gets into a standing field's cells: the field puts them back.
+        for (int i = 0; i < holed.size(); i++) {
+            rig.flood(holed.get(i), RUNS_IN.get(i % RUNS_IN.size()));
+        }
+        rig.run(40, () -> sealed(rig, holed));
+        assertTrue(sealed(rig, holed), "the field took its cells back: " + standing(rig, holed));
+
+        // It gets in while she is unloaded: the field system that restores her ledger still holds the cell.
+        dev.voidcraft.model.hullfield.HullFieldSnapshot stored = rig.fields().snapshot(rig.ship).orElseThrow();
+        ScenarioHarness h = rig.harness;
+        List<BlockMutation> flooding = holed.stream()
+                .map(cell -> (BlockMutation) new BlockMutation.SetBlock(cell, WATER)).toList();
+        assertTrue(h.world.blocks().commitWithoutStructureNotification(new dev.voidcraft.model.block.BlockMutationPlan(
+                rig.handle(), new dev.voidcraft.model.block.PlanId(9_000_001L), flooding)).isAvailable());
+        HullFieldSystem restarted = dev.voidcraft.bootstrap.defense.HullFieldWiring.compose(h.world.directory(),
+                h.world.blocks(), h.registry, h.hullShells, h.allocation, h.helm, h.shields, h.shieldPower,
+                h.propulsion, h.atmosphere);
+        restarted.install(stored);
+        for (int i = 0; i < 20 && !sealed(rig, holed); i++) {
+            restarted.declareDemand(rig.handle(), h.tick());
+            restarted.step(rig.handle(), h.tick());
+            restarted.commit(h.tick());
+        }
+        assertTrue(sealed(rig, holed), "and after a restart: " + standing(rig, holed));
+    }
+
+    private static final BlockTypeId WATER = new BlockTypeId("minecraft", "water");
+
+    /** What gets into a hole by itself, and does not close it. */
+    private static final List<BlockTypeId> RUNS_IN = List.of(WATER, new BlockTypeId("minecraft", "lava"),
+            new BlockTypeId("minecraft", "bubble_column"), new BlockTypeId("minecraft", "fire"),
+            new BlockTypeId("minecraft", "soul_fire"));
+
+    private static boolean sealed(Rig rig, List<BlockCell> cells) {
+        return cells.stream().allMatch(cell -> rig.at(cell).equals(HullFieldTypes.BREACH_FIELD_BLOCK));
+    }
+
+    private static List<BlockTypeId> standing(Rig rig, List<BlockCell> cells) {
+        return cells.stream().map(rig::at).toList();
+    }
 }
