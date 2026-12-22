@@ -89,8 +89,8 @@ import org.slf4j.LoggerFactory;
  * damage protection, station access and ENGAGE ALL all read the match's allegiance from the moment a ship exists. The
  * reset empties the registry before it deletes a ship.
  *
- * <p><b>Cost.</b> Idle, a tick is one field read, once the ticks after the last reset have been measured. Live, it reads
- * at most four ships' statuses and each participant's connection; it scans no ship.
+ * <p><b>Cost.</b> Idle, a tick is one field read, once the ticks after the last reset have been measured. Live, it
+ * reads at most four ships' statuses and each participant's connection; it scans no ship.
  */
 @CalledOn(ThreadRole.GAME)
 public final class MatchRuntime implements MatchControl {
