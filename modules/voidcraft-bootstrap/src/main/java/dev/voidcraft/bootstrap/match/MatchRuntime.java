@@ -89,8 +89,8 @@ import org.slf4j.LoggerFactory;
  * damage protection, station access and ENGAGE ALL all read the match's allegiance from the moment a ship exists. The
  * reset empties the registry before it deletes a ship.
  *
- * <p><b>Cost.</b> Idle, a tick is one field read. Live, it reads at most four ships' statuses and each participant's
- * connection; it scans no ship.
+ * <p><b>Cost.</b> Idle, a tick is one field read, once the ticks after the last reset have been measured. Live, it
+ * reads at most four ships' statuses and each participant's connection; it scans no ship.
  */
 @CalledOn(ThreadRole.GAME)
 public final class MatchRuntime implements MatchControl {
@@ -124,6 +124,12 @@ public final class MatchRuntime implements MatchControl {
     /** The shortest and longest time limit an operator may set. */
     static final int MIN_TIME_LIMIT_SECONDS = 10;
     static final int MAX_TIME_LIMIT_SECONDS = 3_600;
+    /**
+     * How long the ticks after a reset are measured for when no match follows. The adapter lets go of the deleted
+     * ships' shipyards in steps after a grace of its own (ADR-0030). For the largest match that takes about 320 ticks,
+     * and longer when some start late.
+     */
+    static final int AFTER_RESET_TICKS = 600;
     /** Slack every state's watchdog allows past its own length. */
     static final int WATCHDOG_SLACK_TICKS = 200;
 
@@ -200,6 +206,14 @@ public final class MatchRuntime implements MatchControl {
     private int defaultShipsPerSide = 1;
     private int matches;
     private String last = "";
+    /** What the last staging's whole server ticks cost; empty before the first. */
+    private String stagingCost = "";
+    /** The match whose reset {@link #afterReset} measures the ticks since. */
+    private int resetMatch;
+    /** The ticks since the last reset began, while they are being measured; null the rest of the time. */
+    private TickCosts afterReset;
+    /** What the ticks after the last measured reset cost; empty before the first. */
+    private String afterResetCost = "";
     private List<String> lastProblems = List.of();
     private long faults;
     private long lastOverloadWarning;
@@ -369,12 +383,9 @@ public final class MatchRuntime implements MatchControl {
         boolean released;
         /** Whether this tick began in STAGING, so its whole-tick time is staging's. */
         boolean stagingTick;
-        int stagingTicks;
-        long worstStagingTickNanos;
-        /** The worst staging tick that entered no Valkyrien Skies plate assembly, and the worst that did. */
-        long worstOwnTickNanos;
-        long worstAssemblyTickNanos;
-        String worstAssemblyStep = "";
+        /** The staging ticks that entered no Valkyrien Skies plate assembly, and those that did. */
+        final TickCosts ownTicks = new TickCosts();
+        final TickCosts assemblyTicks = new TickCosts();
         /** Issue #315: where each ship stands against the play volume. */
         final MatchBounds bounds;
         /** How many times the reset has asked the engine to delete each ship it still lists. */
@@ -553,6 +564,7 @@ public final class MatchRuntime implements MatchControl {
             if (!last.isEmpty()) {
                 lines.add("Last: " + last);
             }
+            tickCostLines(lines);
             if (!lastProblems.isEmpty()) {
                 lines.add("Last reset left: " + String.join("; ", lastProblems));
             }
@@ -595,7 +607,16 @@ public final class MatchRuntime implements MatchControl {
         if (!current.resetCause.isEmpty()) {
             lines.add("Reset: " + current.resetCause);
         }
+        tickCostLines(lines);
         return lines;
+    }
+
+    private void tickCostLines(List<String> lines) {
+        for (String cost : List.of(stagingCost, afterResetCost)) {
+            if (!cost.isEmpty()) {
+                lines.add(cost);
+            }
+        }
     }
 
     /** Extends the running match without changing repair windows or abandonment. */
@@ -1016,6 +1037,9 @@ public final class MatchRuntime implements MatchControl {
             current.resetSince = now;
             current.resetStartedNanos = began;
             transition(current, MatchState.RESETTING, now, cause);
+            // Issue #473: the deleted ships' chunks unload in the ticks that follow, whoever they then belong to.
+            resetMatch = current.number;
+            afterReset = new TickCosts();
         }
         current.resetCause = cause;
     }
@@ -1151,6 +1175,7 @@ public final class MatchRuntime implements MatchControl {
 
     /** Gives back everything because the server is stopping. Best effort: the world is saving. */
     public void shutdown() {
+        closeAfterReset();
         Match current = match;
         if (current == null) {
             return;
@@ -1744,11 +1769,14 @@ public final class MatchRuntime implements MatchControl {
     /**
      * The wall time of one whole server tick from its start to the end of Voidcraft's end-of-tick work. Ticks that
      * end in LIVE go into the match health distribution. A tick that began in STAGING also counts toward #313's
-     * budget of 1,000 ms for every staging tick, and the worst is logged on the tick staging ends.
+     * budget of 1,000 ms for every staging tick, and the worst is logged on the tick staging ends. The ticks from a
+     * reset to the next match have that budget too (Issue #473), and their worst is logged when it starts, when the
+     * server stops, or after {@value #AFTER_RESET_TICKS} of them.
      *
-     * @param nanos the tick's wall time
+     * @param cost what the tick cost
      */
-    public void recordWholeTick(long nanos) {
+    public void recordWholeTick(ServerTickCost cost) {
+        long nanos = cost.wallNanos();
         Match current = match;
         if (current != null && current.state == MatchState.LIVE) {
             // Preserve every LIVE sample, including an operator-extended match, using one primitive per tick.
@@ -1757,29 +1785,53 @@ public final class MatchRuntime implements MatchControl {
             }
             current.liveTickNanos[current.tickSamples++] = Math.max(0, nanos);
         }
+        if (afterReset != null) {
+            measureAfterReset(current, cost);
+        }
         if (current == null || !current.stagingTick) {
             return;
         }
         current.stagingTick = false;
-        current.stagingTicks++;
-        current.worstStagingTickNanos = Math.max(current.worstStagingTickNanos, nanos);
         // A plate is assembled by the engine's own assembler as its step is entered (ScenarioBuild.ship): one call
         // Voidcraft cannot split across ticks, so it is reported apart from the work Voidcraft schedules.
-        Optional<String> assembly = current.run.enteredLastTick().stream()
-                .filter(label -> label.endsWith("-assemble")).findFirst();
-        if (assembly.isPresent()) {
-            if (nanos > current.worstAssemblyTickNanos) {
-                current.worstAssemblyTickNanos = nanos;
-                current.worstAssemblyStep = assembly.orElseThrow();
-            }
-        } else {
-            current.worstOwnTickNanos = Math.max(current.worstOwnTickNanos, nanos);
-        }
+        List<String> entered = current.run.enteredLastTick();
+        boolean assembly = entered.stream().anyMatch(label -> label.endsWith("-assemble"));
+        (assembly ? current.assemblyTicks : current.ownTicks).add(cost, systems.now().tick(),
+                () -> entered.isEmpty()
+                        ? "in " + current.run.currentStep().map(step -> step.label()).orElse(current.state.name())
+                        : "entering " + String.join(",", entered));
         if (current.state != MatchState.STAGING) {
-            LOGGER.info(String.format(Locale.ROOT, "match %d staging whole server tick: n=%d max=%.3fms;"
-                    + " without a plate assembly max=%.3fms; with one max=%.3fms (%s)", current.number,
-                    current.stagingTicks, current.worstStagingTickNanos / 1e6, current.worstOwnTickNanos / 1e6,
-                    current.worstAssemblyTickNanos / 1e6, current.worstAssemblyStep));
+            stagingCost = "match " + current.number + " staging whole server tick: n="
+                    + (current.ownTicks.count() + current.assemblyTicks.count()) + " max="
+                    + TickCosts.milliseconds(Math.max(current.ownTicks.worstNanos(),
+                            current.assemblyTicks.worstNanos()))
+                    + "; without a plate assembly " + current.ownTicks.describeWorst()
+                    + "; with one " + current.assemblyTicks.describeWorst();
+            LOGGER.info(stagingCost);
+        }
+    }
+
+    private void measureAfterReset(Match current, ServerTickCost cost) {
+        if (current != null && current.stagingTick) {
+            // The next match started between two ticks, and this one is wholly its own.
+            closeAfterReset();
+            return;
+        }
+        afterReset.add(cost, systems.now().tick(),
+                () -> "in " + (current == null ? MatchState.IDLE : current.state).name());
+        boolean nextMatch = current != null && current.number != resetMatch;
+        if (nextMatch || afterReset.count() >= AFTER_RESET_TICKS) {
+            closeAfterReset();
+        }
+    }
+
+    private void closeAfterReset() {
+        TickCosts ticks = afterReset;
+        afterReset = null;
+        if (ticks != null && ticks.count() > 0) {
+            afterResetCost = "match " + resetMatch + " after its reset whole server tick: n=" + ticks.count() + " "
+                    + ticks.describeWorst();
+            LOGGER.info(afterResetCost);
         }
     }
 

@@ -44,10 +44,12 @@ VS modules may name a VS type stands beside it until Phase 8.
 
 **D3. One contact rule decides motion and damage together.** A block pushes back only as hard as its material can. Past
 that it breaks. The one push both crushes the block and slows the ship. There is no separate damage estimate afterwards.
+One contact has one answer, and shields, shock and people aboard follow it too. Section 8 of the rules says how hard a
+block pushes, how work is counted, and what happens at ground that is not loaded.
 
 **D4. The engine follows [the engine rules](../ship-engine-rules.md).** They settle what is hard to change later: hulls
-are not chunks, ships rest and can be stored, results are identical on any number of threads, other threads read frozen
-copies, commands are messages that expire, and changes arrive as lists.
+are not chunks, ships rest, coast and can be stored, results are identical on any number of threads, other threads read
+frozen copies, commands are messages that expire, and changes arrive as lists.
 
 **D5. One engine per world, never both.** While both exist, a world runs on VS or on the new engine. The new engine
 stays switched off in released builds until Phase 8.
@@ -146,7 +148,7 @@ are used by two files. Of those listed here they are 0122, 0146, 0169 and 0179, 
 |---|---|---|---|
 | 0023, 0029 (D2), 0042, 0043 (D3), 0073, 0079 (its two crew packets) | VS ids and shipyard positions sent to clients | Amended: ship id and ship-local position | 4 |
 | 0058, 0089 | Test staging that names VS commands or costs | Amended | 4 |
-| 0059 | D3, hull motion is not slowed with the simulation | Superseded: the engine can run slowly on purpose | 4 |
+| 0059 | D3, hull motion is not slowed with the simulation | Superseded: the engine can run slowly on purpose | 3 |
 | 0060, 0065, 0083 | Passes hooked around VS's drawing | Amended: hull drawing is ours, and the pass order is settled again | 4 |
 | 0072, 0081 | Joints rejected because VS joints were unusable; weights used for tow limits | Amended. One frame per ship and D1 stay; the weights change with real ones | 5, 7 |
 | 0076 | The reason that VS cannot carry a ship inside a ship | No longer applies. A docked craft stays a shell of blocks in her carrier | 5 |
@@ -169,9 +171,9 @@ are used by two files. Of those listed here they are 0122, 0146, 0169 and 0179, 
 | 0166 | What VS reports about contacts | Kept as history. D1 to D6, the witness and the backend policy, are superseded | 8 |
 | 0167 | D1 to D5, frames expire on a stalled server | Carried over exactly, with D2's limit: after 15 steps only the lift the frame had, never more than her weight, and a brake on her spin. The VS mechanism goes | 3 |
 | 0169 (contact episodes) | D1 to D10 | Superseded: one solver, one group, one result. Applying work exactly once is carried over | 5 |
-| 0175 | The material profiles | Amended into one table of strength, weight and grip | 2 |
+| 0175 | The material profiles | Amended into one table of strength, weight and grip. The profiles stay for hull blocks. A block now pushes with the larger of its static strength and its crush work over one block, because the two columns disagree. Natural ground gets rows of its own | 2 |
 | 0177 | Contact damage planned on the server | What stays: the server checks claims and protection, each block breaks once, and its cause is kept. Superseded: staging the plan in P7, one contact a ship at a time, and refusing the whole patch when one cell changed. The ship has already slowed down by then, so only the changed cell is left out, and it is counted | 5 |
-| 0178 | Protection and who is to blame | Carried over | 5 |
+| 0178 | Protection and who is to blame | Carried over, with two changes. Speed another ship gave her no longer counts as her own when the engine asks who drove (5). Ramming between match ships is off by default, as 0161 D3 says (4) | 4, 5 |
 | 0179 (collision mass feedback) | All of it: leave the VS solver's velocities alone, read the new weight a step later | Superseded: weight, balance and motion change with the broken blocks, in the same step | 5 |
 | 0179 (kinetic shield) | The law, the exemptions and the one-time push | Carried over. The shield becomes a contact inside the solver | 5 |
 | 0179 (kinetic shield) | The limit that a push is lost when a later frame replaces it unread | Superseded: a push that no step has read is added to the next one | 3 |
@@ -234,7 +236,8 @@ The owner can change these at any time. They are recorded so that nobody mistake
 - The chunk and step times come from one 4-core cloud machine with no players, mostly one run for each count. Half the
   ships were Endeavours and half Strakes. The build was a test copy with a trial fix for parked ships being scanned
   again and again, and with background saves for shields and reactors, so the released game may be slower. The raw data
-  is not in this repository. The R710 has not been measured for this.
+  is not in this repository. The R710 was not used for them. ADR-0109 has an earlier run there, on VS: 8.7 ms a tick
+  with 1 standing ship of 299 blocks, 31.1 with 8 and 89.0 with 32 (middle values).
 - The clauses above were read in the records themselves. A record that mentions VS only in passing is not listed.
 - **Review:** two independent reviewers of the same model family, with different briefs: one read this record and the
   rules against the earlier records, the other checked the lists and their tests against the code. What they found
