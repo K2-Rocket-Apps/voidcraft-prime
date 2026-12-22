@@ -1483,7 +1483,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 }
                 boolean outside = !WarpCrew.inside(extent.get(),
                         frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ())), 0);
-                // Her own seat holds a player wherever they read. A boat does not: whoever rides one off her is off her.
+                // Her own seat holds a player wherever they read. A boat does not: whoever rides it off her is off her.
                 if (!outside || seat.isPresent() || !rider.player() && entity.isPassenger()) {
                     if (outsideSince.remove(rider.id()) == null && driftLogged.add(rider.id())) {
                         ModelPoint now = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
