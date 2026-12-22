@@ -321,6 +321,10 @@ class MatchHullInStepsIntegrationTest {
         assertEquals(before, blocksOf(rig.harness, first));
 
         rig.until(MatchState.COUNTDOWN, MatchDefinition.STAGING_WATCHDOG_TICKS);
+        assertEveryBlockIsIn(rig);
+    }
+
+    private static void assertEveryBlockIsIn(MatchRuntimeIntegrationTest.Rig rig) {
         for (ScenarioShip ship : rig.runtime.run().orElseThrow().context().ships()) {
             ShipHandle handle = rig.harness.world.directory().resolve(ship.key()).orElseThrow();
             EndeavourHull.blueprint().blocks().forEach((cell, placed) -> assertEquals(placed.type(),
@@ -338,6 +342,79 @@ class MatchHullInStepsIntegrationTest {
         rig.until(MatchState.RESETTING, MatchDefinition.STAGING_WATCHDOG_TICKS);
         String cause = rig.runtime.result().orElseThrow().cause();
         assertTrue(cause.contains("endeavour-a1-fit") && cause.contains("resident"), cause);
+        rig.until(MatchState.IDLE, MatchDefinition.RESET_WATCHDOG_TICKS);
+        MatchRuntimeFaultTest.assertNothingLeft(rig);
+    }
+
+    @Test
+    @DisplayName("a ship deleted before she is whole fails the match at once, by her name and not by her shipyard")
+    void aShipDeletedWhileSheIsBuiltFailsTheMatchAtOnce() {
+        for (String step : List.of("slot-a1-endeavour-turn", "endeavour-a1-fit", "half built",
+                "endeavour-a1-discovered")) {
+            for (boolean byAnOperator : new boolean[] {true, false}) {
+                MatchRuntimeIntegrationTest.Rig rig = rig();
+                start(rig, 1);
+                ShipKey first = step.equals("half built") ? untilHalfBuilt(rig) : untilAt(rig, step);
+                if (byAnOperator) {
+                    rig.stage.deletedByAnOperator(first);
+                } else {
+                    rig.stage.deleteShip(rig.runtime.run().orElseThrow().context().ship(FIRST).ticket().orElseThrow());
+                }
+                String when = step + ", " + (byAnOperator ? "deleted by an operator" : "retired");
+                int ticks = 0;
+                while (rig.runtime.state() == MatchState.STAGING && ticks < MatchDefinition.STAGING_WATCHDOG_TICKS) {
+                    rig.harness.step(null);
+                    ticks++;
+                }
+                String cause = rig.runtime.result().orElseThrow().cause();
+                assertTrue(cause.contains(FIRST + " was lost while she was being built"), when + ": " + cause);
+                assertTrue(ticks <= 2, when + ": the match failed after " + ticks + " ticks");
+                rig.until(MatchState.IDLE, MatchDefinition.RESET_WATCHDOG_TICKS);
+                MatchRuntimeFaultTest.assertNothingLeft(rig);
+            }
+        }
+    }
+
+    /** Steps a match until it is at a step of its first ship, and answers which ship she is. */
+    private static ShipKey untilAt(MatchRuntimeIntegrationTest.Rig rig, String step) {
+        for (int tick = 0; tick < 600 && rig.runtime.state() == MatchState.STAGING; tick++) {
+            rig.harness.step(null);
+            ScenarioRun run = rig.runtime.run().orElseThrow();
+            if (run.currentStep().map(ScenarioStep::label).filter(step::equals).isPresent()) {
+                return run.context().ship(FIRST).key();
+            }
+        }
+        throw new AssertionError("no tick ended at " + step);
+    }
+
+    @Test
+    @DisplayName("a half-built ship that only unloads is waited for, and gets the blocks she was still missing")
+    void aShipThatOnlyUnloadsIsFinishedWhenSheIsBack() {
+        MatchRuntimeIntegrationTest.Rig rig = rig();
+        start(rig, 1);
+        ShipKey first = untilHalfBuilt(rig);
+        rig.harness.world.suspend(first);
+        blocks = 0;
+        for (int tick = 0; tick < 100; tick++) {
+            rig.harness.step(null);
+        }
+        assertEquals(0, blocks, "nothing is committed to a ship that is not loaded");
+        assertEquals(MatchState.STAGING, rig.runtime.state(), "an unloaded ship is not a lost one");
+        rig.harness.world.reload(first);
+        rig.until(MatchState.COUNTDOWN, MatchDefinition.STAGING_WATCHDOG_TICKS);
+        assertEveryBlockIsIn(rig);
+    }
+
+    @Test
+    @DisplayName("a half-built ship that never loads again fails the match, which says so and leaves her shipyard out")
+    void aShipThatNeverLoadsAgainIsWhatTheMatchNames() {
+        MatchRuntimeIntegrationTest.Rig rig = rig();
+        start(rig, 1);
+        rig.harness.world.suspend(untilHalfBuilt(rig));
+        rig.until(MatchState.RESETTING, MatchDefinition.STAGING_WATCHDOG_TICKS);
+        String cause = rig.runtime.result().orElseThrow().cause();
+        assertTrue(cause.contains(FIRST + " is not loaded"), cause);
+        assertFalse(cause.contains("shipyard"), cause);
         rig.until(MatchState.IDLE, MatchDefinition.RESET_WATCHDOG_TICKS);
         MatchRuntimeFaultTest.assertNothingLeft(rig);
     }
