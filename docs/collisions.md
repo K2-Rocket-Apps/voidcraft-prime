@@ -1,5 +1,11 @@
 # Collisions
 
+**This page describes crashes on Valkyrien Skies 2.4.11**, where VS bounces the hulls and Voidcraft works out the damage
+afterwards from the motion it measures. That is what the game runs today.
+[ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md) replaces both steps with one contact rule in Voidcraft's own ship
+engine, which does not exist yet, so no new crash features are added here. [The inventory](ship-engine-inventory.md#crash-code) says what happens to
+each file.
+
 The collision material and retained-wear contract is specified in
 [ADR-0175](decisions/0175-mechanical-hull-materials.md), including the versioned calibration table.
 
@@ -10,12 +16,6 @@ Issue #660 (A7) built: the configuration and the one joule-to-EU boundary every 
 Later issues extend it with their own sections. **With the default settings collision damage is on** (owner decision
 D-18, wired 2026-12-12): every implemented gate, both dimensions and a default calibration. Before that date a stock jar
 had every gate off and no calibration, so ships flown into the ground or each other took nothing.
-
-> **Engine note (2026-12-22).** Everything on this page runs on Valkyrien Skies 2.4.11: it moves the ships, and
-> Voidcraft judges the damage from the motion it measures. The owner has approved replacing Valkyrien Skies with
-> Voidcraft's own ship engine, where ships are meant to crush into each other and the ground instead of bouncing.
-> That engine does not exist yet. Phase 1 is being built on other branches and changes no gameplay, and later phases
-> need the owner's go-ahead. The decision record arrives with Phase 1.
 
 ## CONTACT damage ingress (Issue #663)
 

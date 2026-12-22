@@ -24,9 +24,9 @@ physical repair task. The bridge reports those real failures to the crew.
 > structural shock, crew effects and kinetic shields. NPC crew and enemy AI are not built.
 >
 > **Valkyrien Skies still moves every ship, and players still need it.** On 2026-12-22 the project decided to replace it
-> with Voidcraft's own ship engine. Phase 1 of ten is in progress and changes no gameplay: see
-> [Ship engine](#ship-engine). The `VISION.md` checkboxes are the authority; this README describes
-> **merged `develop` only**, not features in open pull requests.
+> with Voidcraft's own ship engine ([ADR-0183](docs/decisions/0183-voidcraft-owns-its-ship-engine.md), #1048). Phase 1 of
+> ten is in progress and changes no gameplay: see [Ship engine](#ship-engine). The `VISION.md` checkboxes are the
+> authority; this README describes **merged `develop` only**, not features in open pull requests.
 
 ## What exists today
 
@@ -38,15 +38,15 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-All counts are for `develop` at `b13655a96`: files from the tracked tree, commits from GitHub.
+Counts are for `develop` at `b13655a96` plus the ship engine decision: files from the tracked tree, commits from GitHub.
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | **1,766** through `b13655a96` |
-| ADR Markdown files in `docs/decisions/` | **185**; some numbers are used twice |
-| Java files under `modules/` | **3,546 production** (`src/main`) and **1,724 test-source** (`src/test`) |
+| ADR Markdown files in `docs/decisions/` | **186**; some numbers are used twice |
+| Java files under `modules/` | **3,546 production** (`src/main`) and **1,725 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **177** |
+| Top-level directories under `verification/` | **178** |
 | Tracked files under `scripts/` | **191** |
 
 | System | State | Evidence |
@@ -54,7 +54,7 @@ All counts are for `develop` at `b13655a96`: files from the tracked tree, commit
 | Collision discovery, witnessed contact, and configuration | Implemented **with crash damage on by default**: bounded immutable physics steps feed a server-side swept occupied-cell contact finder and response verifier (including delayed Classic reactions). `CollisionConfig`, the energy-conversion contract and `ContactMath` supply the settings and patch kinematics. The durable contact episode book admits one pulse per crash and reconciles its joule ledger. Operators can inspect retained witnesses and episodes, read collision counters and tick costs, and join episode lifecycle events to a Bug Recorder export (#662). The six implemented collision gates (ground crash #651, ship ram #669, scrapes #676, structural shock #679, crew effects #681, kinetic shields #672) default on with a default 1 EU per 1,000 J calibration (owner decision D-18); the other three gates are not built. Gentle contact on a pad, while docking, or just after a spawn or teleport is not a crash (#664), and claims, match sides and ship ownership decide who may ram whom (ADR-0178). A crash makes sparks, debris and sound (#683, #684), and the Helm shows a collision warning and the last impact (#685). Crash problems are still open on this engine, for example #1005 to #1008; the [ship engine](#ship-engine) plan replaces how ships collide | [Collision reference](docs/collisions.md), [Reading a collision](docs/dev-commands.md#reading-a-collision), [live witness verification](verification/collision-witness/README.md); #645, #646, #647, #660, #662; `scripts/collision-range-smoke.sh a4-ground a4-ships` |
 | Hull surface index for contact sampling | Implemented on demanded hulls, including Cosco: per-section occupied/exterior cells, explicit `UNKNOWN`/`STALE` results, and incremental invalidation on changes/damage. Collision witness discovery (#645) and the ground and ram crash-damage planners read it | ADR-0164, #661 (PR #721), #645 (PR #730); `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
-| Ship identity, Ship API, VS adapter, block placement | Implemented and composed. Valkyrien Skies types are used only in the two VS adapter modules, but about a hundred source files in `adapter-fabric-client` and `bootstrap` still use the adapters' own classes directly. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player. A thrust command the game thread stops replacing (a stalled server) switches to weight support and bounded spin braking after 15 physics steps, and the Helm flies on the body's latest pose and velocity even while her actuator set changes every tick (#599) | ADR-0006/0007/0008, ADR-0145, ADR-0146, ADR-0167; `scripts/dev-ship-spawn-smoke.sh`, `scripts/ship-launch-repro.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
+| Ship identity, Ship API, VS adapter, block placement | Implemented and composed. Valkyrien Skies types are used only in the two VS adapter modules. Phase 1 of the [ship engine](#ship-engine) plan moves the last code that used those adapters' own classes behind the Ship API. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player. A thrust command the game thread stops replacing (a stalled server) switches to weight support and bounded spin braking after 15 physics steps, and the Helm flies on the body's latest pose and velocity even while her actuator set changes every tick (#599) | ADR-0006/0007/0008, ADR-0145, ADR-0146, ADR-0167; `scripts/dev-ship-spawn-smoke.sh`, `scripts/ship-launch-repro.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |
 | Thrusters, main engines, force/torque, control allocation | Implemented, block-placed and fixture-authored. The three Endeavours climb and sink on their full lift while holding themselves level, braking with gravity and their dorsal mains; every Helm has FINE HOVER, the steady 10 m/s hover every other hull keeps by default. Crew walk, sit, place blocks and work every console at 110 m/s vertical | ADR-0011/0014/0046, ADR-0064 Amendment 1; `scripts/block-built-flight-smoke.sh`, `scripts/moving-endeavour-smoke.py --vertical` |
 | Power conduits, generation, storage, allocation, breakers | Implemented, block-placed | ADR-0012/0016/0047; `scripts/power-block-flight-smoke.sh` |
@@ -318,9 +318,8 @@ flowchart TD
 > The server tick runs in eleven ordered phases (P0 `RECONCILE_LIFECYCLE` → P10 `PERSIST_AND_PUBLISH`);
 > the Replication node may only emit in P9, so a presentation event can never precede the outcome it reports.
 > Valkyrien Skies types are used only in `adapter-vs` and `adapter-vs-client`, and both architecture gates enforce it.
-> The exception: `adapter-fabric-client` and `bootstrap` still use classes of those two adapters directly, mostly
-> `VsClientShipTransforms` and `VsShipAdapter`. Phase 1 of the [ship engine](#ship-engine) plan moves that code behind
-> the Ship API. The Valkyrien Skies box stays in this diagram until Phase 8.
+> Phase 1 of the [ship engine](#ship-engine) plan also moves the code in `adapter-fabric-client` and `bootstrap` that
+> used those two adapters' own classes behind the Ship API. The Valkyrien Skies box stays in this diagram until Phase 8.
 
 ## Architecture and modules
 
@@ -350,8 +349,10 @@ and server needs it installed. Voidcraft watches the contacts and works out the 
 ([`docs/collisions.md`](docs/collisions.md)).
 
 **What was decided.** On 2026-12-22 the project approved replacing Valkyrien Skies with Voidcraft's own ship engine,
-built around collisions, and approved Phase 1. The decision record arrives with Phase 1. Later phases need a separate
-go-ahead, and each phase must pass its test before the next one starts.
+built around collisions, in ten phases. Each phase must pass its test before the next one starts. No engine code exists
+yet. Read [the decision (ADR-0183)](docs/decisions/0183-voidcraft-owns-its-ship-engine.md),
+[the engine rules](docs/ship-engine-rules.md) and [the inventory of what is kept](docs/ship-engine-inventory.md). The work is
+tracked in [#1048](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1048).
 
 | Phase | What it covers | Status |
 |---|---|---|

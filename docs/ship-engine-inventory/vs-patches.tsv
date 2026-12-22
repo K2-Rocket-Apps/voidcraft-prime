@@ -1,0 +1,343 @@
+mixin	side	target	decision	phase	reason
+common:accessors.client.multiplayer.ClientLevelAccessor	client	ClientLevel	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:accessors.client.render.LevelRendererAccessor	client	LevelRenderer	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:accessors.client.render.OverlayVertexConsumerAccessor	client	SheetedDecalTextureGenerator	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:accessors.client.render.ViewAreaAccessor	client	ViewArea	drop	-	Fits hull chunks into Minecraft's own chunk drawing; our hulls have their own drawing
+common:accessors.client.render.chunk.RenderChunkAccessor	client	ChunkRenderDispatcher$RenderChunk	drop	-	Fits hull chunks into Minecraft's own chunk drawing; our hulls have their own drawing
+common:accessors.client.world.ClientChunkCacheStorageAccessor	client	ClientChunkCache$Storage	drop	-	Loads, sends or ticks hull chunks; a hull has none
+common:accessors.entity.EntityAccessor	both	Entity	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:accessors.network.protocol.game.ClientboundSectionBlocksUpdatePacketAccessor	both	ClientboundSectionBlocksUpdatePacket	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:accessors.resource.ResourceKeyAccessor	both	ResourceKey	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:accessors.server.level.ChunkMapAccessor	both	ChunkMap	drop	-	Loads, sends or ticks hull chunks; a hull has none
+common:accessors.server.level.DistanceManagerAccessor	both	DistanceManager	drop	-	Loads, sends or ticks hull chunks; a hull has none
+common:accessors.server.level.ServerChunkCacheAccessor	both	ServerChunkCache	drop	-	Loads, sends or ticks hull chunks; a hull has none
+common:accessors.util.math.Matrix4fAccessor	both	Matrix4f	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:accessors.world.level.block.SlabBlockAccessor	both	SlabBlock	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:accessors.world.level.block.StairBlockAccessor	both	StairBlock	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:accessors.world.level.pathfinder.PathAccessor	both	Path	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:client.MixinCamera	client	Camera	keep	3	Camera, crosshair and picking follow the ship as she is drawn this frame
+common:client.MixinMinecraft	client	Minecraft	keep	3	Camera, crosshair and picking follow the ship as she is drawn this frame
+common:client.gui.screens.MixinConnectScreen	client	ConnectScreen	drop	-	Valkyrien Skies' own network connection; ours uses Minecraft's
+common:client.multiplayer.MixinClientPacketListener	client	ClientPacketListener	drop	-	Loads, sends or ticks hull chunks; a hull has none
+common:client.player.MixinLocalPlayer	client	LocalPlayer	keep	3	Camera, crosshair and picking follow the ship as she is drawn this frame
+common:client.renderer.MixinEntityRenderer	client	EntityRenderer	keep	3	A thing riding a fast ship must not be left out of the frame
+common:client.renderer.MixinGameRenderer	client	GameRenderer	keep	3	Camera, crosshair and picking follow the ship as she is drawn this frame
+common:client.renderer.MixinLevelRenderer	client	LevelRenderer	keep	3	Drawing a hull, her block entities and her cracks at her smooth position
+common:client.world.MixinClientChunkCache	client	ClientChunkCache	drop	-	Loads, sends or ticks hull chunks; a hull has none
+common:client.world.MixinClientLevel	client	ClientLevel	keep	4	Torch smoke and drips aboard are made near the player; its hull chunk half goes
+common:commands.argument.selector.MixinEntitySelectorParser	both	EntitySelectorParser	drop	-	Lets /tp and other commands name a Valkyrien Skies ship; our own commands come in Phase 4
+common:entity.MixinEntity	both	Entity	keep	3	Picking rays, a mounted rider's eye and being in water have to be worked out on the deck
+common:feature.ai.goal.JitteredLinearRetryAccessor	both	AcquirePoi$JitteredLinearRetry	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:feature.ai.goal.MixinGoalUtil	both	GoalUtils	keep	6	A mob's chosen block to walk to can be on a ship
+common:feature.ai.goal.MixinMoveToBlockGoal	both	MoveToBlockGoal	keep	6	A mob's chosen block to walk to can be on a ship
+common:feature.ai.goal.MixinMoveToTargetSink	both	MoveToTargetSink	keep	6	A mob's chosen block to walk to can be on a ship
+common:feature.ai.goal.MixinValidateNearbyPoi	both	ValidateNearbyPoi	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.ai.goal.bees.MixinBee	both	Bee	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.ai.goal.bees.MixinEnterHiveGoal	both	Bee$BeeEnterHiveGoal	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.ai.goal.bees.MixinGrowCropGoal	both	Bee$BeeGrowCropGoal	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.ai.goal.bees.MixinLocateHiveGoal	both	Bee$BeeLocateHiveGoal	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.ai.goal.bees.MixinPollinateGoal	both	Bee$BeePollinateGoal	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.ai.goal.villagers.MixinAssignProfessionFromJobSite	both	AssignProfessionFromJobSite	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.ai.goal.villagers.MixinGoToClosestVillage	both	GoToClosestVillage	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.ai.goal.villagers.MixinSetClosestHomeAsWalkTarget	both	SetClosestHomeAsWalkTarget	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.ai.goal.villagers.MixinWorkAtPoi	both	WorkAtPoi	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.ai.node_evaluator.MixinPathFinder	both	PathFinder	keep	6	Mobs can walk and swim on and around ships
+common:feature.ai.node_evaluator.MixinPathNavigation	both	PathNavigation	keep	6	Mobs can walk and swim on and around ships
+common:feature.ai.node_evaluator.PathNavigationRegionAccessor	both	PathNavigationRegion	drop	-	Gives Valkyrien Skies' own code a hidden field or method; we add our own only where our code needs one
+common:feature.ai.node_evaluator.SwimNodeEvaluatorMixin	both	SwimNodeEvaluator	keep	6	Mobs can walk and swim on and around ships
+common:feature.ai.node_evaluator.WalkNodeEvaluatorMixin	both	WalkNodeEvaluator	keep	6	Mobs can walk and swim on and around ships
+common:feature.ai.path_retargeting.MixinAirAndWaterRandomPos	both	AirAndWaterRandomPos	keep	6	Mobs can walk and swim on and around ships
+common:feature.ai.path_retargeting.MixinDefaultRandomPos	both	DefaultRandomPos	keep	6	Mobs can walk and swim on and around ships
+common:feature.ai.path_retargeting.MixinLandRandomPos	both	LandRandomPos	keep	6	Mobs can walk and swim on and around ships
+common:feature.bed_fix.MixinPlayer	both	Player	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+common:feature.bed_fix.MixinServerPlayer	both	ServerPlayer	keep	4	Waking in a bed aboard puts the player beside the bed on the deck
+common:feature.block_placement.MixinBlockItem	both	BlockItem	keep	3	Placing a block on a hull starts from the hull cell that was hit and the ship's turn
+common:feature.block_placement.MixinBlockPlaceContext	both	BlockPlaceContext	keep	3	Placing a block on a hull starts from the hull cell that was hit and the ship's turn
+common:feature.block_tint.MixinClientLevel	client	ClientLevel	keep	3	Grass, water and leaf colours on a hull come from where the ship is
+common:feature.clip_replace.MixinLevel	both	Level	keep	3	A ray cast through the world has to hit hulls too
+common:feature.commands.ClientSuggestionProviderAccessor	client	ClientSuggestionProvider	drop	-	Lets /tp and other commands name a Valkyrien Skies ship; our own commands come in Phase 4
+common:feature.commands.MixinArgumentTypeInfos	both	ArgumentTypeInfos	drop	-	Lets /tp and other commands name a Valkyrien Skies ship; our own commands come in Phase 4
+common:feature.conduit_fix.ConduitMixin	both	ConduitBlockEntity	drop	-	A block entity aboard gets a level that already answers distance in world position, so no block needs its own patch
+common:feature.dismount_dead_entities.MixinLivingEntity	both	LivingEntity	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+common:feature.distance_replace.MixinEntity	both	Entity	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+common:feature.enchantment_table.MixinEnchantmentTableBlockEntity	both	EnchantmentTableBlockEntity	drop	-	A block entity aboard gets a level that already answers distance in world position, so no block needs its own patch
+common:feature.entity_collision.MixinEntity	both	Entity	keep	3	Walking, standing and falling on a moving hull
+common:feature.entity_collision.MixinLivingEntity	both	LivingEntity	keep	3	Walking, standing and falling on a moving hull
+common:feature.entity_collision.MixinMoveControl	both	MoveControl	keep	6	Mobs can walk and swim on and around ships
+common:feature.entity_collision.MixinPlayer	both	Player	keep	3	Walking, standing and falling on a moving hull
+common:feature.entity_fall_particles.MixinLivingEntity	both	LivingEntity	keep	4	Landing dust on a deck block appears on the deck
+common:feature.entity_movement_packets.MixinLocalPlayer	client	LocalPlayer	keep	3	Positions of things aboard are sent in the ship's frame, so they do not slide behind her
+common:feature.entity_movement_packets.MixinServerEntity	both	ServerEntity	keep	3	Positions of things aboard are sent in the ship's frame, so they do not slide behind her
+common:feature.explosions.MixinExplosion	both	Explosion	keep	6	A vanilla blast reaches hull blocks; Voidcraft's own damage path decides what breaks
+common:feature.fire_between_ship_and_world.LavaFluidMixin	both	LavaFluid	keep	6	Fire and lava spread between a ship and the ground
+common:feature.fix_frustum_dead_loop.MixinFrustum	client	Frustum	drop	-	Guards against a Minecraft freeze with a broken view; add our own only if Phase 3 meets it
+common:feature.fix_render_chunk_sorting.MixinRenderChunk	client	ChunkRenderDispatcher$RenderChunk	drop	-	Fits hull chunks into Minecraft's own chunk drawing; our hulls have their own drawing
+common:feature.fluid_camera_fix.MixinCamera	client	Camera	keep	6	Sealed rooms stay dry under water
+common:feature.fluid_escaping_ship_config.MixinFlowingFluid	both	FlowingFluid	keep	6	Water aboard stops at the hull's edge unless a hole lets it through
+common:feature.fluid_escaping_ship_config.MixinVineBlock	both	VineBlock	drop	-	Vines on a hull stay on the hull once hull blocks are not in the world
+common:feature.get_entities.MixinLevel	both	Level	keep	4	A hopper, pressure plate or beacon aboard finds things standing near it
+common:feature.hit_outline.MixinLevelRenderer	client	LevelRenderer	keep	3	The block outline is drawn on the hull block
+common:feature.huge_bounding_box_fix.MixinPlayer	client	Player	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+common:feature.ladders.MixinLivingEntity	both	LivingEntity	keep	3	Climbing a ladder that is part of a hull
+common:feature.mass_tooltip.MixinBlockItem	both	BlockItem	drop	-	Shows a block's Valkyrien Skies weight in its tooltip
+common:feature.mob_spawning.NaturalSpawnerMixin	both	NaturalSpawner	drop	-	Stops mobs spawning in hull chunks; there are none
+common:feature.particle_collision.MixinEntity	client	Entity	keep	4	Particles stop on decks and walls instead of falling through the ship
+common:feature.physics_block_entities.MixinLevelChunk	both	LevelChunk	drop	-	For blocks and creatures that Valkyrien Skies itself turns into bodies; Voidcraft has none
+common:feature.physics_entities.MixinServerLevel	both	ServerLevel$EntityCallbacks	drop	-	For blocks and creatures that Valkyrien Skies itself turns into bodies; Voidcraft has none
+common:feature.poi.MixinPOIManager	both	PoiManager	drop	-	Beds, hives and workstations on a hull leave the world's list of such places, so villagers and bees no longer look for them there; comes back only if the Phase 6 world table asks for it
+common:feature.render_blockentity_distance_check.MixinBlockEntityRenderDispatcher	client	BlockEntityRenderDispatcher	keep	3	Chests and consoles aboard are drawn by distance to the ship
+common:feature.render_leashes.MixinMobRenderer	client	MobRenderer	keep	6	A mob can be leashed to a fence on a ship, and the rope is drawn to it
+common:feature.render_pathfinding.MixinDebugPackets	both	DebugPackets	drop	-	Debug drawing
+common:feature.render_pathfinding.MixinDebugRenderer	client	DebugRenderer	drop	-	Debug drawing
+common:feature.render_ship_debug_bb.MixinDebugRenderer	client	DebugRenderer	drop	-	Debug drawing
+common:feature.save_mob_location_on_ship.MixinChunkMap	both	ChunkMap	keep	4	A mob saved aboard comes back aboard
+common:feature.save_mob_location_on_ship.MixinMob	both	Mob	keep	4	A mob saved aboard comes back aboard
+common:feature.screen_distance_check.MixinScreenHandler	both	AbstractContainerMenu	keep	3	A chest screen aboard stays open while the player stands beside it
+common:feature.sculk.MixinEuclideanGameEventListenerRegistry	both	EuclideanGameEventListenerRegistry	drop	-	Only matters for a sculk sensor built into a hull; comes back only if the Phase 6 world table asks for it
+common:feature.sculk.MixinGameEventDispatcher	both	GameEventDispatcher	keep	6	A footstep or blast aboard is felt by a sculk sensor in the world
+common:feature.sculk.MixinVibrationSystem	both	VibrationSystem$Listener	drop	-	Only matters for a sculk sensor built into a hull; comes back only if the Phase 6 world table asks for it
+common:feature.sculk.MixinVibrationSystemTicker	both	VibrationSystem$Ticker	drop	-	Only matters for a sculk sensor built into a hull; comes back only if the Phase 6 world table asks for it
+common:feature.seamless_copy.MixinClientPacketListener	client	ClientPacketListener	drop	-	Hides the swap from ground blocks to ship blocks; our own assembler swaps them in one step (Phase 4)
+common:feature.ship_debug_overlay.MixinDebugScreenOverlay	client	DebugScreenOverlay	drop	-	Debug drawing
+common:feature.shipyard_entities.MixinClientLevel	client	ClientLevel	drop	-	Keeps things fixed to a hull in the hull's far away chunks; they will be stored with the ship
+common:feature.shipyard_entities.MixinEntity	both	Entity	keep	3	A seat or other thing fixed to a hull cell sits where the ship is, on the server and on screen
+common:feature.shipyard_entities.MixinEntityRenderDispatcher	client	EntityRenderDispatcher	keep	3	A seat or other thing fixed to a hull cell sits where the ship is, on the server and on screen
+common:feature.shipyard_entities.MixinEntityRenderer	client	EntityRenderer	keep	4	Name tags above things aboard stand the right way up
+common:feature.shipyard_entities.MixinEntitySection	both	EntitySection	drop	-	Keeps things fixed to a hull in the hull's far away chunks; they will be stored with the ship
+common:feature.shipyard_entities.MixinEntitySectionStorage	both	EntitySectionStorage	drop	-	Keeps things fixed to a hull in the hull's far away chunks; they will be stored with the ship
+common:feature.shipyard_entities.MixinPersistentEntitySectionManager	both	PersistentEntitySectionManager	drop	-	Keeps things fixed to a hull in the hull's far away chunks; they will be stored with the ship
+common:feature.shipyard_entities.MixinProjectile	both	Projectile	keep	4	An arrow stuck in a hull travels with her
+common:feature.shipyard_entities.MixinServerLevel	both	ServerLevel	drop	-	Keeps things fixed to a hull in the hull's far away chunks; they will be stored with the ship
+common:feature.shipyard_entities.MixinTransientEntitySectionManager	both	TransientEntitySectionManager	drop	-	Keeps things fixed to a hull in the hull's far away chunks; they will be stored with the ship
+common:feature.shipyard_leashing.MixinPathfinderMob	both	PathfinderMob	keep	6	A mob can be leashed to a fence on a ship, and the rope is drawn to it
+common:feature.sound.client.MixinAbstractTickableSoundInstance	client	AbstractTickableSoundInstance	drop	-	Pitch change for moving ship sounds, which its own comment calls wrong; Voidcraft places ship sounds itself
+common:feature.sound.client.MixinChannel	client	Channel	drop	-	Pitch change for moving ship sounds, which its own comment calls wrong; Voidcraft places ship sounds itself
+common:feature.sound.client.MixinListener	client	Listener	drop	-	Pitch change for moving ship sounds, which its own comment calls wrong; Voidcraft places ship sounds itself
+common:feature.sound.client.MixinSimpleSoundInstance	client	SimpleSoundInstance	keep	4	A jukebox aboard is heard where the ship is
+common:feature.sound.client.MixinSoundEngine	client	SoundEngine	drop	-	Pitch change for moving ship sounds, which its own comment calls wrong; Voidcraft places ship sounds itself
+common:feature.spawn_player_on_ship.MixinPlayer	both	Player	drop	-	Remembers which Valkyrien Skies ships a joining player has seen
+common:feature.spawn_player_on_ship.MixinServerGamePacketListenerImpl	both	ServerGamePacketListenerImpl	keep	3	A player joining or rejoining aboard is put on the deck once the ship is there, not where she was
+common:feature.spawn_player_on_ship.MixinServerPlayer	both	ServerPlayer	drop	-	Remembers which Valkyrien Skies ships a joining player has seen
+common:feature.structure_template.PaletteInvoker	both	StructureTemplate$Palette	drop	-	Puts Valkyrien Skies joints into saved structures
+common:feature.structure_template.StructureTemplateMixin	both	StructureTemplate	drop	-	Puts Valkyrien Skies joints into saved structures
+common:feature.submarines.MixinWaterFluid	both	WaterFluid	keep	6	Sealed rooms stay dry under water
+common:feature.teleport_reconnected_player_to_ship.MixinServerPlayer	both	ServerPlayer	keep	3	A player joining or rejoining aboard is put on the deck once the ship is there, not where she was
+common:feature.thrown_velocity.MixinEntity	both	Entity	keep	4	A thrown item or fired arrow starts with the ship's speed
+common:feature.thrown_velocity.MixinPlayer	both	Player	keep	4	A thrown item or fired arrow starts with the ship's speed
+common:feature.thrown_velocity.MixinProjectile	both	Projectile	keep	4	A thrown item or fired arrow starts with the ship's speed
+common:feature.tick_ship_chunks.MixinChunkMap	both	ChunkMap	drop	-	Loads, sends or ticks hull chunks; a hull has none
+common:feature.transform_particles.MixinLevelRenderer	client	LevelRenderer	keep	4	Particles made at a hull block appear on the ship and start with her speed
+common:feature.transform_particles.MixinParticle	client	Particle	keep	4	Particles made at a hull block appear on the ship and start with her speed
+common:feature.vs2_alpha_hud.MixinGui	client	Gui	drop	-	Debug drawing
+common:feature.wave_spawning.MixinRaid	both	Raid	drop	-	Raids and zombie sieges looked for hull chunks to avoid; there are none
+common:feature.wave_spawning.MixinRaids	both	Raids	drop	-	Raids and zombie sieges looked for hull chunks to avoid; there are none
+common:feature.wave_spawning.MixinVillageSiege	both	VillageSiege	drop	-	Raids and zombie sieges looked for hull chunks to avoid; there are none
+common:feature.world_border.MixinLevel	both	Level	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+common:feature.world_border.MixinWorldBorder	both	WorldBorder	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+common:feature.world_weather.MixinBiome	both	Biome	keep	6	Rain, snow and melting depend on where the ship is, and a deck keeps rain off what is below
+common:feature.world_weather.MixinLevelRenderer	client	LevelRenderer	keep	6	Rain, snow and melting depend on where the ship is, and a deck keeps rain off what is below
+common:feature.world_weather.MixinMeltingBlocks	both	IceBlock, SnowLayerBlock	keep	6	Rain, snow and melting depend on where the ship is, and a deck keeps rain off what is below
+common:feature.world_weather.MixinServerLevel	both	ServerLevel	keep	6	Rain, snow and melting depend on where the ship is, and a deck keeps rain off what is below
+common:mod_compat.alex_caves.MixinNuclearExplosion	both	Entity	drop	-	For the Alex's Caves mod, which Voidcraft does not support
+common:mod_compat.bluemap.HiresTileModelAccessor	both	TileModel	drop	-	For the BlueMap mod, which Voidcraft does not support
+common:mod_compat.bluemap.MixinBmMap	both	BmMap	drop	-	For the BlueMap mod, which Voidcraft does not support
+common:mod_compat.bluemap.MixinHiresModelManager	both	HiresModelManager	drop	-	For the BlueMap mod, which Voidcraft does not support
+common:mod_compat.bluemap.MixinWorld	both	MCAWorld	drop	-	For the BlueMap mod, which Voidcraft does not support
+common:mod_compat.cc_tweaked.MixinCustomLecternRenderer	both	CustomLecternRenderer	drop	-	For the CC: Tweaked mod, which Voidcraft does not support
+common:mod_compat.cc_tweaked.MixinSpeakerPosition	both	SpeakerPosition	drop	-	For the CC: Tweaked mod, which Voidcraft does not support
+common:mod_compat.cc_tweaked.MixinSpeakerSound	both	SpeakerSound	drop	-	For the CC: Tweaked mod, which Voidcraft does not support
+common:mod_compat.cc_tweaked.MixinTurtleBrain	both	TurtleBrain	drop	-	For the CC: Tweaked mod, which Voidcraft does not support
+common:mod_compat.cc_tweaked.MixinTurtleMoveCommand	both	TurtleMoveCommand	drop	-	For the CC: Tweaked mod, which Voidcraft does not support
+common:mod_compat.cc_tweaked.MixinWirelessNetwork	both	WirelessNetwork	drop	-	For the CC: Tweaked mod, which Voidcraft does not support
+common:mod_compat.create.MixinAirCurrent	both	AirCurrent	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinAirFlowParticle	both	AirFlowParticle	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinBeltMovementHandler	both	BeltMovementHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinContraption	both	Contraption	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinContraptionCollider	both	ContraptionCollider	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinDeployerHandler	both	DeployerHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinEdgeInteractionHandler	both	EdgeInteractionHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinEntityLauncher	both	EntityLauncher	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinFactoryPanelConnectionHandler	both	FactoryPanelConnectionHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinLaunchedItem	both	LaunchedItem	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinPlacementSimulationServerLevel	both	PlacementSimulationServerLevel	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinRedstoneLinkNetworkHandler	both	RedstoneLinkNetworkHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinSharedDepotBlockMethods	both	SharedDepotBlockMethods	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.MixinToolboxHandler	both	ToolboxHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.accessors.GhostBlockParamsAccessor	both	GhostBlockParams	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.accessors.Matrix3dAccessor	both	Matrix3d	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.accessors.OutlineParamsAccessor	both	Outline.OutlineParams	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.behaviour.MixinBlockBreakingMovementBehaviour	both	BlockBreakingMovementBehaviour	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.behaviour.MixinFilteringBehaviour	both	FilteringBehaviour	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.behaviour.MixinLinkBehaviour	both	LinkBehaviour	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.behaviour.MixinSawMovementBehaviour	both	SawMovementBehaviour	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.behaviour.MixinScrollValueBehaviour	both	ScrollValueBehaviour	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.behaviour.MixinSidedFilteringBehaviour	both	SidedFilteringBehaviour	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.block.MixinCrushingWheelBlock	both	CrushingWheelBlock	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.block.MixinEjectorBlock	both	EjectorBlock	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.block.MixinFunnelBlock	both	FunnelBlock	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.block.MixinITrackBlock	both	ITrackBlock	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.block.MixinItemFallOnBlocks	both	MillstoneBlock, BasinBlock, AbstractChuteBlock, ItemDrainBlock	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.block.MixinRedstoneContactBlock	both	RedstoneContactBlock	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.block.MixinStickerBlock	both	StickerBlock	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.block.MixinTrackNodeLocation	both	TrackNodeLocation	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.block.MixinTurntableBlock	both	TurntableBlock	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.block.MixinTurntableHandler	both	TurntableHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.IMixinMechanicalBearingTileEntity	both	MechanicalBearingBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinBlazeBurnerBlockEntity	client	BlazeBurnerBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinChainConveyorBlockEntity	both	ChainConveyorBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinChainConveyorInteractionHandler	both	ChainConveyorInteractionHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinChainConveyorRidingHandler	both	ChainConveyorRidingHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinChainPackageInteractionHandler	both	ChainPackageInteractionHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinChuteBlockEntity	both	ChuteBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinCrushingWheelControllerTileEntity	both	CrushingWheelControllerBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinDeployerBlockEntity	both	DeployerBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinEjectorTileEntity	both	EjectorBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinEncasedFanTileEntity	both	EncasedFanBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinFrogportBlockEntity	both	FrogportBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinHosePulleyBlockEntity	both	HosePulleyBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinNozzleBlockEntity	both	NozzleBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinSawBlockEntity	both	SawBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.blockentity.MixinSchematicannonBlockEntity	both	SchematicannonBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinAABBOutline	client	AABBOutline	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinAbstractContraptionEntityClient	client	AbstractContraptionEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinBezierTrackVisual	both	com.simibubi.create.content.trains.track.TrackVisual$BezierTrackVisual	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinBlockClusterOutline	client	BlockClusterOutline	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinCarriageSounds	client	CarriageSounds	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinChainConveyorConnectionHandler	client	ChainConveyorConnectionHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinChainConveyorRenderer	client	ChainConveyorRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinChainConveyorVisual	client	ChainConveyorVisual	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinCogwheelBlockItem	client	com.simibubi.create.content.kinetics.simpleRelays.CogwheelBlockItem$SmallCogHelper, com.simibubi.create.content.kinetics.simpleRelays.CogwheelBlockItem$LargeCogHelper, com.simibubi.create.content.kinetics.simpleRelays.CogwheelBlockItem$DiagonalCogHelper, com.simibubi.create.content.kinetics.simpleRelays.CogwheelBlockItem$IntegratedLargeCogHelper, com.simibubi.create.content.kinetics.simpleRelays.CogwheelBlockItem$IntegratedSmallCogHelper	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinContraptionControlsRenderer	client	ContraptionControlsRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinContraptionRenderDispatcher	client	ContraptionEntityRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinContraptionVisual	both	ContraptionVisual	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinDeployTool	both	DeployTool	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinEdgeInteractionRenderer	client	EdgeInteractionRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinElevatorControlsHandler	client	ElevatorControlsHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinFilteringRenderer	client	FilteringRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinFlwContraption	both	ContraptionMatrices	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinFrogportRenderer	client	FrogportRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinFrogportVisual	both	FrogportVisual	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinGhostBlockRenderer	client	net.createmod.catnip.ghostblock.GhostBlockRenderer$DefaultGhostBlockRenderer, net.createmod.catnip.ghostblock.GhostBlockRenderer$TransparentGhostBlockRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinLinkRenderer	client	LinkRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinMultiplePlacementHelpers	client	com.simibubi.create.content.contraptions.bearing.SailBlock$PlacementHelper, com.simibubi.create.foundation.placement.PoleHelper, com.simibubi.create.content.decoration.girder.GirderPlacementHelper, com.simibubi.create.content.trains.display.FlapDisplayBlock$PlacementHelper	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinOutline	client	Outline	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinPackagePortTargetSelectionHandler	client	PackagePortTargetSelectionHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinPlacementHelpers	client	PlacementClient	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinSafeBlockEntityRenderer	client	SafeBlockEntityRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinSchematicToolBase	both	SchematicToolBase	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinSchematicTransformation	both	SchematicTransformation	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinSchematicannonRenderer	both	SchematicannonRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinSmartBlockEntityRenderer	client	SmartBlockEntityRenderer	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinSoundScapes	client	SoundScapes	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinSymmetryHandler	client	SymmetryHandler	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinSymmetryMirror	both	SymmetryMirror	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinToolboxHandlerClient	client	ToolboxHandlerClient	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinTrackBlockOutline	client	TrackBlockOutline	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinTrackPlacement	both	TrackPlacement	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinTrackTargetingClient	client	TrackTargetingClient	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinTrackVisual	both	TrackVisual	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinTrainRelocator	client	TrainRelocator	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.MixinValueBox	both	ValueBox	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.gui.menu.MixinClipboardScreen	client	ClipboardScreen	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.client.gui.menu.MixinStockKeeperCategoryMenu	both	StockKeeperCategoryMenu	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.entity.MixinAbstractContraptionEntity	both	AbstractContraptionEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.entity.MixinCarriageContraptionEntity	both	CarriageContraptionEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.entity.MixinControlledContraptionEntity	both	ControlledContraptionEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.entity.MixinPackageEntity	both	PackageEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.entity.MixinSeatEntity	both	SeatEntity	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.item.MixinPackageItem	both	PackageItem	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.item.MixinTrackBlockItem	both	TrackBlockItem	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.packets.MixinControlsInputPacket	both	ControlsInputPacket	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.packets.MixinCurvedTrackDestroyPacket	both	CurvedTrackDestroyPacket	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.packets.MixinPackagePortPlacementPacket	both	PackagePortPlacementPacket	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.packets.MixinSuperGlueRemovalPacket	both	SuperGlueRemovalPacket	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.packets.MixinTileEntityConfigurationPacket	both	BlockEntityConfigurationPacket	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.packets.MixinTrainRelocationPacket	both	TrainRelocationPacket	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create.pr.MixinSeatBlock	both	SeatBlock	drop	-	For the Create mod, which Voidcraft does not support
+common:mod_compat.create_big_cannons.MixinAbstractCannonProjectile	both	rbasamoyai.createbigcannons.munitions.AbstractCannonProjectile	drop	-	For the Create Big Cannons mod, which Voidcraft does not support
+common:mod_compat.create_big_cannons.MixinCBCUtils	both	rbasamoyai.createbigcannons.utils.CBCUtils	drop	-	For the Create Big Cannons mod, which Voidcraft does not support
+common:mod_compat.create_big_cannons.MixinCannonContraption	both	rbasamoyai.createbigcannons.cannon_control.contraption.MountedAutocannonContraption, rbasamoyai.createbigcannons.cannon_control.contraption.MountedBigCannonContraption	drop	-	For the Create Big Cannons mod, which Voidcraft does not support
+common:mod_compat.create_big_cannons.MixinFCMSVB	both	FixedCannonMountScrollValueBehaviour	drop	-	For the Create Big Cannons mod, which Voidcraft does not support
+common:mod_compat.create_big_cannons.MixinPitchOrientedContraptionEntity	both	rbasamoyai.createbigcannons.cannon_control.contraption.PitchOrientedContraptionEntity	drop	-	For the Create Big Cannons mod, which Voidcraft does not support
+common:mod_compat.create_big_cannons.MixinRitchiesProjectileLib	both	RitchiesProjectileLib	drop	-	For the Create Big Cannons mod, which Voidcraft does not support
+common:mod_compat.create_big_cannons.MixinSSFCMVP	both	ServerboundSetFixedCannonMountValuePacket	drop	-	For the Create Big Cannons mod, which Voidcraft does not support
+common:mod_compat.create_utilities.MixinVoidLinkBehaviour	both	VoidLinkBehaviour	drop	-	For the Create Utilities mod, which Voidcraft does not support
+common:mod_compat.echochest.MixinEchoChestBlockEntity	both	fuzs.echochest.world.level.block.entity.EchoChestBlockEntity	drop	-	For the Echo Chest mod, which Voidcraft does not support
+common:mod_compat.echochest.MixinEchoChestListener	both	fuzs.echochest.world.level.block.entity.EchoChestListener	drop	-	For the Echo Chest mod, which Voidcraft does not support
+common:mod_compat.echochest.MixinVibrationSystemAccessor	both	VibrationSystem$Listener	drop	-	For the Echo Chest mod, which Voidcraft does not support
+common:mod_compat.etf.MixinBlockEntity	client	BlockEntity	drop	-	For the Entity Texture Features mod, which Voidcraft does not support
+common:mod_compat.flywheel.MixinAbstractBlockEntityVisual	both	AbstractBlockEntityVisual	drop	-	For the Flywheel mod, which Voidcraft does not support
+common:mod_compat.flywheel.MixinEntityVisibilityTester	both	EntityVisibilityTester	drop	-	For the Flywheel mod, which Voidcraft does not support
+common:mod_compat.flywheel.MixinVisualizerRegistry	both	VisualizerRegistry	drop	-	For the Flywheel mod, which Voidcraft does not support
+common:mod_compat.flywheel_renderer.LevelLightEngineAccessor	both	LevelLightEngine	drop	-	For the Flywheel mod, which Voidcraft does not support
+common:mod_compat.flywheel_renderer.MixinViewArea	client	ViewArea	drop	-	For the Flywheel mod, which Voidcraft does not support
+common:mod_compat.ftb_chunks.MixinClaimedChunkManagerImpl	both	dev.ftb.mods.ftbchunks.data.ClaimedChunkManagerImpl	drop	-	For the FTB Chunks mod, which Voidcraft does not support
+common:mod_compat.hexcasting.MixinHexAdditionalRenderers	both	HexAdditionalRenderers	drop	-	For the Hex Casting mod, which Voidcraft does not support
+common:mod_compat.hexcasting.MixinOpEntityRaycast	both	OpEntityRaycast	drop	-	For the Hex Casting mod, which Voidcraft does not support
+common:mod_compat.hexcasting.MixinOpTeleport	both	OpTeleport	drop	-	For the Hex Casting mod, which Voidcraft does not support
+common:mod_compat.hexcasting.MixinOpTeleport$Spell	both	at.petrak.hexcasting.common.casting.actions.spells.great.OpTeleport$Spell	drop	-	For the Hex Casting mod, which Voidcraft does not support
+common:mod_compat.hexcasting.ephemera.MixinOpNetworkTeleport	both	OpNetworkTeleport	drop	-	For the Hex Casting mod, which Voidcraft does not support
+common:mod_compat.hexcasting.hexal.MixinOpLink	both	OpLink	drop	-	For the Hex Casting mod, which Voidcraft does not support
+common:mod_compat.hexcasting.hexal.MixinOpLinkOthers	both	OpLinkOthers	drop	-	For the Hex Casting mod, which Voidcraft does not support
+common:mod_compat.hexcasting.hexal.MixinRenderHelper	both	RenderHelperKt	drop	-	For the Hex Casting mod, which Voidcraft does not support
+common:mod_compat.hexcasting.hexal.MixinServerLinkableHolder	both	ServerLinkableHolder	drop	-	For the Hex Casting mod, which Voidcraft does not support
+common:mod_compat.immersive_portals.MixinIpNewChunkTrackingGraph	both	NewChunkTrackingGraph	drop	-	For the Immersive Portals mod, which Voidcraft does not support
+common:mod_compat.immersive_portals.MixinMyBuiltChunkStorage	client	MyBuiltChunkStorage	drop	-	For the Immersive Portals mod, which Voidcraft does not support
+common:mod_compat.immersive_portals.MixinVisibleSectionDiscovery	client	VisibleSectionDiscovery	drop	-	For the Immersive Portals mod, which Voidcraft does not support
+common:mod_compat.moonlight.MixinFakeServerLevel	both	FakeServerLevel	drop	-	For the Moonlight Lib mod, which Voidcraft does not support
+common:mod_compat.optifine.RenderChunkInfoAccessorOptifine	client	LevelRenderer$RenderChunkInfo	drop	-	For the OptiFine mod, which Voidcraft does not support
+common:mod_compat.optifine_vanilla.MixinLevelRenderer	client	LevelRenderer	drop	-	OptiFine is not supported
+common:mod_compat.reachentityattributes.MixinReachEntityAttributes	both	ReachEntityAttributes	drop	-	For the Reach Entity Attributes mod, which Voidcraft does not support
+common:mod_compat.sodium.MixinChunkTracker	client	ChunkTracker	drop	-	Fits hull chunks into Sodium's chunk drawing; our hulls have their own pass
+common:mod_compat.sodium.MixinRenderSection	client	RenderSection	drop	-	Fits hull chunks into Sodium's chunk drawing; our hulls have their own pass
+common:mod_compat.sodium.MixinRenderSectionManager	client	RenderSectionManager	drop	-	Fits hull chunks into Sodium's chunk drawing; our hulls have their own pass
+common:mod_compat.sodium.MixinSodiumWorldRenderer	client	SodiumWorldRenderer	keep	3	Sodium is supported, so hulls need their own drawing pass under it
+common:mod_compat.sodium.RenderSectionManagerAccessor	client	RenderSectionManager	drop	-	Fits hull chunks into Sodium's chunk drawing; our hulls have their own pass
+common:mod_compat.sound_physics_remastered.MixinSoundPhysics	client	com.sonicether.soundphysics.SoundPhysics	drop	-	For the Sound Physics Remastered mod, which Voidcraft does not support
+common:mod_compat.tis3d.MixinCasingTileEntityRender	client	CasingBlockEntityRenderer	drop	-	For the TIS-3D mod, which Voidcraft does not support
+common:mod_compat.tis3d.MixinInfraredPacketEntity	both	InfraredPacketEntity	drop	-	For the TIS-3D mod, which Voidcraft does not support
+common:mod_compat.tis3d.MixinRenderContextImpl	client	RenderContextImpl	drop	-	For the TIS-3D mod, which Voidcraft does not support
+common:mod_compat.vanilla_renderer.MixinLevelRendererVanilla	client	LevelRenderer	keep	3	Drawing a hull, her block entities and her cracks at her smooth position
+common:mod_compat.vanilla_renderer.MixinViewAreaVanilla	client	ViewArea	drop	-	Fits hull chunks into Minecraft's own chunk drawing; our hulls have their own drawing
+common:mod_compat.vanilla_renderer.RenderChunkInfoAccessor	client	LevelRenderer$RenderChunkInfo	drop	-	Fits hull chunks into Minecraft's own chunk drawing; our hulls have their own drawing
+common:realms.MixinRealmsConnect	client	RealmsConnect	drop	-	Valkyrien Skies' own network connection; ours uses Minecraft's
+common:server.MinecraftServerAccessor	both	MinecraftServer	drop	-	Starts, ticks and stops the Valkyrien Skies engine; ours uses Fabric's server and world events
+common:server.MixinMinecraftServer	both	MinecraftServer	drop	-	Starts, ticks and stops the Valkyrien Skies engine; ours uses Fabric's server and world events
+common:server.MixinPlayerList	both	PlayerList	keep	3	A sound or effect at a hull block reaches the players near the ship
+common:server.command.MixinCommands	both	Commands	drop	-	Lets /tp and other commands name a Valkyrien Skies ship; our own commands come in Phase 4
+common:server.command.level.MixinServerPlayer	both	ServerPlayer	drop	-	Gives a player a Valkyrien Skies identity on the server
+common:server.network.MixinServerGamePacketListenerImpl	both	ServerGamePacketListenerImpl	keep	3	Movement and reach checks have to accept a player on a moving deck
+common:server.world.MixinChunkMap	both	ChunkMap	drop	-	Loads, sends or ticks hull chunks; a hull has none
+common:server.world.MixinChunkMap$TrackedEntity	both	ChunkMap$TrackedEntity	drop	-	Loads, sends or ticks hull chunks; a hull has none
+common:server.world.MixinServerLevel	both	ServerLevel	drop	-	Starts, ticks and stops the Valkyrien Skies engine; ours uses Fabric's server and world events
+common:world.chunk.MixinLevelChunk	both	LevelChunk	keep	3	A changed ground block has to reach the engine, for example under a parked ship; the part that reads hull blocks goes
+common:world.chunk.MixinServerChunkCache	both	ServerChunkCache	drop	-	Empty in this version
+common:world.entity.MixinPlayer	both	Player	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+common:world.entity.projectile.ProjectileUtilMixin	both	ProjectileUtil	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+common:world.level.MixinBlockCollisions	both	BlockCollisions	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+common:world.level.MixinLevel	both	Level	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+common:world.level.chunk.MixinChunkGenerator	both	ChunkGenerator	drop	-	Loads, sends or ticks hull chunks; a hull has none
+common:world.level.levelgen.MixinChunkStatus	both	ChunkStatus	drop	-	Loads, sends or ticks hull chunks; a hull has none
+fabric:client.render.MixinLevelRenderer	client	LevelRenderer	keep	3	Drawing a hull, her block entities and her cracks at her smooth position
+fabric:compat.connectiblechains.MixinChainCollisionEntity	both	ChainCollisionEntity	drop	-	For the Connectible Chains mod, which Voidcraft does not support
+fabric:compat.connectiblechains.MixinChainable	both	Chainable	drop	-	For the Connectible Chains mod, which Voidcraft does not support
+fabric:compat.connectiblechains.client.MixinChainKnotEntityRenderer	client	ChainKnotEntityRenderer	drop	-	For the Connectible Chains mod, which Voidcraft does not support
+fabric:compat.create.MixinBlockBreakingKineticTileEntity	both	BlockBreakingKineticBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+fabric:compat.create.MixinControlledContraptionEntity	both	ControlledContraptionEntity	drop	-	For the Create mod, which Voidcraft does not support
+fabric:compat.create.client.MixinBlockEntityRenderHelper	client	BlockEntityRenderHelper	drop	-	For the Create mod, which Voidcraft does not support
+fabric:compat.create.client.MixinChainConveyorBlockEntity	client	ChainConveyorBlockEntity	drop	-	For the Create mod, which Voidcraft does not support
+fabric:compat.create.client.MixinContraptionHandlerClient	client	ContraptionHandlerClient	drop	-	For the Create mod, which Voidcraft does not support
+fabric:compat.create.client.MixinCullingBlockEntityIterator	client	CullingBlockEntityIterator	drop	-	For the Create mod, which Voidcraft does not support
+fabric:compat.create.client.MixinSuperGlueSelectionHandler	client	SuperGlueSelectionHandler	drop	-	For the Create mod, which Voidcraft does not support
+fabric:compat.emf.MixinEMFAnimationEntityContext	client	EMFAnimationEntityContext	drop	-	For the Entity Model Features mod, which Voidcraft does not support
+fabric:compat.sodium.MixinSodiumWorldRenderer	client	SodiumWorldRenderer	keep	3	Sodium is supported, so hulls need their own drawing pass under it
+fabric:entity.MixinContainerEntity	both	ContainerEntity	drop	-	Hull blocks no longer sit at far away world positions, so nothing has to be corrected for them
+fabric:feature.duplicate_keybindings.KeyMappingAccessor	client	KeyMapping	drop	-	Stops the Valkyrien Skies keys clashing with Minecraft's
+fabric:feature.duplicate_keybindings.MixinKeyMapping	client	KeyMapping	drop	-	Stops the Valkyrien Skies keys clashing with Minecraft's
+fabric:feature.explosions.ClipContextMixin	both	ClipContext	drop	-	Ray settings only the Valkyrien Skies blast patch uses
+fabric:feature.fix_tp_ships_cross_dimension.MixinLevelChunk	both	LevelChunk	drop	-	Moves hull chunks between worlds; a ship moves as one package
+fabric:feature.shipyard_entities.MixinPersistentEntitySectionManager	both	PersistentEntitySectionManager	drop	-	Keeps things fixed to a hull in the hull's far away chunks; they will be stored with the ship
+fabric:feature.water_in_ships_entity.MixinEntity	both	Entity	keep	6	Sealed rooms stay dry under water
+fabric:server.network.MixinServerGamePacketListenerImpl	both	ServerGamePacketListenerImpl	keep	3	Reach for using and breaking hull blocks is measured on the deck
+fabric:server.network.MixinServerPlayerGameMode	both	ServerPlayerGameMode	keep	3	Reach for using and breaking hull blocks is measured on the deck
+fabric:world.level.block.FireMixin	both	FireBlock	keep	6	Fire and lava spread between a ship and the ground

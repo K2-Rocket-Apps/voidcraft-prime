@@ -9,8 +9,8 @@ ADR-0003 is authoritative**, and the machine-readable form of every number is
 This document is the surrounding rationale and the phase-by-phase gate list.
 
 **Engine note (2026-12-22).** Every number here that names Valkyrien Skies is about today's engine, 2.4.11. Its
-replacement by Voidcraft's own ship engine is approved but not built, so the reserve will have to be measured again.
-One goal of the new engine, not a result, is 400 ships on a server with only a few dozen crashing at once.
+replacement by Voidcraft's own ship engine ([ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md)) is approved
+but not built, so the reserve will have to be measured again.
 
 Two things must be read together with the numbers below.
 
@@ -63,6 +63,10 @@ Minecraft 1.20.1 plus Valkyrien Skies 2.4.11 at about 1 ms a tick on an idle ser
 no ship and no player ([ADR-0005](decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md)).
 That is not the cost at these ship sizes, and if the reserve is not there every Voidcraft
 budget below shrinks.
+
+[ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md) moves that ship work into Voidcraft's own engine. Its
+server-thread time then counts against Voidcraft's budget, and no number here changes. Targets for 400 ships are in
+[the engine rules](ship-engine-rules.md#11-server-time).
 
 ## Scale tiers
 

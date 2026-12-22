@@ -25,6 +25,14 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named("test", Test) {
     systemProperty "voidcraft.moduleRules",
             rootProject.file("verification/issue-2-architecture/rules/module-rules.txt").absolutePath
+    // ShipEngineInventoryTest reads the repository itself (ADR-0183). Without these inputs Gradle would call the test up
+    // to date after a change that only adds a mixin or a collision source, which is the change it exists to stop.
+    systemProperty "voidcraft.repository", rootProject.projectDir.absolutePath
+    inputs.files(rootProject.fileTree("modules") {
+        include "*/src/main/java/**/*.java", "*/src/main/resources/*.mixins.json"
+    }).withPropertyName("shipEngineSources").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(rootProject.fileTree("docs/ship-engine-inventory"))
+            .withPropertyName("shipEngineInventory").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // A coverage gate is only worth having where it constrains something. It is

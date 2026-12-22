@@ -1,9 +1,9 @@
 # Technology Baseline
 
 > **Engine note (2026-12-22).** Valkyrien Skies 2.4.11 is pinned, still moves every ship, and must be installed by
-> players. The owner has approved replacing it with Voidcraft's own ship engine. Phase 1 is being built on other
-> branches and changes neither gameplay nor these pins. Later phases need the owner's go-ahead, and Valkyrien Skies
-> leaves the build only in Phase 8. This page describes the build as it is today.
+> players. [ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md) replaces it with Voidcraft's own ship engine and
+> removes it, VS Core and the physics backends in Phase 8. Until then these pins stand, and nothing here is upgraded for
+> that work. This page describes the build as it is today.
 
 Issue #424 adds an off-game, Python-standard-library Blockbench Java-block exporter and
 drift gate for committed client assets. Its supported source subset, commands, seeded
