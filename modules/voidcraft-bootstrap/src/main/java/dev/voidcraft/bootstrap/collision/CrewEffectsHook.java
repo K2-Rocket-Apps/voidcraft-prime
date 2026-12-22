@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.collision;
 
 import dev.voidcraft.adapter.fabric.collision.CollisionEventNetworking;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.bootstrap.gravity.CrewGravityHook;
 import dev.voidcraft.contract.collision.CrewJoltWire;
 import dev.voidcraft.domain.collision.ContactEpisodeBook;
@@ -48,7 +48,7 @@ public final class CrewEffectsHook {
     private final ContactEpisodeBook book;
     private final Supplier<CollisionConfig> config;
     private final BiFunction<ShipHandle, DamageProvenance, Optional<String>> protectedFrom;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final Supplier<CrewGravityHook> gravity;
     private final CrewEffects effects;
     private long refused;
@@ -64,7 +64,7 @@ public final class CrewEffectsHook {
      * @param effects the pure resolver
      */
     public CrewEffectsHook(ContactEpisodeBook book, Supplier<CollisionConfig> config,
-            BiFunction<ShipHandle, DamageProvenance, Optional<String>> protectedFrom, VsShipAdapter ships,
+            BiFunction<ShipHandle, DamageProvenance, Optional<String>> protectedFrom, ReplicatedShips ships,
             Supplier<CrewGravityHook> gravity, CrewEffects effects) {
         this.book = Objects.requireNonNull(book, "book");
         this.config = Objects.requireNonNull(config, "config");

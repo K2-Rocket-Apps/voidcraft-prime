@@ -16,8 +16,8 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * One bounded walk of a hull's shipyard extent in one dimension (Issue #39). It reads only loaded chunks: an unloaded
- * cell stops the walk for this tick and is never counted as empty. The fingerprint is the same SHA-256 the VS adapter's
- * survey computes ({@code VsShipTransfer.Survey}), so a destination census compares directly with the manifest's.
+ * cell stops the walk for this tick and is never counted as empty. The fingerprint is the same SHA-256 the transfer
+ * port's own survey computes, so a destination census compares directly with the manifest's.
  */
 final class PlanetCensus {
     private final ServerLevel level;

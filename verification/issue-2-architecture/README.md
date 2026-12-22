@@ -66,9 +66,16 @@ and reports every violation in a source tree. It detects:
 - **types exposed in a public or protected signature**, resolved through the
   file's own imports, which is how a raw adapter return type leaks VS to a
   module that never names a VS package;
-- references inside **non-source resources** — mixin configs, mod metadata,
-  service declarations, and build scripts;
+- references inside **non-source resources** — every file a module ships as a
+  resource except pictures, sounds and meshes, and mod metadata, mixin configs,
+  service declarations, and build scripts wherever they are. A resource's own
+  path counts too, because a service is named by its file;
 - module-to-module edges against a declared, acyclic graph;
+- a package only one place inside a module may name (`confine`), which is how the
+  composition root keeps the ship engine's adapter behind one binding. A place is
+  exact: one package, one class or one resource, never what lies below it;
+- a name that is not a package (`forbid-text`), such as the ship engine's registry
+  namespace, in any letter case;
 - undeclared third-party packages in inward modules;
 - files filed under a package their module does not own.
 
@@ -76,12 +83,13 @@ Comments, string literals, character literals, and text blocks are removed
 before analysis, so prose that names a forbidden package is not a violation.
 
 `fixtures/compliant` is the approved 14-module layout and must report zero
-violations. `fixtures/violating` carries **27 deliberately seeded violations**
-across 19 source files, one resource, 12 modules, and seven detection origins,
+violations. `fixtures/violating` carries **32 deliberately seeded violations**
+across 20 source files, five resources, 12 modules, and seven detection origins,
 listed by hand in `fixtures/violating/expected-violations.txt`; every declared
 rule code is fired by at least one fixture. The run fails if the detected set
 differs in either direction, so the fixture tree proves detection instead of
-letting the checker define its own result.
+letting the checker define its own result. `BoundaryFixtureTest` in `build-tools`
+runs both trees on every build.
 
 ### What this rule cannot do
 
@@ -91,6 +99,11 @@ public without saying so. **ADR-0002 therefore requires Issue #4 to add a
 bytecode-level dependency check as the authoritative gate**, keeping this scan as
 the fast lint that gives a useful error message. The ADR says this in the
 decision text rather than leaving the reader to infer it.
+
+That gate reads every string the compiler wrote, so it sees constants joined with
+`+`, text blocks and mixin targets. A name put together at run time stays
+invisible to both gates, and so does a Valkyrien Skies chat command, whose text
+carries neither a package nor the engine's registry namespace.
 
 ### Build-tool feasibility
 

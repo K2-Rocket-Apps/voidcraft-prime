@@ -204,7 +204,7 @@ PY
     echo "forceload add $((ax - 8)) $((az - 8)) $((ax + 8)) $((az + 8))"
     sleep 2
 
-    # Four emitters at the plate's own radius (VsTestShipPlan.PLATE_RADIUS = 3), straddling the
+    # Four emitters at the plate's own radius (ShipPlatePlan.PLATE_RADIUS = 3), straddling the
     # hull's centre on both the +/-X and +/-Z axes. Each one's ship-local offset from the hull's
     # centre of mass is dominated by the axis it sits on — the x/z arm is 3 model metres against a
     # fitted half-extent of 5 (radius 3 plus the 1.5 m field standoff), while the vertical offset

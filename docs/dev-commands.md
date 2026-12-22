@@ -1978,13 +1978,14 @@ split across three modules along the existing `StationGateway`/`BridgeStationBri
   tree and every `Component`-based chat reply, reaching the live gateway through
   `DevCommandBridge` — a static seam installed by `VoidcraftBootstrap.startRuntime` and cleared by
   `stopRuntime`, exactly like `BridgeStationBridge` already does for the station protocol.
-- **`voidcraft-adapter-vs`** (`VsTestShipFixture`, `VsTestShipPlan`, `VsTestShipSpawn`,
-  `VsTestShipSpawnException`): `ship spawnfixture`'s world and engine half. It lives here rather than
-  in the transport module because knowing how a Valkyrien Skies ship comes into existence is
-  Valkyrien Skies knowledge, and AGENTS.md keeps that behind the adapter boundary even when — as
-  here — it is expressed entirely in Minecraft types. `VsTestShipPlan` is the placement arithmetic
-  split out as a pure value with no Minecraft or Valkyrien Skies reference, so the part most likely
-  to contain a coordinate mistake is unit tested in a plain JVM (`VsTestShipPlanTest`) rather than
-  only inside a running game. The composition root reaches it through `DevShipSpawner`, a one-method
-  bootstrap-side interface whose only reason to exist is that the live implementation needs a running
-  server and the rest of this package is tested without one.
+- **`voidcraft-adapter-vs`** (`VsTestShipFixture`): `ship spawnfixture`'s world and engine half. It lives
+  here rather than in the transport module because knowing how a Valkyrien Skies ship comes into
+  existence is Valkyrien Skies knowledge, and AGENTS.md keeps that behind the adapter boundary even
+  when — as here — it is expressed entirely in Minecraft types.
+- **`voidcraft-domain`** (`dev.voidcraft.domain.vessel`: `ShipPlatePlan`, `ShipPlateSpawn`,
+  `ShipPlateException`): what is asked for and what comes back, as pure values any engine can use.
+  `ShipPlatePlan` is the placement arithmetic, so the part most likely to contain a coordinate mistake
+  is unit tested in a plain JVM (`ShipPlatePlanTest`) rather than only inside a running game. The
+  composition root reaches the fixture through its own `ShipPlates` interface, and this suite through
+  `DevShipSpawner`, a one-method interface whose only reason to exist is that the live implementation
+  needs a running server and the rest of this package is tested without one.

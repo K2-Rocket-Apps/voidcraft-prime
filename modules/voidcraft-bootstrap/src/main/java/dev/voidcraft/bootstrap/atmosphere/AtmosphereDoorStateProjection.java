@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.atmosphere;
 
+import dev.voidcraft.bootstrap.engine.ProjectedShips;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentEvent;
@@ -10,7 +11,6 @@ import dev.voidcraft.adapter.fabric.audio.ShipCuePacket;
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock;
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
 import dev.voidcraft.adapter.fabric.drone.RepairDroneRegistrations;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -41,7 +41,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class AtmosphereDoorStateProjection implements ComponentListener {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ProjectedShips ships;
     private final ComponentRegistry registry;
     private java.util.function.BiConsumer<ShipHandle, BlockCell> collisionChanged = (ship, cell) -> {};
     private final AtmosphereDoorProjectionQueue queue = new AtmosphereDoorProjectionQueue();
@@ -55,7 +55,7 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
                     new java.util.HashMap<>();
 
     public AtmosphereDoorStateProjection(
-            MinecraftServer server, VsShipAdapter ships, ComponentRegistry registry) {
+            MinecraftServer server, ProjectedShips ships, ComponentRegistry registry) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.registry = Objects.requireNonNull(registry, "registry");
@@ -213,7 +213,7 @@ public final class AtmosphereDoorStateProjection implements ComponentListener {
             return true;
         }
         boolean[] applied = {false};
-        VsShipAdapter.runProjectedStateMutation(() -> applied[0] = level.setBlock(
+        ships.runProjectedStateMutation(() -> applied[0] = level.setBlock(
                 position,
                 current.setValue(AtmosphereDoorBlock.OPEN, open),
                 Block.UPDATE_CLIENTS));

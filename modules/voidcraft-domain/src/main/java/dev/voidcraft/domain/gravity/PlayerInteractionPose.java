@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs;
+package dev.voidcraft.domain.gravity;
 
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.Objects;
@@ -7,12 +7,12 @@ import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
 /** Server-validated local feet for station reach; a held player without them must fail closed. */
-public record VsPlayerInteractionPose(boolean held, Optional<ModelPoint> feet) {
+public record PlayerInteractionPose(boolean held, Optional<ModelPoint> feet) {
 
-    public static final VsPlayerInteractionPose WORLD = new VsPlayerInteractionPose(false, Optional.empty());
-    public static final VsPlayerInteractionPose UNAVAILABLE = new VsPlayerInteractionPose(true, Optional.empty());
+    public static final PlayerInteractionPose WORLD = new PlayerInteractionPose(false, Optional.empty());
+    public static final PlayerInteractionPose UNAVAILABLE = new PlayerInteractionPose(true, Optional.empty());
 
-    public VsPlayerInteractionPose {
+    public PlayerInteractionPose {
         Objects.requireNonNull(feet, "feet");
         if (!held && feet.isPresent()) {
             throw new IllegalArgumentException("local feet require a hold");

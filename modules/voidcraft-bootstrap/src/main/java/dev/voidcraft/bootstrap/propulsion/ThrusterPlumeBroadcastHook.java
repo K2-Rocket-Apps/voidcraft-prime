@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.propulsion;
 
 import dev.voidcraft.adapter.fabric.propulsion.ThrusterPlumeBroadcast;
 import dev.voidcraft.adapter.fabric.propulsion.ThrusterPlumePacket;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
@@ -49,7 +49,7 @@ import net.minecraft.server.MinecraftServer;
 public final class ThrusterPlumeBroadcastHook {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final SolutionSource solutions;
     private final ThrusterPlumeProjector projector = new ThrusterPlumeProjector();
     private final ThrusterPlumeCoordinator coordinator = new ThrusterPlumeCoordinator();
@@ -73,7 +73,7 @@ public final class ThrusterPlumeBroadcastHook {
      * @param solutions the committed propulsion state, normally {@code PropulsionSystem::solutionOf}
      */
     public ThrusterPlumeBroadcastHook(
-            MinecraftServer server, VsShipAdapter ships, SolutionSource solutions) {
+            MinecraftServer server, ReplicatedShips ships, SolutionSource solutions) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.solutions = Objects.requireNonNull(solutions, "solutions");

@@ -1,7 +1,7 @@
 package dev.voidcraft.evidence.drone.mixin;
 
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.evidence.drone.WitnessSelection;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.bootstrap.presentation.RepairDroneProjection;
 import dev.voidcraft.domain.drone.RepairDroneSystem;
 import java.io.BufferedWriter;
@@ -22,7 +22,7 @@ abstract class CarrierTrace {
     @Unique private BufferedWriter carrierOut;
 
     @Inject(method = "tick", at = @At("HEAD"))
-    private void sample(MinecraftServer server, VsShipAdapter ships, RepairDroneSystem drones, CallbackInfo ci) {
+    private void sample(MinecraftServer server, ReplicatedShips ships, RepairDroneSystem drones, CallbackInfo ci) {
         long simulationTick = ships.tick().tick();
         if (simulationTick % 20 != 0) {
             return;
