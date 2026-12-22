@@ -10,6 +10,7 @@ import io
 import itertools
 import json
 import math
+import re
 import sys
 import tempfile
 import unittest
@@ -534,6 +535,19 @@ class SheetTest(unittest.TestCase):
             self.assertGreater(turret, 20, grade or "standard")
             if grade in kit.GRADES:
                 self.assertEqual(flak.TURRETS[grade].count(flak.NEAR), turret, grade)
+
+
+class BuildTest(unittest.TestCase):
+
+    def test_the_build_runs_every_five_class_script_s_check_and_every_test(self):
+        """A check the build does not run lets the committed models and their scripts drift apart."""
+        build = (HERE.parent / "build.gradle").read_text(encoding="utf-8")
+        tasks = dict(re.findall(r'tasks\.register\("(\w+)", Exec\) \{(.*?)\n\}', build, re.S))
+        gate = set(re.findall(r'tasks\.named\("(\w+)"\)', tasks["checkAssetPipeline"]))
+        run = "".join(tasks[name] for name in gate)
+        wanted = [f'"scripts/{path.name}", "--check"' for path in HERE.glob("render-five-class-*.py")]
+        wanted += [f'"-p", "{path.name}"' for path in HERE.glob("test_five_class_*.py")]
+        self.assertEqual([], sorted(command for command in wanted if command not in run))
 
 
 if __name__ == "__main__":
