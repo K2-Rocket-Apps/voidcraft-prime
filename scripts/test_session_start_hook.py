@@ -224,12 +224,13 @@ class SessionStartHookTest(unittest.TestCase):
         self.check_environment_file(self.env_file)
 
     def test_hooks_that_fire_together_write_each_line_once(self):
-        for round_number in range(5):
-            env_file = os.path.join(self.root, f"env-{round_number}.sh")
-            hooks = [self.start(CLAUDE_ENV_FILE=env_file) for _ in range(6)]
-            for hook in hooks:
-                hook.communicate(timeout=30)
-            self.check_environment_file(env_file)
+        # A slow look at the file: without the lock, every hook would find the line missing and add it.
+        self.write(os.path.join(self.root, "tools", "grep"),
+                   f'#!/bin/sh\n{shutil.which("grep")} "$@"\nfound=$?\nsleep 0.2\nexit $found\n')
+        hooks = [self.start() for _ in range(6)]
+        for hook in hooks:
+            hook.communicate(timeout=30)
+        self.check_environment_file(self.env_file)
 
     def test_every_hook_writes_its_own_environment_file(self):
         self.hold_builds()
@@ -243,7 +244,8 @@ class SessionStartHookTest(unittest.TestCase):
             self.check_environment_file(env_file)
 
     def java_home_after(self, env_file):
-        script = 'unset JAVA_HOME; . "$1"; echo "${JAVA_HOME:-none}"; case ":$PATH:" in *":$2/bin:"*) echo on path;; esac'
+        script = ('unset JAVA_HOME; . "$1"; echo "${JAVA_HOME:-none}"; '
+                  'case ":$PATH:" in *":$2/bin:"*) echo on path;; esac')
         return subprocess.run(["bash", "-c", script, "read", env_file, self.jdk], env=self.env, check=True,
                               stdout=subprocess.PIPE, text=True).stdout.splitlines()
 
@@ -274,7 +276,8 @@ class SessionStartHookTest(unittest.TestCase):
     def test_missing_smoke_test_tools_are_installed(self):
         os.remove(self.libgl)
         self.assertEqual(0, self.run_hook()[0])
-        self.assertEqual(["update -qq", "install -y -qq libgl1 libgl1-mesa-dri libglx-mesa0"], self.lines(self.packages))
+        self.assertEqual(["update -qq", "install -y -qq libgl1 libgl1-mesa-dri libglx-mesa0"],
+                         self.lines(self.packages))
 
     def test_the_first_line_tells_claude_not_to_wait(self):
         for _ in range(2):

@@ -49,17 +49,19 @@ STATE_DIR="${XDG_CACHE_HOME:-${HOME}/.cache}/voidcraft-prime"
 mkdir -p "${STATE_DIR}"
 
 # Every firing may have an environment file of its own, so each one does this,
-# in turn; one file gets each line once.
-(
-  flock 8
-  for line in "export JAVA_HOME=${JDK17_HOME}" "export PATH=${JDK17_HOME}/bin:\$PATH"; do
+# in turn; one file gets the line once. The line checks for the JDK itself,
+# because it may still have to be installed below.
+if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
+  line="if [ -x ${JDK17_HOME}/bin/java ]; then export JAVA_HOME=${JDK17_HOME} PATH=${JDK17_HOME}/bin:\$PATH; fi"
+  (
+    flock 8
     grep -qxF -- "${line}" "${CLAUDE_ENV_FILE}" 2>/dev/null || echo "${line}" >> "${CLAUDE_ENV_FILE}"
-  done
-) 8>"${STATE_DIR}/session-start.env.lock"
+  ) 8>"${STATE_DIR}/session-start.env.lock"
+fi
 
 # --- One at a time ----------------------------------------------------------
-# Gradle inherits descriptor 9, so the lock is held until the build itself ends
-# even when this script is stopped first (asyncTimeout above).
+# The Gradle launcher inherits descriptor 9 and waits for the build, so the lock
+# outlasts this script if that is stopped first (asyncTimeout above).
 exec 9>"${STATE_DIR}/session-start.lock"
 if ! flock -n 9; then
   echo "Another session-start hook is already preparing this machine; not starting a second build."
@@ -126,17 +128,15 @@ fi
 # Minecraft, mappings, Fabric API, and Valkyrien Skies into ~/.gradle so that
 # later `./gradlew ...` commands in *this* session don't re-download them.
 #
-# The file names the last commit built here and how that went. A failed or cut
+# One file per commit says how its build went on this machine. A failed or cut
 # off build gets one more try (a download can fail once), then waits for a new
-# commit instead of running again for every subagent.
-STATE_FILE="${STATE_DIR}/session-start.build"
-commit="$(git rev-parse HEAD)"
-built="" result=""
+# commit instead of running again for every subagent. It only decides whether to
+# build here: with uncommitted changes, "passed" is no proof about the commit.
+commit="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+STATE_FILE="${STATE_DIR}/build-${commit}"
+result=""
 if [ -f "${STATE_FILE}" ]; then
-  read -r built result < "${STATE_FILE}" || true
-fi
-if [ "${built}" != "${commit}" ]; then
-  result="new"
+  read -r result < "${STATE_FILE}" || true
 fi
 case "${result}" in
   passed)
@@ -150,6 +150,6 @@ case "${result}" in
   first-try) result="second-try" ;;
   *) result="first-try" ;;
 esac
-echo "${commit} ${result}" > "${STATE_FILE}"
-./gradlew build --no-daemon --console=plain --stacktrace
-echo "${commit} passed" > "${STATE_FILE}"
+echo "${result}" > "${STATE_FILE}"
+# In a shell of its own, so a pass is still written down after this script is stopped.
+bash -c './gradlew build --no-daemon --console=plain --stacktrace && echo passed > "$1"' build "${STATE_FILE}"
