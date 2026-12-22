@@ -16,6 +16,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.client.Minecraft;
@@ -38,8 +40,11 @@ final class TerrainFlightProbe {
     private static final boolean ROUTE = "1".equals(System.getenv("TERRAIN_ROUTE"));
     private static final boolean STRESS = "1".equals(System.getenv("TERRAIN_STRESS"));
     private static final boolean LIFECYCLE = "1".equals(System.getenv("TERRAIN_LIFECYCLE"));
+    private static final long FRAME_PAUSE_NS = Math.min(200, Math.max(0,
+            Integer.parseInt(System.getenv().getOrDefault("TERRAIN_FRAME_PAUSE_MS", "0")))) * 1_000_000L;
     private static final int START_Y = Integer.parseInt(System.getenv().getOrDefault("TERRAIN_FLIGHT_Y", "780"));
     private static final AtomicLong SERVER_TICKS = new AtomicLong();
+    private static final AtomicReference<Impulse> NEXT_IMPULSE = new AtomicReference<>();
     private static final long[] TIMES = new long[20_000];
     private static long started;
     private static long firstServerTick;
@@ -62,7 +67,12 @@ final class TerrainFlightProbe {
     private static double highestY;
     private static int sampledEast;
     private static int sampledWest;
+    private static double eastStart = Double.NaN;
+    private static double westStart = Double.NaN;
+    private static double eastPosition;
+    private static double westPosition;
     private static double descentSpeed;
+    private static long lastChase;
     private static boolean stationary;
     private static double firstY;
     private static double lastY;
@@ -94,7 +104,26 @@ final class TerrainFlightProbe {
                 lastFrame = now;
                 measureTerrain(ctx.camera().getPosition());
             }
+            if (FRAME_PAUSE_NS > 0 && !RenderPass.secondary()) {
+                LockSupport.parkNanos(FRAME_PAUSE_NS);
+            }
         });
+        if (STRESS) {
+            ValkyrienSkies.api().getPhysTickEvent().on((event, handler) -> {
+                Impulse impulse = NEXT_IMPULSE.get();
+                double seconds = event.getDelta();
+                if (impulse == null || !Double.isFinite(seconds) || seconds <= 0) return;
+                var ship = event.getWorld().getShipById(impulse.ship());
+                if (ship == null || ship.isStatic() || !NEXT_IMPULSE.compareAndSet(impulse, null)) return;
+                // Accelerate the real body for one physics step at its centre of mass. A teleport
+                // can defer its native move during chunk streaming and does not exercise a continuous turn.
+                var force = new Vector3d(impulse.east(), impulse.up(), 0).sub(ship.getVelocity())
+                        .mul(ship.getMass() / seconds);
+                ship.applyWorldForceToBodyPos(force, new Vector3d());
+                LOG.info("TERRAIN FLIGHT IMPULSE east={} up={} ship={} physicsStepSeconds={}",
+                        impulse.east(), impulse.up(), impulse.ship(), seconds);
+            });
+        }
         ServerTickEvents.END_SERVER_TICK.register(server -> SERVER_TICKS.incrementAndGet());
     }
 
@@ -125,10 +154,14 @@ final class TerrainFlightProbe {
     }
 
     static boolean observe(Minecraft client, boolean helmPresent) {
+        long now = System.nanoTime();
         if (finished || !helmPresent || !HelmFlightView.chasing() || client.player == null) {
+            if (STRESS && !finished && lastChase != 0 && now - lastChase > 12_000_000_000L) {
+                throw new IllegalStateException("The fast terrain fixture lost the Endeavour's chase view");
+            }
             return false;
         }
-        long now = System.nanoTime();
+        lastChase = now;
         if (started == 0) {
             firstY = client.player.getY();
             if (firstY < START_Y) {
@@ -183,11 +216,12 @@ final class TerrainFlightProbe {
                 "TERRAIN FLIGHT %s frames=%d fps=%.2f low1fps=%.2f p50ms=%.2f p95ms=%.2f p99ms=%.2f "
                 + "ramPeakMiB=%.1f vboPeakMiB=%.3f serverTPS=%.2f startY=%.1f endY=%.1f highestY=%.1f "
                 + "radiusMean=%.1f radiusMax=%.1f noCoverage=%d/%d peakSpeed=%.1f peakHorizontal=%.1f reverse=%.1f "
-                + "eastSamples=%d westSamples=%d descentSpeed=%.1f",
+                + "eastSamples=%d westSamples=%d eastTravel=%.1f westTravel=%.1f descentSpeed=%.1f",
                 label, count, count / frameSeconds, tail / slowestSeconds, ms(0.50), ms(0.95), ms(0.99),
                 rssHighKiB / 1024.0, gpuHigh / 1048576.0, tps, firstY, lastY, highestY,
                 radiusSum / measuredFrames, largestRadius, noCoverage, measuredFrames,
-                peakSpeed, peakHorizontal, reverseSpeed, sampledEast, sampledWest, descentSpeed));
+                peakSpeed, peakHorizontal, reverseSpeed, sampledEast, sampledWest,
+                signedTravel(eastStart, eastPosition), signedTravel(westPosition, westStart), descentSpeed));
     }
 
     private static boolean nextLeg(Minecraft client, long now) {
@@ -201,24 +235,32 @@ final class TerrainFlightProbe {
                 name = "forward";
             }
             case 1 -> {
-                if (seconds < 8) return false;
+                if (STRESS ? sampledEast < 3 || signedTravel(eastStart, eastPosition) < 220 : seconds < 8) {
+                    return false;
+                }
                 key = GLFW.GLFW_KEY_S;
                 name = "reverse";
             }
             case 2 -> {
-                if (seconds < 10) return false;
+                if (STRESS ? sampledWest < 3 || signedTravel(westPosition, westStart) < 220 : seconds < 10) {
+                    return false;
+                }
                 key = GLFW.GLFW_KEY_LEFT_SHIFT;
                 name = "descend";
             }
-            default -> { return seconds >= 6; }
+            default -> { return seconds >= 6 && (!STRESS || descentSpeed >= 10); }
         }
         if (!(client.screen instanceof HelmConsoleScreen screen)) {
             return false;
         }
         screen.keyPressed(key, 0, 0);
         screen.keyReleased(key, 0, 0);
-        if (STRESS && leg < 2) {
-            impulse(client, leg == 0 ? 180 : -180);
+        if (STRESS) {
+            switch (leg) {
+                case 0 -> impulse(client, 135, 0);
+                case 1 -> impulse(client, -135, 0);
+                default -> impulse(client, 0, -60);
+            }
         }
         LOG.info("TERRAIN FLIGHT LEG {} y={} peakLegSpeed={}", name, lastY, legSpeed);
         legSpeed = 0;
@@ -227,15 +269,11 @@ final class TerrainFlightProbe {
         return false;
     }
 
-    private static void impulse(Minecraft client, int east) {
+    private static void impulse(Minecraft client, int east, int up) {
         long id = VsClientShipTransforms.shipCarrying(client.player).orElseThrow();
-        var transform = ValkyrienSkies.getShipById(client.level, id).getTransform();
-        var centre = transform.getPositionInWorld();
-        // This disposable stress run uses VS's own command to change velocity at the hull's current position.
-        client.player.connection.sendCommand(String.format(Locale.ROOT,
-                "vs teleport @v[id=%d] %.3f %.3f %.3f (0 0 0) (%d 0 0) (0 0 0)",
-                id, centre.x(), centre.y(), centre.z(), east));
-        LOG.info("TERRAIN FLIGHT IMPULSE east={} ship={}", east, id);
+        if (!NEXT_IMPULSE.compareAndSet(null, new Impulse(id, east, up))) {
+            throw new IllegalStateException("Previous terrain fixture impulse was never consumed");
+        }
     }
 
     private static void measureMotion(Minecraft client) {
@@ -248,8 +286,25 @@ final class TerrainFlightProbe {
             peakSpeed = Math.max(peakSpeed, velocity.length());
             legSpeed = Math.max(legSpeed, velocity.length());
             peakHorizontal = Math.max(peakHorizontal, lateral);
-            if (leg == 1 && velocity.x() >= 60) sampledEast++;
-            if (leg == 2 && velocity.x() <= -60) sampledWest++;
+            double x = ship.getTransform().getPositionInWorld().x();
+            if (leg == 1 && velocity.x() >= 60) {
+                if (Double.isNaN(eastStart)) {
+                    eastStart = eastPosition = x;
+                    sampledEast++;
+                } else if (x - eastPosition >= 5) {
+                    eastPosition = x;
+                    sampledEast++;
+                }
+            }
+            if (leg == 2 && velocity.x() <= -60) {
+                if (Double.isNaN(westStart)) {
+                    westStart = westPosition = x;
+                    sampledWest++;
+                } else if (westPosition - x >= 5) {
+                    westPosition = x;
+                    sampledWest++;
+                }
+            }
             if (leg == 1 && lateral > 12) {
                 firstVx = velocity.x() / lateral;
                 firstVz = velocity.z() / lateral;
@@ -259,6 +314,10 @@ final class TerrainFlightProbe {
                 descentSpeed = Math.max(descentSpeed, -velocity.y());
             }
         });
+    }
+
+    private static double signedTravel(double from, double to) {
+        return Double.isNaN(from) || Double.isNaN(to) ? 0 : Math.max(0, to - from);
     }
 
     private static void measureTerrain(Vec3 eye) {
@@ -299,7 +358,7 @@ final class TerrainFlightProbe {
 
     /** The separate recorded run also exercises resource reload, status fog and a settings toggle. */
     static boolean finish(Minecraft client) {
-        if (LIFECYCLE && (!RECORDING || checks >= 225) && finished && client.player != null) {
+        if (LIFECYCLE && (!RECORDING || checks >= 225) && finished && client.player != null && client.level != null) {
             return verifyLifecycle(client);
         }
         if (!RECORDING || !finished || client.player == null) {
@@ -434,4 +493,6 @@ final class TerrainFlightProbe {
             return 0;
         }
     }
+
+    private record Impulse(long ship, int east, int up) { }
 }

@@ -64,8 +64,8 @@ and the widest covered radius observed in the session.
 ## Predictive flight replay
 
 Run the same witness in a detached Phase 2 checkout at `e2f426b0bf816d927f06e69ea74de659899ef716` and in the
-Phase 3 checkout. Copy `prepare-fixture.py` and `TerrainFlightProbe.java.txt` from Phase 3 into the baseline
-checkout's verification directory. Reuse one native fixture save and clear each copy's visual cache.
+Phase 3 checkout. Copy `flight.sh`, `prepare-fixture.py`, and `TerrainFlightProbe.java.txt` from Phase 3 into the
+baseline checkout's verification directory. Reuse one native fixture save and clear each copy's visual cache.
 
 ```bash
 export TERRAIN_ROUTE=1 TERRAIN_RESTART_FROM=/absolute/path/to/fixture/save TERRAIN_RESET_CACHE=1
@@ -80,7 +80,12 @@ and coverage radius. The 1% low divides the count of the slowest 1% of intervals
 Terrain VBO bytes are reported separately from total process RSS. Mesa software rendering does not expose
 discrete VRAM usage. Run the capture separately from the timed recordings.
 
-Set `TERRAIN_STRESS=1` alongside `TERRAIN_ROUTE=1` to use Valkyrien Skies' native command to launch and reverse
-the hull at its current position with a requested horizontal speed of 180 m/s. The witness records achieved
-speeds from the running game. Set `TERRAIN_LIFECYCLE=1` to follow the flight with a long-distance spectator
-teleport and a Nether round trip. The witness checks terrain state at each destination.
+Set `TERRAIN_STRESS=1` alongside `TERRAIN_ROUTE=1` to launch and reverse the real hull with a one-step
+Valkyrien Skies physics impulse targeting 135 m/s horizontally. The witness requires three
+distinct motion observations and at least 220 m of displacement in each direction, followed by a measured
+descent. Set `TERRAIN_LIFECYCLE=1` to follow the flight with a long-distance spectator teleport and a Nether
+round trip. The witness checks terrain state at each destination.
+
+On software-rendered hosts, an optional `TERRAIN_FRAME_PAUSE_MS` can yield CPU time to the integrated server
+when checking the prefetch path. Reserve artificial pacing for separate functional runs and leave it unset during
+performance comparisons.

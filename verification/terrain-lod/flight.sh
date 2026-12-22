@@ -235,9 +235,15 @@ import re
 import sys
 from pathlib import Path
 
-match = re.search(r"TERRAIN FLIGHT RESULT .*eastSamples=(\d+) westSamples=(\d+) descentSpeed=([0-9.]+)",
-                  Path(sys.argv[1]).read_text())
-if not match or min(int(match[1]), int(match[2])) < 2 or float(match[3]) < 10:
+trace = Path(sys.argv[1]).read_text()
+result = re.search(r"TERRAIN FLIGHT RESULT (.*)", trace)
+descend = re.search(r"TERRAIN FLIGHT LEG descend y=([-0-9.]+)", trace)
+impulses = set(re.findall(r"TERRAIN FLIGHT IMPULSE east=(-?\d+) up=(-?\d+)", trace))
+stats = dict(re.findall(r"(\w+)=([^ ]+)", result[1])) if result else {}
+if (not stats or not descend or not {("135", "0"), ("-135", "0"), ("0", "-60")} <= impulses
+        or min(int(stats["eastSamples"]), int(stats["westSamples"])) < 3
+        or min(float(stats["eastTravel"]), float(stats["westTravel"])) < 220
+        or float(stats["descentSpeed"]) < 10 or float(descend[1]) - float(stats["endY"]) < 20):
     raise SystemExit("The client did not observe two sustained high-speed legs and an actual descent")
 PY
 fi
