@@ -3,7 +3,8 @@
 
 A dedicated server and two real development clients under Xvfb. WarpStay never leaves the Endeavour's bridge. WarpLeave
 is put 60 m off her beam and back aboard while the field charges, put off again in the 3 s spin-up (the owner's report:
-"I get off before it gets to warp, I still see the animation"), and, on a second warp, put off in transit. Both clients
+"I get off before it gets to warp, I still see the animation"), and, on a second warp, which it enters sitting in a boat
+on her deck, put off in transit. In a third warp's transit the ship is deleted with both of them aboard. Both clients
 log every record they are sent and, when asked, what WarpVisuals is drawing; the server logs who it told they had left.
 leave_judge.py decides PASS or FAIL per assertion.
 
@@ -260,6 +261,12 @@ def run():
     stay, leave = size(clients[STAY][1]), size(clients[LEAVE][1])
     charge(ship, "voidcraft:sol")
     until_state(STAY, "READY", stay, 240)
+    # A vehicle with a player in it is not an entity her bubble counts, and a rider cannot be placed while it rides.
+    since = size(server_log)
+    send(f"say BOAT {LEAVE} rides one on her deck")
+    send(f"execute at {STAY} run summon minecraft:boat ~ ~ ~ {{Tags:[\"warpboat\"]}}")
+    send(f"ride {LEAVE} mount @e[type=minecraft:boat,tag=warpboat,limit=1]")
+    wait(server_log, rf"{LEAVE} started riding", 10, since)
     order(ship, "confirm")
     engaged = size(server_log)
     order(ship, "engage")
@@ -273,6 +280,29 @@ def run():
     look("transit-2")
     until_state(STAY, "COOLDOWN", stay, 180)
     look("after-2")
+    wait(clients[STAY][1], r"(?s)WARP-CLIENT state=COOLDOWN .*?WARP-CLIENT state=IDLE ", 400, stay)
+
+    print("Warp 3: deleted in transit with both aboard", flush=True)
+    step_aboard("again")
+    time.sleep(5)
+    stay, leave = size(clients[STAY][1]), size(clients[LEAVE][1])
+    charge(ship, "voidcraft:centauri")
+    until_state(STAY, "READY", stay, 240)
+    order(ship, "confirm")
+    order(ship, "engage")
+    until_state(STAY, "TRANSIT", stay, 60)
+    until_state(LEAVE, "TRANSIT", leave, 60)
+    time.sleep(3)
+    look("aboard-doomed")
+    engine_ship = re.search(r"WARP-CREW-LEFT engine_ship=(\d+) ", server_log.read_text("utf-8", "replace")).group(1)
+    since = size(server_log)
+    send("say DELETE her in transit")
+    send(f"vs delete @v[id={engine_ship}]")
+    wait(server_log, "WARP-LOST ", 20, since)
+    for name in (STAY, LEAVE):
+        wait(clients[name][1], "WARP-CLIENT left ", 10, stay if name == STAY else leave)
+    look("deleted")
+    time.sleep(5)
 
 
 try:

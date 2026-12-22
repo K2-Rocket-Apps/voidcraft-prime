@@ -27,8 +27,11 @@ line 9) at 1, 5 and 15 s. `judge.py` decides PASS or FAIL per assertion. Run not
 
 1. 60 m off her beam while the field charges, then back aboard, then off again in the 3 s spin-up. It must watch her
    leave from outside.
-2. back aboard for a second warp, and off again in transit once the server's 200-tick placement watch has run out
-   (Amendment 3: until then it puts back anyone it finds off her).
+2. back aboard and in a boat on her deck for a second warp, from which it must be stood up and go with her, and off
+   again in transit once the server's 200-tick placement watch has run out (Amendment 3: until then it puts back anyone
+   it finds off her).
+3. back aboard for a third warp. In its transit the ship is deleted (`/vs delete`), which must end the tunnel for both
+   players and put them out on her lane.
 
 After each step both clients log what they are drawing of the warp (the witness's `warp` verb: the stretch, the tunnel,
 the flash, the strip) and save a picture. `leave_judge.py` decides PASS or FAIL per assertion from those lines, the

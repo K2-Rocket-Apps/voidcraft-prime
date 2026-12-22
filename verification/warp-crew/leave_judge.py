@@ -23,6 +23,9 @@ def judge(report):
     report = Path(report)
     logs = {name: (report / f"{name}.log").read_text("utf-8", "replace") if (report / f"{name}.log").exists() else ""
             for name in ("server", STAY, LEAVE)}
+    # Everything after the third warp's deletion is judged by itself, at the end.
+    whole = logs
+    logs = {name: text.split("DELETE her in transit")[0] for name, text in whole.items()}
     server, failed, lines = logs["server"], 0, []
 
     def check(name, ok, detail=""):
@@ -48,11 +51,16 @@ def judge(report):
     check(f"nobody but {LEAVE} was ever told they had left", set(re.findall(r"WARP-CREW-LEFT .*? player=(\S+)", server))
           == {LEAVE})
     corridor = re.findall(r"WARP-ROSTER ship=\S+ into=corridor riders=(\d+)", server)
-    check("the first bubble carried one player and the second carried two", corridor[:2] == ["1", "2"], corridor)
+    check("the first bubble carried one player, the second two and a boat, and the third two and what is left of it",
+          corridor[:2] == ["1", "3"] and corridor[2:] in (["2"], ["3"]), corridor)
+    boat = server.find(f"BOAT {LEAVE} rides")
+    stood, second = server.find("WARP-STOOD-UP ", boat), server.find("WARP-DEPART ", boat)
+    check(f"{LEAVE} was stood up from its boat before she went", 0 <= boat < stood < second
+          and f"rider={LEAVE}" in server[stood:server.find("\n", stood)], (boat, stood, second))
     check("stepping out in transit is still an overboard", f"rider={LEAVE} " in
           "".join(re.findall(r"WARP-OVERBOARD .*", server)))
 
-    drawn = {name: {m.group(1): m.groups()[1:] for m in DRAWN.finditer(logs[name])} for name in (STAY, LEAVE)}
+    drawn = {name: {m.group(1): m.groups()[1:] for m in DRAWN.finditer(whole[name])} for name in (STAY, LEAVE)}
 
     def shown(name, tag):
         got = drawn[name].get(tag)
@@ -70,15 +78,16 @@ def judge(report):
         got = shown(LEAVE, tag)
         check(f"{tag}: {LEAVE} is drawn nothing from inside her", got and not got["aboard"] and not got["strip"]
               and got["stretch"] == got["tunnel"] == got["flash"] == 0, got)
-    for tag in ("transit-1", "transit-2"):
-        got = shown(STAY, tag)
-        check(f"{tag}: {STAY} is in the tunnel", got and got["aboard"] and got["state"] == "TRANSIT"
+    for name, tag in ((STAY, "transit-1"), (STAY, "aboard-transit"), (LEAVE, "aboard-transit"), (STAY, "transit-2"),
+                      (STAY, "aboard-doomed"), (LEAVE, "aboard-doomed")):
+        got = shown(name, tag)
+        check(f"{tag}: {name} is in the tunnel", got and got["aboard"] and got["state"] == "TRANSIT"
               and got["tunnel"] > 0.9, got)
 
     leaver = logs[LEAVE]
-    for step, back in (("charging", "BOARD charging"), ("spinup", "BOARD arrival"), ("transit", None)):
+    for step, back in (("charging", "BOARD charging"), ("spinup", "BOARD arrival"), ("transit", "BOARD again")):
         off = leaver.find(f"[Server] LEAVE {step}")
-        end = leaver.find(f"[Server] {back}", off) if back else -1
+        end = leaver.find(f"[Server] {back}", off)
         away = leaver[off:end if end >= 0 else len(leaver)] if off >= 0 else ""
         told = away.find("WARP-CLIENT left ")
         check(f"{step}: {LEAVE}'s client was told it had left, and of nothing more from inside her until it was put"
@@ -92,8 +101,23 @@ def judge(report):
     stayer = logs[STAY]
     check(f"{STAY}'s client was never told it had left", stayer and "WARP-CLIENT left " not in stayer)
     states = re.findall(r"WARP-CLIENT state=(\w+)", stayer)
-    for state in ("ENGAGING", "TRANSIT", "COOLDOWN"):
-        check(f"{STAY} was told {state} on both warps", states.count(state) == 2, states.count(state))
+    for state, times in (("ENGAGING", 3), ("TRANSIT", 3), ("COOLDOWN", 2)):
+        check(f"{STAY} was told {state} on {times} warps", states.count(state) == times, states.count(state))
+
+    gone = {name: text[len(logs[name]):] for name, text in whole.items()}
+    lost = gone["server"].find("WARP-LOST ")
+    late = (seconds(gone["server"], lost) or 0) - (seconds(whole["server"], len(server)) or 0) if lost >= 0 else None
+    check("deleted: the server noticed within 2 s", late is not None and 0 <= late <= 2, f"{late} s")
+    check("deleted: her drive is held for an operator, not waited for", re.search(
+        r"WARP-RECOVER ship=\S+ .*seen=GONE action=QUARANTINE", gone["server"]))
+    for name in (STAY, LEAVE):
+        told = gone[name].find("WARP-CLIENT left ")
+        check(f"deleted: {name} was told once that it had left, and nothing after", told >= 0
+              and gone[name].count("WARP-CLIENT left ") == 1 and "WARP-CLIENT state=" not in gone[name][told:])
+        got = shown(name, "deleted")
+        check(f"deleted: {name} is drawn nothing from inside her", got and not got["aboard"] and not got["strip"]
+              and got["stretch"] == got["tunnel"] == got["flash"] == 0, got)
+        check(f"deleted: {name} was put out on her lane", re.search(rf"WARP-STRANDED .*rider={name} ", gone["server"]))
     lines.append("ALL PASS" if failed == 0 else f"{failed} FAILED")
     (report / "summary.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines), flush=True)
