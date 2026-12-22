@@ -1348,13 +1348,14 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         Transfer t = transfer;
         var inspection = transfers.inspect(manifest.request().id(), handle, WorkBudget.cachedOnly(), tick);
         Motion source = inspection.motion().orElseThrow(() -> new IllegalStateException("fenced hull has no pose"));
+        Motion recorded = PlanetTransforms.anchoredAt(manifest.request().destination(), source.frame().modelAnchor());
         Optional<PlanetGeometry> sampled = geometry.apply(t.binding.body(), tick.tick());
         if (sampled.isEmpty()) {
             // Review of #41: nothing here may throw after durable intent (the coordinator would quarantine). With no
             // body frame this tick, the arrival the request recorded is used, walked out of the build band again.
             LOGGER.warn("PLANET transfer {}: no body frame at the native move; arriving at the recorded destination",
                     manifest.request().id().sequence());
-            return new Invocation(manifest, handle, source, manifest.request().destination(), tick.tick());
+            return new Invocation(manifest, handle, source, recorded, tick.tick());
         }
         PlanetGeometry body = sampled.orElseThrow();
         // The arrival is walked again at the move's own tick: the body has moved since the request was sampled.
@@ -1367,11 +1368,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             LOGGER.warn("PLANET transfer {}: the arrival is no longer clear of other hulls ({}); arriving outside "
                     + "the build band regardless", manifest.request().id().sequence(), lastDiagnostic);
             return destinationFor(t, source, body, t.extent, true);
-            }).map(Destination::motion).orElse(manifest.request().destination());
+            }).map(Destination::motion).orElse(recorded);
         } catch (RuntimeException unplaceable) {
             LOGGER.warn("PLANET transfer {}: the arrival could not be worked out at the native move ({}); arriving "
                     + "at the recorded destination", manifest.request().id().sequence(), unplaceable.getMessage());
-            destination = manifest.request().destination();
+            destination = recorded;
         } finally {
             t.atMove = false;
         }

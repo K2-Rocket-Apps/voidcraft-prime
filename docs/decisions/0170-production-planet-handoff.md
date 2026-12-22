@@ -352,7 +352,8 @@ move did, so the transfer was quarantined, and a quarantine stops the server.
   restart, and it goes with the server. The hold is short: a crossing is fenced for about a second.
 - **A change just before the fence costs a new count, not the crossing.** `PlanetTransferCoordinator` goes back to
   `PREPARING` when a fence is refused for a hull that has changed and is otherwise the same ship, and `PlanetRuntime`
-  surveys her again.
+  surveys her again. The block may also have moved her centre of mass, where her pose is anchored, so the move is
+  checked between the two poses it is made with, not against the one recorded when she was admitted.
 
 A chest's contents are not blocks: what a player moves in or out of one during that second is still counted as a
 change. `scripts/people-aboard-smoke.py server --cases 9` lays a snow layer on her deck at every stage, down and up.

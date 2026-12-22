@@ -65,7 +65,10 @@ public final class PlanetTransforms {
      * @return the same pose of every block of hers, anchored there
      */
     public static Motion anchoredAt(Motion recorded, ModelPoint anchor) {
-        return recorded;
+        ShipFrame frame = recorded.frame();
+        return anchor.equals(frame.modelAnchor()) ? recorded : new Motion(new ShipFrame(frame.dimension(), anchor,
+                frame.toWorld(anchor), frame.rotation(), frame.scale()), recorded.linearVelocity(),
+                recorded.angularVelocity());
     }
 
     /** Re-evaluate an assisted ship in space at the current body tick, adding carry once to its relative state. */

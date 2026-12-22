@@ -322,8 +322,8 @@ public final class PlanetTransferCoordinator {
                 || now.bodyTick() != tick.tick()
                 || !now.source().frame().dimension().equals(request.source().frame().dimension())
                 || !now.destination().frame().dimension().equals(request.destination().frame().dimension())
-                || !now.source().frame().modelAnchor().equals(request.source().frame().modelAnchor())
-                || !now.destination().frame().modelAnchor().equals(request.destination().frame().modelAnchor())
+                // Both at her centre of mass as it is now: a block changed since she was admitted may have moved it.
+                || !now.source().frame().modelAnchor().equals(now.destination().frame().modelAnchor())
                 || !now.source().frame().isUnitScale() || !now.destination().frame().isUnitScale()) {
             fail(Fault.CONFLICT); return;
         }
