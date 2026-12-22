@@ -482,4 +482,23 @@ class WarpOutsideConductorTest {
         outside.shake(0, PLAIN, 0, 0, 0, view);
         assertArrayEquals(new float[2], view);
     }
+
+    @Test
+    void aWaitThatIsToldAgainIsNoNews() {
+        WarpOutsideConductor outside = new WarpOutsideConductor();
+        int news = 0;
+        for (EventKind kind : List.of(EventKind.FORMING, EventKind.FORMING, EventKind.FORMING, EventKind.SPINNING_UP,
+                EventKind.SPINNING_UP, EventKind.DEPART, EventKind.DEPART)) {
+            Warp.Event event = told(1, kind, 0, 0);
+            news += outside.news(event) ? 1 : 0;
+            outside.add(event, 0);
+        }
+        assertEquals(3, news, "she forms, she spins up and she is gone");
+        assertTrue(outside.news(told(2, EventKind.OPENING, 0, 0)), "another ship is");
+        assertTrue(outside.news(event(EventKind.DEPART, 60)), "and one an older server tells of, each time");
+        assertTrue(outside.news(told(1, EventKind.OVER, 0, 0)));
+        outside.add(told(1, EventKind.OVER, 0, 0), 0);
+        assertFalse(outside.news(told(1, EventKind.OVER, 0, 0)));
+        assertFalse(outside.news(told(7, EventKind.OVER, 0, 0)), "the end of what was never seen");
+    }
 }

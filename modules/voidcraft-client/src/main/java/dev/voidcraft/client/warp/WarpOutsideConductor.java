@@ -296,6 +296,14 @@ public final class WarpOutsideConductor {
         return true;
     }
 
+    /**
+     * @param event the server's event, not {@link #add}ed yet
+     * @return whether it begins a picture, or another part of one, or ends one; false when it only says a wait goes on
+     */
+    public boolean news(Warp.Event event) {
+        return true;
+    }
+
     private static void hear(Picture picture, Warp.Event event, long now) {
         picture.late = 0;
         picture.kind = event.kind();
