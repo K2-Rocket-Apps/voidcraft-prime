@@ -40,3 +40,9 @@ Rejected: scaling Sol's flux down to fit the map (it would take Mercury's danger
 10. **Retirement forgets.** A retired ship leaves the book and her file is deleted; a ship merely absent keeps her temperatures, and her return integrates one interval. A ship with no current sample takes no harm.
 11. **Warnings never hold a warp.** HULL_HEAT and RADIATION_EXPOSURE do not count toward the warp drive's critical-damage refusal: they are why a ship flees.
 12. **The ship's dose is a dosimeter.** The console and Lumen show the ship's representative dose; each person's own dose decides what hurts them.
+
+## Amendment 3 — the later sources
+
+13. **One sample carries them.** Flares scale a star; shadow scales its light by disc coverage; belts add an external particle rate; air sets the base temperature and re-entry adds heat. Planet data, flares, re-entry and cooling come from one data file with a world overlay.
+14. **Cooling is the reactor loop's spare capacity**, read without consuming coolant, so reactor conservation is unchanged. No radiator block was added.
+15. **Compartment temperatures are derived** on the published topology, bounded and unsaved. Harm still follows the hull temperature.

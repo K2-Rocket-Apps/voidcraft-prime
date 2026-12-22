@@ -79,7 +79,7 @@ Integration on an Endeavour-scale fixture: shielded and unshielded approach, pro
 
 ## Phase 2
 
-Each item is a new `Environment` source or a multiplier. None is a second heat ledger.
+Each item is a new source or multiplier on the one sample. None is a second heat ledger. **All nine are implemented** (#1033 to #1041), each with a red commit before its green one; see `docs/environment.md` ("Beyond starlight"). No live server or client run of them is recorded.
 
 - ENV-F1 Solar flares and coronal mass ejections: a time-bounded multiplier on a star's radiation index and luminosity, warned before it peaks.
 - ENV-F2 Planetary radiation belts: a data region around a body, sampled with the stars.
@@ -88,5 +88,5 @@ Each item is a new `Environment` source or a multiplier. None is a second heat l
 - ENV-F5 Compartment conduction: interior temperature becomes a budgeted compartment step on the existing topology, still not a per-block walk.
 - ENV-F6 Directional exposure and shadow: face weights from the ship frame, and a planet disc that can occult a star.
 - ENV-F7 Hull materials: attenuation from the existing material catalog instead of one hull permille.
-- ENV-F8 Radiators: only if a real component already rejects heat; otherwise the issue stays open rather than inventing a block.
+- ENV-F8 Radiators: the real component is the reactor coolant loop, whose spare capacity cools the interior. No block was invented.
 - ENV-F9 Sensors: a science readout of the sample the ship already stores. No fake telemetry.

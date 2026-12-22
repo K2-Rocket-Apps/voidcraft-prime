@@ -51,6 +51,21 @@ The inspect line names the zone, its coverage in permille and the flux without i
 
 A shelter is one `ExposureAttenuator`. Planetary shadow and station screening are further attenuators on the same seam.
 
+## Beyond starlight
+
+Data is `data/voidcraft/environment/worlds.json`, with an operator overlay at `<world>/voidcraft/environment-worlds.json` (same schema; an entry for the same body or star replaces the jar's, `enabled: false` removes it, a file that will not parse is refused whole).
+
+- **Solar flares.** Sol erupts every 144,000 ticks (2 h), first about 37 minutes in. It is warned 2 minutes ahead (`SOLAR FLARE`), lasts 3 minutes, and at its peak gives 1.5x light and 4x radiation. The schedule is a function of the sky's clock, so restarts keep it.
+- **Radiation belts.** Earth has one 160 to 220 km out (world metres), above its drawn surface and below Luna, peaking at 2,500 nGy/s outside the hull. Crossing it is harmless; loitering unshielded accumulates.
+- **Planetary shadow.** A planet or moon between a ship and a star blocks its light and radiation, with a soft edge. The disc is the one players see, not the physical radius.
+- **Directional shields.** Each face counts by how squarely it faces the brightest star, so the faces turned toward it do the blocking.
+- **Air temperature.** In a world's surface dimension the hull settles to that world's air (Earth 15 C, Mars 0 C, the engine's floor) instead of 20 C.
+- **Re-entry heating.** In air, speed above 100 m/s heats the hull: at 200 m/s in Earth's air, about 5.6 solar constants. Shields block it.
+- **Compartments.** Room temperatures follow the hull through their walls, share through open doors, and are exposed when breached. At most 64 rooms and 256 connections per ship; not saved. The readout shows the hottest room.
+- **Hull material.** Once a minute a bounded survey reads the outer blocks; armour from the material catalog adds 5 permille of radiation attenuation per armour class, up to 900.
+- **Cooling.** The reactor loops' spare capacity takes up to 20 C off the interior; a damaged or scrammed loop removes less.
+- **Science.** The Science console shows the sample while a sensor array works.
+
 ## Config
 
 `config/voidcraft-environment.properties`, schema `version=1`. An unknown key or a newer version refuses the file and leaves the engine off. `-Dvoidcraft.environment=off` is the kill switch. Omitted keys use `EnvironmentTuning.defaults()`.
@@ -61,7 +76,7 @@ The shield watts, block permille, dose rate, recovery, band temperatures, harm i
 
 The server tick samples active ships through `EnvironmentHost`. Heat, dose and harm are paced by the simulation tick, so `/voidcraftdev timescale` slows them with everything else; stars are placed by the overworld game time the sky uses. A ship in `voidcraft:space` takes stellar flux, screened by any shelter. A ship in any other dimension is sampled at zero flux and sheds heat. The book is restored from `<world>/voidcraft/environment/ship-<key>.dat` at boot, written every 600 simulation ticks, and written again on shutdown; a restored or returning ship resumes with one sample interval, not the time spent away. A retired ship is forgotten and her file deleted. `-Dvoidcraft.environment=off` and a config file that will not parse leave those files untouched. `/voidcraftdev inspect environment <ship>` prints `EnvironmentReport`.
 
-A raised, charged, uncollapsed shield face with a working emitter reserves environmental watts on the first working emitter in P3, before the allocation solve, at least one watt under any flux. Six faces at full served power are the tuning's thermal and radiation permille, one face is a sixth, and a starved emitter scales the block down. The watt cost uses the previous sample's solar multiples, so the first interval is unprotected. A warning, strain, or damage hull takes health from sensors, then computers, then life support, on that band's interval, through `ComponentRegistry` with cause `DAMAGE`; a struck component is `DEGRADED`, and `DESTROYED` at zero. Hull block energy is not sent: the damage kinds are ray, blast, and contact, and none of them means stellar heat.
+A raised, charged, uncollapsed shield face with a working emitter reserves environmental watts on the first working emitter in P3, before the allocation solve, at least one watt under any flux. Six faces at full served power are the tuning's thermal and radiation permille, one face is a sixth, and a starved emitter scales the block down. The watt cost uses the previous sample's solar multiples, so the first interval is unprotected. A warning, strain, or damage hull takes health from sensors, then computers, then life support, on that band's interval, through `ComponentRegistry` with cause `DAMAGE`; a struck component is `DEGRADED`, and `DESTROYED` at zero. Hull block energy is not sent: the damage kinds are ray, blast, and contact, and none of them means stellar heat. Re-entry and air temperature need a ship in a bound planet's surface dimension.
 
 Local rigs that build hulls beside Sol to measure flight, gravity or terrain (`space-hold-smoke.sh`, `crew-speed-smoke.sh`, `planet-surface-smoke.py`) run with the kill switch.
 
