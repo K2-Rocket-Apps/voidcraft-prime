@@ -1416,7 +1416,7 @@ public final class VsShipAdapter {
             }
             promote(record);
         }
-        blockResidency.settle();
+        blockResidency.settle(true);
 
         for (VsShipRecord record : List.copyOf(byEngineId.values())) {
             if (!record.seenThisReconciliation()) { record.capitalDrag().workload().forget(); }

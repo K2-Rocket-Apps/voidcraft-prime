@@ -29,6 +29,9 @@ class ShipBlockResidencyTest {
     /** The engine drops this many chunks a tick however late it is running, so a tick that loses fewer owes nothing. */
     private static final int ENGINE_DROPS_A_TICK = 200;
 
+    /** The most chunks the engine leaves waiting to be saved. It saves any more at once, however long it takes. */
+    private static final int ENGINE_LEAVES_WAITING = 2_000;
+
     /** What an Endeavour measures: her own chunks are within one of the centre as a plate, two once she is built. */
     private static final int ENDEAVOUR = 2;
 
@@ -115,6 +118,35 @@ class ShipBlockResidencyTest {
         int releasing = ticks - ShipBlockResidency.GRACE_TICKS;
         assertTrue(before <= (releasing + 5) * ShipBlockResidency.RELEASE_CHUNKS_PER_TICK,
                 before + " chunks in " + releasing + " ticks is no faster than the budget all ships share");
+    }
+
+    @Test
+    @DisplayName("while the server is behind it saves no chunks, so next to none are let go of and none pile up")
+    void aServerThatIsBehindIsGivenNoMoreToSave() {
+        Ship[] ships = IntStream.range(0, 8).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
+        ticks(200, ships);
+        ticks(ShipBlockResidency.GRACE_TICKS + 5);
+        for (int i = 0; i < 200; i++) {
+            tickBehind();
+            assertTrue(engine.waiting <= ENGINE_LEAVES_WAITING, "waiting to be saved: " + engine.waiting);
+        }
+        int ticks = 0;
+        while (!engine.held().isEmpty()) {
+            tick();
+            assertTrue(engine.waiting <= ENGINE_LEAVES_WAITING, "waiting to be saved: " + engine.waiting);
+            assertTrue(++ticks < 1_000, "it goes on at its usual pace once the server has caught up");
+        }
+    }
+
+    @Test
+    @DisplayName("a server that is always behind still lets a gone ship go in the end")
+    void anOverloadedServerStillLetsGo() {
+        ticks(60, new Ship(1, ENDEAVOUR));
+        int ticks = 0;
+        while (!engine.held().isEmpty()) {
+            tickBehind();
+            assertTrue(++ticks < 1_000, "it is let go of in the end");
+        }
     }
 
     @Test
@@ -235,7 +267,7 @@ class ShipBlockResidencyTest {
     void withNobodyToRenewThemTheTicketsLapse() {
         ticks(60, new Ship(1, ENDEAVOUR));
         for (int i = 0; i <= LIFESPAN_TICKS; i++) {
-            engine.endTick();
+            engine.endTick(true);
         }
         assertTrue(engine.held().isEmpty());
     }
@@ -253,8 +285,14 @@ class ShipBlockResidencyTest {
         for (Ship ship : seen) {
             residency.keep(ship.level(), new ChunkPos(ship.x(), ship.z()), ship.own());
         }
-        residency.settle();
-        engine.endTick();
+        residency.settle(true);
+        engine.endTick(true);
+    }
+
+    /** A tick with no ship in it that the server started late, so the engine has no time to save chunks in it. */
+    private void tickBehind() {
+        residency.settle(false);
+        engine.endTick(false);
     }
 
     private void ticks(int count, Ship... seen) {
@@ -268,12 +306,15 @@ class ShipBlockResidencyTest {
 
         private record Chunk(String level, int x, int z) { }
 
+        private static final int SAVES_A_TICK = 45;
+
         private final Map<Ticket, Long> created = new HashMap<>();
         private Set<Ticket> counted = Set.of();
         private Set<Chunk> held = Set.of();
         private long now;
         private int gained;
         private int lost;
+        private int waiting;
 
         @Override
         public void hold(String level, ChunkPos centre, int radius) {
@@ -285,8 +326,16 @@ class ShipBlockResidencyTest {
             assertTrue(created.remove(new Ticket(level, centre, radius)) != null, "only a held ticket is dropped");
         }
 
-        /** What the game does with the tickets once a tick: lapse the old, then load and unload to match the rest. */
-        private void endTick() {
+        /**
+         * What the game does with the tickets once a tick: lapse the old, then load and unload to match the rest. A
+         * tick with time to spare saves chunks, at a pace measured on a busy four-core machine. One without saves none.
+         */
+        private void endTick(boolean timeToSpare) {
+            count();
+            waiting = Math.max(0, waiting + lost - (timeToSpare ? SAVES_A_TICK : 0));
+        }
+
+        private void count() {
             now++;
             created.values().removeIf(at -> now - at > LIFESPAN_TICKS);
             gained = 0;

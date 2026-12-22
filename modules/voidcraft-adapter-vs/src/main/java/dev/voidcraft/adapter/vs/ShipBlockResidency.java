@@ -139,8 +139,12 @@ final class ShipBlockResidency<L> {
         }
     }
 
-    /** Ends a tick's asking: widens what is still narrow, and lets go of what nobody has asked for lately. */
-    void settle() {
+    /**
+     * Ends a tick's asking: widens what is still narrow, and lets go of what nobody has asked for lately.
+     *
+     * @param timeToSpare whether the engine will find time this tick to save chunks nobody holds
+     */
+    void settle(boolean timeToSpare) {
         grow();
         release();
         now++;
