@@ -47,6 +47,36 @@ class EnvironmentSourcesTest {
         assertEquals(-1.0, peak.context().towardX(), 1.0e-9);
     }
 
+    private static final EnvironmentWorlds.Planet BELTED = new EnvironmentWorlds.Planet(PLANET, 100_000_000L, 0, 0.0,
+            Optional.of(new EnvironmentWorlds.Belt(100_000_000L, 300_000_000L, 2_500)));
+
+    @Test
+    @DisplayName("a planet's belt irradiates its shell, most in the middle, and nothing elsewhere")
+    void belts() {
+        EnvironmentWorlds worlds = worlds(Map.of(PLANET, BELTED), Map.of());
+        // The planet is 100,000 m out; its belt is 1,000 to 3,000 world metres around it.
+        assertEquals(2_500.0, sample(100_000, 2_000, 0, 0, worlds).context().beltNanoGrayPerSecond(), 1.0e-6);
+        double edge = sample(100_000, 1_200, 0, 0, worlds).context().beltNanoGrayPerSecond();
+        assertTrue(edge > 0.0 && edge < 2_500.0, "eases in: " + edge);
+        assertEquals(0.0, sample(100_000, 3_100, 0, 0, worlds).context().beltNanoGrayPerSecond());
+        assertEquals(0.0, sample(100_000, 500, 0, 0, worlds).context().beltNanoGrayPerSecond());
+    }
+
+    @Test
+    @DisplayName("a planet's disc shades the ship behind it, with a soft edge, and only behind it")
+    void shadows() {
+        EnvironmentWorlds worlds = worlds(Map.of(PLANET, BELTED), Map.of());
+        StellarExposure behind = sample(110_000, 0, 0, 0, worlds);
+        assertEquals(0.0, behind.solarMultiples(), 1.0e-9);
+        assertEquals(1_000, behind.context().shadowPermille());
+        // The sun-to-ship line passes 955 m from the planet's centre: inside the soft edge (900 to 1,000 m).
+        StellarExposure edge = sample(110_000, 1_050, 0, 0, worlds);
+        assertTrue(edge.context().shadowPermille() > 0 && edge.context().shadowPermille() < 1_000,
+                "penumbra: " + edge.context().shadowPermille());
+        assertEquals(0, sample(110_000, 2_000, 0, 0, worlds).context().shadowPermille());
+        assertEquals(0, sample(90_000, 0, 0, 0, worlds).context().shadowPermille(), "in front of it");
+    }
+
     static StellarExposure sample(double x, double y, double z, long tick, EnvironmentWorlds worlds) {
         return StellarField.exposure(x, y, z, registry(), tick, LAYOUT, StellarCatalog.builtIn(), worlds);
     }
