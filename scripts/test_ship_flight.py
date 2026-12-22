@@ -341,6 +341,16 @@ class RefusingBadLogs(unittest.TestCase):
             with self.assertRaisesRegex(flight.BadRecording, f"{leg} has no sample for its last"):
                 flight.measure(cut)
 
+    def test_what_comes_after_a_timed_leg_is_no_part_of_it(self):
+        # Live: a Strake that had sunk was taken up again after a turn, and a hole in that climb refused her flight.
+        found, = flight.read_log(fly(Ship()))
+        measured = flight.measure(found)
+        for leg in ("hover", "pitch_down_stop"):
+            last = found.legs[leg][-1]
+            found.legs[leg] += [last._replace(step=last.step + 39 * n, tick=last.tick + 13 * n, y=last.y + 3 * n,
+                                              vy=5.0) for n in range(1, 50)]
+        self.assertEqual(measured, flight.measure(found))
+
     def test_a_server_that_could_not_keep_up(self):
         self.refused("ticks a second", fly(Ship(), steps_per_tick=5))
 
