@@ -42,8 +42,6 @@ MESHES = kit.ASSETS / "turret"
 NEAR, MID, FAR = 1, 2, 4
 CLOSE, ALL = NEAR | MID, NEAR | MID | FAR
 
-EPSILON = 1e-9
-
 
 def add(a, b, scale=1.0):
     return a[0] + b[0] * scale, a[1] + b[1] * scale, a[2] + b[2] * scale
