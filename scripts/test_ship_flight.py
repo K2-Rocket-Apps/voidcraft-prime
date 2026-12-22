@@ -103,7 +103,7 @@ class Ship:
         ]
 
 
-def fly(*ships, run=1, steps_per_tick=3, every=2, skip=(), stop_after=None, hole=None):
+def fly(*ships, run=1, steps_per_tick=3, every=4, skip=(), stop_after=None, hole=None):
     """Flies the whole programme and writes the server's log of it.
 
     :param skip: legs never flown; :param stop_after: the last leg written before the log is cut

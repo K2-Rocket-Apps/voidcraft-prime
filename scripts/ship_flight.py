@@ -33,7 +33,7 @@ PROGRAMME = (
     Leg("pitch_up", "pitchup", 5), Leg("pitch_up_stop", "stop", 5),
     Leg("pitch_down", "pitchdown", 5), Leg("pitch_down_stop", "stop", 5),
     Leg("roll_left", "rollleft", 5), Leg("roll_left_stop", "stop", 5),
-    Leg("roll_right", "rollright", 5), Leg("roll_right_stop", "stop", 5),
+    Leg("roll_right", "rollright", 5), Leg("roll_right_stop", "stop", 5), Leg("turns_rest", "estop", 0),
     Leg("port", "port", 4), Leg("port_rest", "estop", 0),
     Leg("starboard", "starboard", 4), Leg("starboard_rest", "estop", 0),
     Leg("reverse", "back", 4), Leg("reverse_rest", "estop", 0),
@@ -176,7 +176,7 @@ def read_log(lines):
         if not prefixed:
             continue
         text = prefixed.group(1)
-        mark = MARK.search(text)
+        mark = "FLIGHTBASE" in text and MARK.search(text)
         if mark:
             kind, name, rest = mark.groups()
             if kind == "SHIP":

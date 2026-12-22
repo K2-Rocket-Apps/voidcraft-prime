@@ -4,10 +4,11 @@
     python3 scripts/ship-flight-baseline.py fly --ships endeavour halcyon --runs 1 2
     python3 scripts/ship-flight-baseline.py write
 
-`fly` boots one server for each batch and run, spawns each ship fresh in the overworld and in voidcraft:space, flies
-the programme in ship_flight.py through `/voidcraftdev helm`, and keeps every `inspect flight` sample. `write` turns
-the kept samples into one JSON file a ship, with tolerances from the scatter of all of them. It only uses developer
-commands that exist; it changes nothing the ships do. Run nothing else on the machine meanwhile.
+`fly` records every flight that is not kept yet. It boots one server for each batch and run, spawns each ship fresh in
+the overworld and in voidcraft:space, flies the programme in ship_flight.py through `/voidcraftdev helm`, and keeps
+every `inspect flight` sample. A flight the server was too slow for is refused, and the next `fly` repeats it. `write`
+turns the kept samples into one JSON file a ship, with tolerances from the scatter of all of them. It only uses
+developer commands that exist; it changes nothing the ships do. Run nothing else on the machine meanwhile.
 """
 import argparse
 import hashlib
@@ -106,7 +107,9 @@ def spawn(server, name, env, index, timeout):
     prefix, x, y, z = PLACES[env]
     x += APART * index * (1 if x > 0 else -1)
     server.send(f"{prefix}forceload add {x - 120} {z - 120} {x + 120} {z + 120}")
-    original = stage(server, name, f"{prefix}voidcraftdev scenario ", f"{x} {y} {z}", timeout) if name in CASTS else None
+    original = None
+    if name in CASTS:
+        original = stage(server, name, f"{prefix}voidcraftdev scenario ", f"{x} {y} {z}", timeout)
     since = server.mark()
     server.send(f"voidcraftdev ship copy {original}" if original else
                 f"{prefix}voidcraftdev ship spawn {name} {x} {y} {z}")
@@ -257,7 +260,7 @@ def code():
     return git("rev-parse", "HEAD"), git("rev-parse", "HEAD:modules")
 
 
-def boot(ships, envs, run, heap, log):
+def boot(wanted, run, heap, log):
     commit, modules = code()
     log.unlink(missing_ok=True)
     server = Server(WORLD, log, planet_live.free_port(), [f"-Dvoidcraft.runHeap={heap}"])
@@ -265,7 +268,8 @@ def boot(ships, envs, run, heap, log):
     server.start()
     try:
         expect(server, r"For help, type", 900, 0, "the server did not start")
-        subjects = [spawn(server, name, env, i, 900) for env in envs for i, name in enumerate(ships)]
+        ships = list(dict.fromkeys(name for name, _ in wanted))
+        subjects = [spawn(server, name, env, ships.index(name), 900) for name, env in wanted]
         for subject in subjects:
             identify(server, subject)
         fly(server, subjects, run, commit, modules)
@@ -276,15 +280,36 @@ def boot(ships, envs, run, heap, log):
             server.kill()
 
 
+def raw_path(out, ship, env, run):
+    return out / "raw" / f"{ship}-{flight.ENVIRONMENTS[env]}-{run}.csv.gz"
+
+
+def missing(out, ships, envs, runs, together):
+    """What is still to be flown, a server boot at a time: [(run, [(ship, environment), ...]), ...]."""
+    boots = []
+    for run in runs:
+        wanted = {ship: [env for env in envs if not raw_path(out, ship, env, run).exists()] for ship in ships}
+        left = [ship for ship in ships if wanted[ship]]
+        for n in range(0, len(left), together):
+            boots.append((run, [(ship, env) for env in envs for ship in left[n:n + together] if env in wanted[ship]]))
+    return boots
+
+
 def keep(out, flights):
-    """Keep each flight's samples, once they have been shown to give every measurement."""
+    """Keep the samples of each flight that gives every measurement, and return what is wrong with the others."""
     (out / "raw").mkdir(parents=True, exist_ok=True)
+    refused = []
     for found in flights:
-        path = out / "raw" / f"{found.ship}-{flight.ENVIRONMENTS[found.env]}-{found.run}.csv.gz"
+        path = raw_path(out, found.ship, found.env, found.run)
         if path.exists():
             raise Failed(f"{path} is already there; name another run, or move it away")
-        flight.measure(found)
-        flight.write_raw(path, found)
+        try:
+            flight.measure(found)
+        except flight.BadRecording as bad:
+            refused.append(str(bad))
+        else:
+            flight.write_raw(path, found)
+    return refused
 
 
 def write(out):
@@ -310,6 +335,8 @@ def main():
     parser.add_argument("--ships", nargs="+", default=SHIPS)
     parser.add_argument("--runs", nargs="+", type=int, default=[1, 2])
     parser.add_argument("--envs", nargs="+", default=list(PLACES), choices=PLACES)
+    parser.add_argument("--together", type=int, default=3, choices=(1, 2, 3), help="ships on one server")
+    parser.add_argument("--boots", type=int, default=0, help="stop after this many servers; 0 records everything")
     parser.add_argument("--heap", default="3G")
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
     parser.add_argument("--logs", type=pathlib.Path, default=ROOT / "build/ship-flight")
@@ -318,12 +345,19 @@ def main():
         if options.what == "write":
             print("wrote " + ", ".join(write(options.out)))
             return 0
-        for run in options.runs:
-            log = options.logs / f"{'-'.join(options.ships)}-{run}.log"
-            started = time.time()
-            boot(options.ships, options.envs, run, options.heap, log)
-            keep(options.out, flight.read_log(log.read_text(encoding="utf-8").splitlines()))
-            print(f"run {run} of {' '.join(options.ships)}: kept, {time.time() - started:.0f} s", flush=True)
+        boots = missing(options.out, options.ships, options.envs, options.runs, options.together)
+        refused = []
+        for run, wanted in boots[:options.boots or None]:
+            names = "-".join(dict.fromkeys(ship for ship, _ in wanted))
+            log, started = options.logs / f"{names}-{run}.log", time.time()
+            boot(wanted, run, options.heap, log)
+            refused += keep(options.out, flight.read_log(log.read_text(encoding="utf-8").splitlines()))
+            print(f"run {run} of {names}: {len(wanted)} flights, {time.time() - started:.0f} s", flush=True)
+        for each in refused:
+            print(f"REFUSED: {each}", file=sys.stderr)
+        left = missing(options.out, options.ships, options.envs, options.runs, options.together)
+        print(f"{sum(len(wanted) for _, wanted in left)} flights left")
+        return 1 if refused else 0
     except (Failed, flight.BadRecording) as bad:
         print(f"FAIL: {bad}", file=sys.stderr)
         return 1
