@@ -64,6 +64,8 @@ final class FakeScenarioStage implements ScenarioStage {
     private final Map<Long, Integer> loading = new HashMap<>();
     private int backgroundLooks;
     private int forcedInBackground;
+    private final Map<List<Object>, Integer> asks = new HashMap<>();
+    private int asksUntilReady;
     private final Map<BlockRegion, String> occupants = new LinkedHashMap<>();
     private final List<Optional<UUID>> announcedTo = new ArrayList<>();
     private final List<Optional<UUID>> obstructionExceptions = new ArrayList<>();
@@ -111,6 +113,26 @@ final class FakeScenarioStage implements ScenarioStage {
      */
     void loadsInBackgroundAfter(int looks) {
         backgroundLooks = looks;
+    }
+
+    /** How often each rectangle has to be asked for before it is ready to be forced; none by default. */
+    void readyAfter(int asks) {
+        asksUntilReady = asks;
+    }
+
+    /** @return how often any rectangle was asked for */
+    int asks() {
+        return asks.values().stream().mapToInt(Integer::intValue).sum();
+    }
+
+    /** @return the rectangles that were ready when they were last asked for */
+    long ready() {
+        return asks.values().stream().filter(each -> each > asksUntilReady).count();
+    }
+
+    @Override
+    public boolean readyToForceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return asks.merge(List.of(dimension, minX, minZ, maxX, maxZ), 1, Integer::sum) > asksUntilReady;
     }
 
     /** @return how many chunks were forced in the background */

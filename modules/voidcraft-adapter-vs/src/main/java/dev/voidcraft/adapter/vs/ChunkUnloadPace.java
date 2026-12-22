@@ -24,6 +24,18 @@ public final class ChunkUnloadPace {
     }
 
     /**
+     * How many of the queued saves are for chunks that somebody wanted back before their turn came. Such a save does
+     * nothing, but it stays in the queue till then, and the engine counts it against its limit like any other.
+     *
+     * @param saves how many saves are queued
+     * @param chunks how many chunks wait for one
+     * @return how many
+     */
+    public static int forChunksTakenBack(int saves, int chunks) {
+        return 0;
+    }
+
+    /**
      * How many more chunks may be queued to be saved this tick.
      *
      * @param waiting how many are queued already

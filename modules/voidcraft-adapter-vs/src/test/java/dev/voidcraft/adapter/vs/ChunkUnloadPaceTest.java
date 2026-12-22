@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayDeque;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,6 +74,21 @@ class ChunkUnloadPaceTest {
     }
 
     @Test
+    @DisplayName("chunks wanted back before they were saved: the engine counts their saves too, so the pace does")
+    void chunksWantedBackStillTakeUpRoom() {
+        late(1_300);
+        for (int tick = 0; tick < 6; tick++) {
+            late(0);
+        }
+        unloads.wantedBack(300);
+        late(ONE_A_SIDE);
+        for (int tick = 0; tick < 20; tick++) {
+            late(0);
+        }
+        assertTrue(worst <= MOST_SAVED_IN_A_LATE_TICK, "chunks saved in one late tick: " + worst);
+    }
+
+    @Test
     @DisplayName("a server that is always behind saves what waits in the end, and faster the more there is")
     void anOverloadedServerStillSaves() {
         late(10_000);
@@ -110,21 +126,41 @@ class ChunkUnloadPaceTest {
     private static final class Unloads {
         /** Chunks nobody holds that are not queued yet; the game's own set of them has the same name. */
         private int toDrop;
-        private int queued;
+        /** The queue of saves, each true while its chunk still waits for it. Oldest first. */
+        private final ArrayDeque<Boolean> saves = new ArrayDeque<>();
+        /** Chunks that wait for their save; {@code pendingUnloads}. One that is wanted back leaves its save behind. */
+        private int chunks;
         private int saved;
+
+        /** Somebody wants the last so many chunks back that were queued. */
+        private void wantedBack(int count) {
+            for (int i = 0; i < count; i++) {
+                assertTrue(saves.removeLast(), "still waiting");
+            }
+            for (int i = 0; i < count; i++) {
+                saves.addLast(false);
+            }
+            chunks -= count;
+        }
 
         /** @param time how many chunks there is time to save this tick, none if it started late */
         private void tick(int lost, int time) {
             toDrop += lost;
-            int room = ChunkUnloadPace.room(queued);
-            for (int i = 0; i < room && toDrop > 0 && (time > 0 || i < 200 || toDrop > 2_000); i++) {
+            int takenBack = ChunkUnloadPace.forChunksTakenBack(saves.size(), chunks);
+            for (int i = 0; ChunkUnloadPace.room(chunks + takenBack) > 0 && toDrop > 0
+                    && (time > 0 || i < 200 || toDrop > 2_000); i++) {
                 toDrop--;
-                queued++;
+                chunks++;
+                saves.addLast(true);
             }
-            int must = Math.max(Math.max(0, queued - 2_000), ChunkUnloadPace.savedWhateverTheTime(queued, toDrop));
-            int now = Math.min(queued, Math.max(time, must));
-            queued -= now;
-            saved += now;
+            int must = Math.max(Math.max(0, saves.size() - 2_000),
+                    ChunkUnloadPace.savedWhateverTheTime(chunks + takenBack, toDrop));
+            for (int now = Math.min(saves.size(), Math.max(time, must)); now > 0; now--) {
+                if (saves.removeFirst()) {
+                    chunks--;
+                    saved++;
+                }
+            }
         }
     }
 }
