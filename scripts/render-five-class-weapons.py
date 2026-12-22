@@ -819,12 +819,14 @@ def belt_face(colours, grade):
                 return colours.recess
             if away > 5:
                 return kit.shift(colours.steel, 14 if row in (0, 3) else -4)
-            return blend(colours.mark, kit.shift(colours.steel, 40 if row in (0, 3) else 0), 0.8)
+            return blend(colours.mark, kit.shift(colours.steel, 14 if row in (0, 3) else -14), 0.88)
         if away > 6:
             return kit.shift(colours.dark, 10 if row == 0 else 0)
         if across > 1 and away + abs(row + 0.5 - 2) <= 2.1:
-            return colours.mark_dark
-        return colours.core if row in (1, 2) and across > 1 else blend(colours.mark, colours.steel, 0.88)
+            return blend(colours.mark_dark, colours.dark, 0.95)
+        if row in (1, 2) and across > 1:
+            return blend(colours.core, colours.dark, 0.95)
+        return blend(colours.mark, colours.dark, 0.88)
     return paint
 
 
@@ -846,15 +848,27 @@ def shield_emitter(grade):
                   (6, colours.dark))
     build = pod("shield_emitter", grade, roof)
     if grade == SUPER:
-        rings = ((3.5, 0, -1.25, SC.dark), (2.5, 45, -1.75, SC.plate))
+        rings = ((3.5, 0, -1.25, metal(SC.dark, 5, bevel=22)), (2.5, 45, -1.75, dish(SC)))
     else:
-        rings = ((4, 0, -1, ST.dark), (3.25, 45, -1.5, ST.plate), (2, 0, -1.75, ST.dark))
-    for i, (r, angle, z, colour) in enumerate(rings):
-        build.around((8 - r, at[1] - r, z), (8 + r, at[1] + r, 0), metal(colour, 5, bevel=22), f"ring {i + 1}",
-                     angle=angle, middle=at, skip=("south",) if angle else ())
+        rings = ((4, 0, -1, metal(ST.dark, 5, bevel=22)), (3.5, 45, -1.375, dish(ST)), (2.5, 0, -1.75, dish(ST)))
+    for i, (r, angle, z, paint) in enumerate(rings):
+        build.around((8 - r, at[1] - r, z), (8 + r, at[1] + r, 0), paint, f"ring {i + 1}", angle=angle, middle=at,
+                     skip=("south",) if angle else ())
     build.around((7, at[1] - 1, -2), (9, at[1] + 1, -1), flat(colours.core), "lens", angle=45, middle=at,
                  glow=colours.mark, skip=("south", "up", "down", "east", "west"))
     return build
+
+
+def dish(colours):
+    """A dish from the front: a pale rim, a charged ring inside it in the class's colour, and a dark bowl."""
+    rim = metal(colours.trim, 5, bevel=10)
+
+    def paint(s):
+        edge = min(s.u, s.v, s.w - 1 - s.u, s.h - 1 - s.v)
+        if s.side != "north":
+            return kit.shift(colours.plate, 0)
+        return rim(s) if edge == 0 else colours.mark if edge == 1 else colours.recess
+    return paint
 
 
 def launcher_magazine(grade):
