@@ -4,6 +4,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 
 /**
  * Sums stellar flux at a ship from star positions already projected into world metres.
@@ -18,13 +19,25 @@ import java.util.Optional;
  * @param nearest the closest star by registry metres, empty when no star was sampled
  * @param nearestRegistryMetres registry metres to that star after the photosphere clamp
  * @param shelter what screened this sample, empty in open space
+ * @param context flare, belt, shadow, direction and air of this sample
  */
 public record StellarExposure(
         double solarMultiples,
         int radiationIndexPermille,
         Optional<CelestialKey> nearest,
         double nearestRegistryMetres,
-        Optional<ShelterStatus> shelter) {
+        Optional<ShelterStatus> shelter,
+        ExposureContext context) {
+
+    /** A screened sample with nothing else about it. */
+    public StellarExposure(
+            double solarMultiples,
+            int radiationIndexPermille,
+            Optional<CelestialKey> nearest,
+            double nearestRegistryMetres,
+            Optional<ShelterStatus> shelter) {
+        this(solarMultiples, radiationIndexPermille, nearest, nearestRegistryMetres, shelter, ExposureContext.NONE);
+    }
 
     /** A sample nothing screened. */
     public StellarExposure(
@@ -37,6 +50,7 @@ public record StellarExposure(
 
     public StellarExposure {
         Objects.requireNonNull(shelter, "shelter");
+        Objects.requireNonNull(context, "context");
         Objects.requireNonNull(nearest, "nearest");
         if (!Double.isFinite(solarMultiples) || solarMultiples < 0.0) {
             throw new IllegalArgumentException("solarMultiples must be finite and non-negative");
@@ -63,6 +77,9 @@ public record StellarExposure(
      * @param worldY world metres
      * @param worldZ world metres
      * @param metresPerWorldMetre registry metres per world metre, at least one
+     * @param light multiplier on the light reaching the ship: a flare raises it, a planet's shadow lowers it
+     * @param ionizing multiplier on the star's ionizing index
+     * @param flare this star's flare, warned or erupting
      */
     public record StarSight(
             CelestialKey body,
@@ -70,10 +87,28 @@ public record StellarExposure(
             double worldX,
             double worldY,
             double worldZ,
-            long metresPerWorldMetre) {
+            long metresPerWorldMetre,
+            double light,
+            double ionizing,
+            Optional<FlareStatus> flare) {
+
+        /** A quiet, unshadowed star. */
+        public StarSight(
+                CelestialKey body,
+                long radiusMetres,
+                double worldX,
+                double worldY,
+                double worldZ,
+                long metresPerWorldMetre) {
+            this(body, radiusMetres, worldX, worldY, worldZ, metresPerWorldMetre, 1.0, 1.0, Optional.empty());
+        }
 
         public StarSight {
             Objects.requireNonNull(body, "body");
+            Objects.requireNonNull(flare, "flare");
+            if (!(light >= 0.0 && ionizing >= 0.0)) {
+                throw new IllegalArgumentException("light and ionizing must not be negative");
+            }
             if (radiusMetres < 0) {
                 throw new IllegalArgumentException("radiusMetres must not be negative");
             }
@@ -108,27 +143,50 @@ public record StellarExposure(
             return NONE;
         }
         double multiples = 0.0;
+        double unshadowed = 0.0;
         double weightedIndex = 0.0;
         CelestialKey nearest = null;
         double nearestRegistry = Double.POSITIVE_INFINITY;
+        double brightest = -1.0;
+        double[] toward = new double[3];
+        Optional<FlareStatus> flare = Optional.empty();
+        double flaring = -1.0;
         for (StarSight star : stars) {
             Objects.requireNonNull(star, "star");
-            double dx = shipX - star.worldX();
-            double dy = shipY - star.worldY();
-            double dz = shipZ - star.worldZ();
+            double dx = star.worldX() - shipX;
+            double dy = star.worldY() - shipY;
+            double dz = star.worldZ() - shipZ;
             double worldMetres = Math.sqrt(dx * dx + dy * dy + dz * dz);
             double registryMetres = StellarFlux.exposureDistanceMetres(
                     star.radiusMetres(), worldMetres * star.metresPerWorldMetre());
             StellarProfile profile = catalog.resolve(star.body(), star.radiusMetres());
-            double contribution = StellarFlux.solarMultiples(profile.luminositySolar(), registryMetres);
+            double open = StellarFlux.solarMultiples(profile.luminositySolar(), registryMetres);
+            double contribution = open * star.light();
+            double index = Math.min(StellarProfile.MAX_RADIATION_INDEX_PERMILLE,
+                    profile.radiationIndexPermille() * star.ionizing());
+            unshadowed += open * Math.max(1.0, star.light());
             multiples += contribution;
-            weightedIndex += contribution * profile.radiationIndexPermille();
+            weightedIndex += contribution * index;
             if (registryMetres < nearestRegistry) {
                 nearestRegistry = registryMetres;
                 nearest = star.body();
             }
+            if (contribution > brightest && worldMetres > 0.0) {
+                brightest = contribution;
+                toward = new double[] {dx / worldMetres, dy / worldMetres, dz / worldMetres};
+            }
+            if (star.flare().isPresent() && open > flaring) {
+                flaring = open;
+                flare = star.flare();
+            }
         }
         int index = multiples == 0.0 ? 0 : (int) Math.round(weightedIndex / multiples);
-        return new StellarExposure(multiples, index, Optional.of(nearest), nearestRegistry);
+        int shadow = unshadowed > 0.0
+                ? (int) Math.max(0L, Math.min(1_000L, Math.round(1_000.0 * (1.0 - multiples / unshadowed))))
+                : 0;
+        ExposureContext context = new ExposureContext(
+                0.0, flare, shadow, toward[0], toward[1], toward[2], OptionalDouble.empty());
+        return new StellarExposure(
+                multiples, index, Optional.of(nearest), nearestRegistry, Optional.empty(), context);
     }
 }

@@ -59,6 +59,6 @@ public final class ShelterField implements ExposureAttenuator {
         ShelterStatus status = new ShelterStatus(chosen.id(), chosen.label(), chosen.kind(),
                 (int) Math.max(1L, Math.round(coverage * 1_000.0)), solar);
         return new StellarExposure(best, exposure.radiationIndexPermille(), exposure.nearest(),
-                exposure.nearestRegistryMetres(), Optional.of(status));
+                exposure.nearestRegistryMetres(), Optional.of(status), exposure.context());
     }
 }
