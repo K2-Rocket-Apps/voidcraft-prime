@@ -3,8 +3,11 @@ package dev.voidcraft.client.warp;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.State;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Which warp cue a change of the crew's record sounds (Issue #43, ADR-0171 D9). Pure: it reads two committed records,
@@ -55,6 +58,33 @@ public final class WarpCues {
                 return Optional.empty();
         }
     }
+
+    /**
+     * As {@link #on(Warp.Progress, Warp.Progress)}, for a player who may have changed ships between the two records
+     * (ADR-0171 Amendment 7). Someone who has left a ship is not told by a sound that her warp was aborted, and
+     * another ship's drive is heard from its own beginning, not as the next step of the last one's.
+     *
+     * @param before the report the player's client held
+     * @param after the report just received
+     * @return the cue the change sounds, if any
+     */
+    public static Optional<CombatCue> on(Warp.CrewReport before, Warp.CrewReport after) {
+        Objects.requireNonNull(before, "before");
+        Objects.requireNonNull(after, "after");
+        if (!after.aboard()) {
+            return Optional.empty();
+        }
+        boolean sameShip = before.aboard() && before.ship() == after.ship();
+        return on(sameShip ? before.progress() : Warp.Progress.idle(), after.progress());
+    }
+
+    /**
+     * The one-shots the crew hear of their own drive. They are part of being inside her, so whatever is left of one
+     * stops when its player leaves her (the spin-up's lasts three seconds).
+     */
+    public static final Set<CombatCue> CREW_ONE_SHOTS = Collections.unmodifiableSet(EnumSet.of(CombatCue.WARP_ARM,
+            CombatCue.WARP_READY, CombatCue.WARP_ENGAGE, CombatCue.WARP_JUMP, CombatCue.WARP_DROP_OUT,
+            CombatCue.WARP_ABORT));
 
     /**
      * @param progress the crew's record

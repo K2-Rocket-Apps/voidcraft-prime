@@ -105,7 +105,8 @@ record as the effect, so a crash replays it from what was saved. Each shipped la
 
 `voidcraft:warp_state` carries one ship's `Warp.Progress` to her own crew only (state, refusal, drop cause, the two
 system names, field, coil heat, lane run, ETA, the arming checklist, heading), at most 4 a second and on change; it
-names no coordinate and no ship. `voidcraft:warp_event` (DEPART, ARRIVE, DROP_OUT) goes to everyone else within 16 km;
+names no coordinate. Since Amendment 7 it names the ship and says whether the player is aboard her.
+`voidcraft:warp_event` (DEPART, ARRIVE, DROP_OUT) goes to everyone else within 16 km;
 TURBULENCE goes to her crew only. `WarpCodec` is versioned, bounded and refuses trailing bytes. `NavMapView` (wire
 version 2) gains the ships her crew's sensors hold, where their positions and IFF are disclosed.
 
@@ -284,6 +285,52 @@ spin-up, a flash with a shock ring, and a red rim for turbulence or an emergency
 `-Dvoidcraft.warp.tunnel=off` turns off the tunnel and the screen layer. The look is prototyped line for line in
 `verification/warp-visuals/prototype/index.html`, which runs in a browser.
 
+## Amendment 7 (2026-12-22): who is aboard, and what a leaver is told
+
+The owner's report: "if I call a warp on another ship and I'm on it, then I get off before it gets to warp, I still see
+the animation." Three things made it so. The bubble's roster was taken at ENGAGE and counted as her crew through the
+spin-up, so someone who had stepped off kept being sent ENGAGING. Nobody was ever told that they had stopped being
+crew: records simply stopped. And a client kept drawing the last record for ten seconds. D8's record also named no
+ship, while request numbers are counted per ship, so a record of one ship could be taken for, or refused against,
+another's.
+
+- **One rule for aboard (`WarpCrew`).** A player is aboard the ship whose bubble they are in. While her bubble is
+  closed (a move being made, transit, dropping out, arriving) that is the roster her last move took, and anyone
+  standing in her bubble; otherwise it is whoever is alive, in her dimension and inside her bubble: four blocks round
+  her block extent and eight above it, in her own frame. That is what D1 always carried. Telling her crew by chat, the
+  turbulence event and what is remembered of a player who disconnects used a second rule (the tightest hull within
+  three blocks), and now use this one. Who is carried is unchanged but for one thing: a player lying dead in the
+  bubble is not taken. A player in two bubbles is told of one ship: the one whose roster holds them, then one in warp,
+  then the smaller. `WarpHulls` allows for the tick or two by which a hull's published pose and her riders' positions
+  can disagree: a quarter of a second of her own speed is added to the box when her crew are told, never when they
+  are carried.
+- **The roster is taken only as she is moved.** ENGAGE counts who is aboard for the log and keeps nothing.
+- **Leaving is a record (`WarpAudience`).** On the tick a player stops being aboard (they step off, are moved off,
+  die, change dimension, fall out of the bubble, or she is lost) they are sent a record that names the ship and says
+  they are not aboard her. It carries nothing else about her. Boarding a drive that is busy is told on the tick it
+  happens too, and stepping from one warping ship to another is one record, about the new ship. `voidcraft:warp_state`
+  is version 3: version 2, then the ship (the id the engine gives her, which her crew's clients already have for the
+  hull they stand on) and the aboard flag. Versions 1 and 2 are still read, as records to someone aboard a ship they do
+  not name.
+- **The client ends at once.** The strip, the spin-up stretch, the reticle, the tunnel, the flash, the shudder and
+  every sound of hers played to the viewer stop with that record, with no collapse, shockwave or drop-out sound:
+  nothing dropped out round them. What is drawn at a place, the departure seen from outside among it, is not touched.
+  A record about another ship starts afresh whatever its request number. A leaving record about a ship the client is no
+  longer following changes nothing.
+- **A lost server ends it in 2.5 s, not 10.** A busy drive's record is renewed every five server ticks (250 ms). The
+  limit is ten renewals. The longest server tick on record round a warp and its arrival is 2.07 s
+  (`verification/issue-43-warp/live/results/planet-jump/run-1-checks.txt`), and it can begin just as a renewal falls
+  due: 2.32 s without one, in which the tunnel must not blink out round the people in it. The renewal counts server
+  ticks rather than the warp clock, which a developer timescale slows (ADR-0059).
+
+Deliberately unchanged: anyone in the bubble as she moves goes with her, so a player flying beside her within four
+blocks sees the spin-up and is carried. Someone who steps through the bubble in transit has two seconds to step back
+before they fall out, and sees the tunnel until they do. For ten seconds after a move the server puts back anyone it
+placed whom it finds off her (Amendment 3).
+
+Tests: `WarpAudienceTest` (23), `WarpCrewTest`, `WarpHullsTest`, `WarpLeavingTest` (14), `WarpCodecTest`. Live:
+`verification/warp-crew/leave.py`, a dedicated server with two real clients; it has not been run yet.
+
 ## Consequences
 
 - A warp costs two native moves and the chunks prepared for her; the space between systems is never loaded.
@@ -300,7 +347,7 @@ spin-up, a flash with a shock ring, and a red rim for turbulence or an emergency
 - Unit: `WarpMachineTest`, `WarpDriveModelTest`, `WarpRecoveryTest`, `WarpCommandHandlerTest`, `WarpStoreTest`,
   `WarpCodecTest`, `WarpVisualsTest`, `WarpCuesTest`, `WarpCoilFittingTest`, `WarpPreparationTest`,
   `WarpHazardHookTest`, `WarpHazardCatalogTest`, `NavMapCodecTest`, `CelestialSightingTest`, `WarpEmergencyTest`,
-  `WarpPaletteTest`.
+  `WarpPaletteTest`, and Amendment 7's `WarpAudienceTest`, `WarpCrewTest`, `WarpHullsTest` and `WarpLeavingTest`.
 - Live: `verification/issue-43-warp/live/warp_live.py` (a dedicated server, the Endeavour, Sol to Alpha Centauri) and
   `verification/warp-visuals/capture.sh` (a real client under Xvfb; `WARP_VISUALS_UI=1` gives every order through the
   panels' keys).

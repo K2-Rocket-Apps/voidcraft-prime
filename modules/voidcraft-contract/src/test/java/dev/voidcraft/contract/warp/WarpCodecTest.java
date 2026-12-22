@@ -15,6 +15,13 @@ class WarpCodecTest {
 
     private final WarpCodec codec = new WarpCodec();
 
+    /** Version 3's appended ship and aboard flag, at the end of every record this codec writes. */
+    private static final int V3_APPENDED = 8 + 1;
+
+    private static Warp.CrewReport aboard(Warp.Progress progress) {
+        return Warp.CrewReport.aboard(Long.MAX_VALUE, progress);
+    }
+
     private static Warp.Progress fullest() {
         List<Warp.Check> checks = new ArrayList<>();
         for (int i = 0; i < Warp.Progress.MAX_CHECKS; i++) {
@@ -28,12 +35,12 @@ class WarpCodecTest {
 
     @Test
     void theCrewRecordRoundTripsWithinItsBudget() {
-        Warp.Progress progress = fullest();
+        Warp.CrewReport progress = aboard(fullest());
         byte[] bytes = codec.encode(progress);
         assertTrue(bytes.length <= WarpCodec.MAX_STATE_BYTES, bytes.length + " > " + WarpCodec.MAX_STATE_BYTES);
         assertTrue(WarpCodec.MAX_STATE_BYTES <= 640, "the plan's 640-byte budget");
         assertEquals(progress, codec.decodeState(bytes));
-        assertEquals(Warp.Progress.idle(), codec.decodeState(codec.encode(Warp.Progress.idle())));
+        assertEquals(aboard(Warp.Progress.idle()), codec.decodeState(codec.encode(aboard(Warp.Progress.idle()))));
     }
 
     /** ADR-0171 Amendment 5: an authorised emergency with its coils, its block and every override it can name. */
@@ -52,32 +59,59 @@ class WarpCodecTest {
 
     @Test
     void theEmergencyOverrideRoundTripsWithinTheSameBudget() {
-        Warp.Progress progress = emergency();
+        Warp.CrewReport progress = aboard(emergency());
         byte[] bytes = codec.encode(progress);
         assertEquals(WarpCodec.STATE_VERSION, bytes[0]);
         assertTrue(bytes.length <= WarpCodec.MAX_STATE_BYTES, bytes.length + " > " + WarpCodec.MAX_STATE_BYTES);
         assertEquals(progress, codec.decodeState(bytes));
-        assertTrue(codec.decodeState(bytes).emergency());
+        assertTrue(codec.decodeState(bytes).progress().emergency());
     }
 
     @Test
     void aVersionOneRecordStillReadsAsADriveWithNoOverride() {
         Warp.Progress plain = fullest();
-        byte[] v2 = codec.encode(plain);
+        byte[] v3 = codec.encode(aboard(plain));
         // Version 1 is version 2 without its appended override: flag, two coil counts, block, an empty list.
-        byte[] v1 = Arrays.copyOf(v2, v2.length - (1 + 2 + 2 + 1 + 1));
+        byte[] v1 = Arrays.copyOf(v3, v3.length - V3_APPENDED - (1 + 2 + 2 + 1 + 1));
         v1[0] = (byte) WarpCodec.VERSION;
         assertTrue(v1.length <= WarpCodec.MAX_STATE_V1_BYTES);
-        Warp.Progress read = codec.decodeState(v1);
-        assertEquals(plain, read);
+        assertEquals(new Warp.CrewReport(Warp.CrewReport.UNKNOWN_SHIP, true, plain), codec.decodeState(v1));
+        Warp.Progress read = codec.decodeState(v1).progress();
         assertEquals(false, read.emergency());
         assertEquals(List.of(), read.overridden());
     }
 
+    /** ADR-0171 Amendment 7: a record from before it named no ship, and only ever went to someone aboard. */
+    @Test
+    void aVersionTwoRecordStillReadsAsOneToSomeoneAboardAShipItDoesNotName() {
+        byte[] v3 = codec.encode(aboard(emergency()));
+        byte[] v2 = Arrays.copyOf(v3, v3.length - V3_APPENDED);
+        v2[0] = (byte) WarpCodec.STATE_V2;
+        assertTrue(v2.length <= WarpCodec.MAX_STATE_V2_BYTES);
+        assertEquals(new Warp.CrewReport(Warp.CrewReport.UNKNOWN_SHIP, true, emergency()), codec.decodeState(v2));
+        byte[] trailing = v3.clone();
+        trailing[0] = (byte) WarpCodec.STATE_V2;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(trailing), "a version 2 is not a 3");
+    }
+
+    @Test
+    void aRecordToSomeoneWhoHasLeftNamesTheShipAndNothingAboutHerDrive() {
+        byte[] bytes = codec.encode(Warp.CrewReport.left(42));
+        assertEquals(Warp.CrewReport.left(42), codec.decodeState(bytes));
+        assertEquals(Warp.Progress.idle(), codec.decodeState(bytes).progress());
+        assertThrows(IllegalArgumentException.class, () -> new Warp.CrewReport(42, false, fullest()));
+        byte[] tellsTooMuch = codec.encode(aboard(fullest()));
+        tellsTooMuch[tellsTooMuch.length - 1] = 0;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(tellsTooMuch), "refused off the wire too");
+        byte[] noSuchShip = codec.encode(Warp.CrewReport.left(42));
+        Arrays.fill(noSuchShip, noSuchShip.length - V3_APPENDED, noSuchShip.length - 1, (byte) 0x80);
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(noSuchShip));
+    }
+
     @Test
     void anOverrideListThatNamesAPhysicalLimitOrIsTooLongIsRefused() {
-        byte[] bytes = codec.encode(emergency());
-        int count = bytes.length - 1 - (int) Arrays.stream(Warp.Refusal.values()).filter(Warp.Refusal::overridable)
+        byte[] bytes = codec.encode(aboard(emergency()));
+        int count = bytes.length - V3_APPENDED - 1 - (int) Arrays.stream(Warp.Refusal.values()).filter(Warp.Refusal::overridable)
                 .count();
         byte[] physical = bytes.clone();
         physical[count + 1] = (byte) Warp.Refusal.IN_GRAVITY_WELL.ordinal();
@@ -105,7 +139,7 @@ class WarpCodecTest {
 
     @Test
     void anythingElseIsRefused() {
-        byte[] state = codec.encode(fullest());
+        byte[] state = codec.encode(aboard(fullest()));
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(Arrays.copyOf(state, state.length - 1)));
         byte[] trailing = Arrays.copyOf(state, state.length + 1);
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(trailing));

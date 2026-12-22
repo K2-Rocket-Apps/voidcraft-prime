@@ -39,6 +39,7 @@ import org.slf4j.LoggerFactory;
  *   pixels tag              log the frame's lit pixels, mean colour and a coarse hash, so a blank frame fails
  *   hidegui on|off          hide or show the HUD
  *   report tag              log where the player is
+ *   warp tag                log which ship's warp the client was last told of, and what it draws of it from inside
  *   usecross                right-click the block under the crosshair (a console on a ship), as a player would
  *   click label             press the open screen's button whose label reads {@code label} (underscores for spaces)
  *   key code                send a GLFW key code to the open screen (87 is W, 256 is Escape)
@@ -167,6 +168,16 @@ public final class SpaceVisualsWitness {
                         client.player.getX(), client.player.getY(), client.player.getZ(),
                         client.level.dimension().location()));
                 return "reported";
+            case "warp": {
+                dev.voidcraft.client.warp.WarpVisuals visuals =
+                        dev.voidcraft.adapter.fabric.client.warp.WarpClient.visuals();
+                long now = System.nanoTime();
+                LOGGER.info(String.format(Locale.ROOT, "%s WARP %s ship=%d aboard=%s state=%s stretch=%.3f tunnel=%.3f"
+                        + " flash=%.3f strip=%s", TAG, tag, visuals.report().ship(), visuals.report().aboard(),
+                        visuals.current().state(), visuals.stretch(now, false), visuals.tunnel(now),
+                        visuals.flash(now, false), visuals.strip(now)));
+                return "warp";
+            }
             case "drone-marker": {
                 if (!(client.screen instanceof dev.voidcraft.adapter.fabric.client.bridge.CaptainConsoleScreen screen)) {
                     return "not at Captain MSD";

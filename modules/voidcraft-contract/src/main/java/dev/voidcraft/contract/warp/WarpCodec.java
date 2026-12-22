@@ -2,6 +2,7 @@ package dev.voidcraft.contract.warp;
 
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.Check;
+import dev.voidcraft.model.warp.Warp.CrewReport;
 import dev.voidcraft.model.warp.Warp.DropCause;
 import dev.voidcraft.model.warp.Warp.EventKind;
 import dev.voidcraft.model.warp.Warp.Progress;
@@ -23,35 +24,44 @@ import java.util.Objects;
 
 /**
  * Issue #43, ADR-0171 D8: the versioned, strict wire forms of the warp drive's two records.
- * {@code voidcraft:warp_state} carries one ship's {@link Progress} to her own crew and nobody else; it names systems by
- * their charted names only, and carries no coordinate or ship identity. {@code voidcraft:warp_event} carries a
+ * {@code voidcraft:warp_state} carries one ship's {@link CrewReport} to her own crew and nobody else; it names systems by
+ * their charted names only, and carries no coordinate. {@code voidcraft:warp_event} carries a
  * {@link Warp.Event} to observers near it: what happened, where and which way, and nothing about the route or the ship.
  *
  * <p>ADR-0171 Amendment 5: the crew record is version 2, which appends the emergency override (whether it is
  * authorised, her coils and her working coils, what still blocks an emergency warp and what it overrides). Version 1
  * records are still read, as a drive with no override and nothing to report about it; the event record is unchanged
  * and stays version 1.</p>
+ *
+ * <p>ADR-0171 Amendment 7: the crew record is version 3, which appends the ship it is about (by the engine's id, which
+ * is how her crew's clients already know the hull they stand on) and whether the player is aboard her. A record to
+ * someone who has left her carries that and nothing about her drive. Versions 1 and 2 are still read, as records to
+ * someone aboard a ship they do not name.</p>
  */
 public final class WarpCodec {
 
     /** The wire version the event record carries, and the crew record carried before ADR-0171 Amendment 5. */
     public static final int VERSION = 1;
-    /** The wire version the crew record carries (ADR-0171 Amendment 5). */
-    public static final int STATE_VERSION = 2;
+    /** The wire version that appended the emergency override to the crew record (ADR-0171 Amendment 5). */
+    public static final int STATE_V2 = 2;
+    /** The wire version the crew record carries (ADR-0171 Amendment 7). */
+    public static final int STATE_VERSION = 3;
     /** The largest version 1 crew record: version, request, five enums, two names, counters, the eta and checks. */
     public static final int MAX_STATE_V1_BYTES = 1 + 8 + 5 + 2 * (2 + 3 * Progress.MAX_NAME) + 4 * 2 + 8 + 2 * 4 + 1
             + 2 * Progress.MAX_CHECKS;
-    /** The largest crew record: version 1's, then the override flag, two coil counts, the block and the overrides. */
-    public static final int MAX_STATE_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES;
+    /** The largest version 2 crew record: version 1's, then the override flag, two coil counts, block and overrides. */
+    public static final int MAX_STATE_V2_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES;
+    /** The largest crew record: version 2's, then the ship and whether the player is aboard her. */
+    public static final int MAX_STATE_BYTES = MAX_STATE_V2_BYTES + 8 + 1;
     /** The event record: version, kind, three doubles, three floats. */
     public static final int EVENT_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
 
     /**
-     * @param progress a crew record
+     * @param report a crew record
      * @return its bytes
      */
-    public byte[] encode(Progress progress) {
-        Objects.requireNonNull(progress, "progress");
+    public byte[] encode(CrewReport report) {
+        Progress progress = Objects.requireNonNull(report, "report").progress();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(96);
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeByte(STATE_VERSION);
@@ -81,6 +91,8 @@ public final class WarpCodec {
             for (Refusal overridden : progress.overridden()) {
                 out.writeByte(overridden.ordinal());
             }
+            out.writeLong(report.ship());
+            out.writeBoolean(report.aboard());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -96,17 +108,20 @@ public final class WarpCodec {
      * @return the record
      * @throws IllegalArgumentException when the bytes are not exactly one valid record
      */
-    public Progress decodeState(byte[] bytes) {
+    public CrewReport decodeState(byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
         if (bytes.length > MAX_STATE_BYTES) {
             throw new IllegalArgumentException("warp progress exceeds its budget");
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             int version = in.readUnsignedByte();
-            if (version != VERSION && version != STATE_VERSION) {
-                throw new IllegalArgumentException("unsupported warp progress version");
-            }
-            if (version == VERSION && bytes.length > MAX_STATE_V1_BYTES) {
+            int budget = switch (version) {
+                case VERSION -> MAX_STATE_V1_BYTES;
+                case STATE_V2 -> MAX_STATE_V2_BYTES;
+                case STATE_VERSION -> MAX_STATE_BYTES;
+                default -> throw new IllegalArgumentException("unsupported warp progress version");
+            };
+            if (bytes.length > budget) {
                 throw new IllegalArgumentException("warp progress exceeds its budget");
             }
             long request = in.readLong();
@@ -135,7 +150,7 @@ public final class WarpCodec {
             int functional = 0;
             Refusal block = Refusal.NONE;
             List<Refusal> overridden = new ArrayList<>();
-            if (version == STATE_VERSION) {
+            if (version >= STATE_V2) {
                 emergency = in.readBoolean();
                 coils = in.readUnsignedShort();
                 functional = in.readUnsignedShort();
@@ -148,11 +163,18 @@ public final class WarpCodec {
                     overridden.add(of(Refusal.values(), in.readUnsignedByte()));
                 }
             }
+            long ship = CrewReport.UNKNOWN_SHIP;
+            boolean aboard = true;
+            if (version >= STATE_VERSION) {
+                ship = in.readLong();
+                aboard = in.readBoolean();
+            }
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp progress bytes");
             }
-            return new Progress(request, state, refusal, cause, from, to, charge, heat, progress, eta, confirmed,
-                    headingX, headingZ, checks, emergency, coils, functional, block, overridden);
+            return new CrewReport(ship, aboard, new Progress(request, state, refusal, cause, from, to, charge, heat,
+                    progress, eta, confirmed, headingX, headingZ, checks, emergency, coils, functional, block,
+                    overridden));
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp progress", truncated);
         }

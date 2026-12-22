@@ -294,6 +294,43 @@ public final class Warp {
     }
 
     /**
+     * What one player's client is told about warp (ADR-0171 Amendment 7): which ship's drive it is about, and whether
+     * they are aboard her. A client holds one of these at a time. A report about another ship replaces it whole,
+     * because request numbers are counted per ship and two ships' records do not compare; one that says the player is
+     * no longer {@code aboard} ends everything the client shows from inside her.
+     *
+     * @param ship the ship, by the engine's id, which is how a client names a ship it draws (never a {@code ShipKey});
+     *     {@link #UNKNOWN_SHIP} for a record from before Amendment 7, which named none
+     * @param aboard whether the player is aboard her
+     * @param progress her drive's progress; {@link Progress#idle()} when the player is not aboard, so that nothing about
+     *     her drive reaches someone who has left her
+     */
+    public record CrewReport(long ship, boolean aboard, Progress progress) {
+
+        /** The ship of a record that named none. */
+        public static final long UNKNOWN_SHIP = -1;
+        /** Server ticks between two reports of a drive that is busy but unchanged: four a second. */
+        public static final int RENEW_TICKS = 5;
+
+        public CrewReport {
+            Objects.requireNonNull(progress, "progress");
+            if (ship < UNKNOWN_SHIP || !aboard && !progress.equals(Progress.idle())) {
+                throw new IllegalArgumentException("invalid warp crew report");
+            }
+        }
+
+        /** @return the report to someone aboard a ship */
+        public static CrewReport aboard(long ship, Progress progress) {
+            return new CrewReport(ship, true, progress);
+        }
+
+        /** @return the report to someone who is no longer aboard a ship */
+        public static CrewReport left(long ship) {
+            return new CrewReport(ship, false, Progress.idle());
+        }
+    }
+
+    /**
      * What an observer near a warping ship is told (ADR-0171 D8): what happened, where, how big the bubble was and
      * which way it went. Nothing about the route, the destination or the ship's name.
      *

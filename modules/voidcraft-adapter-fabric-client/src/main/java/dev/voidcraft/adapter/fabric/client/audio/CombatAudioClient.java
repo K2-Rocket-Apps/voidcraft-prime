@@ -116,6 +116,16 @@ public final class CombatAudioClient {
         return true;
     }
 
+    /**
+     * Stops what is left of a cue played by {@link #playToViewer}, for a sound whose reason has ended before its sample
+     * has. The same cue played at a place, on the Blocks category, is left alone.
+     *
+     * @param cue the cue
+     */
+    public static void stopToViewer(CombatCue cue) {
+        Minecraft.getInstance().getSoundManager().stop(event(cue).getLocation(), SoundSource.MASTER);
+    }
+
     /** A finite one-shot follows its disclosed model point until the sample ends or the ship leaves. */
     static boolean onShip(ClientLevel level, CuePlay play, long ship, ModelPoint anchor, Vector3d at) {
         if (!admit(play, at.x, at.y, at.z)) {

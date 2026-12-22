@@ -3219,8 +3219,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             },
                             ship -> matchSides.sideOf(ship).isPresent(),
                             stationProtocol::sessionsOf,
-                            (ship, text) -> dev.voidcraft.bootstrap.warp.WarpCrewMessages.send(server, ships, ship,
-                                    text),
                             ship -> shipAlerts.raise(ship, dev.voidcraft.model.alert.ShipAlertKind.MAN_OVERBOARD,
                                     Optional.empty(), dev.voidcraft.model.bridge.AlertLevel.CRITICAL,
                                     BridgeStationBridge.simulationTick(server.getTickCount())),
@@ -3239,8 +3237,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 composedWarp.useArrivalHook((ship, leg) -> dev.voidcraft.bootstrap.warp.WarpPlanetEntry.arrived(
                         server, navigating.service(), ship, leg, body -> composedPlanets != null
                                 && composedPlanets.bindings().stream().anyMatch(b -> b.body().equals(body)),
-                        (key, text) ->
-                                dev.voidcraft.bootstrap.warp.WarpCrewMessages.send(server, ships, key, text)));
+                        composedWarp::tellCrew));
                 // Issue #43: the star map marks where anyone fell out of her bubble.
                 navigating.useOverboard(ship -> composedWarp.overboard().stream()
                         .filter(fallen -> fallen.ship().equals(ship))

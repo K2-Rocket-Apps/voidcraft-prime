@@ -13,10 +13,13 @@ import dev.voidcraft.domain.navigation.RoutePlanBook;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.warp.WarpAudience;
 import dev.voidcraft.domain.warp.WarpCoilTypes;
+import dev.voidcraft.domain.warp.WarpCrew;
 import dev.voidcraft.domain.warp.WarpDriveModel;
 import dev.voidcraft.domain.warp.WarpEffect;
 import dev.voidcraft.domain.warp.WarpFacts;
+import dev.voidcraft.domain.warp.WarpHulls;
 import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpMachine;
@@ -41,6 +44,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
@@ -113,8 +117,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final int SLOTS_PER_ROW = 40;
     /** Corridor slots in all. */
     public static final int MAX_SLOTS = SLOTS_PER_ROW * SLOTS_PER_ROW;
-    /** The bubble's margin round the hull's block extent, blocks. */
-    public static final int BUBBLE_MARGIN = 4;
+    /** The bubble's margin round the hull's block extent, blocks ({@link WarpCrew} decides who is inside it). */
+    public static final int BUBBLE_MARGIN = WarpCrew.MARGIN;
     /** The most players a bubble carries. */
     public static final int MAX_PLAYERS = 32;
     /** The most other entities a bubble carries. */
@@ -169,7 +173,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Function<ShipKey, List<String>> blockers,
             Predicate<ShipKey> policyHold,
             Function<ShipKey, List<dev.voidcraft.model.station.StationSession>> sessions,
-            BiConsumer<ShipKey, String> crewMessage,
             java.util.function.Consumer<ShipKey> overboardAlert,
             BiConsumer<ShipKey, dev.voidcraft.model.alert.ShipAlertKind> alarm) {
         public Sources {
@@ -183,7 +186,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Objects.requireNonNull(blockers, "blockers");
             Objects.requireNonNull(policyHold, "policyHold");
             Objects.requireNonNull(sessions, "sessions");
-            Objects.requireNonNull(crewMessage, "crewMessage");
             Objects.requireNonNull(overboardAlert, "overboardAlert");
             Objects.requireNonNull(alarm, "alarm");
         }
@@ -315,12 +317,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<UUID, Long> outsideSince = new HashMap<>();
     /** Riders whose first in-bubble sighting after a move has been logged (diagnostic, cleared each move). */
     private final java.util.Set<UUID> driftLogged = new java.util.HashSet<>();
-    private final Map<ShipKey, Warp.Progress> lastSent = new HashMap<>();
+    /** What each player's client was last told, so whoever stops being aboard is told so (ADR-0171 Amendment 7). */
+    private final WarpAudience audience = new WarpAudience();
+    private final WarpHulls hulls = new WarpHulls();
+    /** The hull round each player as last looked up, once a second: she may be one no drive record names yet. */
+    private final Map<UUID, ShipKey> carried = new HashMap<>();
+    /** The id clients know each ship by, kept while the engine moves her and cannot be asked. */
+    private final Map<ShipKey, Long> clientIds = new HashMap<>();
     /** Metres within which an observer is told of a warp event. */
     public static final double EVENT_RANGE = 16_000;
-    /** Ticks between progress records while a drive is busy (4 a second). */
-    public static final int PROGRESS_INTERVAL = 5;
-
     /** Ticks between assessments of a crewed ship whose drive is at rest (ADR-0171 Amendment 5). */
     public static final int ASSESS_INTERVAL = 20;
     /** Issue #43, ADR-0171 D7: the hazards the server knows, jar and operator overlay. */
@@ -710,16 +715,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             case TURBULENCE -> {
                 apply(ship, machine.turbulence(record, spec.magnitude()), tick, false);
                 crewEvent(key, Warp.EventKind.TURBULENCE, record);
-                sources.crewMessage().accept(key, String.format(Locale.ROOT, "Turbulence in the lane. The coils took"
+                tellCrew(key, String.format(Locale.ROOT, "Turbulence in the lane. The coils took"
                         + " a heat spike of %d%%.", spec.magnitude() / 10_000));
             }
             case DRAG -> {
                 apply(ship, machine.drag(record, spec.magnitude(), clock), tick, false);
-                sources.crewMessage().accept(key, String.format(Locale.ROOT, "The lane is dragging at the field."
+                tellCrew(key, String.format(Locale.ROOT, "The lane is dragging at the field."
                         + " The rest of the transit will take %d%% longer.", spec.magnitude()));
             }
             case INTERDICTION -> {
-                sources.crewMessage().accept(key, "Interdiction! Something has pulled us out of warp.");
+                tellCrew(key, "Interdiction! Something has pulled us out of warp.");
                 apply(ship, machine.interdict(record, clock), tick, false);
             }
             case DISCLOSE -> {
@@ -730,7 +735,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     nav.plans().revalidate(nav.catalog(), nav.knowledge());
                     return changed;
                 }).orElse(false);
-                sources.crewMessage().accept(key, raised ? "Sensors map the lane as we pass: our charts are"
+                tellCrew(key, raised ? "Sensors map the lane as we pass: our charts are"
                         + " updated." : "Sensors sweep the lane; our charts already hold what they see.");
             }
         }
@@ -748,11 +753,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
         Warp.Event event = new Warp.Event(kind, at.x(), at.y(), at.z(), 32f, (float) heading.x(),
                 (float) heading.z());
-        for (Rider rider : rosters.getOrDefault(ship, List.of())) {
-            ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
-            if (player != null) {
-                dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event);
-            }
+        for (ServerPlayer player : crewOf(ship)) {
+            dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event);
         }
     }
 
@@ -849,7 +851,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             } else if (effect instanceof WarpEffect.MoveToLanePoint move) {
                 queueLaneMove(ship, step.record(), move);
             } else if (effect instanceof WarpEffect.Alert alert) {
-                sources.crewMessage().accept(key, alert.text());
+                tellCrew(key, alert.text());
             } else if (effect instanceof WarpEffect.Alarm alarm) {
                 sources.alarm().accept(key, alarm.kind());
             }
@@ -1020,9 +1022,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         ships.persistIdentities();
         sources.helm().releaseForWarp(ship.ship(), tick);
         ships.holdStill(ship.ship(), true);
-        rosters.put(ship.ship(), takeRoster(ship));
+        // Counted for the log only. Whoever steps off or aboard before she moves changes it, so nothing is told or
+        // decided by it: enter() takes the roster as the move is made (ADR-0171 Amendment 7).
         LOGGER.info("WARP-ENGAGE ship={} request={} spent={} riders={}", ship.ship(), record.request(),
-                record.spentWattTicks(), rosters.get(ship.ship()).size());
+                record.spentWattTicks(), takeRoster(ship).size());
     }
 
     private void queueCorridorMove(ShipHandle ship, WarpRecord record) {
@@ -1110,7 +1113,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
         cleanUp(ship.ship());
         records.put(ship.ship(), settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
-        sources.crewMessage().accept(ship.ship(), "Warp drive failed to engage: " + why + ". The field vented.");
+        tellCrew(ship.ship(), "Warp drive failed to engage: " + why + ". The field vented.");
         dirty = true;
     }
 
@@ -1260,6 +1263,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         settling.remove(s.ship);
+        hulls.forget(s.ship);
         ShipHandle handle = ships.directory().resolve(s.ship).value().orElse(null);
         if (handle == null) {
             recovering.put(s.ship, true);
@@ -1422,6 +1426,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             List<Rider> kept = new ArrayList<>();
+            Map<Rider, Entity> fallen = new LinkedHashMap<>();
             for (Rider rider : entry.getValue()) {
                 Entity entity = rider.player() ? server.getPlayerList().getPlayer(rider.id())
                         : level.getEntity(rider.id());
@@ -1436,8 +1441,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                             entity.isAlive(), entity.level().dimension().location());
                     continue;
                 }
-                boolean outside = !inBubble(extent.get(),
-                        frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ())));
+                boolean outside = !WarpCrew.inside(extent.get(),
+                        frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ())), 0);
                 if (!outside || entity.isPassenger()) {
                     if (outsideSince.remove(rider.id()) == null && driftLogged.add(rider.id())) {
                         ModelPoint now = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
@@ -1462,9 +1467,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     continue;
                 }
                 outsideSince.remove(rider.id());
-                fallOut(ship, record, rider, entity, level);
+                fallen.put(rider, entity);
             }
+            // Off her roster first: what the crew are told next is not told to whoever just stopped being one of them.
             entry.setValue(kept);
+            fallen.forEach((rider, entity) -> fallOut(ship, record, rider, entity, level));
         }
     }
 
@@ -1490,7 +1497,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         overboard.add(new Overboard(ship, rider.name(), leg.lane(), leg.from(), reached, at, clock));
         // Issue #43: MAN OVERBOARD, for everyone still aboard, and the star map marks where.
         sources.overboardAlert().accept(ship);
-        sources.crewMessage().accept(ship, String.format(Locale.ROOT, "MAN OVERBOARD: %s fell out of the bubble %d%%"
+        tellCrew(ship, String.format(Locale.ROOT, "MAN OVERBOARD: %s fell out of the bubble %d%%"
                 + " of the way from %s to %s. Their position is marked on the star map.", rider.name(), reached / 10,
                 leg.fromName(), leg.toName()));
         if (overboard.size() > 256) {
@@ -1499,11 +1506,107 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         LOGGER.info("WARP-OVERBOARD ship={} rider={} reached={} at={}", ship, rider.name(), reached, at);
     }
 
-    private static boolean inBubble(BlockRegion extent, ModelPoint local) {
-        return local.x() >= extent.min().x() - BUBBLE_MARGIN && local.x() <= extent.max().x() + 1 + BUBBLE_MARGIN
-                && local.y() >= extent.min().y() - BUBBLE_MARGIN
-                && local.y() <= extent.max().y() + 1 + 2 * BUBBLE_MARGIN
-                && local.z() >= extent.min().z() - BUBBLE_MARGIN && local.z() <= extent.max().z() + 1 + BUBBLE_MARGIN;
+    /** A player as the crew rule sees them this tick. */
+    private static WarpCrew.Person personOf(ServerPlayer player) {
+        net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
+        return new WarpCrew.Person(player.getUUID(), new DimensionKey(level.getNamespace(), level.getPath()),
+                new WorldPoint(player.getX(), player.getY(), player.getZ()), player.isAlive());
+    }
+
+    /** Exactly what her bubble would take if she moved now: who stands in it, and nobody on any other ground. */
+    private WarpCrew.Bubble bubbleRound(ShipKey ship, ShipFrame frame, BlockRegion extent) {
+        return new WarpCrew.Bubble(ship, recordOf(ship).state(), frame.dimension(), Set.of(),
+                Optional.of(new WarpCrew.Hull(frame, extent, 0)));
+    }
+
+    /**
+     * Every ship a player might be aboard, as her bubble is this tick: the ones with a drive record, and the hull round
+     * each player as last looked up (ADR-0171 Amendment 7).
+     */
+    private List<WarpCrew.Bubble> bubbles() {
+        Set<ShipKey> considered = new java.util.LinkedHashSet<>(records.keySet());
+        considered.addAll(carried.values());
+        List<WarpCrew.Bubble> bubbles = new ArrayList<>(considered.size());
+        for (ShipKey ship : considered) {
+            State state = recordOf(ship).state();
+            boolean moving = settling.containsKey(ship);
+            Set<UUID> riders = WarpCrew.ridersOf(state, moving, recovering.containsKey(ship),
+                    playersIn(rosters.getOrDefault(ship, List.of())), justPlaced(ship));
+            Optional<WarpCrew.Hull> hull = moving ? Optional.empty() : hullOf(ship);
+            if (moving) {
+                hulls.forget(ship);
+            }
+            if (!riders.isEmpty() || hull.isPresent()) {
+                bubbles.add(new WarpCrew.Bubble(ship, state,
+                        hull.map(h -> h.frame().dimension()).orElse(SpaceDimension.KEY), riders, hull));
+            }
+        }
+        return bubbles;
+    }
+
+    private Optional<WarpCrew.Hull> hullOf(ShipKey ship) {
+        Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+        Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+        Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
+        WarpJournal held = journalOf(ship);
+        if (recordOf(ship).state().inWarp() && held.stage() == WarpJournal.Stage.IN_CORRIDOR && held.slot() >= 0
+                && frame.filter(f -> distance(f.worldAnchor(), slotPoint(held.slot())) > AT_TARGET_METRES)
+                        .isPresent()) {
+            // The published pose is still the one she left (it can lag the engine's move by a tick or two).
+            return Optional.empty();
+        }
+        double speed = handle.flatMap(h -> ships.state().kinematicsOf(h).value())
+                .map(k -> length(k.linearVelocityMetresPerSecond())).orElse(0.0);
+        return hulls.observe(ship, server.getTickCount(),
+                frame.flatMap(f -> extent.map(e -> new WarpCrew.Hull(f, e, 0))), speed);
+    }
+
+    /** The players her last move put on her deck, while the positions the server reads may still be the old ones. */
+    private Set<UUID> justPlaced(ShipKey ship) {
+        Watch watch = watches.get(ship);
+        return watch == null || clock - settledAt.getOrDefault(ship, Long.MIN_VALUE / 2) >= BUBBLE_GRACE_TICKS
+                ? Set.of() : playersIn(watch.riders());
+    }
+
+    private static Set<UUID> playersIn(List<Rider> riders) {
+        Set<UUID> players = new java.util.HashSet<>();
+        for (Rider rider : riders) {
+            if (rider.player()) {
+                players.add(rider.id());
+            }
+        }
+        return players;
+    }
+
+    /**
+     * A ship's crew, for everything her warp drive tells them: whoever {@link WarpCrew} says is aboard her now.
+     *
+     * @param ship the ship
+     * @return the players
+     */
+    public List<ServerPlayer> crewOf(ShipKey ship) {
+        List<WarpCrew.Bubble> bubbles = bubbles();
+        List<ServerPlayer> crew = new ArrayList<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (WarpCrew.shipOf(personOf(player), bubbles).filter(ship::equals).isPresent()) {
+                crew.add(player);
+            }
+        }
+        return crew;
+    }
+
+    /**
+     * Tells a ship's crew what her warp drive did (ADR-0171 D7), in chat: everyone aboard her and nobody else, so the
+     * drive's every transition is visible to the crew and to no one outside. It is also the text alternative to the
+     * HUD's warp strip.
+     *
+     * @param ship the ship
+     * @param text the line
+     */
+    public void tellCrew(ShipKey ship, String text) {
+        for (ServerPlayer player : crewOf(ship)) {
+            dev.voidcraft.adapter.fabric.warp.WarpChat.tell(player, text);
+        }
     }
 
     private List<Rider> takeRoster(ShipHandle ship) {
@@ -1514,17 +1617,19 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (level == null || frame.isEmpty() || extent.isEmpty()) {
             return riders;
         }
+        WarpCrew.Bubble bubble = bubbleRound(ship.ship(), frame.get(), extent.get());
         for (ServerPlayer player : level.players()) {
-            ModelPoint local = frame.get().toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
-            if (inBubble(extent.get(), local) && riders.size() < MAX_PLAYERS) {
-                riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(), local));
+            WarpCrew.Person person = personOf(player);
+            if (WarpCrew.aboard(person, bubble) && riders.size() < MAX_PLAYERS) {
+                riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(),
+                        frame.get().toModel(person.at())));
             }
         }
         AABB box = worldBox(frame.get(), extent.get());
         int others = 0;
         for (Entity entity : level.getEntities((Entity) null, box, e -> !(e instanceof ServerPlayer))) {
             ModelPoint local = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ()));
-            if (inBubble(extent.get(), local) && !entity.isPassenger() && entity.shouldBeSaved()
+            if (WarpCrew.inside(extent.get(), local, 0) && !entity.isPassenger() && entity.shouldBeSaved()
                     && others < MAX_ENTITIES) {
                 // Named by its type's key, not getName(): that returns a chat Component, which the composition root
                 // may not reference (ADR-0002; checkArchitectureBytecode sees it where the source check cannot).
@@ -1545,9 +1650,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         int count = 0;
         if (players) {
+            WarpCrew.Bubble bubble = bubbleRound(ship.ship(), frame.get(), extent.get());
             for (ServerPlayer player : level.players()) {
-                if (inBubble(extent.get(), frame.get().toModel(
-                        new WorldPoint(player.getX(), player.getY(), player.getZ())))) {
+                if (WarpCrew.aboard(personOf(player), bubble)) {
                     count++;
                 }
             }
@@ -1555,8 +1660,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         for (Entity entity : level.getEntities((Entity) null, worldBox(frame.get(), extent.get()),
                 e -> !(e instanceof ServerPlayer) && !e.isPassenger() && e.shouldBeSaved())) {
-            if (inBubble(extent.get(), frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
-                    entity.getZ())))) {
+            if (WarpCrew.inside(extent.get(), frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
+                    entity.getZ())), 0)) {
                 count++;
             }
         }
@@ -1621,7 +1726,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     records.put(ship, settled(record, State.COOLDOWN, decision.cause()));
                     journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
                             Optional.empty(), journal.moveGeneration()));
-                    sources.crewMessage().accept(ship, "The warp drive was restarted before the bubble formed. The"
+                    tellCrew(ship, "The warp drive was restarted before the bubble formed. The"
                             + " field vented.");
                 }
                 case PLACE_AGAIN -> handle.ifPresent(h -> {
@@ -1712,7 +1817,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             } else if (record.state() == State.IDLE) {
                 records.remove(ship);
                 journals.remove(ship);
-                lastSent.remove(ship);
                 lastFacts.remove(ship);
                 demands.remove(ship);
                 dirty = true;
@@ -1813,16 +1917,24 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param player the player
      */
     public void onDisconnect(ServerPlayer player) {
-        Optional<ShipKey> aboard = ships.shipCarrying(player);
+        WarpCrew.Person person = personOf(player);
+        Optional<ShipKey> aboard = WarpCrew.shipOf(person, bubbles());
+        audience.forget(player.getUUID());
+        carried.remove(player.getUUID());
         if (aboard.isEmpty() || !records.containsKey(aboard.get())) {
             return;
         }
-        Optional<ShipHandle> handle = ships.directory().resolve(aboard.get()).value();
-        Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
-        if (frame.isEmpty()) {
+        // While she is being moved, her pose and where the player is read need not agree: where they stood as the move
+        // was made is where on her deck they are.
+        Optional<ModelPoint> stood = settling.containsKey(aboard.get())
+                ? rosters.getOrDefault(aboard.get(), List.of()).stream()
+                        .filter(rider -> rider.id().equals(player.getUUID())).map(Rider::local).findFirst()
+                : ships.directory().resolve(aboard.get()).value().flatMap(h -> ships.state().frameOf(h).value())
+                        .map(frame -> frame.toModel(person.at()));
+        if (stood.isEmpty()) {
             return;
         }
-        ModelPoint local = frame.get().toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
+        ModelPoint local = stood.get();
         crewRecords.put(player.getUUID(), new WarpJournal.CrewRecord(player.getUUID(), aboard.get(), local.x(),
                 local.y(), local.z(), journalOf(aboard.get()).moveGeneration()));
         dirty = true;
@@ -1834,6 +1946,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param player the player
      */
     public void onJoin(ServerPlayer player) {
+        audience.forget(player.getUUID());
         WarpJournal.CrewRecord record = crewRecords.get(player.getUUID());
         if (record != null && journalOf(record.ship()).moveGeneration() != record.moveGeneration()) {
             placeOnJoin.put(player.getUUID(), record.ship());
@@ -1930,8 +2043,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
-     * Each ship's progress to her own crew (ADR-0171 D8): on any change and four times a second while her drive is
-     * busy, and once more when it falls idle, so the HUD and the tunnel follow committed state and nothing else.
+     * Each ship's progress to her own crew (ADR-0171 D8): at once to whoever is newly aboard, on any change, four times
+     * a second while her drive is busy, and once more when it falls idle, so the HUD and the tunnel follow committed
+     * state and nothing else. Whoever is no longer aboard is told that in the same tick (Amendment 7): everything the
+     * client draws from inside her ends with that record.
      *
      * <p>ADR-0171 Amendment 5: a drive at rest is not stepped, so nothing else gathers her facts. Once a second each
      * ship that carries a player and whose drive is not busy is assessed (one read-only gather a ship), and her crew
@@ -1943,59 +2058,44 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (players.isEmpty()) {
             return;
         }
-        java.util.Set<ShipKey> crewed = new java.util.HashSet<>();
-        if (clock % ASSESS_INTERVAL == 0) {
+        long now = server.getTickCount();
+        boolean assessing = clock % ASSESS_INTERVAL == 0;
+        if (assessing) {
+            carried.clear();
             for (ServerPlayer player : players) {
-                ships.shipCarrying(player).ifPresent(crewed::add);
+                ships.shipCarrying(player).ifPresent(ship -> carried.put(player.getUUID(), ship));
             }
+            hulls.sweep(now);
+            clientIds.keySet().removeIf(ship -> !records.containsKey(ship) && !carried.containsValue(ship));
         }
-        java.util.Set<ShipKey> considered = new java.util.HashSet<>(records.keySet());
-        considered.addAll(crewed);
-        for (ShipKey ship : considered) {
-            boolean assessed = crewed.contains(ship) && !busy(recordOf(ship).state());
-            Warp.Progress progress = assessed ? assess(ship) : progressOf(ship);
-            Warp.Progress before = lastSent.get(ship);
-            boolean busy = busy(progress.state());
-            boolean changed = before == null || before.state() != progress.state()
-                    || before.refusal() != progress.refusal() || before.confirmed() != progress.confirmed()
-                    || before.emergency() != progress.emergency() || !sameReadiness(before, progress);
-            if (!changed && (!busy || clock % PROGRESS_INTERVAL != 0)) {
-                continue;
-            }
-            // A ship at rest that has never been told anything is told only once she has a warp drive to report.
-            if (progress.state() == State.IDLE && before == null && !(assessed && progress.coils() > 0)) {
-                continue;
-            }
-            lastSent.put(ship, progress);
-            for (ServerPlayer player : crewOf(ship, players)) {
-                dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, progress);
-            }
-        }
-    }
-
-    private static boolean busy(State state) {
-        return state != State.IDLE && state != State.QUARANTINED;
-    }
-
-    /** Whether two reports agree on everything the warp panel shows about whether, and how, she could leave. */
-    private static boolean sameReadiness(Warp.Progress a, Warp.Progress b) {
-        return a.coils() == b.coils() && a.functionalCoils() == b.functionalCoils()
-                && a.emergencyBlock() == b.emergencyBlock() && a.overridden().equals(b.overridden())
-                && a.checks().equals(b.checks());
-    }
-
-    private List<ServerPlayer> crewOf(ShipKey ship, List<ServerPlayer> players) {
-        List<ServerPlayer> crew = new ArrayList<>();
-        java.util.Set<UUID> riders = new java.util.HashSet<>();
-        for (Rider rider : rosters.getOrDefault(ship, List.of())) {
-            riders.add(rider.id());
-        }
+        Map<UUID, ServerPlayer> online = new LinkedHashMap<>();
+        List<WarpCrew.Person> people = new ArrayList<>(players.size());
         for (ServerPlayer player : players) {
-            if (riders.contains(player.getUUID()) || ships.shipCarrying(player).map(ship::equals).orElse(false)) {
-                crew.add(player);
+            online.put(player.getUUID(), player);
+            people.add(personOf(player));
+        }
+        for (WarpAudience.Message message : audience.tick(now, people, bubbles(), ship -> reportOf(ship, assessing))) {
+            ServerPlayer player = online.get(message.player());
+            if (!dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, message.report())) {
+                // Their client has not opened the channel yet (they are still joining): they have been told nothing.
+                audience.forget(message.player());
+            }
+            if (!message.report().aboard()) {
+                LOGGER.info("WARP-CREW-LEFT engine_ship={} player={} at=({}, {}, {}) tick={}", message.report().ship(),
+                        player.getGameProfile().getName(), Math.round(player.getX()), Math.round(player.getY()),
+                        Math.round(player.getZ()), now);
             }
         }
-        return crew;
+    }
+
+    private Optional<WarpAudience.Report> reportOf(ShipKey ship, boolean assessing) {
+        ships.engineIdFor(ship).ifPresent(id -> clientIds.put(ship, id));
+        Long id = clientIds.get(ship);
+        if (id == null) {
+            return Optional.empty();
+        }
+        boolean assessed = assessing && !WarpAudience.busy(recordOf(ship).state());
+        return Optional.of(new WarpAudience.Report(id, assessed ? assess(ship) : progressOf(ship), assessed));
     }
 
     /** Tells observers near a warp event what they would see: never the bubble's own riders, who have the tunnel. */

@@ -1,6 +1,7 @@
 package dev.voidcraft.client.warp;
 
 import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.Warp.CrewReport;
 import dev.voidcraft.model.warp.Warp.DropCause;
 import dev.voidcraft.model.warp.Warp.Progress;
 import dev.voidcraft.model.warp.Warp.State;
@@ -11,15 +12,23 @@ import java.util.Optional;
 /**
  * What the crew's client shows of her warp drive (Issue #43, ADR-0171 D9), derived only from the server's progress
  * records: the HUD strip's lines and the sky's warp layer, every amount a pure function of the last record and the
- * clock. Nothing here predicts the drive: a phase begins on screen when its record arrives, and a busy record not
- * renewed for {@link #STALE_NANOS} fades out rather than holding a tunnel the server has stopped confirming.
+ * clock. Nothing here predicts the drive: a phase begins on screen when its record arrives, a player who is no longer
+ * aboard her is shown none of it from the record that says so, and a busy record not renewed for {@link #STALE_NANOS}
+ * ends rather than holding a tunnel the server has stopped confirming.
  *
  * <p>Not thread safe; the client thread owns it.
  */
 public final class WarpVisuals {
 
-    /** A busy record not renewed for this long fades: the server renews it four times a second, if it keeps up. */
-    public static final long STALE_NANOS = 10_000_000_000L;
+    /**
+     * A busy record not renewed for this long ends: two and a half seconds, ten of the server's renewals (one every
+     * {@link CrewReport#RENEW_TICKS} ticks, 250 ms). Someone who leaves the ship is told so in the tick they leave
+     * ({@link CrewReport#left}), so this is only for a server that has stopped talking. It cannot safely be shorter: a
+     * server that stalls must not blink the tunnel out round the crew who are in it, and the longest tick on record
+     * round a warp and its arrival is 2.07 s, which may begin just as a renewal falls due (2.32 s of silence). Until
+     * ADR-0171 Amendment 7 it was ten seconds, and it was the only thing that ended a leaver's animation.
+     */
+    public static final long STALE_NANOS = 10L * CrewReport.RENEW_TICKS * 50_000_000L;
     /** How long spin-up takes on screen (the server's 60 ticks). */
     public static final long SPIN_UP_NANOS = 3_000_000_000L;
     /** How long the tunnel takes to open after the bubble forms. */
@@ -29,20 +38,63 @@ public final class WarpVisuals {
     /** How long a flash takes to fade. */
     public static final long FLASH_NANOS = 700_000_000L;
 
+    private CrewReport report = CrewReport.left(CrewReport.UNKNOWN_SHIP);
     private Progress current = Progress.idle();
     private long receivedAt;
     private long stateSince;
     private long flashAt = Long.MIN_VALUE;
     private boolean flashRed;
     private long collapseAt = Long.MIN_VALUE;
+    /** Whether the drive stood down while its player was aboard, so that is news to them. */
+    private boolean stoodDown;
 
     /**
-     * One record from the server.
+     * One record from the server (ADR-0171 Amendment 7). One about another ship than the last starts from nothing: her
+     * request numbers and her phases have no part in this ship's. One that says the player is no longer aboard ends
+     * everything shown from inside her at once, with no collapse, flash or shock, which are a warp ending round its
+     * crew. What they see of her from outside comes to them as a {@link Warp.Event} and is not kept here.
+     *
+     * @param next the record
+     * @param now the client's monotonic clock, nanoseconds
+     * @return whether it changed what is shown: false for a record out of its ship's order, or for one saying the
+     *     player has left a ship they are not shown
+     */
+    public boolean accept(CrewReport next, long now) {
+        Objects.requireNonNull(next, "next");
+        if (!next.aboard()) {
+            if (!report.aboard() || next.ship() != report.ship()) {
+                return false;
+            }
+            invalidate();
+            report = next;
+            return true;
+        }
+        boolean boarded = !report.aboard() || next.ship() != report.ship();
+        if (boarded) {
+            invalidate();
+        } else if (next.progress().request() < current.request() && current.state() != State.IDLE) {
+            return false;
+        }
+        report = next;
+        accept(next.progress(), now);
+        if (boarded) {
+            stoodDown = false;
+        }
+        return true;
+    }
+
+    /** @return the last record shown: which ship it is about, and whether the player is aboard her */
+    public CrewReport report() {
+        return report;
+    }
+
+    /**
+     * One record of the ship the player is aboard.
      *
      * @param progress the record
      * @param now the client's monotonic clock, nanoseconds
      */
-    public void accept(Progress progress, long now) {
+    void accept(Progress progress, long now) {
         Objects.requireNonNull(progress, "progress");
         if (progress.request() < current.request() && current.state() != State.IDLE) {
             return;
@@ -50,6 +102,7 @@ public final class WarpVisuals {
         State before = current.state();
         if (progress.state() != before || progress.request() != current.request()) {
             stateSince = now;
+            stoodDown = progress.state() == State.IDLE;
             if (progress.state() == State.TRANSIT && before != State.TRANSIT) {
                 flashAt = now;
                 flashRed = false;
@@ -65,13 +118,17 @@ public final class WarpVisuals {
         receivedAt = now;
     }
 
-    /** Forgets everything: a disconnect, a join, a dimension change. */
+    /** Forgets everything: a disconnect, a join, a ship left. */
     public void invalidate() {
+        report = CrewReport.left(CrewReport.UNKNOWN_SHIP);
         current = Progress.idle();
         receivedAt = 0;
         stateSince = 0;
         flashAt = Long.MIN_VALUE;
+        flashRed = false;
         collapseAt = Long.MIN_VALUE;
+        shudderAt = Long.MIN_VALUE;
+        stoodDown = false;
     }
 
     /** @return the last record */
@@ -195,7 +252,8 @@ public final class WarpVisuals {
         if (!fresh(now)) {
             return false;
         }
-        return current.state() != State.IDLE || current.refusal() != Warp.Refusal.NONE && now - stateSince < 8e9;
+        return current.state() != State.IDLE
+                || stoodDown && current.refusal() != Warp.Refusal.NONE && now - stateSince < 8e9;
     }
 
     /** @return the strip's headline */

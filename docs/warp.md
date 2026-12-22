@@ -93,6 +93,11 @@ entities), placed back where they stood on her deck. **Stepping out of the bubbl
 portal) leaves you in deep space at the point on the lane where she was, with a message, an alert and a marker on the
 map. A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
 
+Her bubble is her hull's block extent with four blocks round it and eight above. That is also who is told anything about
+the warp: the strip, the spin-up, the tunnel, its sounds and the chat lines are for whoever is in the bubble, and they
+end the moment you leave it. **Step off while she charges or spins up** and you see her go from outside like anyone
+else. Hovering beside her within four blocks is still aboard: she takes you with her.
+
 ## Hull visibility on arrival
 
 When Valkyrien Skies publishes a jump greater than 2,000 metres, the client takes the destination pose in both its
@@ -125,6 +130,11 @@ cannot read is set aside and warp is held off for that run. Client switches: `-D
 
 ## Checking it live
 
+- `python3 verification/warp-crew/leave.py <name>`: a dedicated server and two real clients under Xvfb. One player
+  stays aboard for two warps; the other steps off and on while she charges, off in the spin-up, and off in transit. It
+  checks what each client was told and what it was drawing (ADR-0171 Amendment 7).
+- `verification/warp-crew/capture.sh`: one real client, who must still be aboard after an arrival and an emergency
+  drop-out (Amendment 3).
 - `python3 verification/issue-43-warp/live/warp_live.py [hull]`: a dedicated server warps the hull Sol to Alpha
   Centauri and checks every step from the server's own log.
 - `python3 verification/issue-43-warp/live/warp_crash.py [hull] [spinup corridor-intent corridor arrival]`: kills the

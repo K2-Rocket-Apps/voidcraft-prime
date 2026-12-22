@@ -1084,6 +1084,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   and `verification/warp-visuals/capture.sh` (`WARP_VISUALS_UI=1`: every order through the panels) are the live
   checks; run nothing else under Gradle meanwhile. `python3 scripts/render-warp-sounds.py` and
   `scripts/render-warp-blocks.py` regenerate the cues and the coil models.
+  Who is aboard for a warp is `WarpCrew`'s one rule and nothing else's (Amendment 7): `WarpAudience` tells each player,
+  and tells whoever leaves that they have. `python3 verification/warp-crew/leave.py <name>` is its two-client live check.
   The emergency override (ADR-0171 Amendment 5) is `/warp emergency`, the panels' held EMERGENCY WARP key, Lumen's
   `warp_emergency` and `/voidcraftdev warp <ship> emergency`. The tunnel and screen effects (Amendment 6) are
   prototyped in `verification/warp-visuals/prototype/index.html`, which opens in a browser.

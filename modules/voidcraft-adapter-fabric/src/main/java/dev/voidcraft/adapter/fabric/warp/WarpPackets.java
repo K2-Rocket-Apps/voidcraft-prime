@@ -10,12 +10,13 @@ import net.minecraft.server.level.ServerPlayer;
 
 /**
  * The warp drive's two server-to-client channels (Issue #43, ADR-0171 D8). {@code voidcraft:warp_state} carries one
- * ship's progress to her own crew and nobody else; {@code voidcraft:warp_event} carries a departure, arrival or
- * drop-out to the observers near it. A client that has not registered a channel is simply not sent it.
+ * ship's progress to her own crew and nobody else, and tells whoever stops being her crew that they have;
+ * {@code voidcraft:warp_event} carries a departure, arrival or drop-out to the observers near it. A client that has not
+ * registered a channel is simply not sent it.
  */
 public final class WarpPackets {
 
-    /** One ship's progress, to her crew. */
+    /** One ship's progress, to her crew, or that the player is no longer aboard her. */
     public static final ResourceLocation STATE = new ResourceLocation("voidcraft", "warp_state");
     /** A warp event, to observers near it. */
     public static final ResourceLocation EVENT = new ResourceLocation("voidcraft", "warp_event");
@@ -26,20 +27,20 @@ public final class WarpPackets {
     }
 
     /** Writes a crew record. */
-    public static void write(FriendlyByteBuf buffer, Warp.Progress progress) {
-        buffer.writeByteArray(CODEC.encode(progress));
+    public static void write(FriendlyByteBuf buffer, Warp.CrewReport report) {
+        buffer.writeByteArray(CODEC.encode(report));
     }
 
     /** Reads a crew record, strictly. */
-    public static Warp.Progress readState(FriendlyByteBuf buffer) {
+    public static Warp.CrewReport readState(FriendlyByteBuf buffer) {
         if (buffer.readableBytes() > WarpCodec.MAX_STATE_BYTES + 5) {
             throw new IllegalArgumentException("warp progress exceeds its budget");
         }
-        Warp.Progress progress = CODEC.decodeState(buffer.readByteArray(WarpCodec.MAX_STATE_BYTES));
+        Warp.CrewReport report = CODEC.decodeState(buffer.readByteArray(WarpCodec.MAX_STATE_BYTES));
         if (buffer.isReadable()) {
             throw new IllegalArgumentException("trailing warp progress bytes");
         }
-        return progress;
+        return report;
     }
 
     /** Writes an event. */
@@ -60,12 +61,12 @@ public final class WarpPackets {
     }
 
     /** @return whether the player's client accepted the channel and was sent the record */
-    public static boolean send(ServerPlayer player, Warp.Progress progress) {
+    public static boolean send(ServerPlayer player, Warp.CrewReport report) {
         if (player == null || !ServerPlayNetworking.canSend(player, STATE)) {
             return false;
         }
         FriendlyByteBuf buffer = PacketByteBufs.create();
-        write(buffer, progress);
+        write(buffer, report);
         ServerPlayNetworking.send(player, STATE, buffer);
         return true;
     }

@@ -27,10 +27,16 @@ final class WarpAudio {
     private WarpAudio() {
     }
 
-    /** A record arrived: sound its change, and start or stop the hum. */
-    static void onRecord(Warp.Progress before, Warp.Progress after) {
+    /**
+     * A record arrived: sound its change, and start or stop the hum. When the player is no longer aboard the ship they
+     * were told of, whatever is left of her sounds stops first (ADR-0171 Amendment 7).
+     */
+    static void onRecord(Warp.CrewReport before, Warp.CrewReport after) {
+        if (before.aboard() && (!after.aboard() || before.ship() != after.ship())) {
+            leave();
+        }
         WarpCues.on(before, after).ifPresent(cue -> CombatAudioClient.playToViewer(Optional.of(play(cue))));
-        boolean wanted = WarpCues.transitHum(after);
+        boolean wanted = WarpCues.transitHum(after.progress());
         if (wanted && (hum == null || hum.isStopped())) {
             hum = new TransitHum();
             Minecraft.getInstance().getSoundManager().play(hum);
@@ -53,6 +59,15 @@ final class WarpAudio {
     /** Turbulence: the field shook; the alarm sounds where the crew stand. */
     static void onShudder() {
         CombatAudioClient.playToViewer(Optional.of(play(CombatCue.WARP_ABORT)));
+    }
+
+    /** The player is off the ship: her hum and her one-shots are cut, not faded, because she is not round them. */
+    private static void leave() {
+        if (hum != null) {
+            hum.cut();
+            hum = null;
+        }
+        WarpCues.CREW_ONE_SHOTS.forEach(CombatAudioClient::stopToViewer);
     }
 
     /** Disconnect or join: the hum stops. */
@@ -88,6 +103,10 @@ final class WarpAudio {
 
         void end() {
             ending = true;
+        }
+
+        void cut() {
+            stop();
         }
 
         @Override

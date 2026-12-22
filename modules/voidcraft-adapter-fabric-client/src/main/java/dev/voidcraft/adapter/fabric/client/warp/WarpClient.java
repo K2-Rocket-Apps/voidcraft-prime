@@ -27,7 +27,8 @@ import org.slf4j.LoggerFactory;
  * observers' {@code voidcraft:warp_event}s, received strictly, kept in {@link WarpVisuals} and drawn from it. The HUD
  * strip says what the drive is doing in words; the sky pass draws the stretch and the tunnel ({@link #drawSky}); a
  * flash marks the bubble forming and collapsing; and an observer sees a departure or arrival where it happened
- * ({@link WarpEventEffects}). Everything follows a committed record; nothing here predicts.
+ * ({@link WarpEventEffects}). Everything follows a committed record; nothing here predicts. The record that says its
+ * player has left the ship ends all of it but the observer's part (ADR-0171 Amendment 7).
  *
  * <p>{@code -Dvoidcraft.warp.visuals=off} turns every warp visual off, {@code -Dvoidcraft.warp.tunnel=off} the tunnel,
  * the stretch and the screen layer ({@link WarpHud}), leaving the strip, for a frame-time comparison. Reduced motion,
@@ -51,9 +52,9 @@ public final class WarpClient {
     /** Registers the channels, the HUD strip and the outside effects. Called once at client start. */
     public static void registerAll() {
         ClientPlayNetworking.registerGlobalReceiver(WarpPackets.STATE, (client, handler, buffer, sender) -> {
-            Warp.Progress progress;
+            Warp.CrewReport report;
             try {
-                progress = WarpPackets.readState(buffer);
+                report = WarpPackets.readState(buffer);
             } catch (RuntimeException malformed) {
                 LOGGER.warn("Rejected a malformed warp progress record", malformed);
                 return;
@@ -62,14 +63,7 @@ public final class WarpClient {
                 if (client.getConnection() != handler) {
                     return;
                 }
-                if (VISUALS.current().state() != progress.state()) {
-                    LOGGER.info("WARP-CLIENT state={} request={} refusal={} drop={} charge={} progress={} eta={}",
-                            progress.state(), progress.request(), progress.refusal(), progress.dropCause(),
-                            progress.chargePermille(), progress.progressPermille(), progress.etaTicks());
-                }
-                Warp.Progress before = VISUALS.current();
-                VISUALS.accept(progress, System.nanoTime());
-                WarpAudio.onRecord(before, progress);
+                onRecord(report);
             });
         });
         ClientPlayNetworking.registerGlobalReceiver(WarpPackets.EVENT, (client, handler, buffer, sender) -> {
@@ -112,6 +106,24 @@ public final class WarpClient {
         });
         HudRenderCallback.EVENT.register(WarpClient::renderHud);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
+    }
+
+    private static void onRecord(Warp.CrewReport report) {
+        Warp.CrewReport before = VISUALS.report();
+        if (!VISUALS.accept(report, System.nanoTime())) {
+            return;
+        }
+        Warp.Progress progress = report.progress();
+        if (!report.aboard()) {
+            LOGGER.info("WARP-CLIENT left ship={} was={} request={}", report.ship(), before.progress().state(),
+                    before.progress().request());
+        } else if (!before.aboard() || before.ship() != report.ship()
+                || before.progress().state() != progress.state()) {
+            LOGGER.info("WARP-CLIENT state={} request={} refusal={} drop={} charge={} progress={} eta={} ship={}",
+                    progress.state(), progress.request(), progress.refusal(), progress.dropCause(),
+                    progress.chargePermille(), progress.progressPermille(), progress.etaTicks(), report.ship());
+        }
+        WarpAudio.onRecord(before, report);
     }
 
     private static void forget() {
