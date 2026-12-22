@@ -31,6 +31,8 @@ WORLD = "ship-flight-baseline"
 # (dimension prefix, base x, base y, base z); ships stand in a row along x and all fly south, so none meets another.
 PLACES = {"ATMOSPHERE": ("", 4000, -60, 4000), "SPACE": ("execute in voidcraft:space run ", -6000, 100, -6000)}
 APART = 1500
+CLEAR = 60.0      # metres every ship is lifted off her pad, more than the programme lets her sink again
+STILL = 0.05      # m/s
 SHIPS = ("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "halcyon", "strake", "drone", "bastion",
          "horizon", "thessaly", "concordance", "aeternum", "tempest")
 
@@ -71,11 +73,11 @@ def expect(server, pattern, timeout, since, what):
 
 
 class Subject:
-    """One spawned ship: her server number, and her latest physics step and server tick."""
+    """One spawned ship: her server number, and what the log last said of her."""
 
     def __init__(self, name, env, number):
         self.name, self.env, self.number, self.engine, self.blocks = name, env, number, None, None
-        self.step = self.speed = self.static = None
+        self.step = self.speed = self.height = None
 
 
 def spawn(server, name, env, index, timeout):
@@ -91,23 +93,26 @@ def spawn(server, name, env, index, timeout):
     return Subject(name, env, int(found.group(1)))
 
 
-def look(server, subjects, since):
-    """Read what the log has said about each ship since a mark, and return the new mark."""
-    end = server.mark()
-    static = current = None
-    for line in server.lines[since:end]:
-        if "7 body: " in line:
-            static = "static=true" in line
-        found = re.search(r"6 physics consumed: engineShip=(\d+) .*physTick=(\d+)", line)
-        if found:
-            current = next((s for s in subjects if s.engine == int(found.group(1))), None)
-            if current:
-                current.step = int(found.group(2))
-        found = re.search(r"\| v \((\S+), (\S+), (\S+)\) m/s", line)
-        if found and current:
-            current.speed = sum(float(v) ** 2 for v in found.groups()) ** 0.5
-            current.static = static
-    return end
+class Watch:
+    """Keeps each ship's latest step, height and speed from the log, whose lines arrive a few at a time."""
+
+    def __init__(self, server, subjects):
+        self.server, self.since, self.said = server, server.mark(), None
+        self.subjects = {subject.engine: subject for subject in subjects}
+
+    def update(self):
+        end = self.server.mark()
+        for line in self.server.lines[self.since:end]:
+            found = re.search(r"6 physics consumed: engineShip=(\d+) .*physTick=(\d+)", line)
+            if found:
+                self.said = self.subjects.get(int(found.group(1)))
+                if self.said:
+                    self.said.step = int(found.group(2))
+            found = re.search(r"pose: at \(\S+, (\S+), .*\| v \((\S+), (\S+), (\S+)\) m/s", line)
+            if found and self.said:
+                height, *velocity = map(float, found.groups())
+                self.said.height, self.said.speed = height, sum(v * v for v in velocity) ** 0.5
+        self.since = end
 
 
 def identify(server, subject):
@@ -122,24 +127,41 @@ def identify(server, subject):
     return subject
 
 
-def poll(server, subjects, seconds, every=0.1):
-    """Sample every ship until each has flown this many seconds of her own physics."""
-    since = server.mark()
-    started = {}
+def poll(server, subjects, seconds, every=0.1, until=None):
+    """Sample every ship until each has flown this many seconds of her own physics, or done what is waited for."""
+    watch, started = Watch(server, subjects), {}
     patience = 30 + 10 * seconds
     limit = time.monotonic() + patience
     while True:
         for subject in subjects:
             server.send(f"voidcraftdev inspect flight {subject.number}")
         time.sleep(every)
-        since = look(server, subjects, since)
+        watch.update()
         for subject in subjects:
             if subject.step is not None:
                 started.setdefault(subject.engine, subject.step)
         if all(s.engine in started and (s.step - started[s.engine]) * flight.STEP >= seconds for s in subjects):
             return
+        if until and all(until(s) for s in subjects):
+            return
         if time.monotonic() > limit:
             raise Failed(f"a leg of {seconds} s was not over after {patience} s")
+
+
+def lift(server, subjects):
+    """Take each ship well clear of her pad and wait until she is still. One that cannot fly stays where she stands."""
+    poll(server, subjects, 0.5)
+    ground = {subject.engine: subject.height for subject in subjects}
+    order(server, subjects, "up")
+    rising = list(subjects)
+    since = time.monotonic()
+    while rising and time.monotonic() - since < 40:
+        poll(server, rising, 0.2)
+        for subject in [s for s in rising if s.height - ground[s.engine] >= CLEAR]:
+            order(server, [subject], "stop")
+            rising.remove(subject)
+    order(server, rising, "stop")
+    poll(server, subjects, 60, until=lambda subject: subject.speed < STILL)
 
 
 def order(server, subjects, maneuver):
@@ -148,11 +170,7 @@ def order(server, subjects, maneuver):
 
 
 def fly(server, subjects, run, commit, modules):
-    # Off her pad and clear of the ground, then still: the programme starts from a hover.
-    order(server, subjects, "up")
-    poll(server, subjects, 4)
-    order(server, subjects, "stop")
-    poll(server, subjects, 10)
+    lift(server, subjects)
     for subject in subjects:
         server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} env={subject.env} run={run}"
                     f" blocks={subject.blocks} commit={commit} modules={modules}")

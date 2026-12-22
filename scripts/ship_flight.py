@@ -21,28 +21,32 @@ ENVIRONMENTS = {"ATMOSPHERE": "overworld", "SPACE": "space"}
 
 Leg = collections.namedtuple("Leg", "name maneuver seconds")
 
-# What every ship is told to do, in order. `maneuver` is the word `/voidcraftdev helm <ship>` takes. Whatever a leg
-# leaves behind, the next one is there to clear, so each measurement starts from a ship that is level and slow.
+# What every ship is told to do, in order. `maneuver` is the word `/voidcraftdev helm <ship>` takes. She starts still.
+# Turns come first: a ship still braking from a push turns with whatever engines the braking leaves. Then the pushes
+# she can take back, and last the long one, which some ships need minutes to stop from.
 PROGRAMME = (
-    Leg("up", "up", 4), Leg("up_stop", "stop", 8),
-    Leg("down", "down", 3), Leg("down_stop", "stop", 8),
-    Leg("hover", "stop", 8),
-    Leg("port", "port", 4), Leg("port_halt", "estop", 8),
-    Leg("starboard", "starboard", 4), Leg("starboard_halt", "estop", 8),
-    Leg("reverse", "back", 4), Leg("reverse_halt", "estop", 8),
-    Leg("forward", "forward", 8), Leg("all_stop", "stop", 20), Leg("forward_halt", "estop", 10),
-    Leg("forward_again", "forward", 8), Leg("emergency_stop", "estop", 15),
+    Leg("hover", "stop", 6),
     Leg("yaw_left", "yawleft", 6), Leg("yaw_left_stop", "stop", 5),
     Leg("yaw_right", "yawright", 6), Leg("yaw_right_stop", "stop", 5),
     Leg("pitch_up", "pitchup", 5), Leg("pitch_up_stop", "stop", 5),
     Leg("pitch_down", "pitchdown", 5), Leg("pitch_down_stop", "stop", 5),
     Leg("roll_left", "rollleft", 5), Leg("roll_left_stop", "stop", 5),
     Leg("roll_right", "rollright", 5), Leg("roll_right_stop", "stop", 5),
+    Leg("port", "port", 4), Leg("port_halt", "estop", 8),
+    Leg("starboard", "starboard", 4), Leg("starboard_halt", "estop", 8),
+    Leg("reverse", "back", 4), Leg("reverse_halt", "estop", 8),
+    Leg("up", "up", 3), Leg("up_all_stop", "stop", 16),
+    Leg("down", "down", 3), Leg("down_all_stop", "stop", 10),
+    Leg("forward", "forward", 8), Leg("forward_all_stop", "stop", 20),
+    Leg("forward_again", "forward", 4), Leg("forward_emergency_stop", "estop", 10),
 )
 
 # Speeds are measured along the way she was told to go: (axis, sign) on her bow, port and the world's up.
 PUSHES = {"up": ("up", 1), "down": ("up", -1), "port": ("port", 1), "starboard": ("port", -1),
           "reverse": ("bow", -1), "forward": ("bow", 1)}
+# Where she is stopped from each: after All Stop, or after Emergency Stop where All Stop would let her coast.
+STOPS = {"up.all_stop": "up", "down.all_stop": "down", "forward.all_stop": "forward",
+         "forward.emergency_stop": "forward"}
 # Turns are right handed about her own axes: +X is port, so pitching the bow up is a negative turn about it.
 TURNS = {"yaw_left": (1, 1), "yaw_right": (1, -1), "pitch_up": (0, -1), "pitch_down": (0, 1),
          "roll_left": (2, -1), "roll_right": (2, 1)}
@@ -65,19 +69,20 @@ MEASURES = collections.OrderedDict(mass="mass", blocks="blocks")
 for _push in PUSHES:
     MEASURES[_push + ".acceleration"] = "acceleration"
     MEASURES[_push + ".speed"] = "speed"
-MEASURES.update({
-    "forward.acceleration_at_end": "acceleration",
-    "forward.all_stop_time": "time", "forward.all_stop_distance": "distance", "forward.all_stop_speed_left": "speed",
-    "forward.emergency_stop_time": "time", "forward.emergency_stop_distance": "distance",
-    "forward.emergency_stop_speed_left": "speed", "hover.drift": "drift",
-})
+MEASURES["forward.acceleration_at_end"] = "acceleration"
+for _stop in STOPS:
+    MEASURES[_stop + "_deceleration"] = "acceleration"
+    MEASURES[_stop + "_time"] = "time"
+    MEASURES[_stop + "_distance"] = "distance"
+    MEASURES[_stop + "_speed_left"] = "speed"
+MEASURES["hover.drift"] = "drift"
 for _turn in TURNS:
     MEASURES[_turn + ".rate"] = "rate"
     MEASURES[_turn + ".time_to_rate"] = "time"
     if not _turn.startswith("yaw"):
         MEASURES[_turn + ".held_angle"] = "angle"
 # Near nothing by design, so their scatter is an amount and not a share of the value.
-ABSOLUTE = {"hover.drift", "forward.all_stop_speed_left", "forward.emergency_stop_speed_left"}
+ABSOLUTE = {"hover.drift"} | {_stop + "_speed_left" for _stop in STOPS}
 
 # The widest difference two honest recordings of one ship should show, in standard deviations of that difference.
 # A whole fleet is about 2,000 numbers; five deviations leaves well under one false alarm in ten such comparisons.
@@ -112,6 +117,7 @@ class Flight:
     commit: str
     modules: str
     legs: dict
+    helm: dict = None
 
     @property
     def what(self):
@@ -119,19 +125,24 @@ class Flight:
 
     def header(self):
         return (f"ship={self.ship} env={self.env} run={self.run} blocks={self.blocks} commit={self.commit}"
-                f" modules={self.modules}")
+                f" modules={self.modules}" + "".join(
+                    f" helm.{name}={value.replace(' ', '_')}" for name, value in (self.helm or {}).items()))
 
 
 def _from_header(text):
     said = dict(pair.split("=", 1) for pair in text.split())
     try:
+        helm = {name[5:]: value.replace("_", " ") for name, value in said.items() if name.startswith("helm.")}
         return Flight(said["ship"], said["env"], int(said["run"]), int(said["blocks"]), said["commit"],
-                      said["modules"], {})
+                      said["modules"], {}, helm or None)
     except (KeyError, ValueError) as bad:
         raise BadRecording(f"not a flight's header, {bad}: {text}") from bad
 
 
 # ---------------------------------------------------------------------------------------------- reading a server log
+
+# What of the Helm decides how the same key flies her, as line 1a says it.
+HELM = ("lever", "power", "vertical", "climbLimit")
 
 NUMBER = r"([+-]?\d+(?:\.\d+)?)"
 PREFIX = re.compile(r"^\[[^\]]*\] \[[^\]]*\]:? (?:\([^)]*\) )?(.*)$")
@@ -182,6 +193,8 @@ def read_log(lines):
         elif text.startswith("1a nav: "):
             env = re.search(r" env=(\w+)", text)
             block["env"] = env and env.group(1)
+            block["helm"] = {name: said.group(1) for name, said in
+                             ((name, re.search(f" {name}=([^=]*)(?: \\w+=|$)", text)) for name in HELM) if said}
         elif text.startswith("2 demand: "):
             tick = re.search(r"\(tick (\d+)\)$", text)
             block["tick"] = tick and int(tick.group(1))
@@ -206,6 +219,8 @@ def read_log(lines):
                     raise BadRecording(f"{flight.what}: the engine holds her static during {leg}")
                 values = [float(group) for group in pose.groups()]
                 del values[6]  # up.y says nothing pitch and roll do not
+                if flight.helm is None:
+                    flight.helm = block["helm"]
                 flight.legs[leg].append(Sample(block["step"], block["tick"], *values))
             block = {}
     for key in order:
@@ -248,6 +263,7 @@ def _legs(flight):
 
 
 def _along(axis, sign, heading):
+    """How much of a sample's velocity points the way she was pushed."""
     turned = math.radians(heading)
     x, y, z = {"bow": (-math.sin(turned), 0.0, math.cos(turned)), "port": (math.cos(turned), 0.0, math.sin(turned)),
                "up": (0.0, 1.0, 0.0)}[axis]
@@ -278,16 +294,16 @@ def _first(points, reached):
     return None
 
 
-def _stop(timed, seconds):
-    """(time, distance, speed left): the first two are None for a ship that was still moving when the leg ended."""
-    speeds = [(t, math.dist((s.vx, s.vy, s.vz), (0, 0, 0))) for t, s in timed]
-    when = _first(speeds, lambda speed: STOPPED - speed)
-    left = _at(speeds, seconds)
-    if when is None:
-        return None, None, left
-    there = [_at([(t, getattr(s, axis)) for t, s in timed], when) for axis in "xyz"]
-    start = timed[0][1]
-    return when, math.dist((start.x, start.y, start.z), there), left
+def _stop(timed, seconds, along):
+    """How she sheds the speed a push gave her. A ship still moving when the leg ends has no time and no distance."""
+    speeds = [(t, along(sample)) for t, sample in timed]
+    found = {"deceleration": -_slope([(t, v) for t, v in speeds if ONSET <= t <= ONSET + FIT]),
+             "speed_left": abs(_at(speeds, seconds))}
+    when = _first(speeds, lambda speed: STOPPED - abs(speed))
+    if when is not None:
+        there = [_at([(t, getattr(s, axis)) for t, s in timed], when) for axis in "xyz"]
+        found["time"], found["distance"] = when, math.dist(timed[0][1][2:5], there)
+    return found
 
 
 def measure(flight):
@@ -304,11 +320,11 @@ def measure(flight):
         found[name + ".speed"] = _at(speeds, seconds[name])
         if name == "forward":
             found[name + ".acceleration_at_end"] = _slope([(t, v) for t, v in speeds if t >= seconds[name] - 1.5])
-    for name in ("all_stop", "emergency_stop"):
-        time, distance, left = _stop(legs[name], seconds[name])
-        if time is not None:
-            found[f"forward.{name}_time"], found[f"forward.{name}_distance"] = time, distance
-        found[f"forward.{name}_speed_left"] = left
+    for name, push in STOPS.items():
+        timed = legs[name.replace(".", "_")]
+        for what, value in _stop(timed, seconds[name.replace(".", "_")],
+                                 _along(*PUSHES[push], timed[0][1].heading)).items():
+            found[f"{name}_{what}"] = value
     start, end = legs["hover"][0][1], legs["hover"][-1][1]
     found["hover.drift"] = math.dist((start.x, start.y, start.z), (end.x, end.y, end.z))
     for name, (axis, sign) in TURNS.items():
@@ -404,7 +420,10 @@ def recording(ship, flights, sources=()):
         measured = [measure(f) for f in sorted((f for f in flights if f.env == env), key=lambda f: f.run)]
         if len(measured) < 2:
             raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: {len(measured)} repeat, not at least 2")
-        here = made["environments"][ENVIRONMENTS[env]] = {"measurements": {}, "unrepeatable": {}}
+        helms = [f.helm for f in flights if f.env == env]
+        if any(helm != helms[0] for helm in helms):
+            raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: her helm was set differently: {helms}")
+        here = made["environments"][ENVIRONMENTS[env]] = {"helm": helms[0], "measurements": {}, "unrepeatable": {}}
         for name in MEASURES:
             values = [round(m[name]["value"], 6) for m in measured if name in m]
             if len(values) == len(measured):
@@ -509,6 +528,8 @@ def compare(base, other):
     for env in ENVIRONMENTS.values():
         ours, theirs = (made["environments"].get(env, {"measurements": {}, "unrepeatable": {}})
                         for made in (base, other))
+        if ours.get("helm") and theirs.get("helm") and ours["helm"] != theirs["helm"]:
+            raise BadRecording(f"not comparable: in {env} her helm is {ours['helm']} against {theirs['helm']}")
         for name in MEASURES:
             if name in ours["unrepeatable"] or name in theirs["unrepeatable"]:
                 continue

@@ -196,7 +196,7 @@ class ReadingAServerLog(unittest.TestCase):
 
     def test_the_speed_along_her_way_decides_when_she_has_stopped_not_a_sideways_creep(self):
         found, = flight.read_log(fly(Ship()))
-        for leg in ("forward", "all_stop"):
+        for leg in ("forward", "forward_all_stop"):
             found.legs[leg] = [sample._replace(vx=0.8) for sample in found.legs[leg]]
         self.assertIn("forward.all_stop_time", flight.measure(found))
 
