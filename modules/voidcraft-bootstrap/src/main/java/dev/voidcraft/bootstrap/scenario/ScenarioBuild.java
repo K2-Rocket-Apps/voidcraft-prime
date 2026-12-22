@@ -463,20 +463,9 @@ public final class ScenarioBuild {
                     built.ticket(ticket.value);
                     ctx.addShip(built);
                     ctx.stage().nameShip(ship, "voidcraft-" + ctx.scope() + "-" + key);
-                    int minX = centre.x() - SHIPYARD_MARGIN;
-                    int minZ = centre.z() - SHIPYARD_MARGIN;
-                    int maxX = centre.x() + SHIPYARD_MARGIN;
-                    int maxZ = centre.z() + SHIPYARD_MARGIN;
-                    // A build in steps waits for a chunk that is not there yet, so this tick need not.
-                    shipyard.value = hullBlocksPerTick(run).isPresent()
-                            ? ctx.stage().forceLoadInBackground(ctx.dimension(), minX, minZ, maxX, maxZ)
-                            : ctx.stage().forceLoad(ctx.dimension(), minX, minZ, maxX, maxZ);
-                    ctx.resources().hold(name + " shipyard force-load", () -> {
-                        if (shipyard.value != null) {
-                            ctx.stage().release(shipyard.value);
-                            shipyard.value = null;
-                        }
-                    });
+                    if (hullBlocksPerTick(run).isEmpty()) {
+                        forceShipyard(ctx, name, centre, shipyard, false);
+                    }
                     run.note(name + " assembled as " + built + ", plate centre " + centre);
                     return StepOutcome.DONE;
                 },
@@ -498,7 +487,11 @@ public final class ScenarioBuild {
                             ship.hullOrigin(origin.apply(run, ship));
                             cursor.start(blueprint.apply(run, ship).asSource());
                             cursor.startTick = ctx.now().tick();
+                            // Not in the tick that found her, which is long already (Issue #473), nor in one that puts
+                            // blocks in. Nothing waits for the chunks to load: a plan whose chunks are not there does.
+                            forceShipyard(ctx, name, ship.plateCentre(), shipyard, true);
                             holdUnfinished(ctx, name, ship.key(), unfinished);
+                            return StepOutcome.CONTINUE;
                         }
                         StepOutcome streamed = stream(run, name, handle.orElseThrow(), ship.hullOrigin(), cursor,
                                 perTick.getAsInt(), true);
@@ -594,6 +587,23 @@ public final class ScenarioBuild {
                 },
                 run -> name + " never faced " + bow + (error.value == null ? " (no frame read)"
                         : String.format(java.util.Locale.ROOT, " (%.1f degrees off)", error.value))).asStaging();
+    }
+
+    /** Force-loads {@value #SHIPYARD_MARGIN} blocks round a plate's centre, until the hull in it is known. */
+    private static void forceShipyard(ScenarioContext ctx, String name, BlockCell centre,
+            Holder<ScenarioStage.ForcedChunks> shipyard, boolean inBackground) {
+        int minX = centre.x() - SHIPYARD_MARGIN;
+        int minZ = centre.z() - SHIPYARD_MARGIN;
+        int maxX = centre.x() + SHIPYARD_MARGIN;
+        int maxZ = centre.z() + SHIPYARD_MARGIN;
+        shipyard.value = inBackground ? ctx.stage().forceLoadInBackground(ctx.dimension(), minX, minZ, maxX, maxZ)
+                : ctx.stage().forceLoad(ctx.dimension(), minX, minZ, maxX, maxZ);
+        ctx.resources().hold(name + " shipyard force-load", () -> {
+            if (shipyard.value != null) {
+                ctx.stage().release(shipyard.value);
+                shipyard.value = null;
+            }
+        });
     }
 
     /**

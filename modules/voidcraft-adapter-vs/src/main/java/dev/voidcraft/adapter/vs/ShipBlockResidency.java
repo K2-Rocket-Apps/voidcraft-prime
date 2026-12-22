@@ -48,14 +48,14 @@ final class ShipBlockResidency<L> {
     static final int GRACE_TICKS = 100;
 
     /**
-     * The chunks a tick that regions may take on: about one ring of an Endeavour's. A chunk was measured at some 0.2 ms
-     * of the server thread, so that is about 30 ms.
+     * The chunks a tick, on average, that regions may take on: about one ring of an Endeavour's. A chunk was measured
+     * at some 0.2 ms of the server thread, so that is about 30 ms.
      */
     static final int GROW_CHUNKS_PER_TICK = 160;
 
     /**
      * The same for a tick that starts late, or that belongs to a hull being built: such ticks are long already. It is
-     * not zero, so that on a server that is always late a ship still gets her margin, in about six seconds.
+     * not zero, so that on a server that is always late a ship still gets her margin, in some 140 ticks.
      */
     static final int GROW_CHUNKS_PER_SLOW_TICK = 8;
 
@@ -63,8 +63,8 @@ final class ShipBlockResidency<L> {
     static final int BUILDING_TICKS = 2;
 
     /**
-     * The chunks a tick that may be let go of. The engine saves each one, at about 0.4 ms, in what time a tick has left
-     * over ({@link ChunkUnloadPace}).
+     * The chunks a tick, on average, that may be let go of. The engine saves each one, at about 0.4 ms, in what time a
+     * tick has left over ({@link ChunkUnloadPace}).
      */
     static final int RELEASE_CHUNKS_PER_TICK = 40;
 
