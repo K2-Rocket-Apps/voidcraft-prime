@@ -3,20 +3,24 @@
 differently. Every log here is written by a small simulated ship in the words `inspect flight` uses on a server."""
 import contextlib
 import copy
+import hashlib
 import importlib.util
 import io
 import json
 import math
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import ship_flight as flight  # noqa: E402
 
 STEP = 1.0 / 60.0
+COMMIT, MODULES = "c" * 40, "d" * 40
 
 
 def load(name):
@@ -104,7 +108,7 @@ def fly(*ships, run=1, steps_per_tick=3, every=2, skip=(), stop_after=None, hole
 
     for ship in ships:
         out(f"[Server] FLIGHTBASE SHIP {ship.label} engine={ship.engine} env={ship.env} run={run}"
-            f" blocks={ship.blocks}")
+            f" blocks={ship.blocks} commit={COMMIT} modules={MODULES}")
     for leg in flight.PROGRAMME:
         if leg.name in skip:
             continue
@@ -140,7 +144,7 @@ def recording(runs=2, jitter=0.002, **ship):
         for env in ("ATMOSPHERE", "SPACE"):
             each = dict(base, accel=base.get("accel", 4.0) * (1 + jitter * (run - (runs - 1) / 2)))
             flights += flight.read_log(fly(Ship(env=env, **each), run=run + 1))
-    return flight.recording("endeavour", flights, commit="0" * 40)
+    return flight.recording("endeavour", flights)
 
 
 def value(document, env, name):
@@ -248,11 +252,17 @@ class MakingARecording(unittest.TestCase):
         self.assertAlmostEqual(max(accel["values"]) - min(accel["values"]), accel["spread"], places=6)
         self.assertGreater(accel["spread"], 0)
         self.assertEqual({"overworld", "space"}, set(made["environments"]))
-        self.assertEqual("0" * 40, made["commit"])
+        self.assertEqual((COMMIT, MODULES), (made["commit"], made["modules"]))
 
     def test_one_flight_has_no_spread_and_is_refused(self):
         with self.assertRaisesRegex(flight.BadRecording, "at least 2"):
             recording(runs=1)
+
+    def test_repeats_of_different_code_are_not_repeats(self):
+        flights = [found for run in (1, 2) for found in flight.read_log(fly(Ship(), run=run))]
+        flights[1].modules = "e" * 40
+        with self.assertRaisesRegex(flight.BadRecording, "different code"):
+            flight.recording("endeavour", flights)
 
     def test_a_file_cut_short_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -395,6 +405,102 @@ class DerivingTolerances(unittest.TestCase):
         made["environments"]["space"]["measurements"]["yaw_left.rate"]["tolerance"] *= 10
         with self.assertRaisesRegex(flight.BadRecording, "yaw_left.rate.*tolerance"):
             flight.check(made)
+
+
+class FakeServer:
+    """A server console with simulated ships behind it: time passes only while the recorder sleeps.
+
+    Its last lines are always still on their way, so a mark can fall in the middle of a ship's answer, as live.
+    """
+
+    def __init__(self, ships):
+        self.ships, self.lines, self.coming, self.step, self.tick = ships, [], [], 1000, 5000
+
+    def out(self, text):
+        self.coming.append(f"[08:10:22] [Server thread/INFO] (Minecraft) {text}")
+
+    def arrive(self, late):
+        self.lines += self.coming[:len(self.coming) - late]
+        del self.coming[:max(0, len(self.coming) - late)]
+
+    def mark(self):
+        return len(self.lines)
+
+    def wait(self, pattern, timeout, since=0):
+        self.arrive(late=0)
+        return next((m for m in (re.search(pattern, line) for line in self.lines[since:]) if m), None)
+
+    def send(self, command):
+        said = command.split()
+        if said[0] == "say":
+            self.out("[Server] " + command[4:])
+        elif said[1] == "helm":
+            self.ships[int(said[2]) - 1].told = said[3]
+        elif said[1] == "lint":
+            self.out("[FAIL] class.blocks: authored blocks expected 25,000 for ADR-0003 class; found"
+                     f" {self.ships[int(said[2]) - 1].blocks:,}")
+        else:
+            for text in self.ships[int(said[3]) - 1].block(self.step, self.tick):
+                self.out(text)
+
+    def sleep(self, seconds):
+        for _ in range(round(seconds * 20)):
+            self.step, self.tick = self.step + 3, self.tick + 1
+            for ship in self.ships:
+                for _ in range(3):
+                    ship.advance(STEP)
+        self.arrive(late=1)
+
+
+class TheRecorder(unittest.TestCase):
+    def test_it_flies_every_ship_through_the_programme_and_the_log_can_be_read(self):
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship(accel=4.0), Ship("halcyon", engine=9, env="ATMOSPHERE", accel=6.0, blocks=691)])
+        subjects = [record.Subject("endeavour", "SPACE", 1), record.Subject("halcyon", "ATMOSPHERE", 2)]
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+            for subject in subjects:
+                record.identify(server, subject)
+            record.fly(server, subjects, 1, COMMIT, MODULES)
+        endeavour, halcyon = flight.read_log(server.lines)
+        self.assertAlmostEqual(4.0, flight.measure(endeavour)["forward.acceleration"]["value"], delta=0.02)
+        self.assertAlmostEqual(6.0, flight.measure(halcyon)["forward.acceleration"]["value"], delta=0.02)
+        self.assertEqual((2436, 691), (endeavour.blocks, halcyon.blocks))
+        self.assertEqual(("SPACE", "ATMOSPHERE"), (endeavour.env, halcyon.env))
+        self.assertEqual((COMMIT, MODULES), (endeavour.commit, endeavour.modules))
+
+    def test_it_writes_one_recording_a_ship_from_the_samples_it_kept(self):
+        record = load("ship-flight-baseline")
+        with tempfile.TemporaryDirectory() as folder:
+            out = pathlib.Path(folder)
+            for run, scatter in ((1, 0.99), (2, 1.01)):
+                record.keep(out, flight.read_log(fly(Ship(accel=4.0 * scatter), run=run)))
+                record.keep(out, flight.read_log(fly(Ship("strake", accel=2.0), run=run)))
+            self.assertEqual(["endeavour", "strake"], record.write(out))
+            endeavour, strake = (flight.load(out / f"{name}.json") for name in ("endeavour", "strake"))
+            source = endeavour["flights"][0]
+            raw = out / source["raw"]
+            self.assertEqual(hashlib.sha256(raw.read_bytes()).hexdigest(), source["sha256"])
+            self.assertEqual(3.96, round(flight.measure(flight.read_raw(raw))["forward.acceleration"]["value"], 2))
+            self.assertAlmostEqual(20.0, source["ticks_a_second"][0], delta=0.1)
+            own = flight.recording("strake", [f for f in map(flight.read_raw, sorted(out.glob("raw/strake*")))])
+            self.assertGreater(strake["environments"]["space"]["measurements"]["forward.acceleration"]["tolerance"],
+                               own["environments"]["space"]["measurements"]["forward.acceleration"]["tolerance"],
+                               "the fleet's scatter reaches a ship whose own repeats agreed")
+
+    def test_it_will_not_write_a_ship_flown_once(self):
+        record = load("ship-flight-baseline")
+        with tempfile.TemporaryDirectory() as folder:
+            record.keep(pathlib.Path(folder), flight.read_log(fly(Ship())))
+            with self.assertRaisesRegex(flight.BadRecording, "endeavour in space: 1 repeat, not at least 2"):
+                record.write(pathlib.Path(folder))
+            self.assertEqual([], list(pathlib.Path(folder).glob("*.json")))
+
+    def test_the_kept_samples_do_not_overwrite_another_run(self):
+        record = load("ship-flight-baseline")
+        with tempfile.TemporaryDirectory() as folder:
+            record.keep(pathlib.Path(folder), flight.read_log(fly(Ship())))
+            with self.assertRaisesRegex(record.Failed, "already"):
+                record.keep(pathlib.Path(folder), flight.read_log(fly(Ship())))
 
 
 class TheCompareCommand(unittest.TestCase):
