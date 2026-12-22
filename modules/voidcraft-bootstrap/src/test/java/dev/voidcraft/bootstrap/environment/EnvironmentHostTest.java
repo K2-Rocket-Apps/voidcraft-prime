@@ -14,6 +14,7 @@ import dev.voidcraft.persistence.environment.FileEnvironmentStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -47,6 +48,30 @@ class EnvironmentHostTest {
         killed.save();
         assertTrue(killed.report(new ShipKey(3)).contains("hull=20.0C"));
         assertEquals(Optional.empty(), killed.runtime().book().reading(new ShipKey(3)));
+    }
+
+    @Test
+    @DisplayName("everyone aboard an irradiated ship is hurt, and their dose survives a restart")
+    void crewExposureIsPerPerson() {
+        Path world = root.resolve("world");
+        EnvironmentHost host = EnvironmentHost.open(world, root.resolve("config"), null);
+        ShipKey ship = new ShipKey(5);
+        host.runtime().book().sample(ship, 20L, new StellarExposure(300.0, 1_000, Optional.empty(), 0.0),
+                EnvironmentProtection.NONE, EnvironmentTuning.defaults());
+        UUID ada = new UUID(1L, 1L);
+        UUID bo = new UUID(2L, 2L);
+        assertEquals(0.0f, host.crewStrike(ada, Optional.of(ship), 100L));
+        assertEquals(0.0f, host.crewStrike(bo, Optional.of(ship), 100L));
+        assertEquals(4.0f, host.crewStrike(ada, Optional.of(ship), 120L));
+        assertEquals(4.0f, host.crewStrike(bo, Optional.of(ship), 120L));
+        long taken = host.crewDose(ada).accumulatedNanoGray();
+        assertTrue(taken > 0L);
+        host.save();
+
+        EnvironmentHost restarted = EnvironmentHost.open(world, root.resolve("config"), null);
+        assertEquals(taken, restarted.crewDose(ada).accumulatedNanoGray());
+        restarted.forgetCrew(ada);
+        assertEquals(0L, restarted.crewDose(ada).accumulatedNanoGray());
     }
 
     @Test
