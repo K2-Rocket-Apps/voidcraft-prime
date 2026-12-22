@@ -10,7 +10,7 @@ import net.minecraft.world.level.ChunkPos;
 /**
  * Which shipyard regions {@link VsShipAdapter}'s block-residency tickets hold, and how wide (ADR-0030, Issue #473). It
  * widens a new ship's region, and lets a gone ship's region go, a ring of chunks at a time, each within a budget of
- * chunks a tick that every ship on the server shares.
+ * chunks a tick that every ship on the server shares. The budget is smaller in a tick that is long already.
  *
  * <p><b>Why in steps.</b> For a region ticket of radius {@code r} the engine holds a square of chunks
  * {@value #RIM_CHUNKS} wider than {@code r} on every side, because a whole chunk needs its neighbours part made. For
@@ -54,15 +54,24 @@ final class ShipBlockResidency<L> {
     static final int GROW_CHUNKS_PER_TICK = 160;
 
     /**
+     * The same for a tick that starts late, or that belongs to a hull being built: such ticks are long already. It is
+     * not zero, so that on a server that is always late a ship still gets her margin, in about six seconds.
+     */
+    static final int GROW_CHUNKS_PER_SLOW_TICK = 8;
+
+    /** A hull's new blocks are discovered in the ticks after the one they went in, so those belong to the build too. */
+    static final int BUILDING_TICKS = 2;
+
+    /**
      * The chunks a tick that may be let go of. The engine saves each one, at about 0.4 ms, in what time a tick has left
-     * over, and once more than 2,000 are waiting it saves the excess in one tick whatever that costs.
+     * over ({@link ChunkUnloadPace}).
      */
     static final int RELEASE_CHUNKS_PER_TICK = 40;
 
     /**
-     * The same for a tick that starts late, in which the engine saves nothing. What is let go of then only waits, and a
-     * match that starts while the last one's ships are let go of runs late for some seconds. It is not zero, so that a
-     * server that is always late does not hold the chunks of gone ships for good.
+     * The same for a tick that starts late, in which the engine saves next to nothing. What is let go of then waits,
+     * and a match that starts while the last one's ships are let go of runs late for some seconds. It is not zero, so
+     * that a server that is always late does not hold the chunks of gone ships for good.
      */
     static final int RELEASE_CHUNKS_PER_LATE_TICK = 4;
 
@@ -94,23 +103,30 @@ final class ShipBlockResidency<L> {
     }
 
     /**
-     * So many chunks a tick. A ring dearer than that is taken whole, because a ticket cannot hold part of one, and the
-     * ticks after it pay for it before the next.
+     * So many chunks a tick. A ticket cannot hold part of a ring, so a ring dearer than that is taken whole and the
+     * ticks after it pay for it before the next. In slow ticks it is the other way round: they put by for a ring first,
+     * so that none is taken in the tick that made the server late.
      */
     private static final class Budget {
         private int perTick;
-        private int owed;
+        private boolean slow;
+        /** What is left to spend, or below zero what is still to be paid. */
+        private int left;
+        private boolean puttingBy;
 
-        private void startTick(int chunks) {
+        private void startTick(int chunks, boolean slowTick) {
+            left = (slowTick && puttingBy ? left : Math.min(left, 0)) + chunks;
             perTick = chunks;
-            owed = Math.max(0, owed - chunks);
+            slow = slowTick;
+            puttingBy = false;
         }
 
         private boolean spend(int chunks) {
-            if (owed > 0 && owed + chunks > perTick) {
+            if (left < (slow ? chunks : Math.min(chunks, perTick))) {
+                puttingBy = slow;
                 return false;
             }
-            owed += chunks;
+            left -= chunks;
             return true;
         }
     }
@@ -121,6 +137,7 @@ final class ShipBlockResidency<L> {
     private final Budget growing = new Budget();
     private final Budget releasing = new Budget();
     private long now;
+    private long buildingUntil;
 
     ShipBlockResidency(Tickets<L> tickets) {
         this.tickets = Objects.requireNonNull(tickets, "tickets");
@@ -147,6 +164,7 @@ final class ShipBlockResidency<L> {
 
     /** Says that blocks were put into a ship this tick, or taken out of one. */
     void blocksChanged() {
+        buildingUntil = now + BUILDING_TICKS;
     }
 
     /**
@@ -155,8 +173,9 @@ final class ShipBlockResidency<L> {
      * @param timeToSpare whether the engine will find time this tick to save chunks nobody holds
      */
     void settle(boolean timeToSpare) {
-        growing.startTick(GROW_CHUNKS_PER_TICK);
-        releasing.startTick(timeToSpare ? RELEASE_CHUNKS_PER_TICK : RELEASE_CHUNKS_PER_LATE_TICK);
+        boolean growSlowly = !timeToSpare || now < buildingUntil;
+        growing.startTick(growSlowly ? GROW_CHUNKS_PER_SLOW_TICK : GROW_CHUNKS_PER_TICK, growSlowly);
+        releasing.startTick(timeToSpare ? RELEASE_CHUNKS_PER_TICK : RELEASE_CHUNKS_PER_LATE_TICK, !timeToSpare);
         grow();
         release();
         now++;
