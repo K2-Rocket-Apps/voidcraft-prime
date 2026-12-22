@@ -522,6 +522,7 @@ public final class VsShipAdapter {
         ServerLifecycleEvents.SERVER_STOPPING.register(stoppingServer -> {
             if (stoppingServer == server) {
                 ACTIVE_BY_SERVER.remove(server);
+                VsCrossingHold.end(server);
                 adapter.detachPhysicsListener();
                 adapter.flushForShutdown();
             }
@@ -2581,6 +2582,11 @@ public final class VsShipAdapter {
         }
 
         @Override public void publish(ShipLifecycleTransition transition) { VsShipAdapter.this.publish(transition); }
+
+        @Override public void hold(VsShipRecord record, boolean still) {
+            if (still) { VsCrossingHold.begin(server, record.engineId()); }
+            else { VsCrossingHold.end(server); }
+        }
 
         /** The source dimension's physics tickets were held for the fence; hand back any the move left behind. */
         @Override public void release(VsShipRecord record) {

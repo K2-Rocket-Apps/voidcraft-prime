@@ -12,7 +12,8 @@
     "VsShipDeltaFanOutMixin",
     "AssemblerAttributionMixin",
     "VsTransferReloadMixin",
-    "ServerPlayerHeldUseReachMixin"
+    "ServerPlayerHeldUseReachMixin",
+    "ServerLevelCrossingHoldMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -194,6 +194,13 @@ public final class PlanetTransferCoordinator {
         if (action == Action.FENCE) {
             if (cancelled && !recovering) { terminal(Outcome.CANCELLED); return; }
             var result = ports.fence(record.manifest(), recovering, tick);
+            if (!recovering && result.progress() == Progress.REFUSED && result.request().equals(request.id())
+                    && result.handle().equals(handle)) {
+                // Her hull changed after it was counted, or she is busy. Nothing is fenced and nothing has moved, so
+                // nothing is in doubt: she is prepared again, until the same deadline cancels the crossing.
+                action = Action.PREPARE;
+                return;
+            }
             if (!result.request().equals(request.id()) || !result.handle().ship().equals(handle.ship())
                     || result.handle().epoch().value() < record.manifest().fenced().epoch().value()
                     || !recovering && result.handle().epoch().value() <= request.expected().epoch().value()

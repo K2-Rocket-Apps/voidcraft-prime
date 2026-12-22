@@ -1174,11 +1174,25 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (t == null || t.survey == null || !request.equals(t.request)) {
             return new Preparation(Progress.REFUSED, Optional.empty(), Usage.none(), Fault.CONFLICT);
         }
-        Manifest manifest = new Manifest(request, journal.fingerprint(request), request.expected(),
-                t.survey.hullBlocks(), t.survey.occupiedColumns(), t.survey.hullFingerprint(), t.passengers, List.of());
         if (budget.cells() == 0) {
-            return new Preparation(Progress.PENDING, Optional.of(manifest), Usage.none(), Fault.NONE);
+            return new Preparation(Progress.PENDING, Optional.of(manifest(t, request)), Usage.none(), Fault.NONE);
         }
+        // Until she is fenced her blocks may still change: a player builds, snow settles, a conduit glows. An
+        // unchanged hull answers from the finished count for nothing; a changed one is counted again.
+        ShipTransferPort.Inspection inspection = transfers.inspect(t.id, t.handle, budget, tick);
+        int cells = inspection.usage().cells();
+        countCells(cells, tick);
+        if (inspection.progress() == Progress.REFUSED) {
+            lastDiagnostic = "hull refused before the crossing: " + inspection.fault();
+            return new Preparation(Progress.REFUSED, Optional.empty(), new Usage(cells, 0, t.tickets.size()),
+                    inspection.fault() == Fault.NONE ? Fault.CONFLICT : inspection.fault());
+        }
+        if (inspection.progress() == Progress.PENDING || inspection.extent().isEmpty()) {
+            return new Preparation(Progress.PENDING, Optional.empty(), new Usage(cells, 0, t.tickets.size()),
+                    Fault.NONE);
+        }
+        t.survey = inspection;
+        t.extent = inspection.extent().orElseThrow();
         Fault clear = destinationClear(request, request.destination());
         if (clear != Fault.NONE) {
             return new Preparation(Progress.REFUSED, Optional.empty(), Usage.none(), clear);
@@ -1187,10 +1201,17 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (newChunks < 0) {
             return new Preparation(Progress.REFUSED, Optional.empty(), Usage.none(), Fault.CAPACITY);
         }
-        boolean loaded = t.tickets.size() == censusChunks(t).size();
-        return new Preparation(loaded ? Progress.READY : Progress.PENDING, Optional.of(manifest),
-                new Usage(0, newChunks, t.tickets.size()), Fault.NONE);
+        return new Preparation(censusChunksHeld(t) ? Progress.READY : Progress.PENDING,
+                Optional.of(manifest(t, request)), new Usage(cells, newChunks, t.tickets.size()), Fault.NONE);
     }
+
+    private Manifest manifest(Transfer t, Request request) {
+        return new Manifest(request, journal.fingerprint(request), request.expected(), t.survey.hullBlocks(),
+                t.survey.occupiedColumns(), t.survey.hullFingerprint(), t.passengers, List.of());
+    }
+
+    /** Every chunk the count needs is held; a hull that shrank since leaves more held than it needs. */
+    private boolean censusChunksHeld(Transfer t) { return t.tickets.containsAll(censusChunks(t)); }
 
     /**
      * Never clears a landing site (ADR-0170 D5): the destination must still have a clear arrival, walked out of the
@@ -1318,7 +1339,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 return new Completion(id, handle, Progress.REFUSED, Usage.none(), Fault.CONFLICT);
             }
         }
-        return new Completion(id, handle, transfer.tickets.size() == censusChunks(transfer).size()
+        return new Completion(id, handle, censusChunksHeld(transfer)
                 ? Progress.READY : Progress.PENDING, Usage.none(), Fault.NONE);
     }
 
@@ -1400,7 +1421,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             return incomplete(manifest, handle, tick, new Usage(0, Math.max(0, added), t.tickets.size()));
         }
         int newChunks = 0;
-        if (t.tickets.size() < censusChunks(t).size()) {
+        if (!censusChunksHeld(t)) {
             newChunks = Math.max(0, ticketCensusChunks(t, WorkBudget.standard()));
         }
         if (t.source == null) { t.source = new PlanetCensus(sourceLevel.orElseThrow(), t.extent); }
