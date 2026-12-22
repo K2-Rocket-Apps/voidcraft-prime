@@ -30,12 +30,16 @@ final class WarpAudio {
     /**
      * A record arrived: sound its change, and start or stop the hum. When the player is no longer aboard the ship they
      * were told of, whatever is left of her sounds stops first (ADR-0171 Amendment 7).
+     *
+     * @param before the record the client held
+     * @param heard the record its sound is a change from ({@code WarpVisuals.heard}), nearly always the same
+     * @param after the record just received
      */
-    static void onRecord(Warp.CrewReport before, Warp.CrewReport after) {
+    static void onRecord(Warp.CrewReport before, Warp.CrewReport heard, Warp.CrewReport after) {
         if (before.aboard() && (!after.aboard() || before.ship() != after.ship())) {
             leave();
         }
-        WarpCues.on(before, after).ifPresent(cue -> CombatAudioClient.playToViewer(Optional.of(play(cue))));
+        WarpCues.on(heard, after).ifPresent(cue -> CombatAudioClient.playToViewer(Optional.of(play(cue))));
         boolean wanted = WarpCues.transitHum(after.progress());
         if (wanted && (hum == null || hum.isStopped())) {
             hum = new TransitHum();
@@ -82,7 +86,10 @@ final class WarpAudio {
         return new CuePlay(cue, (float) CombatCueProfile.oneShot(cue).volume(), 1.0f);
     }
 
-    /** The subspace hum: listener-relative, looping, faded in over a second and out over half a second. */
+    /**
+     * The subspace hum: listener-relative, looping, faded in over a second and out over half a second. It fades with
+     * the tunnel when the server falls silent, and rises again if a record comes before it is gone.
+     */
     private static final class TransitHum extends AbstractTickableSoundInstance {
 
         private static final float LEVEL = 0.55f;
@@ -116,7 +123,7 @@ final class WarpAudio {
 
         @Override
         public void tick() {
-            if (ending) {
+            if (ending || !WarpClient.visuals().hum(WarpClient.now())) {
                 volume -= LEVEL / 10f;
                 if (volume <= 0f) {
                     stop();

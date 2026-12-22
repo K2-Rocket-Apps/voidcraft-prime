@@ -171,7 +171,7 @@ public final class SpaceVisualsWitness {
             case "warp": {
                 dev.voidcraft.client.warp.WarpVisuals visuals =
                         dev.voidcraft.adapter.fabric.client.warp.WarpClient.visuals();
-                long now = System.nanoTime();
+                long now = dev.voidcraft.adapter.fabric.client.warp.WarpClient.now();
                 LOGGER.info(String.format(Locale.ROOT, "%s WARP %s ship=%d aboard=%s state=%s stretch=%.3f tunnel=%.3f"
                         + " flash=%.3f strip=%s", TAG, tag, visuals.report().ship(), visuals.report().aboard(),
                         visuals.current().state(), visuals.stretch(now, false), visuals.tunnel(now),

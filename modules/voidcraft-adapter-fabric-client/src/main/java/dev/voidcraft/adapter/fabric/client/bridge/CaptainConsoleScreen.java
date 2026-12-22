@@ -387,7 +387,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
      */
     private void drawWarpLine(GuiGraphics graphics) {
         dev.voidcraft.client.warp.WarpVisuals warp = dev.voidcraft.adapter.fabric.client.warp.WarpClient.visuals();
-        if (!warp.strip(System.nanoTime())) {
+        if (!warp.strip(dev.voidcraft.adapter.fabric.client.warp.WarpClient.now())) {
             return;
         }
         String line = Component.translatable("voidcraft.captain.warp_line", warp.headline()).getString();

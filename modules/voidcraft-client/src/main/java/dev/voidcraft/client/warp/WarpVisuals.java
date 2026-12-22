@@ -21,14 +21,16 @@ import java.util.Optional;
 public final class WarpVisuals {
 
     /**
-     * A busy record not renewed for this long ends: two and a half seconds, ten of the server's renewals (one every
-     * {@link CrewReport#RENEW_TICKS} ticks, 250 ms). Someone who leaves the ship is told so in the tick they leave
-     * ({@link CrewReport#left}), so this is only for a server that has stopped talking. It cannot safely be shorter: a
-     * server that stalls must not blink the tunnel out round the crew who are in it, and the longest tick on record
-     * round a warp and its arrival is 2.07 s, which may begin just as a renewal falls due (2.32 s of silence). Until
-     * ADR-0171 Amendment 7 it was ten seconds, and it was the only thing that ended a leaver's animation.
+     * A busy record not renewed for this long ends: ten seconds of a running game, forty of the server's renewals (one
+     * every {@link CrewReport#RENEW_TICKS} ticks, 250 ms). Someone who leaves the ship is told so in the tick they
+     * leave ({@link CrewReport#left}), so this is only for a server that has stopped talking, and it is long because
+     * one that stalls must not blink the tunnel out round the crew who are in it: single ticks of 4.67 s and 4.75 s are
+     * on record round a warp ({@code verification/2026-11-23-lan-playtest/latest.log}, {@code verification/warp-crew}).
+     * Time in the pause menu is not silence ({@link WarpClock}).
      */
-    public static final long STALE_NANOS = 10L * CrewReport.RENEW_TICKS * 50_000_000L;
+    public static final long STALE_NANOS = 40L * CrewReport.RENEW_TICKS * 50_000_000L;
+    /** Someone back aboard within this long of leaving has not heard her drive's present step end or begin. */
+    public static final long RETURN_NANOS = 1_000_000_000L;
     /** How long spin-up takes on screen (the server's 60 ticks). */
     public static final long SPIN_UP_NANOS = 3_000_000_000L;
     /** How long the tunnel takes to open after the bubble forms. */
@@ -47,6 +49,9 @@ public final class WarpVisuals {
     private long collapseAt = Long.MIN_VALUE;
     /** Whether the drive stood down while its player was aboard, so that is news to them. */
     private boolean stoodDown;
+    /** The last record before the one that said its player had left, and when that one came. */
+    private CrewReport beforeLeaving = report;
+    private long leftAt;
 
     /**
      * One record from the server (ADR-0171 Amendment 7). One about another ship than the last starts from nothing: her
@@ -55,7 +60,7 @@ public final class WarpVisuals {
      * crew. What they see of her from outside comes to them as a {@link Warp.Event} and is not kept here.
      *
      * @param next the record
-     * @param now the client's monotonic clock, nanoseconds
+     * @param now the clock ({@link WarpClock}), nanoseconds
      * @return whether it changed what is shown: false for a record out of its ship's order, or for one saying the
      *     player has left a ship they are not shown
      */
@@ -65,8 +70,11 @@ public final class WarpVisuals {
             if (!report.aboard() || next.ship() != report.ship()) {
                 return false;
             }
+            CrewReport last = report;
             invalidate();
             report = next;
+            beforeLeaving = last;
+            leftAt = now;
             return true;
         }
         boolean boarded = !report.aboard() || next.ship() != report.ship();
@@ -92,7 +100,7 @@ public final class WarpVisuals {
      * One record of the ship the player is aboard.
      *
      * @param progress the record
-     * @param now the client's monotonic clock, nanoseconds
+     * @param now the clock ({@link WarpClock}), nanoseconds
      */
     void accept(Progress progress, long now) {
         Objects.requireNonNull(progress, "progress");
@@ -100,6 +108,8 @@ public final class WarpVisuals {
             return;
         }
         State before = current.state();
+        // A tunnel that ended because the server fell silent is off the screen: it has nothing left to collapse.
+        boolean tunnelShown = before == State.TRANSIT && fresh(now);
         if (progress.state() != before || progress.request() != current.request()) {
             stateSince = now;
             stoodDown = progress.state() == State.IDLE;
@@ -107,7 +117,7 @@ public final class WarpVisuals {
                 flashAt = now;
                 flashRed = false;
             }
-            if (before == State.TRANSIT && progress.state() != State.TRANSIT) {
+            if (tunnelShown && progress.state() != State.TRANSIT) {
                 collapseAt = now;
                 flashAt = now;
                 flashRed = progress.dropCause() != DropCause.NONE && progress.dropCause() != DropCause.ABORTED
@@ -129,22 +139,28 @@ public final class WarpVisuals {
         collapseAt = Long.MIN_VALUE;
         shudderAt = Long.MIN_VALUE;
         stoodDown = false;
+        beforeLeaving = report;
+        leftAt = 0;
     }
 
     /**
+     * What the next record's sound is a change from ({@link WarpCues}). Someone told they left and told a moment later
+     * that they are aboard again, read off her for a tick on a slow connection, heard that step of her drive begin and
+     * does not hear it begin twice.
+     *
      * @param now the clock
-     * @return the report the next one's sound is a change from
+     * @return the last record, or the one before a leaving less than {@link #RETURN_NANOS} ago
      */
     public CrewReport heard(long now) {
-        return report;
+        return beforeLeaving.aboard() && now - leftAt <= RETURN_NANOS ? beforeLeaving : report;
     }
 
     /**
      * @param now the clock
-     * @return whether the subspace hum sounds
+     * @return whether the subspace hum sounds: in transit, and like the tunnel only while the server still says so
      */
     public boolean hum(long now) {
-        return WarpCues.transitHum(current);
+        return WarpCues.transitHum(current) && fresh(now);
     }
 
     /** @return the last record */

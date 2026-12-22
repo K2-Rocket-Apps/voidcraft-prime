@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.warp.WarpClock;
 import dev.voidcraft.client.warp.WarpPalette;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
@@ -39,12 +40,15 @@ public final class WarpClient {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-client");
     private static final WarpVisuals VISUALS = new WarpVisuals();
+    private static final WarpClock CLOCK = new WarpClock();
     private static final boolean VISUALS_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.visuals"));
     private static final boolean TUNNEL_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.tunnel"));
     private static final boolean DIAGNOSTICS = Boolean.getBoolean("voidcraft.bridgeDiagnostics");
     private static final int CYAN = 0x7FE6FF;
     private static final int AMBER = 0xFFC24D;
     private static final int RED = 0xFF5A5A;
+    /** Whether this connection has been said to send records this build cannot read. */
+    private static volatile boolean malformedTold;
 
     private WarpClient() {
     }
@@ -56,7 +60,7 @@ public final class WarpClient {
             try {
                 report = WarpPackets.readState(buffer);
             } catch (RuntimeException malformed) {
-                LOGGER.warn("Rejected a malformed warp progress record", malformed);
+                rejected("progress record", malformed);
                 return;
             }
             client.execute(() -> {
@@ -71,7 +75,7 @@ public final class WarpClient {
             try {
                 event = WarpPackets.readEvent(buffer);
             } catch (RuntimeException malformed) {
-                LOGGER.warn("Rejected a malformed warp event", malformed);
+                rejected("event", malformed);
                 return;
             }
             client.execute(() -> {
@@ -82,7 +86,7 @@ public final class WarpClient {
                         event.kind(), event.x(), event.y(), event.z(), event.radius()));
                 if (event.kind() == Warp.EventKind.TURBULENCE) {
                     // Her own crew's: the tunnel shudders and reddens, and the alarm sounds where they stand.
-                    VISUALS.shudder(System.nanoTime());
+                    VISUALS.shudder(now());
                     WarpAudio.onShudder();
                 } else {
                     WarpEventEffects.add(event, System.nanoTime());
@@ -95,6 +99,8 @@ public final class WarpClient {
         // Before the level drags its entities: a player placed aboard a hull that teleported (a warp jump, a drop-out)
         // is not dragged by the jump as well (VsClientDragGuard).
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            // Client ticks go on behind the pause menu: this is how the clock sees a pause no frame was drawn in.
+            now();
             if (client.player != null) {
                 VsClientDragGuard.guard(client.player).ifPresent(ship -> LOGGER.info(
                         "WARP-CLIENT drag guard: not dragged by ship {}'s teleport", ship));
@@ -108,9 +114,23 @@ public final class WarpClient {
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
     }
 
+    /**
+     * A server of another build sends a layout this one refuses, four times a second to a warping crew: it is said once
+     * a connection, not once a record.
+     */
+    private static void rejected(String what, RuntimeException malformed) {
+        if (!malformedTold) {
+            malformedTold = true;
+            LOGGER.warn("Rejected a malformed warp {}. Is the server running another build of Voidcraft? More on this"
+                    + " connection are not logged", what, malformed);
+        }
+    }
+
     private static void onRecord(Warp.CrewReport report) {
+        long now = now();
         Warp.CrewReport before = VISUALS.report();
-        if (!VISUALS.accept(report, System.nanoTime())) {
+        Warp.CrewReport heard = VISUALS.heard(now);
+        if (!VISUALS.accept(report, now)) {
             return;
         }
         Warp.Progress progress = report.progress();
@@ -123,16 +143,27 @@ public final class WarpClient {
                     progress.state(), progress.request(), progress.refusal(), progress.dropCause(),
                     progress.chargePermille(), progress.progressPermille(), progress.etaTicks(), report.ship());
         }
-        WarpAudio.onRecord(before, report);
+        WarpAudio.onRecord(before, heard, report);
     }
 
     private static void forget() {
         WarpAudio.reset();
         VISUALS.invalidate();
         WarpEventEffects.clear();
+        malformedTold = false;
     }
 
-    /** @return the visuals, read only by the sky pass and the harnesses */
+    /**
+     * The time to ask {@link #visuals()} for any amount at: not {@code System.nanoTime()}, which runs on through a
+     * paused game. Client thread only.
+     *
+     * @return nanoseconds of the running game
+     */
+    public static long now() {
+        return CLOCK.read(System.nanoTime(), Minecraft.getInstance().isPaused());
+    }
+
+    /** @return the visuals, read by the sky pass, the consoles and the harnesses, at {@link #now()} */
     public static WarpVisuals visuals() {
         return VISUALS;
     }
@@ -148,7 +179,7 @@ public final class WarpClient {
         if (!VISUALS_ON || !TUNNEL_ON) {
             return 0;
         }
-        long now = System.nanoTime();
+        long now = now();
         AccessibilityConfig access = AccessibilityHolder.get();
         double tunnel = VISUALS.tunnel(now);
         double stretch = VISUALS.stretch(now, access.motionReduced());
@@ -178,7 +209,7 @@ public final class WarpClient {
         if (!VISUALS_ON || minecraft.options.hideGui || minecraft.screen instanceof WarpPanelScreen) {
             return;
         }
-        long now = System.nanoTime();
+        long now = now();
         int width = minecraft.getWindow().getGuiScaledWidth();
         int height = minecraft.getWindow().getGuiScaledHeight();
         AccessibilityConfig access = AccessibilityHolder.get();

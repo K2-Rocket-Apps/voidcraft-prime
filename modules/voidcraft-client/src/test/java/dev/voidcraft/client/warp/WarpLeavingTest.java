@@ -235,8 +235,8 @@ class WarpLeavingTest {
     }
 
     /**
-     * On a slow connection a player can be read off her for a tick and back. The record ends and begins again; her drive
-     * did not start again, so its sound does not either.
+     * On a slow connection a player can be read off her for a tick and back. The record ends and begins again; her
+     * drive did not start again, so its sound does not either.
      */
     @Test
     void comingStraightBackDoesNotSoundTheSameStepAgain() {
