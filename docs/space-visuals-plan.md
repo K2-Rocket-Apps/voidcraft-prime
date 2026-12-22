@@ -165,7 +165,7 @@ The survey below is file-verified at the commit this work started from, `bfc6de3
 |---|---|---|---|
 | 6 | Bloom and glare on the enhanced path: the star's glare, engines, beams and shields | #260 after #249 | ADR-0060 D9's reduced-resolution target; off under shader packs and `flashReduced` |
 | 7 | Combat lit by the star: shield sheen, beam and hull-impact light tinted by the star's colour, debris lit by the sunlight pass | #255, #257 | reads `SunVisibility`, never decides anything |
-| 8 | Planet to orbit to surface: altitude-driven sky blend in the planet's dimension (stars fading in, clouds and rain fading out), the planet drawn underfoot, and the transfer itself | #39 (architecture), #41 (handoff) | the cube renderer and `BodyPresentation` are the visual half #40 asked for; the frames and transfer are not here |
+| 8 | Planet to orbit to surface: altitude-driven sky blend in the planet's dimension (stars fading in, clouds and rain fading out), the planet drawn underfoot, and the transfer itself | #39 (architecture), #41 (handoff) | the cube renderer and `BodyPresentation` are the visual half #40 asked for; the frames and transfer are not here. Rain and snow already fade out between y 300 and y 400 (ADR-0176 Amendment 1) |
 | 9 | Vacuum sound: muffle by the listener's compartment pressure (ADR-0034) rather than by dimension | a new issue | needs a client-visible pressure signal; Genesis filters every sound in space, which would be wrong inside a pressurised bridge |
 | 10 | A nebula kind: a coloured volume as content, drawn by the backdrop's method at its own position | a new issue (VISION D-008 extension) | ADR-0109's kinds are append-only |
 | 11 | Distant ships as lit glyphs beyond 192 m | #261 | disclosure-governed |

@@ -132,6 +132,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.space.SkyInspectionCommand.registerAll();
         // ADR-0126: black space, cube stars and planets, sunlight on hulls, and drifting dust.
         dev.voidcraft.adapter.fabric.client.space.SpaceDimensionEffects.registerAll();
+        // ADR-0176 D7: Luna and Mars without Earth's clouds and sunrise colours.
+        dev.voidcraft.adapter.fabric.client.space.PlanetSurfaceEffects.registerAll();
         dev.voidcraft.adapter.fabric.client.space.SpaceShaders.register();
         dev.voidcraft.adapter.fabric.client.space.SpaceSunlightPass.registerAll();
         dev.voidcraft.adapter.fabric.client.space.SpaceMotesRenderer.registerAll();

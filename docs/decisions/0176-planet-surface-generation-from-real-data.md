@@ -173,8 +173,8 @@ The client applies the same factor from the same bundled profile, so its movemen
 Seamless crossing between faces (plan PG7) is not decided here. Version 1 is a soft border. Also out of scope:
 
 - day-length patches;
-- sky effects beyond biome colours (blue sunsets, Phobos, Deimos, Earth's phases);
-- weather;
+- sky effects beyond biome colours and Amendment 1 (blue sunsets, Phobos, Deimos, Earth's phases);
+- weather of a planet's own, such as dust storms (Amendment 1 only keeps Earth's away);
 - hazards;
 - the outer moons.
 
@@ -198,3 +198,30 @@ Each has its own issue in the Planets, Sol and Hazards epics.
 - **Spherical voxel planets.** Rejected by D-008 and ADR-0163.
 - **Each planet at its own scale.** Rejected: sizes would stop comparing correctly, and Earth's binding already fixes
   one scale.
+
+## Amendment 1 (2026-12-22): Earth's weather and sky stay on Earth
+
+The owner saw it snow in space. Minecraft keeps one weather for the whole server and gives it to every world, at every
+height, and Luna and Mars used the Overworld's sky effects. Each of these was a separate way for Earth's weather or sky
+to show up elsewhere, and each was seen on a real server and client before it was changed
+(`scripts/world-weather-smoke.sh`, [`verification/world-weather/`](../../verification/world-weather/README.md)).
+
+**One rule, `WorldWeather`.** `voidcraft:space` and every planet surface with a profile have no weather. Every other
+world keeps its own.
+
+| Where | Change |
+|---|---|
+| `ServerLevelWeatherMixin` | A world with no weather starts dry and its weather cycle does not run. Before, Luna and Mars stormed with Earth, and a server started while it rained left space raining for good, so snow blocks formed there |
+| `ServerLevelWeatherMixin` | Rain starting or stopping is sent to the players in that world, not to every player on the server |
+| `LevelRendererWeatherMixin` | Rain, snow, their splashes and their sound thin out from 20 m below a world's build top to 80 m above it: y 300 to y 400 over Earth |
+| `ServerLevelWeatherHeightMixin` | A ship above that gathers no snow layers and fills no cauldrons |
+
+Space's biome is not changed: with no weather there, whether it is cold enough for snow no longer matters.
+
+**The sky of a surface.** Luna and Mars have dimension effects of their own (`PlanetSurfaceEffects`, named in their
+dimension types): no clouds and no orange fan at sunrise and sunset. `PlanetSky` draws no Earth moon over them, and the
+Sun at two thirds of its size over Mars, which is 1.524 times as far from it. The sky, fog and light colours were
+already each biome's own and stay as they are, so Mars keeps its tan dust haze. A new planet profile gets all of this
+when its dimension type names its own effects, which `PlanetDataTest` checks.
+
+Not changed: snow layers already in a saved world stay until someone clears them, and Earth is not drawn in Luna's sky.

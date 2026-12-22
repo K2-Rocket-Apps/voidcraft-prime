@@ -51,7 +51,9 @@
     "EntityRenderDispatcherDissolveMixin",
     "ItemInHandRendererDissolveMixin",
     "ClientLevelHullSkinMixin",
-    "GameRendererFlakKickMixin"
+    "GameRendererFlakKickMixin",
+    "LevelRendererWeatherMixin",
+    "LevelRendererPlanetSkyMixin"
   ],
   "injectors": {
     "defaultRequire": 1
