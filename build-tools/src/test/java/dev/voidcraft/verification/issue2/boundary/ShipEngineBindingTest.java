@@ -263,6 +263,37 @@ final class ShipEngineBindingTest {
     }
 
     @Test
+    void onlyTheClientBindingMayNameTheAdapter(@TempDir Path work) throws IOException {
+        String client = "voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/";
+        String use = "import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;\n";
+        assertEquals(List.of(CODE), codesFor(work.resolve("renderer"), client + "ShieldRenderer.java",
+                "package dev.voidcraft.adapter.fabric.client;\n" + use + "final class ShieldRenderer { }\n"));
+        // The same package is not enough: the binding is one class.
+        assertEquals(List.of(CODE), codesFor(work.resolve("beside"), client + "ship/ClientShips.java",
+                "package dev.voidcraft.adapter.fabric.client.ship;\n" + use + "final class ClientShips { }\n"));
+        assertEquals(List.of(), codesFor(work.resolve("binding"), client + "ship/VsClientShipEngine.java",
+                "package dev.voidcraft.adapter.fabric.client.ship;\n" + use + "final class VsClientShipEngine { }\n"));
+    }
+
+    @Test
+    void thePresentationModuleMayNotNameTheAdapterAtAll(@TempDir Path work) throws IOException {
+        assertEquals(List.of("DISALLOWED_MODULE_DEPENDENCY"), codesFor(work,
+                "voidcraft-client/src/main/java/dev/voidcraft/client/ship/VsClientShipEngine.java",
+                "package dev.voidcraft.client.ship;\n"
+                        + "import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;\n"
+                        + "final class VsClientShipEngine { }\n"));
+    }
+
+    @Test
+    void aClientMixinConfigInTheAdaptersPackageIsRefused(@TempDir Path work) throws IOException {
+        String config = "{\"package\": \"dev.voidcraft.adapter.vs.client.mixin\", \"client\": [\"HookMixin\"]}\n";
+        assertEquals(List.of(CODE), codesForResource(work.resolve("fabric"),
+                "voidcraft-adapter-fabric-client/src/main/resources/voidcraft.hooks.mixins.json", config));
+        assertEquals(List.of("DISALLOWED_MODULE_DEPENDENCY"), codesForResource(work.resolve("presentation"),
+                "voidcraft-client/src/main/resources/voidcraft.hooks.mixins.json", config));
+    }
+
+    @Test
     void aTestMayStillNameTheAdapter(@TempDir Path work) throws IOException {
         assertEquals(List.of(), codesFor(work,
                 "voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/HookTest.java",

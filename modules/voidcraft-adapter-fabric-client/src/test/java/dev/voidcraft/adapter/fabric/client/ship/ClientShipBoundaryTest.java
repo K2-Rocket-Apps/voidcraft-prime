@@ -96,6 +96,14 @@ class ClientShipBoundaryTest {
                 "// a test is held to it too: " + ENGINE_ADAPTER + ";\n");
         write(modules, "voidcraft-client/src/main/resources/voidcraft.client.mixins.json",
                 "{\"package\": \"" + ENGINE_ADAPTER + ".client.mixin\"}\n");
+        // No kind of text file is left out, nor one without an ending. Only what holds no text is.
+        String resources = "voidcraft-client/src/main/resources/";
+        List<String> texts = List.of("META-INF/services/dev.voidcraft.client.Engine", "engine.json5", "engine.kt",
+                "engine.md", "engine.toml", "pack.mcmeta");
+        for (String text : texts) {
+            write(modules, resources + text, "engine = " + ENGINE_ADAPTER + ".client.Held\n");
+        }
+        write(modules, resources + "picture.png", ENGINE);
         // None of these name it: prose, a longer package, another module, and the binding itself.
         write(modules, fabricClient + "Prose.java", "// Valkyrien Skies draws her blocks\n");
         write(modules, fabricClient + "LongerPackage.java", "import " + ENGINE_ADAPTER + "other.Held;\n");
@@ -103,7 +111,8 @@ class ClientShipBoundaryTest {
         write(modules, "voidcraft-adapter-fabric-client/src/main/java/" + BINDING + ".java",
                 "import " + ENGINE_ADAPTER + ".client.shield.Held;\n");
 
-        assertEquals(List.of(
+        List<String> expected = new ArrayList<>(texts.stream().map(text -> resources + text + ":1").toList());
+        expected.addAll(List.of(
                 fabricClient + "Comment.java:1",
                 fabricClient + "Descriptor.java:1",
                 fabricClient + "Imports.java:1",
@@ -112,8 +121,8 @@ class ClientShipBoundaryTest {
                 fabricClient + "StaticImport.java:1",
                 "voidcraft-client/src/main/java/dev/voidcraft/client/Presentation.java:1",
                 "voidcraft-client/src/main/resources/voidcraft.client.mixins.json:1",
-                "voidcraft-client/src/test/java/dev/voidcraft/client/PresentationTest.java:1"),
-                sourceOffenders(modules));
+                "voidcraft-client/src/test/java/dev/voidcraft/client/PresentationTest.java:1"));
+        assertEquals(expected.stream().sorted().toList(), sourceOffenders(modules).stream().sorted().toList());
     }
 
     @Test
