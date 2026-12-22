@@ -63,6 +63,8 @@ public final class WarpOutsideConductor {
     /** Seconds over which what is shown comes round to what the server says; the server says it every 0.25 s. */
     private static final double SETTLE_SECONDS = .15;
     private static final double BUILD_SECONDS = .3;
+    /** How far off the prototype's camera is that a shot shakes, in the ship's own units. */
+    private static final double KICK_FROM = 330;
 
     /** A flat shape of light: {@code warp_cards} draws it. {@code uCol2} is white for every one. */
     public static final class Card {
@@ -70,9 +72,9 @@ public final class WarpOutsideConductor {
         public static final int BEAM = 0;
         /** {@link #kind}: a square ring at {@link #from}, {@link #to} its half sizes. */
         public static final int BLAST = 1;
-        /** {@link #kind}: a glare that faces the eye. */
+        /** {@link #kind}: a glare that faces the eye, as wide as the first of {@link #to}. */
         public static final int GLARE = 2;
-        /** {@link #kind}: the square door ahead of her or behind. */
+        /** {@link #kind}: the square door ahead of her or behind. It faces the eye, and only its width counts. */
         public static final int DOOR = 3;
 
         /** {@code uKind}. */
@@ -469,6 +471,21 @@ public final class WarpOutsideConductor {
      * @param out the turn of their view, radians: to the side, and up
      */
     public void shake(long now, AccessibilityConfig access, double x, double y, double z, float[] out) {
+        out[0] = 0;
+        out[1] = 0;
+        int shown = count(now);
+        for (int i = 0; i < shown; i++) {
+            if (pictures[i].kind.waiting()) {
+                continue;
+            }
+            Frame frame = frame(i, now, access);
+            double dx = (x - frame.x) / frame.scale;
+            double dy = (y - frame.y) / frame.scale;
+            double dz = (z - frame.z) / frame.scale;
+            double turn = Math.min(1, KICK_FROM / Math.sqrt(dx * dx + dy * dy + dz * dz)) / KICK_FROM;
+            out[0] += (float) (frame.kick[0] * turn);
+            out[1] += (float) (frame.kick[1] * turn);
+        }
     }
 
     /** Fits the prototype's cage to a real hull: how large its unit is, and how high and long she is in it. */

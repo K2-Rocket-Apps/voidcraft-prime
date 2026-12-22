@@ -98,12 +98,27 @@ public final class OutsideView {
         rowX[3] = clip[12];
         rowY[3] = clip[13];
         rowW[3] = clip[15];
+        double volume = across(rowY, rowW, 1, backX) * rowX[0] + backX[1] * rowX[1] + backX[2] * rowX[2];
+        if (!(Math.abs(volume) > 1e-18)) {
+            return false;
+        }
+        across(rowY, rowW, 1 / volume, backX);
+        across(rowW, rowX, 1 / volume, backY);
+        across(rowX, rowY, 1 / volume, backW);
         depth[0] = (float) a;
         depth[1] = (float) b;
         depth[2] = (float) (far * .5);
         depth[3] = (float) (far * .98);
         pixel = (float) (2 / (high * height));
         return true;
+    }
+
+    /** The cross product of two rows times a number, and the first part of it again. */
+    private static double across(float[] a, float[] b, double times, float[] out) {
+        out[0] = (float) (((double) a[1] * b[2] - (double) a[2] * b[1]) * times);
+        out[1] = (float) (((double) a[2] * b[0] - (double) a[0] * b[2]) * times);
+        out[2] = (float) (((double) a[0] * b[1] - (double) a[1] * b[0]) * times);
+        return out[0];
     }
 
     private static double square(double x) {

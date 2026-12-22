@@ -14,6 +14,9 @@ public final class OutsideUniforms {
     public static final int STEPS = 12;
     public static final int FAST_STEPS = 6;
 
+    /** Nearer than this to the eye the shot lights nothing, metres: the room a viewer stands in keeps its own light. */
+    private static final float NEAR = 7;
+
     private OutsideUniforms() {
     }
 
@@ -77,6 +80,14 @@ public final class OutsideUniforms {
      * @param to where the uniforms go
      */
     public static void shine(Frame frame, OutsideView view, int width, int height, BoreUniforms.Sink to) {
+        to.numbers("uPixel", new float[] {1f / width, 1f / height});
+        to.numbers("uBackX", view.backX);
+        to.numbers("uBackY", view.backY);
+        to.numbers("uBackW", view.backW);
+        to.numbers("uLight", frame.light);
+        to.numbers("uLightAt", new float[] {0, 0, frame.lightAt, frame.lightReach});
+        to.numbers("uNear", new float[] {NEAR / frame.scale, 2 * NEAR / frame.scale});
+        view(view, to);
     }
 
     private static void view(OutsideView view, BoreUniforms.Sink to) {

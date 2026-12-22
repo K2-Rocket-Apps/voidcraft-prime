@@ -4,7 +4,7 @@
 
 in vec3 Position;        // a corner, 0 to 1
 
-uniform int uKind;       // 0 a box of light, 1 a square front across the axis, 2 a glare that faces the eye, 3 the door
+uniform int uKind;       // 0 a box of light, 1 a square front across the axis; 2 a glare and 3 the door face the eye
 uniform vec3 uB0;
 uniform vec3 uB1;
 uniform vec3 uRight;
@@ -22,10 +22,10 @@ void main() {
     vQ = Position.xy * 2.0 - 1.0;
     if (uKind == 0) {
         vP = mix(uB0, uB1, Position);
-    } else if (uKind == 2) {
-        vP = uB0 + (uRight * vQ.x + uUp * vQ.y) * uB1.x;
-    } else {
+    } else if (uKind == 1) {
         vP = vec3(uB0.xy + vQ * uB1.xy, uB0.z);
+    } else {
+        vP = uB0 + (uRight * vQ.x + uUp * vQ.y) * uB1.x;
     }
     vec4 q = vec4(vP - uEye, 1.0);
     float w = dot(uRowW, q);

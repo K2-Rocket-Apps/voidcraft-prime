@@ -256,10 +256,10 @@ public final class OutsidePlain {
             switch (card.kind) {
                 case Card.BEAM -> beam(view, card, strength);
                 case Card.BLAST -> ring(view, card, .72, .82, 1, strength * .5);
-                case Card.GLARE -> glare(view, card, strength * .5);
+                case Card.GLARE -> heart(view, card, .5, strength * .5, 0);
                 default -> {
                     // The door: its light, and its hard square rim.
-                    square(view, card, .62, strength * .45);
+                    heart(view, card, .62, strength * .45, .4);
                     ring(view, card, .58, .62, .66, card.amounts[1] * .8);
                 }
             }
@@ -293,7 +293,7 @@ public final class OutsidePlain {
         }
     }
 
-    /** A square ring across the axis, dark at its inner edge and its outer one. */
+    /** A square ring, dark at its inner edge and its outer one. */
     private void ring(OutsideView view, Card card, double inner, double bright, double outer, double strength) {
         float alpha = (float) clamp(strength);
         for (int side = 0; side < 4 && alpha > 0; side++) {
@@ -308,37 +308,30 @@ public final class OutsidePlain {
         }
     }
 
-    private void edge(OutsideView view, Card card, int side, double at1, float alpha, boolean back) {
+    /** Four faces from a bright middle to a darker edge. */
+    private void heart(OutsideView view, Card card, double wide, double strength, double left) {
+        float alpha = (float) clamp(strength);
+        for (int side = 0; side < 4 && alpha > 0 && take(); side++) {
+            put(view, card.from[0], card.from[1], card.from[2], alpha);
+            put(view, card.from[0], card.from[1], card.from[2], alpha);
+            edge(view, card, side, wide, (float) (alpha * left), false);
+        }
+    }
+
+    /** One side of a square: across her axis for a front, facing the eye for a glare and a door. */
+    private void edge(OutsideView view, Card card, int side, double wide, float alpha, boolean back) {
         for (int i = 0; i < 2; i++) {
             int corner = side + (back ? 1 - i : i) & 3;
-            put(view, card.from[0] + card.to[0] * (corner == 0 || corner == 3 ? -at1 : at1),
-                    card.from[1] + card.to[1] * (corner < 2 ? -at1 : at1), card.from[2], alpha);
-        }
-    }
-
-    private void square(OutsideView view, Card card, double wide, double strength) {
-        float alpha = (float) clamp(strength);
-        for (int side = 0; side < 4 && alpha > 0 && take(); side++) {
-            put(view, card.from[0], card.from[1], card.from[2], alpha);
-            put(view, card.from[0], card.from[1], card.from[2], alpha);
-            edge(view, card, side, wide, alpha * .4f, false);
-        }
-    }
-
-    /** Four faces from a bright middle to a dark edge, facing the eye. */
-    private void glare(OutsideView view, Card card, double strength) {
-        float alpha = (float) clamp(strength);
-        double wide = card.to[0] * .5;
-        for (int side = 0; side < 4 && alpha > 0 && take(); side++) {
-            put(view, card.from[0], card.from[1], card.from[2], alpha);
-            put(view, card.from[0], card.from[1], card.from[2], alpha);
-            for (int i = 0; i < 2; i++) {
-                int corner = side + i & 3;
-                double u = corner == 0 || corner == 3 ? -wide : wide;
-                double v = corner < 2 ? -wide : wide;
+            double u = corner == 0 || corner == 3 ? -wide : wide;
+            double v = corner < 2 ? -wide : wide;
+            if (card.kind == Card.BLAST) {
+                put(view, card.from[0] + card.to[0] * u, card.from[1] + card.to[1] * v, card.from[2], alpha);
+            } else {
+                u *= card.to[0];
+                v *= card.to[0];
                 put(view, card.from[0] + view.right[0] * u + view.up[0] * v,
                         card.from[1] + view.right[1] * u + view.up[1] * v,
-                        card.from[2] + view.right[2] * u + view.up[2] * v, 0);
+                        card.from[2] + view.right[2] * u + view.up[2] * v, alpha);
             }
         }
     }
