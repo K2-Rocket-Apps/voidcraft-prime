@@ -103,6 +103,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -256,6 +257,13 @@ public final class VsShipAdapter {
             "voidcraft_ship_physics_residency",
             Comparator.comparingLong(ChunkPos::toLong),
             ShipPhysicsResidency.TICKET_LIFESPAN_TICKS);
+
+    /**
+     * How long before a tick is due to end it has to start for the engine to find time in it to save chunks. It saves
+     * them only until the tick is due to end, so in one that starts late, as they do while the server catches up, it
+     * saves none. Half a tick is more than {@link ShipBlockResidency#RELEASE_CHUNKS_PER_TICK} take.
+     */
+    private static final long TIME_TO_SPARE_MILLIS = 25L;
 
     /** Which shipyard regions {@link #BLOCK_RESIDENCY_TICKET} holds, and how wide. */
     private final ShipBlockResidency<ServerLevel> blockResidency = new ShipBlockResidency<>(
@@ -1416,7 +1424,7 @@ public final class VsShipAdapter {
             }
             promote(record);
         }
-        blockResidency.settle(true);
+        blockResidency.settle(server.getNextTickTime() - Util.getMillis() >= TIME_TO_SPARE_MILLIS);
 
         for (VsShipRecord record : List.copyOf(byEngineId.values())) {
             if (!record.seenThisReconciliation()) { record.capitalDrag().workload().forget(); }

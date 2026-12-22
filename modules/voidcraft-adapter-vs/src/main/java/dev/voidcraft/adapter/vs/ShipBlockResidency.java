@@ -54,11 +54,17 @@ final class ShipBlockResidency<L> {
     static final int GROW_CHUNKS_PER_TICK = 160;
 
     /**
-     * The chunks a tick that may be let go of. The engine saves each one, at about 0.6 ms, in what time a tick has left
-     * over, and once more than 2,000 are waiting it saves the excess in one tick whatever that costs. At this rate two
-     * Endeavours never come near that, even on a machine that finds the time for only half of it.
+     * The chunks a tick that may be let go of. The engine saves each one, at about 0.4 ms, in what time a tick has left
+     * over, and once more than 2,000 are waiting it saves the excess in one tick whatever that costs.
      */
     static final int RELEASE_CHUNKS_PER_TICK = 40;
+
+    /**
+     * The same for a tick that starts late, in which the engine saves nothing. What is let go of then only waits, and a
+     * match that starts while the last one's ships are let go of runs late for some seconds. It is not zero, so that a
+     * server that is always late does not hold the chunks of gone ships for good.
+     */
+    static final int RELEASE_CHUNKS_PER_LATE_TICK = 4;
 
     /** The radius of no ticket: one step narrower than the last that holds a chunk. */
     private static final int NOTHING = -RIM_CHUNKS - 1;
@@ -89,22 +95,22 @@ final class ShipBlockResidency<L> {
 
     /**
      * So many chunks a tick. A ring dearer than that is taken whole, because a ticket cannot hold part of one, and the
-     * ticks it cost are then waited for.
+     * ticks after it pay for it before the next.
      */
     private static final class Budget {
-        private final double perTick;
-        private double paidUntil;
+        private int perTick;
+        private int owed;
 
-        private Budget(int perTick) {
-            this.perTick = perTick;
+        private void startTick(int chunks) {
+            perTick = chunks;
+            owed = Math.max(0, owed - chunks);
         }
 
-        private boolean spend(int chunks, long now) {
-            double ticks = chunks / perTick;
-            if (paidUntil > now && paidUntil + ticks > now + 1) {
+        private boolean spend(int chunks) {
+            if (owed > 0 && owed + chunks > perTick) {
                 return false;
             }
-            paidUntil = Math.max(paidUntil, now) + ticks;
+            owed += chunks;
             return true;
         }
     }
@@ -112,8 +118,8 @@ final class ShipBlockResidency<L> {
     private final Tickets<L> tickets;
     /** In the order they were first held, which is the order they are let go of in. */
     private final Map<Place<L>, Region> regions = new LinkedHashMap<>();
-    private final Budget growing = new Budget(GROW_CHUNKS_PER_TICK);
-    private final Budget releasing = new Budget(RELEASE_CHUNKS_PER_TICK);
+    private final Budget growing = new Budget();
+    private final Budget releasing = new Budget();
     private long now;
 
     ShipBlockResidency(Tickets<L> tickets) {
@@ -145,6 +151,8 @@ final class ShipBlockResidency<L> {
      * @param timeToSpare whether the engine will find time this tick to save chunks nobody holds
      */
     void settle(boolean timeToSpare) {
+        growing.startTick(GROW_CHUNKS_PER_TICK);
+        releasing.startTick(timeToSpare ? RELEASE_CHUNKS_PER_TICK : RELEASE_CHUNKS_PER_LATE_TICK);
         grow();
         release();
         now++;
@@ -156,7 +164,7 @@ final class ShipBlockResidency<L> {
             var next = regions.entrySet().stream()
                     .filter(entry -> asked(entry.getValue()) && entry.getValue().margin() < MARGIN_CHUNKS)
                     .min(Comparator.comparingInt(entry -> entry.getValue().margin())).orElse(null);
-            if (next == null || !growing.spend(ring(next.getValue().radius + 1), now)) {
+            if (next == null || !growing.spend(ring(next.getValue().radius + 1))) {
                 return;
             }
             resize(next.getKey(), next.getValue(), next.getValue().radius + 1);
@@ -171,7 +179,7 @@ final class ShipBlockResidency<L> {
             // A hull that grew to one side has a new middle. What the old one holds is hers still, so it costs nothing
             // to stop holding it twice.
             int radius = !asked(region) && insideAnother(place, region) ? NOTHING : region.radius;
-            while (radius > due(region) && releasing.spend(ring(radius), now)) {
+            while (radius > due(region) && releasing.spend(ring(radius))) {
                 radius--;
             }
             if (radius == NOTHING) {
