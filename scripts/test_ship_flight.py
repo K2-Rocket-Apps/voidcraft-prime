@@ -794,6 +794,24 @@ class TheRecorder(unittest.TestCase):
             self.assertEqual([(1, [("halcyon", "ATMOSPHERE"), ("strake", "ATMOSPHERE"), ("strake", "SPACE")])],
                              record.missing(out, ships, envs, (1,), 2))
 
+    def test_six_small_hulls_fly_on_one_server(self):
+        record = load("ship-flight-baseline")
+        ships = ("drone", "tow-tug", "tow-corvette", "fleet-corvette", "hangar-shuttle", "hangar-escape-pod")
+        booted = []
+
+        def boot(wanted, run, heap, log):
+            booted.append((run, len(wanted), heap))
+            log.write_text("\n".join(line for name, env in wanted for line in fly(Ship(name, env=env), run=run)))
+
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(record, "boot", boot), \
+                contextlib.redirect_stdout(io.StringIO()) as said, unittest.mock.patch.object(sys, "argv", [
+                    "", "fly", "--ships", *ships, "--together", "6", "--boots", "1", "--heap", "4G",
+                    "--out", folder, "--logs", folder]):
+            self.assertEqual(0, record.main())
+            self.assertEqual(12, len(list(pathlib.Path(folder, "raw").iterdir())))
+        self.assertEqual([(1, 12, "4G")], booted)
+        self.assertIn("12 flights left", said.getvalue())
+
     def test_the_kept_samples_do_not_overwrite_another_run(self):
         record = load("ship-flight-baseline")
         with tempfile.TemporaryDirectory() as folder:
