@@ -52,7 +52,8 @@ class Ship:
                 strength = self.lift if axis == 1 else self.accel
                 self.v[axis] += strength * push[self.told][1] * dt
             elif not (self.coast and axis != 1 and self.told == "stop"):
-                change = self.brake * dt
+                # Emergency Stop brakes on every axis with all she has; All Stop is gentler.
+                change = self.brake * (3.0 if self.told == "estop" else 1.0) * dt
                 self.v[axis] = math.copysign(max(0.0, abs(self.v[axis]) - change), self.v[axis])
             if axis == 1:
                 if self.told in turn and turn[self.told][0] == 1:

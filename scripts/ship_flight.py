@@ -1,0 +1,498 @@
+#!/usr/bin/env python3
+"""How a ship flies, measured from a server's own `inspect flight` output, and whether two recordings agree.
+
+`ship-flight-baseline.py` flies the programme below on a real server and keeps every sample; this module turns those
+samples into numbers and refuses any it cannot trust. `ship-flight-compare.py` compares two recordings. Time is the
+ship's own physics steps, not the clock on the wall, so a slow machine does not make a ship look slow.
+"""
+import collections
+import csv
+import dataclasses
+import gzip
+import hashlib
+import io
+import json
+import math
+import re
+import statistics
+
+FORMAT = "voidcraft.ship-flight/1"
+ENVIRONMENTS = {"ATMOSPHERE": "overworld", "SPACE": "space"}
+
+Leg = collections.namedtuple("Leg", "name maneuver seconds")
+
+# What every ship is told to do, in order. `maneuver` is the word `/voidcraftdev helm <ship>` takes. Whatever a leg
+# leaves behind, the next one is there to clear, so each measurement starts from a ship that is level and slow.
+PROGRAMME = (
+    Leg("up", "up", 4), Leg("up_stop", "stop", 8),
+    Leg("down", "down", 3), Leg("down_stop", "stop", 8),
+    Leg("hover", "stop", 8),
+    Leg("port", "port", 4), Leg("port_halt", "estop", 8),
+    Leg("starboard", "starboard", 4), Leg("starboard_halt", "estop", 8),
+    Leg("reverse", "back", 4), Leg("reverse_halt", "estop", 8),
+    Leg("forward", "forward", 8), Leg("all_stop", "stop", 20), Leg("forward_halt", "estop", 10),
+    Leg("forward_again", "forward", 8), Leg("emergency_stop", "estop", 15),
+    Leg("yaw_left", "yawleft", 6), Leg("yaw_left_stop", "stop", 5),
+    Leg("yaw_right", "yawright", 6), Leg("yaw_right_stop", "stop", 5),
+    Leg("pitch_up", "pitchup", 5), Leg("pitch_up_stop", "stop", 5),
+    Leg("pitch_down", "pitchdown", 5), Leg("pitch_down_stop", "stop", 5),
+    Leg("roll_left", "rollleft", 5), Leg("roll_left_stop", "stop", 5),
+    Leg("roll_right", "rollright", 5), Leg("roll_right_stop", "stop", 5),
+)
+
+# Speeds are measured along the way she was told to go: (axis, sign) on her bow, port and the world's up.
+PUSHES = {"up": ("up", 1), "down": ("up", -1), "port": ("port", 1), "starboard": ("port", -1),
+          "reverse": ("bow", -1), "forward": ("bow", 1)}
+# Turns are right handed about her own axes: +X is port, so pitching the bow up is a negative turn about it.
+TURNS = {"yaw_left": (1, 1), "yaw_right": (1, -1), "pitch_up": (0, -1), "pitch_down": (0, 1),
+         "roll_left": (2, -1), "roll_right": (2, 1)}
+
+ONSET = 0.5          # seconds of a push left out of its fit: the order reaching the engines
+FIT = 2.5            # seconds of a push that are fitted, before air has much to say about it
+SETTLED = 1.0        # seconds at the end of a turn that count as the rate or the angle she held
+STOPPED = 0.1        # m/s, below which she counts as stopped
+LONGEST_GAP = 0.5    # seconds without a sample that a leg may hold
+TICKS_A_SECOND = (18.0, 22.0)  # the Helm decides once a server tick, so a slow server is a different pilot
+
+# What a sample cannot show, from the digits `inspect flight` prints and one physics step of time.
+STEP = 1.0 / 60.0
+KINDS = {
+    "acceleration": ("m/s^2", 0.001), "speed": ("m/s", 0.001), "time": ("s", STEP), "distance": ("m", 0.02),
+    "rate": ("deg/s", math.degrees(1e-4)), "angle": ("deg", 0.01), "drift": ("m", 0.02), "mass": ("kg", 1.0),
+    "blocks": ("blocks", 0.0),
+}
+MEASURES = collections.OrderedDict(mass="mass", blocks="blocks")
+for _push in PUSHES:
+    MEASURES[_push + ".acceleration"] = "acceleration"
+    MEASURES[_push + ".speed"] = "speed"
+MEASURES.update({
+    "forward.acceleration_at_end": "acceleration",
+    "forward.all_stop_time": "time", "forward.all_stop_distance": "distance", "forward.all_stop_speed_left": "speed",
+    "forward.emergency_stop_time": "time", "forward.emergency_stop_distance": "distance",
+    "forward.emergency_stop_speed_left": "speed", "hover.drift": "drift",
+})
+for _turn in TURNS:
+    MEASURES[_turn + ".rate"] = "rate"
+    MEASURES[_turn + ".time_to_rate"] = "time"
+    if not _turn.startswith("yaw"):
+        MEASURES[_turn + ".held_angle"] = "angle"
+# Near nothing by design, so their scatter is an amount and not a share of the value.
+ABSOLUTE = {"hover.drift", "forward.all_stop_speed_left", "forward.emergency_stop_speed_left"}
+
+# The widest difference two honest recordings of one ship should show, in standard deviations of that difference.
+# A whole fleet is about 2,000 numbers; five deviations leaves well under one false alarm in ten such comparisons.
+DEVIATIONS = 5.0
+
+
+class BadRecording(Exception):
+    """The evidence cannot be used, and why."""
+
+
+def unit_of(name):
+    return KINDS[MEASURES[name]][0]
+
+
+def programme_digest():
+    text = ";".join(f"{leg.name},{leg.maneuver},{leg.seconds}" for leg in PROGRAMME)
+    text += f"|{ONSET},{FIT},{SETTLED},{STOPPED}"
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+Sample = collections.namedtuple("Sample", "step tick x y z heading pitch roll vx vy vz wx wy wz mass")
+
+
+@dataclasses.dataclass
+class Flight:
+    """One ship flying the programme once: its samples, leg by leg."""
+
+    ship: str
+    env: str
+    run: int
+    blocks: int
+    legs: dict
+
+    @property
+    def what(self):
+        return f"{self.ship} in {ENVIRONMENTS.get(self.env, self.env)}, run {self.run}"
+
+
+# ---------------------------------------------------------------------------------------------- reading a server log
+
+NUMBER = r"([+-]?\d+(?:\.\d+)?)"
+PREFIX = re.compile(r"^\[[^\]]*\] \[[^\]]*\]:? (?:\([^)]*\) )?(.*)$")
+MARK = re.compile(r"FLIGHTBASE (SHIP|LEG|END) (\S+)(.*)$")
+POSE = re.compile(
+    r"^9 pose: at \(" + ", ".join([NUMBER] * 3) + r"\) heading " + NUMBER + " pitch " + NUMBER + " roll " + NUMBER
+    + r" deg \(up\.y " + NUMBER + r"\) \| v \(" + ", ".join([NUMBER] * 3) + r"\) m/s \| omega ship \(pitch "
+    + NUMBER + ", yaw " + NUMBER + ", roll " + NUMBER + r"\) rad/s \| mass " + NUMBER + r" kg$")
+ENGINE = re.compile(r"^6 physics consumed: engineShip=(\d+) .*physTick=(\d+) delta=([\d.]+)s$")
+
+
+def read_log(lines):
+    """Every flight in a server log, in the order the ships were named.
+
+    :raises BadRecording: when a flight is cut short, or a line does not say what this module was written to read
+    """
+    flights, by_engine, ended, order = {}, {}, set(), []
+    leg, block = None, {}
+    for line in lines:
+        prefixed = PREFIX.match(line.rstrip("\n"))
+        if not prefixed:
+            continue
+        text = prefixed.group(1)
+        mark = MARK.search(text)
+        if mark:
+            kind, name, rest = mark.groups()
+            if kind == "SHIP":
+                said = dict(pair.split("=", 1) for pair in rest.split())
+                key = (name, said["env"], int(said["run"]))
+                if key in flights:
+                    raise BadRecording(f"{name} was flown twice under one name: {rest.strip()}")
+                if said["env"] not in ENVIRONMENTS:
+                    raise BadRecording(f"{name}: no such env as {said['env']}")
+                flights[key] = Flight(name, said["env"], int(said["run"]), int(said["blocks"]), {})
+                by_engine[int(said["engine"])] = flights[key]
+                order.append(key)
+                leg = None
+            elif kind == "LEG":
+                leg = name
+                for key in order:
+                    if key not in ended:
+                        flights[key].legs[leg] = []
+            else:
+                ended.update(key for key in order if key[0] == name)
+            continue
+        if text.startswith("1 helm: "):
+            block = {}
+        elif text.startswith("1a nav: "):
+            env = re.search(r" env=(\w+)", text)
+            block["env"] = env and env.group(1)
+        elif text.startswith("2 demand: "):
+            tick = re.search(r"\(tick (\d+)\)$", text)
+            block["tick"] = tick and int(tick.group(1))
+        elif text.startswith("6 physics consumed: "):
+            engine = ENGINE.match(text)
+            if not engine:
+                raise BadRecording(f"unreadable physics line: {text}")
+            block["engine"], block["step"] = int(engine.group(1)), int(engine.group(2))
+            if abs(float(engine.group(3)) - STEP) > 1e-5:
+                raise BadRecording(f"a physics step of {engine.group(3)} s, not 1/60 s: {text}")
+        elif text.startswith("7 body: "):
+            block["static"] = "static=true" in text
+        elif text.startswith("9 pose: "):
+            pose = POSE.match(text)
+            if not pose:
+                raise BadRecording(f"unreadable pose, or not in m, m/s, rad/s and kg: {text}")
+            flight = by_engine.get(block.get("engine"))
+            if flight and leg and leg in flight.legs and "tick" in block:
+                if block.get("env") != flight.env:
+                    raise BadRecording(f"{flight.what}: she is in env={block.get('env')} during {leg}")
+                if block.get("static"):
+                    raise BadRecording(f"{flight.what}: the engine holds her static during {leg}")
+                values = [float(group) for group in pose.groups()]
+                del values[6]  # up.y says nothing pitch and roll do not
+                flight.legs[leg].append(Sample(block["step"], block["tick"], *values))
+            block = {}
+    for key in order:
+        if key not in ended:
+            last = list(flights[key].legs)[-1:] or ["nothing"]
+            raise BadRecording(f"{flights[key].what}: the log is cut short, it ends after {last[0]}")
+    return [flights[key] for key in order]
+
+
+# ------------------------------------------------------------------------------------------------- measuring a flight
+
+def _legs(flight):
+    """Each leg as (seconds since its order, sample), with the next leg's first sample closing it."""
+    missing = [leg.name for leg in PROGRAMME if leg.name not in flight.legs]
+    if missing:
+        raise BadRecording(f"{flight.what}: never flown: {', '.join(missing)}")
+    whole = {}
+    for leg, after in zip(PROGRAMME, PROGRAMME[1:] + (None,)):
+        samples = flight.legs[leg.name] + (flight.legs[after.name][:1] if after else [])
+        if len(samples) < 2:
+            raise BadRecording(f"{flight.what}: no sample for {leg.name}")
+        kept = [samples[0]]
+        for sample in samples[1:]:
+            if sample.step < kept[-1].step or sample.tick < kept[-1].tick:
+                raise BadRecording(f"{flight.what}: time runs backwards during {leg.name}")
+            if sample.step > kept[-1].step:
+                kept.append(sample)
+        timed = [((sample.step - kept[0].step) * STEP, sample) for sample in kept]
+        gap = max((b[0] - a[0] for a, b in zip(timed, timed[1:])), default=0.0)
+        if gap > LONGEST_GAP:
+            raise BadRecording(f"{flight.what}: {leg.name} has no sample for {gap:.2f} s")
+        covered = timed[-1][0]
+        if covered < leg.seconds - LONGEST_GAP:
+            raise BadRecording(f"{flight.what}: {leg.name} has no sample for its last {leg.seconds - covered:.2f} s")
+        pace = (kept[-1].tick - kept[0].tick) / covered
+        if not TICKS_A_SECOND[0] <= pace <= TICKS_A_SECOND[1]:
+            raise BadRecording(f"{flight.what}: {pace:.1f} server ticks a second during {leg.name}, not 20")
+        whole[leg.name] = timed
+    return whole
+
+
+def _along(axis, sign, heading):
+    turned = math.radians(heading)
+    x, y, z = {"bow": (-math.sin(turned), 0.0, math.cos(turned)), "port": (math.cos(turned), 0.0, math.sin(turned)),
+               "up": (0.0, 1.0, 0.0)}[axis]
+    return lambda sample: sign * (sample.vx * x + sample.vy * y + sample.vz * z)
+
+
+def _slope(points):
+    if len(points) < 3:
+        raise BadRecording("too few samples to fit a line to")
+    return statistics.linear_regression([t for t, _ in points], [v for _, v in points]).slope
+
+
+def _at(points, when):
+    """The value at a time, on the straight line between the samples either side of it."""
+    for (t0, v0), (t1, v1) in zip(points, points[1:]):
+        if t0 <= when <= t1:
+            return v0 + (v1 - v0) * (when - t0) / (t1 - t0)
+    return points[-1][1] if when > points[-1][0] else points[0][1]
+
+
+def _first(points, reached):
+    """When `reached` first becomes zero or more, between samples."""
+    for (t0, v0), (t1, v1) in zip(points, points[1:]):
+        if reached(v0) >= 0:
+            return t0
+        if reached(v1) >= 0:
+            return t0 + (t1 - t0) * -reached(v0) / (reached(v1) - reached(v0))
+    return None
+
+
+def _stop(timed, seconds):
+    """(time, distance, speed left): the first two are None for a ship that was still moving when the leg ended."""
+    speeds = [(t, math.dist((s.vx, s.vy, s.vz), (0, 0, 0))) for t, s in timed]
+    when = _first(speeds, lambda speed: STOPPED - speed)
+    left = _at(speeds, seconds)
+    if when is None:
+        return None, None, left
+    there = [_at([(t, getattr(s, axis)) for t, s in timed], when) for axis in "xyz"]
+    start = timed[0][1]
+    return when, math.dist((start.x, start.y, start.z), there), left
+
+
+def measure(flight):
+    """What one flight shows, as {name: {"value": number, "unit": text}}. What she did not do is left out.
+
+    :raises BadRecording: when the samples cannot carry the measurement
+    """
+    legs, seconds = _legs(flight), {leg.name: leg.seconds for leg in PROGRAMME}
+    found = {"mass": legs["hover"][-1][1].mass, "blocks": flight.blocks}
+    for name, (axis, sign) in PUSHES.items():
+        along = _along(axis, sign, legs[name][0][1].heading)
+        speeds = [(t, along(sample)) for t, sample in legs[name]]
+        found[name + ".acceleration"] = _slope([(t, v) for t, v in speeds if ONSET <= t <= ONSET + FIT])
+        found[name + ".speed"] = _at(speeds, seconds[name])
+        if name == "forward":
+            found[name + ".acceleration_at_end"] = _slope([(t, v) for t, v in speeds if t >= seconds[name] - 1.5])
+    for name in ("all_stop", "emergency_stop"):
+        time, distance, left = _stop(legs[name], seconds[name])
+        if time is not None:
+            found[f"forward.{name}_time"], found[f"forward.{name}_distance"] = time, distance
+        found[f"forward.{name}_speed_left"] = left
+    start, end = legs["hover"][0][1], legs["hover"][-1][1]
+    found["hover.drift"] = math.dist((start.x, start.y, start.z), (end.x, end.y, end.z))
+    for name, (axis, sign) in TURNS.items():
+        rates = [(t, math.degrees(sign * (s.wx, s.wy, s.wz)[axis])) for t, s in legs[name]]
+        settled = [(t, s) for t, s in legs[name] if t >= seconds[name] - SETTLED]
+        if name.startswith("yaw"):
+            rate = statistics.fmean(v for t, v in rates if t >= seconds[name] - SETTLED)
+        else:
+            rate = max(v for _, v in rates)
+            angle = statistics.fmean(s.pitch if axis == 0 else s.roll for _, s in settled)
+            found[name + ".held_angle"] = angle * (-sign if axis == 0 else sign)
+        found[name + ".rate"] = rate
+        if rate > math.degrees(0.001):
+            found[name + ".time_to_rate"] = _first(rates, lambda v: v - 0.9 * rate)
+    return {name: {"value": found[name], "unit": unit_of(name)} for name in MEASURES if name in found}
+
+
+# --------------------------------------------------------------------------------------------- keeping the raw samples
+
+def write_raw(path, flight):
+    """Every sample as compressed CSV; the same flight always gives the same bytes."""
+    text = io.StringIO()
+    text.write(f"# {FORMAT} ship={flight.ship} env={flight.env} run={flight.run} blocks={flight.blocks}\n")
+    rows = csv.writer(text, lineterminator="\n")
+    rows.writerow(("leg",) + Sample._fields)
+    for leg, samples in flight.legs.items():
+        rows.writerows((leg,) + sample for sample in samples)
+    text.write("# end\n")
+    with open(path, "wb") as out, gzip.GzipFile("", "wb", fileobj=out, mtime=0) as packed:
+        packed.write(text.getvalue().encode())
+
+
+def read_raw(path):
+    """
+    :raises BadRecording: when the file is cut short or is not one of these
+    """
+    try:
+        with gzip.open(path, "rt", encoding="utf-8", newline="") as packed:
+            lines = packed.read().splitlines()
+    except (OSError, EOFError, UnicodeDecodeError) as bad:
+        raise BadRecording(f"{path} cannot be read whole: {bad}") from bad
+    head = re.fullmatch(r"# (\S+) ship=(\S+) env=(\w+) run=(\d+) blocks=(\d+)", lines[0] if lines else "")
+    if not head or head.group(1) != FORMAT or lines[-1] != "# end":
+        raise BadRecording(f"{path} is not a whole {FORMAT} file")
+    legs = {}
+    for row in csv.reader(lines[2:-1]):
+        legs.setdefault(row[0], []).append(Sample(int(row[1]), int(row[2]), *map(float, row[3:])))
+    return Flight(head.group(2), head.group(3), int(head.group(4)), int(head.group(5)), legs)
+
+
+# ----------------------------------------------------------------------------------------- recordings and comparing them
+
+def _scatter(name, values):
+    """The standard deviation of repeats: a share of the mean for most, an amount for what should be nothing."""
+    deviation = statistics.stdev(values)
+    if name in ABSOLUTE:
+        return deviation
+    mean = abs(statistics.fmean(values))
+    return deviation / mean if mean else 0.0
+
+
+def _tolerance(name, values, fleet_scatter):
+    """How far another recording's mean may be from this one's. See the README for the arithmetic."""
+    size = 1.0 if name in ABSOLUTE else abs(statistics.fmean(values))
+    deviation = max(_scatter(name, values), fleet_scatter) * size
+    return DEVIATIONS * deviation * math.sqrt(2.0 / len(values)) + KINDS[MEASURES[name]][1]
+
+
+def _summary(name, values, fleet_scatter):
+    return {"unit": unit_of(name), "values": values, "mean": round(statistics.fmean(values), 6),
+            "spread": round(max(values) - min(values), 6), "fleet_scatter": fleet_scatter,
+            "tolerance": round(_tolerance(name, values, fleet_scatter), 6)}
+
+
+def recording(ship, flights, commit, **about):
+    """One ship's recording from two or more flights in each environment.
+
+    A measurement only some repeats could make, such as the time to stop of a ship that stopped once, is not a
+    property of the ship: it is listed under `unrepeatable` and never compared.
+    """
+    made = {"format": FORMAT, "ship": ship, "commit": commit, "programme": programme_digest(), **about,
+            "environments": {}}
+    for env in sorted({flight.env for flight in flights}):
+        measured = [measure(f) for f in sorted((f for f in flights if f.env == env), key=lambda f: f.run)]
+        if len(measured) < 2:
+            raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: {len(measured)} repeat, and a spread needs at least 2")
+        here = made["environments"][ENVIRONMENTS[env]] = {"measurements": {}, "unrepeatable": {}}
+        for name in MEASURES:
+            values = [round(m[name]["value"], 6) for m in measured if name in m]
+            if len(values) == len(measured):
+                here["measurements"][name] = _summary(name, values, 0.0)
+            elif values:
+                here["unrepeatable"][name] = values
+    return check(made)
+
+
+def pool_tolerances(recordings):
+    """Give every ship the scatter of the whole fleet, in place, where it is wider than her own.
+
+    Two repeats that happen to agree say little about how far a third would land. Every ship is flown by the same
+    recorder on the same machine, so the fleet's repeats together say how much a measurement of this kind scatters.
+    """
+    groups = collections.defaultdict(list)
+    for made in recordings:
+        for env, here in made["environments"].items():
+            for name, m in here["measurements"].items():
+                groups[env, name].append(m["values"])
+    for made in recordings:
+        for env, here in made["environments"].items():
+            for name, m in here["measurements"].items():
+                group = groups[env, name]
+                freedom = sum(len(values) - 1 for values in group)
+                variance = sum((len(values) - 1) * _scatter(name, values) ** 2 for values in group) / freedom
+                here["measurements"][name] = _summary(name, m["values"], round(math.sqrt(variance), 9))
+
+
+def check(made):
+    """
+    :raises BadRecording: when a recording does not say what it must, or its numbers do not follow from each other
+    """
+    if not isinstance(made, dict) or made.get("format") != FORMAT:
+        raise BadRecording(f"not a {FORMAT} recording")
+    for field in ("ship", "commit", "programme", "environments"):
+        if not made.get(field):
+            raise BadRecording(f"the recording has no {field}")
+    for env, here in made["environments"].items():
+        if env not in ENVIRONMENTS.values() or not here.get("measurements"):
+            raise BadRecording(f"{made['ship']}: {env} is unknown or empty")
+        for name, m in here["measurements"].items():
+            what = f"{made['ship']} {env} {name}"
+            if name not in MEASURES:
+                raise BadRecording(f"{what}: no such measurement")
+            if m.get("unit") != unit_of(name):
+                raise BadRecording(f"{what} is in {m.get('unit')}, not {unit_of(name)}")
+            values = m.get("values") or []
+            for value in values + [m.get("fleet_scatter")]:
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                    raise BadRecording(f"{what}: {value!r} is not a number")
+            if len(values) < 2:
+                raise BadRecording(f"{what}: {len(values)} values, and a spread needs at least 2")
+            for field, right in _summary(name, values, m["fleet_scatter"]).items():
+                if m.get(field) != right:
+                    raise BadRecording(f"{what}: its {field} is {m.get(field)}, but its values give {right}")
+    return made
+
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as text:
+            return check(json.load(text))
+    except (OSError, ValueError) as bad:
+        raise BadRecording(f"{path} cannot be read: {bad}") from bad
+    except BadRecording as bad:
+        raise BadRecording(f"{path}: {bad}") from bad
+
+
+@dataclasses.dataclass
+class Difference:
+    """One thing the second recording does not do as the first does."""
+
+    environment: str
+    name: str
+    base: float = None
+    other: float = None
+    tolerance: float = None
+
+    def __str__(self):
+        where = f"{self.environment:9} {self.name:34}"
+        unit = unit_of(self.name)
+        if self.other is None:
+            return f"{where} {self.base:.3f} -> missing, {unit}"
+        if self.base is None:
+            return f"{where} not in the baseline -> {self.other:.3f} {unit}"
+        return (f"{where} {self.base:.3f} -> {self.other:.3f} {unit}"
+                f" ({self.other - self.base:+.3f}, allowed {self.tolerance:.3f})")
+
+
+def compare(base, other):
+    """What `other` does differently from `base`, beyond the tolerances `base` measured for herself.
+
+    :raises BadRecording: when either cannot be trusted, or they are not two recordings of one ship and programme
+    """
+    check(base)
+    check(other)
+    for field in ("ship", "programme"):
+        if base[field] != other[field]:
+            raise BadRecording(f"not comparable: {field} {base[field]} against {other[field]}")
+    found = []
+    for env in ENVIRONMENTS.values():
+        ours, theirs = (made["environments"].get(env, {"measurements": {}, "unrepeatable": {}})
+                        for made in (base, other))
+        for name in MEASURES:
+            if name in ours["unrepeatable"] or name in theirs["unrepeatable"]:
+                continue
+            a, b = ours["measurements"].get(name), theirs["measurements"].get(name)
+            if a and not b:
+                found.append(Difference(env, name, base=a["mean"]))
+            elif b and not a:
+                found.append(Difference(env, name, other=b["mean"]))
+            elif a and abs(a["mean"] - b["mean"]) > a["tolerance"]:
+                found.append(Difference(env, name, a["mean"], b["mean"], a["tolerance"]))
+    return found

@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Whether a ship still flies as she was recorded: MATCH, or everything that differs beyond the measured scatter.
+
+    python3 scripts/ship-flight-compare.py <baseline.json> <recording.json>
+    python3 scripts/ship-flight-compare.py <baseline folder> <recording folder>
+
+Exits 0 when every ship matches, 1 when any differs, and 2 when a recording cannot be read or is missing.
+"""
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import ship_flight as flight  # noqa: E402
+
+
+def pairs(base, other):
+    if not base.is_dir():
+        return [(base, other)]
+    names = sorted({path.name for folder in (base, other) for path in folder.glob("*.json")})
+    if not names:
+        raise flight.BadRecording(f"no recordings in {base} or {other}")
+    return [(base / name, other / name) for name in names]
+
+
+def main(arguments):
+    if len(arguments) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    worst = 0
+    try:
+        for base, other in pairs(*map(pathlib.Path, arguments)):
+            try:
+                ours = flight.load(base)
+                found = flight.compare(ours, flight.load(other))
+            except flight.BadRecording as bad:
+                print(f"UNUSABLE {bad}")
+                worst = 2
+                continue
+            if found:
+                print(f"DIFFERS {ours['ship']}: {len(found)} beyond the measured scatter")
+                for difference in found:
+                    print(f"  {difference}")
+                worst = max(worst, 1)
+            else:
+                count = sum(len(here["measurements"]) for here in ours["environments"].values())
+                print(f"MATCH {ours['ship']}: {count} measurements")
+    except flight.BadRecording as bad:
+        print(f"UNUSABLE {bad}")
+        return 2
+    return worst
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
