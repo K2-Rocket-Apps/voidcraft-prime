@@ -36,7 +36,7 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-File counts reflect `develop` at `2b3aef32e` plus the warp hull visibility fix (#791),
+File counts reflect `develop` at `2b3aef32e` plus the warp hull visibility fix (#791) and the Luna and Mars arrival fix (#870),
 from tracked tree paths. The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
@@ -46,7 +46,7 @@ Annotation-based test-class and payload-channel counts are omitted rather than r
 | ADR Markdown files in `docs/decisions/` | **185** |
 | Java files under `modules/` | **3,547 production** (`src/main`) and **1,725 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **176**, including collision and assembly-core verification |
+| Top-level directories under `verification/` | **177**, including collision and assembly-core verification |
 | Tracked files under `scripts/` | **191**, including nested files |
 
 | System | State | Evidence |

@@ -312,3 +312,29 @@ crossing; after it, Earth, Luna and Mars bound, the ascent released her into spa
 pilot's `/helm orbit enter` brought her back into the Overworld. Without the injection, parked 30 km above Luna and
 then above Mars, the same `/helm orbit enter` inserted her into `voidcraft:luna` and `voidcraft:mars`. No run was on
 Windows itself.
+
+### A7. A warp to Luna or Mars ends in its orbit, with the pilot still at the Helm (the owner's 2026-12-21 report)
+
+The owner could warp to Luna and Mars but not get into them, on Windows, with every body bound (A6's fix was in the
+jar). Their log held arrivals followed by no request, no hint and no refusal. Three causes, each enough on its own:
+
+1. **A route that stops at the body asked for nothing.** `WarpPlanetEntry.entryAfter` wanted an ORBIT_INSERTION leg
+   after the jump. A pilot picks the planet on the star map, not its orbit, and that route is the one leg
+   `[SYSTEM_WARP]`. Such a route now asks for the orbit when the body is bound to a surface world, and the crew are
+   told it has no surface world to enter when it is not (Venus, Mercury).
+2. **A warp took the Helm from the pilot.** Moving a ship makes her a later incarnation, and the lifecycle fence ends
+   every lease aboard and suspends every session. The Helm's screen stayed open over a console that no longer
+   answered, so the arrival hook found "nobody at a Helm console" and a typed `/helm orbit enter` had no lease either.
+   `PhysicalStationHost.reseatCarried` gives the seat back to an operator who still has that console open (or sits in
+   that chair), through the ordinary seating path, retried for 100 ticks because the crew are placed after the ship.
+   Only control the move itself took is given back: not a seat or lease that ended before she moved, not one whose
+   operator left the console, and not one somebody else holds by then.
+3. **The star map had no way on.** Beside the body every route to it is `ALREADY_THERE`, so no key was drawn. The map
+   now draws GO THERE · ENTER ORBIT there, and while the body is less than 50 km past its arrival radius: Luna leaves
+   her 8 km one seconds after arrival, and the key was gone in 12 s in a live run (`NavMapLayout.offersOrbitHere`).
+
+The message and `docs/warp.md` said the body stays in range for about ten minutes. That was Earth's figure; Luna, at up
+to 1,706 m/s with a 100 km rendezvous reach, can be gone in about a minute.
+
+Cause 2 was found only by the live run: with causes 1 and 3 fixed and their unit tests green, the ship still sat beside
+Luna. `verification/issue-870-luna-mars/` is that run, on Windows with a real GPU.

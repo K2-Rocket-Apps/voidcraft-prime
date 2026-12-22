@@ -34,10 +34,12 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
 5. **Transit.** The tunnel is on every window and the viewscreen; the HUD strip and the warp panel show the lane, the
    run and the ETA. Weapons, flight, tractors and transporters are off while in warp.
 6. **Arrival.** A jump to a planet drops out just inside its approach, ahead of it on its orbit (it moves faster
-   than she can hold station, so it comes to her). When her route goes on into its orbit (a surface site or an orbit
-   was picked), the
-   orbit entry is asked for at once from the seated Helm pilot; otherwise press GO THERE · ENTER ORBIT on the star map
-   or type `/helm orbit enter` within about ten minutes. A warp to another star drops out short of it (120 km by
+   than she can hold station, so it comes to her). At a body with a surface world (Earth, Luna, Mars) the orbit entry
+   is asked for at once from the seated Helm pilot, whether the planet itself, its orbit or a site there was picked
+   ([ADR-0170 A7](decisions/0170-production-planet-handoff.md)); from its orbit, hold Down to land. With nobody at the
+   Helm, or after `/helm orbit cancel`, press GO THERE · ENTER ORBIT on the star map or type `/helm orbit enter` at
+   once: the body is moving, and Luna can be out of range in about a minute. A warp to another star drops out short
+   of it (120 km by
    default). With anyone aboard she drops out at
    rest, so her crew stay on her deck; an empty hull coasts down the lane at 120 m/s (40 m/s after an emergency
    drop-out). The coils cool down before the next warp.

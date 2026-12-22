@@ -71,9 +71,24 @@ class WarpSystemJumpTest {
     }
 
     @Test
-    @DisplayName("a route that stops at the planet asks for nothing")
-    void noEntryWhenTheRouteStops() {
-        assertTrue(WarpPlanetEntry.entryAfter(List.of(leg(LegMode.SYSTEM_WARP, EARTH, Optional.empty(),
+    @DisplayName("Luna or Mars picked itself, not its orbit: she still goes on into its orbit, above the point beneath")
+    void aRouteThatStopsAtThePlanetEntersItsOrbit() {
+        for (String path : List.of("sol/earth/luna", "sol/mars")) {
+            CelestialKey body = new CelestialKey("voidcraft", path);
+            var entry = WarpPlanetEntry.entryAfter(List.of(leg(LegMode.SYSTEM_WARP, body, Optional.empty(),
+                    Optional.empty())), body);
+            assertTrue(entry.isPresent(), "the pilot who warps to " + path + " is taken into its orbit");
+            assertEquals(PlanetTransition.Intent.ENTER_ORBIT, entry.orElseThrow().intent());
+            assertEquals(body, entry.orElseThrow().body());
+            assertTrue(entry.orElseThrow().target().isEmpty(), "no site: the point beneath her");
+        }
+    }
+
+    @Test
+    @DisplayName("a route that no longer jumps to the planet she reached asks for nothing")
+    void noEntryForAnotherRoute() {
+        CelestialKey mars = new CelestialKey("voidcraft", "sol/mars");
+        assertTrue(WarpPlanetEntry.entryAfter(List.of(leg(LegMode.SYSTEM_WARP, mars, Optional.empty(),
                 Optional.empty())), EARTH).isEmpty());
     }
 }

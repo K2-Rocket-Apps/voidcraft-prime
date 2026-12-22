@@ -147,4 +147,38 @@ class NavMapLayoutTest {
                 micros[250], micros[475], micros[499]);
         assertTrue(micros[475] < 16_000, "the p95 of layout and text for a full page stays under one 60 Hz frame");
     }
+
+    private static Optional<NavMapView.Selection> selected(String path, Optional<RouteFault> fault) {
+        return selected(path, fault, 1_000);
+    }
+
+    private static Optional<NavMapView.Selection> selected(String path, Optional<RouteFault> fault, double metres) {
+        List<NavMapView.Leg> legs = fault.isPresent() ? List.of() : List.of(new NavMapView.Leg(
+                place(path, DestinationTier.BODY, ChartLevel.SURVEYED), LegMode.SUBLIGHT, DistanceFrame.WORLD_METRES,
+                metres, 10, false, 0, 0));
+        return Optional.of(new NavMapView.Selection(place(path, DestinationTier.BODY, ChartLevel.SURVEYED), List.of(),
+                KnowledgeState.UNKNOWN, Optional.empty(), KnowledgeState.UNKNOWN, Optional.empty(), true,
+                List.of(new NavMapView.RouteOption(RoutePreference.FASTEST, fault, legs, 0, OptionalDouble.empty(),
+                        false, 1))));
+    }
+
+    @Test
+    @DisplayName("beside the planet that is selected, with an orbit charted, the map offers its orbit")
+    void offersTheOrbitOfThePlanetSheIsAt() {
+        assertTrue(NavMapLayout.offersOrbitHere(system(3, selected("sol/p0", Optional.of(RouteFault.ALREADY_THERE)))),
+                "she is at p0, which has charts under it: ENTER ORBIT is offered, not a dead end");
+        assertFalse(NavMapLayout.offersOrbitHere(system(3, selected("sol/p1", Optional.of(RouteFault.NO_ROUTE)))),
+                "she is not at p1");
+        assertTrue(NavMapLayout.offersOrbitHere(system(3, selected("sol/p0", Optional.empty(), 49_000))),
+                "p0 moved past its arrival radius, still within reach: a live run lost the key in 12 s");
+        assertFalse(NavMapLayout.offersOrbitHere(system(3, selected("sol/p0", Optional.empty(), 51_000))),
+                "farther off the route's own key is drawn");
+        assertFalse(NavMapLayout.offersOrbitHere(system(3, selected("sol/p1", Optional.empty(), 1_000))),
+                "p1 is near, but nothing is charted under it");
+        assertFalse(NavMapLayout.offersOrbitHere(system(3, Optional.empty())), "nothing is selected");
+        assertTrue(NavMapLayout.offersOrbitHere(system(3, selected("sol/p0/moon",
+                Optional.of(RouteFault.ALREADY_THERE)))), "a moon sighted in the sky is not among this level's places");
+        assertFalse(NavMapLayout.offersOrbitHere(system(3, selected("sol/p1", Optional.of(RouteFault.ALREADY_THERE)))),
+                "p1 has nothing charted under it: no orbit to enter");
+    }
 }

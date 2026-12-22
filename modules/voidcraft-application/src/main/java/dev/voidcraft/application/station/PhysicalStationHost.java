@@ -17,6 +17,7 @@ import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationBinding;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationDescriptor;
+import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.station.StationRole;
@@ -26,11 +27,14 @@ import dev.voidcraft.model.station.StationSeatDisposition;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * The server-side state machine of one physical console block: bind, seat, leave, unbind.
@@ -59,7 +63,14 @@ public final class PhysicalStationHost {
 
     private final StationRole role;
     private final ControlSharing sharing;
+    /** How long a seat lost to a move of the ship is owed: her crew are placed back aboard within this. */
+    private static final long RESEAT_TICKS = 100L;
+
     private final Map<ActorKey, SessionKey> sessions = new LinkedHashMap<>();
+    /** The incarnation of the ship each operator last held this console aboard. */
+    private final Map<ActorKey, ShipHandle> heldAboard = new LinkedHashMap<>();
+    /** The tick each seat a move of the ship took was first owed back. */
+    private final Map<ActorKey, Long> owedSince = new HashMap<>();
 
     private Optional<StationDescriptor> station = Optional.empty();
 
@@ -158,7 +169,7 @@ public final class PhysicalStationHost {
         if (gateway.watchedOnSit(bound.get().id())) {
             // ADR-0096 D5: ENGAGE ALL holds this console's role. The operator sits and watches it fight; the
             // console's DISENGAGE key, or any other control they press, takes it back (takeControls).
-            sessions.put(actor, session);
+            seated(actor, session, ship);
             return StationSeat.seated(session);
         }
         var acquired = gateway.acquire(session, tick);
@@ -167,8 +178,19 @@ public final class PhysicalStationHost {
             return StationSeat.refused(
                     StationSeatDisposition.LEASE_REFUSED, acquired.fault().orElseThrow().code());
         }
-        sessions.put(actor, session);
+        seated(actor, session, ship);
         return StationSeat.seated(session);
+    }
+
+    private void seated(ActorKey actor, SessionKey session, ShipHandle ship) {
+        sessions.put(actor, session);
+        heldAboard.put(actor, ship);
+        owedSince.remove(actor);
+    }
+
+    private void forgetAboard(ActorKey actor) {
+        heldAboard.remove(actor);
+        owedSince.remove(actor);
     }
 
     /**
@@ -325,6 +347,74 @@ public final class PhysicalStationHost {
     }
 
     /**
+     * Gives an operator back the seat a move of the ship took (ADR-0170 A7). A warp makes her a later incarnation of
+     * herself, and the lifecycle fence ends every lease and suspends every session aboard; the operator's screen
+     * stays open over a console that no longer answers, so on arrival nobody held the Helm. An operator still at this
+     * console is seated again by the ordinary {@link #seat} path, which decides reach, crew and lease as it does for
+     * a right-click.
+     *
+     * <p>Only control the move took is given back: a seat or a lease that ended before she moved is not. The crew are
+     * placed after the ship, so a refusal is tried again for {@value #RESEAT_TICKS} ticks, unless it is that somebody
+     * else has the console by now.
+     *
+     * @param gateway the station gateway
+     * @param dimension the dimension the console's level belongs to
+     * @param placement the position the level stores the console block at
+     * @param tick the current tick, after this tick's {@link #bind} and {@link #holdSeats}
+     * @param attending whether an operator still has this console open
+     * @return the operators seated again
+     */
+    public List<ActorKey> reseatCarried(StationGateway gateway, DimensionKey dimension, BlockCell placement,
+            TickStamp tick, Predicate<ActorKey> attending) {
+        if (sessions.isEmpty() && heldAboard.isEmpty()) {
+            return List.of();
+        }
+        Optional<ShipHandle> now = shipHandle(gateway, dimension, placement);
+        if (now.isEmpty()) {
+            return List.of();
+        }
+        List<ActorKey> reseated = new ArrayList<>();
+        for (Map.Entry<ActorKey, ShipHandle> seat : List.copyOf(heldAboard.entrySet())) {
+            ActorKey actor = seat.getKey();
+            if (!now.get().supersedes(seat.getValue())) {
+                continue;
+            }
+            long since = owedSince.computeIfAbsent(actor, unused -> tick.tick());
+            if (!attending.test(actor) || tick.tick() - since > RESEAT_TICKS) {
+                forgetAboard(actor);
+                continue;
+            }
+            StationSeat again = seat(gateway, actor, dimension, placement, tick);
+            if (again.isSeated()) {
+                reseated.add(actor);
+            } else if (again.refusal().filter(StationFaultCode.NO_CONTROL_LEASE::equals).isPresent()) {
+                forgetAboard(actor);
+            }
+        }
+        rememberHolders(gateway, now.get());
+        return reseated;
+    }
+
+    /**
+     * Who a move of the ship from here on would take this console from: everyone holding its lease, or watching ENGAGE
+     * ALL hold it. A screen left open over a lease that lapsed or went to somebody else is owed nothing.
+     */
+    private void rememberHolders(StationGateway gateway, ShipHandle ship) {
+        Optional<StationId> here = station();
+        for (Map.Entry<ActorKey, SessionKey> seat : sessions.entrySet()) {
+            boolean holds = here.isPresent() && (gateway.leaseOf(seat.getValue())
+                    .filter(lease -> lease.station().equals(here.get())).isPresent()
+                    || gateway.stationOfSession(seat.getValue()).equals(here) && gateway.watchedOnSit(here.get()));
+            if (holds) {
+                heldAboard.put(seat.getKey(), ship);
+            } else if (!owedSince.containsKey(seat.getKey())) {
+                heldAboard.remove(seat.getKey());
+            }
+        }
+        heldAboard.keySet().removeIf(actor -> !sessions.containsKey(actor) && !owedSince.containsKey(actor));
+    }
+
+    /**
      * The live handle of the ship this console is aboard, for a command that must name one.
      *
      * @param gateway the station gateway
@@ -362,6 +452,7 @@ public final class PhysicalStationHost {
         Objects.requireNonNull(gateway, "gateway");
         Objects.requireNonNull(tick, "tick");
         SessionKey session = sessions.remove(Objects.requireNonNull(actor, "actor"));
+        forgetAboard(actor);
         if (session == null) {
             return false;
         }
@@ -379,6 +470,7 @@ public final class PhysicalStationHost {
      * @return true when the operator was seated here
      */
     public boolean forget(ActorKey actor) {
+        forgetAboard(actor);
         return sessions.remove(Objects.requireNonNull(actor, "actor")) != null;
     }
 

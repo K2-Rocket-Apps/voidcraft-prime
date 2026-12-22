@@ -1,0 +1,33 @@
+[22:57:08] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp drive armed for Luna. Checking her systems.
+[22:57:08] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp coils charging.
+[22:57:11] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Engineering confirms the warp drive.
+[22:57:17] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp field charged. Awaiting Engineering's confirmation.
+[22:57:18] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Engaging. Warp to Luna.
+[22:57:21] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] We are at warp.
+[22:57:21] (voidcraft/warp) WARP-DEPART ship=ship#1 request=1 slot=0
+[22:57:21] (voidcraft/station) RESEATED the pilot at the helm after the ship moved
+[22:57:28] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Dropping out of warp. Welcome to Luna.
+[22:57:28] (voidcraft/warp) WARP-ARRIVE ship=ship#1 request=1 reached=1000 at=WorldPoint[x=1432460.9173700418, y=128.5, z=310536.72899459436]
+[22:57:28] (voidcraft/station) RESEATED the pilot at the helm after the ship moved
+[22:57:28] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp coils cooled. The drive is ready to arm.
+[22:57:30] (voidcraft/warp) WARP-PLANET-ENTRY ship=ship#1 body=voidcraft:sol/earth/luna target=beneath pilot=the pilot ack=ACCEPTED
+[22:57:30] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Out of warp beside Luna: entering orbit.
+[22:57:30] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=QUEUED refusal=NONE queue=1 work=0/0 region=SPACE to=1 request accepted
+[22:57:30] (voidcraft/planet) PLANET-REQUEST request enter-orbit sol/earth/luna ship 1 by the pilot: accepted #1
+[22:57:37] (voidcraft/planet) PLANET-COST transfer=1 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=40 invokeToTerminalTicks=32 nativeMs=141.8256 scopedSaveMs=2677.7838 journalBytes=198 wallMs=7060.3425
+[22:57:37] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=ARRIVED refusal=NONE queue=0 work=0/0 region=UPPER_ORBIT to=1 in upper orbit, flying relative to the planet
+[22:57:37] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=true: Captured by Luna: upper orbit, flying relative to the planet
+[22:57:53] (voidcraft/planet-landing-tour) LANDTOUR KEY voidcraft.helm.down pressed
+[22:57:58] (voidcraft/planet-landing-tour) LANDTOUR coming down; watching
+[22:58:03] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=5s dim=voidcraft:luna y=11745.3 groundTop=44 block=Block{minecraft:tuff} screen=HelmConsoleScreen
+[22:58:43] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=45s dim=voidcraft:luna y=9888.7 groundTop=24 block=Block{minecraft:gray_concrete} screen=HelmConsoleScreen
+[22:59:17] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=true: Low orbit
+[22:59:23] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=85s dim=voidcraft:luna y=5742.3 groundTop=16 block=Block{minecraft:gray_concrete} screen=HelmConsoleScreen
+[23:00:03] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=125s dim=voidcraft:luna y=2443.4 groundTop=33 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[23:00:43] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=165s dim=voidcraft:luna y=778.6 groundTop=52 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[23:00:58] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=true: Surface approach: below 512 m
+[23:01:23] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=205s dim=voidcraft:luna y=323.7 groundTop=94 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[23:02:03] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=245s dim=voidcraft:luna y=109.8 groundTop=94 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[23:02:39] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=281s dim=voidcraft:luna y=96.1 groundTop=92 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[23:02:39] (voidcraft/planet-landing-tour) LANDTOUR LANDED body=luna y=96.1 groundTop=92
+[23:02:46] (voidcraft/planet-landing-tour) LANDTOUR DONE landed=true

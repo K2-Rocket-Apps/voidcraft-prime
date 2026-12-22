@@ -214,7 +214,8 @@ it, and returns to it when sent:
 `/helm orbit` submits `voidcraft:nav.planet_transition` ([ADR-0170](decisions/0170-production-planet-handoff.md)).
 The server decides where she goes, and which body: the one whose surface world she is in, or in space the one whose
 drawn face she is nearest, preferring one whose rendezvous range she is in (290 km above Earth's face, 100 km for the
-Moon, 154 km for Mars; ADR-0170 A6). A refusal (out of range, wrong region, an engaged autopilot or a tractor link, a
+Moon, 154 km for Mars; ADR-0170 A6). A warp to one of them asks for this by itself on arrival (ADR-0170 A7), and a
+console still open when a warp moves the ship keeps its operator. A refusal (out of range, wrong region, an engaged autopilot or a tractor link, a
 transport in flight, restyled blocks, too many aboard, another crossing in hand) is named in a panel at the top of
 the screen, which also shows each stage of the crossing and its progress, and on the loading screen while the world
 changes. Climbing past 46,528 m above a face releases her into space on its own.
