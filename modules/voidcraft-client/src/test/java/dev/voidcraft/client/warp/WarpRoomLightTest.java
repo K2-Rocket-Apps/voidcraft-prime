@@ -57,6 +57,16 @@ class WarpRoomLightTest {
     }
 
     @Test
+    @DisplayName("in transit an unlit wall is as dark as the approved picture's, so the bore is what lights the room")
+    void asDarkAsThePicture() {
+        WarpConductor.Frame frame = at(WarpVisuals.Stage.TRANSIT, 12);
+        assertTrue(green(WarpRoomLight.texel(GREY, 0, 0, frame)) < 0x2C, "unlit");
+        assertTrue(green(WarpRoomLight.texel(GREY, 15, 0, frame)) < 0x50, "under a lamp");
+        assertEquals(1, WarpRoomLight.left(at(WarpVisuals.Stage.NONE, 0), 0), "and with no warp it is all there");
+        assertEquals(.28, WarpRoomLight.left(frame, 0), .02);
+    }
+
+    @Test
     @DisplayName("the hold comes in with the charge and never jumps, but for the one shot that ends an exit")
     void smoothly() {
         float before = 0;

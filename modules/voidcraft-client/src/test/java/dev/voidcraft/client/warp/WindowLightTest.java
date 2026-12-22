@@ -82,6 +82,20 @@ class WindowLightTest {
     }
 
     @Test
+    @DisplayName("a lit viewscreen lights a shut room from ahead, as a window in its place would, and nothing outside")
+    void viewscreen() {
+        WindowLight light = new WindowLight();
+        for (int i = 0; i < 60 && !light.step((x, y, z) -> z == 9 && Math.abs(x - BASE) <= 4 && Math.abs(y - 64) <= 1
+                ? WindowLight.SCREEN : room(x, y, z, false, false), BASE, 64, 0); i++) {
+            assertTrue(i < 59, "finished");
+        }
+        assertTrue(light.ahead(BASE, 64, 8) > .4, "at the screen: " + light.ahead(BASE, 64, 8));
+        assertTrue(light.ahead(BASE, 64, 0) > .05 && light.ahead(BASE, 64, 0) < light.ahead(BASE, 64, 8), "it fades aft");
+        assertEquals(0, light.abeam(BASE, 64, 8), "it shows the light ahead and no other");
+        assertFalse(light.outside(BASE, 64, 8), "a screen is no way out");
+    }
+
+    @Test
     @DisplayName("a side window lights the room from abeam, on its own side")
     void side() {
         WindowLight light = lit(false, true);

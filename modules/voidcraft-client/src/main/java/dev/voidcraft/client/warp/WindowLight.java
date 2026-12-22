@@ -30,6 +30,7 @@ public final class WindowLight {
     public static final int SOLID = 0;
     public static final int PARTIAL = 1;
     public static final int OPEN = 2;
+    public static final int SCREEN = 3;
 
     private static final int CELLS = WIDE * HIGH * LONG;
     /** One cell on, across, along her and up, in the arrays. */

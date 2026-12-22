@@ -45,6 +45,11 @@ public final class WarpRoomLight {
         };
     }
 
+    /** @param frame what the conductor says; @return the share of a room's own light that is left, by lamp light */
+    public static float left(WarpConductor.Frame frame, int block) {
+        return 1 - hold(frame) * (UNLIT + (LAMPLIT - UNLIT) * block / 15);
+    }
+
     /**
      * One texel of the game's light map.
      *
@@ -59,7 +64,7 @@ public final class WarpRoomLight {
         if (hold <= 0) {
             return colour;
         }
-        float left = 1 - hold * (UNLIT + (LAMPLIT - UNLIT) * block / 15);
+        float left = left(frame, block);
         float strongest = Math.max(1e-3f, Math.max(frame.abeam[0], Math.max(frame.abeam[1], frame.abeam[2])));
         float lean = hold * LEAN * (1 - block / 30f);
         int answer = colour & 0xFF000000;
