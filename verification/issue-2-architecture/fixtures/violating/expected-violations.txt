@@ -5,7 +5,7 @@
 # direction, so this file is what proves the checker detects rather than that
 # the checker defines its own result.
 #
-# 32 seeded violations across 24 files, 12 modules, and 7 detection origins
+# 32 seeded violations across 25 files, 12 modules, and 7 detection origins
 # (IMPORT, PACKAGE, PUBLIC_SIGNATURE, QUALIFIED_CALL, QUALIFIED_NAME, RESOURCE,
 # and STRING_LITERAL). Every declared rule code has at least one fixture
 # that fires it.
