@@ -26,7 +26,25 @@ public final class OutsideUniforms {
      * @param to where the uniforms go
      */
     public static void cubes(Frame frame, OutsideView view, float[] sunlight, BoreUniforms.Sink to) {
-
+        to.number("uT", frame.seconds);
+        to.number("uBuild", frame.built);
+        to.number("uLock", frame.locked);
+        to.number("uArr", frame.arriving);
+        to.number("uCalm", frame.calm);
+        to.number("uEmg", frame.distress);
+        to.number("uFade", frame.fade);
+        to.numbers("uSize", frame.size);
+        to.numbers("uSunD", view.sun);
+        to.numbers("uSunC", sunlight);
+        to.numbers("uColF", frame.shotColour);
+        to.numbers("uColG", frame.grooves);
+        to.numbers("uColS", frame.shade);
+        to.numbers("uColC", frame.cooled);
+        to.number("uGlow", frame.glow);
+        to.number("uShot", frame.shot);
+        to.number("uPixW", view.pixel);
+        to.numbers("uDoor", frame.door);
+        view(view, to);
     }
 
     /**
@@ -38,6 +56,22 @@ public final class OutsideUniforms {
      * @param to where the uniforms go
      */
     public static void card(Card card, OutsideView view, int steps, BoreUniforms.Sink to) {
+        to.whole("uKind", card.kind);
+        to.numbers("uB0", card.from);
+        to.numbers("uB1", card.to);
+        to.numbers("uCol", card.colour);
+        to.numbers("uA", card.amounts);
+        to.numbers("uRight", view.right);
+        to.numbers("uUp", view.up);
+        to.whole("uSteps", steps);
+        view(view, to);
+    }
 
+    private static void view(OutsideView view, BoreUniforms.Sink to) {
+        to.numbers("uEye", view.eye);
+        to.numbers("uRowX", view.rowX);
+        to.numbers("uRowY", view.rowY);
+        to.numbers("uRowW", view.rowW);
+        to.numbers("uDepth", view.depth);
     }
 }

@@ -49,8 +49,57 @@ public final class OutsideView {
      * @return whether it can be drawn; a view whose projection is not one an eye has cannot
      */
     public boolean look(Frame frame, float[] clip, double cameraX, double cameraY, double cameraZ, int height) {
-        return false;
-
+        double x = frame.attitude[0];
+        double y = frame.attitude[1];
+        double z = frame.attitude[2];
+        double w = frame.attitude[3];
+        // Column by column: where her port side, her top and her bow point.
+        axes[0] = 1 - 2 * (y * y + z * z);
+        axes[1] = 2 * (x * y + w * z);
+        axes[2] = 2 * (x * z - w * y);
+        axes[3] = 2 * (x * y - w * z);
+        axes[4] = 1 - 2 * (x * x + z * z);
+        axes[5] = 2 * (y * z + w * x);
+        axes[6] = 2 * (x * z + w * y);
+        axes[7] = 2 * (y * z - w * x);
+        axes[8] = 1 - 2 * (x * x + y * y);
+        scale = frame.scale;
+        double dx = (cameraX - frame.x) / scale;
+        double dy = (cameraY - frame.y) / scale;
+        double dz = (cameraZ - frame.z) / scale;
+        double ahead = Math.sqrt(square(clip[3]) + square(clip[7]) + square(clip[11]));
+        double wide = Math.sqrt(square(clip[0]) + square(clip[4]) + square(clip[8]));
+        double high = Math.sqrt(square(clip[1]) + square(clip[5]) + square(clip[9]));
+        // The game's far plane, out of the projection itself: a mod may have moved it.
+        double a = (clip[2] * clip[3] + clip[6] * clip[7] + clip[10] * clip[11]) / square(ahead);
+        double b = clip[14] - a * clip[15];
+        double far = b / (1 - a);
+        if (!(scale > 0) || !(ahead > 1e-9) || !(wide > 1e-9) || !(high > 1e-9) || !(far > 1) || height <= 0
+                || !Double.isFinite(far) || !Double.isFinite(dx + dy + dz)) {
+            return false;
+        }
+        for (int i = 0; i < 3; i++) {
+            double ax = axes[i * 3];
+            double ay = axes[i * 3 + 1];
+            double az = axes[i * 3 + 2];
+            eye[i] = (float) (dx * ax + dy * ay + dz * az);
+            double toX = clip[0] * ax + clip[4] * ay + clip[8] * az;
+            double toY = clip[1] * ax + clip[5] * ay + clip[9] * az;
+            rowX[i] = (float) (toX * scale);
+            rowY[i] = (float) (toY * scale);
+            rowW[i] = (float) ((clip[3] * ax + clip[7] * ay + clip[11] * az) * scale);
+            right[i] = (float) (toX / wide);
+            up[i] = (float) (toY / high);
+        }
+        rowX[3] = clip[12];
+        rowY[3] = clip[13];
+        rowW[3] = clip[15];
+        depth[0] = (float) a;
+        depth[1] = (float) b;
+        depth[2] = (float) (far * .5);
+        depth[3] = (float) (far * .98);
+        pixel = (float) (2 / (high * height));
+        return true;
     }
 
     private static double square(double x) {
@@ -59,7 +108,9 @@ public final class OutsideView {
 
     /** Points {@link #sun} along a world direction. */
     public void light(double x, double y, double z) {
-
+        for (int i = 0; i < 3; i++) {
+            sun[i] = (float) (x * axes[i * 3] + y * axes[i * 3 + 1] + z * axes[i * 3 + 2]);
+        }
     }
 
     /**
@@ -67,8 +118,9 @@ public final class OutsideView {
      * @return how far off it is drawn: the same up to half of what the game draws, and always less than all of it
      */
     public double shown(double distance) {
-        return distance;
-
+        double from = depth[2];
+        double to = depth[3];
+        return distance <= from ? distance : from + (to - from) * (distance - from) / (distance - 2 * from + to);
     }
 
     /**
@@ -79,8 +131,25 @@ public final class OutsideView {
      * @return false when none can be
      */
     public boolean cageInView(Frame frame) {
+        // The collars reach from a length and a half astern to seven ahead, or from five astern when she comes; struck
+        // blocks fly some ten half beams further.
+        double ahead = frame.arriving > .5 ? -1.5 * frame.size[2] : 2.6 * frame.size[2];
+        double reach = (frame.arriving > .5 ? 3.5 : 4.6) * frame.size[2] + 12 * frame.size[0];
+        double x = -eye[0];
+        double y = -eye[1];
+        double z = ahead - eye[2];
+        for (int plane = 0; plane < 5; plane++) {
+            float[] row = plane < 2 ? rowX : rowY;
+            double sign = plane == 4 ? 0 : (plane & 1) == 0 ? 1 : -1;
+            double a = rowW[0] + sign * row[0];
+            double b = rowW[1] + sign * row[1];
+            double c = rowW[2] + sign * row[2];
+            double at = a * x + b * y + c * z + rowW[3] + sign * row[3];
+            if (at < -reach * Math.sqrt(a * a + b * b + c * c)) {
+                return false;
+            }
+        }
         return true;
-
     }
 
     /**
@@ -88,8 +157,8 @@ public final class OutsideView {
      * @return whether its blocks are large enough on the screen to be worth all of them
      */
     public boolean fine(Frame frame) {
-        return true;
-
+        double nearest = Math.max(0, Math.sqrt(square(eye[0]) + square(eye[1]) + square(eye[2])) - 2 * frame.size[2]);
+        return frame.size[0] * .215 >= FINE_PIXELS * pixel * nearest;
     }
 
     /**
@@ -101,6 +170,13 @@ public final class OutsideView {
      * @param out metres from the camera along the world's axes
      */
     void place(double x, double y, double z, double[] out) {
-
+        double dx = (x - eye[0]) * scale;
+        double dy = (y - eye[1]) * scale;
+        double dz = (z - eye[2]) * scale;
+        double far = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double nearer = far > depth[2] ? shown(far) / far : 1;
+        for (int i = 0; i < 3; i++) {
+            out[i] = (dx * axes[i] + dy * axes[3 + i] + dz * axes[6 + i]) * nearer;
+        }
     }
 }

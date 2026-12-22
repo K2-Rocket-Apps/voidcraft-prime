@@ -52,6 +52,8 @@ void main() {
 
     float distance = length(p);
     float weight = smoothstep(Params.y, Params.z, distance) * (1.0 - smoothstep(Params.w * 0.7, Params.w, distance));
+    // What says so with an alpha of 0 has been lit already: the blocks round a ship that goes to warp.
+    weight *= smoothstep(0.0, 0.5, colour.a);
     float facing = dot(n, normalize(SunView));
     float key = smoothstep(-0.06, 0.55, facing) * Params.x;
     vec3 shade = vec3(0.30, 0.34, 0.45);

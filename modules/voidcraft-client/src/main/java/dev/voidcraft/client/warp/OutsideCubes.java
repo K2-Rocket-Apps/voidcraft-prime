@@ -40,8 +40,7 @@ public final class OutsideCubes {
      * @return whether the coarse cage has it: the one for fast graphics and for a ship far off
      */
     public static boolean coarse(int number) {
-        return false;
-
+        return number % PER < (number / PER < RINGS ? INNER : COARSE_GRIT);
     }
 
     /**
@@ -49,8 +48,7 @@ public final class OutsideCubes {
      * @return how many blocks {@link #cage} writes
      */
     public static int blocks(boolean fine) {
-        return 0;
-
+        return fine ? COUNT : RINGS * INNER + (BATCHES - RINGS) * COARSE_GRIT;
     }
 
     /**
@@ -60,7 +58,11 @@ public final class OutsideCubes {
      * @param to where the corners go
      */
     public static void cage(boolean fine, Corners to) {
-
+        for (int number = 0; number < COUNT; number++) {
+            if (fine || coarse(number)) {
+                box(number, -1, false, to);
+            }
+        }
     }
 
     /**
@@ -69,7 +71,7 @@ public final class OutsideCubes {
      * @param to where the corners go
      */
     public static void inside(Corners to) {
-
+        box(0, 0, true, to);
     }
 
     /**
@@ -78,6 +80,25 @@ public final class OutsideCubes {
      * @param to where the corners go
      */
     public static void square(Corners to) {
+        to.corner(0, 0, 0, 0, 5);
+        to.corner(1, 0, 0, 0, 5);
+        to.corner(1, 1, 0, 0, 5);
+        to.corner(0, 1, 0, 0, 5);
+    }
 
+    private static void box(int number, int low, boolean inside, Corners to) {
+        for (int face = 0; face < 6; face++) {
+            int axis = face / 2;
+            boolean high = (face & 1) == 1;
+            for (int i = 0; i < 4; i++) {
+                // Anticlockwise from outside on the high side of an axis, the other way round on the low side.
+                int turn = high != inside ? i : 3 - i;
+                boolean u = turn == 1 || turn == 2;
+                boolean v = turn >= 2;
+                boolean[] ends = {axis == 0 ? high : axis == 1 ? v : u, axis == 1 ? high : axis == 2 ? v : u,
+                        axis == 2 ? high : axis == 0 ? v : u};
+                to.corner(ends[0] ? 1 : low, ends[1] ? 1 : low, ends[2] ? 1 : low, number, face);
+            }
+        }
     }
 }
