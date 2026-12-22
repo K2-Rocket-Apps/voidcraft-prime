@@ -83,7 +83,12 @@ FAMILIES = (
 # says so: a family listed here gets no blockstate, model, item model or texture from this script, so running it can
 # never overwrite them, and `--check` only makes sure the family's own files exist. Add a family's standard block id in
 # the same change that commits its own models, and delete any texture `--check` then reports as left over.
-OWN_MODELS = ()
+OWN_MODELS = (
+    # scripts/render-five-class-weapons.py
+    "beam_mount", "phaser_array", "pointdefense_mount", "launcher_mount", "nullstar_launcher", "spinal_mount",
+    "launcher_magazine", "decoy_launcher", "jammer_array", "tractor_emitter", "shield_emitter", "hull_field_emitter",
+    "cloaking_device",
+)
 
 # Textures a renderer names in code rather than through a model, by family: the flak turret's housing and barrel
 # (`FlakCannonRenderer`, by suffix).

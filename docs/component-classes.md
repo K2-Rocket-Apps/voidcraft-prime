@@ -215,3 +215,10 @@ textures.
 It is deterministic and standard-library only. It derives every class variant's textures,
 blockstates and models from the committed standard assets, and draws the four capital hull and
 marking textures procedurally (16×16, no class band).
+
+The supercapital and strategic weapon and defence parts (beam and spinal mounts, phaser array, launchers, magazine,
+point defence, Nullstar and decoy launchers, jammer, tractor, shield and hull field emitters, cloaking device) have
+models of their own, drawn by `python3 scripts/render-five-class-weapons.py` to the rules in
+[`design/five-class-model-look.md`](design/five-class-model-look.md). `--preview DIR` writes a picture of each and
+changes nothing else; `./gradlew checkFiveClassWeapons testFiveClassWeapons` (part of `build`) fails when a committed
+file differs from the script or a model breaks those rules.
