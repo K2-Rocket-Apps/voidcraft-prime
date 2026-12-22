@@ -1,7 +1,7 @@
 # ADR-0183: Voidcraft replaces Valkyrien Skies with its own ship engine
 
 - **Status:** **Proposed.** The repository owner approved the direction and all ten phases on 2026-12-22, and a phase
-  starts when the one before it passes its gate. Independent review: see the end.
+  starts when the one before it passes its gate. Two independent reviews are done ("What was checked", at the end).
   Nobody has accepted the record itself yet.
 - **In force in the game:** **not before Phase 8.** Until then the released game needs Valkyrien Skies 2.4.11, and every
   earlier record listed below still governs the running code. What applies now: the module rules of Phase 1, D6 and D7.
@@ -119,39 +119,46 @@ and how much of the damage must have slowed a ship. They are the acceptance crit
 
 | Record | Clause | Change | Phase |
 |---|---|---|---|
-| 0024 | D1, D2 and D4, ships are made with VS's assembler item | Superseded by our own assembler. D5, refuse rather than harm a world, stays | 4 |
+| 0024 | D1 to D3, ships are made with VS's assembler item, whose footprint is checked | Superseded by our own assembler. D4 (a new ship is found the normal way) and D5 (refuse rather than harm a world) stay | 4 |
 | 0025 | D7's VS transition adapter, D9's gravity through `vs_dimension_parameters` | Amended. One space dimension and its sectors stay | 6 |
-| 0026 | D2 and D5, finding a block's ship by shipyard position | Amended: the engine answers it | 3 |
+| 0026 | D2, finding a block's ship by shipyard position | Amended: the engine answers it. D5's named failures stay | 3 |
 | 0030 | All of it, keeping shipyard chunks loaded | Superseded: a hull has no chunks | 8 |
-| 0069 | D2, D3 and D5, loading a hull's shipyard chunks in slices, reading her by chunk section, and the claim size | Superseded. A hull still arrives as a stream of sections (D1) | 4 |
-| 0080, 0082, 0085 (D1), 0127, 0145, 0146 (ship-data delta) | Repairs to VS's packets, drag, particles, chunk lists, player identity and delta | Superseded with the thing they repair | 8 |
+| 0069 | D2's force-loading of the shipyard in slices and its limit of 6,144 chunks; the shipyard claim in D5 | Superseded: a hull has no chunks. D1, D2's budget of changes a tick and its no-progress watchdog, D3's section reads, D4, and D5's arena limits stay | 4 |
+| 0080, 0085 (D1), 0145, 0146 (ship-data delta) | Repairs to VS's packets, particles, player identity and delta | Superseded with the thing they repair | 8 |
+| 0082 | D1, and the queue draining of Amendment 2 and D6: switching off VS's drag controller | Superseded with VS | 8 |
+| 0082 | D3 and Amendment 1: which hulls feel air and which coast | Carried over. The engine has its own air, checked against the flight recordings | 4 |
+| 0127 | The decision, the repair to VS's chunk list | Superseded with VS. Her combat correction (the Strake's tube and conduit) stays | 8 |
 | 0097 | D1, hold a capital hull still while she is built | Carried over as an engine hold. D3 and D4's shipyard loading is superseded | 4 |
-| 0109 | D11, a tracked vessel is found through VS | Amended. D7's chunk tickets stay for blocks built in the world | 4 |
 | 0111 | D4 and D5, the assembler item, `/vs delete` and loaded chunks while building | Amended | 4 |
 | 0110 | D9, clamps and friction at release | Amended: the contact rule has to hold her | 4 |
 | 0113 | The reason that depends on where VS centres the shipyard | No longer applies. The height stays | 8 |
 | 0120 | D3, roster limits that come from VS bugs | Amended: measured again on the engine | 6 |
-| 0122 | D6, a reset that cannot be told about a disassembled ship | Amended: the engine reports it | 4 |
-| 0124 | D3's turn through `/vs teleport`, D4's residency of a ship outside, D7's purge of saved shipyards | Superseded. A verified clean reset is carried over | 4 |
+| 0122 (match runtime) | D6, a reset that cannot be told about a disassembled ship | Amended: the engine reports it | 4 |
+| 0124 | D1's check that the arena reaches no shipyard; D3's turn through `/vs teleport`; D4's residency of a ship outside; D7's purge of saved shipyards | Superseded: there is no shipyard | 4 |
+| 0124 | D5 and D6, the crash sweep and the reset find ships by VS id and saved claim | Amended: by ship id. A crash sweep and a verified clean reset are carried over | 4 |
 | 0160 | D1, owner is whoever used VS's assembler | Amended: the owner is whoever used ours | 4 |
+| 0160 | D4, the ownership file holds the VS id, and a different id denies access | Superseded by the permanent ship id. Converting a world rewrites the file, or every owner is locked out | 4, 8 |
 | 0162 | VS as a library input of the protected jar | Superseded | 8 |
 
 ### Crew, drawing and systems that ride a ship
 
 | Record | Clause | Change | Phase |
 |---|---|---|---|
-| 0023, 0042, 0073 | VS ids and shipyard positions sent to clients | Amended: ship id and ship-local position | 4 |
+| 0023, 0029 (D2), 0042, 0043 (D3), 0073, 0079 (its two crew packets) | VS ids and shipyard positions sent to clients | Amended: ship id and ship-local position | 4 |
 | 0058, 0089 | Test staging that names VS commands or costs | Amended | 4 |
 | 0059 | D3, hull motion is not slowed with the simulation | Superseded: the engine can run slowly on purpose | 4 |
 | 0060, 0065, 0083 | Passes hooked around VS's drawing | Amended: hull drawing is ours, and the pass order is settled again | 4 |
 | 0072, 0081 | Joints rejected because VS joints were unusable; weights used for tow limits | Amended. One frame per ship and D1 stay; the weights change with real ones | 5, 7 |
 | 0076 | The reason that VS cannot carry a ship inside a ship | No longer applies. A docked craft stays a shell of blocks in her carrier | 5 |
 | 0079 | The clauses about VS dragging players, and Amendment 1's checks around it | Amended. The crew standing on the deck at any angle is carried over | 3 |
-| 0107 | D1's notes on VS drag in space | Amended | 4 |
+| 0087, 0091 | 0087 D3: VS deletes a hull whose last block goes, and a target is then gone. 0091 D3: a kept course ends when her ship leaves the active set | Carried over as two engine rules: a ship with no blocks left is removed, and a course being flown keeps her from resting or being stored | 3, 4 |
+| 0099, 0140 | 0099 D2, and 0140's order around VS's mounted camera | Amended: the camera follows our own drawn pose. How it feels stays | 4 |
+| 0107 | D1, VS carries a player who stands on a hull | Amended: the engine carries them | 3 |
 | 0129 | D2, the seat entity in the shipyard; D5; Amendment 2's camera order | Amended: the seat is fixed to a ship-local cell | 3 |
+| 0136 (D2), 0137 (D5), 0141 (D3) | "Aboard" is what VS says it carries | Amended: the engine says who is aboard | 4 |
 | 0146 (appearance tool) | D1, D4 and D5, looks stored in shipyard chunks | Amended: a hull's looks travel with her sections. World blocks do not change | 4 |
 | 0148 | D10 to D12, hiding ships through VS render events and Sodium internals | Amended: our own drawing asks whether a ship is hidden | 4 |
-| 0152, 0172 | Amendment 16's destination tickets; how a drone finds cargo by shipyard extent | Amended | 5 |
+| 0152, 0172 | Amendment 16's destination tickets; how a drone finds cargo by shipyard extent | Amended | 4 |
 
 ### Contact and collision
 
@@ -160,13 +167,14 @@ and how much of the damage must have slowed a ship. They are the acceptance crit
 | 0161 | D1 to D6, the owner's answers | Carried over. D7's two-ship coordinator, Amendment 1 and D4's note that VS still stops the bodies are superseded | 5 |
 | 0164 | The hull surface index | Amended: built from ship sections and their versions | 3 |
 | 0166 | What VS reports about contacts | Kept as history. D1 to D6, the witness and the backend policy, are superseded | 8 |
-| 0167 | D1 to D5, frames expire on a stalled server | Carried over exactly. The VS mechanism goes | 3 |
-| 0169 (contact episodes) | D1 to D10 | Superseded: one solver, one group, one result. Applying work exactly once and all-or-nothing commits are carried over | 5 |
+| 0167 | D1 to D5, frames expire on a stalled server | Carried over exactly, with D2's limit: after 15 steps only the lift the frame had, never more than her weight, and a brake on her spin. The VS mechanism goes | 3 |
+| 0169 (contact episodes) | D1 to D10 | Superseded: one solver, one group, one result. Applying work exactly once is carried over | 5 |
 | 0175 | The material profiles | Amended into one table of strength, weight and grip | 2 |
-| 0177 | Contact damage planned on the server | Amended: the plan comes from the solver. The commit rules stay | 5 |
+| 0177 | Contact damage planned on the server | What stays: the server checks claims and protection, each block breaks once, and its cause is kept. Superseded: staging the plan in P7, one contact a ship at a time, and refusing the whole patch when one cell changed. The ship has already slowed down by then, so only the changed cell is left out, and it is counted | 5 |
 | 0178 | Protection and who is to blame | Carried over | 5 |
 | 0179 (collision mass feedback) | All of it: leave the VS solver's velocities alone, read the new weight a step later | Superseded: weight, balance and motion change with the broken blocks, in the same step | 5 |
 | 0179 (kinetic shield) | The law, the exemptions and the one-time push | Carried over. The shield becomes a contact inside the solver | 5 |
+| 0179 (kinetic shield) | The limit that a push is lost when a later frame replaces it unread | Superseded: a push that no step has read is added to the next one | 3 |
 
 Records 0180 to 0182 exist only on unmerged branches today. If pull request #996's 0181 and 0182 were merged, this
 record would supersede both.
@@ -223,8 +231,14 @@ The owner can change these at any time. They are recorded so that nobody mistake
 ## What was checked, and what was not
 
 - The VS jar's patch counts were read from the pinned 2.4.11 jar. See [the inventories](../ship-engine-inventory.md).
-- The chunk and step times come from one 4-core cloud machine with no players, mostly one run for each count. Their raw
-  data is not in this repository. The R710 has not been measured for this.
+- The chunk and step times come from one 4-core cloud machine with no players, mostly one run for each count. Half the
+  ships were Endeavours and half Strakes. The build was a test copy with a trial fix for parked ships being scanned
+  again and again, and with background saves for shields and reactors, so the released game may be slower. The raw data
+  is not in this repository. The R710 has not been measured for this.
 - The clauses above were read in the records themselves. A record that mentions VS only in passing is not listed.
-- **Review:** no independent review has been done yet. This line has to be replaced with who reviewed it and what they
-  found before the status can say accepted.
+- **Review:** two independent reviewers of the same model family, with different briefs: one read this record and the
+  rules against the earlier records, the other checked the lists and their tests against the code. They changed the
+  Phase 6 gate, the rules for late workers, applying results and lost pushes, about thirty rows above, 34 rows of the
+  lists (seven of them new), and what the list tests catch.
+- **No review from another model family was done.** This record changes ADR-0002 D1 to D3, and D8 asks for one there.
+  The owner's rule in `AGENTS.md` does not require it.
