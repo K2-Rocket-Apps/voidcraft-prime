@@ -52,6 +52,10 @@ for _leg in PROGRAMME:
 REST = {"SPACE": "stop", "ATMOSPHERE": "estop"}
 PATIENCE = 200.0     # seconds
 STEADY = (2.0, 0.02)  # she has settled when her velocity changed by less than this many m/s over this many seconds
+# She is level when she leans and turns by less than this. Every ship that holds her attitude begins a push within half
+# a degree and 0.2 deg/s, and a turn within 11 degrees and 2.5 deg/s; one that tumbles is far beyond both.
+LEVEL = (15.0, 3.0)   # degrees, degrees a second
+TUMBLED = 30.0        # seconds of turning faster than that, after which nobody waits for her to settle
 
 # Speeds are measured along the way she was told to go: (axis, sign) on her bow, port and the world's up.
 PUSHES = {"up": ("up", 1), "down": ("up", -1), "port": ("port", 1), "starboard": ("port", -1),
@@ -78,7 +82,8 @@ KINDS = {
     "rate": ("deg/s", math.degrees(1e-4)), "angle": ("deg", 0.01), "drift": ("m", 0.02), "mass": ("kg", 1.0),
     "blocks": ("blocks", 0.0), "answer": ("1 yes, 0 no", 0.0),
 }
-MEASURES = collections.OrderedDict(mass="mass", blocks="blocks", answers_helm="answer")
+MEASURES = collections.OrderedDict(mass="mass", blocks="blocks", answers_helm="answer", lifts_off="answer",
+                                   keeps_level="answer")
 for _push in PUSHES:
     MEASURES[_push + ".acceleration"] = "acceleration"
     MEASURES[_push + ".speed"] = "speed"
@@ -117,7 +122,7 @@ def told(leg, env):
 
 def programme_digest():
     text = ";".join(f"{leg.name},{told(leg, 'SPACE')},{told(leg, 'ATMOSPHERE')},{leg.seconds}" for leg in PROGRAMME)
-    text += f"|{ONSET},{FIT},{SETTLED},{STOPPED},{PATIENCE},{STEADY}"
+    text += f"|{ONSET},{FIT},{SETTLED},{STOPPED},{PATIENCE},{STEADY},{LEVEL},{TUMBLED}"
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
@@ -137,6 +142,7 @@ class Flight:
     legs: dict
     helm: dict = None
     counted: bool = True  # her blocks were counted on the server, and are not only what her builder says it laid
+    lifted: bool = True  # the Helm's Up took her clear of her pad before the programme began
     again: tuple = ()  # the groups flown again, by their first leg, because the server fell behind; the last one counts
 
     @property
@@ -145,7 +151,7 @@ class Flight:
 
     def header(self):
         return (f"ship={self.ship} env={self.env} run={self.run} blocks={self.blocks} commit={self.commit}"
-                f" modules={self.modules}{'' if self.counted else ' counted=no'}"
+                f" modules={self.modules}{'' if self.counted else ' counted=no'}{'' if self.lifted else ' lifted=no'}"
                 f"{' again=' + ','.join(self.again) if self.again else ''}" + "".join(
                     f" helm.{name}={value.replace(' ', '_')}" for name, value in (self.helm or {}).items()))
 
@@ -156,7 +162,7 @@ def _from_header(text):
         helm = {name[5:]: value.replace("_", " ") for name, value in said.items() if name.startswith("helm.")}
         return Flight(said["ship"], said["env"], int(said["run"]), int(said["blocks"]), said["commit"],
                       said["modules"], {}, helm or None, said.get("counted") != "no",
-                      tuple(said["again"].split(",")) if "again" in said else ())
+                      said.get("lifted") != "no", tuple(said["again"].split(",")) if "again" in said else ())
     except (KeyError, ValueError) as bad:
         raise BadRecording(f"not a flight's header, {bad}: {text}") from bad
 
@@ -368,6 +374,15 @@ def _stop(timed, seconds, along):
     return found
 
 
+def turning(sample):
+    """Degrees a second, about whatever axis."""
+    return math.degrees(math.hypot(sample.wx, sample.wy, sample.wz))
+
+
+def _level(sample):
+    return max(abs(sample.pitch), abs(sample.roll)) < LEVEL[0] and turning(sample) < LEVEL[1]
+
+
 def measure(flight):
     """What one flight shows, as {name: {"value": number, "unit": text}}. What she did not do is left out.
 
@@ -375,9 +390,20 @@ def measure(flight):
     """
     legs, seconds = _legs(flight), {leg.name: leg.seconds for leg in PROGRAMME}
     found = {"mass": legs["hover"][-1][1].mass, "blocks": flight.blocks, "answers_helm": int(answers(flight))}
-    if not found["answers_helm"]:
-        return {name: {"value": value, "unit": unit_of(name)} for name, value in found.items()}
+    if found["answers_helm"]:
+        found["lifts_off"] = int(flight.lifted)
+        if flight.lifted or flight.env == "SPACE":  # on the ground, scraping along it would be measured
+            found.update(_flying(flight, legs, seconds))
+    return {name: {"value": found[name], "unit": unit_of(name)} for name in MEASURES if name in found}
+
+
+def _flying(flight, legs, seconds):
+    """What a ship that is off the ground does, but for the pushes and turns she was not level for."""
+    level = {leg.name: _level(legs[leg.name][0][1]) for leg in PROGRAMME}
+    found = {"keeps_level": int(all(level[name] for name in ("hover", *TURNS, *PUSHES, "forward_again")))}
     for name, (axis, sign) in PUSHES.items():
+        if not level[name]:
+            continue
         along = _along(axis, sign, legs[name][0][1].heading)
         speeds = [(t, along(sample)) for t, sample in legs[name]]
         found[name + ".acceleration"] = _slope([(t, v) for t, v in speeds if ONSET <= t <= ONSET + FIT])
@@ -385,6 +411,8 @@ def measure(flight):
         if name == "forward":
             found[name + ".acceleration_at_end"] = _slope([(t, v) for t, v in speeds if t >= seconds[name] - 1.5])
     for name, push in STOPS.items():
+        if not level["forward_again" if name == "forward.emergency_stop" else push]:
+            continue
         timed = legs[name.replace(".", "_")]
         if name == "forward.all_stop" and flight.env == "SPACE":
             after = timed[-1][0]
@@ -395,6 +423,8 @@ def measure(flight):
     start, end = legs["hover"][0][1], legs["hover"][-1][1]
     found["hover.drift"] = math.dist((start.x, start.y, start.z), (end.x, end.y, end.z))
     for name, (axis, sign) in TURNS.items():
+        if not level[name]:
+            continue
         rates = [(t, math.degrees(sign * (s.wx, s.wy, s.wz)[axis])) for t, s in legs[name]]
         settled = [(t, s) for t, s in legs[name] if t >= seconds[name] - SETTLED]
         if name.startswith("yaw"):
@@ -406,7 +436,7 @@ def measure(flight):
         found[name + ".rate"] = rate
         if rate > math.degrees(0.001):
             found[name + ".time_to_rate"] = _first(rates, lambda v: v - 0.9 * rate)
-    return {name: {"value": found[name], "unit": unit_of(name)} for name in MEASURES if name in found}
+    return found
 
 
 # --------------------------------------------------------------------------------------------- keeping the raw samples
@@ -480,7 +510,8 @@ def recording(ship, flights, sources=()):
     """One ship's recording from two or more flights in each environment.
 
     A measurement only some repeats could make, such as the time to stop of a ship that stopped once, is not a
-    property of the ship: it is listed under `unrepeatable` and never compared.
+    property of the ship, and neither is a yes that is sometimes a no: they are listed under `unrepeatable`, and
+    nothing is compared with them.
 
     :param sources: what to say of where each flight's samples are kept
     """
@@ -500,7 +531,7 @@ def recording(ship, flights, sources=()):
             "measurements": {}, "unrepeatable": {}}
         for name in MEASURES:
             values = [round(m[name]["value"], 6) for m in measured if name in m]
-            if len(values) == len(measured):
+            if len(values) == len(measured) and not (MEASURES[name] == "answer" and len(set(values)) > 1):
                 here["measurements"][name] = _summary(name, values, 0.0)
             elif values:
                 here["unrepeatable"][name] = values
@@ -605,7 +636,7 @@ def compare(base, other):
         if ours.get("helm") and theirs.get("helm") and ours["helm"] != theirs["helm"]:
             raise BadRecording(f"not comparable: in {env} her helm is {ours['helm']} against {theirs['helm']}")
         for name in MEASURES:
-            if name in ours["unrepeatable"] or name in theirs["unrepeatable"]:
+            if name in ours["unrepeatable"]:
                 continue
             a, b = ours["measurements"].get(name), theirs["measurements"].get(name)
             if a and not b:

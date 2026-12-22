@@ -39,6 +39,7 @@ APART = 1500
 AGAIN = 900.0     # seconds a boot may spend on flying again what a busy server spoilt
 CALM = 3.0        # seconds a server that fell behind has to keep up before anything is flown on it again
 CLEAR = 60.0      # metres every ship is lifted off her pad, more than the programme lets her sink again
+HEAVY = 20.0      # seconds of Up after which a ship that has not risen a metre is taken not to lift off
 
 # Hulls only a scenario builds: the scenario to stage, and what it calls her. Her blocks are copied with `ship copy`,
 # which gives an ordinary ship nobody else is flying, and the scenario is stopped. The Cosco is far too large to copy
@@ -112,13 +113,16 @@ class Subject:
     def __init__(self, name, env, number):
         self.name, self.env, self.number, self.engine = name, env, number, None
         self.blocks, self.counted = None, True
+        self.lifted, self.tumbling = True, None  # `tumbling`: the step since which she has turned too fast to be level
         self.ground = None  # how to let go of the chunks she was built over
         self.step = self.seen = self.height = None  # `seen`: when the log said she had reached that step
         self.ticks = []  # (server tick, physics step), oldest first
         self.velocities = collections.deque()  # (physics step, velocity), newest last
 
     def settled(self):
-        """Whether her velocity is no longer changing, whatever it is."""
+        """Whether her velocity is no longer changing, whatever it is, or she tumbles and will not come to rest."""
+        if self.tumbling is not None and (self.step - self.tumbling) * flight.STEP >= flight.TUMBLED:
+            return True
         seconds, change = flight.STEADY
         before = [v for step, v in self.velocities if (self.step - step) * flight.STEP >= seconds]
         return bool(before) and math.dist(before[-1], self.velocities[-1][1]) < change
@@ -228,9 +232,15 @@ class Watch:
                     if not self.after:
                         self.started.setdefault(self.said.engine, self.said.step)
                 self.tick = None
-            found = re.search(r"pose: at \(\S+, (\S+), .*\| v \((\S+), (\S+), (\S+)\) m/s", line)
+            found = re.search(r"pose: at \(\S+, (\S+), .*\| v \((\S+), (\S+), (\S+)\) m/s \| omega ship"
+                              r" \(pitch (\S+), yaw (\S+), roll (\S+)\) rad/s", line)
             if found and self.said:
                 self.said.height, *velocity = map(float, found.groups())
+                velocity, turning = velocity[:3], math.degrees(math.hypot(*velocity[3:]))
+                if turning < flight.LEVEL[1]:
+                    self.said.tumbling = None
+                elif self.said.tumbling is None:
+                    self.said.tumbling = self.said.step
                 self.said.velocities.append((self.said.step, velocity))
                 while (self.said.step - self.said.velocities[0][0]) * flight.STEP > 2 * flight.STEADY[0]:
                     self.said.velocities.popleft()
@@ -278,17 +288,20 @@ def poll(server, subjects, seconds, watch=None, until=None):
 
 
 def lift(server, subjects):
-    """Take each ship well clear of her pad and wait until she is still. One that cannot fly stays where she stands."""
+    """Take each ship well clear of her pad and wait until she is still, or find that she stays where she stands."""
     poll(server, subjects, 0.5)
     ground = {subject.engine: subject.height for subject in subjects}
     order(server, subjects, "up")
     rising = list(subjects)
     since = time.monotonic()
-    while rising and time.monotonic() - since < 40:
+    while rising and time.monotonic() - since < 2 * CLEAR:
         poll(server, rising, 0.2)
-        for subject in [s for s in rising if s.height - ground[s.engine] >= CLEAR]:
-            order(server, [subject], "estop")
-            rising.remove(subject)
+        for subject in list(rising):
+            gained = subject.height - ground[subject.engine]
+            subject.lifted = gained >= CLEAR
+            if subject.lifted or gained < 1.0 and time.monotonic() - since > HEAVY:
+                order(server, [subject], "estop")
+                rising.remove(subject)
     order(server, subjects, "estop")
     settle(server, subjects)
 
@@ -311,7 +324,8 @@ def fly_group(server, subjects, group):
         for subject in subjects:
             server.send(f"voidcraftdev inspect flight {subject.number}")
         for subject in subjects:
-            order(server, [subject], flight.told(leg, subject.env))
+            if subject.lifted or subject.env == "SPACE":  # she would only be dragged over the ground
+                order(server, [subject], flight.told(leg, subject.env))
         if leg.seconds:
             poll(server, subjects, leg.seconds, watch)
         else:
@@ -338,7 +352,7 @@ def fly(server, subjects, run, commit, modules):
     for subject in subjects:
         server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} env={subject.env} run={run}"
                     f" blocks={subject.blocks} commit={commit} modules={modules}"
-                    f"{'' if subject.counted else ' counted=no'}")
+                    f"{'' if subject.counted else ' counted=no'}{'' if subject.lifted else ' lifted=no'}")
     expect(server, f"FLIGHTBASE SHIP {subjects[-1].name} ", 30, since, "the server did not name the ships")
     named = [line for line in server.lines[since:] if "FLIGHTBASE SHIP" in line]
     spare = AGAIN
@@ -462,25 +476,30 @@ def table(made):
         for env, here in sorted(each["environments"].items()):
             mean = {name: m["mean"] for name, m in here["measurements"].items()}
 
+            def said(*names, digits=2):
+                return " / ".join(f"{mean[name]:.{digits}f}" if name in mean else "-" for name in names)
+
             def turn(way):
-                late = mean.get(way + ".time_to_rate")
-                return f"{mean[way + '.rate']:.1f}" + (f" ({late:.1f})" if late is not None else "")
+                late = f" ({said(way + '.time_to_rate', digits=1)})" if way + ".time_to_rate" in mean else ""
+                return said(way + ".rate", digits=1) + late
 
             def stop(way):
                 if f"{way}_time" in mean:
                     return f"{mean[way + '_time']:.1f} s, {mean[way + '_distance']:.0f} m"
-                return f"still {mean[way + '_speed_left']:.1f} m/s after {seconds[way.replace('.', '_')]} s"
+                if f"{way}_speed_left" in mean:
+                    return f"still {mean[way + '_speed_left']:.1f} m/s after {seconds[way.replace('.', '_')]} s"
+                return "-"
 
             row = [each["ship"], env, f"{mean['mass'] / 1000:,.0f}",
                    f"{mean['blocks']:,.0f}" + ("" if here["blocks_counted"] else " laid")]
-            if mean["answers_helm"]:
-                row += [f"{mean['forward.acceleration']:.2f}", f"{mean['reverse.acceleration']:.2f}",
-                        f"{mean['port.acceleration']:.2f} / {mean['starboard.acceleration']:.2f}",
-                        f"{mean['up.acceleration']:.2f} / {mean['down.acceleration']:.2f}",
-                        f"{mean['forward.speed']:.1f}", turn("yaw_left"), turn("pitch_up"), turn("roll_left"),
-                        f"{mean['hover.drift']:.2f}", stop("forward.all_stop"), stop("forward.emergency_stop")]
+            if "hover.drift" in mean:
+                row += [said("forward.acceleration") if "forward.acceleration" in mean else "tumbles",
+                        said("reverse.acceleration"), said("port.acceleration", "starboard.acceleration"),
+                        said("up.acceleration", "down.acceleration"), said("forward.speed", digits=1),
+                        turn("yaw_left"), turn("pitch_up"), turn("roll_left"), said("hover.drift"),
+                        stop("forward.all_stop"), stop("forward.emergency_stop")]
             else:
-                row += ["no engines"] + ["-"] * (len(COLUMNS) - 5)
+                row += ["does not lift off" if mean["answers_helm"] else "no engines"] + ["-"] * (len(COLUMNS) - 5)
             rows.append("| " + " | ".join(row) + " |")
     return "\n".join(rows)
 
