@@ -291,6 +291,14 @@ class RefusingBadLogs(unittest.TestCase):
     def test_a_hole_in_the_samples(self):
         self.refused("forward.*no sample for", fly(Ship(), hole=("forward", 1.5)))
 
+    def test_samples_missing_at_the_end_of_a_leg(self):
+        found, = flight.read_log(fly(Ship()))
+        for leg, seconds in (("yaw_left_stop", 1.5), ("forward_emergency_stop", 5.0)):
+            cut = copy.deepcopy(found)
+            cut.legs[leg] = [s for s in cut.legs[leg] if (cut.legs[leg][-1].step - s.step) * STEP > seconds]
+            with self.assertRaisesRegex(flight.BadRecording, f"{leg} has no sample for its last"):
+                flight.measure(cut)
+
     def test_a_server_that_could_not_keep_up(self):
         self.refused("ticks a second", fly(Ship(), steps_per_tick=5))
 
@@ -348,6 +356,12 @@ class MakingARecording(unittest.TestCase):
     def test_one_flight_has_no_spread_and_is_refused(self):
         with self.assertRaisesRegex(flight.BadRecording, "at least 2"):
             recording(runs=1)
+
+    def test_a_file_with_one_value_has_no_spread_and_is_refused(self):
+        made = recording()
+        del made["environments"]["space"]["measurements"]["yaw_left.rate"]["values"][1:]
+        with self.assertRaisesRegex(flight.BadRecording, "yaw_left.rate: 1 values"):
+            flight.check(made)
 
     def test_repeats_of_different_code_are_not_repeats(self):
         flights = [found for run in (1, 2) for found in flight.read_log(fly(Ship(), run=run))]
