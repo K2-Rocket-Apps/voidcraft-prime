@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The flight baseline must refuse evidence that is cut short or in the wrong units, and name what a ship does
 differently. Every log here is written by a small simulated ship in the words `inspect flight` uses on a server."""
+import collections
 import contextlib
 import copy
 import functools
@@ -644,7 +645,7 @@ class FakeServer:
         self.ships, self.lines, self.coming, self.step, self.tick = ships, [], [], 1000, 5000
         self.sent, self.asked, self.scenario, self.laid = [], 0, None, 0
         self.standing, self.clock = 0, 0.0
-        self.slow, self.steps = {}, 3  # leg: how many times she is flown on a server at a third of its speed
+        self.slow = {}  # leg: how many times she is flown on a server at a third of its speed
         self.busy, self.until = {}, 0.0  # leg: for how many seconds from it the server is that slow
         self.most = {}  # leg: how many ships can fly it at once before the server is that slow
 
@@ -706,7 +707,9 @@ class FakeServer:
             self.out("[Server] " + command[4:])
             if said[2] == "LEG":
                 flying = len(said[4].split(",")) if len(said) > 4 else len(self.ships)
-                self.steps = 9 if self.slow.get(said[3], 0) > 0 or flying > self.most.get(said[3], flying) else 3
+                if self.slow.get(said[3], 0) > 0 or flying > self.most.get(said[3], flying):
+                    seconds = next(leg.seconds for leg in flight.PROGRAMME if leg.name == said[3]) or 10
+                    self.until = max(self.until, self.clock + seconds / 3)  # it flies three times as far a second
                 self.slow[said[3]] = self.slow.get(said[3], 0) - 1
                 self.until = max(self.until, self.clock + self.busy.pop(said[3], 0.0))
         elif said[1] == "helm":
@@ -723,7 +726,7 @@ class FakeServer:
     def sleep(self, seconds):
         ticks = int(self.clock * 20 + 1e-6)
         self.clock += seconds
-        steps = 9 if self.clock < self.until else self.steps
+        steps = 9 if self.clock < self.until else 3
         for _ in range(int(self.clock * 20 + 1e-6) - ticks):
             self.step, self.tick = self.step + steps, self.tick + 1
             for ship in self.ships:
@@ -898,6 +901,14 @@ class TheRecorder(unittest.TestCase):
         told = [sent.split()[3] for sent in server.sent if sent.startswith("voidcraftdev helm")]
         self.assertEqual((3, 3), (told.count("yawleft"), told.count("forward")), "forward, again, and forward_again")
         self.assertEqual((), self.flown_on({})[1].again)
+
+    def test_a_push_the_server_spoilt_is_broken_off(self):
+        # Live, each spoilt push ahead went on through All Stop and coming to rest: three minutes for nothing.
+        server, flown = self.flown_on({"forward": 2})
+        begun = collections.Counter(sent.split()[3] for sent in server.sent if sent.startswith("say FLIGHTBASE LEG"))
+        self.assertEqual((3, 1, 1), tuple(begun[leg] for leg in ("forward", "forward_all_stop", "forward_rest")))
+        self.assertEqual(("forward",) * 2, flown.again)
+        self.assertEqual(1, begun["forward_again"])
 
     def test_a_push_is_flown_again_for_as_long_as_the_boot_has_time_for_it(self):
         # Live, four tries at a push of 4 s were not enough beside a build, and the whole boot was thrown away.
