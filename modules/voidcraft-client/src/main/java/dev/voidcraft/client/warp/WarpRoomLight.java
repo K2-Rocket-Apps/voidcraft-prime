@@ -2,21 +2,47 @@ package dev.voidcraft.client.warp;
 
 /**
  * What the warp does to the light a ship's rooms have of their own (Boreshot): it sinks, so that the bore's light at
- * the windows is what the crew see by.
+ * the windows is what the crew see by. Worked out afresh from the conductor's frame every time and kept nowhere, so
+ * when the warp is over there is nothing to put back.
  */
 public final class WarpRoomLight {
+
+    /** How much of the room's own light goes at full hold: with no lamp near, and right under one. */
+    private static final float UNLIT = .52f;
+    private static final float LAMPLIT = .30f;
+    /** How far what is left leans to the bore's own colour. */
+    private static final float LEAN = .30f;
+    /** The hold a charge reaches: the lights sink a little as the walls are placed, and fail in the spin-up. */
+    private static final float CHARGED = .35f;
+    /** Light map rows from here up are full brightness: screens, what glows, items in a menu. */
+    private static final int BRIGHT_ROWS = 14;
 
     private WarpRoomLight() {
     }
 
     /** @param frame what the conductor says; @return how far the warp has taken over her rooms, 0 to 1 */
     public static float hold(WarpConductor.Frame frame) {
-        return 0;
+        if (!frame.shown) {
+            return 0;
+        }
+        return frame.alpha * switch (frame.stage) {
+            case NONE -> 0;
+            case CHARGE -> CHARGED * frame.placed;
+            case SPIN -> CHARGED + (1 - CHARGED) * frame.blackout;
+            case TRANSIT, EXIT -> 1;
+        };
     }
 
     /** @param frame what the conductor says; @return how much of the sky the bore has shut out, 0 to 1 */
     public static float shut(WarpConductor.Frame frame) {
-        return 0;
+        if (!frame.shown) {
+            return 0;
+        }
+        return frame.alpha * switch (frame.stage) {
+            case NONE -> 0;
+            case CHARGE -> frame.placed * frame.placed;
+            case SPIN, TRANSIT, EXIT -> 1;
+        };
     }
 
     /**
@@ -29,6 +55,20 @@ public final class WarpRoomLight {
      * @return the colour to use; the very same number when the warp has no hold
      */
     public static int texel(int colour, int block, int sky, WarpConductor.Frame frame) {
-        return colour;
+        float hold = sky >= BRIGHT_ROWS ? 0 : hold(frame);
+        if (hold <= 0) {
+            return colour;
+        }
+        float left = 1 - hold * (UNLIT + (LAMPLIT - UNLIT) * block / 15);
+        float strongest = Math.max(1e-3f, Math.max(frame.abeam[0], Math.max(frame.abeam[1], frame.abeam[2])));
+        float lean = hold * LEAN * (1 - block / 30f);
+        int answer = colour & 0xFF000000;
+        for (int channel = 0; channel < 3; channel++) {
+            // The bore's colour as the screen shows it, and never darker than half: a room stays a room.
+            float own = .5f + .5f * (float) Math.sqrt(frame.abeam[channel] / strongest);
+            float value = (colour >>> channel * 8 & 255) * left * (1 + (own - 1) * lean);
+            answer |= Math.min(255, Math.max(0, Math.round(value))) << channel * 8;
+        }
+        return answer;
     }
 }
