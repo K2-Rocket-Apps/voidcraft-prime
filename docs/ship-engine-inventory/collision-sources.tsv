@@ -2,6 +2,8 @@ file	develop_lines	pr996_lines	role	decision	reason
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java	301	301	uses	keep	Only starts the crash sparks and sounds
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/audio/CollisionAudioClient.java	365	439	crash	keep	Plays only what a server event names, so it does not care what moved the ship
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/audio/CollisionAudioProbe.java	84	84	crash	keep	Replays made-up events to hear the sounds; no physics
+modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/camera/CameraCollisionGeometry.java	217	-	other	keep	Keeps the chase camera out of walls; pure geometry
+modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/camera/ChaseCameraCollision.java	65	-	other	keep	The same camera against ships; asks whichever engine draws them
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/collision/CollisionEffectsClient.java	126	152	crash	keep	Draws sparks and dust at a ship-local point from a server event
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/collision/ContactInbox.java	-	77	crash	scrap	Buffers a private stream of bent hull shapes for one surveyed pair; change lists with versions replace it
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/collision/HullSections.java	-	68	crash	scrap	Rebuilds the hull sections of one surveyed pair; the engine reports changed sections itself
@@ -10,8 +12,6 @@ modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/coll
 modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/collision/ContactShape.java	-	77	crash	scrap	Wire form of the bent shapes of one surveyed pair; change lists replace it
 modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/collision/DentOverlayNetworking.java	17	17	crash	rework	Sends the block-crack packet to a world block position, which a hull cell will no longer have
 modules/voidcraft-adapter-vs-client/src/main/java/dev/voidcraft/adapter/vs/client/VsClientDelivery.java	-	21	crash	scrap	Moves the old engine's client packets to the client thread
-modules/voidcraft-adapter-vs-client/src/main/java/dev/voidcraft/adapter/vs/client/camera/CameraCollisionGeometry.java	217	217	other	keep	Keeps the chase camera out of walls; pure geometry
-modules/voidcraft-adapter-vs-client/src/main/java/dev/voidcraft/adapter/vs/client/camera/VsChaseCameraCollision.java	51	57	other	rework	The same camera against ships; asks the new engine for ship blocks
 modules/voidcraft-adapter-vs-client/src/main/java/dev/voidcraft/adapter/vs/client/mixin/VsPacketClientThreadMixin.java	-	25	crash	scrap	Moves the old engine's client packets to the client thread
 modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/RangeDigest.java	-	72	crash	rework	Exact block digest between samples; useful for save checks, tied to the old range today
 modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/ShipWeather.java	-	25	crash	scrap	Guards the old engine's rain check against unloaded chunks
