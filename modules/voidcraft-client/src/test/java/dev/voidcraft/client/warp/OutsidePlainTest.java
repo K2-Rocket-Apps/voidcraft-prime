@@ -8,6 +8,7 @@ import dev.voidcraft.client.warp.WarpOutsideConductor.Frame;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.EventKind;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 /** The warp seen from outside with a shader pack on: plain coloured faces, and never too many. */
@@ -112,5 +113,39 @@ class OutsidePlainTest {
         assertEquals(0, plain.blocks(frame, view, 1_000, new Seen()));
         frame = outside.frame(0, S, AccessibilityConfig.defaults());
         assertTrue(plain.blocks(frame, view, 1_000, new Seen()) > 0);
+    }
+
+    @Test
+    void theDoorFacesWhoeverLooks() {
+        OutsidePlain plain = new OutsidePlain();
+        OutsideView view = new OutsideView();
+        WarpOutsideConductor outside = going(EventKind.SPINNING_UP, 43, 50);
+        outside.count(S);
+        Frame frame = outside.frame(0, S, AccessibilityConfig.defaults());
+        for (int i = 0; i < frame.cardCount; i++) {
+            if (frame.cards[i].kind != WarpOutsideConductor.Card.DOOR) {
+                frame.cards[i].amounts[0] = 0;
+            }
+        }
+        // From 600 m abeam of it: this view looks along -z, so she goes from left to right across it.
+        double[] wide = new double[] {1e9, -1e9, 1e9, -1e9};
+        for (Rotation course : new Rotation[] {Rotation.IDENTITY, Rotation.normalized(0, 1, 0, 1)}) {
+            frame.attitude[1] = (float) course.y();
+            frame.attitude[3] = (float) course.w();
+            double at = frame.door[0] * frame.scale;
+            double turned = course.y() == 0 ? 0 : at;
+            assertTrue(view.look(frame, clip(), turned, 0, at - turned + 600, 720));
+            Arrays.fill(wide, 0);
+            assertTrue(plain.light(frame, view, 1_000, (x, y, z, red, green, blue, alpha) -> {
+                if (alpha > 0) {
+                    wide[0] = Math.min(wide[0], x);
+                    wide[1] = Math.max(wide[1], x);
+                    wide[2] = Math.min(wide[2], y);
+                    wide[3] = Math.max(wide[3], y);
+                }
+            }) > 0);
+            assertTrue(wide[3] - wide[2] > frame.door[1] * frame.scale, "it is as high as it is");
+            assertEquals(wide[3] - wide[2], wide[1] - wide[0], 1, "and as wide, from ahead of her and from abeam");
+        }
     }
 }

@@ -453,4 +453,33 @@ class WarpOutsideConductorTest {
         outside.add(new Warp.Event(EventKind.DEPART, 7, event.ship(), true, 0), S);
         assertEquals(1, only(outside, S).distress, 0);
     }
+
+    @Test
+    void theShotShakesTheViewOfWhoeverIsNearHer() {
+        WarpOutsideConductor outside = new WarpOutsideConductor();
+        outside.add(told(1, EventKind.DEPART, 0, 0), 0);
+        Frame frame = only(outside, 0);
+        double metre = frame.scale;
+        float[] view = new float[2];
+        double near = 0;
+        double far = 0;
+        for (long now = 0; now < S / 2; now += FRAME) {
+            outside.shake(now, PLAIN, frame.x + 300 * metre, frame.y, frame.z, view);
+            near = Math.max(near, Math.max(Math.abs(view[0]), Math.abs(view[1])));
+            outside.shake(now, PLAIN, frame.x + 15_000 * metre, frame.y, frame.z, view);
+            far = Math.max(far, Math.max(Math.abs(view[0]), Math.abs(view[1])));
+            outside.shake(now, PLAIN, frame.x, frame.y, frame.z, view);
+            assertTrue(Math.abs(view[0]) < .02 && Math.abs(view[1]) < .02, "gentle even in the middle of it");
+            outside.shake(now, NO_MOTION, frame.x, frame.y, frame.z, view);
+            assertArrayEquals(new float[2], view);
+        }
+        assertTrue(near > .003, "a third of a degree or so, but was " + near);
+        assertTrue(far < near / 20, "and nothing far off");
+        outside.shake(4 * S, PLAIN, frame.x, frame.y, frame.z, view);
+        assertArrayEquals(new float[2], view, 1e-4f, "it is over at once");
+        outside.clear();
+        view[0] = 1;
+        outside.shake(0, PLAIN, 0, 0, 0, view);
+        assertArrayEquals(new float[2], view);
+    }
 }

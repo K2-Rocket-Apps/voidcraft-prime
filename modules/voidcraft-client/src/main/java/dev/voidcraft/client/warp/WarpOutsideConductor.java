@@ -458,6 +458,19 @@ public final class WarpOutsideConductor {
         return out;
     }
 
+    /**
+     * What the shots seen now do to the view of someone at a place.
+     *
+     * @param now the clock
+     * @param access the viewer's settings
+     * @param x where they are in the world
+     * @param y the same
+     * @param z the same
+     * @param out the turn of their view, radians: to the side, and up
+     */
+    public void shake(long now, AccessibilityConfig access, double x, double y, double z, float[] out) {
+    }
+
     /** Fits the prototype's cage to a real hull: how large its unit is, and how high and long she is in it. */
     private static void fit(Warp.Sighting ship, Frame out) {
         double scale = Math.max(Math.max(ship.halfBeam() / HALF_BEAM, ship.halfHeight() / HALF_HEIGHT),

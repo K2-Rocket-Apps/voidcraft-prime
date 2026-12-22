@@ -32,7 +32,7 @@ import org.junit.jupiter.api.Test;
 class WarpOutsideShaderResourceTest {
 
     private static final String ROOT = "/assets/voidcraft/shaders/core/";
-    private static final Pattern UNIFORM = Pattern.compile("(?m)^uniform\\s+(\\w+)\\s+(\\w+)\\s*;");
+    private static final Pattern UNIFORM = Pattern.compile("(?m)^uniform\\s+(?!sampler)(\\w+)\\s+(\\w+)\\s*;");
 
     private static String read(String file) throws IOException {
         try (InputStream in = WarpOutsideShaderResourceTest.class.getResourceAsStream(ROOT + file)) {
@@ -118,19 +118,25 @@ class WarpOutsideShaderResourceTest {
         assertTrue(cards.size() >= 10, cards.keySet().toString());
         assertEquals(cards, listed("warp_cards"));
         assertEquals(cards, written(to -> OutsideUniforms.card(frame().cards[0], view, OutsideUniforms.STEPS, to)));
+        Map<String, String> shine = declared("warp_shine");
+        assertTrue(shine.size() >= 8, shine.keySet().toString());
+        assertEquals(shine, listed("warp_shine"));
+        assertEquals(shine, written(to -> OutsideUniforms.shine(frame(), view, 640, 360, to)));
     }
 
     @Test
     @DisplayName("they are desktop GLSL 1.50 and read what the vertex buffer has")
     void theFiles() throws IOException {
-        for (String name : new String[] {"warp_cubes", "warp_cards"}) {
+        for (String name : new String[] {"warp_cubes", "warp_cards", "warp_shine"}) {
             JsonObject json = json(name);
+            assertEquals(name.equals("warp_shine") ? 2 : 0,
+                    json.has("samplers") ? json.getAsJsonArray("samplers").size() : 0);
             assertEquals("voidcraft:" + name, json.get("vertex").getAsString());
             assertEquals("voidcraft:" + name, json.get("fragment").getAsString());
             for (String half : new String[] {".vsh", ".fsh"}) {
                 String source = read(name + half);
                 assertTrue(source.startsWith("#version 150\n"), name + half);
-                assertFalse(source.contains("precision ") || source.contains("layout(") || source.contains("sampler")
+                assertFalse(source.contains("precision ") || source.contains("layout(")
                         || source.contains("gl_InstanceID"), name + half);
                 assertFalse(source.contains("while ("), "no loop without an end");
             }
@@ -146,7 +152,7 @@ class WarpOutsideShaderResourceTest {
                 assertTrue(read(name + ".fsh").contains("\n" + out.group(1) + "in " + out.group(2) + ";"),
                         name + ": " + out.group(2));
             }
-            assertTrue(handed >= 2);
+            assertTrue(handed >= (name.equals("warp_shine") ? 1 : 2));
         }
     }
 
@@ -158,7 +164,7 @@ class WarpOutsideShaderResourceTest {
     @Test
     @DisplayName("their blending is the game's usual one, and the renderer sets its own")
     void blending() throws IOException {
-        for (String name : new String[] {"warp_cubes", "warp_cards"}) {
+        for (String name : new String[] {"warp_cubes", "warp_cards", "warp_shine"}) {
             JsonObject blend = json(name).getAsJsonObject("blend");
             assertEquals("add", blend.get("func").getAsString());
             assertEquals("srcalpha", blend.get("srcrgb").getAsString());

@@ -29,6 +29,10 @@ public final class OutsideView {
     /** {@code uRight} and {@code uUp}: the screen's own axes in the ship's frame. */
     public final float[] right = new float[3];
     public final float[] up = new float[3];
+    /** {@code uBackX}, {@code uBackY}, {@code uBackW}: the way back, from the screen to a point less the eye. */
+    public final float[] backX = new float[3];
+    public final float[] backY = new float[3];
+    public final float[] backW = new float[3];
     /** {@code uSunD}: toward the star, in the ship's frame. */
     public final float[] sun = new float[3];
     /** {@code uPixW}: how large a pixel is at a distance of 1. */

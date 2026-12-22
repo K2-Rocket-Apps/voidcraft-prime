@@ -67,6 +67,18 @@ public final class OutsideUniforms {
         view(view, to);
     }
 
+    /**
+     * What {@code warp_shine} needs: the shot's light on whatever is near her.
+     *
+     * @param frame the picture
+     * @param view how it lies in this view
+     * @param width the picture's width, pixels
+     * @param height its height
+     * @param to where the uniforms go
+     */
+    public static void shine(Frame frame, OutsideView view, int width, int height, BoreUniforms.Sink to) {
+    }
+
     private static void view(OutsideView view, BoreUniforms.Sink to) {
         to.numbers("uEye", view.eye);
         to.numbers("uRowX", view.rowX);

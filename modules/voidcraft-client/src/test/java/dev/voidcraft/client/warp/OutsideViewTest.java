@@ -176,4 +176,25 @@ class OutsideViewTest {
         view.look(large, clip(0, 0), 4_000_000, 100, 15_000, HEIGHT);
         assertFalse(view.fine(large));
     }
+
+    @Test
+    void whatThePictureHoldsIsFoundAgainFromItsDepth() {
+        Frame frame = ship(TILTED, 6);
+        float[] clip = clip(.7, -.3);
+        clip[12] = .02f;
+        OutsideView view = new OutsideView();
+        assertTrue(view.look(frame, clip, 4_000_030, 112, -20, HEIGHT));
+        for (double[] p : new double[][] {{0, 0, 0}, {43, 0, 0}, {-20, 30, 129}, {5, 5, -300}}) {
+            double w = row(view.rowW, view, p);
+            double x = row(view.rowX, view, p) / w;
+            double y = row(view.rowY, view, p) / w;
+            double depth = view.depth[0] + view.depth[1] / w;
+            double back = view.depth[1] / (depth - view.depth[0]);
+            assertEquals(w, back, Math.abs(w) * 1e-4);
+            for (int i = 0; i < 3; i++) {
+                assertEquals(p[i], view.eye[i] + view.backX[i] * (x * back - view.rowX[3])
+                        + view.backY[i] * (y * back - view.rowY[3]) + view.backW[i] * (back - view.rowW[3]), .1);
+            }
+        }
+    }
 }
