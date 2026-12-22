@@ -2233,7 +2233,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
-     * What everyone outside sees of ships that go to warp and come out of it (ADR-0171 Amendment 8): {@link
+     * What everyone outside sees of ships that go to warp and come out of it (ADR-0171 Amendment 9): {@link
      * WarpOnlookers} says who is told what. A cloaked or camouflaged ship is in none of it.
      */
     private void tellOnlookers(long now, List<WarpCrew.Person> people, Map<UUID, ServerPlayer> online,

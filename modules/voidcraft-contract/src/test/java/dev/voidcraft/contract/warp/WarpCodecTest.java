@@ -129,7 +129,7 @@ class WarpCodecTest {
                 List.of()), "more working coils than coils");
     }
 
-    /** ADR-0171 Amendment 8: the ship as she is seen, and which picture it is, all come through. */
+    /** ADR-0171 Amendment 9: the ship as she is seen, and which picture it is, all come through. */
     @Test
     void theEventRoundTripsAtItsFixedSize() {
         for (Warp.EventKind kind : Warp.EventKind.values()) {
@@ -158,7 +158,8 @@ class WarpCodecTest {
             out.writeFloat(-.8f);
         }
         Warp.Event event = codec.decodeEvent(bytes.toByteArray());
-        assertEquals(new Warp.Event(Warp.EventKind.DROP_OUT, 5_000_000.25, 128.5, -4_880_000.75, 46f, .6f, -.8f), event);
+        assertEquals(new Warp.Event(Warp.EventKind.DROP_OUT, 5_000_000.25, 128.5, -4_880_000.75, 46f, .6f, -.8f),
+                event);
         assertEquals(46, event.ship().radius(), 1e-4);
         assertEquals(.6, event.ship().attitude().rotate(new ModelVector(0, 0, 1)).x(), 1e-6);
         assertEquals(-.8, event.ship().attitude().rotate(new ModelVector(0, 0, 1)).z(), 1e-6);

@@ -1,6 +1,6 @@
 #version 150
 
-// Boreshot's cage of blocks, seen from outside the ship (Issue #43, ADR-0171 Amendment 8).
+// Boreshot's cage of blocks, seen from outside the ship (Issue #43, ADR-0171 Amendment 9).
 //
 // One static buffer of cubes. Where a cube is, how it is turned and how hot it is are all worked out here, from its own
 // number and the clock: nothing is uploaded for a frame but the uniforms. Everything is in the ship's frame: +z is her

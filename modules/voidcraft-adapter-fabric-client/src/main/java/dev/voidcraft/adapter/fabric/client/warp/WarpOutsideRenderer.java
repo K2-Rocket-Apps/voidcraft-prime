@@ -44,7 +44,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * What someone outside a ship sees as she goes to warp or comes out of it (Boreshot, ADR-0171 Amendment 8): the cage
+ * What someone outside a ship sees as she goes to warp or comes out of it (Boreshot, ADR-0171 Amendment 9): the cage
  * of blocks, the door, the shot and what is left of it, from the server's {@code voidcraft:warp_event}s alone.
  * {@link WarpOutsideConductor} turns them into frames; this draws them in the world, once its solid blocks and entities
  * are there and before glass.

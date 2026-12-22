@@ -39,13 +39,13 @@ import java.util.Objects;
  * someone who has left her carries that and nothing about her drive. Versions 1 and 2 are still read, as records to
  * someone aboard a ship they do not name.</p>
  *
- * <p>ADR-0171 Amendment 8: the event record is version 2: the hull's own box, attitude and velocity in place of a
+ * <p>ADR-0171 Amendment 9: the event record is version 2: the hull's own box, attitude and velocity in place of a
  * radius and a heading, which picture the event belongs to, and how far on that picture is. Version 1 is still read, as
  * a ship of the usual proportions seen from the first moment.</p>
  */
 public final class WarpCodec {
 
-    /** The first wire version: the crew record's before ADR-0171 Amendment 5, the event record's before Amendment 8. */
+    /** The first wire version: the crew record's before ADR-0171 Amendment 5, the event record's before Amendment 9. */
     public static final int VERSION = 1;
     /** The wire version that appended the emergency override to the crew record (ADR-0171 Amendment 5). */
     public static final int STATE_V2 = 2;
@@ -58,7 +58,7 @@ public final class WarpCodec {
     public static final int MAX_STATE_V2_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES;
     /** The largest crew record: version 2's, then the ship and whether the player is aboard her. */
     public static final int MAX_STATE_BYTES = MAX_STATE_V2_BYTES + 8 + 1;
-    /** The wire version the event record carries (ADR-0171 Amendment 8). */
+    /** The wire version the event record carries (ADR-0171 Amendment 9). */
     public static final int EVENT_VERSION = 2;
     /** The version 1 event record: version, kind, three doubles, three floats. */
     public static final int EVENT_V1_BYTES = 1 + 1 + 3 * 8 + 3 * 4;

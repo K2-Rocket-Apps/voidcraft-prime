@@ -6,9 +6,9 @@ import dev.voidcraft.client.warp.WarpOutsideConductor.Frame;
  * How a picture of a ship going to warp lies in one view of the world (Issue #43, Boreshot): the eye and the way to the
  * screen in that ship's own frame, which is the one the shaders think in.
  *
- * <p>Large ships put their door kilometres ahead, past what the game draws at all. What lies past half that distance is
- * drawn nearer than it is, in its true order and at its true place on the screen, so nothing is cut off. One instance is
- * used again for every picture. It names no Minecraft type.
+ * <p>Large ships put their door kilometres ahead, past what the game draws at all. What lies past half that distance
+ * is drawn nearer than it is, in its true order and at its true place on the screen, so nothing is cut off. One
+ * instance is used again for every picture. It names no Minecraft type.
  */
 public final class OutsideView {
 
@@ -22,8 +22,8 @@ public final class OutsideView {
     public final float[] rowY = new float[4];
     public final float[] rowW = new float[4];
     /**
-     * {@code uDepth}: a distance {@code w} has the depth {@code [0] + [1] / w}; past {@code [2]} it is drawn nearer, and
-     * never as far as {@code [3]}.
+     * {@code uDepth}: a distance {@code w} has the depth {@code [0] + [1] / w}; past {@code [2]} it is drawn nearer,
+     * and never as far as {@code [3]}.
      */
     public final float[] depth = new float[4];
     /** {@code uRight} and {@code uUp}: the screen's own axes in the ship's frame. */

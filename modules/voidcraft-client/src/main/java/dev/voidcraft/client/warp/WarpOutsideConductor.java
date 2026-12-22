@@ -121,7 +121,7 @@ public final class WarpOutsideConductor {
         public float distress;
         /** {@code uFade}: the blocks' strength; 0 as the last of them goes. */
         public float fade;
-        /** {@code uSize}: her half beam, half height and half length, in this frame's units; at first the prototype's. */
+        /** {@code uSize}: her half beam, half height and half length, in this frame's units; first the prototype's. */
         public final float[] size = {(float) HALF_BEAM, (float) HALF_HEIGHT, (float) HALF_LENGTH};
         /** {@code uColF}: the light of the shot, linear RGB. */
         public final float[] shotColour = new float[3];

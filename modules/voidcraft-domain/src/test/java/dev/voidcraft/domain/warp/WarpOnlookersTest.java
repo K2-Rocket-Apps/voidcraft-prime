@@ -37,7 +37,7 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0171 Amendment 8: which player is told what they can see of a ship going to warp or coming out of it. */
+/** ADR-0171 Amendment 9: which player is told what they can see of a ship going to warp or coming out of it. */
 class WarpOnlookersTest {
 
     private static final DimensionKey SPACE = new DimensionKey("voidcraft", "space");

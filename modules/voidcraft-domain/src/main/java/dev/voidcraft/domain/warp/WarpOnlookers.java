@@ -28,7 +28,7 @@ import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 
 /**
- * Who sees a ship go to warp or come out of it, and what they are told of it (ADR-0171 Amendment 8). The runtime says
+ * Who sees a ship go to warp or come out of it, and what they are told of it (ADR-0171 Amendment 9). The runtime says
  * each tick which ships are about to go or come, and at once when one does; this answers which player is sent which
  * {@link Warp.Event}: everyone in the dimension within {@link #RANGE} metres who is not aboard her, from the moment
  * they can see it, however far on the picture is by then. A ship whose hull is hidden (cloaked or camouflaged) is told

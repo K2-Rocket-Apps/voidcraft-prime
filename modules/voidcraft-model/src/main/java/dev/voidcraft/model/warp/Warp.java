@@ -334,7 +334,7 @@ public final class Warp {
     }
 
     /**
-     * A hull as someone outside her sees her (ADR-0171 Amendment 8): where she is, how large and which way she points.
+     * A hull as someone outside her sees her (ADR-0171 Amendment 9): where she is, how large and which way she points.
      *
      * @param x world x of the centre of her box
      * @param y world y
@@ -373,7 +373,7 @@ public final class Warp {
     }
 
     /**
-     * What someone near a warping ship is told (ADR-0171 D8, Amendment 8): what they can see there. It says nothing of
+     * What someone near a warping ship is told (ADR-0171 D8, Amendment 9): what they can see there. It says nothing of
      * her route, her destination, her name or the engine's id of her.
      *
      * @param kind what is seen
@@ -458,7 +458,7 @@ public final class Warp {
         DROP_OUT,
         /** Issue #43's hazards: the field shook in transit; told to her own crew only, for the tunnel's shudder. */
         TURBULENCE,
-        /** ADR-0171 Amendment 8: a ship's field charges, and the blocks of her cage come together round her. */
+        /** ADR-0171 Amendment 9: a ship's field charges, and the blocks of her cage come together round her. */
         FORMING,
         /** She holds still while her drive spins up: the seconds before {@link #DEPART}. */
         SPINNING_UP,

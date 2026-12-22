@@ -3225,7 +3225,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             // ADR-0171 Amendment 5: the emergency override's typed alerts, at each kind's own level.
                             (ship, kind) -> shipAlerts.raise(ship, kind, Optional.empty(), kind.defaultLevel(),
                                     BridgeStationBridge.simulationTick(server.getTickCount())),
-                            // ADR-0171 Amendment 8: nobody outside is told where a cloaked or camouflaged ship warps.
+                            // ADR-0171 Amendment 9: nobody outside is told where a cloaked or camouflaged ship warps.
                             ship -> {
                                 dev.voidcraft.domain.hullfield.HullFieldSystem fields = hullFields;
                                 return fields != null && fields.hidingMode(ship)

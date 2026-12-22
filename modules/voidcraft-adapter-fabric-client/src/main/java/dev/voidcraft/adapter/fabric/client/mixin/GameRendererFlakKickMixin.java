@@ -24,7 +24,7 @@ public abstract class GameRendererFlakKickMixin {
         FlakTurretClient.applyCameraKick(pose, partialTick);
         // Issue #684 (E2): a crash's shake, from what this player felt after the dampers.
         CollisionAudioClient.applyShake(pose, partialTick);
-        // Issue #43, ADR-0171 Amendment 8: a ship that goes to warp near by.
+        // Issue #43, ADR-0171 Amendment 9: a ship that goes to warp near by.
         WarpOutsideRenderer.shakeView(pose);
         // Issue #43, ADR-0171 Amendment 8: the warp's shake, as the crew aboard feel it.
         WarpClient.shakeView(pose);

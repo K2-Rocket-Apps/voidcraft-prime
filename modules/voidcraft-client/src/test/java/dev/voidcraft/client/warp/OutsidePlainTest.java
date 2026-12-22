@@ -41,8 +41,8 @@ class OutsidePlainTest {
     private static float[] clip() {
         double g = 1 / Math.tan(Math.toRadians(35));
         double near = .05;
-        return new float[] {(float) (g * 9 / 16), 0, 0, 0, 0, (float) g, 0, 0, 0, 0, (float) ((FAR + near) / (near - FAR)),
-            -1, 0, 0, (float) (2 * FAR * near / (near - FAR)), 0};
+        return new float[] {(float) (g * 9 / 16), 0, 0, 0, 0, (float) g, 0, 0, 0, 0,
+            (float) ((FAR + near) / (near - FAR)), -1, 0, 0, (float) (2 * FAR * near / (near - FAR)), 0};
     }
 
     private static WarpOutsideConductor going(EventKind kind, float half, int moment) {
