@@ -725,6 +725,11 @@ class FakeServer:
         self.arrive(late=1)
 
 
+def began(sent):
+    """Where the programme's first leg stands among what was sent to a server."""
+    return next(at for at, command in enumerate(sent) if command.startswith("say FLIGHTBASE LEG hover"))
+
+
 class TheRecorder(unittest.TestCase):
     def test_it_flies_every_ship_through_the_programme_and_the_log_can_be_read(self):
         record = load("ship-flight-baseline")
@@ -847,7 +852,7 @@ class TheRecorder(unittest.TestCase):
                 (("tow-tug", "ATMOSPHERE"), ("tow-tug", "SPACE"), ("halcyon", "ATMOSPHERE")), 1)]
             record.fly(server, subjects, 1, COMMIT, MODULES)
         self.assertEqual([False, False, True], [flown.lifted for flown in flight.read_log(server.lines)])
-        flown = server.sent[server.sent.index("say FLIGHTBASE LEG hover"):]
+        flown = server.sent[began(server.sent):]
         self.assertEqual((False, True, True), tuple(f"voidcraftdev helm {n} forward" in flown for n in (1, 2, 3)))
 
     def flown_on(self, slow, busy=()):
@@ -928,7 +933,7 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual((True, False), ("in voidcraft:space" in loads[2], "in voidcraft:space" in loads[3]))
         let_go = [server.sent.index(sent) for sent in loads[2:]]
         self.assertGreater(min(let_go), server.sent.index("voidcraftdev helm 2 estop"))
-        self.assertLess(max(let_go), server.sent.index("say FLIGHTBASE LEG hover"))
+        self.assertLess(max(let_go), began(server.sent))
 
     def test_a_scenarios_hull_is_copied_once_she_is_built_and_flown_after_the_scenario_is_gone(self):
         record = load("ship-flight-baseline")

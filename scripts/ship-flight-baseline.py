@@ -342,9 +342,11 @@ def order(server, subjects, maneuver):
 
 
 def fly_group(server, subjects, group):
+    engines = ",".join(str(subject.engine) for subject in subjects)
     for leg in group:
-        watch = Watch(server, subjects, after=f"FLIGHTBASE LEG {leg.name}")
-        server.send(f"say FLIGHTBASE LEG {leg.name}")
+        begins = f"FLIGHTBASE LEG {leg.name} engines={engines}"
+        watch = Watch(server, subjects, after=begins)
+        server.send(f"say {begins}")
         for subject in subjects:
             server.send(f"voidcraftdev inspect flight {subject.number}")
         for subject in subjects:
@@ -379,25 +381,32 @@ def fly(server, subjects, run, commit, modules):
                     f"{'' if subject.counted else ' counted=no'}{'' if subject.lifted else ' lifted=no'}")
     expect(server, f"FLIGHTBASE SHIP {subjects[-1].name} ", 30, since, "the server did not name the ships")
     named = [line for line in server.lines[since:] if "FLIGHTBASE SHIP" in line]
-    spare = AGAIN
+    spare, most = AGAIN, len(subjects)  # `most`: how many ships fly at a time
     for group in flight.GROUPS:
-        while True:
+        waiting, tries = list(subjects), 0
+        while waiting:
+            flying = waiting[:most]
             began = time.monotonic()
-            set_level(server, subjects, group[0].name)
+            set_level(server, flying, group[0].name)
             since = server.mark()
-            fly_group(server, subjects, group)
-            flown = flight.read_log(named + server.lines[since:], whole=False)
-            spoilt = [bad for bad in (flight.spoilt(found, group) for found in flown) if bad]
+            fly_group(server, flying, group)
+            flown = zip(subjects, flight.read_log(named + server.lines[since:], whole=False))
+            spoilt = [bad for bad in (flight.spoilt(found, group) for subject, found in flown if subject in flying)
+                      if bad]
             if not spoilt:
-                break
+                waiting, tries = waiting[len(flying):], 0
+                continue
             spare -= time.monotonic() - began
             began = time.monotonic()
-            order(server, subjects, "estop")
-            settle(server, subjects)
-            wait_for_calm(server, subjects, spare)
+            order(server, flying, "estop")
+            settle(server, flying)
+            wait_for_calm(server, flying, spare)
             spare -= time.monotonic() - began
             if spare <= 0:
                 raise Failed(f"flown again for {AGAIN:.0f} s and never on a server that kept up: {spoilt[0]}")
+            tries += 1
+            if tries % 2 == 0:  # once is somebody else's work on this machine; twice, it is what they do together
+                most = (len(flying) + 1) // 2
     for subject in subjects:
         server.send(f"say FLIGHTBASE END {subject.name}")
     if not server.wait(f"FLIGHTBASE END {subjects[-1].name}", 30):

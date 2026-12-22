@@ -211,7 +211,7 @@ def read_log(lines, whole=True):
     :raises BadRecording: when a flight is cut short, or a line does not say what this module was written to read
     """
     flights, by_engine, ended, order = {}, {}, set(), []
-    leg, block = None, {}
+    leg, flying, block = None, (), {}  # `flying`: the engine numbers of the ships the leg is for
     for line in lines:
         prefixed = PREFIX.match(line.rstrip("\n"))
         if not prefixed:
@@ -239,11 +239,14 @@ def read_log(lines, whole=True):
                     flown.levelled += (push,)
             elif kind == "LEG":
                 leg = name
-                for key in order:
-                    if key not in ended:
-                        if leg in flights[key].legs and any(leg == group[0].name for group in GROUPS):
-                            flights[key].again += (leg,)
-                        flights[key].legs[leg] = []
+                named = rest.strip().removeprefix("engines=")
+                flying = [int(engine) for engine in named.split(",")] if named else list(by_engine)
+                for engine in flying:
+                    flown = by_engine[engine]
+                    if (flown.ship, flown.env, flown.run) not in ended:
+                        if leg in flown.legs and any(leg == group[0].name for group in GROUPS):
+                            flown.again += (leg,)
+                        flown.legs[leg] = []
             else:
                 ended.update(key for key in order if key[0] == name)
             continue
@@ -276,7 +279,7 @@ def read_log(lines, whole=True):
             if not pose:
                 raise BadRecording(f"unreadable pose, or not in m, m/s, rad/s and kg: {text}")
             flight = by_engine.get(block.get("engine"))
-            if flight and leg and leg in flight.legs and "tick" in block:
+            if flight and leg and block["engine"] in flying and leg in flight.legs and "tick" in block:
                 if block.get("env") != flight.env:
                     raise BadRecording(f"{flight.what}: she is in env={block.get('env')} during {leg}")
                 if block.get("static"):
