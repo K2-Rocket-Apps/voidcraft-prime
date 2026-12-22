@@ -23,6 +23,7 @@ import dev.voidcraft.domain.warp.WarpHulls;
 import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpMachine;
+import dev.voidcraft.domain.warp.WarpOnlookers;
 import dev.voidcraft.domain.warp.WarpRecord;
 import dev.voidcraft.domain.warp.WarpRecovery;
 import dev.voidcraft.domain.warp.WarpTuning;
@@ -174,7 +175,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Predicate<ShipKey> policyHold,
             Function<ShipKey, List<dev.voidcraft.model.station.StationSession>> sessions,
             java.util.function.Consumer<ShipKey> overboardAlert,
-            BiConsumer<ShipKey, dev.voidcraft.model.alert.ShipAlertKind> alarm) {
+            BiConsumer<ShipKey, dev.voidcraft.model.alert.ShipAlertKind> alarm,
+            Predicate<ShipKey> hidden) {
         public Sources {
             Objects.requireNonNull(registry, "registry");
             Objects.requireNonNull(allocation, "allocation");
@@ -188,6 +190,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Objects.requireNonNull(sessions, "sessions");
             Objects.requireNonNull(overboardAlert, "overboardAlert");
             Objects.requireNonNull(alarm, "alarm");
+            Objects.requireNonNull(hidden, "hidden");
         }
     }
 
@@ -207,11 +210,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         final Motion target;
         final List<ChunkPos> tickets;
         final WorldPoint source;
-        final float radius;
         int ticks;
 
         Settling(ShipKey ship, long request, ShipHandle fenced, boolean corridor, Motion target,
-                List<ChunkPos> tickets, WorldPoint source, float radius) {
+                List<ChunkPos> tickets, WorldPoint source) {
             this.ship = ship;
             this.request = request;
             this.fenced = fenced;
@@ -219,7 +221,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             this.target = target;
             this.tickets = tickets;
             this.source = source;
-            this.radius = radius;
         }
     }
 
@@ -322,12 +323,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** What each player's client was last told, so whoever stops being aboard is told so (ADR-0171 Amendment 7). */
     private final WarpAudience audience = new WarpAudience();
     private final WarpHulls hulls = new WarpHulls();
+    private final WarpOnlookers onlookers = new WarpOnlookers(SpaceDimension.KEY,
+            new java.security.SecureRandom()::nextLong);
+    private final List<Announced> announced = new ArrayList<>();
+    private final Map<ShipKey, Opening> openings = new HashMap<>();
     /** The hull round each player as last looked up, once a second: she may be one no drive record names yet. */
     private final Map<UUID, ShipKey> carried = new HashMap<>();
     /** The id clients know each ship by, kept while the engine moves her and cannot be asked. */
     private final Map<ShipKey, Long> clientIds = new HashMap<>();
-    /** Metres within which an observer is told of a warp event. */
-    public static final double EVENT_RANGE = 16_000;
+    /** Half of each side of the box a hull is seen as when her blocks cannot be read, metres. */
+    private static final float UNREAD_HALF = 8;
     private static final double MILLISECONDS_PER_TICK = 50;
     /** Ticks between assessments of a crewed ship whose drive is at rest (ADR-0171 Amendment 5). */
     public static final int ASSESS_INTERVAL = 20;
@@ -1257,12 +1262,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         Optional<ShipFrame> before = ships.state().frameOf(handle.get()).value();
         WorldPoint source = before.map(ShipFrame::worldAnchor).orElse(move.target().frame().worldAnchor());
-        float radius = ships.blocks().extentOf(handle.get()).value().map(WarpRuntime::radiusOf).orElse(16f);
+        Warp.Sighting leaving = seen(handle.get(), before.orElse(move.target().frame()), velocityOf(handle.get()));
         try {
             ShipHandle fenced = ships.beginWarpMove(handle.get(), target);
             settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), target,
-                    tickets, source, radius));
+                    tickets, source));
             lastMoveClock = clock;
+            if (move.corridor()) {
+                // Now, not when the engine has settled her: whoever watches sees her vanish from here this tick.
+                announce(move.ship(), Warp.EventKind.DEPART, leaving);
+            }
             LOGGER.info("WARP-MOVE ship={} request={} into={} at={} velocity={} riders={}", move.ship(),
                     move.request(), move.corridor() ? "corridor" : "lane", target.frame().worldAnchor(),
                     target.linearVelocity(), aboard.size());
@@ -1338,7 +1347,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             journals.put(s.ship, new WarpJournal(s.ship, s.request, WarpJournal.Stage.IN_CORRIDOR, journal.slot(),
                     journal.target(), journal.moveGeneration()));
             apply(handle, machine.departed(record, s.request, clock), tick, false);
-            announce(s.ship, Warp.EventKind.DEPART, s.source, s.radius, record);
             departedFrom.put(s.ship, s.source);
             record.leg().ifPresent(leg -> lanePoint(s.ship, leg, 1000, true).ifPresent(at -> {
                 WorldVector along = direction(s.ship, leg).orElse(new WorldVector(0, 0, 0));
@@ -1355,7 +1363,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Warp.State was = record.state();
             Optional<WarpLeg> flown = record.leg();
             announce(s.ship, was == State.ARRIVING ? Warp.EventKind.ARRIVE : Warp.EventKind.DROP_OUT,
-                    frame.get().worldAnchor(), s.radius, record);
+                    seen(handle, frame.get(), s.target.linearVelocity()));
             apply(handle, machine.placed(record, s.request, clock), tick, false);
             if (was == State.ARRIVING && flown.filter(WarpLeg::inSystem).isPresent()) {
                 arrivals.add(new Arrival(s.ship, flown.get(), clock + ARRIVAL_ENTRY_DELAY_TICKS));
@@ -2178,10 +2186,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     private void sendProgress() {
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        long now = server.getTickCount();
         if (players.isEmpty()) {
+            tellOnlookers(now, List.of(), Map.of(), List.of());
             return;
         }
-        long now = server.getTickCount();
         boolean assessing = clock % ASSESS_INTERVAL == 0;
         if (assessing) {
             carried.clear();
@@ -2197,7 +2206,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             online.put(player.getUUID(), player);
             people.add(personOf(player));
         }
-        for (WarpAudience.Message message : audience.tick(now, people, bubbles(), ship -> reportOf(ship, assessing))) {
+        List<WarpCrew.Bubble> bubbles = bubbles();
+        for (WarpAudience.Message message : audience.tick(now, people, bubbles, ship -> reportOf(ship, assessing))) {
             ServerPlayer player = online.get(message.player());
             if (!dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, message.report())) {
                 // Their client has not opened the channel yet (they are still joining): they have been told nothing.
@@ -2209,6 +2219,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                         Math.round(player.getZ()), now);
             }
         }
+        tellOnlookers(now, people, online, bubbles);
     }
 
     private Optional<WarpAudience.Report> reportOf(ShipKey ship, boolean assessing) {
@@ -2221,30 +2232,113 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return Optional.of(new WarpAudience.Report(id, assessed ? assess(ship) : progressOf(ship), assessed));
     }
 
-    /** Tells observers near a warp event what they would see: never the bubble's own riders, who have the tunnel. */
-    private void announce(ShipKey ship, Warp.EventKind kind, WorldPoint at, float radius, WarpRecord record) {
-        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
-        if (level == null) {
-            return;
-        }
-        WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
-        Warp.Event event = new Warp.Event(kind, at.x(), at.y(), at.z(), Math.max(1f, Math.min(512f, radius)),
-                (float) heading.x(), (float) heading.z());
-        java.util.Set<UUID> riders = new java.util.HashSet<>();
-        for (Rider rider : rosters.getOrDefault(ship, List.of())) {
-            riders.add(rider.id());
-        }
-        int told = 0;
-        for (ServerPlayer player : level.players()) {
-            double dx = player.getX() - at.x();
-            double dy = player.getY() - at.y();
-            double dz = player.getZ() - at.z();
-            if (!riders.contains(player.getUUID()) && dx * dx + dy * dy + dz * dz <= EVENT_RANGE * EVENT_RANGE
-                    && dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event)) {
-                told++;
+    /**
+     * What everyone outside sees of ships that go to warp and come out of it (ADR-0171 Amendment 8): {@link
+     * WarpOnlookers} says who is told what. A cloaked or camouflaged ship is in none of it.
+     */
+    private void tellOnlookers(long now, List<WarpCrew.Person> people, Map<UUID, ServerPlayer> online,
+            List<WarpCrew.Bubble> bubbles) {
+        List<WarpOnlookers.Message> sent = new ArrayList<>();
+        for (WarpOnlookers.Message message : onlookers.tick(now, people, bubbles, waitingOutside(),
+                sources.hidden())) {
+            if (dev.voidcraft.adapter.fabric.warp.WarpPackets.send(online.get(message.player()), message.event())) {
+                sent.add(message);
+            } else {
+                onlookers.unsent(message);
             }
         }
-        LOGGER.info("WARP-EVENT ship={} kind={} at={} radius={} told={}", ship, kind, at, radius, told);
+        for (Announced shot : announced) {
+            LOGGER.info("WARP-EVENT ship={} kind={} at={} radius={} told={}", shot.ship(), shot.kind(),
+                    new WorldPoint(shot.seen().x(), shot.seen().y(), shot.seen().z()), shot.seen().radius(),
+                    sent.stream().filter(m -> m.event().kind() == shot.kind()
+                            && m.event().ship().equals(shot.seen())).count());
+        }
+        announced.clear();
+    }
+
+    /** Every ship whose cage, spin-up or door can be seen from outside now. */
+    private List<WarpOnlookers.Waiting> waitingOutside() {
+        List<WarpOnlookers.Waiting> waiting = new ArrayList<>();
+        Set<ShipKey> opening = new java.util.HashSet<>();
+        for (Map.Entry<ShipKey, WarpRecord> entry : records.entrySet()) {
+            ShipKey ship = entry.getKey();
+            WarpRecord record = entry.getValue();
+            Settling moving = settling.get(ship);
+            WarpFacts facts = lastFacts.get(ship);
+            int charge = facts == null ? 0 : (int) Math.min(1000, record.chargeWattTicks() * 1000
+                    / Math.max(1, facts.drive().requiredWattTicks()));
+            Optional<WarpOnlookers.Stage> stage = recovering.containsKey(ship) ? Optional.empty()
+                    : WarpOnlookers.stage(record, clock, charge, moving != null && moving.corridor);
+            Optional<ShipHandle> handle = stage.flatMap(s -> ships.directory().resolve(ship).value());
+            Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+            if (stage.isEmpty() || handle.isEmpty()) {
+                continue;
+            }
+            Optional<Warp.Sighting> seen;
+            if (stage.get().kind() == Warp.EventKind.OPENING) {
+                opening.add(ship);
+                seen = frame.map(f -> openings.computeIfAbsent(ship, key -> new Opening(f)))
+                        .or(() -> Optional.ofNullable(openings.get(ship)))
+                        .flatMap(o -> comingOut(handle.get(), o, record));
+            } else {
+                seen = frame.filter(f -> f.dimension().equals(SpaceDimension.KEY))
+                        .map(f -> seen(handle.get(), f, velocityOf(handle.get())));
+            }
+            seen.ifPresent(s -> waiting.add(new WarpOnlookers.Waiting(ship, stage.get().kind(), s,
+                    record.emergency(), stage.get().moment())));
+        }
+        openings.keySet().retainAll(opening);
+        return waiting;
+    }
+
+    /** Where she is about to come out, and how she will lie there: found once, and again when her move is written. */
+    private Optional<Warp.Sighting> comingOut(ShipHandle ship, Opening opening, WarpRecord record) {
+        WarpJournal journal = journalOf(ship.ship());
+        boolean placed = journal.stage() == WarpJournal.Stage.PLACE_INTENT && journal.target().isPresent();
+        if (opening.seen.isEmpty() || placed && !opening.placed) {
+            opening.placed = placed;
+            WarpLeg leg = record.leg().orElseThrow();
+            Rotation heading = headingAlong(ship.ship(), leg).orElse(opening.frame.rotation());
+            Optional<WorldPoint> point = placed ? journal.target()
+                    : lanePoint(ship.ship(), leg, 1000, true, WarpMachine.ticksLeft(record, clock))
+                            .map(at -> clearArrival(ship.ship(), opening.frame,
+                                    ships.blocks().extentOf(ship).value(), at, heading, leg));
+            opening.seen = point.map(at -> seen(ship, new ShipFrame(opening.frame.dimension(),
+                    opening.frame.modelAnchor(), at, heading, opening.frame.scale()), WorldVector.ZERO));
+        }
+        return opening.seen;
+    }
+
+    /** A door that is open for a ship still on her way: the hull's own frame, and where she will be seen. */
+    private static final class Opening {
+        final ShipFrame frame;
+        Optional<Warp.Sighting> seen = Optional.empty();
+        boolean placed;
+
+        Opening(ShipFrame frame) {
+            this.frame = frame;
+        }
+    }
+
+    /** A shot told this tick, for the log. */
+    private record Announced(ShipKey ship, Warp.EventKind kind, Warp.Sighting seen) { }
+
+    /** A ship goes or comes now: whoever can see it is told at the end of the tick. */
+    private void announce(ShipKey ship, Warp.EventKind kind, Warp.Sighting seen) {
+        boolean emergency = kind == Warp.EventKind.DROP_OUT || recordOf(ship).emergency();
+        onlookers.shot(server.getTickCount(), ship, kind, seen, emergency, sources.hidden().test(ship));
+        announced.add(new Announced(ship, kind, seen));
+    }
+
+    private Warp.Sighting seen(ShipHandle ship, ShipFrame frame, WorldVector velocity) {
+        return ships.blocks().extentOf(ship).value().map(extent -> WarpOnlookers.seen(frame, extent, velocity))
+                .orElseGet(() -> new Warp.Sighting(frame.worldAnchor().x(), frame.worldAnchor().y(),
+                        frame.worldAnchor().z(), UNREAD_HALF, UNREAD_HALF, UNREAD_HALF, frame.rotation(), 0, 0, 0));
+    }
+
+    private WorldVector velocityOf(ShipHandle ship) {
+        return ships.state().kinematicsOf(ship).value().map(ShipKinematics::linearVelocityMetresPerSecond)
+                .orElse(WorldVector.ZERO);
     }
 
     private static float radiusOf(BlockRegion extent) {
@@ -2461,6 +2555,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * just ahead of it on its orbit ({@link #systemArrival}); a jump back to a system's root ends at its root.
      */
     private Optional<WorldPoint> endOf(ShipKey ship, WarpLeg leg) {
+        return endOf(ship, leg, 0);
+    }
+
+    /** The same, {@code ahead} ticks from now: a planet does not wait for whoever is on her way to it. */
+    private Optional<WorldPoint> endOf(ShipKey ship, WarpLeg leg, long ahead) {
         if (!leg.inSystem()) {
             return systemPoint(leg.to());
         }
@@ -2470,11 +2569,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         Optional<dev.voidcraft.model.navigation.Destination> body = nav.get().catalog().destination(leg.to())
                 .filter(d -> d.tier() == dev.voidcraft.model.navigation.DestinationTier.BODY);
-        Optional<WorldPoint> now = nav.get().space().worldPositionOf(leg.to(), nav.get().tick());
+        Optional<WorldPoint> now = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + ahead);
         if (body.isEmpty() || now.isEmpty()) {
             return now;
         }
-        Optional<WorldPoint> later = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + 20);
+        Optional<WorldPoint> later = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + ahead + 20);
         return Optional.of(systemArrival(now.get(), later.orElse(now.get()),
                 startOf(ship, leg).orElse(now.get()), SYSTEM_ARRIVAL_SHARE * body.get().arrivalRadiusMetres()));
     }
@@ -2532,8 +2631,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * point beside the body, with no standoff.
      */
     Optional<WorldPoint> lanePoint(ShipKey ship, WarpLeg leg, int permille, boolean arrival) {
+        return lanePoint(ship, leg, permille, arrival, 0);
+    }
+
+    private Optional<WorldPoint> lanePoint(ShipKey ship, WarpLeg leg, int permille, boolean arrival, long ahead) {
         Optional<WorldPoint> from = startOf(ship, leg);
-        Optional<WorldPoint> to = leg.inSystem() ? endOf(ship, leg) : systemPoint(leg.to());
+        Optional<WorldPoint> to = leg.inSystem() ? endOf(ship, leg, ahead) : systemPoint(leg.to());
         Optional<WorldVector> dir = direction(ship, leg);
         if (from.isEmpty() || to.isEmpty() || dir.isEmpty()) {
             return leg.inSystem() && arrival ? to : Optional.empty();

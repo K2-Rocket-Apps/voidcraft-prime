@@ -5,7 +5,9 @@ import dev.voidcraft.domain.warp.WarpCrew.Person;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.EventKind;
@@ -78,7 +80,22 @@ public final class WarpOnlookers {
      * @return what someone outside sees of it now; empty when there is nothing to see
      */
     public static Optional<Stage> stage(WarpRecord record, long clock, int chargePermille, boolean leaving) {
-        return Optional.empty();
+        long since = clock - record.sinceTick();
+        return switch (record.state()) {
+            case CHARGING -> stage(EventKind.FORMING, chargePermille);
+            case READY -> stage(EventKind.FORMING, Warp.Event.MAX_MOMENT);
+            case ENGAGING -> leaving ? Optional.empty() : stage(EventKind.SPINNING_UP, since);
+            case TRANSIT -> {
+                long left = WarpMachine.ticksLeft(record, clock);
+                yield left > OPENING_TICKS ? Optional.empty() : stage(EventKind.OPENING, OPENING_TICKS - left);
+            }
+            case ARRIVING -> stage(EventKind.OPENING, OPENING_TICKS + since);
+            default -> Optional.empty();
+        };
+    }
+
+    private static Optional<Stage> stage(EventKind kind, long moment) {
+        return Optional.of(new Stage(kind, (int) Math.max(0, Math.min(Warp.Event.MAX_MOMENT, moment))));
     }
 
     /**
@@ -90,8 +107,15 @@ public final class WarpOnlookers {
      * @return her box round its own middle, wherever in it her frame is anchored
      */
     public static Sighting seen(ShipFrame frame, BlockRegion extent, WorldVector velocity) {
-        return new Sighting(frame.worldAnchor().x(), frame.worldAnchor().y(), frame.worldAnchor().z(), 1, 1, 1,
-                frame.rotation(), 0, 0, 0);
+        WorldPoint middle = frame.toWorld(new ModelPoint((extent.min().x() + extent.max().x() + 1) / 2.0,
+                (extent.min().y() + extent.max().y() + 1) / 2.0, (extent.min().z() + extent.max().z() + 1) / 2.0));
+        return new Sighting(middle.x(), middle.y(), middle.z(), half(extent.min().x(), extent.max().x()),
+                half(extent.min().y(), extent.max().y()), half(extent.min().z(), extent.max().z()), frame.rotation(),
+                (float) velocity.x(), (float) velocity.y(), (float) velocity.z());
+    }
+
+    private static float half(int least, int most) {
+        return Math.min(Sighting.MAX_HALF, (most - least + 1) / 2f);
     }
 
     /** One event to send to one player. */
