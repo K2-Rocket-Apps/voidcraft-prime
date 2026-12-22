@@ -114,6 +114,7 @@ are used by two files. Of those listed here they are 0122, 0146, 0169 and 0179, 
 | 0006 | "Valkyrien Skies inventory" | Superseded. D1 to D4, D8 and D9 stay | 8 |
 | 0007 | The whole live adapter, D1 to D6 | Superseded. Its shared contract tests are carried over and must pass on the engine | 8 |
 | 0008 | D5, nothing can trigger the split policy; the per-world map from ship key to VS id | Superseded: the engine gives globally unique ids, and later splits ships | 3, 5 |
+| 0008 | D1, the counter that hands out ship keys | Amended: it counts inside a block of numbers that belongs to the world | 3 |
 | 0011 | D3, three backends; the VS cadence findings | Superseded. D1, D2 and D4 (units, torque, refusing bad input) stay | 8 |
 | 0020, 0032, 0033 | D7, D5 and the wiring that assume no split event | Amended: a split arrives as an event and those systems follow it | 5 |
 
@@ -157,6 +158,7 @@ are used by two files. Of those listed here they are 0122, 0146, 0169 and 0179, 
 | 0099, 0140 | 0099 D2, and 0140's order around VS's mounted camera | Amended: the camera follows our own drawn pose. How it feels stays | 4 |
 | 0107 | D1, VS carries a player who stands on a hull | Amended: the engine carries them | 3 |
 | 0129 | D2, the seat entity in the shipyard; D5; Amendment 2's camera order | Amended: the seat is fixed to a ship-local cell | 3 |
+| 0129 (D4), 0170 (A7) | A rider who changes dimension loses the seat. A move ends every lease aboard, and they are given back afterwards | Amended: seats, leases and held keys carry on over a continuous move between worlds. A teleport still ends a lease | 4 |
 | 0136 (D2), 0137 (D5), 0141 (D3) | "Aboard" is what VS says it carries | Amended: the engine says who is aboard | 4 |
 | 0146 (appearance tool) | D1, D4 and D5, looks stored in shipyard chunks | Amended: a hull's looks travel with her sections. World blocks do not change | 4 |
 | 0148 | D10 to D12, hiding ships through VS render events and Sodium internals | Amended: our own drawing asks whether a ship is hidden | 4 |
@@ -171,7 +173,7 @@ are used by two files. Of those listed here they are 0122, 0146, 0169 and 0179, 
 | 0166 | What VS reports about contacts | Kept as history. D1 to D6, the witness and the backend policy, are superseded | 8 |
 | 0167 | D1 to D5, frames expire on a stalled server | Carried over exactly, with D2's limit: after 15 steps only the lift the frame had, never more than her weight, and a brake on her spin. The VS mechanism goes | 3 |
 | 0169 (contact episodes) | D1 to D10 | Superseded: one solver, one group, one result. Applying work exactly once is carried over | 5 |
-| 0175 | The material profiles | Amended into one table of strength, weight and grip. The profiles stay for hull blocks. A block now pushes with the larger of its static strength and its crush work over one block, because the two columns disagree. Natural ground gets rows of its own | 2 |
+| 0175 | The material profiles | Amended into one table of strength, weight and grip, with a version. A saved ship never keeps her weight as truth. The profiles stay for hull blocks. A block now pushes with the larger of its static strength and its crush work over one block, because the two columns disagree. Natural ground gets rows of its own | 2 |
 | 0177 | Contact damage planned on the server | What stays: the server checks claims and protection, each block breaks once, and its cause is kept. Superseded: staging the plan in P7, one contact a ship at a time, and refusing the whole patch when one cell changed. The ship has already slowed down by then, so only the changed cell is left out, and it is counted | 5 |
 | 0178 | Protection and who is to blame | Carried over, with two changes. Speed another ship gave her no longer counts as her own when the engine asks who drove (5). Ramming between match ships is off by default, as 0161 D3 says (4) | 4, 5 |
 | 0179 (collision mass feedback) | All of it: leave the VS solver's velocities alone, read the new weight a step later | Superseded: weight, balance and motion change with the broken blocks, in the same step | 5 |
@@ -187,8 +189,8 @@ record would supersede both.
 |---|---|---|---|
 | 0102, 0104 | Who owns what in a cluster, player handoff | Unchanged; Phase 10 follows them | 10 |
 | 0103 | Universe address and fences (proposed) | Used by the engine rules for region plus local position | 10 |
-| 0105 | Moving a ship between servers, blocked because VS cannot export one | Unblocked by the engine's ship package. Its rules stay | 10 |
-| 0163, 0170 | The VS move underneath a planet crossing; the limit of 4,096 blocks in 16 columns | Superseded. The records, stages and crash recovery are carried over | 6, 9 |
+| 0105 | Moving a ship between servers, blocked because VS cannot export one | Unblocked by the engine's ship package. Its steps stay, and so does one owner at a time. Proposed change, which the owner confirms before Phase 10 starts: seats, courses and ships that tow or dock go along instead of being dropped or refused | 10 |
+| 0163, 0170 | The VS move underneath a planet crossing; the limit of 4,096 blocks in 16 columns | Superseded. The records, stages and crash recovery are carried over. A record may name several ships, and more than one crossing may be open at a time | 6, 9 |
 | 0171 | D1, two VS moves through a corridor | Amended. The state machine and its orders stay | 6, 9 |
 | 0176 | D6, gravity through `vs_dimension_parameters` | Amended | 6 |
 
