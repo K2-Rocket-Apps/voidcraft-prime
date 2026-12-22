@@ -91,6 +91,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             }
         });
         dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.load();
+        dev.voidcraft.adapter.fabric.client.terrain.TerrainLodPass.register();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterSettingsHolder.load();
         BridgeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.bugreport.BugRecorderClient.registerAll();

@@ -27,6 +27,11 @@
 # minute-long first build does not block Claude from responding: Claude can
 # start working immediately and check on this script's progress/log instead
 # of the whole session stalling until it finishes.
+#
+# It also fires many times in one session: at the start, after a compaction and
+# for every subagent. One full build needs about 3 GB, so a machine runs at most
+# one at a time, and does not repeat one that already passed for this commit.
+# scripts/test_session_start_hook.py (part of `./gradlew build`) checks that.
 set -euo pipefail
 
 if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
@@ -37,17 +42,38 @@ echo '{"async": true, "asyncTimeout": 900000}'
 
 cd "${CLAUDE_PROJECT_DIR}"
 
-# --- JDK 17 (ADR-0001 / CONTRIBUTING.md "Prerequisites") --------------------
 JDK17_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
 
+# Kept outside the repository, so no checkout or clean removes it.
+STATE_DIR="${XDG_CACHE_HOME:-${HOME}/.cache}/voidcraft-prime"
+mkdir -p "${STATE_DIR}"
+
+# Every firing may have an environment file of its own, so each one does this,
+# in turn; one file gets the line once. The line checks for the JDK itself,
+# because it may still have to be installed below.
+if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
+  line="if [ -x ${JDK17_HOME}/bin/java ]; then export JAVA_HOME=${JDK17_HOME} PATH=${JDK17_HOME}/bin:\$PATH; fi"
+  (
+    flock 8
+    grep -qxF -- "${line}" "${CLAUDE_ENV_FILE}" 2>/dev/null || echo "${line}" >> "${CLAUDE_ENV_FILE}"
+  ) 8>"${STATE_DIR}/session-start.env.lock"
+fi
+
+# --- One at a time ----------------------------------------------------------
+# The Gradle launcher inherits descriptor 9 and waits for the build, so the lock
+# outlasts this script if that is stopped first (asyncTimeout above).
+exec 9>"${STATE_DIR}/session-start.lock"
+if ! flock -n 9; then
+  echo "Another session-start hook is already preparing this machine; not starting a second build."
+  exit 0
+fi
+
+# --- JDK 17 (ADR-0001 / CONTRIBUTING.md "Prerequisites") --------------------
 if [ ! -x "${JDK17_HOME}/bin/java" ]; then
   echo "Installing OpenJDK 17 (headless)..."
   apt-get update -qq
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openjdk-17-jdk-headless
 fi
-
-echo "export JAVA_HOME=${JDK17_HOME}" >> "${CLAUDE_ENV_FILE}"
-echo "export PATH=${JDK17_HOME}/bin:\$PATH" >> "${CLAUDE_ENV_FILE}"
 
 export JAVA_HOME="${JDK17_HOME}"
 export PATH="${JDK17_HOME}/bin:${PATH}"
@@ -101,4 +127,29 @@ fi
 # the format/architecture/pin/evidence checks. Running it here, once, resolves
 # Minecraft, mappings, Fabric API, and Valkyrien Skies into ~/.gradle so that
 # later `./gradlew ...` commands in *this* session don't re-download them.
-./gradlew build --no-daemon --console=plain --stacktrace
+#
+# One file per commit says how its build went on this machine. A failed or cut
+# off build gets one more try (a download can fail once), then waits for a new
+# commit instead of running again for every subagent. It only decides whether to
+# build here: with uncommitted changes, "passed" is no proof about the commit.
+commit="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+STATE_FILE="${STATE_DIR}/build-${commit}"
+result=""
+if [ -f "${STATE_FILE}" ]; then
+  read -r result < "${STATE_FILE}" || true
+fi
+case "${result}" in
+  passed)
+    echo "${commit} was already built on this machine; not building it again."
+    exit 0
+    ;;
+  second-try)
+    echo "Building ${commit} was already tried twice here without passing. Run ./gradlew build to see why."
+    exit 0
+    ;;
+  first-try) result="second-try" ;;
+  *) result="first-try" ;;
+esac
+echo "${result}" > "${STATE_FILE}"
+# In a shell of its own, so a pass is still written down after this script is stopped.
+bash -c './gradlew build --no-daemon --console=plain --stacktrace && echo passed > "$1"' build "${STATE_FILE}"

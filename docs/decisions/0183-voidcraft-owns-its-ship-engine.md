@@ -27,7 +27,7 @@ Voidcraft owns. That boundary held. Four things about what is behind it no longe
 3. **A VS ship cannot be packed up.** It has no export or import, which is what blocks ADR-0105's move between servers.
    Its one move between worlds holds the server thread for the whole ship, so ADR-0170 lets only 4,096 blocks cross to a
    planet.
-4. **We repair VS from outside.** Nineteen of Voidcraft's 89 mixins exist only because of it, and records 0080, 0082,
+4. **We repair VS from outside.** Nineteen of Voidcraft's 92 mixins exist only because of it, and records 0080, 0082,
    0085, 0127, 0145 and 0146 are repairs to one release of it.
 
 ## Decision

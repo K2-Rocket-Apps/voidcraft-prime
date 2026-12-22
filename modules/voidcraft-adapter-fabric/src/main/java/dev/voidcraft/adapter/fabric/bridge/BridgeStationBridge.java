@@ -31,6 +31,8 @@ public final class BridgeStationBridge {
             Optional<dev.voidcraft.model.hullfield.HullFieldReport>> defenseViews;
     private static volatile java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
             dev.voidcraft.contract.automation.AutomationConsoleView> automationViews;
+    private static volatile java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            Optional<dev.voidcraft.model.environment.EnvironmentReadout>> environmentViews;
     private static volatile java.util.function.BiFunction<dev.voidcraft.model.ship.ShipKey,
             dev.voidcraft.contract.navigation.NavMapRequest, dev.voidcraft.contract.navigation.NavMapView> navMaps;
 
@@ -135,6 +137,18 @@ public final class BridgeStationBridge {
      *
      * @param installedViews the report source
      */
+    /** ADR-0180: the environment each ship's consoles and computer read. */
+    public static void installEnvironmentViews(java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            Optional<dev.voidcraft.model.environment.EnvironmentReadout>> installedViews) {
+        environmentViews = Objects.requireNonNull(installedViews, "installedViews");
+    }
+
+    /** The installed environment views, empty between server runs. */
+    public static Optional<java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            Optional<dev.voidcraft.model.environment.EnvironmentReadout>>> environmentViews() {
+        return Optional.ofNullable(environmentViews);
+    }
+
     public static void installDefenseViews(java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
             Optional<dev.voidcraft.model.hullfield.HullFieldReport>> installedViews) {
         defenseViews = Objects.requireNonNull(installedViews, "installedViews");
@@ -206,6 +220,7 @@ public final class BridgeStationBridge {
         automationViews = null;
         navMaps = null;
         defenseViews = null;
+        environmentViews = null;
         // The diagnostics suppressor remembers each console's last reported cause so a re-derived
         // binding does not log twenty identical lines a second. Those memories belong to one server
         // run: an integrated client starts a second world in the same JVM, and a console whose

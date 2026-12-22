@@ -844,6 +844,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `<game dir>/voidcraft/bug-reports/`, and Replay Latest (or `-Dvoidcraft.bugReplay=<file>`) plays a recording back
   through the client's own paths and writes `replay-comparison.md`, never claiming determinism. When the owner
   reports a hard-to-reproduce bug, ask for that ZIP first.
+- **Distant terrain** ([terrain LOD](docs/distant-terrain.md)): `verification/terrain-lod/flight.sh` flies the
+  Endeavour on the same seeded terrain at a chosen vanilla and visual distance. It needs an X11 display and optional
+  FFmpeg for capture. The fixture temporarily installs a witness in the client build, so run Gradle tasks sequentially.
 - **Obfuscation inventory** (Issue #702, [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md),
   [`docs/obfuscation.md`](docs/obfuscation.md)): `obfuscation/voidcraft.pro` and the generated
   `obfuscation/compatibility-inventory.pro` are the ProGuard rules for the protected jar. `ObfuscationInventoryTest`
