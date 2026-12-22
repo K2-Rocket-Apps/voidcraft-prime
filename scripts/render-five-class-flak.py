@@ -26,6 +26,7 @@ facing and +z out of the muzzles at no elevation. A face is one pixel a texel wh
 parts are shaded in its texture, because Minecraft does not shade a moving part's corners.
 """
 
+import itertools
 import json
 import math
 import sys
@@ -657,6 +658,9 @@ def slotted(paint, colour):
 # --------------------------------------------------------------------------------------------- shared parts
 
 CELL_STEPS = (0.0, 0.33, 0.66)
+HEAT_STEPS = {0.4: "#C8281E", 0.72: "#FF8028", 1.0: "#FFE68C"}
+"""How hot a barrel is along its last pixels, and how the previews paint that: dull red, orange, then yellow at the
+muzzle. The rest of it stays steel."""
 
 
 def between(a, b, share):
@@ -698,12 +702,11 @@ def guns(gun, sleeve, barrel, brake, thick, wide, paints):
     gun.loft("barrel", at_z(rect(-half, -half, half, half), barrel), at_z(rect(-half, -half, half, half), end),
              {"side": distant, "high": mouth}, FAR, ("low",), name="distant barrel")
     ring, collar = rounded(thick + 0.05), rounded(wide + 0.05)
-    for i in range(8):
-        (x0, y0), (x1, y1), (u0, v0), (u1, v1) = ring[i - 1], ring[i], collar[i - 1], collar[i]
-        gun.light("barrel", "heat", [(x0, y0, sleeve), (x0, y0, brake), (x1, y1, brake), (x1, y1, sleeve)],
-                  strengths=(0, 0.8, 0.8, 0))
-        gun.light("barrel", "heat", [(u0, v0, brake), (u0, v0, end), (u1, v1, end), (u1, v1, brake)],
-                  strengths=(0.8, 1, 1, 0.8))
+    middle = (brake + end) / 2
+    lengths = (ring, brake - min(2.5, (brake - sleeve) / 2), brake), (collar, brake, middle), (collar, middle, end)
+    for ((outline, z0, z1), strength), i in itertools.product(zip(lengths, HEAT_STEPS), range(8)):
+        (x0, y0), (x1, y1) = outline[i - 1], outline[i]
+        gun.light("barrel", "heat", [(x0, y0, z0), (x0, y0, z1), (x1, y1, z1), (x1, y1, z0)], strengths=(strength,) * 4)
 
 
 # ------------------------------------------------------------------------------------------ the supercapital
@@ -1055,8 +1058,8 @@ def turret_quads(grade, yaw=160, elevation=None, recoil=0.0, lod=NEAR, heat=0.0,
         quads.append(kit.Quad(points, facet.uvs, rows, None, None))
     for light in turret.lights if lod != FAR else ():
         strength = {"heat": heat, "track": 0.0, "charge": 1.0 if charge > light.step else 0.0}[light.kind]
-        if strength * max(light.strengths) > 0.5:
-            glow = [[kit.solid(kit.rgb("#4FD8FF") if light.kind == "charge" else kit.rgb("#FF6A1E"))]]
+        if strength * max(light.strengths) > 0.3:
+            glow = [[kit.solid(kit.rgb("#4FD8FF" if light.kind == "charge" else HEAT_STEPS[light.strengths[0]]))]]
             for place in turret.places(light.part, elevation, recoil):
                 points = tuple(tuple(v + 8 for v in turned(place(p), yaw)) for p in light.points)
                 quads.append(kit.Quad(points, ((0, 0),) * 4, glow, 1.0, None))

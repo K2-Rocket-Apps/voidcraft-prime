@@ -101,10 +101,8 @@ public final class ThrusterPlumeRenderer {
                     shipToWorld.get(), ship.modelAnchor());
             for (ThrusterPlumeEffects.Plume plume : ship.plumes()) {
                 try {
-                    newTrailPoints.add(new ThrusterTrailHistory.Source(
-                            ship.shipId(), ship.modelAnchor(), plume.sample(),
-                            ThrusterPlumeGeometry.nozzleWorld(anchored, plume.sample(), nozzleOffsetMetres(
-                                    blockOf(ship.modelAnchor(), plume.sample(), context.world())))));
+                    newTrailPoints.add(trailSource(ship, plume, anchored,
+                            blockOf(ship.modelAnchor(), plume.sample(), context.world())));
                 } catch (IllegalArgumentException collapsed) {
                     // A transient invalid transform creates no history point.
                 }
@@ -191,14 +189,34 @@ public final class ThrusterPlumeRenderer {
             ThrusterPlumeEffects.ShipExhaust ship, ClientLevel level) {
         List<ThrusterPlumeGeometry.Emission> emissions = new ArrayList<>(ship.plumes().size());
         for (ThrusterPlumeEffects.Plume plume : ship.plumes()) {
-            var sample = plume.sample();
-            var id = blockOf(ship.modelAnchor(), sample, level);
-            emissions.add(new ThrusterPlumeGeometry.Emission(sample, plume.intensity(),
-                    id == null ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
-                            : ThrusterFlameMaterial.palette(id.getNamespace(), id.getPath(), sample.actuatorClass()),
-                    nozzleOffsetMetres(id)));
+            emissions.add(emission(plume, blockOf(ship.modelAnchor(), plume.sample(), level)));
         }
         return emissions;
+    }
+
+    /**
+     * One jet: its colour and where it starts are its nozzle's.
+     *
+     * @param plume what the server says burns
+     * @param block the block it burns in, or null while the client does not have its chunk
+     */
+    static ThrusterPlumeGeometry.Emission emission(ThrusterPlumeEffects.Plume plume, ResourceLocation block) {
+        ActuatorPlumeSample sample = plume.sample();
+        return new ThrusterPlumeGeometry.Emission(sample, plume.intensity(),
+                block == null ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
+                        : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass()),
+                nozzleOffsetMetres(block));
+    }
+
+    /**
+     * Where one jet leaves its wake: at the mouth of its nozzle, as {@link #emission} starts it.
+     *
+     * @throws IllegalArgumentException when the ship's transform has collapsed
+     */
+    static ThrusterTrailHistory.Source trailSource(ThrusterPlumeEffects.ShipExhaust ship,
+            ThrusterPlumeEffects.Plume plume, Matrix4dc anchored, ResourceLocation block) {
+        return new ThrusterTrailHistory.Source(ship.shipId(), ship.modelAnchor(), plume.sample(),
+                ThrusterPlumeGeometry.nozzleWorld(anchored, plume.sample(), nozzleOffsetMetres(block)));
     }
 
     /** The block an actuator is, or null while the client does not have its chunk. */

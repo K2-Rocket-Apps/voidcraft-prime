@@ -141,6 +141,7 @@ class FlakTurretMeshTest {
             assertRefused("no \"" + needed + "\"", changed(root -> root.remove(needed)));
             assertRefused("not a turret", changed(root -> root.add(needed, JsonNull.INSTANCE)));
         }
+        assertRefused("not a turret", changed(root -> root.addProperty("texture", "voidcraft:Block/Flak Cannon")));
         assertRefused("no barrels", changed(root -> root.add("barrels", new JsonArray())));
         assertRefused("a barrel has 3 values", changed(root ->
                 root.getAsJsonArray("barrels").get(0).getAsJsonArray().add(1)));

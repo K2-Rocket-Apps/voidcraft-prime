@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.transporter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voidcraft.adapter.fabric.appearance.VanillaRegistries;
+import dev.voidcraft.adapter.fabric.client.audio.TransporterLoopClient;
 import dev.voidcraft.adapter.fabric.transporter.TransporterIds;
 import dev.voidcraft.adapter.fabric.transporter.TransporterMachineBlock;
 import dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations;
@@ -20,10 +21,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every registered pattern buffer is drawn with a buffer's motes, and no core is.
+ * Every registered pattern buffer is drawn with a buffer's motes and no core is, and every registered core is heard.
  *
  * <p>The supercapital and strategic buffers (ADR-0174) were left out of the renderer's list, so both showed a core's
- * coil lights across their windows. The blocks come from the registry the production registration fills, so a class
+ * coil lights across their windows; the two new cores were left out of the sounds' list, so neither hummed, scanned
+ * or charged aloud. The blocks come from the registry the production registration fills, so a class
  * added later fails here by itself. It reopens the built-in registries as {@code ConsoleBlockEntityRegistrationTest}
  * does, and so runs in {@code ./gradlew registryTest}, in its own JVM.
  */
@@ -73,5 +75,17 @@ class TransporterEquipmentRegistrationTest {
         assertEquals(expected, drawn);
         assertEquals(4, expected.values().stream().filter(drawnAsBuffer -> drawnAsBuffer).count(),
                 "standard, capital, supercapital and strategic");
+    }
+
+    @Test
+    @DisplayName("every transporter core, of every class, sounds as a core and no buffer does")
+    void everyRegisteredCoreIsHeard() {
+        Map<String, Boolean> expected = new TreeMap<>();
+        String core = TransporterIds.CORE.getPath();
+        MACHINES.keySet().forEach(path -> expected.put(path, path.equals(core) || path.startsWith(core + "_")));
+        Map<String, Boolean> heard = new TreeMap<>();
+        MACHINES.forEach((path, block) -> heard.put(path, TransporterLoopClient.isCore(block)));
+        assertEquals(expected, heard);
+        assertEquals(5, expected.values().stream().filter(heardAsCore -> heardAsCore).count(), "one of each class");
     }
 }

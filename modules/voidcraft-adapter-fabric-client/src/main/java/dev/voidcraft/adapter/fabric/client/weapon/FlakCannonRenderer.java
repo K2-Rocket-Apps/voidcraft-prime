@@ -8,6 +8,7 @@ import dev.voidcraft.adapter.fabric.content.ComponentClassTooltip;
 import dev.voidcraft.adapter.fabric.weapon.FlakCannonBlock;
 import dev.voidcraft.adapter.fabric.weapon.FlakCannonBlockEntity;
 import dev.voidcraft.adapter.fabric.weapon.WeaponMountBlock;
+import dev.voidcraft.client.weapon.FlakBurstPlan;
 import dev.voidcraft.client.weapon.FlakShellLook;
 import dev.voidcraft.client.weapon.FlakTurretLod;
 import dev.voidcraft.client.weapon.FlakTurretMotion;
@@ -108,6 +109,13 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
             Matrix3f normals, int overlay, FlakTurretLod lod) {
     }
 
+    /** Where {@link #closePass} puts each turret in turn: every frame needs one, and the last place is written over. */
+    private static final PoseStack CLOSING = new PoseStack();
+
+    /** How much light hot steel gives off, red, green and blue, by how hot it is: none, dull red, orange, yellow. */
+    private static final float[][] HEAT = {{0f, 0f, 0f, 0f}, {0.4f, 0.67f, 0.08f, 0f}, {0.72f, 1f, 0.4f, 0.04f},
+        {1f, 1f, 0.8f, 0.35f}};
+
     @SuppressWarnings("deprecation")
     static void registerAll() {
         BlockEntityRendererRegistry.register(FlakCannonBlockEntity.type(), context -> new FlakCannonRenderer());
@@ -129,7 +137,7 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
         // The last event before the block entities are drawn, and the first after their solid layers are.
         WorldRenderEvents.AFTER_ENTITIES.register(context -> openPass());
         WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, hit) -> {
-            closePass(Minecraft.getInstance().renderBuffers().bufferSource());
+            closePass(context.consumers());
             return true;
         });
     }
@@ -200,6 +208,12 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
     @Override
     public void render(FlakCannonBlockEntity entity, float partialTick, PoseStack poses, MultiBufferSource buffers,
             int light, int overlay) {
+        render(entity, partialTick, poses, buffers, light, overlay, FlakTurretClient.quality(),
+                Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS));
+    }
+
+    void render(FlakCannonBlockEntity entity, float partialTick, PoseStack poses, MultiBufferSource buffers, int light,
+            int overlay, FlakBurstPlan.Quality quality, Function<ResourceLocation, TextureAtlasSprite> atlas) {
         FlakTurretClientState.Mount mount = mountOf(entity.getBlockState());
         if (mount == null || isMesh(mount.grade()) && !firstTime(entity.getBlockPos().asLong(), poses)) {
             return;
@@ -210,8 +224,7 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
         // The pose stack's translation is the block's offset from the camera, in the ship's frame on a hull.
         double metres = poses.last().pose().getTranslation(new Vector3f()).length();
         drawInPass(entity.getBlockPos().asLong(), mount, pose, poses, buffers, light, overlay,
-                FlakTurretLod.of(metres, FlakTurretClient.quality()),
-                Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS));
+                FlakTurretLod.of(metres, quality), atlas);
     }
 
     /** From here until {@link #closePass}, turrets keep their light back. */
@@ -246,10 +259,9 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
         }
         for (Layer layer : List.of(Layer.GLOW, Layer.SMOKE, Layer.FLASH)) {
             for (Lit lit : LIT.values()) {
-                PoseStack poses = new PoseStack();
-                poses.last().pose().set(lit.at());
-                poses.last().normal().set(lit.normals());
-                draw(layer, lit.mount(), lit.pose(), poses, buffers, 0xF000F0, lit.overlay(), lit.lod(), null);
+                CLOSING.last().pose().set(lit.at());
+                CLOSING.last().normal().set(lit.normals());
+                draw(layer, lit.mount(), lit.pose(), CLOSING, buffers, 0xF000F0, lit.overlay(), lit.lod(), null);
             }
         }
         LIT.clear();
@@ -373,7 +385,7 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
             FlakTurretLod lod, Function<ResourceLocation, TextureAtlasSprite> atlas) {
         switch (layer) {
             case SOLID -> {
-                TextureAtlasSprite sprite = atlas.apply(new ResourceLocation(mesh.texture()));
+                TextureAtlasSprite sprite = atlas.apply(mesh.texture());
                 VertexConsumer solid = buffers.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
                 eachPart(mesh, pose, poses, (part, barrel) -> {
                     for (FlakTurretMesh.Face face : mesh.faces().getOrDefault(part, List.of())) {
@@ -454,22 +466,42 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
 
     private static void light(VertexConsumer out, Matrix4f at, FlakTurretMesh.Light lit,
             FlakTurretClientState.Pose pose, int barrel) {
-        double strength = switch (lit.glow()) {
-            // Cell by cell as the capacitors fill.
-            case CHARGE -> 0.75 * Math.max(0.0, Math.min(1.0, (pose.charge() - lit.step()) / CELL_SHARE));
-            case TRACK -> pose.tracking() ? 0.9 : 0.0;
-            case HEAT -> 0.6 * (barrel < pose.heat().length ? pose.heat()[barrel] : 0.0);
-        };
+        if (lit.glow() == FlakTurretMesh.Glow.HEAT) {
+            hotSteel(out, at, lit.corners(), barrel < pose.heat().length ? pose.heat()[barrel] : 0.0);
+            return;
+        }
+        // A capacitor's cells light one by one as it fills.
+        double strength = lit.glow() == FlakTurretMesh.Glow.TRACK ? pose.tracking() ? 0.9 : 0.0
+                : 0.75 * Math.max(0.0, Math.min(1.0, (pose.charge() - lit.step()) / CELL_SHARE));
         if (strength <= 0.01) {
             return;
         }
-        int rgb = lit.glow() == FlakTurretMesh.Glow.HEAT ? HEAT_RGB : pose.tracking() ? TRACK_RGB : CHARGE_RGB;
+        int rgb = pose.tracking() ? TRACK_RGB : CHARGE_RGB;
         float r = ((rgb >> 16) & 0xFF) / 255f;
         float g = ((rgb >> 8) & 0xFF) / 255f;
         float b = (rgb & 0xFF) / 255f;
         float[] c = lit.corners();
         for (int i = 0; i < c.length; i += 4) {
             out.vertex(at, c[i], c[i + 1], c[i + 2]).color(r, g, b, (float) (strength * c[i + 3])).endVertex();
+        }
+    }
+
+    /** Steel that glows by its own heat, added to its paint: yellow, then orange, then red as it cools. */
+    private static void hotSteel(VertexConsumer out, Matrix4f at, float[] corners, double heat) {
+        if (heat <= 0.01) {
+            return;
+        }
+        for (int i = 0; i < corners.length; i += 4) {
+            float hot = (float) Math.min(1.0, heat * corners[i + 3]);
+            int step = 1;
+            while (step < HEAT.length - 1 && hot > HEAT[step][0]) {
+                step++;
+            }
+            float[] below = HEAT[step - 1];
+            float[] above = HEAT[step];
+            float share = (hot - below[0]) / (above[0] - below[0]);
+            out.vertex(at, corners[i], corners[i + 1], corners[i + 2]).color(below[1] + (above[1] - below[1]) * share,
+                    below[2] + (above[2] - below[2]) * share, below[3] + (above[3] - below[3]) * share, 1f).endVertex();
         }
     }
 

@@ -13,6 +13,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.minecraft.ResourceLocationException;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * The moving part of a supercapital or strategic flak cannon, as {@code scripts/render-five-class-flak.py} writes it:
@@ -33,7 +35,7 @@ import java.util.Map;
  * @param faces the faces of each part
  * @param lights the lit areas of each part
  */
-record FlakTurretMesh(String texture, Point trunnion, Point dish, float muzzle, float ports,
+record FlakTurretMesh(ResourceLocation texture, Point trunnion, Point dish, float muzzle, float ports,
         List<Barrel> barrels, Map<Part, List<Face>> faces, Map<Part, List<Light>> lights) {
 
     /** The only form of the file this reads. */
@@ -122,11 +124,12 @@ record FlakTurretMesh(String texture, Point trunnion, Point dish, float muzzle, 
             if (barrels.isEmpty()) {
                 throw new IOException("no barrels");
             }
-            return new FlakTurretMesh(need(root, "texture").getAsString(), point(root, "trunnion"), dish,
+            return new FlakTurretMesh(new ResourceLocation(need(root, "texture").getAsString()),
+                    point(root, "trunnion"), dish,
                     length(root, "muzzle"), length(root, "ports"), List.copyOf(barrels), faces,
                     lights(need(root, "lights").getAsJsonArray()));
         } catch (JsonParseException | IllegalStateException | UnsupportedOperationException
-                | NumberFormatException malformed) {
+                | NumberFormatException | ResourceLocationException malformed) {
             throw new IOException("not a turret: " + malformed.getMessage(), malformed);
         }
     }

@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
@@ -247,6 +248,36 @@ class FlakCannonRendererTest {
             assertTrue(tracking.of(RenderType.lightning()).stream().allMatch(v -> v.red > v.blue), "amber on a target");
             assertTrue(tracking.of(RenderType.lightning()).size() > charged.of(RenderType.lightning()).size(),
                     grade + "'s sensor lights while it follows a target");
+        }
+    }
+
+    /** Hot steel is brightest where the shots leave it and cools down the barrel to plain steel at the sleeve. */
+    @Test
+    void aHotBarrelFadesFromItsMuzzleToSteelInSteps() throws IOException {
+        for (ComponentGrade grade : BIG) {
+            FlakTurretMesh mesh = FlakTurretMeshTest.shipped(grade);
+            Map<Long, Set<List<Integer>>> along = new TreeMap<>();
+            List<Vertex> glow = drawn(grade, firing(grade, 90, -1.0, 1.0), FlakTurretLod.NEAR)
+                    .of(RenderType.lightning()).stream().filter(v -> v.red > v.blue).toList();
+            for (int i = 0; i < glow.size(); i += 4) {
+                double middle = glow.subList(i, i + 4).stream().mapToDouble(Vertex::y).average().orElseThrow();
+                along.computeIfAbsent(Math.round(middle * 100), place -> new HashSet<>())
+                        .addAll(glow.subList(i, i + 4).stream().map(v -> List.of(v.red, v.green, v.blue)).toList());
+            }
+            assertTrue(along.size() >= 3, grade + " glows in " + along.size() + " steps, then steel");
+            List<Integer> before = List.of(0, 0, 0);
+            for (Set<List<Integer>> band : along.values()) {
+                assertEquals(1, band.size(), "each step is one colour, as its paint is");
+                List<Integer> colour = band.iterator().next();
+                assertTrue(colour.get(0) + colour.get(1) > before.get(0) + before.get(1) + 40,
+                        grade + ": " + colour + " is hotter than " + before + " below it");
+                before = colour;
+            }
+            List<Integer> coolest = along.values().iterator().next().iterator().next();
+            assertTrue(coolest.get(1) * 4 < coolest.get(0), "dull red by the sleeve: " + coolest);
+            assertTrue(before.get(1) * 3 > before.get(0) * 2, "yellow at the muzzle: " + before);
+            assertTrue(along.keySet().iterator().next() / 100.0 * 16 > 8 + mesh.trunnion().y() + mesh.muzzle() / 2,
+                    "the half of the barrel by the cradle stays steel");
         }
     }
 

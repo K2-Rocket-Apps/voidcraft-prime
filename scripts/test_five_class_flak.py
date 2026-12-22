@@ -114,6 +114,22 @@ class FlakTurretTest(unittest.TestCase):
             self.assertGreaterEqual(len(steps), 3, "the capacitor cells fill one after another")
             self.assertEqual(0.0, steps[0])
 
+    def test_a_hot_barrel_fades_in_steps_from_its_muzzle_to_plain_steel(self):
+        for grade, turret, _ in self.each():
+            bands = {}
+            for light in turret.lights:
+                if light.kind == "heat":
+                    along = [round(p[2], 2) for p in light.points]
+                    bands.setdefault((min(along), max(along)), set()).update(light.strengths)
+            order = sorted(bands)
+            self.assertGreaterEqual(len(order), 3, grade)
+            for below, above in zip(order, order[1:]):
+                self.assertAlmostEqual(below[1], above[0], 1, f"{grade}: no gap between two steps")
+                self.assertLess(max(bands[below]), min(bands[above]), f"{grade}: hotter toward the muzzle")
+            self.assertTrue(all(len(strengths) == 1 for strengths in bands.values()), "each step is one flat colour")
+            self.assertAlmostEqual(turret.muzzle, order[-1][1], 1)
+            self.assertGreater(order[0][0], turret.sleeve_end + 1, f"{grade}: the barrel is steel at its sleeve")
+
     def test_the_two_do_not_look_alike_without_colour(self):
         pictures = {grade: flak.grey(flak.preview_quads(grade)) for grade in kit.CLASSES}
         for grade in kit.GRADES:
