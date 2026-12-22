@@ -160,7 +160,7 @@ class StellarExposureTest {
         assertThrows(IllegalArgumentException.class, () -> EnvironmentTuningParser.parse(Map.of("warm_celsius", "10")));
         assertThrows(IllegalArgumentException.class, () -> new EnvironmentTuning(
                 true, 9, 20, 40, 25, 10, 75, 100, 140, 2000,
-                2, 850, 700, 400, 20, 5, 4, 3, 2000, 20, 8, 100, 20, 20, 1, 2, 4, 1, 4));
+                2, 850, 700, 400, 20, 5, 4, 3, 2000, 20, 8, 100, 20, 20, 1, 2, 4, 1, 4, 100, 1200));
     }
 
     @Test

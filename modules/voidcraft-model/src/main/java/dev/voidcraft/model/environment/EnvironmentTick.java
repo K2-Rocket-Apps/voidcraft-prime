@@ -57,7 +57,7 @@ public record EnvironmentTick(
                 protection.radiationBlockPermille(),
                 hullAttenuationPermille,
                 tuning);
-        CrewDoseState nextDose = CrewDoseMath.advance(dose, rate, elapsedSeconds);
+        CrewDoseState nextDose = CrewDoseMath.advance(dose, rate, elapsedSeconds, tuning);
         ThermalBand hullBand = ThermalBand.of(nextThermal.hullCelsius(), tuning);
         return new EnvironmentTick(
                 nextThermal,

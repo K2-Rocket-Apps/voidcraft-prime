@@ -37,6 +37,9 @@ package dev.voidcraft.model.environment;
  * @param damageHealth health removed by one damage strike
  * @param strikesPerInterval components a damage interval may touch
  * @param hullEnergy damage-pipeline energy in a damage interval
+ * @param recoveryBelowNanoGrayPerSecond transmitted rate under which a body heals and old dose stops
+ *     hurting
+ * @param doseRecoveryHalfLifeSeconds seconds for an old dose to halve while healing
  */
 public record EnvironmentTuning(
         boolean enabled,
@@ -67,7 +70,9 @@ public record EnvironmentTuning(
         int strainHealth,
         int damageHealth,
         int strikesPerInterval,
-        int hullEnergy) {
+        int hullEnergy,
+        int recoveryBelowNanoGrayPerSecond,
+        double doseRecoveryHalfLifeSeconds) {
 
     /** Schema of {@code voidcraft-environment.properties}. */
     public static final int VERSION = 1;
@@ -110,6 +115,8 @@ public record EnvironmentTuning(
         requireRange(damageHealth, 0, 1_000, "damageHealth");
         requireRange(strikesPerInterval, 0, 8, "strikesPerInterval");
         requireRange(hullEnergy, 0, 10_000, "hullEnergy");
+        requireRange(recoveryBelowNanoGrayPerSecond, 0, 1_000_000_000, "recoveryBelowNanoGrayPerSecond");
+        requirePositive(doseRecoveryHalfLifeSeconds, 604_800.0, "doseRecoveryHalfLifeSeconds");
     }
 
     /**
@@ -147,7 +154,9 @@ public record EnvironmentTuning(
                 2,
                 4,
                 1,
-                4);
+                4,
+                100,
+                1_200.0);
     }
 
     /**
@@ -188,7 +197,9 @@ public record EnvironmentTuning(
                 defaults.strainHealth(),
                 defaults.damageHealth(),
                 defaults.strikesPerInterval(),
-                defaults.hullEnergy());
+                defaults.hullEnergy(),
+                defaults.recoveryBelowNanoGrayPerSecond(),
+                defaults.doseRecoveryHalfLifeSeconds());
     }
 
     private static void requirePositive(double value, double max, String name) {

@@ -29,4 +29,20 @@ public final class CrewRadiationHarm {
             case CLEAR, NOTICE -> 0.0f;
         };
     }
+
+    /**
+     * Hit points for one interval of a body at this band and this transmitted rate. An old dose hurts
+     * only while the body is still being irradiated; an acute rate always hurts.
+     *
+     * @param band the crew band
+     * @param rateNanoGrayPerSecond the transmitted rate now
+     * @param tuning the recovery threshold
+     * @return the hurt, or zero
+     */
+    public static float amount(RadiationBand band, double rateNanoGrayPerSecond, EnvironmentTuning tuning) {
+        if (band != RadiationBand.ACUTE && rateNanoGrayPerSecond < tuning.recoveryBelowNanoGrayPerSecond()) {
+            return 0.0f;
+        }
+        return amount(band);
+    }
 }

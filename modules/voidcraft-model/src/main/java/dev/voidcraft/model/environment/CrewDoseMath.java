@@ -46,6 +46,27 @@ public final class CrewDoseMath {
     }
 
     /**
+     * Advances a body's dose: it accumulates under exposure and halves every recovery half-life while
+     * the transmitted rate is below the recovery threshold.
+     *
+     * @param state the dose so far
+     * @param rateNanoGrayPerSecond the transmitted rate
+     * @param elapsedSeconds the interval
+     * @param tuning the recovery threshold and half-life
+     * @return the updated dose
+     */
+    public static CrewDoseState advance(
+            CrewDoseState state, double rateNanoGrayPerSecond, double elapsedSeconds, EnvironmentTuning tuning) {
+        if (rateNanoGrayPerSecond >= tuning.recoveryBelowNanoGrayPerSecond() || elapsedSeconds == 0.0
+                || state.accumulatedNanoGray() == 0L) {
+            return advance(state, rateNanoGrayPerSecond, elapsedSeconds);
+        }
+        double kept = Math.pow(0.5, elapsedSeconds / tuning.doseRecoveryHalfLifeSeconds());
+        CrewDoseState healed = new CrewDoseState(Math.round(state.accumulatedNanoGray() * kept));
+        return advance(healed, rateNanoGrayPerSecond, elapsedSeconds);
+    }
+
+    /**
      * Adds a rate over an interval without overflowing.
      *
      * @param state the dose so far

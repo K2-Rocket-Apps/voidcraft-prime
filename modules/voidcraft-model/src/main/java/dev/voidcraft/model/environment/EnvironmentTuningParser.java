@@ -46,7 +46,9 @@ public final class EnvironmentTuningParser {
             "strain_health",
             "damage_health",
             "strikes_per_interval",
-            "hull_energy");
+            "hull_energy",
+            "recovery_below_nanogray_per_second",
+            "dose_recovery_half_life_seconds");
 
     private EnvironmentTuningParser() {
     }
@@ -107,7 +109,9 @@ public final class EnvironmentTuningParser {
                 integer(values, "strain_health", defaults.strainHealth()),
                 integer(values, "damage_health", defaults.damageHealth()),
                 integer(values, "strikes_per_interval", defaults.strikesPerInterval()),
-                integer(values, "hull_energy", defaults.hullEnergy()));
+                integer(values, "hull_energy", defaults.hullEnergy()),
+                integer(values, "recovery_below_nanogray_per_second", defaults.recoveryBelowNanoGrayPerSecond()),
+                decimal(values, "dose_recovery_half_life_seconds", defaults.doseRecoveryHalfLifeSeconds()));
     }
 
     private static boolean flag(Map<String, String> values, String key, boolean fallback) {
