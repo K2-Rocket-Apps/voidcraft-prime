@@ -29,7 +29,7 @@ tasks.named("test", Test) {
     // to date after a change that only adds a mixin or a collision source, which is the change it exists to stop.
     systemProperty "voidcraft.repository", rootProject.projectDir.absolutePath
     inputs.files(rootProject.fileTree("modules") {
-        include "*/src/main/java/**/*.java", "*/src/main/resources/*.mixins.json"
+        include "*/src/main/java/**/*.java", "*/src/main/resources/**/*.mixins.json"
     }).withPropertyName("shipEngineSources").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(rootProject.fileTree("docs/ship-engine-inventory"))
             .withPropertyName("shipEngineInventory").withPathSensitivity(PathSensitivity.RELATIVE)
