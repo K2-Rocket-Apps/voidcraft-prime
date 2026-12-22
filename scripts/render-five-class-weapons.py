@@ -496,15 +496,16 @@ def phaser_array(grade):
 
 
 def round_nose(colours, middle, side=None):
-    """The front of a round deep in its tube: a pale nose inside the red band of a live warhead, dark at the corners."""
+    """The front of a round deep in its tube: a pale nose with the red fuse of a live warhead, falling away into shadow
+    at its corners."""
     def paint(s):
         if s.side != "north":
             return kit.shift(side or colours.steel, 0)
         dx, dy = s.x - middle[0], s.y - middle[1]
-        light = 24 if dy > 0 else -16
+        light = 18 if dy > 0 else -22
         if abs(dx) < 1 and abs(dy) < 1:
-            return kit.shift(colours.trim, light + (10 if dx < 0 else 0))
-        return colours.recess if abs(dx) + abs(dy) > 2.6 else kit.shift(kit.DANGER, light)
+            return kit.shift(kit.DANGER, light + (10 if dx < 0 else 0))
+        return kit.shift(colours.trim, light - (62 if abs(dx) + abs(dy) > 2.6 else 0))
     return paint
 
 
