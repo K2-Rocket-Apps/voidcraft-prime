@@ -49,6 +49,11 @@ The architecture therefore separates:
 
 Dependencies point inward: domain systems may depend on Voidcraft interfaces and value types, never on VS implementation types. The adapter may depend on both.
 
+The composition root names the live adapter in one package only, `dev.voidcraft.bootstrap.engine.vs`, and every hook
+and runtime there takes an engine-neutral interface from `dev.voidcraft.bootstrap.engine` instead. A `confine` rule
+in both architecture gates holds it, so another ship engine is a second binding rather than an edit to each hook. See
+[the module's README](../modules/voidcraft-bootstrap/README.md).
+
 Issue #494's [ADR-0127](decisions/0127-canonical-vs-active-chunk-serialization.md) adds a narrow
 `voidcraft-adapter-vs` mapper hook to keep VS active-column delta baselines canonical. It does not
 expose VS types to gameplay or change ship authority, coordinates, interest or block ownership.

@@ -12,6 +12,27 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
+Which ship engine the game plays on is decided in one place, `dev.voidcraft.bootstrap.engine`.
+`ShipEngines.selected()` names the binding, `engine.vs` is that binding (Valkyrien Skies, through
+`voidcraft-adapter-vs`), and nothing else in this module may name either: the `confine` rules in
+`module-rules.txt` refuse it as `SHIP_ENGINE_OUTSIDE_BINDING`. A hook takes the smallest interface that
+covers what it does:
+
+| Interface | What it gives |
+|---|---|
+| `ShipApi` | the domain's own ship ports and the tick |
+| `CrewedShips` | which ship a player is aboard, seated on or touching |
+| `EngineShipIds` | the engine's own number and name for a ship, which packets to clients still carry |
+| `ReplicatedShips` | the two above together, for the hooks that send players what happened aboard |
+| `ProjectedShips` | block changes that show state and are not structural |
+| `CrewCarry` | how the engine carries people with a moving hull |
+| `ShipMoves` | moving a whole ship: planet transfer, warp, developer moves, holding still |
+| `ShipUpkeep` | what the server tick owes the engine |
+| `ShipDiagnostics` | readings that exist only because of how this engine works |
+| `ShipPlates` | building, naming, turning and removing scenario, match and developer ships |
+
+`ShipWorld` is all of them for one running server, and only `VoidcraftBootstrap` holds it.
+
 Issue #10 composes the live Ship API adapter, empty production component and
 discovery catalogs, registry, P2/P8 application driver, and asynchronous
 component persistence. Real types and physical block rules remain owned by
