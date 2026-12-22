@@ -150,9 +150,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 - **One ship engine binding** ([`modules/voidcraft-bootstrap/README.md`](modules/voidcraft-bootstrap/README.md)): in
   `voidcraft-bootstrap` only `dev.voidcraft.bootstrap.engine.vs` may name `dev.voidcraft.adapter.vs`, and only
-  `dev.voidcraft.bootstrap.engine` may name that binding. Everything else takes the smallest of the engine package's
-  interfaces (`ShipApi`, `ReplicatedShips`, `ShipMoves` and the rest). The two `confine` lines in `module-rules.txt`
-  enforce it in both architecture gates (`SHIP_ENGINE_OUTSIDE_BINDING`), and `ShipEngineBindingTest` and
+  `ShipEngines` may name that binding. Everything else takes the smallest of the engine package's interfaces
+  (`ShipApi`, `ReplicatedShips`, `ShipMoves` and the rest). The `confine` and `forbid-text` lines in
+  `module-rules.txt` enforce it in both architecture gates, in types, strings and resources
+  (`SHIP_ENGINE_OUTSIDE_BINDING`, `SHIP_ENGINE_NAMESPACE`), and `ShipEngineBindingTest` and
   `ShipEngineBindingBytecodeTest` in `build-tools` prove they bite.
 
 - **Repair drone navigation** (#803): [the runtime contract and live matrix](docs/drone-navigation.md) describes

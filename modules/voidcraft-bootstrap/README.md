@@ -15,8 +15,10 @@ both architecture gates read that file, not this table.
 Which ship engine the game plays on is decided in one place, `dev.voidcraft.bootstrap.engine`.
 `ShipEngines.selected()` names the binding, `engine.vs` is that binding (Valkyrien Skies, through
 `voidcraft-adapter-vs`), and nothing else in this module may name either: the `confine` rules in
-`module-rules.txt` refuse it as `SHIP_ENGINE_OUTSIDE_BINDING`. A hook takes the smallest interface that
-covers what it does:
+`module-rules.txt` refuse it as `SHIP_ENGINE_OUTSIDE_BINDING`, in a type, a string or a resource. The rules name
+exact places, so a new package below `engine.vs` or a new class beside `ShipEngines` is refused too. The engine's
+registry namespace is refused the same way, as `SHIP_ENGINE_NAMESPACE`, outside the binding and the resources
+`module-rules.txt` lists. A hook takes the smallest interface that covers what it does:
 
 | Interface | What it gives |
 |---|---|
@@ -32,6 +34,16 @@ covers what it does:
 | `ShipPlates` | building, naming, turning and removing scenario, match and developer ships |
 
 `ShipWorld` is all of them for one running server, and only `VoidcraftBootstrap` holds it.
+
+Some text outside the binding still assumes Valkyrien Skies. No gate sees it, because it carries neither a package
+nor the namespace, and it has to change when another engine is selected:
+
+- `MatchRuntime` finds the first deletion's problem by looking for `@v[id=<number>]` in the message `ScenarioBuild`
+  wrote. This one is behaviour: with other wording the match would report a ship it did delete.
+- `ScenarioBuild` and `HangarService` tell the operator that a ship is "still present after `/vs delete`", and
+  `SpaceRelocationPlanner` tells a player to "`/vs teleport` her".
+- `DevShips`, `DevTimescale` and `ScenarioBuild`'s step names here, `BridgeStationDiagnostics` in
+  `voidcraft-adapter-fabric` and `SimulationTimescale` in `voidcraft-application` name the engine in what they print.
 
 Issue #10 composes the live Ship API adapter, empty production component and
 discovery catalogs, registry, P2/P8 application driver, and asynchronous
