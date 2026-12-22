@@ -89,6 +89,9 @@ public final class BlockRenderAudit {
 
     private static final AtomicInteger PENDING_SHOTS = new AtomicInteger();
 
+    /** The blocks to audit, a pattern their whole id path must match; unset for every one, and the scenes too. */
+    private static final String ONLY = System.getenv("BLOCKAUDIT_BLOCKS");
+
     private static final List<String> BLOCKS = new ArrayList<>();
 
     private static final float[] FRAME_MS = new float[100_000];
@@ -189,7 +192,7 @@ public final class BlockRenderAudit {
         logHost(client);
         logAtlas(client);
         for (ResourceLocation id : BuiltInRegistries.BLOCK.keySet()) {
-            if ("voidcraft".equals(id.getNamespace())) {
+            if ("voidcraft".equals(id.getNamespace()) && (!partial() || id.getPath().matches(ONLY))) {
                 BLOCKS.add(id.getPath());
             }
         }
@@ -206,6 +209,10 @@ public final class BlockRenderAudit {
         placeGallery(client);
         phase = Phase.PLACE;
         waitTicks = 60;
+    }
+
+    private static boolean partial() {
+        return ONLY != null && !ONLY.isBlank();
     }
 
     private static void placeGallery(Minecraft client) {
@@ -280,6 +287,10 @@ public final class BlockRenderAudit {
         }));
         STEPS.add(new Step("gallery-overview", 20, () -> grab(client, "gallery-overview",
                 "every voidcraft block in one frame")));
+        if (partial()) {
+            STEPS.add(new Step("flush", 1, () -> phase = Phase.FLUSH));
+            return;
+        }
 
         STEPS.add(new Step("build-section", 20, () -> buildSection(client)));
         STEPS.add(new Step("settle-section", 1, () -> beginSettle("section")));
