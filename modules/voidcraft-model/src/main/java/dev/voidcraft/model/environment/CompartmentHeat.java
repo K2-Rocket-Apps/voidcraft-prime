@@ -13,9 +13,10 @@ import java.util.OptionalDouble;
  *
  * <p>Each room approaches the temperature behind the hull with a time constant scaled by its volume
  * per boundary face, so a closet on the skin heats before a great hall; a breached room is exposed
- * and four times quicker. Open connections then share heat between their rooms. At most
- * {@link #MAX_ROOMS} of the largest rooms and {@link #MAX_DOORS} connections are stepped. Nothing is
- * saved: after a restart rooms start from the ship's interior temperature.
+ * to the hull's own temperature, uncooled, and four times quicker. Open connections then share heat
+ * between their rooms. At most {@link #MAX_ROOMS} of the largest rooms and {@link #MAX_DOORS}
+ * connections are stepped. Nothing is saved: after a restart rooms start from the ship's interior
+ * temperature.
  */
 public final class CompartmentHeat {
 
@@ -56,6 +57,23 @@ public final class CompartmentHeat {
      */
     public void step(List<Room> rooms, List<Door> doors, double start, double target, double seconds,
             double timeConstant) {
+        step(rooms, doors, start, target, target, seconds, timeConstant);
+    }
+
+    /**
+     * As {@link #step(List, List, double, double, double, double)}, where the cooling loops hold sealed rooms
+     * below what a breached room, open to the outside, settles to.
+     *
+     * @param rooms the published rooms
+     * @param doors open connections between them
+     * @param start the temperature a room not seen before starts at
+     * @param target the temperature a sealed room settles to
+     * @param exposed the temperature a breached room settles to
+     * @param seconds the interval
+     * @param timeConstant seconds for a room with one cell of volume per face
+     */
+    public void step(List<Room> rooms, List<Door> doors, double start, double target, double exposed,
+            double seconds, double timeConstant) {
         Objects.requireNonNull(rooms, "rooms");
         Objects.requireNonNull(doors, "doors");
         List<Room> kept = new ArrayList<>(rooms);
@@ -68,7 +86,8 @@ public final class CompartmentHeat {
             double now = celsius.getOrDefault(room.id(), start);
             double ratio = Math.max(0.25, Math.min(4.0, (double) room.volume() / Math.max(1, room.boundaryFaces())));
             double tau = timeConstant * ratio / (room.breached() ? 4.0 : 1.0);
-            next.put(room.id(), now + (target - now) * (1.0 - Math.exp(-seconds / tau)));
+            double settles = room.breached() ? exposed : target;
+            next.put(room.id(), now + (settles - now) * (1.0 - Math.exp(-seconds / tau)));
         }
         double share = 1.0 - Math.exp(-seconds / timeConstant);
         int stepped = 0;

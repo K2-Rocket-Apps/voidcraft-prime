@@ -6,7 +6,7 @@
       "ambient_celsius": 464},
     {"body": "voidcraft:sol/earth", "occluder_radius_m": 14500000000, "atmosphere_permille": 700,
       "ambient_celsius": 15,
-      "belt": {"inner_m": 16000000000, "outer_m": 22000000000, "nanogray_per_second": 2500}},
+      "belt": {"inner_m": 21000000000, "outer_m": 26000000000, "nanogray_per_second": 2500}},
     {"body": "voidcraft:sol/earth/luna", "occluder_radius_m": 100000000},
     {"body": "voidcraft:sol/mars", "occluder_radius_m": 7714300000, "atmosphere_permille": 250,
       "ambient_celsius": 0},

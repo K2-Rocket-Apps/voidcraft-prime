@@ -78,6 +78,7 @@ public final class HullSurvey {
     private static int stops(MaterialCatalog catalog, BlockTypeId type, int basePermille) {
         MaterialProfile profile = catalog.profileOf(type);
         int extra = Math.max(0, profile.armorClass() - catalog.unknown().armorClass()) * PER_ARMOUR;
-        return Math.min(MOST, basePermille + extra);
+        // Armour never stops less than the configured hull, even when that is above the armour ceiling.
+        return Math.max(basePermille, Math.min(MOST, basePermille + extra));
     }
 }

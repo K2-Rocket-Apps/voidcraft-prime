@@ -9,6 +9,7 @@ import dev.voidcraft.model.environment.EnvironmentWorlds;
 import dev.voidcraft.model.environment.ExposureContext;
 import dev.voidcraft.model.environment.ExposureAttenuator;
 import dev.voidcraft.model.environment.ShipEnvironmentBook;
+import dev.voidcraft.model.environment.ShipThermalMath;
 import dev.voidcraft.model.environment.StellarCatalog;
 import dev.voidcraft.model.environment.StellarExposure;
 import dev.voidcraft.model.ship.ShipKey;
@@ -126,12 +127,30 @@ public final class EnvironmentRuntime {
                                     pose.x(), pose.y(), pose.z(), registry, celestialTick, layout, catalog, worlds),
                             pose.x(), pose.y(), pose.z(), celestialTick)
                     : air(pose);
-            double cooling = Math.min(worlds.cooling().maxCelsius(),
-                    pose.coolingUnits() * worlds.cooling().degreesPerUnit());
+            double cooling = coolingCelsius(pose);
             int hull = pose.hullAttenuationPermille().orElse(tuning.hullAttenuationPermille());
             taken.add(book.sample(ship, tick, exposure, pose.protection(), tuning, hull, cooling));
         }
         return List.copyOf(taken);
+    }
+
+    /**
+     * The temperature the rooms behind a ship's hull settle to: the hull less what the reactor loops remove.
+     *
+     * @param pose the ship's pose this tick
+     * @param hullCelsius her hull
+     * @return Celsius
+     */
+    public double behindHullCelsius(ShipPose pose, double hullCelsius) {
+        Objects.requireNonNull(pose, "pose");
+        double base = pose.inSpace()
+                ? tuning.comfortCelsius()
+                : air(pose).context().ambientCelsius().orElse(tuning.comfortCelsius());
+        return ShipThermalMath.cooled(hullCelsius, base, coolingCelsius(pose));
+    }
+
+    private double coolingCelsius(ShipPose pose) {
+        return Math.min(worlds.cooling().maxCelsius(), pose.coolingUnits() * worlds.cooling().degreesPerUnit());
     }
 
     /** On a world with data: the air's temperature, plus the heat of moving fast through it. */

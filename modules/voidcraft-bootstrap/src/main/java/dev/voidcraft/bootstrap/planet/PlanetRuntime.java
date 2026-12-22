@@ -446,20 +446,22 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             });
 
     /**
-     * @param ship a ship
-     * @return the latest transition progress her crew was told, empty when none since the server started
-     */
-    /**
-     * The body whose surface world a dimension is, for the environment's air and re-entry (ADR-0180).
+     * The body whose air a position is in, for the environment's air and re-entry (ADR-0180).
      *
      * @param dimension a dimension
-     * @return the bound body, empty when the dimension is no planet's surface
+     * @param worldY the height in it
+     * @return the bound body, empty above its atmosphere or when the dimension is no planet's surface
      */
-    public Optional<CelestialKey> bodyOfSurface(dev.voidcraft.model.space.DimensionKey dimension) {
-        return bindings.bindings().stream().filter(binding -> binding.surface().equals(dimension))
+    public Optional<CelestialKey> bodyOfAir(dev.voidcraft.model.space.DimensionKey dimension, double worldY) {
+        return bindings.bindings().stream()
+                .filter(binding -> binding.surface().equals(dimension) && binding.inAir(worldY))
                 .map(PlanetBinding::body).findFirst();
     }
 
+    /**
+     * @param ship a ship
+     * @return the latest transition progress her crew was told, empty when none since the server started
+     */
     public Optional<PlanetTransition.Progress> latestProgress(ShipKey ship) {
         return Optional.ofNullable(latest.get(ship.value()));
     }

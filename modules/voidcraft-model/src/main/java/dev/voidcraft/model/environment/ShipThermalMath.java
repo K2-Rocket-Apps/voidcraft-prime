@@ -74,10 +74,22 @@ public final class ShipThermalMath {
         double target = baseCelsius
                 + tuning.degreesPerSolar() * transmitted(solarMultiples, thermalBlockPermille);
         double hull = approach(state.hullCelsius(), target, elapsedSeconds, tuning.hullTimeConstantSeconds());
-        double cooled = Math.max(Math.min(hull, baseCelsius), hull - coolingCelsius);
+        double cooled = cooled(hull, baseCelsius, coolingCelsius);
         double interior = approach(
                 state.interiorCelsius(), cooled, elapsedSeconds, tuning.interiorTimeConstantSeconds());
         return ShipThermalState.atCelsius(clamp(hull, tuning), clamp(interior, tuning));
+    }
+
+    /**
+     * The temperature behind the hull once the reactor loops have taken their share.
+     *
+     * @param hullCelsius the hull
+     * @param baseCelsius what the hull settles to with no flux; the loops never cool below it
+     * @param coolingCelsius degrees the loops take off
+     * @return Celsius
+     */
+    public static double cooled(double hullCelsius, double baseCelsius, double coolingCelsius) {
+        return Math.max(Math.min(hullCelsius, baseCelsius), hullCelsius - coolingCelsius);
     }
 
     /**

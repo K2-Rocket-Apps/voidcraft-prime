@@ -44,16 +44,37 @@ public final class EnvironmentHullStrike {
      */
     public static DamageRequest request(
             ShipHandle ship, long frameVersion, ShipFrame frame, int energy, long sequence) {
+        return request(ship, frameVersion, frame, energy, sequence, Optional.empty());
+    }
+
+    /**
+     * As {@link #request(ShipHandle, long, ShipFrame, int, long)}, striking the side of the hull that faces the star.
+     *
+     * @param ship the live incarnation
+     * @param frameVersion the damage driver's bound frame
+     * @param frame the ship's current frame
+     * @param energy the damage-band hull energy
+     * @param sequence the minted request sequence
+     * @param sunward world direction from the ship to the star; empty or zero strikes from -X
+     * @return the request
+     */
+    public static DamageRequest request(
+            ShipHandle ship, long frameVersion, ShipFrame frame, int energy, long sequence,
+            Optional<WorldVector> sunward) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(frame, "frame");
+        Objects.requireNonNull(sunward, "sunward");
+        WorldVector from = sunward.filter(direction -> direction.length() > 0.0)
+                .map(direction -> direction.scaled(1.0 / direction.length()))
+                .orElseGet(() -> new WorldVector(-1.0, 0.0, 0.0));
         WorldPoint anchor = frame.worldAnchor();
-        WorldPoint impact = anchor.plus(new WorldVector(-OFFSET_METRES, 0.0, 0.0));
+        WorldPoint impact = anchor.plus(from.scaled(OFFSET_METRES));
         return new DamageRequest(
                 ship,
                 frameVersion,
                 impact,
                 impact,
-                Optional.of(new WorldVector(1.0, 0.0, 0.0)),
+                Optional.of(from.scaled(-1.0)),
                 energy,
                 ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
                 DamageKind.ENVIRONMENT,

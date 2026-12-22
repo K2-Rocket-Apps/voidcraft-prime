@@ -4695,8 +4695,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 heatingPose.surveyHull(
                         ship, active.ships().blocks(), environmentMaterials, active.ships().tick().tick());
                 heatingPose.measure(ship, environmentAllocation, active.ships().state(),
-                                dimension -> surfaces == null ? java.util.Optional.empty()
-                                        : surfaces.bodyOfSurface(dimension))
+                                (dimension, height) -> surfaces == null ? java.util.Optional.empty()
+                                        : surfaces.bodyOfAir(dimension, height))
                         .map(pose -> dev.voidcraft.bootstrap.environment.EnvironmentHost.cooled(
                                 pose, active.reactors().last(ship.ship())))
                         .ifPresent(environmentPoses::add);

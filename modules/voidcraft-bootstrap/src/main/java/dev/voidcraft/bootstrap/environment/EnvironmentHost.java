@@ -379,7 +379,10 @@ public final class EnvironmentHost {
                     version.get(),
                     frame.orElseThrow(),
                     harm.hullEnergy(),
-                    damage.mintRequestSequence(ship));
+                    damage.mintRequestSequence(ship),
+                    runtime.book().reading(ship.ship())
+                            .map(reading -> reading.exposure().context())
+                            .map(sky -> new WorldVector(sky.towardX(), sky.towardY(), sky.towardZ())));
             var submitted = damage.submit(DamageOrigin.SERVER, request);
             if (!submitted.isAvailable()) {
                 LOGGER.warn("Voidcraft environmental hull strike on ship {} was refused", ship.ship().value());
@@ -548,7 +551,7 @@ public final class EnvironmentHost {
      */
     public Optional<EnvironmentRuntime.ShipPose> measure(
             ShipHandle ship, Optional<PowerAllocationView> allocation, ShipStatePort state) {
-        return measure(ship, allocation, state, dimension -> Optional.empty());
+        return measure(ship, allocation, state, (dimension, height) -> Optional.empty());
     }
 
     /**
@@ -558,13 +561,13 @@ public final class EnvironmentHost {
      * @param ship the ship
      * @param allocation this tick's solve
      * @param state the server's ship frames and motion
-     * @param surfaces the body a surface dimension belongs to
+     * @param air the body whose air a dimension and height are in
      * @return her pose, empty when she has no frame
      */
     public Optional<EnvironmentRuntime.ShipPose> measure(
             ShipHandle ship, Optional<PowerAllocationView> allocation, ShipStatePort state,
-            java.util.function.Function<DimensionKey, Optional<CelestialKey>> surfaces) {
-        Objects.requireNonNull(surfaces, "surfaces");
+            java.util.function.BiFunction<DimensionKey, Double, Optional<CelestialKey>> air) {
+        Objects.requireNonNull(air, "air");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(allocation, "allocation");
         EnvironmentProtection protection = EnvironmentProtection.NONE;
@@ -578,7 +581,8 @@ public final class EnvironmentHost {
         if (pose.isEmpty() || pose.get().inSpace()) {
             return pose;
         }
-        Optional<CelestialKey> body = state.frameOf(ship).value().flatMap(frame -> surfaces.apply(frame.dimension()));
+        Optional<CelestialKey> body = state.frameOf(ship).value()
+                .flatMap(frame -> air.apply(frame.dimension(), frame.worldAnchor().y()));
         double speed = state.kinematicsOf(ship).value()
                 .map(motion -> motion.linearVelocityMetresPerSecond())
                 .map(v -> Math.sqrt(v.x() * v.x() + v.y() * v.y() + v.z() * v.z()))
@@ -684,7 +688,8 @@ public final class EnvironmentHost {
             long since = Math.min(tick - roomsAt.getOrDefault(ship, tick), 10L * tuning.sampleIntervalTicks());
             roomsAt.put(ship, tick);
             rooms.computeIfAbsent(ship, key -> new CompartmentHeat()).step(published, doors,
-                    thermal.interiorCelsius(), thermal.hullCelsius(), Math.max(0L, since) / 20.0,
+                    thermal.interiorCelsius(), runtime.behindHullCelsius(pose, thermal.hullCelsius()),
+                    thermal.hullCelsius(), Math.max(0L, since) / 20.0,
                     tuning.interiorTimeConstantSeconds());
         }
     }

@@ -56,7 +56,7 @@ A shelter is one `ExposureAttenuator`. Planetary shadow and station screening ar
 Data is `data/voidcraft/environment/worlds.json`, with an operator overlay at `<world>/voidcraft/environment-worlds.json` (same schema; an entry for the same body or star replaces the jar's, `enabled: false` removes it, a file that will not parse is refused whole).
 
 - **Solar flares.** Sol erupts every 144,000 ticks (2 h), first about 37 minutes in. It is warned 2 minutes ahead (`SOLAR FLARE`), lasts 3 minutes, and at its peak gives 1.5x light and 4x radiation. The schedule is a function of the sky's clock, so restarts keep it.
-- **Radiation belts.** Earth has one 160 to 220 km out (world metres), above its drawn surface and below Luna, peaking at 2,500 nGy/s outside the hull. Crossing it is harmless; loitering unshielded accumulates.
+- **Radiation belts.** Earth has one 210 to 260 km out (world metres), clear of the 200 km arrival radius and below Luna, peaking at 2,500 nGy/s outside the hull. Crossing it is harmless; loitering unshielded accumulates.
 - **Planetary shadow.** A planet or moon between a ship and a star blocks its light and radiation, with a soft edge. The disc is the one players see, not the physical radius.
 - **Directional shields.** Each face counts by how squarely it faces the brightest star, so the faces turned toward it do the blocking.
 - **Air temperature.** In a world's surface dimension the hull settles to that world's air (Earth 15 C, Mars 0 C, the engine's floor) instead of 20 C.

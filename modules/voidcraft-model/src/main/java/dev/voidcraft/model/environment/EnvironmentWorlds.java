@@ -78,8 +78,10 @@ public record EnvironmentWorlds(
      */
     public record Reentry(double thresholdMetresPerSecond, double solarAtDouble) {
         public Reentry {
-            if (!(thresholdMetresPerSecond > 0.0 && solarAtDouble >= 0.0 && solarAtDouble <= 1_000.0)) {
-                throw new IllegalArgumentException("re-entry needs a positive threshold and 0..1000 solar");
+            // The heat grows with (speed / threshold)^2, so a tiny threshold would overflow it.
+            if (!(thresholdMetresPerSecond >= 1.0 && thresholdMetresPerSecond <= 1.0e9
+                    && solarAtDouble >= 0.0 && solarAtDouble <= 1_000.0)) {
+                throw new IllegalArgumentException("re-entry needs a threshold of at least 1 m/s and 0..1000 solar");
             }
         }
     }

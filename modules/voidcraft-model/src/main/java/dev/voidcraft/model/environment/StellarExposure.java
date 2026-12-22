@@ -164,7 +164,8 @@ public record StellarExposure(
             double contribution = open * star.light();
             double index = Math.min(StellarProfile.MAX_RADIATION_INDEX_PERMILLE,
                     profile.radiationIndexPermille() * star.ionizing());
-            unshadowed += open * Math.max(1.0, star.light());
+            double flared = star.flare().map(status -> status.luminosityPermille() / 1_000.0).orElse(1.0);
+            unshadowed += open * Math.max(flared, star.light());
             multiples += contribution;
             weightedIndex += contribution * index;
             if (registryMetres < nearestRegistry) {
@@ -175,7 +176,8 @@ public record StellarExposure(
                 brightest = contribution;
                 toward = new double[] {dx / worldMetres, dy / worldMetres, dz / worldMetres};
             }
-            if (star.flare().isPresent() && open > flaring) {
+            // Only the star that lights this ship most has a flare she is warned of, shadowed or not.
+            if (open > flaring) {
                 flaring = open;
                 flare = star.flare();
             }
