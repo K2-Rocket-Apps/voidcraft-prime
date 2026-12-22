@@ -2,8 +2,11 @@ package dev.voidcraft.domain.environment;
 
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.model.environment.EnvironmentProtection;
+import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.environment.EnvironmentTick;
 import dev.voidcraft.model.environment.EnvironmentTuning;
+import dev.voidcraft.model.environment.EnvironmentWorlds;
+import dev.voidcraft.model.environment.ExposureContext;
 import dev.voidcraft.model.environment.ExposureAttenuator;
 import dev.voidcraft.model.environment.ShipEnvironmentBook;
 import dev.voidcraft.model.environment.StellarCatalog;
@@ -15,6 +18,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 
 /**
  * One server tick of stellar exposure for the ships a caller says are active.
@@ -32,6 +38,7 @@ public final class EnvironmentRuntime {
     private final StellarCatalog catalog;
     private final boolean killed;
     private final ExposureAttenuator screens;
+    private final EnvironmentWorlds worlds;
 
     /**
      * @param book the ship's temperatures
@@ -54,6 +61,21 @@ public final class EnvironmentRuntime {
     public EnvironmentRuntime(
             ShipEnvironmentBook book, EnvironmentTuning tuning, StellarCatalog catalog, boolean killed,
             ExposureAttenuator screens) {
+        this(book, tuning, catalog, killed, screens, EnvironmentWorlds.EMPTY);
+    }
+
+    /**
+     * @param book the ship's temperatures
+     * @param tuning thresholds and the budget
+     * @param catalog stellar profiles
+     * @param killed {@code -Dvoidcraft.environment=off}
+     * @param screens what stands between the stars and a ship
+     * @param worlds flares, planets, belts, re-entry and cooling
+     */
+    public EnvironmentRuntime(
+            ShipEnvironmentBook book, EnvironmentTuning tuning, StellarCatalog catalog, boolean killed,
+            ExposureAttenuator screens, EnvironmentWorlds worlds) {
+        this.worlds = Objects.requireNonNull(worlds, "worlds");
         this.screens = Objects.requireNonNull(screens, "screens");
         this.book = Objects.requireNonNull(book, "book");
         this.tuning = Objects.requireNonNull(tuning, "tuning");
@@ -101,12 +123,28 @@ public final class EnvironmentRuntime {
             StellarExposure exposure = pose.inSpace()
                     ? screens.attenuate(
                             StellarField.exposure(
-                                    pose.x(), pose.y(), pose.z(), registry, celestialTick, layout, catalog),
+                                    pose.x(), pose.y(), pose.z(), registry, celestialTick, layout, catalog, worlds),
                             pose.x(), pose.y(), pose.z(), celestialTick)
-                    : StellarExposure.NONE;
-            taken.add(book.sample(ship, tick, exposure, pose.protection(), tuning));
+                    : air(pose);
+            double cooling = Math.min(worlds.cooling().maxCelsius(),
+                    pose.coolingUnits() * worlds.cooling().degreesPerUnit());
+            int hull = pose.hullAttenuationPermille().orElse(tuning.hullAttenuationPermille());
+            taken.add(book.sample(ship, tick, exposure, pose.protection(), tuning, hull, cooling));
         }
         return List.copyOf(taken);
+    }
+
+    /** On a world with data: the air's temperature, plus the heat of moving fast through it. */
+    private StellarExposure air(ShipPose pose) {
+        EnvironmentWorlds.Planet planet = pose.surfaceBody().map(worlds.planets()::get).orElse(null);
+        if (planet == null) {
+            return StellarExposure.NONE;
+        }
+        double over = Math.max(0.0, pose.speed() / worlds.reentry().thresholdMetresPerSecond() - 1.0);
+        double heat = planet.atmospherePermille() / 1_000.0 * worlds.reentry().solarAtDouble() * over * over;
+        ExposureContext context = new ExposureContext(0.0, Optional.empty(), 0, 0.0, 0.0, 0.0,
+                OptionalDouble.of(planet.ambientCelsius()));
+        return new StellarExposure(heat, 0, Optional.empty(), 0.0, Optional.empty(), context);
     }
 
     /**
@@ -118,9 +156,38 @@ public final class EnvironmentRuntime {
      * @param z world metres
      * @param inSpace true only in {@code voidcraft:space}
      * @param protection the shield block for this sample
+     * @param surfaceBody the world whose air she is in, when she is on a planet's surface dimension
+     * @param speed metres per second
+     * @param coolingUnits spare reactor cooling, heat units
+     * @param hullAttenuationPermille what her hull material stops, empty for the tuning's
      */
     public record ShipPose(
-            ShipKey ship, double x, double y, double z, boolean inSpace, EnvironmentProtection protection) {
+            ShipKey ship, double x, double y, double z, boolean inSpace, EnvironmentProtection protection,
+            Optional<CelestialKey> surfaceBody, double speed, int coolingUnits, OptionalInt hullAttenuationPermille) {
+
+        /** A pose in space, or one with nothing else known. */
+        public ShipPose(ShipKey ship, double x, double y, double z, boolean inSpace,
+                EnvironmentProtection protection) {
+            this(ship, x, y, z, inSpace, protection, Optional.empty(), 0.0, 0, OptionalInt.empty());
+        }
+
+        /** This pose in a world's air. */
+        public ShipPose onSurface(Optional<CelestialKey> body, double metresPerSecond) {
+            return new ShipPose(ship, x, y, z, inSpace, protection, body, metresPerSecond, coolingUnits,
+                    hullAttenuationPermille);
+        }
+
+        /** This pose with spare reactor cooling. */
+        public ShipPose cooledBy(int units) {
+            return new ShipPose(ship, x, y, z, inSpace, protection, surfaceBody, speed, units,
+                    hullAttenuationPermille);
+        }
+
+        /** This pose with her hull material surveyed. */
+        public ShipPose hulledBy(OptionalInt attenuationPermille) {
+            return new ShipPose(ship, x, y, z, inSpace, protection, surfaceBody, speed, coolingUnits,
+                    attenuationPermille);
+        }
 
         /**
          * A pose whose shield block has not been measured yet.
@@ -138,6 +205,11 @@ public final class EnvironmentRuntime {
         public ShipPose {
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(protection, "protection");
+            Objects.requireNonNull(surfaceBody, "surfaceBody");
+            Objects.requireNonNull(hullAttenuationPermille, "hullAttenuationPermille");
+            if (!Double.isFinite(speed) || speed < 0.0 || coolingUnits < 0) {
+                throw new IllegalArgumentException("speed and cooling must be finite and non-negative");
+            }
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
                 throw new IllegalArgumentException("ship position must be finite");
             }

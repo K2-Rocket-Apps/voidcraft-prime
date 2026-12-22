@@ -108,6 +108,30 @@ public final class ShipEnvironmentBook {
             StellarExposure exposure,
             EnvironmentProtection protection,
             EnvironmentTuning tuning) {
+        return sample(ship, tick, exposure, protection, tuning, tuning.hullAttenuationPermille(), 0.0);
+    }
+
+    /**
+     * As {@link #sample(ShipKey, long, StellarExposure, EnvironmentProtection, EnvironmentTuning)} with the ship's
+     * own hull and cooling.
+     *
+     * @param ship the ship
+     * @param tick the server tick
+     * @param exposure the sample
+     * @param protection the shield block
+     * @param tuning thresholds
+     * @param hullAttenuationPermille what her hull material stops
+     * @param coolingCelsius degrees her cooling loops take off the interior
+     * @return the tick result, also stored
+     */
+    public EnvironmentTick sample(
+            ShipKey ship,
+            long tick,
+            StellarExposure exposure,
+            EnvironmentProtection protection,
+            EnvironmentTuning tuning,
+            int hullAttenuationPermille,
+            double coolingCelsius) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(exposure, "exposure");
         Objects.requireNonNull(protection, "protection");
@@ -125,10 +149,11 @@ public final class ShipEnvironmentBook {
                 exposure.solarMultiples(),
                 exposure.radiationIndexPermille(),
                 protection,
-                tuning.hullAttenuationPermille(),
+                hullAttenuationPermille,
                 elapsedTicks / 20.0,
                 tuning,
-                exposure.context());
+                exposure.context(),
+                coolingCelsius);
         held.put(ship, new Held(
                 integrated.thermal(), integrated.dose(), tick, exposure, protection, Optional.of(integrated)));
         return integrated;

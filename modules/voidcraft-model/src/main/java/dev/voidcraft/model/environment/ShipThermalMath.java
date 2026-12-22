@@ -45,14 +45,38 @@ public final class ShipThermalMath {
             int thermalBlockPermille,
             double elapsedSeconds,
             EnvironmentTuning tuning) {
+        return advance(state, solarMultiples, thermalBlockPermille, elapsedSeconds, tuning,
+                tuning.comfortCelsius(), 0.0);
+    }
+
+    /**
+     * As {@link #advance(ShipThermalState, double, int, double, EnvironmentTuning)}, shedding toward
+     * {@code baseCelsius} (the air on a world, comfort in space) with reactor loops cooling the interior.
+     *
+     * @param state the temperatures at the start of the interval
+     * @param solarMultiples heat flux relative to the solar constant
+     * @param thermalBlockPermille fraction stopped
+     * @param elapsedSeconds the interval
+     * @param tuning time constants and the clamp
+     * @param baseCelsius what the hull settles to with no flux
+     * @param coolingCelsius degrees the cooling loops take off the interior, never below the base
+     * @return the temperatures at the end of the interval
+     */
+    public static ShipThermalState advance(
+            ShipThermalState state,
+            double solarMultiples,
+            int thermalBlockPermille,
+            double elapsedSeconds,
+            EnvironmentTuning tuning,
+            double baseCelsius,
+            double coolingCelsius) {
         requireElapsed(elapsedSeconds);
-        double hull = approach(
-                state.hullCelsius(),
-                equilibriumCelsius(solarMultiples, thermalBlockPermille, tuning),
-                elapsedSeconds,
-                tuning.hullTimeConstantSeconds());
+        double target = baseCelsius
+                + tuning.degreesPerSolar() * transmitted(solarMultiples, thermalBlockPermille);
+        double hull = approach(state.hullCelsius(), target, elapsedSeconds, tuning.hullTimeConstantSeconds());
+        double cooled = Math.max(Math.min(hull, baseCelsius), hull - coolingCelsius);
         double interior = approach(
-                state.interiorCelsius(), hull, elapsedSeconds, tuning.interiorTimeConstantSeconds());
+                state.interiorCelsius(), cooled, elapsedSeconds, tuning.interiorTimeConstantSeconds());
         return ShipThermalState.atCelsius(clamp(hull, tuning), clamp(interior, tuning));
     }
 

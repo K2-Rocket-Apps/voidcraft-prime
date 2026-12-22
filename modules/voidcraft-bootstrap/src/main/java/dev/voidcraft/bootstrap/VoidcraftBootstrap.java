@@ -4682,7 +4682,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.shieldDriver().step(ship, active.ships().tick());
             dev.voidcraft.bootstrap.environment.EnvironmentHost heatingPose = environment;
             if (heatingPose != null) {
-                heatingPose.measure(ship, environmentAllocation, active.ships().state())
+                dev.voidcraft.bootstrap.planet.PlanetRuntime surfaces = planet;
+                heatingPose.measure(ship, environmentAllocation, active.ships().state(),
+                                dimension -> surfaces == null ? java.util.Optional.empty()
+                                        : surfaces.bodyOfSurface(dimension))
                         .ifPresent(environmentPoses::add);
             }
             dev.voidcraft.domain.hullfield.HullFieldSystem steppingFields = hullFields;

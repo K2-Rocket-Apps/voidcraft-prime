@@ -19,6 +19,8 @@ import dev.voidcraft.model.environment.EnvironmentReport;
 import dev.voidcraft.model.environment.EnvironmentSwitch;
 import dev.voidcraft.model.environment.EnvironmentTuning;
 import dev.voidcraft.model.environment.EnvironmentTuningParser;
+import dev.voidcraft.model.environment.EnvironmentWorlds;
+import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.environment.ExposureAttenuator;
 import dev.voidcraft.model.environment.ShelterField;
 import dev.voidcraft.model.environment.ShieldEnvironmentDemand;
@@ -35,6 +37,7 @@ import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
@@ -150,7 +153,11 @@ public final class EnvironmentHost {
         ExposureAttenuator screens = run && tuning.sheltersEnabled()
                 ? new ShelterField(ShelterCatalog.load(worldRoot.resolve("voidcraft"), arena))
                 : ExposureAttenuator.NONE;
-        EnvironmentRuntime runtime = new EnvironmentRuntime(book, tuning, StellarCatalog.builtIn(), !run, screens);
+        EnvironmentWorlds worlds = run
+                ? EnvironmentWorldsCatalog.load(worldRoot.resolve("voidcraft"))
+                : EnvironmentWorlds.EMPTY;
+        EnvironmentRuntime runtime =
+                new EnvironmentRuntime(book, tuning, StellarCatalog.builtIn(), !run, screens, worlds);
         EnvironmentHost host = new EnvironmentHost(runtime, tuning, store, run);
         if (run) {
             host.loadCrew(directory);
@@ -411,6 +418,23 @@ public final class EnvironmentHost {
      */
     public Optional<EnvironmentRuntime.ShipPose> measure(
             ShipHandle ship, Optional<PowerAllocationView> allocation, ShipStatePort state) {
+        return measure(ship, allocation, state, dimension -> Optional.empty());
+    }
+
+    /**
+     * As {@link #measure(ShipHandle, Optional, ShipStatePort)}, with the planets' surface dimensions, so a ship in a
+     * world's air feels its temperature and heats with speed.
+     *
+     * @param ship the ship
+     * @param allocation this tick's solve
+     * @param state the server's ship frames and motion
+     * @param surfaces the body a surface dimension belongs to
+     * @return her pose, empty when she has no frame
+     */
+    public Optional<EnvironmentRuntime.ShipPose> measure(
+            ShipHandle ship, Optional<PowerAllocationView> allocation, ShipStatePort state,
+            java.util.function.Function<DimensionKey, Optional<CelestialKey>> surfaces) {
+        Objects.requireNonNull(surfaces, "surfaces");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(allocation, "allocation");
         EnvironmentProtection protection = EnvironmentProtection.NONE;
@@ -419,7 +443,16 @@ public final class EnvironmentHost {
         } else {
             discard(ship.ship());
         }
-        return poseOf(ship, state, protection);
+        Optional<EnvironmentRuntime.ShipPose> pose = poseOf(ship, state, protection);
+        if (pose.isEmpty() || pose.get().inSpace()) {
+            return pose;
+        }
+        Optional<CelestialKey> body = state.frameOf(ship).value().flatMap(frame -> surfaces.apply(frame.dimension()));
+        double speed = state.kinematicsOf(ship).value()
+                .map(motion -> motion.linearVelocityMetresPerSecond())
+                .map(v -> Math.sqrt(v.x() * v.x() + v.y() * v.y() + v.z() * v.z()))
+                .orElse(0.0);
+        return pose.map(found -> found.onSurface(body, speed));
     }
 
     /**

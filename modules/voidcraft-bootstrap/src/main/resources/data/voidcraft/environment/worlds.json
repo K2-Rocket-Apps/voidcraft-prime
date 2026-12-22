@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "worlds": [
+    {"body": "voidcraft:sol/mercury", "occluder_radius_m": 3000000000},
+    {"body": "voidcraft:sol/venus", "occluder_radius_m": 8200000000, "atmosphere_permille": 800,
+      "ambient_celsius": 464},
+    {"body": "voidcraft:sol/earth", "occluder_radius_m": 14500000000, "atmosphere_permille": 700,
+      "ambient_celsius": 15,
+      "belt": {"inner_m": 16000000000, "outer_m": 22000000000, "nanogray_per_second": 2500}},
+    {"body": "voidcraft:sol/earth/luna", "occluder_radius_m": 100000000},
+    {"body": "voidcraft:sol/mars", "occluder_radius_m": 7714300000, "atmosphere_permille": 250,
+      "ambient_celsius": 0},
+    {"body": "voidcraft:centauri/tessaly", "occluder_radius_m": 6000000000, "atmosphere_permille": 700,
+      "ambient_celsius": 18}
+  ],
+  "flares": [
+    {"star": "voidcraft:sol", "period_ticks": 144000, "phase_ticks": 100000, "warning_ticks": 2400,
+      "duration_ticks": 3600, "luminosity_permille": 1500, "radiation_permille": 4000}
+  ],
+  "reentry": {"threshold_m_per_s": 100, "solar_at_double": 8},
+  "cooling": {"degrees_per_unit": 0.05, "max_celsius": 20}
+}
