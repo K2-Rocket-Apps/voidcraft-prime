@@ -15,7 +15,7 @@ final class ShipEngineInventoryRulesTest {
 
     private static final String JAVA = "modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/";
     private static final String SOLVER = JAVA + "collision/Solver.java";
-    private static final String MIXIN_ROW = "dev.voidcraft.mixin.ShipMixin\tserver\tLevel\tyes\tdrop\t-\tVS only";
+    private static final String MIXIN_ROW = "dev.voidcraft.mixin.ShipMixin\tboth\tLevel\tyes\tdrop\t-\tVS only";
     private static final String SOLVER_ROW = SOLVER + "\t10\t-\tcrash\tscrap\tThe solver replaces it";
 
     @TempDir
@@ -67,6 +67,33 @@ final class ShipEngineInventoryRulesTest {
     }
 
     @Test
+    void namesASourceThatWritesACrashTypeInFullInsteadOfImportingIt() throws IOException {
+        write(JAVA + "warp/Warp.java", "package dev.voidcraft.domain.warp;\nfinal class Warp {\n"
+                + "    void arrive() {\n        dev.voidcraft.domain.collision.Solver.run();\n    }\n}\n");
+        write(JAVA + "warp/Tunnel.java",
+                "package dev.voidcraft.domain.warp;\n\nimport dev.voidcraft.domain.collision.*;\n");
+        write(JAVA + "warp/Notes.java", "package dev.voidcraft.domain.warp;\n"
+                + "/** See {@link dev.voidcraft.domain.collision.Solver}. */\n"
+                + "final class Notes { String solver = \"dev.voidcraft.domain.collision.Solver\"; }\n");
+
+        assertEquals(List.of("collision-sources.tsv: no row for " + JAVA + "warp/Tunnel.java",
+                "collision-sources.tsv: no row for " + JAVA + "warp/Warp.java"),
+                ShipEngineInventory.problems(repository));
+    }
+
+    @Test
+    void namesASourceThatUsesTheAdaptersContactPackage() throws IOException {
+        String adapter = "modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/";
+        write(adapter + "VsPairDriver.java",
+                "package dev.voidcraft.adapter.vs;\n\nimport dev.voidcraft.adapter.vs.contact.Patch;\n");
+        write(adapter + "VsSensors.java",
+                "package dev.voidcraft.adapter.vs;\n\nimport dev.voidcraft.model.sensor.contact.Contact;\n");
+
+        assertEquals(List.of("collision-sources.tsv: no row for " + adapter + "VsPairDriver.java"),
+                ShipEngineInventory.problems(repository));
+    }
+
+    @Test
     void namesARowWhoseMixinOrSourceIsGone() throws IOException {
         mixinRows(MIXIN_ROW, "dev.voidcraft.mixin.OldMixin\tclient\tGui\tno\tkeep\t-\tDraws the HUD");
         Files.delete(repository.resolve(SOLVER));
@@ -93,6 +120,47 @@ final class ShipEngineInventoryRulesTest {
                 "voidcraft-mixins.tsv: line 2 decides 'maybe', which is none of [keep, drop]",
                 "vs-patches.tsv: line 2 gives no reason",
                 "vs-patches.tsv: line 3 has 5 columns, not 6"),
+                ShipEngineInventory.problems(repository));
+    }
+
+    @Test
+    void refusesAPhaseTheDecisionDoesNotAllow() throws IOException {
+        mixinRows(MIXIN_ROW.replace("\tdrop\t-\t", "\tdrop\t3\t"));
+        patchRows("common:One\tboth\tEntity\tkeep\t-\tStill needed", "common:Two\tclient\tGui\tkeep\tsoon\tNeeded",
+                "common:Three\tboth\tLevel\tdrop\t4\tVS only");
+
+        assertEquals(List.of("voidcraft-mixins.tsv: line 2 has phase '3', which is none of [-]",
+                "vs-patches.tsv: line 2 has phase '-', which is none of [3, 4, 6]",
+                "vs-patches.tsv: line 3 has phase 'soon', which is none of [3, 4, 6]",
+                "vs-patches.tsv: line 4 has phase '4', which is none of [-]"),
+                ShipEngineInventory.problems(repository));
+    }
+
+    @Test
+    void refusesAWordNoListUses() throws IOException {
+        mixinRows(MIXIN_ROW.replace("\tyes\t", "\tmostly\t"));
+        collisionRows(SOLVER_ROW.replace("\tcrash\t", "\tboom\t"));
+        patchRows("common:entity.MixinEntity\tserver\tEntity\tkeep\t3\tCrew stand on a moving deck");
+
+        assertEquals(List.of("collision-sources.tsv: line 2 has role 'boom', which is none of [crash, uses, other]",
+                "voidcraft-mixins.tsv: line 2 has because_of_vs 'mostly', which is none of [yes, partly, no]",
+                "vs-patches.tsv: line 2 has side 'server', which is none of [both, client]"),
+                ShipEngineInventory.problems(repository));
+    }
+
+    @Test
+    void refusesASideTheMixinConfigDoesNotGive() throws IOException {
+        mixinRows(MIXIN_ROW.replace("\tboth\t", "\tclient\t"));
+
+        assertEquals(List.of("voidcraft-mixins.tsv: dev.voidcraft.mixin.ShipMixin is listed as 'client', but its config "
+                + "applies it as 'both'"), ShipEngineInventory.problems(repository));
+    }
+
+    @Test
+    void refusesARowThatSaysAFileInTheTreeIsNotHere() throws IOException {
+        collisionRows(SOLVER_ROW.replace("\t10\t-\t", "\t-\t10\t"));
+
+        assertEquals(List.of("collision-sources.tsv: " + SOLVER + " is in the tree, so its develop_lines cannot be '-'"),
                 ShipEngineInventory.problems(repository));
     }
 
