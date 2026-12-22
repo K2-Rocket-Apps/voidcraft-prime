@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
-/** The Boreshot conductor against the prototype's own numbers, and the rules the prototype's fixed film never needed. */
+/** The Boreshot conductor against the prototype's own numbers, and the rules its fixed film never needed. */
 class WarpConductorTest {
 
     private static final long S = 1_000_000_000L;
