@@ -35,6 +35,8 @@ import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.ShipFrame;
@@ -223,13 +225,23 @@ public final class EnvironmentHost {
      * @return none when nothing was reserved or the billed emitter was not served
      */
     public EnvironmentProtection achieved(ShipKey ship, PowerAllocationView allocation) {
+        return achieved(ship, allocation, Optional.empty());
+    }
+
+    private EnvironmentProtection achieved(
+            ShipKey ship, PowerAllocationView allocation, Optional<ShipFrame> frame) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(allocation, "allocation");
         ShieldEnvironmentDemand.Demand demand = demands.remove(ship);
         if (demand == null) {
             return EnvironmentProtection.NONE;
         }
-        return ShieldEnvironmentDemand.achieved(demand, allocation.attached(), tuning);
+        Optional<ModelVector> toward = frame.flatMap(at -> runtime.book().reading(ship)
+                .map(reading -> reading.exposure().context())
+                .filter(context -> context.hasDirection())
+                .map(context -> at.toModel(
+                        new WorldVector(context.towardX(), context.towardY(), context.towardZ()))));
+        return ShieldEnvironmentDemand.achieved(demand, allocation.attached(), tuning, toward);
     }
 
     /**
@@ -403,7 +415,7 @@ public final class EnvironmentHost {
         Objects.requireNonNull(allocation, "allocation");
         EnvironmentProtection protection = EnvironmentProtection.NONE;
         if (allocation.isPresent()) {
-            protection = achieved(ship.ship(), allocation.get());
+            protection = achieved(ship.ship(), allocation.get(), state.frameOf(ship).value());
         } else {
             discard(ship.ship());
         }
