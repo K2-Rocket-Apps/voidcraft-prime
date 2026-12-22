@@ -48,6 +48,7 @@ CASTS = {
     "tow-corvette": ("tow cast at {at}", "Corvette"),
     "tow-bastion": ("tow cast at {at}", "Bastion"),
     "tow-endeavour": ("tow cast tower=endeavour at {at}", "Endeavour"),
+    "tow-runner-endeavour": ("tow cast runner=endeavour at {at}", "Endeavour"),  # plating where her shields were
     "capture-corvette": ("capture cast at {at}", "Corvette"),
     "capture-endeavour": ("capture cast at {at}", "Endeavour"),
     "capture-strake": ("capture cast capturer=strake at {at}", "Strake"),
