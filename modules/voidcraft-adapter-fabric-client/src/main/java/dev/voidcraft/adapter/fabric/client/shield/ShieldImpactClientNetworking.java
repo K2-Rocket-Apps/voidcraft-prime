@@ -2,8 +2,8 @@ package dev.voidcraft.adapter.fabric.client.shield;
 
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
@@ -124,7 +124,7 @@ public final class ShieldImpactClientNetworking {
             ShieldSurfaceAnchor anchor,
             ShieldImpactEffects.ImpactCue cue) {
         Optional<Matrix4dc> transform =
-                VsClientShipTransforms.renderShipToWorld(client.level, payload.shipId());
+                ClientShips.engine().renderShipToWorld(client.level, payload.shipId());
         if (transform.isPresent() && client.level != null) {
             Vector3d at = transform.get().transformPosition(new Vector3d(
                     anchor.point().x(), anchor.point().y(), anchor.point().z()));

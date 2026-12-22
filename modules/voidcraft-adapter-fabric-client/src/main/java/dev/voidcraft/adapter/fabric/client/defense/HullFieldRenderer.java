@@ -7,10 +7,9 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.fabric.defense.DefenseRegistrations;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.hullfield.CloakVisibility;
 import dev.voidcraft.client.hullfield.HullFieldClientStore;
 import dev.voidcraft.client.hullfield.HullSkin;
@@ -304,8 +303,8 @@ public final class HullFieldRenderer {
         }
         List<Seen> seen = new ArrayList<>();
         for (long ship : ships) {
-            Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(level, ship);
-            Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
+            Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(level, ship);
+            Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, ship);
             if (transform.isEmpty() || extent.isEmpty()) {
                 if (DIAGNOSTICS && tick % 100 == 0) {
                     LOG.info("ADR-0148 ship {}: no render transform ({}) or extent ({}) on this client", ship,
@@ -410,7 +409,7 @@ public final class HullFieldRenderer {
         if (!ghostsDrawn.equals(GHOST_READY)) {
             GHOST_READY.clear();
             GHOST_READY.addAll(ghostsDrawn);
-            VsShipHide.refresh();
+            ClientShips.engine().refreshHiddenShips();
         }
         SKINS.entrySet().removeIf(entry -> {
             if (tick - entry.getValue().usedTick > 600) {

@@ -8,8 +8,8 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
 import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleText;
@@ -230,7 +230,7 @@ final class ViewscreenTacticalOverlay {
     static ViewPose viewOf(ViewscreenPose pose, double fovDegrees, Minecraft minecraft, long shipId, int width,
             int height) {
         ViewPose view = pose.overlayView(fovDegrees, width, height);
-        Optional<Vector3d> velocity = VsClientShipTransforms.worldVelocityAt(
+        Optional<Vector3d> velocity = ClientShips.engine().worldVelocityAt(
                 minecraft.level, shipId, pose.eye().x(), pose.eye().y(), pose.eye().z());
         return velocity.map(v -> view.withObserverVelocity(v.x, v.y, v.z)).orElse(view);
     }

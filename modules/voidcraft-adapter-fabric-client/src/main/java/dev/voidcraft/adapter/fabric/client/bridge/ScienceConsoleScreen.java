@@ -4,7 +4,8 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ScienceConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPanel;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleRowFlow;
@@ -39,7 +40,7 @@ import net.minecraft.world.entity.player.Inventory;
  *
  * <p>The array list is Science's own share of {@link BridgeReadoutProjection} ({@link
  * BridgeReadoutClientState}), scoped to whichever ship this player is standing on ({@link
- * VsClientShipTransforms#shipCarrying}); the contact/knowledge picture is this seat's own {@code
+ * ClientShipEngine#shipCarrying}); the contact/knowledge picture is this seat's own {@code
  * voidcraft:science} report ({@link ScienceClientState}), the same source {@code ScienceHud} reads,
  * present for any open station session regardless of role. The two are drawn from independent
  * sources deliberately, matching {@link ScienceStationProjection}'s own javadoc: the array list is
@@ -460,7 +461,7 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         if (minecraft == null || minecraft.player == null) {
             return Optional.empty();
         }
-        return VsClientShipTransforms.shipCarrying(minecraft.player)
+        return ClientShips.engine().shipCarrying(minecraft.player)
                 .flatMap(BridgeReadoutClientState::readout)
                 .filter(BridgeReadoutProjection::available);
     }

@@ -8,8 +8,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.weapon.WeaponFireBroadcast;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.pointdefense.InterceptFlashEffects;
 import dev.voidcraft.client.pointdefense.PointDefenseBurst;
 import dev.voidcraft.client.pointdefense.PointDefenseGeometry;
@@ -81,7 +81,7 @@ public final class PointDefenseRenderer {
                 ProjectileClientState.tick(),
                 clampUnit(context.tickDelta()),
                 new Vector3d(camera.x, camera.y, camera.z),
-                shipId -> VsClientShipTransforms.renderShipToWorld(context.world(), shipId),
+                shipId -> ClientShips.engine().renderShipToWorld(context.world(), shipId),
                 prepared);
         if (prepared.isEmpty()) {
             return;

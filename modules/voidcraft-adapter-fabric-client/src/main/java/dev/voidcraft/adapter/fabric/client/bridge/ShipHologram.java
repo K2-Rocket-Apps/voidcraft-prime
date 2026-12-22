@@ -1,6 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.schematic.PowerFlowNetwork;
 import dev.voidcraft.client.schematic.SchematicPalette;
 import dev.voidcraft.client.schematic.hologram.HologramModel;
@@ -226,7 +226,7 @@ final class ShipHologram implements AutoCloseable {
                 return;
             }
             scanStarted = now;
-            Optional<BlockRegion> region = VsClientShipTransforms.blockExtent(level, shipId);
+            Optional<BlockRegion> region = ClientShips.engine().blockExtent(level, shipId);
             if (region.isEmpty()) {
                 extent = null;
                 return;

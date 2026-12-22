@@ -2,8 +2,8 @@ package dev.voidcraft.adapter.fabric.client.tractor;
 
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.tractor.TractorBeamPacket;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.CuePlay;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
@@ -78,9 +78,9 @@ public final class TractorBeamClientNetworking {
     private static Optional<Vector3d> soundPoint(
             Minecraft client, TractorBeamEffects.Heard transition, Vec3 listener) {
         Optional<Matrix4dc> source =
-                VsClientShipTransforms.renderShipToWorld(client.level, transition.sourceId());
+                ClientShips.engine().renderShipToWorld(client.level, transition.sourceId());
         Optional<Matrix4dc> target =
-                VsClientShipTransforms.renderShipToWorld(client.level, transition.beam().targetId());
+                ClientShips.engine().renderShipToWorld(client.level, transition.beam().targetId());
         if (source.isEmpty() || target.isEmpty()) {
             return Optional.empty();
         }

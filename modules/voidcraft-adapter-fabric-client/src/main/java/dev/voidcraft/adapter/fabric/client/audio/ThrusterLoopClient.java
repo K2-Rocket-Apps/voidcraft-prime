@@ -3,7 +3,7 @@ package dev.voidcraft.adapter.fabric.client.audio;
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.ThrusterLoopController;
 import dev.voidcraft.client.audio.ThrusterLoopController.Command;
@@ -67,8 +67,8 @@ public final class ThrusterLoopClient {
         long now = ThrusterPlumeClientState.tick();
         for (ShipExhaust ship : ThrusterPlumeClientState.effects().exhaust(now, 0.0)) {
             Optional<Matrix4dc> transform =
-                    VsClientShipTransforms.renderShipToWorld(client.level, ship.shipId());
-            if (transform.isEmpty() || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.shipId())) {
+                    ClientShips.engine().renderShipToWorld(client.level, ship.shipId());
+            if (transform.isEmpty() || ClientShips.engine().hides(ship.shipId())) {
                 // A hull the client cannot place is a hull it cannot hear: it winds down like a
                 // ship the server stopped reporting. So does one hidden from this player (ADR-0148).
                 continue;

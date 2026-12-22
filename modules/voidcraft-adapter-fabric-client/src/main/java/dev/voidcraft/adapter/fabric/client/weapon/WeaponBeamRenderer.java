@@ -8,8 +8,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.weapon.WeaponFireBroadcast;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.weapon.WeaponTracerEffects;
 import dev.voidcraft.client.weapon.WeaponTracerGeometry;
 import dev.voidcraft.model.weapon.WeaponBeamDetail;
@@ -169,7 +169,7 @@ public final class WeaponBeamRenderer {
             WeaponTracerGeometry.ScreenSpaceFloor screenSpaceFloor) {
         WeaponTracerStyle style = WeaponTracerStyle.forOrdinal(tracer.weaponKindOrdinal());
         Optional<Matrix4dc> shipToWorld =
-                VsClientShipTransforms.renderShipToWorld(context.world(), tracer.shipId());
+                ClientShips.engine().renderShipToWorld(context.world(), tracer.shipId());
         if (shipToWorld.isPresent()) {
             return Optional.of(WeaponTracerGeometry.buildLayered(
                     shipToWorld.get(), tracer.origin(), tracer.endpoint(), style, viewpoint, screenSpaceFloor));

@@ -7,8 +7,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.propulsion.ThrusterPlumeBroadcast;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
@@ -86,9 +86,9 @@ public final class ThrusterPlumeRenderer {
         for (ThrusterPlumeEffects.ShipExhaust ship :
                 ThrusterPlumeClientState.effects().freshExhaust(tick)) {
             Optional<Matrix4dc> shipToWorld =
-                    VsClientShipTransforms.renderShipToWorld(context.world(), ship.shipId());
+                    ClientShips.engine().renderShipToWorld(context.world(), ship.shipId());
             // ADR-0148: a ship hidden from this player leaves no wake, and the wake she left is forgotten.
-            if (shipToWorld.isEmpty() || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.shipId())) {
+            if (shipToWorld.isEmpty() || ClientShips.engine().hides(ship.shipId())) {
                 if (!secondary) {
                     ThrusterPlumeClientState.trails().forgetShip(ship.shipId());
                 }
@@ -114,12 +114,12 @@ public final class ThrusterPlumeRenderer {
             ThrusterPlumeClientState.trails().advance(tick, newTrailPoints);
         }
         for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
-            if (dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.shipId())) {
+            if (ClientShips.engine().hides(ship.shipId())) {
                 // ADR-0148: no plume on a ship hidden from this player, from the frame she is hidden.
                 continue;
             }
             Optional<Matrix4dc> shipToWorld =
-                    VsClientShipTransforms.renderShipToWorld(context.world(), ship.shipId());
+                    ClientShips.engine().renderShipToWorld(context.world(), ship.shipId());
             if (shipToWorld.isEmpty()) {
                 // Skipped for this frame only, matching ShieldFieldRenderer and WeaponBeamRenderer:
                 // a ship absent for one frame during a client-side load loses nothing, because the
@@ -141,8 +141,8 @@ public final class ThrusterPlumeRenderer {
                     anchored, emissions, detail, viewpoint, tick + partialTick, steadyLight));
         }
         for (ThrusterTrailHistory.Trail trail : ThrusterPlumeClientState.trails().snapshot(tick)) {
-            if (VsClientShipTransforms.renderShipToWorld(context.world(), trail.shipId()).isEmpty()
-                    || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(trail.shipId())) {
+            if (ClientShips.engine().renderShipToWorld(context.world(), trail.shipId()).isEmpty()
+                    || ClientShips.engine().hides(trail.shipId())) {
                 if (!secondary) {
                     ThrusterPlumeClientState.trails().forgetShip(trail.shipId());
                 }

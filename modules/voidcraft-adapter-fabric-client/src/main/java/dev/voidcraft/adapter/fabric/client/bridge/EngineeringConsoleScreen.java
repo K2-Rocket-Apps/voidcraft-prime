@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngineeringConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsoleBar;
 import dev.voidcraft.client.bridge.AlertPalette;
@@ -262,7 +263,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
             return;
         }
         List<dev.voidcraft.contract.bridge.DamperRowProjection> rows =
-                dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.shipCarrying(minecraft.player)
+                ClientShips.engine().shipCarrying(minecraft.player)
                         .flatMap(BridgeReadoutClientState::readout)
                         .filter(dev.voidcraft.contract.bridge.BridgeReadoutProjection::available)
                         .map(readout -> readout.engineering().dampers())

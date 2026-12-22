@@ -4,9 +4,9 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewerControlPanel;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.AlertPalette;
 import dev.voidcraft.client.bridge.ConsolePalette;
@@ -1242,7 +1242,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             return Optional.empty();
         }
         Optional<Long> seat = ShipSystemsClientState.latestShip();
-        return seat.isPresent() ? seat : VsClientShipTransforms.shipCarrying(minecraft.player);
+        return seat.isPresent() ? seat : ClientShips.engine().shipCarrying(minecraft.player);
     }
 
     private static Component conditionLine(int shipAlert) {
