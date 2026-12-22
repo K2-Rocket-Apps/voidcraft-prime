@@ -10,13 +10,13 @@ import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
-import dev.voidcraft.model.environment.CrewRadiationHarm;
+import dev.voidcraft.model.environment.CrewDoseState;
+import dev.voidcraft.model.environment.CrewExposureLedger;
 import dev.voidcraft.model.environment.EnvironmentProtection;
 import dev.voidcraft.model.environment.EnvironmentReport;
 import dev.voidcraft.model.environment.EnvironmentSwitch;
 import dev.voidcraft.model.environment.EnvironmentTuning;
 import dev.voidcraft.model.environment.EnvironmentTuningParser;
-import dev.voidcraft.model.environment.RadiationBand;
 import dev.voidcraft.model.environment.ShieldEnvironmentDemand;
 import dev.voidcraft.model.environment.ShipEnvironmentBook;
 import dev.voidcraft.model.environment.StellarCatalog;
@@ -48,6 +48,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -75,7 +76,8 @@ public final class EnvironmentHost {
     private final boolean persist;
     private final Map<ShipKey, ShieldEnvironmentDemand.Demand> demands = new HashMap<>();
     private final Map<ShipKey, Long> nextHarm = new HashMap<>();
-    private final Map<ShipKey, Long> nextCrew = new HashMap<>();
+    private final CrewExposureLedger crew = new CrewExposureLedger();
+    private boolean crewWritable = true;
 
     private EnvironmentHost(
             EnvironmentRuntime runtime, EnvironmentTuning tuning, FileEnvironmentStore store, boolean persist) {
@@ -125,7 +127,20 @@ public final class EnvironmentHost {
             }
         }
         EnvironmentRuntime runtime = new EnvironmentRuntime(book, tuning, StellarCatalog.builtIn(), !run);
-        return new EnvironmentHost(runtime, tuning, store, run);
+        EnvironmentHost host = new EnvironmentHost(runtime, tuning, store, run);
+        if (run) {
+            host.loadCrew(directory);
+        }
+        return host;
+    }
+
+    private void loadCrew(Path directory) {
+        try {
+            store.loadCrew().forEach(crew::restore);
+        } catch (RuntimeException failed) {
+            crewWritable = false;
+            LOGGER.error("Voidcraft left the crew dose file in {} unread and will not overwrite it", directory, failed);
+        }
     }
 
     /**
@@ -255,39 +270,44 @@ public final class EnvironmentHost {
     }
 
     /**
-     * The hit points one crew interval takes, or zero when this tick is not a hit. The clock
-     * advances once per ship, so every person aboard shares one answer.
+     * Advances one person's dose and returns the hit points due now. Call once a tick for every
+     * player: aboard, at the ship's transmitted rate; ashore, at zero, so they heal.
      *
-     * @param ship the ship
-     * @param celestialTick the overworld game time
+     * @param person the player
+     * @param aboard the ship they stand on, if any
+     * @param tick the simulation tick
      * @return the hurt, or zero
      */
-    public float crewStrike(ShipKey ship, long celestialTick) {
-        Objects.requireNonNull(ship, "ship");
+    public float crewStrike(UUID person, Optional<ShipKey> aboard, long tick) {
+        Objects.requireNonNull(person, "person");
+        Objects.requireNonNull(aboard, "aboard");
         if (!persist) {
             return 0.0f;
         }
-        ShipEnvironmentBook book = runtime.book();
-        double rate = book.reading(ship)
+        double rate = aboard.flatMap(runtime.book()::reading)
                 .map(reading -> reading.sample().doseRateNanoGrayPerSecond())
                 .orElse(0.0);
-        RadiationBand band = RadiationBand.of(rate, book.dose(ship).accumulatedNanoGray(), tuning);
-        float amount = CrewRadiationHarm.amount(band);
-        if (amount <= 0.0f) {
-            nextCrew.remove(ship);
-            return 0.0f;
-        }
-        Long due = nextCrew.get(ship);
-        if (due == null || celestialTick < due) {
-            if (due == null) {
-                nextCrew.put(ship, celestialTick + CrewRadiationHarm.INTERVAL_TICKS);
-            }
-            return 0.0f;
-        }
-        nextCrew.put(ship, celestialTick + CrewRadiationHarm.INTERVAL_TICKS);
-        return amount;
+        return crew.step(person, rate, tick, tuning);
     }
 
+    /**
+     * A person's accumulated dose.
+     *
+     * @param person the player
+     * @return the dose
+     */
+    public CrewDoseState crewDose(UUID person) {
+        return crew.dose(person);
+    }
+
+    /**
+     * A new body after death carries no dose.
+     *
+     * @param person the player
+     */
+    public void forgetCrew(UUID person) {
+        crew.forget(person);
+    }
     /**
      * One active ship's pose. A ship with no frame is absent. Space is only {@code voidcraft:space}.
      *
@@ -340,6 +360,9 @@ public final class EnvironmentHost {
         }
         try {
             store.saveAll(runtime.book());
+            if (crewWritable) {
+                store.saveCrew(crew.doses());
+            }
         } catch (RuntimeException failed) {
             LOGGER.error("Voidcraft environmental state did not flush", failed);
         }

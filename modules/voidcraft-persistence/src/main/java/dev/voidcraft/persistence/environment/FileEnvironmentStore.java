@@ -1,5 +1,6 @@
 package dev.voidcraft.persistence.environment;
 
+import dev.voidcraft.model.environment.CrewDoseCodec;
 import dev.voidcraft.model.environment.CrewDoseState;
 import dev.voidcraft.model.environment.EnvironmentStateCodec;
 import dev.voidcraft.model.environment.ShipEnvironmentBook;
@@ -17,8 +18,10 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
@@ -141,6 +144,41 @@ public final class FileEnvironmentStore {
      * @param ship the ship
      * @return the snapshot, or empty
      */
+    /** The crew dose file, beside the ship files. */
+    static final String CREW_FILE = "crew.dat";
+
+    /**
+     * Saved crew doses.
+     *
+     * @return each person's dose, empty when there is no file
+     * @throws IllegalArgumentException on a newer or damaged file, which is left in place
+     */
+    public Map<UUID, CrewDoseState> loadCrew() {
+        Path file = directory.resolve(CREW_FILE);
+        synchronized (lock(file)) {
+            try {
+                return CrewDoseCodec.decode(Files.readAllBytes(file));
+            } catch (java.nio.file.NoSuchFileException absent) {
+                return Map.of();
+            } catch (IOException failed) {
+                throw new UncheckedIOException("failed to read " + file, failed);
+            }
+        }
+    }
+
+    /**
+     * Atomically replaces the crew dose file.
+     *
+     * @param doses each person's dose
+     */
+    public void saveCrew(Map<UUID, CrewDoseState> doses) {
+        Path file = directory.resolve(CREW_FILE);
+        byte[] bytes = CrewDoseCodec.encode(doses);
+        synchronized (lock(file)) {
+            write(file, bytes);
+        }
+    }
+
     public Optional<EnvironmentStateCodec.Snapshot> load(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         Path file = file(ship);

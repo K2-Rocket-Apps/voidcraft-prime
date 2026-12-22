@@ -747,6 +747,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         });
         net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
+            dev.voidcraft.bootstrap.environment.EnvironmentHost exposed = environment;
+            if (exposed != null && !alive) {
+                exposed.forgetCrew(player.getUUID()); // a new body carries no dose
+            }
             dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
             if (match != null && match.hasParticipant(player.getUUID())) {
                 match.ledger().alive(ActorKeys.fromUuid(player.getUUID()), true,
@@ -4932,17 +4936,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         dev.voidcraft.bootstrap.environment.EnvironmentHost radiating = environment;
         if (radiating != null && spaceRuntime != null) {
-            long celestial = spaceRuntime.celestialTickNow();
+            long simulation = active.ships().tick().tick();
             for (net.minecraft.server.level.ServerPlayer player : active.server().getPlayerList().getPlayers()) {
                 if (player.isSpectator()) {
                     continue;
                 }
-                active.ships().shipCarrying(player).ifPresent(aboard -> {
-                    float amount = radiating.crewStrike(aboard, celestial);
-                    if (amount > 0.0f) {
-                        player.hurt(player.damageSources().generic(), amount);
-                    }
-                });
+                float amount = radiating.crewStrike(player.getUUID(), active.ships().shipCarrying(player), simulation);
+                if (amount > 0.0f) {
+                    player.hurt(player.damageSources().generic(), amount);
+                }
             }
         }
         // P8, after the damage commit: tractor latches and breaks become state, a breaking link's ledger
