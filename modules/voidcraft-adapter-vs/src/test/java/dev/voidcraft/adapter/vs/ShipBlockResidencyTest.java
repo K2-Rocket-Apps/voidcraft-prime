@@ -83,6 +83,51 @@ class ShipBlockResidencyTest {
     }
 
     @Test
+    @DisplayName("while the server is behind, a new ship's margin gives way: a second of late ticks takes on one ring")
+    void theMarginGivesWayWhileTheServerIsBehind() {
+        Ship ship = new Ship(1, ENDEAVOUR);
+        tickBehind(ship);
+        assertTrue(engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.NEAR_MARGIN_CHUNKS),
+                "what she needs at once never gives way");
+        int took = 0;
+        for (int i = 0; i < 20; i++) {
+            tickBehind(ship);
+            took += engine.gained;
+        }
+        assertTrue(took <= ENGINE_DROPS_A_TICK, "chunks taken on in 20 late ticks: " + took);
+    }
+
+    @Test
+    @DisplayName("a server that is always behind still gives a new ship her whole margin in the end")
+    void anOverloadedServerStillWidens() {
+        Ship ship = new Ship(1, ENDEAVOUR);
+        int ticks = 0;
+        do {
+            tickBehind(ship);
+            assertTrue(++ticks < 400, "the whole margin within 20 seconds");
+        } while (!engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS));
+    }
+
+    @Test
+    @DisplayName("the margin stays out of the ticks that build a hull and discover her, and comes once they are over")
+    void theMarginStaysOutOfTheTicksThatBuildAHull() {
+        Ship ship = new Ship(1, ENDEAVOUR);
+        tick(ship);
+        int took = 0;
+        for (int i = 0; i < 12; i++) {
+            if (i < 10) {
+                // The blocks go in after the tick's regions are settled, and she is discovered in the ticks after.
+                residency.blocksChanged();
+            }
+            tick(ship);
+            took += engine.gained;
+        }
+        assertTrue(took <= ENGINE_DROPS_A_TICK, "chunks taken on in 12 ticks of building: " + took);
+        ticks(20, ship);
+        assertEquals(ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS, engine.widest(ship));
+    }
+
+    @Test
     @DisplayName("ships that arrive together widen together: none waits for another to be whole")
     void shipsThatArriveTogetherWidenTogether() {
         Ship[] ships = IntStream.range(0, 4).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
@@ -289,8 +334,11 @@ class ShipBlockResidencyTest {
         engine.endTick(true);
     }
 
-    /** A tick with no ship in it that the server started late, so the engine has no time to save chunks in it. */
-    private void tickBehind() {
+    /** A tick that the server started late, so the engine has no time to save chunks in it. */
+    private void tickBehind(Ship... seen) {
+        for (Ship ship : seen) {
+            residency.keep(ship.level(), new ChunkPos(ship.x(), ship.z()), ship.own());
+        }
         residency.settle(false);
         engine.endTick(false);
     }
@@ -301,10 +349,11 @@ class ShipBlockResidencyTest {
         }
     }
 
-    private static final class Engine implements ShipBlockResidency.Tickets<String> {
+    /** Package-private for {@link ChunkUnloadPaceTest}, which gives what is let go of here to the engine to save. */
+    static final class Engine implements ShipBlockResidency.Tickets<String> {
         private record Ticket(String level, ChunkPos centre, int radius) { }
 
-        private record Chunk(String level, int x, int z) { }
+        record Chunk(String level, int x, int z) { }
 
         private static final int SAVES_A_TICK = 45;
 
@@ -313,7 +362,7 @@ class ShipBlockResidencyTest {
         private Set<Chunk> held = Set.of();
         private long now;
         private int gained;
-        private int lost;
+        int lost;
         private int waiting;
 
         @Override
@@ -330,7 +379,7 @@ class ShipBlockResidencyTest {
          * What the game does with the tickets once a tick: lapse the old, then load and unload to match the rest. A
          * tick with time to spare saves chunks, at a pace measured on a busy four-core machine. One without saves none.
          */
-        private void endTick(boolean timeToSpare) {
+        void endTick(boolean timeToSpare) {
             count();
             waiting = Math.max(0, waiting + lost - (timeToSpare ? SAVES_A_TICK : 0));
         }
@@ -358,7 +407,7 @@ class ShipBlockResidencyTest {
             lost = (int) before.stream().filter(chunk -> !held.contains(chunk)).count();
         }
 
-        private Set<Chunk> held() {
+        Set<Chunk> held() {
             return held;
         }
 

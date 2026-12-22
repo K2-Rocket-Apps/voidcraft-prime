@@ -145,6 +145,10 @@ final class ShipBlockResidency<L> {
         }
     }
 
+    /** Says that blocks were put into a ship this tick, or taken out of one. */
+    void blocksChanged() {
+    }
+
     /**
      * Ends a tick's asking: widens what is still narrow, and lets go of what nobody has asked for lately.
      *
