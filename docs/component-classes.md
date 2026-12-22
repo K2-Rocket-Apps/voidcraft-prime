@@ -222,3 +222,9 @@ models of their own, drawn by `python3 scripts/render-five-class-weapons.py` to 
 [`design/five-class-model-look.md`](design/five-class-model-look.md). `--preview DIR` writes a picture of each and
 changes nothing else; `./gradlew checkFiveClassWeapons testFiveClassWeapons` (part of `build`) fails when a committed
 file differs from the script or a model breaks those rules.
+
+The flak cannons of those two classes are drawn by `python3 scripts/render-five-class-flak.py`: the base as a block
+model, and the turret as one mesh a class in `assets/voidcraft/turret/`, which `FlakCannonRenderer` draws in parts
+(house, cradle, each barrel, tracking dish) so that it traverses, elevates and recoils. The item shows the same turret.
+`--preview DIR` pictures them beside the three smaller classes, at rest, aimed up, recoiling and hot
+(`checkFiveClassFlak`, `testFiveClassFlak`). Those three keep the boxes the renderer builds itself.

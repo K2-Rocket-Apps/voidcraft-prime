@@ -9,6 +9,8 @@ import dev.voidcraft.client.weapon.FlakBurstPlan.Plan;
 import dev.voidcraft.client.weapon.FlakBurstPlan.Quality;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.weapon.FlakTuning;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** Issue #716: the flak burst's layered choreography. */
@@ -45,6 +47,25 @@ class FlakBurstPlanTest {
         assertEquals(2, capital.rings().size(), "a capital throws two shock rings");
         assertEquals(1, light.rings().size());
         assertNotEquals(light.palette(), capital.palette());
+    }
+
+    @Test
+    void theTwoLargestClassesBurstBiggerThanTheClassBelowWithinTheSameFragmentCap() {
+        Plan below = FlakBurstPlan.plan(ComponentGrade.CAPITAL, 1L, Quality.HIGH);
+        for (ComponentGrade grade : new ComponentGrade[] {ComponentGrade.SUPERCAPITAL, ComponentGrade.STRATEGIC}) {
+            Plan plan = FlakBurstPlan.plan(grade, 1L, Quality.HIGH);
+            assertTrue(plan.size() > below.size(), grade + " is larger");
+            assertTrue(plan.lifetime() > below.lifetime(), grade + " hangs longer");
+            assertTrue(plan.coreTicks() > below.coreTicks() && plan.expandTicks() > below.expandTicks());
+            assertTrue(plan.lumps().size() > below.lumps().size(), grade + " has a fuller fireball");
+            assertTrue(plan.microBursts().size() > below.microBursts().size(), grade + " has more secondary bursts");
+            assertTrue(plan.rings().size() > below.rings().size(), grade + " throws another shock ring");
+            assertTrue(plan.ringRadius() > below.ringRadius());
+            assertEquals(FlakBurstPlan.MAX_FRAGMENTS, plan.fragments().size(), "the cap holds for every class");
+            assertNotEquals(below.palette(), plan.palette());
+            assertNotEquals(below.palette().ember(), plan.palette().ember(), "its tails and rings are its own colour");
+            below = plan;
+        }
     }
 
     @Test
@@ -146,5 +167,29 @@ class FlakBurstPlanTest {
         assertEquals(0.0, capital.flash(capital.flashTicks()), 1e-9);
         assertEquals(0.0, capital.smoke(0.5), 1e-9, "smoke follows the flash");
         assertTrue(capital.smoke(2.0) > 0.0);
+    }
+
+    @Test
+    void everyClassHasAShellAndMuzzleFlashOfItsOwnBiggerThanTheClassBelow() {
+        FlakShellLook below = null;
+        Set<Integer> tails = new HashSet<>();
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            FlakShellLook look = FlakShellLook.of(grade);
+            assertEquals(grade, look.grade(), "the look is the class's own");
+            assertTrue(tails.add(look.tailRgb()), grade + " leaves a tracer of its own colour");
+            if (below != null) {
+                assertTrue(look.bodyLength() > below.bodyLength() && look.bodyRadius() > below.bodyRadius(),
+                        grade + " fires a bigger shell");
+                assertTrue(look.tracerLength() > below.tracerLength() && look.tracerWidth() > below.tracerWidth());
+                assertTrue(look.haloSize() > below.haloSize());
+                assertTrue(look.flashLength() > below.flashLength() && look.flashWidth() > below.flashWidth(),
+                        grade + " has a bigger flash");
+                assertTrue(look.flashPetals() > below.flashPetals() && look.flashTicks() > below.flashTicks());
+                assertTrue(look.smokeTicks() > below.smokeTicks() && look.muzzleGlow() > below.muzzleGlow());
+            }
+            below = look;
+        }
+        assertTrue(FlakShellLook.of(ComponentGrade.SUPERCAPITAL).sideJets()
+                && FlakShellLook.of(ComponentGrade.STRATEGIC).sideJets(), "both have a muzzle brake");
     }
 }

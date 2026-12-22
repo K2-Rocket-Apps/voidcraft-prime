@@ -92,10 +92,12 @@ OWN_MODELS = (
     "beam_mount", "phaser_array", "pointdefense_mount", "launcher_mount", "nullstar_launcher", "spinal_mount",
     "launcher_magazine", "decoy_launcher", "jammer_array", "tractor_emitter", "shield_emitter", "hull_field_emitter",
     "cloaking_device",
+    # scripts/render-five-class-flak.py, turrets and all
+    "flak_cannon",
 )
 
 # Textures a renderer names in code rather than through a model, by family: the flak turret's housing and barrel
-# (`FlakCannonRenderer`, by suffix).
+# (`FlakCannonRenderer`, by suffix), for as long as its class has no model of its own.
 CODE_TEXTURES = {"flak_cannon": ("flak_cannon_housing", "flak_cannon_barrel")}
 
 VIOLET_WHITE = (198, 176, 240)
@@ -480,7 +482,8 @@ def left_over(own_models):
     """Class textures no model or renderer names any more, which a family's own models leave behind."""
     if not own_models:
         return []
-    named = {f"{texture}_{grade}" for textures in CODE_TEXTURES.values() for texture in textures for grade in GRADES}
+    named = {f"{texture}_{grade}" for block, textures in CODE_TEXTURES.items() if block not in own_models
+             for texture in textures for grade in GRADES}
     for folder in (MODELS, ITEMS):
         for path in folder.glob("*.json"):
             named |= _models_named(_text(path))

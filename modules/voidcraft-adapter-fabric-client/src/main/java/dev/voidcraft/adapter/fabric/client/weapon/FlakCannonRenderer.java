@@ -12,20 +12,39 @@ import dev.voidcraft.client.weapon.FlakShellLook;
 import dev.voidcraft.client.weapon.FlakTurretLod;
 import dev.voidcraft.client.weapon.FlakTurretMotion;
 import dev.voidcraft.model.component.ComponentGrade;
+import java.io.IOException;
+import java.io.Reader;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Draws a flak cannon's turret (Issue #716): the housing that traverses about the block's facing, the
@@ -33,6 +52,11 @@ import org.joml.Vector3f;
  * glow along the housing and the heat at each muzzle. The fixed base and traverse ring are the block
  * model. Everything it draws comes from a pure read of {@link FlakTurretClientState}; it moves nothing, so
  * a viewscreen's nested pass draws the same turret again rather than a second one a tick ahead.
+ *
+ * <p>The light, standard and capital turrets are boxes. The supercapital and strategic ones are meshes
+ * ({@link FlakTurretMesh}) with the same motions and glows, and one more: the strategic's tracking dish elevates with
+ * its guns. Their items are drawn here too, by the same meshes on the block's own base, so the gun is in the hand and
+ * the inventory as well.
  */
 public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonBlockEntity> {
 
@@ -48,16 +72,84 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
     private static final Shape LIGHT = new Shape(4f, 5f, new float[] {0f}, 2f, 10f, "_light");
     private static final Shape STANDARD = new Shape(5f, 5f, new float[] {-2.5f, 2.5f}, 2f, 11f, "");
     private static final Shape CAPITAL = new Shape(6f, 6f, new float[] {-3.75f, 0f, 3.75f}, 2.5f, 13f, "_capital");
-    /** ADR-0174: a broader, taller housing with four barrels. */
-    private static final Shape SUPERCAPITAL = new Shape(6.5f, 6.5f, new float[] {-4.5f, -1.5f, 1.5f, 4.5f}, 2.25f,
-            14f, "_supercapital");
-    /** ADR-0174: the widest housing, five barrels and the longest reach. */
-    private static final Shape STRATEGIC = new Shape(7f, 7f, new float[] {-5f, -2.5f, 0f, 2.5f, 5f}, 2f, 15f,
-            "_strategic");
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/flak-turret");
+
+    /** The share of a full charge a capacitor cell takes from its first light to its full one. */
+    private static final double CELL_SHARE = 0.34;
+
+    /** How far up the guns of an item point, and how far round: up and across the slot, out of a hand and ahead. */
+    private static final double ITEM_ELEVATION = 52.0;
+    private static final double ITEM_YAW = 180.0;
+
+    private static volatile Map<ComponentGrade, FlakTurretMesh> meshes = Map.of();
+
+    /** The big turrets the world pass going on has drawn, by where: see {@link #firstTime}. */
+    private static final Set<Drawn> DRAWN = new HashSet<>();
+
+    private record Drawn(long cell, Matrix4f pose) {
+    }
 
     @SuppressWarnings("deprecation")
     static void registerAll() {
         BlockEntityRendererRegistry.register(FlakCannonBlockEntity.type(), context -> new FlakCannonRenderer());
+        PreparableModelLoadingPlugin.register(
+                (resources, executor) -> CompletableFuture.supplyAsync(() -> load(resources), executor),
+                (loaded, plugin) -> use(loaded));
+        for (Block block : BuiltInRegistries.BLOCK) {
+            ComponentGrade grade = gradeOf(block);
+            if (grade != null && isMesh(grade)) {
+                BuiltinItemRendererRegistry.INSTANCE.register(block, (stack, mode, poses, buffers, light, overlay) -> {
+                    Minecraft.getInstance().getBlockRenderer().renderSingleBlock(block.defaultBlockState()
+                            .setValue(WeaponMountBlock.FACING, Direction.UP), poses, buffers, light, overlay);
+                    drawItemTurret(grade, poses, buffers, light, overlay,
+                            Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS));
+                });
+            }
+        }
+        WorldRenderEvents.START.register(context -> DRAWN.clear());
+    }
+
+    /** Reads every mesh. One that is missing or malformed is logged, and its turret is not drawn. */
+    static Map<ComponentGrade, FlakTurretMesh> load(ResourceManager resources) {
+        Map<ComponentGrade, FlakTurretMesh> loaded = new EnumMap<>(ComponentGrade.class);
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            if (!isMesh(grade)) {
+                continue;
+            }
+            ResourceLocation file = new ResourceLocation("voidcraft",
+                    "turret/flak_cannon_" + grade.name().toLowerCase(Locale.ROOT) + ".json");
+            Optional<Resource> resource = resources.getResource(file);
+            if (resource.isEmpty()) {
+                LOGGER.warn("{} is missing; the {} flak cannon has no turret", file, grade);
+                continue;
+            }
+            try (Reader in = resource.get().openAsReader()) {
+                loaded.put(grade, FlakTurretMesh.read(in));
+            } catch (IOException malformed) {
+                LOGGER.warn("{} could not be read; the {} flak cannon has no turret", file, grade, malformed);
+            }
+        }
+        return loaded;
+    }
+
+    /** Draws these turrets from now on. */
+    static void use(Map<ComponentGrade, FlakTurretMesh> loaded) {
+        meshes = Map.copyOf(loaded);
+    }
+
+    /** @return whether a class's turret is a mesh rather than boxes; its barrels then reach well past its block */
+    static boolean isMesh(ComponentGrade grade) {
+        return shapeOf(grade) == null;
+    }
+
+    private static Shape shapeOf(ComponentGrade grade) {
+        return switch (grade) {
+            case LIGHT -> LIGHT;
+            case STANDARD -> STANDARD;
+            case CAPITAL -> CAPITAL;
+            case SUPERCAPITAL, STRATEGIC -> null;
+        };
     }
 
     /**
@@ -85,7 +177,7 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
     public void render(FlakCannonBlockEntity entity, float partialTick, PoseStack poses, MultiBufferSource buffers,
             int light, int overlay) {
         FlakTurretClientState.Mount mount = mountOf(entity.getBlockState());
-        if (mount == null) {
+        if (mount == null || isMesh(mount.grade()) && !firstTime(entity.getBlockPos().asLong(), poses)) {
             return;
         }
         boolean reduced = AccessibilityHolder.get().motionReduced();
@@ -99,6 +191,25 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
     @Override
     public int getViewDistance() {
         return FlakTurretLod.VIEW_BLOCKS;
+    }
+
+    /**
+     * The barrels of the two big turrets reach a block and a half past their own cell, so they can be in view while
+     * the 16-block section that holds the cell is not. Minecraft then has to draw them for the level, not the section.
+     */
+    @Override
+    public boolean shouldRenderOffScreen(FlakCannonBlockEntity entity) {
+        ComponentGrade grade = gradeOf(entity.getBlockState().getBlock());
+        return grade != null && isMesh(grade);
+    }
+
+    /**
+     * Whether this is the first time a turret is drawn where it stands in the world pass going on. Minecraft draws a
+     * block entity it draws for the level once more while its section is in view too, and a glow drawn twice is twice
+     * as bright. A pass from another camera, such as a viewscreen's, has another pose and is drawn.
+     */
+    static boolean firstTime(long cell, PoseStack poses) {
+        return DRAWN.add(new Drawn(cell, new Matrix4f(poses.last().pose())));
     }
 
     /**
@@ -136,18 +247,6 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
     static void draw(FlakTurretClientState.Mount mount, FlakTurretClientState.Pose pose, PoseStack poses,
             MultiBufferSource buffers, int light, int overlay, FlakTurretLod lod,
             Function<ResourceLocation, TextureAtlasSprite> atlas) {
-        Shape shape = switch (mount.grade()) {
-            case LIGHT -> LIGHT;
-            case STANDARD -> STANDARD;
-            case CAPITAL -> CAPITAL;
-            case SUPERCAPITAL -> SUPERCAPITAL;
-            case STRATEGIC -> STRATEGIC;
-        };
-        TextureAtlasSprite housing = atlas.apply(texture("flak_cannon_housing" + shape.suffix()));
-        TextureAtlasSprite barrel = atlas.apply(texture("flak_cannon_barrel" + shape.suffix()));
-        TextureAtlasSprite muzzle = atlas.apply(texture("flak_cannon_muzzle"));
-        VertexConsumer solid = buffers.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
-
         poses.pushPose();
         poses.translate(0.5, 0.5, 0.5);
         switch (mount.facing()) {
@@ -162,6 +261,134 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
         poses.scale(1f / 16f, 1f / 16f, 1f / 16f);
         poses.mulPose(Axis.YP.rotationDegrees((float) pose.yaw()));
         poses.translate(0.0, 0.0, -pose.housingKick());
+        Shape shape = shapeOf(mount.grade());
+        FlakTurretMesh mesh = meshes.get(mount.grade());
+        if (shape != null) {
+            drawBoxes(shape, FlakShellLook.of(mount.grade()), pose, poses, buffers, light, overlay, lod, atlas);
+        } else if (mesh != null) {
+            drawMesh(mesh, FlakShellLook.of(mount.grade()), pose, poses, buffers, light, overlay, lod, atlas);
+        }
+        poses.popPose();
+    }
+
+    /** Draws a big class's turret as its item shows it: at rest, over a base that stands on the item's floor. */
+    static void drawItemTurret(ComponentGrade grade, PoseStack poses, MultiBufferSource buffers, int light, int overlay,
+            Function<ResourceLocation, TextureAtlasSprite> atlas) {
+        double[] none = new double[0];
+        draw(new FlakTurretClientState.Mount(Direction.UP.get3DDataValue(), grade),
+                new FlakTurretClientState.Pose(ITEM_YAW, ITEM_ELEVATION, none, none, 0.0, 0.0, false, none), poses,
+                buffers, light, overlay, FlakTurretLod.NEAR, atlas);
+    }
+
+    private static void drawMesh(FlakTurretMesh mesh, FlakShellLook look, FlakTurretClientState.Pose pose,
+            PoseStack poses, MultiBufferSource buffers, int light, int overlay, FlakTurretLod lod,
+            Function<ResourceLocation, TextureAtlasSprite> atlas) {
+        // The buffer source can reuse one builder for these layers.
+        // Submit each layer's vertices before requesting another format.
+        TextureAtlasSprite sprite = atlas.apply(new ResourceLocation(mesh.texture()));
+        VertexConsumer solid = buffers.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
+        eachPart(mesh, pose, poses, (part, barrel) -> {
+            for (FlakTurretMesh.Face face : mesh.faces().getOrDefault(part, List.of())) {
+                if (face.drawnAt(lod)) {
+                    face(solid, poses.last(), face, sprite, light, overlay);
+                }
+            }
+        });
+        if (lod.drawsGlow()) {
+            VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
+            eachPart(mesh, pose, poses, (part, barrel) -> {
+                for (FlakTurretMesh.Light lit : mesh.lights().getOrDefault(part, List.of())) {
+                    if (lit.drawnAt(lod)) {
+                        light(glow, poses.last().pose(), lit, pose, barrel);
+                    }
+                }
+            });
+        }
+        double flashScale = AccessibilityHolder.get().flashReduced() ? 0.45 : 1.0;
+        eachPart(mesh, pose, poses, (part, barrel) -> {
+            if (part == FlakTurretMesh.Part.BARREL) {
+                double since = barrel < pose.sinceShot().length ? pose.sinceShot()[barrel] : -1.0;
+                muzzle(buffers, poses, look, mesh.muzzle(), mesh.ports(), since, flashScale, overlay,
+                        lod.drawsFlashDetail());
+            }
+        });
+    }
+
+    /** Something to draw for one part of a turret; for a barrel, which one. */
+    @FunctionalInterface
+    private interface PartDrawer {
+        void draw(FlakTurretMesh.Part part, int barrel);
+    }
+
+    /** Goes through a turret's parts, each with the pose stack in its own frame, and through every barrel. */
+    private static void eachPart(FlakTurretMesh mesh, FlakTurretClientState.Pose pose, PoseStack poses,
+            PartDrawer drawer) {
+        float raised = (float) -pose.elevation();
+        drawer.draw(FlakTurretMesh.Part.HOUSE, 0);
+        if (mesh.dish() != null) {
+            poses.pushPose();
+            poses.translate(mesh.dish().x(), mesh.dish().y(), mesh.dish().z());
+            poses.mulPose(Axis.XP.rotationDegrees(raised));
+            drawer.draw(FlakTurretMesh.Part.DISH, 0);
+            poses.popPose();
+        }
+        poses.pushPose();
+        poses.translate(mesh.trunnion().x(), mesh.trunnion().y(), mesh.trunnion().z());
+        poses.mulPose(Axis.XP.rotationDegrees(raised));
+        drawer.draw(FlakTurretMesh.Part.CRADLE, 0);
+        for (int barrel = 0; barrel < mesh.barrels().size(); barrel++) {
+            FlakTurretMesh.Barrel axis = mesh.barrels().get(barrel);
+            poses.pushPose();
+            poses.translate(axis.x(), axis.y(), -barrelRecoil(pose, barrel));
+            drawer.draw(FlakTurretMesh.Part.BARREL, barrel);
+            poses.popPose();
+        }
+        poses.popPose();
+    }
+
+    private static void face(VertexConsumer out, PoseStack.Pose at, FlakTurretMesh.Face face, TextureAtlasSprite sprite,
+            int light, int overlay) {
+        float[] c = face.corners();
+        float u0 = sprite.getU0();
+        float v0 = sprite.getV0();
+        float width = sprite.getU1() - u0;
+        float height = sprite.getV1() - v0;
+        FlakTurretMesh.Point n = face.normal();
+        for (int i = 0; i < c.length; i += 5) {
+            out.vertex(at.pose(), c[i], c[i + 1], c[i + 2]).color(1f, 1f, 1f, 1f)
+                    .uv(u0 + width * c[i + 3], v0 + height * c[i + 4]).overlayCoords(overlay).uv2(light)
+                    .normal(at.normal(), n.x(), n.y(), n.z()).endVertex();
+        }
+    }
+
+    private static void light(VertexConsumer out, Matrix4f at, FlakTurretMesh.Light lit,
+            FlakTurretClientState.Pose pose, int barrel) {
+        double strength = switch (lit.glow()) {
+            // Cell by cell as the capacitors fill.
+            case CHARGE -> 0.75 * Math.max(0.0, Math.min(1.0, (pose.charge() - lit.step()) / CELL_SHARE));
+            case TRACK -> pose.tracking() ? 0.9 : 0.0;
+            case HEAT -> 0.6 * (barrel < pose.heat().length ? pose.heat()[barrel] : 0.0);
+        };
+        if (strength <= 0.01) {
+            return;
+        }
+        int rgb = lit.glow() == FlakTurretMesh.Glow.HEAT ? HEAT_RGB : pose.tracking() ? TRACK_RGB : CHARGE_RGB;
+        float r = ((rgb >> 16) & 0xFF) / 255f;
+        float g = ((rgb >> 8) & 0xFF) / 255f;
+        float b = (rgb & 0xFF) / 255f;
+        float[] c = lit.corners();
+        for (int i = 0; i < c.length; i += 4) {
+            out.vertex(at, c[i], c[i + 1], c[i + 2]).color(r, g, b, (float) (strength * c[i + 3])).endVertex();
+        }
+    }
+
+    private static void drawBoxes(Shape shape, FlakShellLook look, FlakTurretClientState.Pose pose, PoseStack poses,
+            MultiBufferSource buffers, int light, int overlay, FlakTurretLod lod,
+            Function<ResourceLocation, TextureAtlasSprite> atlas) {
+        TextureAtlasSprite housing = atlas.apply(texture("flak_cannon_housing" + shape.suffix()));
+        TextureAtlasSprite barrel = atlas.apply(texture("flak_cannon_barrel" + shape.suffix()));
+        TextureAtlasSprite muzzle = atlas.apply(texture("flak_cannon_muzzle"));
+        VertexConsumer solid = buffers.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
 
         float w = shape.halfWidth();
         float h = shape.height();
@@ -214,14 +441,15 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
             }
         }
 
-        FlakShellLook look = FlakShellLook.of(mount.grade());
         double flashScale = AccessibilityHolder.get().flashReduced() ? 0.45 : 1.0;
         for (int i = 0; i < offsets.length; i++) {
             float tip = length - barrelRecoil(pose, i);
             double since = i < pose.sinceShot().length ? pose.sinceShot()[i] : -1.0;
-            muzzle(buffers, poses, look, offsets[i], tip, half, since, flashScale, overlay, lod.drawsFlashDetail());
+            poses.pushPose();
+            poses.translate(offsets[i], 0.0, 0.0);
+            muzzle(buffers, poses, look, tip, 0f, since, flashScale, overlay, lod.drawsFlashDetail());
+            poses.popPose();
         }
-        poses.popPose();
         poses.popPose();
     }
 
@@ -237,18 +465,22 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
     /**
      * The layered muzzle flash at one barrel's tip, in the barrel's frame (+Z out of the muzzle): a forward
      * flame of crossed planes, a star disc across the bore, flame petals thrown off at an angle, side jets
-     * from a capital's muzzle brake, and a smoke puff that lingers after the flash. Drawn in the ship's
+     * from a muzzle brake's ports, and a smoke puff that lingers after the flash. Drawn in the ship's
      * frame with the turret, so it stays on the barrel on a moving hull.
+     *
+     * @param tip where the barrel ends
+     * @param ports how far behind it the brake throws its jets
      */
-    private static void muzzle(MultiBufferSource buffers, PoseStack poses, FlakShellLook look, float x, float tip,
-            float half, double since, double flashScale, int overlay, boolean detail) {
+    private static void muzzle(MultiBufferSource buffers, PoseStack poses, FlakShellLook look, float tip,
+            float ports, double since, double flashScale, int overlay, boolean detail) {
         double flash = look.flash(since) * flashScale;
         double smoke = detail ? look.smoke(since) : 0.0;
         if (flash <= 0.0 && smoke <= 0.0) {
             return;
         }
         poses.pushPose();
-        poses.translate(x, 0.0, tip);
+        poses.translate(0.0, 0.0, tip);
+        FlakShellLook.FlashColours colours = look.colours();
         int full = 0xF000F0;
         if (flash > 0.0) {
             VertexConsumer add = buffers.getBuffer(RenderType.eyes(FX_ADD));
@@ -259,31 +491,31 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
             for (int plane = 0; plane < 3; plane++) {
                 poses.pushPose();
                 poses.mulPose(Axis.ZP.rotationDegrees(plane * 60f + (float) since * 25f));
-                fxGlow(add, poses, -width / 2, 0f, -length * 0.2f, width / 2, 0f, length, 0, 0xFFE6A0, a, overlay,
-                        full);
-                fxGlow(add, poses, -width / 4, 0f, -length * 0.15f, width / 4, 0f, length * 0.55f, 0, 0xFFFFF0, a,
-                        overlay,
-                        full);
+                fxGlow(add, poses, -width / 2, 0f, -length * 0.2f, width / 2, 0f, length, 0, colours.flame(), a,
+                        overlay, full);
+                fxGlow(add, poses, -width / 4, 0f, -length * 0.15f, width / 4, 0f, length * 0.55f, 0, colours.core(),
+                        a, overlay, full);
                 poses.popPose();
             }
             // The star across the bore, seen from ahead as the flash itself.
             float disc = width * 1.8f;
-            fxDisc(add, poses, disc * 1.6f, 0, 0xFF9A40, a * 0.7f, overlay, full);
-            fxDisc(add, poses, disc, 1, 0xFFF4D0, a, overlay, full);
+            fxDisc(add, poses, disc * 1.6f, 0, colours.halo(), a * 0.7f, overlay, full);
+            fxDisc(add, poses, disc, 1, colours.star(), a, overlay, full);
             for (int petal = 0; detail && petal < look.flashPetals(); petal++) {
                 poses.pushPose();
                 poses.mulPose(Axis.ZP.rotationDegrees(360f * petal / look.flashPetals() + 17f));
                 poses.mulPose(Axis.XP.rotationDegrees(-38f));
-                fxGlow(add, poses, -width / 5, 0f, 0f, width / 5, 0f, length * 0.45f, 0, 0xFFB050, a * 0.8f, overlay,
-                        full);
+                fxGlow(add, poses, -width / 5, 0f, 0f, width / 5, 0f, length * 0.45f, 0, colours.petal(), a * 0.8f,
+                        overlay, full);
                 poses.popPose();
             }
             if (detail && look.sideJets()) {
                 for (int side = -1; side <= 1; side += 2) {
                     poses.pushPose();
+                    poses.translate(0.0, 0.0, -ports);
                     poses.mulPose(Axis.YP.rotationDegrees(side * 90f));
-                    fxGlow(add, poses, -width / 4, 0f, 0f, width / 4, 0f, width * 1.3f, 0, 0xFFC060, a * 0.9f,
-                            overlay, full);
+                    fxGlow(add, poses, -width / 4, 0f, 0f, width / 4, 0f, width * 1.3f, 0, colours.jet(),
+                            a * 0.9f, overlay, full);
                     poses.popPose();
                 }
             }
