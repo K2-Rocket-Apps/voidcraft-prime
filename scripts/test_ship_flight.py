@@ -595,12 +595,12 @@ class DerivingTolerances(unittest.TestCase):
                 here["measurements"] = {name: dict(here["measurements"][name], values=[
                     value(self.plain, "space", name) * boot[name] for boot in off]) for name in names}
         self.plain, alarms = recording(), 0
-        for _ in range(200):
-            base, other = ([copy.deepcopy(self.plain) for _ in range(6)] for _ in range(2))
+        for _ in range(100):
+            base, other = ([copy.deepcopy(self.plain) for _ in range(12)] for _ in range(2))
             for ships in (base, other):
                 for each in ships:
                     del each["environments"]["overworld"]
-                for batch in range(2):
+                for batch in range(4):
                     flown(ships[3 * batch:3 * batch + 3], batch)
                 flight.pool_tolerances(ships)
             alarms += sum(len(flight.compare(*pair)) for pair in zip(base, other))
@@ -862,7 +862,7 @@ class TheRecorder(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             flight.write_raw(pathlib.Path(folder) / "raw", flown)
             self.assertFalse(flight.read_raw(pathlib.Path(folder) / "raw").counted)
-        flown.run = 2
+        flown.run, flown.boot = 2, "another"
         made = flight.recording("bastion", [*flight.read_log(server.lines), flown])
         self.assertFalse(made["environments"]["space"]["blocks_counted"])
         self.assertTrue(recording()["environments"]["space"]["blocks_counted"])

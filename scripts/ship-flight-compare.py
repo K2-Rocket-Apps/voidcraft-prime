@@ -43,7 +43,9 @@ def main(arguments):
                 worst = max(worst, 1)
             else:
                 count = sum(len(here["measurements"]) for here in ours["environments"].values())
-                print(f"MATCH {ours['ship']}: {count} measurements")
+                vague = [" ".join(each) for each in flight.too_scattered(ours)]
+                print(f"MATCH {ours['ship']}: {count} measurements"
+                      + (f", {len(vague)} too scattered to tell: {', '.join(vague)}" if vague else ""))
     except flight.BadRecording as bad:
         print(f"UNUSABLE {bad}")
         return 2

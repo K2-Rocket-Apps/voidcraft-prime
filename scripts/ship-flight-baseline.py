@@ -348,10 +348,10 @@ def fly(server, subjects, run, commit, modules):
     for subject in subjects:
         if subject.ground:  # nobody is near it any more, and ticking it is most of what the server does
             server.send(subject.ground)
-    since = server.mark()
+    since, boot = server.mark(), time.strftime("%Y%m%d-%H%M%S", time.gmtime())
     for subject in subjects:
         server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} env={subject.env} run={run}"
-                    f" blocks={subject.blocks} commit={commit} modules={modules}"
+                    f" blocks={subject.blocks} commit={commit} modules={modules} boot={boot}"
                     f"{'' if subject.counted else ' counted=no'}{'' if subject.lifted else ' lifted=no'}")
     expect(server, f"FLIGHTBASE SHIP {subjects[-1].name} ", 30, since, "the server did not name the ships")
     named = [line for line in server.lines[since:] if "FLIGHTBASE SHIP" in line]

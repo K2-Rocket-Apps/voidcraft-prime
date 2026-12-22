@@ -8,6 +8,7 @@ ship's own physics steps, not the clock on the wall, so a slow machine does not 
 import collections
 import csv
 import dataclasses
+import functools
 import gzip
 import hashlib
 import io
@@ -102,9 +103,9 @@ for _turn in TURNS:
 # Near nothing by design, so their scatter is an amount and not a share of the value.
 ABSOLUTE = {"hover.drift"} | {_stop + "_speed_left" for _stop in STOPS}
 
-# The widest difference two honest recordings of one ship should show, in standard deviations of that difference.
-# A whole fleet is about 2,000 numbers; five deviations leaves well under one false alarm in ten such comparisons.
-DEVIATIONS = 5.0
+# How often one number of a ship that did not change may be called different. A whole fleet is about 3,000 numbers, so
+# this is one false alarm in ten comparisons of all of it.
+CHANCE = 3e-5
 
 
 class BadRecording(Exception):
@@ -142,8 +143,12 @@ class Flight:
     legs: dict
     helm: dict = None
     counted: bool = True  # her blocks were counted on the server, and are not only what her builder says it laid
+    boot: str = ""  # the server she was flown on; whatever its timing did, it did to every ship there
     lifted: bool = True  # the Helm's Up took her clear of her pad before the programme began
     again: tuple = ()  # the groups flown again, by their first leg, because the server fell behind; the last one counts
+
+    def __post_init__(self):
+        self.boot = self.boot or f"{self.commit[:8]}-{self.run}"  # flights from before it was written down
 
     @property
     def what(self):
@@ -151,7 +156,8 @@ class Flight:
 
     def header(self):
         return (f"ship={self.ship} env={self.env} run={self.run} blocks={self.blocks} commit={self.commit}"
-                f" modules={self.modules}{'' if self.counted else ' counted=no'}{'' if self.lifted else ' lifted=no'}"
+                f" modules={self.modules} boot={self.boot}"
+                f"{'' if self.counted else ' counted=no'}{'' if self.lifted else ' lifted=no'}"
                 f"{' again=' + ','.join(self.again) if self.again else ''}" + "".join(
                     f" helm.{name}={value.replace(' ', '_')}" for name, value in (self.helm or {}).items()))
 
@@ -162,7 +168,8 @@ def _from_header(text):
         helm = {name[5:]: value.replace("_", " ") for name, value in said.items() if name.startswith("helm.")}
         return Flight(said["ship"], said["env"], int(said["run"]), int(said["blocks"]), said["commit"],
                       said["modules"], {}, helm or None, said.get("counted") != "no",
-                      said.get("lifted") != "no", tuple(said["again"].split(",")) if "again" in said else ())
+                      said.get("boot", ""), said.get("lifted") != "no",
+                      tuple(said["again"].split(",")) if "again" in said else ())
     except (KeyError, ValueError) as bad:
         raise BadRecording(f"not a flight's header, {bad}: {text}") from bad
 
@@ -482,17 +489,39 @@ def _scatter(name, values):
     return deviation / mean if mean else 0.0
 
 
-def _tolerance(name, values, fleet_scatter):
+@functools.lru_cache(maxsize=None)
+def students_t(chance, freedom):
+    """How many standard deviations, estimated with so many degrees of freedom, honest repeats exceed so seldom."""
+    def beyond(t):
+        angle = math.atan(t / math.sqrt(freedom))
+        sine, cosine = math.sin(angle), math.cos(angle)
+        odd = freedom % 2
+        term, total = cosine if odd else 1.0, 0.0
+        for k in range(1, freedom // 2 + 1):
+            total += term
+            term *= cosine * cosine * (2 * k / (2 * k + 1) if odd else (2 * k - 1) / (2 * k))
+        return 1 - (2 / math.pi * (angle + sine * total) if odd else sine * total)
+
+    low, high = 0.0, 1.0
+    while beyond(high) > chance:
+        high *= 2
+    for _ in range(60):
+        middle = (low + high) / 2
+        low, high = (middle, high) if beyond(middle) > chance else (low, middle)
+    return round(high, 6)
+
+
+def _tolerance(name, values, fleet_scatter, freedom):
     """How far another recording's mean may be from this one's. See the README for the arithmetic."""
     size = 1.0 if name in ABSOLUTE else abs(statistics.fmean(values))
     deviation = max(_scatter(name, values), fleet_scatter) * size
-    return DEVIATIONS * deviation * math.sqrt(2.0 / len(values)) + KINDS[MEASURES[name]][1]
+    return students_t(CHANCE, freedom) * deviation * math.sqrt(2.0 / len(values)) + KINDS[MEASURES[name]][1]
 
 
-def _summary(name, values, fleet_scatter):
+def _summary(name, values, fleet_scatter, freedom):
     return {"unit": unit_of(name), "values": values, "mean": round(statistics.fmean(values), 6),
-            "spread": round(max(values) - min(values), 6), "fleet_scatter": fleet_scatter,
-            "tolerance": round(_tolerance(name, values, fleet_scatter), 6)}
+            "spread": round(max(values) - min(values), 6), "fleet_scatter": fleet_scatter, "fleet_freedom": freedom,
+            "tolerance": round(_tolerance(name, values, fleet_scatter, freedom), 6)}
 
 
 def ticks_a_second(flight):
@@ -523,19 +552,36 @@ def recording(ship, flights, sources=()):
         measured = [measure(f) for f in sorted((f for f in flights if f.env == env), key=lambda f: f.run)]
         if len(measured) < 2:
             raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: {len(measured)} repeat, not at least 2")
+        boots = [f.boot for f in sorted((f for f in flights if f.env == env), key=lambda f: f.run)]
+        if len(set(boots)) != len(boots):
+            raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: two repeats on one server: {boots}")
         helms = [f.helm for f in flights if f.env == env]
         if any(helm != helms[0] for helm in helms):
             raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: her helm was set differently: {helms}")
         here = made["environments"][ENVIRONMENTS[env]] = {
-            "helm": helms[0], "blocks_counted": all(flight.counted for flight in flights if flight.env == env),
+            "helm": helms[0], "boots": boots,
+            "blocks_counted": all(flight.counted for flight in flights if flight.env == env),
             "measurements": {}, "unrepeatable": {}}
         for name in MEASURES:
             values = [round(m[name]["value"], 6) for m in measured if name in m]
             if len(values) == len(measured) and not (MEASURES[name] == "answer" and len(set(values)) > 1):
-                here["measurements"][name] = _summary(name, values, 0.0)
+                here["measurements"][name] = _summary(name, values, 0.0, len(boots) - 1)
             elif values:
                 here["unrepeatable"][name] = values
     return check(made)
+
+
+def _freedom(repeats):
+    """How many independent estimates of the scatter there are in the boots each ship was flown on.
+
+    Ships on one server are not repeats of their own: what its timing did, it did to all of them. So a set of ships
+    that share servers counts as one ship, flown as often as it has servers.
+    """
+    batches = []
+    for boots in map(set, repeats):
+        shared = [batch for batch in batches if batch & boots]
+        batches = [batch for batch in batches if not batch & boots] + [boots.union(*shared)]
+    return sum(len(batch) - 1 for batch in batches)
 
 
 def pool_tolerances(recordings):
@@ -548,14 +594,15 @@ def pool_tolerances(recordings):
     for made in recordings:
         for env, here in made["environments"].items():
             for name, m in here["measurements"].items():
-                groups[env, name].append(m["values"])
+                groups[env, name].append((here["boots"], m["values"]))
     for made in recordings:
         for env, here in made["environments"].items():
             for name, m in here["measurements"].items():
                 group = groups[env, name]
-                freedom = sum(len(values) - 1 for values in group)
-                variance = sum((len(values) - 1) * _scatter(name, values) ** 2 for values in group) / freedom
-                here["measurements"][name] = _summary(name, m["values"], round(math.sqrt(variance), 9))
+                variance = (sum((len(values) - 1) * _scatter(name, values) ** 2 for _, values in group)
+                            / sum(len(values) - 1 for _, values in group))
+                here["measurements"][name] = _summary(name, m["values"], round(math.sqrt(variance), 9),
+                                                      _freedom(boots for boots, _ in group))
 
 
 def check(made):
@@ -577,12 +624,14 @@ def check(made):
             if m.get("unit") != unit_of(name):
                 raise BadRecording(f"{what} is in {m.get('unit')}, not {unit_of(name)}")
             values = m.get("values") or []
-            for value in values + [m.get("fleet_scatter")]:
+            for value in values + [m.get("fleet_scatter"), m.get("fleet_freedom")]:
                 if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
                     raise BadRecording(f"{what}: {value!r} is not a number")
             if len(values) < 2:
                 raise BadRecording(f"{what}: {len(values)} values, and a spread needs at least 2")
-            for field, right in _summary(name, values, m["fleet_scatter"]).items():
+            if not isinstance(m["fleet_freedom"], int) or m["fleet_freedom"] < 1:
+                raise BadRecording(f"{what}: a spread cannot rest on {m['fleet_freedom']} repeats")
+            for field, right in _summary(name, values, m["fleet_scatter"], m["fleet_freedom"]).items():
                 if m.get(field) != right:
                     raise BadRecording(f"{what}: its {field} is {m.get(field)}, but its values give {right}")
     return made
@@ -619,6 +668,12 @@ class Difference:
                 f" ({self.other - self.base:+.3f}, allowed {self.tolerance:.3f})")
 
 
+def too_scattered(made):
+    """What of a recording cannot tell a ship apart from one that does not do it at all, or twice as much."""
+    return [(env, name) for env, here in made["environments"].items() for name, m in here["measurements"].items()
+            if name not in ABSOLUTE and m["mean"] and m["tolerance"] >= abs(m["mean"])]
+
+
 def compare(base, other):
     """What `other` does differently from `base`, beyond the tolerances `base` measured for herself.
 
@@ -629,6 +684,9 @@ def compare(base, other):
     for field in ("ship", "programme"):
         if base[field] != other[field]:
             raise BadRecording(f"not comparable: {field} {base[field]} against {other[field]}")
+    scattered = [m for here in base["environments"].values() for m in here["measurements"].values() if m["spread"]]
+    if len(too_scattered(base)) > len(scattered) / 2:
+        raise BadRecording(f"{base['ship']}: her spread rests on too few repeats, so nearly anything would match")
     found = []
     for env in ENVIRONMENTS.values():
         ours, theirs = (made["environments"].get(env, {"measurements": {}, "unrepeatable": {}})
