@@ -36,7 +36,8 @@ CLEAR = 60.0      # metres every ship is lifted off her pad, more than the progr
 STILL = 0.05      # m/s
 
 # Hulls only a scenario builds: the scenario to stage, and what it calls her. Her blocks are copied with `ship copy`,
-# which gives an ordinary ship nobody else is flying, and the scenario is stopped.
+# which gives an ordinary ship nobody else is flying, and the scenario is stopped. The Cosco is far too large to copy
+# and has nobody aboard, so she is flown where her scenario built her.
 CASTS = {
     "tow-tug": ("tow cast at {at}", "Tug"),
     "tow-drone": ("tow cast at {at}", "Drone"),
@@ -54,10 +55,12 @@ CASTS = {
     "hangar-tender": ("hangar {at}", "Tender"),
     "hangar-shuttle": ("hangar {at}", "Shuttle"),
     "hangar-escape-pod": ("hangar {at}", "Escape Pod"),
+    "cosco": ("sandbox ship cosco {at}", "USS Cosco"),
 }
 CRAFT = {"Shuttle": "launch", "Escape Pod": "pod"}  # docked as blocks until the hangar builds them as ships
-SHIPS = ("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "halcyon", "strake", "drone", *CASTS,
-         "horizon", "bastion", "thessaly", "concordance", "aeternum", "tempest")
+SHIPS = ("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "halcyon", "strake", "drone",
+         *(name for name in CASTS if name != "cosco"),
+         "horizon", "bastion", "thessaly", "concordance", "aeternum", "tempest", "cosco")
 
 
 class Server(planet_live.Server):
@@ -99,7 +102,8 @@ class Subject:
     """One spawned ship: her server number, and what the log last said of her."""
 
     def __init__(self, name, env, number):
-        self.name, self.env, self.number, self.engine, self.blocks = name, env, number, None, None
+        self.name, self.env, self.number, self.engine = name, env, number, None
+        self.blocks, self.counted = None, True
         self.step = self.speed = self.height = None
 
 
@@ -107,10 +111,12 @@ def spawn(server, name, env, index, timeout):
     prefix, x, y, z = PLACES[env]
     x += APART * index * (1 if x > 0 else -1)
     server.send(f"{prefix}forceload add {x - 120} {z - 120} {x + 120} {z + 120}")
+    since = server.mark()
     original = None
     if name in CASTS:
         original = stage(server, name, f"{prefix}voidcraftdev scenario ", f"{x} {y} {z}", timeout)
-    since = server.mark()
+    if name == "cosco":
+        return laid(server, Subject(name, env, int(original)), since)
     server.send(f"voidcraftdev ship copy {original}" if original else
                 f"{prefix}voidcraftdev ship spawn {name} {x} {y} {z}")
     found = expect(server, r"spawned as ship#(\d+)|\[SPAWN[^]]*\].*(?:FAILED|refused|stopped)|cannot (?:spawn|copy)",
@@ -121,7 +127,14 @@ def spawn(server, name, env, index, timeout):
         since = server.mark()
         server.send("voidcraftdev scenario stop")
         expect(server, r"Cleanup complete", 120, since, f"{name}'s scenario was not cleaned up")
-    return Subject(name, env, int(found.group(1)))
+    return laid(server, Subject(name, env, int(found.group(1))), since)
+
+
+def laid(server, subject, since):
+    """Keep what her builder says it laid, for a hull the Ship API will not count: it stops at 512 sections."""
+    found = server.wait(r"(?: built| is yours): (\d+) blocks", 2, since)
+    subject.blocks = found and int(found.group(1))
+    return subject
 
 
 def stage(server, name, start, at, timeout):
@@ -178,8 +191,14 @@ def identify(server, subject):
                                 f"{subject.name} has no flight probe").group(1))
     since = server.mark()
     server.send(f"voidcraftdev lint {subject.number} ship-patrol")
-    found = expect(server, r"class\.blocks: .* found ([\d,]+)$", 60, since, f"{subject.name} was not counted")
-    subject.blocks = int(found.group(1).replace(",", ""))
+    found = expect(server, r"class\.blocks: (?:.* found ([\d,]+)$|.*not published)", 60, since,
+                   f"{subject.name} was not counted")
+    if found.group(1):
+        subject.blocks = int(found.group(1).replace(",", ""))
+    elif subject.blocks:
+        subject.counted = False
+    else:
+        raise Failed(f"nothing says how many blocks {subject.name} has")
     return subject
 
 
@@ -235,7 +254,8 @@ def fly(server, subjects, run, commit, modules):
     lift(server, subjects)
     for subject in subjects:
         server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} env={subject.env} run={run}"
-                    f" blocks={subject.blocks} commit={commit} modules={modules}")
+                    f" blocks={subject.blocks} commit={commit} modules={modules}"
+                    f"{'' if subject.counted else ' counted=no'}")
     for leg in flight.PROGRAMME:
         server.send(f"say FLIGHTBASE LEG {leg.name}")
         for subject in subjects:

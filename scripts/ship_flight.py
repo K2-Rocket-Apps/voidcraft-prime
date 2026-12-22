@@ -128,6 +128,7 @@ class Flight:
     modules: str
     legs: dict
     helm: dict = None
+    counted: bool = True  # her blocks were counted on the server, and are not only what her builder says it laid
 
     @property
     def what(self):
@@ -135,7 +136,7 @@ class Flight:
 
     def header(self):
         return (f"ship={self.ship} env={self.env} run={self.run} blocks={self.blocks} commit={self.commit}"
-                f" modules={self.modules}" + "".join(
+                f" modules={self.modules}{'' if self.counted else ' counted=no'}" + "".join(
                     f" helm.{name}={value.replace(' ', '_')}" for name, value in (self.helm or {}).items()))
 
 
@@ -144,7 +145,7 @@ def _from_header(text):
     try:
         helm = {name[5:]: value.replace("_", " ") for name, value in said.items() if name.startswith("helm.")}
         return Flight(said["ship"], said["env"], int(said["run"]), int(said["blocks"]), said["commit"],
-                      said["modules"], {}, helm or None)
+                      said["modules"], {}, helm or None, said.get("counted") != "no")
     except (KeyError, ValueError) as bad:
         raise BadRecording(f"not a flight's header, {bad}: {text}") from bad
 
@@ -462,7 +463,9 @@ def recording(ship, flights, sources=()):
         helms = [f.helm for f in flights if f.env == env]
         if any(helm != helms[0] for helm in helms):
             raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: her helm was set differently: {helms}")
-        here = made["environments"][ENVIRONMENTS[env]] = {"helm": helms[0], "measurements": {}, "unrepeatable": {}}
+        here = made["environments"][ENVIRONMENTS[env]] = {
+            "helm": helms[0], "blocks_counted": all(flight.counted for flight in flights if flight.env == env),
+            "measurements": {}, "unrepeatable": {}}
         for name in MEASURES:
             values = [round(m[name]["value"], 6) for m in measured if name in m]
             if len(values) == len(measured):
