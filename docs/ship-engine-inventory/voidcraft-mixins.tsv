@@ -78,6 +78,7 @@ dev.voidcraft.adapter.vs.client.mixin.RaycastRenderBoundsMixin	client	org.valkyr
 dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin	client	org.valkyrienskies.core.impl.shadow.Eg	yes	drop	-	Stops Valkyrien Skies sliding a ship across a jump; our own smoothing must snap on a jump
 dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin	client	SoundEngine	partly	keep	4	Sounds on or in a cloaked ship stay silent outside her; the position test moves to the new engine
 dev.voidcraft.adapter.vs.mixin.AssemblerAttributionMixin	both	Item	yes	drop	-	Works out who used the Valkyrien Skies assembler; our own assembler knows
+dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin	both	ChunkMap	partly	keep	4	Spreads the saving of chunks nobody holds; a hull's own chunks go with Valkyrien Skies, a released match arena's do not; measure again then
 dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin	both	Level	yes	drop	-	Hears hull edits by watching the world; hull edits will go through the engine, which reports them
 dev.voidcraft.adapter.vs.mixin.MinecraftPlayerIdentityMixin	both	MinecraftPlayer	yes	drop	-	Keeps one Valkyrien Skies identity per player across a respawn
 dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor	both	ServerLevel	no	keep	-	Bounded search for things near a breach or a closing door; moves out of the adapter
