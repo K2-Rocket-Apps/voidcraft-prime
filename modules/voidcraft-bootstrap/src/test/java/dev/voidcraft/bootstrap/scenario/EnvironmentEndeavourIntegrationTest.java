@@ -125,6 +125,24 @@ class EnvironmentEndeavourIntegrationTest {
         assertEquals(hull, restarted.runtime().book()
                 .state(ship, dev.voidcraft.model.environment.EnvironmentTuning.defaults()).hullCelsius(), 0.001);
         assertEquals(dose, restarted.crewDose(PLAYER).accumulatedNanoGray());
+
+        // ENV-F9: Science reads the same sample, only while a sensor array still works.
+        dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge
+                .installEnvironmentViews(key -> harness.environment.readout(key));
+        try {
+            int[] science = harness.bridgeStatus.scienceEnvironment(ship);
+            assertArrayEquals(readout(harness, ship).words(), science);
+            for (ComponentRecord record : harness.registry.recordsOf(ship)) {
+                if (ThermalStrikeOrder.rank(record.typeId()) == 0) {
+                    harness.registry.update(record.key(), ship, record.revision(), record.health().withCurrent(0),
+                            ComponentOperatingState.DESTROYED, record.extension(),
+                            dev.voidcraft.model.component.ComponentCause.DAMAGE, harness.tick()).orElseThrow();
+                }
+            }
+            assertEquals(0, harness.bridgeStatus.scienceEnvironment(ship)[EnvironmentReadout.WORD_PRESENT]);
+        } finally {
+            dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.uninstall();
+        }
     }
 
     private static EnvironmentReadout readout(ScenarioHarness harness, ShipKey ship) {
