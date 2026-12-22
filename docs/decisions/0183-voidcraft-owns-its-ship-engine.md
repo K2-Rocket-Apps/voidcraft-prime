@@ -4,8 +4,9 @@
   phase before them passes its gate. The record itself still needs the independent review ADR-0002 D8 asks for.
 - **In force in the game:** **not before Phase 8.** Until then the released game needs Valkyrien Skies 2.4.11, and every
   earlier record listed below still governs the running code. Only the module rules of Phase 1 apply now.
-- **Owning issue:** none is open yet. One must exist before Phase 2 starts, because this repository works from issues.
-- **Verification so far:** `ShipEngineInventoryTest` and `ShipEngineInventoryRulesTest` in `build-tools`, which every
+- **Owning issue:** [#1048](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1048). Phase 2 is
+  [#1049](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1049). Every later phase gets its own issue before it starts.
+- **Verification so far:** `ShipEngineInventoryTest`, `ShipEngineInventoryRulesTest` and `VsPatchInventoryTest`, which every
   `./gradlew build` runs. No engine code exists yet, so nothing here is evidence that the engine works.
 - **Read with:** [the engine rules](../ship-engine-rules.md), [the inventories](../ship-engine-inventory.md).
 
@@ -74,7 +75,7 @@ work stops, VS stays, and the owner decides what happens next.
 | 10. Space across servers | A ship and crew move to a region on another server | Two players jump 100 times and nothing is lost or copied, even when a server is killed in the middle |
 
 The full Phase 2 gate also sets numbers for how deep hulls drive in, how fast they may part, how far blocks may overlap and
-how much of the damage must have slowed a ship. They belong in the Phase 2 issue as acceptance criteria.
+how much of the damage must have slowed a ship. They are the acceptance criteria of #1049.
 
 ## Earlier records this changes
 
