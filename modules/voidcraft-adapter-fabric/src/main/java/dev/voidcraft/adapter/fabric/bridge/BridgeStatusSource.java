@@ -56,6 +56,16 @@ public interface BridgeStatusSource {
     Optional<int[]> helmStatus(ShipKey ship);
 
     /**
+     * ENV-F9: Science's environment words, all zero without a working sensor array.
+     *
+     * @param ship the ship
+     * @return {@code EnvironmentReadout.WORDS} words
+     */
+    default int[] scienceEnvironment(ShipKey ship) {
+        return dev.voidcraft.model.environment.EnvironmentReadout.absentWords();
+    }
+
+    /**
      * Tactical's station status for one ship, encoded per
      * {@code BridgeStationBlockEntity.TACTICAL_STATUS_SIZE}.
      *

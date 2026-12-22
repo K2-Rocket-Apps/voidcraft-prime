@@ -20,7 +20,16 @@ public enum DamageKind {
     SECONDARY_BLAST,
 
     /** An ordered server-planned patch of explicitly named cells. */
-    CONTACT;
+    CONTACT,
+
+    /**
+     * Stellar heat that has already passed the thermal shield and is soaking the outer skin.
+     *
+     * <p>Geometrically a ray. It proposes no secondary blast: heat does not detonate a volatile
+     * cell the way a weapon hit does. Appended so persisted ordinals of the earlier kinds stay
+     * valid.</p>
+     */
+    ENVIRONMENT;
 
     /**
      * Whether this kind enumerates a ball rather than walking a ray.
@@ -30,19 +39,19 @@ public enum DamageKind {
     public boolean enumeratesVolume() {
         return switch (this) {
             case BLAST, SECONDARY_BLAST -> true;
-            case RAY, CONTACT -> false;
+            case RAY, CONTACT, ENVIRONMENT -> false;
         };
     }
 
     /**
      * Whether a destroyed volatile cell in this hit may propose a follow-up.
      *
-     * @return false only for {@link #SECONDARY_BLAST}
+     * @return false for {@link #SECONDARY_BLAST} and {@link #ENVIRONMENT}
      */
     public boolean mayProposeSecondary() {
         return switch (this) {
             case RAY, BLAST, CONTACT -> true;
-            case SECONDARY_BLAST -> false;
+            case SECONDARY_BLAST, ENVIRONMENT -> false;
         };
     }
 }

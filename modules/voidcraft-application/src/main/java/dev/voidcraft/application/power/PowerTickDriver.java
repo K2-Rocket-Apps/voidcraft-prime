@@ -93,6 +93,16 @@ public final class PowerTickDriver {
      * @param tick the solving tick
      * @return the thermal view, empty when the ship is not live or this driver has no reactors
      */
+    /**
+     * Heat the next thermal step adds to every reactor on this ship. No-op without a reactor system.
+     *
+     * @param ship the ship
+     * @param heat heat units, not negative
+     */
+    public void setExternalHeat(ShipKey ship, int heat) {
+        thermal.ifPresent(system -> system.setExternalHeat(ship, heat));
+    }
+
     @CalledIn(TickPhase.P5_SOLVE_POWER)
     public Optional<ReactorThermalView> solveThermal(ShipHandle ship, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");

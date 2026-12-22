@@ -99,6 +99,10 @@ public record DamageRequest(
             throw new IllegalArgumentException(
                     "only a secondary blast may use the internal ingress");
         }
+        if ((kind == DamageKind.ENVIRONMENT) != (ingress == DamageIngress.ENVIRONMENT)) {
+            throw new IllegalArgumentException(
+                    "environmental heat uses the environmental kind and ingress together");
+        }
         if ((ingress == DamageIngress.PRIMED_TNT
                 || ingress == DamageIngress.PRIMED_TNT_SHIELD_CONTACT)
                 && (kind != DamageKind.BLAST || blastCentre.isEmpty())) {

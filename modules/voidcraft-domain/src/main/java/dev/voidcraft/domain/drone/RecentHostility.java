@@ -30,7 +30,8 @@ public final class RecentHostility implements DroneThreatPort, DamageCommitObser
 
     @Override
     public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
-        if (plan.kind() == DamageKind.CONTACT) {
+        // Neither a collision nor the heat of a star is anybody shooting at her.
+        if (plan.kind() == DamageKind.CONTACT || plan.kind() == DamageKind.ENVIRONMENT) {
             return;
         }
         lastHullHit.merge(plan.ship().ship(), tick.tick(), Math::max);
