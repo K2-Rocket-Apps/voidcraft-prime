@@ -24,3 +24,9 @@ screens in `voidcraft-adapter-fabric-client` read it before running the one
 presentation effect this issue adds that it gates — a pulsing critical-alert
 border, replaced by a steady color when flash is reduced. See
 [ADR-0019](../../docs/decisions/0019-bridge-stations-alerts-and-external-view.md).
+
+The geometry of ship-anchored effects lives here too, as pure functions of a ship's render transform, tested with no
+client running: `shield/ShieldBubbleGeometry` (ADR-0063 D10), `weapon/WeaponTracerGeometry`,
+`tractor/TractorBeamGeometry`, `pointdefense/PointDefenseGeometry`, and `propulsion/ThrusterPlumeGeometry`,
+`ThrusterWakeGeometry` and `ThrusterTrailHistory`. It names JOML and no ship engine. The draw calls that consume it
+are in `voidcraft-adapter-fabric-client`.

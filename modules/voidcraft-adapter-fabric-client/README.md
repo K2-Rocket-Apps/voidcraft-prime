@@ -31,3 +31,8 @@ Issue #30 registers the `voidcraft:decompression_state` receiver in the client-o
 It retains only newer server versions, erases state on role removal, and resets on join/disconnect;
 it never derives pressure, entity forces, or door outcomes. See
 [ADR-0035](../../docs/decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md).
+
+`ship/ClientShipEngine` is what this module asks of whichever engine moves and draws ships: transforms, velocities,
+extents, ownership, contact, and hiding a ship from a player. `ship/ClientShips` holds the one in use, and
+`ship/VsClientShipEngine` is the one class here that names `voidcraft-adapter-vs-client`. `ClientShipBoundaryTest`
+fails the build when any other file of this module or `voidcraft-client` names that module or Valkyrien Skies.

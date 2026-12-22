@@ -113,7 +113,7 @@ to the eye, and a round leaving at speed *s*, the round meets the target at the 
   muzzle carrying the ship's motion. A view whose own velocity is unknown gets no closing rate, and no pip
   for a finite round. A hitscan intercept is immediate and needs none (below).
 - **Own velocity.** The seated view's own velocity is the eye's displacement over the last tick, through
-  `VsClientShipTransforms.worldVelocityAt` when the player is aboard a ship (so a turning hull's rotation
+  `ClientShipEngine.worldVelocityAt` when the player is aboard a ship (so a turning hull's rotation
   is included), and the player's own motion otherwise. It is the crew's own motion, which the Helm already
   shows; it says nothing about any other ship.
 - **Round speed.** The round speed is the fire-control mount's: slot 1 of the seat's own
@@ -227,7 +227,7 @@ sweep, report and codec to the bracket's colour.
 - **Behind the eye.** A point behind the eye, or level with it, has no position on the glass. The overlay
   points at it from the edge instead, using the view-space offsets, which stay valid behind the eye.
 - **A view on a ship.** `ViewPose.onShip` carries an eye and a look direction from a ship's frame into
-  world space. The frame is the one `VsClientShipTransforms.renderShipToWorld` returns, and the sibling
+  world space. The frame is the one `ClientShipEngine.renderShipToWorld` returns, and the sibling
   surfaces use it from there, never from anywhere else.
 - **The seated view.** It needs no ship frame. The game camera is already in world space, because Valkyrien
   Skies carries a player standing on or seated in a ship through the world and turns the camera with the
