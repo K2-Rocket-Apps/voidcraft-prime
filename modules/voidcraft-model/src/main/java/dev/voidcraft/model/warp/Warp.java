@@ -1,5 +1,8 @@
 package dev.voidcraft.model.warp;
 
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -331,25 +334,117 @@ public final class Warp {
     }
 
     /**
-     * What an observer near a warping ship is told (ADR-0171 D8): what happened, where, how big the bubble was and
-     * which way it went. Nothing about the route, the destination or the ship's name.
+     * A hull as someone outside her sees her (ADR-0171 Amendment 8): where she is, how large and which way she points.
      *
-     * @param kind what happened
-     * @param x world x of the bubble's centre
+     * @param x world x of the centre of her box
      * @param y world y
      * @param z world z
-     * @param radius the bubble's radius, metres, 1 to 512
-     * @param headingX the direction of travel's x, a unit vector in the horizontal plane with {@code headingZ}
-     * @param headingZ the direction of travel's z
+     * @param halfBeam half her box from port to starboard, metres
+     * @param halfHeight half her box from keel to top, metres
+     * @param halfLength half her box from bow to stern, metres
+     * @param attitude how she lies in the world: it turns {@code +z}, her bow, to where she points
+     * @param velocityX how fast she moves, metres a second
+     * @param velocityY the same, upward
+     * @param velocityZ the same, world z
      */
-    public record Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ) {
+    public record Sighting(double x, double y, double z, float halfBeam, float halfHeight, float halfLength,
+            Rotation attitude, float velocityX, float velocityY, float velocityZ) {
+
+        /** The largest half of a box, metres. */
+        public static final float MAX_HALF = 1_024;
+
+        public Sighting {
+            Objects.requireNonNull(attitude, "attitude");
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !half(halfBeam)
+                    || !half(halfHeight) || !half(halfLength) || !Float.isFinite(velocityX)
+                    || !Float.isFinite(velocityY) || !Float.isFinite(velocityZ)) {
+                throw new IllegalArgumentException("invalid sighting of a warping ship");
+            }
+        }
+
+        private static boolean half(float value) {
+            return value > 0 && value <= MAX_HALF;
+        }
+
+        /** @return how far the box's corners are from its centre, metres */
+        public float radius() {
+            return (float) Math.sqrt(halfBeam * halfBeam + halfHeight * halfHeight + halfLength * halfLength);
+        }
+    }
+
+    /**
+     * What someone near a warping ship is told (ADR-0171 D8, Amendment 8): what they can see there. It says nothing of
+     * her route, her destination, her name or the engine's id of her.
+     *
+     * @param kind what is seen
+     * @param show which picture this belongs to: the cage that builds round a ship and the shot that ends it have the
+     *     same number, and no two pictures share one. It says nothing about the ship
+     * @param ship the hull that is seen, or that will be: she comes and goes along her bow
+     * @param emergency whether she goes by the emergency override, or was thrown out of her warp
+     * @param moment how far on the picture is: for {@link EventKind#FORMING} how full her field is, permille; for every
+     *     other kind the ticks since it began
+     */
+    public record Event(EventKind kind, long show, Sighting ship, boolean emergency, int moment) {
+
+        /** The largest {@link #moment}. */
+        public static final int MAX_MOMENT = 1_000;
+        /** The ship an event of only a bubble's radius stands for: how her beam, height and length share it. */
+        private static final double[] SHARES = {43, 46, 150};
+        private static final double SHARED = Math.sqrt(43 * 43 + 46 * 46 + 150 * 150);
+
         public Event {
             Objects.requireNonNull(kind, "kind");
-            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !(radius >= 1 && radius <= 512)
-                    || !Float.isFinite(headingX) || !Float.isFinite(headingZ)
+            Objects.requireNonNull(ship, "ship");
+            if (moment < 0 || moment > MAX_MOMENT) {
+                throw new IllegalArgumentException("invalid warp event");
+            }
+        }
+
+        /**
+         * An event that says how large the bubble was and which way it went, and nothing of the hull in it: all a
+         * version 1 record holds, and all her own crew need of turbulence.
+         *
+         * @param radius the bubble's radius, metres, 1 to 512
+         * @param headingX the direction of travel's x, a unit vector in the horizontal plane with {@code headingZ}
+         * @param headingZ the direction of travel's z
+         */
+        public Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ) {
+            this(kind, 0, bubble(x, y, z, radius, headingX, headingZ), kind == EventKind.DROP_OUT, 0);
+        }
+
+        private static Sighting bubble(double x, double y, double z, float radius, float headingX, float headingZ) {
+            if (!(radius >= 1 && radius <= 512) || !Float.isFinite(headingX) || !Float.isFinite(headingZ)
                     || Math.abs(headingX * headingX + headingZ * headingZ - 1) > 0.01f) {
                 throw new IllegalArgumentException("invalid warp event");
             }
+            return new Sighting(x, y, z, (float) (radius * SHARES[0] / SHARED), (float) (radius * SHARES[1] / SHARED),
+                    (float) (radius * SHARES[2] / SHARED), Rotation.ofAxisAngle(0, 1, 0, Math.atan2(headingX,
+                            headingZ)), 0, 0, 0);
+        }
+
+        /** @return world x of where it is */
+        public double x() {
+            return ship.x();
+        }
+
+        /** @return world y of where it is */
+        public double y() {
+            return ship.y();
+        }
+
+        /** @return world z of where it is */
+        public double z() {
+            return ship.z();
+        }
+
+        /** @return how large it is: from the middle of her box to its corners, metres */
+        public float radius() {
+            return ship.radius();
+        }
+
+        /** @return the way she goes or comes, unit length: where her bow points */
+        public WorldVector course() {
+            return ship.attitude().rotate(new ModelVector(0, 0, 1));
         }
     }
 
@@ -362,6 +457,29 @@ public final class Warp {
         /** A ship dropped out of warp early. */
         DROP_OUT,
         /** Issue #43's hazards: the field shook in transit; told to her own crew only, for the tunnel's shudder. */
-        TURBULENCE
+        TURBULENCE,
+        /** ADR-0171 Amendment 8: a ship's field charges, and the blocks of her cage come together round her. */
+        FORMING,
+        /** She holds still while her drive spins up: the seconds before {@link #DEPART}. */
+        SPINNING_UP,
+        /** A door opens where a ship is about to come out: the seconds before {@link #ARRIVE} or {@link #DROP_OUT}. */
+        OPENING,
+        /** Nothing came of it, or this player may no longer see it: that picture ends. */
+        OVER;
+
+        /** @return whether this is the moment she goes or comes, rather than the wait for it or its end */
+        public boolean shot() {
+            return this == DEPART || this == ARRIVE || this == DROP_OUT;
+        }
+
+        /** @return whether it is of a ship that comes, rather than one that goes */
+        public boolean coming() {
+            return this == ARRIVE || this == DROP_OUT || this == OPENING;
+        }
+
+        /** @return whether it is the wait for a shot that has not come yet */
+        public boolean waiting() {
+            return this == FORMING || this == SPINNING_UP || this == OPENING;
+        }
     }
 }

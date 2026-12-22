@@ -191,12 +191,15 @@ public final class WarpCodec {
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeByte(VERSION);
             out.writeByte(event.kind().ordinal());
-            out.writeDouble(event.x());
-            out.writeDouble(event.y());
-            out.writeDouble(event.z());
-            out.writeFloat(event.radius());
-            out.writeFloat(event.headingX());
-            out.writeFloat(event.headingZ());
+            Warp.Sighting ship = event.ship();
+            var course = event.course();
+            out.writeDouble(ship.x());
+            out.writeDouble(ship.y());
+            out.writeDouble(ship.z());
+            out.writeFloat(ship.radius());
+            double level = Math.hypot(course.x(), course.z());
+            out.writeFloat((float) (course.x() / level));
+            out.writeFloat((float) (course.z() / level));
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }

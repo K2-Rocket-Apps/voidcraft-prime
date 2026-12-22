@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -127,14 +129,42 @@ class WarpCodecTest {
                 List.of()), "more working coils than coils");
     }
 
+    /** ADR-0171 Amendment 8: the ship as she is seen, and which picture it is, all come through. */
     @Test
     void theEventRoundTripsAtItsFixedSize() {
-        Warp.Event event = new Warp.Event(Warp.EventKind.DROP_OUT, 5_000_000.25, 128.5, -4_880_000.75, 46f, 0.6f,
-                -0.8f);
-        byte[] bytes = codec.encode(event);
-        assertEquals(WarpCodec.EVENT_BYTES, bytes.length);
-        assertTrue(bytes.length <= 96, "the plan's 96-byte budget");
-        assertEquals(event, codec.decodeEvent(bytes));
+        for (Warp.EventKind kind : Warp.EventKind.values()) {
+            Warp.Event event = new Warp.Event(kind, -4_611_686_018_427_387_905L, new Warp.Sighting(5_000_000.25, 128.5,
+                    -4_880_000.75, 64.5f, 22, 128, Rotation.normalized(.1, -.7, .2, .6), -12.5f, .25f, 39),
+                    kind == Warp.EventKind.DROP_OUT, 700);
+            byte[] bytes = codec.encode(event);
+            assertEquals(WarpCodec.EVENT_BYTES, bytes.length);
+            assertTrue(bytes.length <= 96, "the plan's 96-byte budget");
+            assertEquals(event, codec.decodeEvent(bytes));
+        }
+    }
+
+    /** A version 1 event holds a radius and a heading: it is read as a ship of those, seen from the first moment. */
+    @Test
+    void aVersionOneEventIsStillRead() throws java.io.IOException {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(bytes)) {
+            out.writeByte(1);
+            out.writeByte(Warp.EventKind.DROP_OUT.ordinal());
+            out.writeDouble(5_000_000.25);
+            out.writeDouble(128.5);
+            out.writeDouble(-4_880_000.75);
+            out.writeFloat(46);
+            out.writeFloat(.6f);
+            out.writeFloat(-.8f);
+        }
+        Warp.Event event = codec.decodeEvent(bytes.toByteArray());
+        assertEquals(new Warp.Event(Warp.EventKind.DROP_OUT, 5_000_000.25, 128.5, -4_880_000.75, 46f, .6f, -.8f), event);
+        assertEquals(46, event.ship().radius(), 1e-4);
+        assertEquals(.6, event.ship().attitude().rotate(new ModelVector(0, 0, 1)).x(), 1e-6);
+        assertEquals(-.8, event.ship().attitude().rotate(new ModelVector(0, 0, 1)).z(), 1e-6);
+        assertTrue(event.emergency());
+        bytes.write(0);
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeEvent(bytes.toByteArray()));
     }
 
     @Test
@@ -152,7 +182,14 @@ class WarpCodecTest {
         byte[] event = codec.encode(new Warp.Event(Warp.EventKind.DEPART, 0, 0, 0, 10f, 1f, 0f));
         assertThrows(IllegalArgumentException.class, () -> codec.decodeEvent(Arrays.copyOf(event, 10)));
         byte[] badKind = event.clone();
-        badKind[1] = 7;
+        badKind[1] = (byte) Warp.EventKind.values().length;
         assertThrows(IllegalArgumentException.class, () -> codec.decodeEvent(badKind));
+        byte[] badVersion = event.clone();
+        badVersion[0] = 3;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeEvent(badVersion));
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeEvent(Arrays.copyOf(event, event.length + 1)));
+        byte[] badMoment = event.clone();
+        badMoment[event.length - 2] = 127;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeEvent(badMoment));
     }
 }

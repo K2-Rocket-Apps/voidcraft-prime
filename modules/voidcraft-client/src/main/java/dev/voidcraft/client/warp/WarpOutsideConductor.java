@@ -263,9 +263,8 @@ public final class WarpOutsideConductor {
         out.x = event.x();
         out.y = event.y();
         out.z = event.z();
-        double length = Math.hypot(event.headingX(), event.headingZ());
-        out.headingX = event.headingX() / length;
-        out.headingZ = event.headingZ() / length;
+        out.headingX = event.course().x();
+        out.headingZ = event.course().z();
         out.scale = (float) (event.radius() / RADIUS);
         return out;
     }

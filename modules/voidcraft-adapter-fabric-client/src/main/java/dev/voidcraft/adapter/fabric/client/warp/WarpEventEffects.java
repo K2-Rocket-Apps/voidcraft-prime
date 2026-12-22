@@ -101,8 +101,8 @@ final class WarpEventEffects {
         billboard(buffer, pose, cx, cy, cz, r * (1.2 + age * 2), core, (float) (flash * 0.9), camera);
         billboard(buffer, pose, cx, cy, cz, r * (3 + age * 6), line, (float) (flash * 0.35), camera);
         // The streak: a departure leaves down the lane, an arrival comes in from up it.
-        double hx = e.headingX();
-        double hz = e.headingZ();
+        double hx = e.course().x();
+        double hz = e.course().z();
         double streak = STREAK_METRES * (e.kind() == Warp.EventKind.DEPART ? Math.min(1, age * 4) : 1 - age);
         double fade = 1 - age;
         double sx = e.kind() == Warp.EventKind.DEPART ? cx : cx - hx * streak;
