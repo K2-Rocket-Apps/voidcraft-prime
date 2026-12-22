@@ -23,9 +23,9 @@ Leg = collections.namedtuple("Leg", "name maneuver seconds")
 
 # What every ship is told to do, in order. `maneuver` is the word `/voidcraftdev helm <ship>` takes. She starts still.
 # Turns come first: a ship still braking from a push turns with whatever engines the braking leaves. A leg of no
-# seconds lasts until every ship on the server is still, or PATIENCE, so that each push starts from a standstill: the
-# Endeavour sheds 0.2 m/s a second in space. `forward_rest` goes on with All Stop in space, where that brakes her. In
-# the air All Stop lets her coast for good, so there she is told Emergency Stop.
+# seconds lasts until no ship on the server gains or loses speed any more, or PATIENCE, so that each push starts from a
+# standstill: the Endeavour sheds 0.2 m/s a second in space. `forward_rest` goes on with All Stop in space, where that
+# brakes her. In the air All Stop lets her coast for good, so there she is told Emergency Stop.
 PROGRAMME = (
     Leg("hover", "stop", 6),
     Leg("yaw_left", "yawleft", 6), Leg("yaw_left_stop", "stop", 5),
@@ -44,6 +44,7 @@ PROGRAMME = (
 )
 REST = {"SPACE": "stop", "ATMOSPHERE": "estop"}
 PATIENCE = 200.0     # seconds
+STEADY = (2.0, 0.02)  # she has settled when her velocity changed by less than this many m/s over this many seconds
 
 # Speeds are measured along the way she was told to go: (axis, sign) on her bow, port and the world's up.
 PUSHES = {"up": ("up", 1), "down": ("up", -1), "port": ("port", 1), "starboard": ("port", -1),
@@ -58,7 +59,7 @@ TURNS = {"yaw_left": (1, 1), "yaw_right": (1, -1), "pitch_up": (0, -1), "pitch_d
 ONSET = 0.5          # seconds of a push left out of its fit: the order reaching the engines
 FIT = 2.5            # seconds of a push that are fitted, before air has much to say about it
 SETTLED = 1.0        # seconds at the end of a turn that count as the rate or the angle she held
-STOPPED = 0.1        # m/s, below which she counts as stopped
+STOPPED = 0.5        # m/s, below which she counts as stopped: the Endeavour's brakes leave her creeping at 0.3 in space
 LONGEST_GAP = 0.5    # seconds without a sample that a leg may hold
 PACED = 2.0          # seconds, below which a leg is too short to tell how fast the server ticked
 TICKS_A_SECOND = (18.0, 22.0)  # the Helm decides once a server tick, so a slow server is a different pilot
@@ -109,7 +110,7 @@ def told(leg, env):
 
 def programme_digest():
     text = ";".join(f"{leg.name},{told(leg, 'SPACE')},{told(leg, 'ATMOSPHERE')},{leg.seconds}" for leg in PROGRAMME)
-    text += f"|{ONSET},{FIT},{SETTLED},{STOPPED},{PATIENCE}"
+    text += f"|{ONSET},{FIT},{SETTLED},{STOPPED},{PATIENCE},{STEADY}"
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 

@@ -13,8 +13,10 @@ them for the README. It only uses developer commands that exist; it changes noth
 the machine meanwhile.
 """
 import argparse
+import collections
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
@@ -35,7 +37,6 @@ WORLD = "ship-flight-baseline"
 PLACES = {"ATMOSPHERE": ("", 4000, -60, 4000), "SPACE": ("execute in voidcraft:space run ", -6000, 100, -6000)}
 APART = 1500
 CLEAR = 60.0      # metres every ship is lifted off her pad, more than the programme lets her sink again
-STILL = 0.05      # m/s
 
 # Hulls only a scenario builds: the scenario to stage, and what it calls her. Her blocks are copied with `ship copy`,
 # which gives an ordinary ship nobody else is flying, and the scenario is stopped. The Cosco is far too large to copy
@@ -108,7 +109,14 @@ class Subject:
     def __init__(self, name, env, number):
         self.name, self.env, self.number, self.engine = name, env, number, None
         self.blocks, self.counted = None, True
-        self.step = self.speed = self.height = None
+        self.step = self.height = None
+        self.velocities = collections.deque()  # (physics step, velocity), newest last
+
+    def settled(self):
+        """Whether her velocity is no longer changing, whatever it is."""
+        seconds, change = flight.STEADY
+        before = [v for step, v in self.velocities if (self.step - step) * flight.STEP >= seconds]
+        return bool(before) and math.dist(before[-1], self.velocities[-1][1]) < change
 
 
 def spawn(server, name, env, index, timeout):
@@ -167,7 +175,7 @@ def stage(server, name, start, at, timeout):
 
 
 class Watch:
-    """Keeps each ship's latest step, height and speed from the log, whose lines arrive a few at a time."""
+    """Keeps each ship's latest step, height and velocity from the log, whose lines arrive a few at a time."""
 
     def __init__(self, server, subjects):
         self.server, self.since, self.said = server, server.mark(), None
@@ -183,8 +191,10 @@ class Watch:
                     self.said.step = int(found.group(2))
             found = re.search(r"pose: at \(\S+, (\S+), .*\| v \((\S+), (\S+), (\S+)\) m/s", line)
             if found and self.said:
-                height, *velocity = map(float, found.groups())
-                self.said.height, self.said.speed = height, sum(v * v for v in velocity) ** 0.5
+                self.said.height, *velocity = map(float, found.groups())
+                self.said.velocities.append((self.said.step, velocity))
+                while (self.said.step - self.said.velocities[0][0]) * flight.STEP > 2 * flight.STEADY[0]:
+                    self.said.velocities.popleft()
         self.since = end
 
 
@@ -239,14 +249,14 @@ def lift(server, subjects):
         for subject in [s for s in rising if s.height - ground[s.engine] >= CLEAR]:
             order(server, [subject], "estop")
             rising.remove(subject)
-    rest(server, subjects, "estop", 60)
+    order(server, subjects, "estop")
+    settle(server, subjects)
 
 
-def rest(server, subjects, maneuver, patience):
-    """Wait until every ship is still, or for as long as this."""
-    order(server, subjects, maneuver)
-    poll(server, subjects, flight.PACED)
-    poll(server, subjects, patience - flight.PACED, until=lambda subject: subject.speed < STILL)
+def settle(server, subjects):
+    """Wait until what each ship was told last changes her velocity no more, or for as long as PATIENCE."""
+    poll(server, subjects, flight.STEADY[0])
+    poll(server, subjects, flight.PATIENCE - flight.STEADY[0], until=Subject.settled)
 
 
 def order(server, subjects, maneuver):
@@ -266,9 +276,10 @@ def fly(server, subjects, run, commit, modules):
             server.send(f"voidcraftdev inspect flight {subject.number}")
         for subject in subjects:
             order(server, [subject], flight.told(leg, subject.env))
-        poll(server, subjects, leg.seconds or flight.PACED)
-        if not leg.seconds:
-            poll(server, subjects, flight.PATIENCE - flight.PACED, until=lambda s: s.speed < flight.STOPPED)
+        if leg.seconds:
+            poll(server, subjects, leg.seconds)
+        else:
+            settle(server, subjects)
     for subject in subjects:
         server.send(f"say FLIGHTBASE END {subject.name}")
     if not server.wait(f"FLIGHTBASE END {subjects[-1].name}", 30):
