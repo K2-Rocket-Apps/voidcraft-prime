@@ -688,6 +688,7 @@ class FakeServer:
         self.space, self.unbuildable = False, None  # where the scenario was started, and one that always fails
         self.hot, self.blocked = {}, 0  # core: its mode, once a copy's crew no longer caps it; restarts still refused
         self.uncopied = False  # whether a copy comes out with a block less than she should
+        self.doors, self.stuck = {}, False  # when each of the pod hatch's was told to open, and whether none ever does
         self.standing, self.clock = 0, 0.0
         self.slow = {}  # leg: how many times she is flown on a server at a third of its speed
         self.busy, self.until = {}, 0.0  # leg: for how many seconds from it the server is that slow
@@ -737,6 +738,13 @@ class FakeServer:
                 if self.asked == 8:
                     self.out("[DOGFIGHT] Raider arrived 190 m off the Resolute's starboard beam")
                 return self.out("Ships: Resolute=ship#11" + (", Raider=ship#12" if self.asked > 7 else ""))
+            if self.scenario == "hangar":
+                if self.asked == 3:
+                    self.out("[HANGAR] Escape pod: its launch hatch is closed: LAUNCH POD is refused until you open it,"
+                             " from the command line with /voidcraftdev door 11 <door> open for each of doors [163,"
+                             " 165].")
+                self.out(f"Scenario HANGAR (hangar, run 1): {state}, 90 ticks (4.5 s)")
+                return self.out("Ships: Tender=ship#11")
             if self.scenario == "damage-control":
                 self.out(f"Scenario DAMAGE CONTROL (damage-control, run 1): {state}, 90 ticks (4.5 s)")
                 return self.out("Ships: Resolute=ship#11" + (", Raider=ship#12" if self.asked > 1 else ""))
@@ -756,6 +764,21 @@ class FakeServer:
             self.scenario, self.space, self.asked = said[2], space, 0
             self.tower = "Endeavour" if "tower=endeavour" in said else "Tug"
             self.out(f"The USS Cosco is yours: {self.laid} blocks, 14 decks" if self.laid else "Starting scenario TOW")
+        elif said[:2] == ["voidcraftdev", "door"]:
+            assert said[2] == "11" and said[3] in ("163", "165") and said[4] == "open", command
+            self.doors[said[3]] = self.clock
+        elif said[:3] == ["voidcraftdev", "hangar", "status"]:
+            self.out("  bay 3 'Shuttle Bay' on ship#11: DOCKED - Exterior door: none, the bay is open; Shuttle docked -"
+                     " actions [launch, board, recover]")
+            self.out("  bay 4 'Pod Bay' on ship#11: DOCKED - Exterior door: CLOSED (2 of 2 leaves); Escape Pod docked -"
+                     " actions [pod]")
+        elif said[:2] == ["voidcraftdev", "hangar"]:
+            closed = 2 - sum(self.clock - told > 3 and not self.stuck for told in self.doors.values())
+            if said[2] == "pod" and closed:
+                self.out(f"HANGAR bay 4 LAUNCH_POD refused DOOR_CLOSED: {closed} of 2 leaves closed")
+                return self.out(f"refused, DOOR_CLOSED: {closed} of 2 leaves closed")
+            self.out(f"[HANGAR] {'Escape Pod' if said[2] == 'pod' else 'Shuttle'} launched from {said[2]} bay: ship#11,"
+                     " bow north, 70 components discovered and powered.")
         elif said[:3] == ["voidcraftdev", "inspect", "component"]:
             self.out("components of voidcraft:power/generator: live=3 shown=3 truncated=false")
             for core, grade in ((21, ""), (22, "class=CAPITAL "), (23, "")):
@@ -1125,6 +1148,20 @@ class TheRecorder(unittest.TestCase):
         flown, = flight.read_log(server.lines)
         self.assertEqual("FULL", flown.helm["vertical"])
         self.assertEqual(4.0, round(flight.measure(flown)["forward.acceleration"]["value"], 2))
+
+    def test_the_escape_pods_hatch_is_opened_before_she_is_launched(self):
+        # Live, the launch was refused, and the recorder waited a quarter of an hour for a pod that never came.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("hangar-escape-pod")])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            record.spawn(server, "hangar-escape-pod", "SPACE", 0, 900)
+            self.assertLess(server.clock, 30)
+            self.assertEqual({"163", "165"}, set(server.doors))
+            server.stuck = True
+            with self.assertRaisesRegex(record.Failed, "Escape Pod was not launched: DOOR_CLOSED: 2 of 2 leaves"):
+                record.spawn(server, "hangar-escape-pod", "SPACE", 1, 900)
+        self.assertEqual(["hangar", "stop"] * 2, re.findall("scenario (hangar|stop)", " ".join(server.sent)))
 
     def test_a_scenario_is_stopped_whatever_goes_wrong_with_the_copy(self):
         # Live, a scenario left running refused every one after it.
