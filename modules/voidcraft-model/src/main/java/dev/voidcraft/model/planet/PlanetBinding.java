@@ -34,6 +34,17 @@ public record PlanetBinding(CelestialKey body, int revision, DimensionKey surfac
         return new PlanetBinding(body, revision, surface, radiusMetres, atmosphere, homeX, homeZ);
     }
 
+    /**
+     * Whether a height in this body's surface dimension is inside its air. Heights count from
+     * {@link #SURFACE_DATUM_Y}, as the flight bands do.
+     *
+     * @param worldY the surface dimension's y
+     * @return false above the top of the atmosphere, and always for an airless body
+     */
+    public boolean inAir(double worldY) {
+        return atmosphereMetres > 0 && worldY - SURFACE_DATUM_Y <= atmosphereMetres;
+    }
+
     /** Freeze this once at creation, then persist it. Negative coordinates snap toward negative infinity. */
     public static PlanetBinding atSpawn(CelestialKey body, int revision, DimensionKey surface,
             double radius, double atmosphere, long spawnX, long spawnZ) {

@@ -7,6 +7,7 @@ import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.BridgeReadoutCadence;
 import dev.voidcraft.model.combat.ShipCombatRecord;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.environment.EnvironmentReadout;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.condition.ShipCondition;
 import dev.voidcraft.model.ewar.InterferenceBand;
@@ -160,7 +161,8 @@ public final class ShipConditionSystem {
                 overheated(registry, ship),
                 Objects.requireNonNull(sources.jamming().apply(ship), "band"),
                 Objects.requireNonNull(sources.tractorHeld().apply(ship), "tractorHeld"),
-                Objects.requireNonNull(sources.combat().apply(ship), "combat"));
+                Objects.requireNonNull(sources.combat().apply(ship), "combat"))
+                .withEnvironment(Objects.requireNonNull(sources.environment().apply(ship), "environment"));
     }
 
     private static List<ComponentKey> overheated(ComponentRegistry registry, ShipKey ship) {
@@ -236,9 +238,11 @@ public final class ShipConditionSystem {
             Function<ShipKey, List<BlockCell>> destroyedBlocks,
             Function<ShipKey, InterferenceBand> jamming,
             Function<ShipKey, Optional<Double>> tractorHeld,
-            Function<ShipKey, Optional<ShipCombatRecord>> combat) {
+            Function<ShipKey, Optional<ShipCombatRecord>> combat,
+            Function<ShipKey, Optional<EnvironmentReadout>> environment) {
 
         public Sources {
+            Objects.requireNonNull(environment, "environment");
             Objects.requireNonNull(bridge, "bridge");
             Objects.requireNonNull(propulsion, "propulsion");
             Objects.requireNonNull(registry, "registry");
@@ -269,7 +273,7 @@ public final class ShipConditionSystem {
                 Function<ShipKey, InterferenceBand> jamming,
                 Function<ShipKey, Optional<Double>> tractorHeld) {
             this(bridge, propulsion, registry, ledger, allocation, breaches, shields, reactors, destroyedBlocks,
-                    jamming, tractorHeld, ship -> Optional.empty());
+                    jamming, tractorHeld, ship -> Optional.empty(), ship -> Optional.empty());
         }
 
         /**
@@ -280,7 +284,13 @@ public final class ShipConditionSystem {
          */
         public Sources withCombat(Function<ShipKey, Optional<ShipCombatRecord>> status) {
             return new Sources(bridge, propulsion, registry, ledger, allocation, breaches, shields, reactors,
-                    destroyedBlocks, jamming, tractorHeld, status);
+                    destroyedBlocks, jamming, tractorHeld, status, environment);
+        }
+
+        /** These sources with the environmental engine's readouts (ADR-0180). */
+        public Sources withEnvironment(Function<ShipKey, Optional<EnvironmentReadout>> readouts) {
+            return new Sources(bridge, propulsion, registry, ledger, allocation, breaches, shields, reactors,
+                    destroyedBlocks, jamming, tractorHeld, combat, readouts);
         }
 
         /**
@@ -298,7 +308,7 @@ public final class ShipConditionSystem {
                 Function<ShipKey, List<BlockCell>> destroyedBlocks,
                 Function<ShipKey, InterferenceBand> jamming) {
             this(bridge, propulsion, registry, ledger, allocation, breaches, shields, reactors, destroyedBlocks,
-                    jamming, ship -> Optional.empty());
+                    jamming, ship -> Optional.empty(), ship -> Optional.empty(), ship -> Optional.empty());
         }
 
         /**

@@ -321,6 +321,7 @@
 -keepclassmembernames class dev.voidcraft.contract.systems.ShipSystemsProjection { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.systems.SystemsCompartmentRow { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.systems.SystemsComponentRow { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.systems.SystemsEnvironment { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.systems.SystemsHullDamage { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.systems.SystemsHullDefense { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.systems.SystemsHullDefense$Device { <fields>; <methods>; }
