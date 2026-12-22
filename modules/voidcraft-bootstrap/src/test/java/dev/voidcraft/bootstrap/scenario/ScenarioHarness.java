@@ -1161,6 +1161,7 @@ final class ScenarioHarness {
         if (environment != null) {
             environment.sample(environmentPoses, environmentStars, tick.tick(), tick.tick(),
                     dev.voidcraft.model.space.SectorLayout.standard());
+            environment.conduct(environmentPoses, tick.tick(), ship -> atmosphereDriver.published(ship));
         }
         time("P6 tractors.solve", () -> tractors.solve(tick));
         time("P6 flight.solve", () -> flight.solve(world.directory(), tick));

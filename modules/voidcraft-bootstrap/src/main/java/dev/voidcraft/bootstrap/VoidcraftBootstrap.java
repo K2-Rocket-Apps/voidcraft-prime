@@ -4749,6 +4749,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     active.ships().tick().tick(),
                     spaceRuntime.celestialTickNow(),
                     dev.voidcraft.model.space.SectorLayout.standard());
+            heating.conduct(environmentPoses, active.ships().tick().tick(),
+                    ship -> active.atmosphereDriver().published(ship));
         }
         // P6, after P5 served the emitters and before the flight solve: every tractor link's spring,
         // reel, range, arc, strain and heat, and its two wrenches into the ledger P10 publishes.

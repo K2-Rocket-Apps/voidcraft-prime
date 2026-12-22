@@ -11,11 +11,13 @@ import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.environment.CompartmentHeat;
 import dev.voidcraft.model.environment.CrewDoseState;
 import dev.voidcraft.model.environment.CrewExposureLedger;
 import dev.voidcraft.model.environment.EnvironmentProtection;
@@ -29,6 +31,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.environment.ExposureAttenuator;
 import dev.voidcraft.model.environment.ShelterField;
 import dev.voidcraft.model.environment.ShieldEnvironmentDemand;
+import dev.voidcraft.model.environment.ShipThermalState;
 import dev.voidcraft.model.environment.ShipEnvironmentBook;
 import dev.voidcraft.model.environment.StellarCatalog;
 import dev.voidcraft.model.environment.StellarExposure;
@@ -97,6 +100,9 @@ public final class EnvironmentHost {
     private final Map<ShipKey, OptionalInt> hulls = new HashMap<>();
     private final Map<ShipKey, Long> nextSurvey = new HashMap<>();
     private long surveyedAt = Long.MIN_VALUE;
+    /** ENV-F5: room temperatures, derived and never saved. */
+    private final Map<ShipKey, CompartmentHeat> rooms = new HashMap<>();
+    private final Map<ShipKey, Long> roomsAt = new HashMap<>();
     /** A hull is surveyed once a minute; at most one ship a tick. */
     static final int SURVEY_EVERY_TICKS = 1_200;
     private final CrewExposureLedger crew = new CrewExposureLedger();
@@ -273,6 +279,8 @@ public final class EnvironmentHost {
     public void retire(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         runtime.book().forget(ship);
+        rooms.remove(ship);
+        roomsAt.remove(ship);
         hulls.remove(ship);
         nextSurvey.remove(ship);
         demands.remove(ship);
@@ -538,6 +546,44 @@ public final class EnvironmentHost {
     }
 
     /**
+     * ENV-F5: after {@link #sample}, moves heat through the rooms of each ship just sampled.
+     *
+     * @param poses this tick's ships
+     * @param tick the simulation tick
+     * @param topology each ship's published compartments
+     */
+    public void conduct(List<EnvironmentRuntime.ShipPose> poses, long tick,
+            java.util.function.Function<ShipKey, Optional<CompartmentPublishedView>> topology) {
+        Objects.requireNonNull(poses, "poses");
+        Objects.requireNonNull(topology, "topology");
+        for (EnvironmentRuntime.ShipPose pose : poses) {
+            ShipKey ship = pose.ship();
+            if (!runtime.book().sampledAt(ship, tick)) {
+                continue;
+            }
+            Optional<CompartmentPublishedView> view = topology.apply(ship);
+            if (view.isEmpty() || view.get().dirty() || !view.get().ownershipValid()) {
+                continue;
+            }
+            List<CompartmentHeat.Room> published = view.get().compartments().entrySet().stream()
+                    .map(entry -> new CompartmentHeat.Room(entry.getKey().value(), entry.getValue().volumeCells(),
+                            entry.getValue().boundaryFaces(), entry.getValue().breached()))
+                    .toList();
+            List<CompartmentHeat.Door> doors = view.get().connections().values().stream()
+                    .filter(connection -> connection.open() && connection.endpoints().size() == 2)
+                    .map(connection -> new CompartmentHeat.Door(
+                            connection.endpoints().get(0).value(), connection.endpoints().get(1).value()))
+                    .toList();
+            ShipThermalState thermal = runtime.book().state(ship, tuning);
+            long since = Math.min(tick - roomsAt.getOrDefault(ship, tick), 10L * tuning.sampleIntervalTicks());
+            roomsAt.put(ship, tick);
+            rooms.computeIfAbsent(ship, key -> new CompartmentHeat()).step(published, doors,
+                    thermal.interiorCelsius(), thermal.hullCelsius(), Math.max(0L, since) / 20.0,
+                    tuning.interiorTimeConstantSeconds());
+        }
+    }
+
+    /**
      * Writes every ship the book holds. A killed or disabled engine does not touch the directory.
      */
     public void save() {
@@ -565,7 +611,10 @@ public final class EnvironmentHost {
         if (!persist) {
             return Optional.empty();
         }
-        return runtime.book().reading(ship).map(reading -> EnvironmentReadout.of(reading, tuning));
+        CompartmentHeat heat = rooms.get(ship);
+        return runtime.book().reading(ship).map(reading -> EnvironmentReadout.of(reading, tuning))
+                .map(readout -> heat == null ? readout : heat.hottestRoom()
+                        .stream().mapToObj(readout::withHottest).findFirst().orElse(readout));
     }
 
     /**

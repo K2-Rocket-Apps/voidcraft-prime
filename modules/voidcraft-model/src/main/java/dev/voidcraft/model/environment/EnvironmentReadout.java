@@ -161,6 +161,19 @@ public record EnvironmentReadout(
     }
 
     /**
+     * This readout with the hottest room's temperature.
+     *
+     * @param celsius the hottest compartment
+     * @return the readout
+     */
+    public EnvironmentReadout withHottest(double celsius) {
+        return new EnvironmentReadout(solarMultiples, unshelteredSolar, radiationIndexPermille,
+                externalNanoGrayPerSecond, crewNanoGrayPerSecond, doseNanoGray, irradiating, hullCelsius,
+                interiorCelsius, thermalBlockPermille, radiationBlockPermille, hullBand, radiationBand, shelter, flare,
+                shadowPermille, celsius);
+    }
+
+    /**
      * The flare warning: caution while warned, warning while erupting.
      *
      * @return empty while the star is quiet

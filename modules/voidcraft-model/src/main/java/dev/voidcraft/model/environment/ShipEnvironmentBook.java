@@ -175,6 +175,18 @@ public final class ShipEnvironmentBook {
     }
 
     /**
+     * Whether a ship was sampled at exactly this tick.
+     *
+     * @param ship the ship
+     * @param tick the tick
+     * @return true when her last sample was taken then
+     */
+    public boolean sampledAt(ShipKey ship, long tick) {
+        Held found = held.get(Objects.requireNonNull(ship, "ship"));
+        return found != null && found.sample().isPresent() && found.sampledAt() == tick;
+    }
+
+    /**
      * Solar multiples from the last sample, or zero when the ship has not been sampled.
      *
      * @param ship the ship
