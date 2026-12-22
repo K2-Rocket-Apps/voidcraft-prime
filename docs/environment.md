@@ -23,7 +23,7 @@ Vael is brighter and more ionizing than Sol. Barnard is dim. Centauri is dim eno
 
 Dose is in nanogray. The hull stops 40% for crew inside. Shields stop a further 70% of what remains when they are powered and raised. Every person keeps their own dose.
 
-- While the transmitted rate is at or above `recovery_below_nanogray_per_second` (100), the dose accumulates, and the strain, harm and acute bands hurt once a second (half a heart, one heart, two hearts). An acute rate hurts immediately.
+- While the transmitted rate is at or above `recovery_below_nanogray_per_second` (100), the dose accumulates, and the strain, harm and acute bands hurt once a second (half a heart, one heart, two hearts). An acute rate hurts within a second, whatever the accumulated dose. The dose shown on consoles and Lumen is the ship's own dosimeter; each person's own dose decides what hurts them.
 - Below that rate, the body heals: the dose halves every `dose_recovery_half_life_seconds` (1200) and an old dose no longer hurts.
 - Death gives a new body with no dose. Crew doses are saved in `<world>/voidcraft/environment/crew.dat`.
 
@@ -59,11 +59,13 @@ The shield watts, block permille, dose rate, recovery, band temperatures, harm i
 
 ## What is wired
 
-The server tick samples active ships through `EnvironmentHost`. Heat, dose and harm are paced by the simulation tick, so `/voidcraftdev timescale` slows them with everything else; stars are placed by the overworld game time the sky uses. A ship in `voidcraft:space` takes stellar flux, screened by any shelter. A ship in any other dimension is sampled at zero flux and sheds heat. The book is restored from `<world>/voidcraft/environment/ship-<key>.dat` at boot, written every 600 simulation ticks, and written again on shutdown; a restored ship resumes with one sample interval, not the time spent offline. `-Dvoidcraft.environment=off` and a config file that will not parse leave those files untouched. `/voidcraftdev inspect environment <ship>` prints `EnvironmentReport`.
+The server tick samples active ships through `EnvironmentHost`. Heat, dose and harm are paced by the simulation tick, so `/voidcraftdev timescale` slows them with everything else; stars are placed by the overworld game time the sky uses. A ship in `voidcraft:space` takes stellar flux, screened by any shelter. A ship in any other dimension is sampled at zero flux and sheds heat. The book is restored from `<world>/voidcraft/environment/ship-<key>.dat` at boot, written every 600 simulation ticks, and written again on shutdown; a restored or returning ship resumes with one sample interval, not the time spent away. A retired ship is forgotten and her file deleted. `-Dvoidcraft.environment=off` and a config file that will not parse leave those files untouched. `/voidcraftdev inspect environment <ship>` prints `EnvironmentReport`.
 
-A raised, charged, uncollapsed shield face reserves its environmental watts on its first emitter in P3, before the allocation solve, at least one watt under any flux. Six faces at full served power are the tuning's thermal and radiation permille, one face is a sixth, and a starved emitter scales the block down. The watt cost uses the previous sample's solar multiples, so the first interval is unprotected. A warning, strain, or damage hull takes health from sensors, then computers, then life support, on that band's interval, through `ComponentRegistry` with cause `DAMAGE`; a struck component is `DEGRADED`, and `DESTROYED` at zero. Hull block energy is not sent: the damage kinds are ray, blast, and contact, and none of them means stellar heat.
+A raised, charged, uncollapsed shield face with a working emitter reserves environmental watts on the first working emitter in P3, before the allocation solve, at least one watt under any flux. Six faces at full served power are the tuning's thermal and radiation permille, one face is a sixth, and a starved emitter scales the block down. The watt cost uses the previous sample's solar multiples, so the first interval is unprotected. A warning, strain, or damage hull takes health from sensors, then computers, then life support, on that band's interval, through `ComponentRegistry` with cause `DAMAGE`; a struck component is `DEGRADED`, and `DESTROYED` at zero. Hull block energy is not sent: the damage kinds are ray, blast, and contact, and none of them means stellar heat.
 
 Local rigs that build hulls beside Sol to measure flight, gravity or terrain (`space-hold-smoke.sh`, `crew-speed-smoke.sh`, `planet-surface-smoke.py`) run with the kill switch.
+
+The bridge warns with HULL HEAT and RADIATION (console lights, HUD, automation triggers); they never refuse a warp. Engineering, the Captain's display and Lumen's `ship_system_status` system `environment` show the readings.
 
 ## Performance
 

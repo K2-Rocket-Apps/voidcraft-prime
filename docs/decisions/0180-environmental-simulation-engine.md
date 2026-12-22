@@ -15,7 +15,7 @@ A real hull's thermal mass would ignore a flyby. The flux law stays physical. Th
 3. **One temperature pair per ship.** Hull and interior are integer millidegrees Celsius above 0 °C. The hull approaches `comfort + degreesPerSolar × unblocked solar multiples` with a configured time constant (40 s). The interior follows the hull (25 s). There is no per-block temperature and no per-tick scan. Compartment conduction is a later source of an interior gradient.
 4. **Shields are a block and a power cost.** Thermal block and radiation block are separate permille. Game watts are `shieldWattsAtOneSolar × solar multiples × thermal block`. The shield adapter (a following change) fills the permille from raised faces and served power, and reserves the watts on existing shield consumers. A bare hull blocks nothing.
 5. **Harm is an intent.** Warning, strain and damage name a health strike and, for damage, a small damage-pipeline energy, on a configured interval. Nominal and warm do not. The server applies the intent through the component registry and the existing damage budget. Dose is nanogray per crew member. The hull attenuates crew inside. Acute is a rate, so a sudden approach hurts before the integral fills.
-6. **Authority, budget, config.** The server owns every sample. Clients display it. At most `shipsPerTick` ships are sampled in a tick, and a ship is not sampled more often than `sampleIntervalTicks`; the integrator takes the elapsed time, so a skipped sample is still exact. `-Dvoidcraft.environment=off` and a missing, unknown or newer `config/voidcraft-environment.properties` leave the engine off. The parser refuses the file by name and does not clamp.
+6. **Authority, budget, config.** The server owns every sample. Clients display it. At most `shipsPerTick` ships are sampled in a tick, and a ship is not sampled more often than `sampleIntervalTicks`; the integrator takes the elapsed time, so a skipped sample is still exact. `-Dvoidcraft.environment=off` and an unreadable, unknown-key or newer `config/voidcraft-environment.properties` leave the engine off; a missing file means the defaults, which are on. The parser refuses the file by name and does not clamp.
 
 ## What this record does not decide
 
@@ -34,3 +34,9 @@ Sol sits at the world origin and the default pack compresses 100000 to 1, so the
 9. **Heat follows simulation time.** Sampling, harm intervals and dose use the simulation tick, so slow motion slows them; the sky's clock only places stars. A restored ship resumes with one interval.
 
 Rejected: scaling Sol's flux down to fit the map (it would take Mercury's danger with it) and leaving harm off by default (the hazard is a core mechanic).
+
+## Amendment 2 — review findings
+
+10. **Retirement forgets.** A retired ship leaves the book and her file is deleted; a ship merely absent keeps her temperatures, and her return integrates one interval. A ship with no current sample takes no harm.
+11. **Warnings never hold a warp.** HULL_HEAT and RADIATION_EXPOSURE do not count toward the warp drive's critical-damage refusal: they are why a ship flees.
+12. **The ship's dose is a dosimeter.** The console and Lumen show the ship's representative dose; each person's own dose decides what hurts them.

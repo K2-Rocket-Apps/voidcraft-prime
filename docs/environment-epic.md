@@ -69,7 +69,7 @@ Reviewing the stack found that a restored ship integrated the whole world age, o
 
 ## ENV-5 — Consoles and Lumen
 
-Engineering status words and the Captain `ship_systems` feed show external radiation, hull temperature, interior temperature, shield block and the band. Alerts use `BridgeAlertSystem` / `ShipAlertBook`. Lumen gets one read tool, `environment_status`, showing the same fields the console shows, plus a `voidcraft_manual` topic. No new tool per key.
+Engineering status words and the Captain `ship_systems` feed show external radiation, hull temperature, interior temperature, shield block and the band. Alerts use `BridgeAlertSystem` / `ShipAlertBook`. Lumen reads it as `ship_system_status` system `environment`, the same fields the console shows, plus a `voidcraft_manual` topic. No new tool per key.
 
 ## ENV-6 — Proof
 
