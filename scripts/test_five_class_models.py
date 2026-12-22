@@ -161,6 +161,22 @@ class ProblemsTest(unittest.TestCase):
         del json_model["ambientocclusion"]
         self.found(kit.problems(json_model, budget=200, atlas=64), "ambientocclusion")
 
+    def test_a_face_a_turned_box_covers_is_neither_drawn_nor_missed(self):
+        """An eight-sided ring: the ends of its straight staves lie inside the staves turned 45 degrees."""
+        def stave(turn=None):
+            model = kit.Model("test_part", kit.STRATEGIC, budget=40)
+            model.box((0, 0, 0), (16, 16, 16), flat)
+            model.box((5.5, 13, -3), (10.5, 14, 0), flat, "stave", skip=("west",))
+            if turn:
+                for side in (-1, 1):
+                    model.box((5.5, 13, -2.9), (10.5, 14, 0), flat, "turned", skip=("east", "west"), cull="north",
+                              turn=("z", side * turn, (8, 8, 8)))
+            return model
+        self.found(stave(), "no face west")
+        covered = stave(45)
+        self.assertEqual([], covered.problems())
+        self.assertNotIn("east", covered.json()["elements"][1]["faces"], "that end was not skipped by hand")
+
     def test_the_budget_is_held(self):
         model = tub()
         model.budget = 7

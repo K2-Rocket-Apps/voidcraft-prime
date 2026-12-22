@@ -244,11 +244,13 @@ def _straight(element):
 
 class _Grid:
     """The unturned boxes of a model on the grid their own edges make: which cells are solid, and what each solid
-    cell's outward faces are. Turned boxes are decoration to it: they never close a hole."""
+    cell's outward faces are. Turned boxes are decoration to it: they never close a hole in the block, but a face that
+    lies inside one (the end of a stave in an eight-sided ring) is hidden."""
 
     def __init__(self, elements):
         self.elements = elements
         straight = [e for e in elements if _straight(e)]
+        self.turned = [(e["from"], e["to"], e["rotation"]) for e in elements if not _straight(e) and "rotation" in e]
         self.lines = [sorted({0, 16} | {e[key][axis] for e in straight for key in ("from", "to")})
                       for axis in range(3)]
         self.at = [{value: i for i, value in enumerate(lines)} for lines in self.lines]
@@ -311,10 +313,26 @@ class _Grid:
     def seen_from(self, cell, direction):
         """The block faces one face of a solid cell can be seen through, or None when another box covers it."""
         near = self.beyond(cell, direction)
-        if near in self.solid:
+        if near in self.solid or self.turned and self._in_a_turned_box(cell, direction):
             return None
         beyond = self.outside(near)
         return frozenset(beyond) if beyond else self.openings[near]
+
+    def _in_a_turned_box(self, cell, direction):
+        """Whether every one of nine points just outside a cell's face lies inside a turned box."""
+        axis, normal = AXIS[direction], NORMALS[direction]
+        spans = [(self.lines[a][cell[a]], self.lines[a][cell[a] + 1]) for a in range(3)]
+        for shares in itertools.product((0.15, 0.5, 0.85), repeat=2):
+            shares = list(shares)
+            shares.insert(axis, 1.0 if direction in POSITIVE else 0.0)
+            point = [low + (high - low) * share + 0.01 * n for (low, high), share, n in zip(spans, shares, normal)]
+            for start, end, turn in self.turned:
+                back = _turned(point, turn["axis"], -turn["angle"], turn["origin"])
+                if all(a <= v <= b for a, v, b in zip(start, back, end)):
+                    break
+            else:
+                return False
+        return True
 
     def visible(self, element, direction):
         """The block faces each uncovered cell of a box's face is seen through (empty when the face is hidden)."""
