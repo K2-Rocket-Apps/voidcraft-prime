@@ -75,7 +75,7 @@ class Ship:
         # Right-handed: pitch about +X drops the bow, a turn to port (+Y) lowers the compass heading.
         return [
             "1 helm: status=NOMINAL token=Optional[1] holder=Optional[server-console] stick:t=(0,0,1) eStop=false",
-            f"1a nav: lever=100.0% autopilot=OFF lastRelease=NONE power=E4 S4 W4 vertical=FULL env={self.env}"
+            f"1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 vertical=FULL env={self.env}"
             " climbLimit=10.0m/s",
             f"2 demand: AccelerationDemand[linear=(0,0,19.6)] (tick {tick})",
             "3 allocation: outcome=SATURATED feasible=42 excluded=0 saturated=4",
@@ -163,6 +163,10 @@ class ReadingAServerLog(unittest.TestCase):
         self.assertAlmostEqual(4.0 * hold, measured["forward.speed"], delta=0.2)
         self.assertAlmostEqual(4.0 * hold / 2.0, measured["forward.all_stop_time"], delta=0.15)
         self.assertAlmostEqual((4.0 * hold) ** 2 / (2 * 2.0), measured["forward.all_stop_distance"], delta=1.0)
+        self.assertAlmostEqual(2.0, measured["forward.all_stop_deceleration"], delta=0.02)
+        climb = next(leg.seconds for leg in flight.PROGRAMME if leg.name == "up")
+        self.assertAlmostEqual(8.0 * climb / 2.0, measured["up.all_stop_time"], delta=0.15)
+        self.assertAlmostEqual((8.0 * climb) ** 2 / (2 * 2.0), measured["up.all_stop_distance"], delta=1.0)
         self.assertAlmostEqual(math.degrees(0.25), measured["yaw_left.rate"], delta=0.05)
         self.assertAlmostEqual(math.degrees(0.25), measured["yaw_right.rate"], delta=0.05)
         self.assertAlmostEqual(math.log(10) / 2.0, measured["yaw_left.time_to_rate"], delta=0.1)
@@ -182,6 +186,26 @@ class ReadingAServerLog(unittest.TestCase):
         self.assertIn("forward.emergency_stop_time", measured)
         found, = flight.read_log(fly(Ship(env="SPACE")))
         self.assertAlmostEqual(0.0, flight.measure(found)["forward.all_stop_speed_left"]["value"], delta=0.11)
+
+    def test_a_ship_that_barely_brakes_is_measured_by_how_hard_she_brakes(self):
+        # Live: the Endeavour has almost no engines facing forward, and in space sheds 0.2 m/s each second.
+        found, = flight.read_log(fly(Ship(brake=0.2)))
+        measured = flight.measure(found)
+        self.assertNotIn("forward.all_stop_time", measured)
+        self.assertAlmostEqual(0.2, measured["forward.all_stop_deceleration"]["value"], delta=0.02)
+
+    def test_the_speed_along_her_way_decides_when_she_has_stopped_not_a_sideways_creep(self):
+        found, = flight.read_log(fly(Ship()))
+        for leg in ("forward", "all_stop"):
+            found.legs[leg] = [sample._replace(vx=0.8) for sample in found.legs[leg]]
+        self.assertIn("forward.all_stop_time", flight.measure(found))
+
+    def test_turns_are_flown_before_anything_that_leaves_her_moving(self):
+        # Live: a ship still braking from a climb turned at half her rate, because one set of engines did both.
+        maneuvers = [leg.maneuver for leg in flight.PROGRAMME]
+        last_turn = max(n for n, word in enumerate(maneuvers) if word.startswith(("yaw", "pitch", "roll")))
+        first_push = min(maneuvers.index(word) for word in ("forward", "back", "port", "starboard", "up", "down"))
+        self.assertLess(last_turn, first_push)
 
     def test_two_ships_in_one_log_are_told_apart(self):
         found = flight.read_log(fly(Ship(accel=4.0), Ship("strake", engine=9, accel=2.0)))
@@ -253,6 +277,16 @@ class MakingARecording(unittest.TestCase):
         self.assertGreater(accel["spread"], 0)
         self.assertEqual({"overworld", "space"}, set(made["environments"]))
         self.assertEqual((COMMIT, MODULES), (made["commit"], made["modules"]))
+
+    def test_it_says_how_her_helm_was_set(self):
+        self.assertEqual({"lever": "100.0%", "power": "E4 S4 W4", "vertical": "FULL", "climbLimit": "10.0m/s"},
+                         recording()["environments"]["space"]["helm"])
+
+    def test_repeats_with_the_helm_set_differently_are_not_repeats(self):
+        flights = [found for run in (1, 2) for found in flight.read_log(fly(Ship(), run=run))]
+        flights[1].helm["vertical"] = "FINE"
+        with self.assertRaisesRegex(flight.BadRecording, "helm"):
+            flight.recording("endeavour", flights)
 
     def test_one_flight_has_no_spread_and_is_refused(self):
         with self.assertRaisesRegex(flight.BadRecording, "at least 2"):
@@ -370,6 +404,12 @@ class ComparingTwoRecordings(unittest.TestCase):
         with self.assertRaisesRegex(flight.BadRecording, "strake"):
             flight.compare(self.base, other)
 
+    def test_a_ship_flown_on_other_helm_settings_is_not_comparable(self):
+        other = copy.deepcopy(self.base)
+        other["environments"]["space"]["helm"]["vertical"] = "FINE"
+        with self.assertRaisesRegex(flight.BadRecording, "helm.*FULL.*FINE"):
+            flight.compare(self.base, other)
+
     def test_another_programme_is_not_comparable(self):
         other = copy.deepcopy(self.base)
         other["programme"] = "0" * len(other["programme"])
@@ -462,6 +502,10 @@ class TheRecorder(unittest.TestCase):
                 record.identify(server, subject)
             record.fly(server, subjects, 1, COMMIT, MODULES)
         endeavour, halcyon = flight.read_log(server.lines)
+        for flown in (endeavour, halcyon):
+            first = flown.legs[flight.PROGRAMME[0].name][0]
+            self.assertGreater(first.y, 200 + record.CLEAR, "well off her pad before anything is measured")
+            self.assertLess(abs(first.vy), 0.2, "and still")
         self.assertAlmostEqual(4.0, flight.measure(endeavour)["forward.acceleration"]["value"], delta=0.02)
         self.assertAlmostEqual(6.0, flight.measure(halcyon)["forward.acceleration"]["value"], delta=0.02)
         self.assertEqual((2436, 691), (endeavour.blocks, halcyon.blocks))
