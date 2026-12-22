@@ -51,7 +51,7 @@ dev.voidcraft.adapter.fabric.client.mixin.ReceivingLevelScreenTransitionMixin	cl
 dev.voidcraft.adapter.fabric.client.mixin.RenderChunkRegionAppearanceMixin	client	RenderChunkRegion	partly	keep	3	Draws a block's chosen look; new ship drawing must ask for it too
 dev.voidcraft.adapter.fabric.client.mixin.RenderSystemAccessor	client	RenderSystem	no	keep	-	Viewscreen's second view of the world
 dev.voidcraft.adapter.fabric.damage.mixin.ExplosionAccessor	both	Explosion	no	keep	-	Gives a blast and a moving TNT their shield contact
-dev.voidcraft.adapter.fabric.damage.mixin.ExplosionFinalizeMixin	both	Explosion	yes	drop	-	Takes hull blocks back out of a blast's list after Valkyrien Skies put them in; ours are never in it
+dev.voidcraft.adapter.fabric.damage.mixin.ExplosionFinalizeMixin	both	Explosion	partly	keep	4	Keeps a match arena's blocks safe from a blast and hands every blast to shields and hulls; the engine tells it which ships are near, instead of hull blocks in the blast's list
 dev.voidcraft.adapter.fabric.damage.mixin.PrimedTntTickMixin	both	PrimedTnt	no	keep	-	Gives a blast and a moving TNT their shield contact
 dev.voidcraft.adapter.fabric.gravity.mixin.LivingEntityPlanetGravityMixin	both	LivingEntity	no	keep	-	Gravity on Luna and Mars for living things
 dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerGravityMixin	both	ServerGamePacketListenerImpl	partly	keep	3	Tells held crew when the server moves them; loses its Valkyrien Skies teleport case
