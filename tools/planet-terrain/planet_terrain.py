@@ -26,7 +26,11 @@ import hashlib
 import json
 import math
 import os
+import shutil
+import ssl
+import subprocess
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -205,6 +209,22 @@ def dataset_of(manifest, name):
                      + ", ".join(d["id"] for d in manifest["datasets"]))
 
 
+def download(url: str, target: Path) -> None:
+    """Download a URL. Python on Windows cannot fetch a certificate chain's missing intermediate and refuses the PDS
+    host; the system's curl completes the chain and still verifies it. The caller checks the SHA-256 either way."""
+    try:
+        with urllib.request.urlopen(url, timeout=120) as response, open(target, "wb") as out:  # noqa: S310
+            shutil.copyfileobj(response, out, 1 << 20)
+    except urllib.error.URLError as failure:
+        curl = shutil.which("curl")
+        if not isinstance(failure.reason, ssl.SSLCertVerificationError) or curl is None:
+            raise
+        print("        Python could not verify the host's certificate chain; using the system's curl")
+        subprocess.run([curl, "--fail", "--location", "--silent", "--show-error",
+                        "--connect-timeout", "120", "--speed-limit", "1", "--speed-time", "120", "--output", str(target), url],
+                       check=True)
+
+
 def cmd_fetch(args):
     manifest = load_manifest(Path(args.manifest))
     dataset = dataset_of(manifest, args.dataset)
@@ -217,12 +237,7 @@ def cmd_fetch(args):
             continue
         partial = target.with_suffix(target.suffix + ".part")
         print(f"fetch   {f['url']}")
-        with urllib.request.urlopen(f["url"], timeout=120) as response, open(partial, "wb") as out:  # noqa: S310
-            while True:
-                block = response.read(1 << 20)
-                if not block:
-                    break
-                out.write(block)
+        download(f["url"], partial)
         size = partial.stat().st_size
         if size != f["bytes"]:
             partial.unlink()

@@ -1,0 +1,34 @@
+[23:27:18] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp drive armed for Mars. Checking her systems.
+[23:27:18] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp coils charging.
+[23:27:21] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Engineering confirms the warp drive.
+[23:27:27] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp field charged. Awaiting Engineering's confirmation.
+[23:27:28] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Engaging. Warp to Mars.
+[23:27:31] (voidcraft/warp) WARP-DEPART ship=ship#1 request=1 slot=0
+[23:27:31] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] We are at warp.
+[23:27:31] (voidcraft/station) RESEATED the pilot at the helm after the ship moved
+[23:27:39] (voidcraft/warp) WARP-ARRIVE ship=ship#1 request=1 reached=1000 at=WorldPoint[x=-2193230.5955361854, y=128.5, z=631650.1978708362]
+[23:27:39] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Dropping out of warp. Welcome to Mars.
+[23:27:39] (voidcraft/station) RESEATED the pilot at the helm after the ship moved
+[23:27:39] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp coils cooled. The drive is ready to arm.
+[23:27:39] (voidcraft/warp) WARP-PLANET-ENTRY ship=ship#1 body=voidcraft:sol/mars target=beneath pilot=the pilot ack=ACCEPTED
+[23:27:39] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Out of warp beside Mars: entering orbit.
+[23:27:39] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=QUEUED refusal=NONE queue=1 work=0/0 region=SPACE to=1 request accepted
+[23:27:39] (voidcraft/planet) PLANET-REQUEST request enter-orbit sol/mars ship 1 by the pilot: accepted #1
+[23:27:45] (voidcraft/planet) PLANET-COST transfer=1 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=43 invokeToTerminalTicks=34 nativeMs=123.4988 scopedSaveMs=783.9997 journalBytes=198 wallMs=5420.0502
+[23:27:45] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=ARRIVED refusal=NONE queue=0 work=0/0 region=UPPER_ORBIT to=1 in upper orbit, flying relative to the planet
+[23:27:45] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=true: Captured by Mars: upper orbit, flying relative to the planet
+[23:28:01] (voidcraft/planet-landing-tour) LANDTOUR KEY voidcraft.helm.down pressed
+[23:28:06] (voidcraft/planet-landing-tour) LANDTOUR coming down; watching
+[23:28:11] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=5s dim=voidcraft:mars y=22583.5 groundTop=95 block=Block{minecraft:red_sand} screen=HelmConsoleScreen
+[23:28:51] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=45s dim=voidcraft:mars y=17200.7 groundTop=99 block=Block{minecraft:red_sand} screen=HelmConsoleScreen
+[23:29:20] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=true: Low orbit
+[23:29:31] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=85s dim=voidcraft:mars y=10768.7 groundTop=103 block=Block{minecraft:red_sand} screen=HelmConsoleScreen
+[23:30:11] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=125s dim=voidcraft:mars y=5934.6 groundTop=106 block=Block{minecraft:red_sand} screen=HelmConsoleScreen
+[23:30:51] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=165s dim=voidcraft:mars y=2716.1 groundTop=83 block=Block{minecraft:red_sand} screen=HelmConsoleScreen
+[23:31:31] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=205s dim=voidcraft:mars y=1127.6 groundTop=101 block=Block{minecraft:red_sand} screen=HelmConsoleScreen
+[23:32:11] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=245s dim=voidcraft:mars y=690.2 groundTop=100 block=Block{minecraft:red_sand} screen=HelmConsoleScreen
+[23:32:13] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=true: Surface approach: below 512 m
+[23:32:51] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=285s dim=voidcraft:mars y=291.6 groundTop=98 block=Block{minecraft:red_sand} screen=HelmConsoleScreen
+[23:33:29] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=323s dim=voidcraft:mars y=102.0 groundTop=99 block=Block{minecraft:red_sand} screen=HelmConsoleScreen
+[23:33:29] (voidcraft/planet-landing-tour) LANDTOUR LANDED body=mars y=102.0 groundTop=99
+[23:33:36] (voidcraft/planet-landing-tour) LANDTOUR DONE landed=true

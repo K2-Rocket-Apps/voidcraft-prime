@@ -890,6 +890,14 @@ public final class HelmNavigationMapScreen extends Screen {
      * arm}, which the station pipeline decides like any press; they reach the server in that order.
      */
     private void goThere(NavMapView view, List<NavMapView.RouteOption> options) {
+        if (NavMapLayout.offersOrbitHere(view)) {
+            goKey(view, "screen.voidcraft.nav_map.go_orbit", () -> {
+                if (minecraft != null && minecraft.player != null) {
+                    minecraft.player.connection.sendCommand("helm orbit enter");
+                }
+            });
+            return;
+        }
         Optional<NavMapView.RouteOption> best = options.stream().filter(option -> option.fault().isEmpty())
                 .filter(option -> option.preference() == RoutePreference.FASTEST).findFirst()
                 .or(() -> options.stream().filter(option -> option.fault().isEmpty()).findFirst());
@@ -908,11 +916,7 @@ public final class HelmNavigationMapScreen extends Screen {
         String label = warp ? "screen.voidcraft.nav_map.go_warp" : first == LegMode.ORBIT_INSERTION
                 ? "screen.voidcraft.nav_map.go_orbit" : first == LegMode.ASCENT ? "screen.voidcraft.nav_map.go_leave"
                 : "screen.voidcraft.nav_map.go";
-        boolean full = scene3d(view);
-        int w = full ? 150 : 90;
-        int keyX = full ? (sideX - 4) / 2 - w / 2 : mapX + mapWidth - w - 8;
-        int keyY = full ? height - 34 : mapY + mapHeight - 22;
-        addRenderableWidget(ConsoleButton.command(Component.translatable(label), b -> {
+        goKey(view, label, () -> {
                     NavMapClient.order(new CommandPayload.RoutePayload(Optional.of(destination), option.preference(),
                             revision, option.digest()));
                     if (minecraft != null && minecraft.player != null) {
@@ -922,7 +926,16 @@ public final class HelmNavigationMapScreen extends Screen {
                             planet.ifPresent(command -> minecraft.player.connection.sendCommand(command));
                         }
                     }
-                }).accent(GREEN).bounds(keyX, keyY, w, full ? 20 : 16).build());
+                });
+    }
+
+    private void goKey(NavMapView view, String label, Runnable press) {
+        boolean full = scene3d(view);
+        int w = full ? 150 : 90;
+        int keyX = full ? (sideX - 4) / 2 - w / 2 : mapX + mapWidth - w - 8;
+        int keyY = full ? height - 34 : mapY + mapHeight - 22;
+        addRenderableWidget(ConsoleButton.command(Component.translatable(label), b -> press.run()).accent(GREEN)
+                .bounds(keyX, keyY, w, full ? 20 : 16).build());
     }
 
     /**

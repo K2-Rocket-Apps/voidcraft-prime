@@ -76,6 +76,8 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class BridgeStationBlockEntity extends BlockEntity implements MenuProvider {
 
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("voidcraft/station");
+
     /** Engineering's status array size. */
     public static final int ENGINEERING_STATUS_SIZE = 30;
     /** Science's status array size: which array it commands and whether it commands them all. */
@@ -597,6 +599,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             // this is what reports it. Without it the lease lapses five seconds after the last
             // applied command and the flight token goes with it. See PhysicalStationHost.holdSeats.
             host.holdSeats(gateway, now);
+            // ADR-0170 A7: a warp moves the ship and ends every session aboard; whoever still has this console open
+            // (or sits in this chair) has it back once they are placed aboard.
+            host.reseatCarried(gateway, dimensionOf(serverLevel), cellOf(pos), now,
+                    actor -> attends(serverLevel, actor)).forEach(actor -> LOGGER.info(
+                            "RESEATED {} at the {} after the ship moved", actor, role.path()));
             drainSelection(gateway, serverLevel, now);
             refreshData(gateway);
             publishMonitor(serverLevel, monitorWords());
@@ -1099,6 +1106,16 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 }
             }
         }
+    }
+
+    private boolean attends(ServerLevel serverLevel, ActorKey actor) {
+        for (ServerPlayer player : serverLevel.players()) {
+            if (ActorKeys.fromUuid(player.getUUID()).equals(actor)) {
+                return player.isAlive() && !player.isSpectator() && dev.voidcraft.adapter.fabric.computer.SeatedConsoles
+                        .of(player).filter(this::equals).isPresent();
+            }
+        }
+        return false;
     }
 
     /** Where the Helm keypad's words go: the menu on a Helm console, the Helm page on a Conn. */
