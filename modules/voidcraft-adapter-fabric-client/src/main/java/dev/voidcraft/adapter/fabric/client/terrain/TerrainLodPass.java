@@ -308,7 +308,8 @@ public final class TerrainLodPass {
             return;
         }
         view = next;
-        plan = TerrainLodPlan.around(view.x(), view.z(), view.vanillaChunks(), view.coverage(), view.minimumTile());
+        plan = TerrainLodPlan.around(view.x(), view.z(), view.vanillaChunks(), view.coverage(), view.minimumTile(),
+                wideCoverage());
         source.live().interest(view.x(), view.z(), settings.chunks() + 16);
         desired = new HashSet<>(plan.requests());
         prefetched.removeIf(tile -> {
@@ -352,7 +353,8 @@ public final class TerrainLodPass {
             int future = TerrainLodPlan.coverageChunks(
                     view.vanillaChunks(), settings.chunks(), height + lead.y());
             next = allowed ? TerrainFlightPrediction.prefetch(new Point(eye.x, eye.y, eye.z), lead,
-                    view.coverage() * TerrainLodPlan.CHUNK, future * TerrainLodPlan.CHUNK, desired) : List.of();
+                    view.coverage() * TerrainLodPlan.CHUNK, future * TerrainLodPlan.CHUNK, desired, wideCoverage())
+                    : List.of();
         } else if (!allowed) {
             next = List.of();
         }
@@ -365,6 +367,10 @@ public final class TerrainLodPass {
 
     private static Point point(Vector3dc vector) {
         return new Point(vector.x(), vector.y(), vector.z());
+    }
+
+    private boolean wideCoverage() {
+        return settings.chunks() > TerrainLodPlan.STANDARD_CHUNKS;
     }
 
     private void cancelRequests(java.util.function.Predicate<Tile> remove) {
@@ -624,34 +630,7 @@ public final class TerrainLodPass {
     private void selectDrawable() {
         drawable.clear();
         uncovered.clear();
-        int drawBudget = drawLimit();
-        int extra = Math.max(0, drawBudget - plan.regions().size());
-        for (TerrainLodPlan.Region region : plan.regions()) {
-            if (drawable.size() >= drawBudget) {
-                uncovered.add(region.root());
-                continue;
-            }
-            int sectionCost = region.sections().size() - 1;
-            if (sectionCost <= extra && region.sections().stream().allMatch(s -> cache.containsKey(s.parent()))) {
-                extra -= sectionCost;
-                for (TerrainLodPlan.Section section : region.sections()) {
-                    int cost = section.leaves().size() - 1;
-                    if (cost <= extra && section.leaves().stream().allMatch(cache::containsKey)) {
-                        section.leaves().forEach(leaf -> drawable.add(cache.get(leaf)));
-                        extra -= cost;
-                    } else {
-                        drawable.add(cache.get(section.parent()));
-                    }
-                }
-                continue;
-            }
-            GpuTile parent = cache.get(region.root());
-            if (parent == null) {
-                uncovered.add(region.root());
-            } else {
-                drawable.add(parent);
-            }
-        }
+        plan.selectReady(drawLimit(), cache::containsKey, tile -> drawable.add(cache.get(tile)), uncovered::add);
     }
 
     private int drawLimit() {

@@ -4,7 +4,7 @@ package dev.voidcraft.client.graphics;
 public record TerrainLodSettings(
         int chunks, int gpuMiB, int uploadsPerFrame, int pendingMeshes, int drawsPerFrame, int samplingDutyPercent,
         int targetFps) {
-    public static final int MAX_CHUNKS = 192;
+    public static final int MAX_CHUNKS = 512;
     public static final int DEFAULT_SAMPLING_DUTY = 35;
 
     public TerrainLodSettings(int chunks, int gpuMiB, int uploadsPerFrame, int pendingMeshes, int drawsPerFrame) {

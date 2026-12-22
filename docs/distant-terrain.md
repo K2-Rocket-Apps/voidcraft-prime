@@ -11,7 +11,7 @@ local resource budgets.
 
 | Field | Default | Range |
 | --- | ---: | ---: |
-| `chunks` | 0 (off) | 0–192 |
+| `chunks` | 0 (off) | 0–512 |
 | `gpuMiB` | 32 | 8–128 |
 | `uploadsPerFrame` | 2 | 1–6 |
 | `pendingMeshes` | 16 | 4–32 |
@@ -70,6 +70,11 @@ are ready. Flat detailed cells
 use two triangles. Terrain coverage expands in altitude bands up to the configured visual distance, and
 high flights preserve a wider view with coarser distant detail. The native overlap still draws behind opaque
 vanilla and ship depth. The terrain shader uses the installed Minecraft block atlas and biome tints.
+
+Settings above 192 chunks use 1,024 m outer coverage tiles. Their edges use the same height and material samples
+as the normal 512 m tiles. Near fallback tiles only give way when all four ordinary coverage tiles are ready and
+fit the draw budget. The configured distance is a maximum. Coverage can be shorter during cold loads or when the
+draw or GPU memory budget cannot hold every needed tile. Hardware qualification for the largest settings is pending.
 
 ## Predictive streaming
 

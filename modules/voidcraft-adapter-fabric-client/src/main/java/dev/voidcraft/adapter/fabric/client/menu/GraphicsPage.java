@@ -92,7 +92,7 @@ final class GraphicsPage implements MenuPage {
                     value -> currentTargets().withHullSparksPerTick(value));
         });
         form.card(text("terrain.card"), () -> {
-            TreeSet<Integer> distances = new TreeSet<>(List.of(0, 32, 64, 96, 128, 192));
+            TreeSet<Integer> distances = new TreeSet<>(List.of(0, 32, 64, 96, 128, 192, 256, 384, 512));
             distances.add(settings.terrainLod().chunks());
             List<Integer> values = List.copyOf(distances);
             List<Component> options = values.stream()
