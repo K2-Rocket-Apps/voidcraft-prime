@@ -606,6 +606,18 @@ class DerivingTolerances(unittest.TestCase):
             alarms += sum(len(flight.compare(*pair)) for pair in zip(base, other))
         self.assertEqual(0, alarms, "of 4,800 comparisons of ships that did not change")
 
+    def test_a_ship_that_tumbles_does_not_widen_what_the_others_are_allowed(self):
+        wild = recording(accel=5.0, jitter=0.3)
+        for here in wild["environments"].values():
+            here["boots"] = ["a", "b"]
+            here["measurements"]["keeps_level"]["values"] = [0, 0]
+        flight.pool_tolerances([wild])
+        ships = fleet(recording())
+        alone = self.tolerance(ships[0])
+        flight.pool_tolerances(ships + [wild])
+        self.assertEqual(alone, self.tolerance(ships[0]))
+        self.assertGreater(self.tolerance(wild), 50 * alone, "and she is allowed her own")
+
     def test_a_block_count_and_a_unit_have_no_tolerance(self):
         self.assertEqual(0, self.tolerance(recording(), "blocks"))
 
@@ -655,7 +667,12 @@ class FakeServer:
             if self.standing > 6:
                 return self.out("6 spawned ships already stand, the most this server holds; /voidcraftdev ship despawn"
                                 " <number|all> takes one away")
-        if said[0] == "forceload":
+        if said[:2] == ["vs", "teleport"]:
+            ship, = (ship for ship in self.ships if said[2] == f"@v[id={ship.engine}]")
+            assert command.endswith(" (0 0 0) (0 0 0) (0 0 0)"), command  # upright, still and not turning
+            ship.at, ship.v = [float(value) for value in said[3:6]], [0.0] * 3
+            ship.angle, ship.w, ship.tumbling = [0.0] * 3, [0.0] * 3, False
+        elif said[0] == "forceload":
             pass
         elif said[:3] == ["voidcraftdev", "ship", "spawn"]:
             self.out(f"[SPAWN] {said[3]} built: {self.laid} blocks, 64 components discovered")
@@ -774,6 +791,33 @@ class TheRecorder(unittest.TestCase):
         for leg in ("reverse_rest", "up_rest", "down_rest", "forward_rest"):
             samples = flown.legs[leg]
             self.assertLess((samples[-1].step - samples[0].step) * STEP, 45.0, leg)
+
+    def test_a_ship_that_leans_or_turns_is_set_level_before_each_push(self):
+        # Live: a corvette has nothing to stop a turn with. After the first she was never level again, so nothing said
+        # how she goes ahead or astern.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("tow-corvette", tumbles=True, brake=0.05), Ship("halcyon", engine=9)])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            subjects = [record.identify(server, record.Subject(name, "SPACE", number))
+                        for number, name in enumerate(("tow-corvette", "halcyon"), 1)]
+            record.fly(server, subjects, 1, COMMIT, MODULES)
+        corvette, halcyon = flight.read_log(server.lines)
+        self.assertEqual((("up",), ()), (corvette.levelled, halcyon.levelled))
+        moved = [command for command in server.sent if "teleport" in command]
+        self.assertEqual(1, len(moved), moved)
+        self.assertRegex(moved[0], r"^execute in voidcraft:space run vs teleport @v\[id=7\] \S+ \S+ \S+ \(0 0 0\)")
+        for push in ("up", "down", "forward", "forward_again"):
+            start = corvette.legs[push][0]
+            self.assertLess(max(abs(start.pitch), abs(start.roll), flight.turning(start)), 1.0, push)
+        measured = flight.measure(corvette)
+        self.assertAlmostEqual(4.0, measured["forward.acceleration"]["value"], delta=0.02)
+        self.assertEqual((0, 1), tuple(flight.measure(each)["keeps_level"]["value"] for each in (corvette, halcyon)))
+        still = [sample for sample in corvette.legs["reverse_rest"] if math.hypot(sample.vx, sample.vz) < 0.5]
+        self.assertEqual([], still, "being set still is not stopping")
+        with tempfile.TemporaryDirectory() as folder:
+            flight.write_raw(pathlib.Path(folder) / "raw", corvette)
+            self.assertEqual(("up",), flight.read_raw(pathlib.Path(folder) / "raw").levelled)
 
     def test_a_ship_that_cannot_leave_the_ground_is_left_standing_and_said_to(self):
         record = load("ship-flight-baseline")
@@ -1002,6 +1046,9 @@ class TheReadmesTable(unittest.TestCase):
     def test_a_hull_without_engines_and_one_nobody_could_count(self):
         row = self.row(recording(engines=0), "space")
         self.assertEqual("no engines", row["forward m/s^2"])
+        level = recording()
+        level["environments"]["space"]["measurements"]["keeps_level"]["mean"] = 0
+        self.assertEqual("endeavour (1)", self.row(level, "space")["ship"])
         row = self.row(recording(lift=0.0), "overworld")
         self.assertEqual("does not lift off", row["forward m/s^2"])
         row = self.row(recording(tumbles=True), "space")
