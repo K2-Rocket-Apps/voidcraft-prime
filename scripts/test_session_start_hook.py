@@ -130,8 +130,21 @@ class SessionStartHookTest(unittest.TestCase):
         self.assertEqual(3, self.built())
 
     def test_the_environment_file_gets_each_line_once(self):
-        for _ in range(3):
-            self.run_hook()
+        self.run_hook()
+        hooks = [self.start() for _ in range(3)]
+        for hook in hooks:
+            hook.communicate(timeout=30)
+        self.check_environment_file()
+
+    def test_hooks_that_fire_together_write_each_line_once(self):
+        for round_number in range(5):
+            self.env_file = self.env["CLAUDE_ENV_FILE"] = os.path.join(self.root, f"env-{round_number}.sh")
+            hooks = [self.start() for _ in range(6)]
+            for hook in hooks:
+                hook.communicate(timeout=30)
+            self.check_environment_file()
+
+    def check_environment_file(self):
         with open(self.env_file, encoding="utf-8") as lines:
             written = lines.read().splitlines()
         self.assertEqual(sorted(set(written)), sorted(written))

@@ -44,18 +44,22 @@ cd "${CLAUDE_PROJECT_DIR}"
 
 JDK17_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
 
-# Every firing may have an environment file of its own, so this comes before the
-# lock; one file gets each line once.
-for line in "export JAVA_HOME=${JDK17_HOME}" "export PATH=${JDK17_HOME}/bin:\$PATH"; do
-  grep -qxF -- "${line}" "${CLAUDE_ENV_FILE}" 2>/dev/null || echo "${line}" >> "${CLAUDE_ENV_FILE}"
-done
-
-# --- One at a time ----------------------------------------------------------
-# Kept outside the repository, so no checkout or clean removes it. Gradle
-# inherits descriptor 9, so the lock is held until the build itself ends even
-# when this script is stopped first (asyncTimeout above).
+# Kept outside the repository, so no checkout or clean removes it.
 STATE_DIR="${XDG_CACHE_HOME:-${HOME}/.cache}/voidcraft-prime"
 mkdir -p "${STATE_DIR}"
+
+# Every firing may have an environment file of its own, so each one does this,
+# in turn; one file gets each line once.
+(
+  flock 8
+  for line in "export JAVA_HOME=${JDK17_HOME}" "export PATH=${JDK17_HOME}/bin:\$PATH"; do
+    grep -qxF -- "${line}" "${CLAUDE_ENV_FILE}" 2>/dev/null || echo "${line}" >> "${CLAUDE_ENV_FILE}"
+  done
+) 8>"${STATE_DIR}/session-start.env.lock"
+
+# --- One at a time ----------------------------------------------------------
+# Gradle inherits descriptor 9, so the lock is held until the build itself ends
+# even when this script is stopped first (asyncTimeout above).
 exec 9>"${STATE_DIR}/session-start.lock"
 if ! flock -n 9; then
   echo "Another session-start hook is already preparing this machine; not starting a second build."
@@ -63,7 +67,6 @@ if ! flock -n 9; then
 fi
 
 # --- JDK 17 (ADR-0001 / CONTRIBUTING.md "Prerequisites") --------------------
-
 if [ ! -x "${JDK17_HOME}/bin/java" ]; then
   echo "Installing OpenJDK 17 (headless)..."
   apt-get update -qq
