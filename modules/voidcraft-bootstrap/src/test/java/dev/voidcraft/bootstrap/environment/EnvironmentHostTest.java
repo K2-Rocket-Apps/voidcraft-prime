@@ -128,6 +128,21 @@ class EnvironmentHostTest {
     }
 
     @Test
+    @DisplayName("a hull above the warm band delivers its degrees above warm to the reactors")
+    void ambientHeatFollowsTheHull() {
+        EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
+        ShipKey ship = new ShipKey(8);
+        assertEquals(0, host.ambientHeat(ship));
+        host.runtime().book().sample(ship, 20L, StellarExposure.NONE, EnvironmentProtection.NONE,
+                EnvironmentTuning.defaults());
+        host.runtime().book().restore(ship, ShipThermalState.atCelsius(120.0, 60.0), CrewDoseState.NONE, 20L);
+        host.runtime().book().sample(ship, 40L, StellarExposure.NONE, EnvironmentProtection.NONE,
+                EnvironmentTuning.defaults());
+        int heat = host.ambientHeat(ship);
+        assertTrue(heat > 0, "hull still above warm after one cooling sample, heat " + heat);
+    }
+
+    @Test
     @DisplayName("the inspect line names the shelter and what the flux would be without it")
     void telemetryNamesTheShelter() {
         EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);

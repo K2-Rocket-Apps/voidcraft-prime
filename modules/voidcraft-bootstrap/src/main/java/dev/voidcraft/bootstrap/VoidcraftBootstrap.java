@@ -4674,6 +4674,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             java.util.Optional<dev.voidcraft.model.power.PowerAllocationView> environmentAllocation =
                     active.powerDriver().solvePower(ship, active.ships().tick());
             environmentAllocation.ifPresent(allocation -> active.repairDriver().observePowerOverload(allocation));
+            dev.voidcraft.bootstrap.environment.EnvironmentHost reactorHeat = environment;
+            if (reactorHeat != null) {
+                // P5, before the thermal step: last sample's hull heat, which the cooling loop rejects.
+                active.powerDriver().setExternalHeat(ship.ship(), reactorHeat.ambientHeat(ship.ship()));
+            }
             var thermal = active.powerDriver().solveThermal(ship, active.ships().tick());
             dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glow = emissive;
             if (glow != null) {

@@ -268,6 +268,31 @@ public final class EnvironmentHost {
     }
 
     /**
+     * Heat the previous sample's hull delivers to the reactors this tick.
+     *
+     * <p>Zero at or below the warm band, and zero when this run has not sampled the ship.
+     * Above warm, the heat is the hull's degrees above warm, rounded.
+     *
+     * @param ship the ship
+     * @return the ambient heat, never negative
+     */
+    public int ambientHeat(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        if (!persist) {
+            return 0;
+        }
+        return runtime.book().reading(ship)
+                .map(reading -> {
+                    double hull = reading.sample().thermal().hullCelsius();
+                    if (hull <= tuning.warmCelsius()) {
+                        return 0;
+                    }
+                    return (int) Math.round(hull - tuning.warmCelsius());
+                })
+                .orElse(0);
+    }
+
+    /**
      * Claims this tick's thermal interval so P7 can submit hull energy before the damage queue
      * resolves. The first time a band is seen, the interval waits. Call from P7. {@link #harm}
      * consumes the claim; a harness that only calls {@code harm} claims there instead.

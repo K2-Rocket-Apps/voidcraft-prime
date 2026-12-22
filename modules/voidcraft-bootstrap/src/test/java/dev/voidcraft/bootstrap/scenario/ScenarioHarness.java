@@ -1139,6 +1139,9 @@ final class ScenarioHarness {
             Optional<dev.voidcraft.model.power.PowerAllocationView> solved =
                     timeValue("P5 power.solvePower", () -> powerDriver.solvePower(ship, tick));
             solved.ifPresent(repairs::observePowerOverload);
+            if (environment != null) {
+                powerDriver.setExternalHeat(ship.ship(), environment.ambientHeat(ship.ship()));
+            }
             time("P5 power.solveThermal", () -> powerDriver.solveThermal(ship, tick));
             time("P6 shield.step", () -> shieldDriver.step(ship, tick));
             if (environment != null) {

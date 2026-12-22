@@ -44,3 +44,7 @@ Rejected: scaling Sol's flux down to fit the map (it would take Mercury's danger
 ## Amendment 3 — environmental hull damage
 
 Damage-band heat is a real damage kind, `ENVIRONMENT`, with its own ingress. The kind is appended so persisted ordinals stay valid. It walks a ray and proposes no secondary blast. The ingress skips the weapon shield boundary because the thermal model already applied the shield's block; asking again would let a raised bubble erase hull damage the heat had already earned. Polarization still applies. Default energy is 30 so ablative plate loses one integrity per interval. The ray is one walk per ship per damage interval, not a block scan.
+
+## Amendment 4 — reactor ambient heat
+
+A hull above the warm band adds heat to `ReactorMath` as an explicit `heatIn` term. The five-argument tick stays at zero so the conservation tests keep their inputs. Cooling already on the reactor rejects the added heat; no radiator block is invented. The thermal step runs before the sample, so the term uses the previous sample.
