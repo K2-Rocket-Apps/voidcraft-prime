@@ -39,8 +39,8 @@ It compiles with the witness in, records Loom's launches with `verification/issu
 takes the witness out again and starts the three JVMs without Gradle (about 1.25 GB of heap for the server and 1 GB for
 each client). Run no other Gradle work in this checkout until it ends: the JVMs run from its build outputs.
 
-Runs so far, 2026-12-22, software rendering on a machine shared with other work. Neither reached the end, both because
-of the script:
+Runs so far, 2026-12-22, software rendering on a machine shared with other work. None reached the end, each because of
+the script:
 
 1. `run1`: the first warp passed: off while charging and off in the spin-up, the server told WarpLeave in the second it
    moved them, the client drew no stretch, tunnel, flash or strip, and it was sent the departure as seen from outside.
@@ -48,6 +48,11 @@ of the script:
 2. `run2`: the first warp passed again. In the second, 11 s of wall time was fewer than 200 server ticks on the loaded
    machine, so the watch put WarpLeave back aboard (`WARP-REPLACE ... 60 m ... put back aboard (1/5)`), as Amendment 3
    means it to. The script now counts the server's ticks.
+3. `run3`: WarpLeave's client was still behind its "Loading terrain" screen when the script began. The server told it it
+   had left, and within the second that it was aboard again, because by then the server did have it aboard: WarpStay's
+   picture shows its body back on the same spot, turned to the teleport's heading. What undid the teleport was not
+   found. The script now waits for both loading screens, and stops with that reason if the server does not have the
+   player where the teleport put them.
 
 Stepping off in transit has therefore not been shown live. In `run2` WarpLeave was told it had left a second time, one
 tick after being teleported back aboard: the server had it at the old place for that tick. It was told it was aboard

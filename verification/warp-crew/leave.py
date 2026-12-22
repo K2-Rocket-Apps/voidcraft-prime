@@ -150,10 +150,37 @@ def look(tag, *names):
         wait(clients[name][1], rf"VISUALS-WITNESS {last} ", 60)
 
 
+def loaded():
+    """Waits until neither client is behind a loading screen: one that still is can have a teleport undone."""
+    global sequence
+    for name, (game, log) in clients.items():
+        end = time.monotonic() + 300
+        while True:
+            sequence += 1
+            with (game / "visuals-witness-control.txt").open("a") as control:
+                control.write(f"{sequence} screen loaded-{sequence}\n")
+            if wait(log, rf"VISUALS-WITNESS SCREEN loaded-{sequence} (\S+)", 60).group(1) == "none":
+                break
+            if time.monotonic() > end:
+                raise RuntimeError(f"{name} never got past its loading screen")
+            time.sleep(1)
+
+
 def step_off(tag):
     """WarpLeave, 60 m off her port beam and facing her: outside any bubble, and near enough to watch her go."""
     send(f"say LEAVE {tag}")
+    since = size(server_log)
     send(f"execute as {LEAVE} at @s run tp @s ~60 ~4 ~ 90 0")
+    return float(wait(server_log, rf"Teleported {LEAVE} to (-?[\d.]+), ", 10, since).group(1))
+
+
+def still_off(x):
+    """The run means nothing if the server has the player anywhere but where the teleport put them."""
+    since = size(server_log)
+    send(f"data get entity {LEAVE} Pos")
+    now = float(wait(server_log, rf"{LEAVE} has the following entity data: \[(-?[\d.]+)d", 10, since).group(1))
+    if abs(now - x) > 8:
+        raise RuntimeError(f"the teleport off her was undone: {LEAVE} was put at x={x} and the server has x={now}")
 
 
 def step_aboard(tag):
@@ -192,6 +219,7 @@ def run():
         wait(clients[name][1], "VISUALS-WITNESS JOINED", 400)
         send(f"gamemode creative {name}")
         send(f"execute in voidcraft:space run tp {name} {x}.5 {y + 2} {z + 10}.5 0 0")
+    loaded()
     time.sleep(10)
 
     print("Warp 1: off and on again while she charges, then off in the spin-up", flush=True)
@@ -199,9 +227,10 @@ def run():
     charge(ship, "voidcraft:centauri")
     until_state(LEAVE, "CHARGING", leave)
     look("aboard-charging")
-    step_off("charging")
+    x = step_off("charging")
     wait(clients[LEAVE][1], "WARP-CLIENT left ", 10, leave)
     look("off-charging")
+    still_off(x)
     leave = size(clients[LEAVE][1])
     step_aboard("charging")
     until_state(LEAVE, "(CHARGING|READY)", leave, 10)
@@ -211,9 +240,10 @@ def run():
     leave, engaged = size(clients[LEAVE][1]), size(server_log)
     order(ship, "engage")
     until_state(LEAVE, "ENGAGING", leave, 10)
-    step_off("spinup")
+    x = step_off("spinup")
     wait(clients[LEAVE][1], "WARP-CLIENT left ", 5, leave)
     look("off-spinup", LEAVE)
+    still_off(x)
     until_state(STAY, "TRANSIT", stay, 60)
     time.sleep(3)
     look("transit-1")
