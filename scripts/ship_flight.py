@@ -109,11 +109,26 @@ class Flight:
     env: str
     run: int
     blocks: int
+    commit: str
+    modules: str
     legs: dict
 
     @property
     def what(self):
         return f"{self.ship} in {ENVIRONMENTS.get(self.env, self.env)}, run {self.run}"
+
+    def header(self):
+        return (f"ship={self.ship} env={self.env} run={self.run} blocks={self.blocks} commit={self.commit}"
+                f" modules={self.modules}")
+
+
+def _from_header(text):
+    said = dict(pair.split("=", 1) for pair in text.split())
+    try:
+        return Flight(said["ship"], said["env"], int(said["run"]), int(said["blocks"]), said["commit"],
+                      said["modules"], {})
+    except (KeyError, ValueError) as bad:
+        raise BadRecording(f"not a flight's header, {bad}: {text}") from bad
 
 
 # ---------------------------------------------------------------------------------------------- reading a server log
@@ -144,14 +159,14 @@ def read_log(lines):
         if mark:
             kind, name, rest = mark.groups()
             if kind == "SHIP":
-                said = dict(pair.split("=", 1) for pair in rest.split())
-                key = (name, said["env"], int(said["run"]))
+                engine, rest = rest.strip().split(" ", 1)
+                flown = _from_header(f"ship={name} {rest}")
+                key = (name, flown.env, flown.run)
                 if key in flights:
-                    raise BadRecording(f"{name} was flown twice under one name: {rest.strip()}")
-                if said["env"] not in ENVIRONMENTS:
-                    raise BadRecording(f"{name}: no such env as {said['env']}")
-                flights[key] = Flight(name, said["env"], int(said["run"]), int(said["blocks"]), {})
-                by_engine[int(said["engine"])] = flights[key]
+                    raise BadRecording(f"{name} was flown twice under one name: {rest}")
+                if flown.env not in ENVIRONMENTS:
+                    raise BadRecording(f"{name}: no such env as {flown.env}")
+                flights[key] = by_engine[int(engine.removeprefix("engine="))] = flown
                 order.append(key)
                 leg = None
             elif kind == "LEG":
@@ -316,7 +331,7 @@ def measure(flight):
 def write_raw(path, flight):
     """Every sample as compressed CSV; the same flight always gives the same bytes."""
     text = io.StringIO()
-    text.write(f"# {FORMAT} ship={flight.ship} env={flight.env} run={flight.run} blocks={flight.blocks}\n")
+    text.write(f"# {FORMAT} {flight.header()}\n")
     rows = csv.writer(text, lineterminator="\n")
     rows.writerow(("leg",) + Sample._fields)
     for leg, samples in flight.legs.items():
@@ -335,16 +350,15 @@ def read_raw(path):
             lines = packed.read().splitlines()
     except (OSError, EOFError, UnicodeDecodeError) as bad:
         raise BadRecording(f"{path} cannot be read whole: {bad}") from bad
-    head = re.fullmatch(r"# (\S+) ship=(\S+) env=(\w+) run=(\d+) blocks=(\d+)", lines[0] if lines else "")
-    if not head or head.group(1) != FORMAT or lines[-1] != "# end":
+    if not lines or not lines[0].startswith(f"# {FORMAT} ") or lines[-1] != "# end":
         raise BadRecording(f"{path} is not a whole {FORMAT} file")
-    legs = {}
+    flight = _from_header(lines[0].removeprefix(f"# {FORMAT} "))
     for row in csv.reader(lines[2:-1]):
-        legs.setdefault(row[0], []).append(Sample(int(row[1]), int(row[2]), *map(float, row[3:])))
-    return Flight(head.group(2), head.group(3), int(head.group(4)), int(head.group(5)), legs)
+        flight.legs.setdefault(row[0], []).append(Sample(int(row[1]), int(row[2]), *map(float, row[3:])))
+    return flight
 
 
-# ----------------------------------------------------------------------------------------- recordings and comparing them
+# ------------------------------------------------------------------------------------ recordings and comparing them
 
 def _scatter(name, values):
     """The standard deviation of repeats: a share of the mean for most, an amount for what should be nothing."""
@@ -368,18 +382,28 @@ def _summary(name, values, fleet_scatter):
             "tolerance": round(_tolerance(name, values, fleet_scatter), 6)}
 
 
-def recording(ship, flights, commit, **about):
+def ticks_a_second(flight):
+    """The slowest and the fastest leg, in server ticks for each second of the ship's physics; 20 is on time."""
+    paces = [(timed[-1][1].tick - timed[0][1].tick) / timed[-1][0] for timed in _legs(flight).values()]
+    return [round(min(paces), 2), round(max(paces), 2)]
+
+
+def recording(ship, flights, sources=()):
     """One ship's recording from two or more flights in each environment.
 
     A measurement only some repeats could make, such as the time to stop of a ship that stopped once, is not a
     property of the ship: it is listed under `unrepeatable` and never compared.
+
+    :param sources: what to say of where each flight's samples are kept
     """
-    made = {"format": FORMAT, "ship": ship, "commit": commit, "programme": programme_digest(), **about,
-            "environments": {}}
+    if len({flight.modules for flight in flights}) != 1:
+        raise BadRecording(f"{ship} was flown on different code: {sorted({f.modules for f in flights})}")
+    made = {"format": FORMAT, "ship": ship, "commit": flights[-1].commit, "modules": flights[-1].modules,
+            "programme": programme_digest(), "flights": list(sources), "environments": {}}
     for env in sorted({flight.env for flight in flights}):
         measured = [measure(f) for f in sorted((f for f in flights if f.env == env), key=lambda f: f.run)]
         if len(measured) < 2:
-            raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: {len(measured)} repeat, and a spread needs at least 2")
+            raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: {len(measured)} repeat, not at least 2")
         here = made["environments"][ENVIRONMENTS[env]] = {"measurements": {}, "unrepeatable": {}}
         for name in MEASURES:
             values = [round(m[name]["value"], 6) for m in measured if name in m]
@@ -416,7 +440,7 @@ def check(made):
     """
     if not isinstance(made, dict) or made.get("format") != FORMAT:
         raise BadRecording(f"not a {FORMAT} recording")
-    for field in ("ship", "commit", "programme", "environments"):
+    for field in ("ship", "commit", "modules", "programme", "environments"):
         if not made.get(field):
             raise BadRecording(f"the recording has no {field}")
     for env, here in made["environments"].items():

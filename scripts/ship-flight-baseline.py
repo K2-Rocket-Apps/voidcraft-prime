@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Record how ships fly on a real headless dedicated server, for scripts/ship-flight-compare.py to compare later.
+
+    python3 scripts/ship-flight-baseline.py fly --ships endeavour halcyon --runs 1 2
+    python3 scripts/ship-flight-baseline.py write
+
+`fly` boots one server for each batch and run, spawns each ship fresh in the overworld and in voidcraft:space, flies
+the programme in ship_flight.py through `/voidcraftdev helm`, and keeps every `inspect flight` sample. `write` turns
+the kept samples into one JSON file a ship, with tolerances from the scatter of all of them. It only uses developer
+commands that exist; it changes nothing the ships do. Run nothing else on the machine meanwhile.
+"""
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import re
+import signal
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import planet_live  # noqa: E402
+import ship_flight as flight  # noqa: E402
+
+ROOT = planet_live.ROOT
+OUT = ROOT / "verification/ship-engine/flight-baseline"
+WORLD = "ship-flight-baseline"
+
+# (dimension prefix, base x, base y, base z); ships stand in a row along x and all fly south, so none meets another.
+PLACES = {"ATMOSPHERE": ("", 4000, -60, 4000), "SPACE": ("execute in voidcraft:space run ", -6000, 100, -6000)}
+APART = 1500
+SHIPS = ("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "halcyon", "strake", "drone", "bastion",
+         "horizon", "thessaly", "concordance", "aeternum", "tempest")
+
+
+class Server(planet_live.Server):
+    """The planet rig's server, which on a timeout stops only the processes this script started."""
+
+    def write_properties(self, fresh):
+        super().write_properties(fresh)
+        with (planet_live.RUN / "server.properties").open("a") as properties:
+            # Building a large hull can hold a tick longer than the watchdog allows; that is not a crash.
+            properties.write("max-tick-time=-1\n")
+
+    def kill(self):
+        ours, waiting = [], [self.process.pid]
+        while waiting:
+            pid = waiting.pop()
+            ours.append(pid)
+            found = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split()
+            waiting += map(int, found)
+        for pid in ours:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        self.process.wait(30)
+
+
+class Failed(Exception):
+    """This boot cannot give a recording, and why."""
+
+
+def expect(server, pattern, timeout, since, what):
+    found = server.wait(pattern, timeout, since)
+    if not found:
+        raise Failed(f"{what} within {timeout} s")
+    return found
+
+
+class Subject:
+    """One spawned ship: her server number, and her latest physics step and server tick."""
+
+    def __init__(self, name, env, number):
+        self.name, self.env, self.number, self.engine, self.blocks = name, env, number, None, None
+        self.step = self.speed = self.static = None
+
+
+def spawn(server, name, env, index, timeout):
+    prefix, x, y, z = PLACES[env]
+    x += APART * index * (1 if x > 0 else -1)
+    server.send(f"{prefix}forceload add {x - 120} {z - 120} {x + 120} {z + 120}")
+    since = server.mark()
+    server.send(f"{prefix}voidcraftdev ship spawn {name} {x} {y} {z}")
+    found = expect(server, r"spawned as ship#(\d+)|\[SPAWN\].*(?:FAILED|refused|stopped)|cannot spawn", timeout, since,
+                   f"{name} was not built in {env}")
+    if not found.group(1):
+        raise Failed(f"{name} in {env}: {found.string}")
+    return Subject(name, env, int(found.group(1)))
+
+
+def look(server, subjects, since):
+    """Read what the log has said about each ship since a mark, and return the new mark."""
+    end = server.mark()
+    static = current = None
+    for line in server.lines[since:end]:
+        if "7 body: " in line:
+            static = "static=true" in line
+        found = re.search(r"6 physics consumed: engineShip=(\d+) .*physTick=(\d+)", line)
+        if found:
+            current = next((s for s in subjects if s.engine == int(found.group(1))), None)
+            if current:
+                current.step = int(found.group(2))
+        found = re.search(r"\| v \((\S+), (\S+), (\S+)\) m/s", line)
+        if found and current:
+            current.speed = sum(float(v) ** 2 for v in found.groups()) ** 0.5
+            current.static = static
+    return end
+
+
+def identify(server, subject):
+    since = server.mark()
+    server.send(f"voidcraftdev inspect flight {subject.number}")
+    subject.engine = int(expect(server, r"physics consumed: engineShip=(\d+)", 60, since,
+                                f"{subject.name} has no flight probe").group(1))
+    since = server.mark()
+    server.send(f"voidcraftdev lint {subject.number} ship-patrol")
+    found = expect(server, r"class\.blocks: .* found ([\d,]+)$", 60, since, f"{subject.name} was not counted")
+    subject.blocks = int(found.group(1).replace(",", ""))
+    return subject
+
+
+def poll(server, subjects, seconds, every=0.1):
+    """Sample every ship until each has flown this many seconds of her own physics."""
+    since = server.mark()
+    started = {}
+    patience = 30 + 10 * seconds
+    limit = time.monotonic() + patience
+    while True:
+        for subject in subjects:
+            server.send(f"voidcraftdev inspect flight {subject.number}")
+        time.sleep(every)
+        since = look(server, subjects, since)
+        for subject in subjects:
+            if subject.step is not None:
+                started.setdefault(subject.engine, subject.step)
+        if all(s.engine in started and (s.step - started[s.engine]) * flight.STEP >= seconds for s in subjects):
+            return
+        if time.monotonic() > limit:
+            raise Failed(f"a leg of {seconds} s was not over after {patience} s")
+
+
+def order(server, subjects, maneuver):
+    for subject in subjects:
+        server.send(f"voidcraftdev helm {subject.number} {maneuver}")
+
+
+def fly(server, subjects, run, commit, modules):
+    # Off her pad and clear of the ground, then still: the programme starts from a hover.
+    order(server, subjects, "up")
+    poll(server, subjects, 4)
+    order(server, subjects, "stop")
+    poll(server, subjects, 10)
+    for subject in subjects:
+        server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} env={subject.env} run={run}"
+                    f" blocks={subject.blocks} commit={commit} modules={modules}")
+    for leg in flight.PROGRAMME:
+        server.send(f"say FLIGHTBASE LEG {leg.name}")
+        for subject in subjects:
+            server.send(f"voidcraftdev inspect flight {subject.number}")
+        order(server, subjects, leg.maneuver)
+        poll(server, subjects, leg.seconds)
+    for subject in subjects:
+        server.send(f"say FLIGHTBASE END {subject.name}")
+    if not server.wait(f"FLIGHTBASE END {subjects[-1].name}", 30):
+        raise Failed("the server did not reach the end of the flight")
+
+
+def code():
+    """What is being flown: the commit, and the tree of the modules, which is the same whatever the branch is called."""
+    def git(*arguments):
+        return subprocess.run(["git", *arguments], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+    if git("status", "--porcelain", "--", "modules", "build.gradle", "gradle"):
+        raise Failed("the mod has uncommitted changes, so no commit names what would be flown")
+    return git("rev-parse", "HEAD"), git("rev-parse", "HEAD:modules")
+
+
+def boot(ships, envs, run, heap, log):
+    commit, modules = code()
+    log.unlink(missing_ok=True)
+    server = Server(WORLD, log, planet_live.free_port(), [f"-Dvoidcraft.runHeap={heap}"])
+    server.write_properties(fresh=True)
+    server.start()
+    try:
+        expect(server, r"For help, type", 900, 0, "the server did not start")
+        subjects = [spawn(server, name, env, i, 900) for env in envs for i, name in enumerate(ships)]
+        for subject in subjects:
+            identify(server, subject)
+        fly(server, subjects, run, commit, modules)
+        if server.stop() != 0:
+            raise Failed("the server did not exit cleanly")
+    finally:
+        if server.alive():
+            server.kill()
+
+
+def keep(out, flights):
+    """Keep each flight's samples, once they have been shown to give every measurement."""
+    (out / "raw").mkdir(parents=True, exist_ok=True)
+    for found in flights:
+        path = out / "raw" / f"{found.ship}-{flight.ENVIRONMENTS[found.env]}-{found.run}.csv.gz"
+        if path.exists():
+            raise Failed(f"{path} is already there; name another run, or move it away")
+        flight.measure(found)
+        flight.write_raw(path, found)
+
+
+def write(out):
+    """Turn every kept flight into one recording a ship, and return the ships written."""
+    flown = {}
+    for path in sorted((out / "raw").glob("*.csv.gz")):
+        found = flight.read_raw(path)
+        flown.setdefault(found.ship, []).append((path, found))
+    made = [flight.recording(ship, [found for _, found in flights], [
+        {"raw": str(path.relative_to(out)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+         "ticks_a_second": flight.ticks_a_second(found)} for path, found in flights])
+        for ship, flights in flown.items()]
+    flight.pool_tolerances(made)
+    for each in made:
+        text = json.dumps(flight.check(each), indent=1, allow_nan=False)
+        (out / f"{each['ship']}.json").write_text(text + "\n", encoding="utf-8")
+    return [each["ship"] for each in made]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("what", choices=("fly", "write"))
+    parser.add_argument("--ships", nargs="+", default=SHIPS)
+    parser.add_argument("--runs", nargs="+", type=int, default=[1, 2])
+    parser.add_argument("--envs", nargs="+", default=list(PLACES), choices=PLACES)
+    parser.add_argument("--heap", default="3G")
+    parser.add_argument("--out", type=pathlib.Path, default=OUT)
+    parser.add_argument("--logs", type=pathlib.Path, default=ROOT / "build/ship-flight")
+    options = parser.parse_args()
+    try:
+        if options.what == "write":
+            print("wrote " + ", ".join(write(options.out)))
+            return 0
+        for run in options.runs:
+            log = options.logs / f"{'-'.join(options.ships)}-{run}.log"
+            started = time.time()
+            boot(options.ships, options.envs, run, options.heap, log)
+            keep(options.out, flight.read_log(log.read_text(encoding="utf-8").splitlines()))
+            print(f"run {run} of {' '.join(options.ships)}: kept, {time.time() - started:.0f} s", flush=True)
+    except (Failed, flight.BadRecording) as bad:
+        print(f"FAIL: {bad}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
