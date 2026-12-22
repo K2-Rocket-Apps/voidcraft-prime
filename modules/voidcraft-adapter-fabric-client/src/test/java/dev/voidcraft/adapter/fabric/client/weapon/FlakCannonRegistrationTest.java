@@ -209,7 +209,7 @@ class FlakCannonRegistrationTest {
         }
     }
 
-    /** The guns' layer: no constant, because its class reads the registries, which are not there until they are filled. */
+    /** The guns' layer: no constant, because its class reads registries that are not there until they are filled. */
     private static RenderType solid() {
         return RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS);
     }

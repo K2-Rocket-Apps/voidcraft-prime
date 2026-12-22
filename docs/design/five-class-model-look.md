@@ -3,14 +3,17 @@
 The rules for the models of the 29 graded families in ADR-0174's two new classes. `scripts/five_class_models.py` holds the
 materials, casings, checks and previews named here, and `scripts/test_five_class_models.py` enforces every rule marked (T).
 
-**What is wrong today.** Light, standard and capital read as steps on the flak cannon because each has more barrels (1, 2, 3),
-a bigger house (8, 10, 12 px wide) and darker steel. The two new classes have no turret at all, 23 more of their families are
-the standard cube with a coloured band, and their transport inhibitor and holo projector are smaller than the capital ones.
+**What was wrong.** Light, standard and capital read as steps on the flak cannon because each has more barrels (1, 2, 3),
+a bigger house (8, 10, 12 px wide) and darker steel. The two new classes had no turret at all, 23 more of their families were
+the standard cube with a coloured band, and their transport inhibitor and holo projector were smaller than the capital ones.
+All 29 now have models of their own. The smaller three classes of 13 families are still flat boxes; see the end of this page.
 
 **Silhouette.** Capital is a flush box. **Supercapital is a jaw**: two armour belts below and a brow above clamp the working
 part. **Strategic is a cage**: upright corner rails tied by one belt, with the working part furthest out of all. Cover the
 colours and the outline must still say which is which. Each class has more of the working part than the one before (barrels,
-tubes, coils, lenses), never the same part scaled up or striped.
+tubes, coils, lenses), never the same part scaled up or striped. The outlines of the two must differ by at least 6% of the
+picture (T), and what a block is known by (the hull field's blue, the cloak's violet, the reactor's fire) must cover at least as
+much of the strategic one as of the capital one (T).
 
 | | Supercapital | Strategic |
 |---|---|---|
@@ -36,14 +39,16 @@ cable that starts and ends somewhere, fins on what gets hot, bolts at a plate's 
 fires. If it cannot be named, leave it out. Chamfer with a box turned 22.5 or 45 degrees; do not turn anything else.
 
 **Hard rules.** Collision, selection, light and states never change. A block that hides its neighbours' faces stays closed: a
-recess opens on one side only and keeps a 1 px rim (T). The pattern buffer breaks this today in every class, so its new model
-must close it. Only `flak_cannon`, `power_conduit`, `transporter_inhibitor` and `holo_projector` hide nothing. Proud parts keep
+recess opens on one side only and keeps a 1 px rim (T). The smaller pattern buffers break this; the two new ones close it.
+A face left out must not be visible from anywhere outside, turned plates included (T): that is the crack the first flak turret
+had. Only `flak_cannon`, `power_conduit`, `transporter_inhibitor` and `holo_projector` hide nothing. Proud parts keep
 1 px clear of the block's edges (T), and the model sets `"ambientocclusion": false` (T) so that Minecraft lights each face from
 the cell its `cullface` names, not from inside the hull. Eleven families never turn (`pod` below): all four walls must match (T).
 
 **Quads.** 110 a block (T) except: spinal, Nullstar, reactor 120; thruster, lift engine, search, survey, transporter core, pattern
 buffer 100; flak base, inhibitor 90; conduit 60, because ships lay it in long runs. Flak turret: 260 within 32 m and plain boxes
-beyond (the capital turret is 60). The bare casing takes 62 to 70; `walls=False` saves 20 to 32.
+beyond (the capital turret is 60). The bare casing takes 62 to 70; `walls=False` saves 20 to 32. A machine's belts, rails and roof
+plate come from `armoured` in the machines script, which stands them out of both side walls for less.
 
 | Family | Supercapital | Strategic |
 |---|---|---|
@@ -52,38 +57,43 @@ beyond (the capital turret is 60). The bare casing takes 62 to 70; `walls=False`
 | spinal_mount | two heavy rails with a lit slot between | four rails round a deep bore, capacitors between |
 | phaser_array | two amber strips under one hood | three strips, each further out |
 | nullstar_launcher | eight-sided breech door, four clamps | open iris, lit throat, eight clamps |
-| launcher_mount | two tubes side by side, hinged doors | four tubes, two over two, blast lip |
-| launcher_magazine (pod) | two racks behind slots, roof hoist | three racks, hoist ring and blast rails |
-| pointdefense_mount | one four-barrel cluster in a ball | two clusters, one over the other, eye between |
-| thruster | square bell in three steps, four rams | wider bell in four steps, cross vane, rams |
-| main_engine | 12 px bell with heat ribs | 14 px bell, inner ring, coolant pipes |
-| lift_engine | three thick turned vanes | two layers of vanes, lit from under |
-| reactor_core (pod) | amber slots between coolant ribs | full-height amber column, bolted roof plug |
+| launcher_mount | two tubes side by side, hinged doors, red noses | four round tubes, two over two, blast lip |
+| launcher_magazine (pod) | two racks of rounds behind bars, a hatch in the roof | three racks, and a hoist out of the roof with three rounds in its cups |
+| pointdefense_mount | one rotary cluster round a red eye, in an eight-sided clamp | twice the barrels in a wider ring |
+| thruster | four short petals round a square throat, four rams | wider throat, longer petals, second collar, four rim vanes that run hot |
+| main_engine | 12 px bell in a jaw, a dark injector in a ring of fire | 14 px bell further out, lit inner ring, coolant pipes, cage rails |
+| lift_engine | three thick turned vanes between two cheeks | a bell that stands out, five deep vanes, a post at each corner |
+| reactor_core (pod) | bank of fire behind two coolant ribs a wall, bolted lid | 8 px column of fire the full height of every wall, deeper plug |
 | power_storage (pod) | two cells a wall, charge bars | three cells, bus bars over the roof |
-| power_conduit (pod) | 8 px trunk, a collar on each arm | 10 px trunk, collars and a caged hub |
-| shield_emitter (pod) | one-ring dish on each wall | two-ring dish, four prongs |
-| search_array | one bar antenna on a yoke | two crossed bars and a feed horn |
-| survey_array | one hooded lens, two finders | three hooded lenses round a finder |
-| life_support_unit (pod) | two strapped blue tanks a wall | three tanks, pump block, roof fan |
-| jammer_array (pod) | six short spikes a wall | twelve spikes round a lit core |
-| decoy_launcher (pod) | six tube mouths a wall | twelve mouths, warning strip |
+| power_conduit (pod) | 8 px trunk, a deep collar on each arm, one lit line that never breaks | the same trunk so the two join, wider flanges, a hub |
+| shield_emitter (pod) | a charged ring turned on a dark one, each wall | a third ring, which stands on the roof |
+| search_array | one bar antenna on a yoke | an eight-sided receiver in three steps, lit cells, a feed horn |
+| survey_array | one great lens in a hood, two finders | a greater lens in a stepped barrel that fills the front, four finders |
+| life_support_unit (pod) | two strapped blue tanks a wall | three tanks in rails, roof fan |
+| jammer_array (pod) | uneven whips fanned from a red emitter | more whips, longer, and a set on the roof |
+| decoy_launcher (pod) | two stepped rows of tubes a wall | three rows, and a block of tubes on the roof |
 | gravity_generator (pod) | one lit collar round the waist | two collars, gyro cap on the roof |
-| warp_coil | four winding ribs round its axis | six ribs, double end rings |
+| warp_coil | four heavy winding ribs round its axis | four windings at the same spacing in corner posts, two rings on each end |
 | tractor_emitter | three-prong claw round the lens | four-prong claw, second focus ring |
-| hull_field_emitter (pod) | blue facet in a clamp | taller facet, four clamps |
-| cloaking_device (pod) | its own violet core behind a cross brace | core behind three nested frames |
-| transporter_core | two coil stacks beside the column | four stacks, heavy head and foot |
-| pattern_buffer | closed cabinet, one tall window, two tanks | three tanks, ringed window |
+| hull_field_emitter (pod) | blue crystal as wide as its bay, held in the jaw | the same crystal grown out through the roof of its cage |
+| cloaking_device (pod) | violet core gripped by two clamps | a bigger core in two crossed frames and a third on the roof |
+| transporter_core | a pale matter column between two coil stacks | four stacks, heavy head, a coil on the roof |
+| pattern_buffer | a banded drum with a pane down each flank, between brow and jaw | taller, three bands, belted foot, cap through the roof |
 | transporter_inhibitor | four coils, larger than capital's | five coils, double bracket, full width |
 | holo_projector | wide table, braced posts | widest table, four projector towers |
 
-`TransporterEquipmentRenderer` draws on the core's front at x 4 to 12, y 1 to 14: let nothing stand out there. It
-also draws the core's lights on these two pattern buffers, because its `isBuffer` names only the two older ones: fix it with them.
+`TransporterEquipmentRenderer` draws on the core's front at x 4 to 12, y 1 to 14: let nothing stand out there (T). It floats a
+buffer's motes round the block's middle: only the drum's bands may stand between them and the crew (T).
 
 **Overlap with pull request 459.** It gives light, standard and capital new sculpted meshes in 17 of these families (not flak,
 Nullstar, life support, gravity, warp coil, tractor, hull field, cloak or the transporter four) and a `condition` state. It has no
 model for these two classes. If it lands first, their blockstates need that state, and any of the 17 without its own model must
 get one, because the flat generator cannot recolour a mesh. Its meshes also stop at the block's edge, so ours stay element models.
+
+**Not redrawn.** Light, standard and capital keep the flat cube with a painted face in `beam_mount`, `spinal_mount`,
+`nullstar_launcher`, `launcher_mount`, `launcher_magazine`, `pointdefense_mount`, `shield_emitter`, `search_array`, `survey_array`,
+`jammer_array`, `decoy_launcher`, `tractor_emitter` and `gravity_generator`, so those families step from a painted box to a machine
+between capital and supercapital. Pull request 459 redraws most of them.
 
 **Making one.** Write `scripts/render-five-class-<group>.py`: build with `casing` (a block with a front) or `pod` (one that never
 turns), add the working part with `box`, `sided` and `around`, collect `family_files`, and end with `run`. The flak turret is

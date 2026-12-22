@@ -29,7 +29,8 @@ class ThrusterPlumeRendererTest {
     @Test
     @DisplayName("a strategic main engine's flame starts at the mouth of its nozzle, six pixels out of its block")
     void theFlameStartsAtTheNozzleOfItsBlock() {
-        ThrusterPlumeGeometry.Emission strategic = ThrusterPlumeRenderer.emission(PLUME, block("main_engine_strategic"));
+        ThrusterPlumeGeometry.Emission strategic =
+                ThrusterPlumeRenderer.emission(PLUME, block("main_engine_strategic"));
         assertEquals(FLUSH + 6 / 16.0, strategic.nozzleOffsetMetres(), 1e-9);
         assertEquals(ThrusterPlumeStyle.Palette.PURPLE, strategic.palette());
         assertEquals(PLUME.sample(), strategic.sample());

@@ -193,6 +193,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`verification/issue-424-asset-pipeline/README.md`](verification/issue-424-asset-pipeline/README.md)
   for editing limits and the real-client screenshot harness.
 
+- The supercapital and strategic models are generated: `python3 scripts/render-five-class-weapons.py`, `...-flak.py`,
+  `...-machines.py` and `...-textures.py` (`--check`, `--preview DIR`), on the shared kit `scripts/five_class_models.py`
+  (`sheet DIR` draws a family's five classes side by side). `checkAssetPipeline` runs every check and its tests. The look,
+  the quad budgets and how to add a family are in [`docs/design/five-class-model-look.md`](docs/design/five-class-model-look.md).
+
 - `/voidcraftdev lint <ship> [ship-class]` runs Issue #138's read-only shipyard checks over
   published power, propulsion, atmosphere, shield, component, and station views. It reports
   `[PASS]`/`[WARN]`/`[FAIL]` lines with ship-local coordinates and a `LINT_JSON` record, and

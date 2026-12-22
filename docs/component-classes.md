@@ -206,15 +206,18 @@ plug in this way when they land. The flak cannon (Issue #716) draws its own text
 ```
 python3 scripts/render-component-class-textures.py
 python3 scripts/render-five-class-textures.py
+python3 scripts/render-five-class-weapons.py
+python3 scripts/render-five-class-flak.py
+python3 scripts/render-five-class-machines.py
 ```
 
-The second script derives the supercapital and strategic variants (blockstates, models, item models and marked
-textures) of every graded family from the committed standard assets, and draws the four new plate and armour
-textures.
-
-It is deterministic and standard-library only. It derives every class variant's textures,
-blockstates and models from the committed standard assets, and draws the four capital hull and
-marking textures procedurally (16×16, no class band).
+All five are deterministic and standard-library only, and `--check` on each of the last four fails when a committed file
+differs from it. The first derives the light and capital variants' textures, blockstates and models from the committed
+standard assets, and draws the capital hull and marking textures (16×16, no class band). The second draws only the
+supercapital and strategic plate and armour textures (`checkFiveClassTextures`, `testFiveClassTextures`): every graded
+family of those two classes has a model of its own from the other three, which share `scripts/five_class_models.py`
+(its materials, checks and previews; `testFiveClassModels`). `python3 scripts/five_class_models.py sheet DIR` draws
+each family's five classes side by side.
 
 The supercapital and strategic weapon and defence parts (beam and spinal mounts, phaser array, launchers, magazine,
 point defence, Nullstar and decoy launchers, jammer, tractor, shield and hull field emitters, cloaking device) have
