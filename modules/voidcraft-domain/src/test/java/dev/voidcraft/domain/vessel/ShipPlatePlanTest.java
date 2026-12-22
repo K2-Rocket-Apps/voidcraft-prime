@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs;
+package dev.voidcraft.domain.vessel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  * world block coordinates, so it is the part where a coordinate mistake would quietly build a plate
  * inside somebody's floor. These tests pin it without a game runtime.
  */
-class VsTestShipPlanTest {
+class ShipPlatePlanTest {
 
     private static final WorldPoint STANDING = new WorldPoint(100.5, 64.0, 200.5);
 
@@ -30,12 +30,12 @@ class VsTestShipPlanTest {
         // count would start lying. The radius matching upstream's own hard-coded -3..3 loop bounds is
         // not something this test can know; `VsTestShipFixture` checks that against the world after
         // every assembly instead, because only the running engine can answer it.
-        assertEquals(2 * VsTestShipPlan.PLATE_RADIUS + 1, VsTestShipPlan.PLATE_EDGE);
-        assertEquals(VsTestShipPlan.PLATE_EDGE * VsTestShipPlan.PLATE_EDGE, VsTestShipPlan.PLATE_BLOCK_COUNT);
-        assertTrue(VsTestShipPlan.STANDOFF_BLOCKS > VsTestShipPlan.PLATE_RADIUS,
+        assertEquals(2 * ShipPlatePlan.PLATE_RADIUS + 1, ShipPlatePlan.PLATE_EDGE);
+        assertEquals(ShipPlatePlan.PLATE_EDGE * ShipPlatePlan.PLATE_EDGE, ShipPlatePlan.PLATE_BLOCK_COUNT);
+        assertTrue(ShipPlatePlan.STANDOFF_BLOCKS > ShipPlatePlan.PLATE_RADIUS,
                 "the standoff must exceed the radius or the footprint contains the player");
 
-        VsTestShipPlan plan = new VsTestShipPlan(0, 64, 0);
+        ShipPlatePlan plan = new ShipPlatePlan(0, 64, 0);
         assertEquals(-3, plan.minX());
         assertEquals(3, plan.maxX());
         assertEquals(-3, plan.minZ());
@@ -46,30 +46,30 @@ class VsTestShipPlanTest {
                 cells++;
             }
         }
-        assertEquals(VsTestShipPlan.PLATE_BLOCK_COUNT, cells);
+        assertEquals(ShipPlatePlan.PLATE_BLOCK_COUNT, cells);
     }
 
     @Test
     @DisplayName("yaw snaps to a cardinal using Minecraft's own convention: 0 south, 90 west, 180 north, 270 east")
     void yawSnapsToMinecraftCardinals() {
-        int standoff = VsTestShipPlan.STANDOFF_BLOCKS;
+        int standoff = ShipPlatePlan.STANDOFF_BLOCKS;
 
         // 0 degrees is south, which is +z.
         assertEquals(
-                new VsTestShipPlan(100, 64, 200 + standoff),
-                VsTestShipPlan.inFrontOf(STANDING, 0.0f));
+                new ShipPlatePlan(100, 64, 200 + standoff),
+                ShipPlatePlan.inFrontOf(STANDING, 0.0f));
         // 90 degrees is west, which is -x.
         assertEquals(
-                new VsTestShipPlan(100 - standoff, 64, 200),
-                VsTestShipPlan.inFrontOf(STANDING, 90.0f));
+                new ShipPlatePlan(100 - standoff, 64, 200),
+                ShipPlatePlan.inFrontOf(STANDING, 90.0f));
         // 180 degrees is north, which is -z.
         assertEquals(
-                new VsTestShipPlan(100, 64, 200 - standoff),
-                VsTestShipPlan.inFrontOf(STANDING, 180.0f));
+                new ShipPlatePlan(100, 64, 200 - standoff),
+                ShipPlatePlan.inFrontOf(STANDING, 180.0f));
         // 270 degrees is east, which is +x.
         assertEquals(
-                new VsTestShipPlan(100 + standoff, 64, 200),
-                VsTestShipPlan.inFrontOf(STANDING, 270.0f));
+                new ShipPlatePlan(100 + standoff, 64, 200),
+                ShipPlatePlan.inFrontOf(STANDING, 270.0f));
     }
 
     @Test
@@ -77,25 +77,25 @@ class VsTestShipPlanTest {
     void yawRoundsAndWraps() {
         // Minecraft reports yaw unbounded and often negative; -90 is the same facing as 270 (east).
         assertEquals(
-                VsTestShipPlan.inFrontOf(STANDING, 270.0f),
-                VsTestShipPlan.inFrontOf(STANDING, -90.0f));
+                ShipPlatePlan.inFrontOf(STANDING, 270.0f),
+                ShipPlatePlan.inFrontOf(STANDING, -90.0f));
         assertEquals(
-                VsTestShipPlan.inFrontOf(STANDING, 0.0f),
-                VsTestShipPlan.inFrontOf(STANDING, 720.0f));
+                ShipPlatePlan.inFrontOf(STANDING, 0.0f),
+                ShipPlatePlan.inFrontOf(STANDING, 720.0f));
         // 44 degrees still rounds to south; 46 tips over into west.
         assertEquals(
-                VsTestShipPlan.inFrontOf(STANDING, 0.0f),
-                VsTestShipPlan.inFrontOf(STANDING, 44.0f));
+                ShipPlatePlan.inFrontOf(STANDING, 0.0f),
+                ShipPlatePlan.inFrontOf(STANDING, 44.0f));
         assertEquals(
-                VsTestShipPlan.inFrontOf(STANDING, 90.0f),
-                VsTestShipPlan.inFrontOf(STANDING, 46.0f));
+                ShipPlatePlan.inFrontOf(STANDING, 90.0f),
+                ShipPlatePlan.inFrontOf(STANDING, 46.0f));
     }
 
     @Test
     @DisplayName("the standoff always clears the player's own block, on every cardinal")
     void theFootprintNeverContainsThePlayer() {
         for (float yaw = -360.0f; yaw <= 360.0f; yaw += 15.0f) {
-            VsTestShipPlan plan = VsTestShipPlan.inFrontOf(STANDING, yaw);
+            ShipPlatePlan plan = ShipPlatePlan.inFrontOf(STANDING, yaw);
             assertFalse(plan.contains(100, 64, 200), "footprint swallowed the player at yaw " + yaw);
         }
     }
@@ -103,27 +103,27 @@ class VsTestShipPlanTest {
     @Test
     @DisplayName("a position is floored to its block, so a player at x=-0.5 stands in block -1")
     void positionIsFlooredNotTruncated() {
-        VsTestShipPlan plan = VsTestShipPlan.inFrontOf(new WorldPoint(-0.5, -60.7, -0.5), 0.0f);
+        ShipPlatePlan plan = ShipPlatePlan.inFrontOf(new WorldPoint(-0.5, -60.7, -0.5), 0.0f);
         assertEquals(-1, plan.centreX());
         assertEquals(-61, plan.centreY());
-        assertEquals(-1 + VsTestShipPlan.STANDOFF_BLOCKS, plan.centreZ());
+        assertEquals(-1 + ShipPlatePlan.STANDOFF_BLOCKS, plan.centreZ());
     }
 
     @Test
     @DisplayName("chunk coordinates use an arithmetic shift, so negative blocks land in negative chunks")
     void negativeBlocksMapToNegativeChunks() {
-        VsTestShipPlan plan = new VsTestShipPlan(0, 64, 0);
+        ShipPlatePlan plan = new ShipPlatePlan(0, 64, 0);
         // x spans -3..3, which straddles the chunk boundary at 0.
         assertEquals(-1, plan.minChunkX());
         assertEquals(0, plan.maxChunkX());
         assertEquals(-1, plan.minChunkZ());
         assertEquals(0, plan.maxChunkZ());
 
-        VsTestShipPlan inside = new VsTestShipPlan(8, 64, 8);
+        ShipPlatePlan inside = new ShipPlatePlan(8, 64, 8);
         assertEquals(0, inside.minChunkX());
         assertEquals(0, inside.maxChunkX());
 
-        VsTestShipPlan far = new VsTestShipPlan(-100, 64, -100);
+        ShipPlatePlan far = new ShipPlatePlan(-100, 64, -100);
         // -103 >> 4 is -7 and -97 >> 4 is -7: both blocks are in chunk -7.
         assertEquals(-7, far.minChunkX());
         assertEquals(-7, far.maxChunkX());
@@ -132,15 +132,15 @@ class VsTestShipPlanTest {
     @Test
     @DisplayName("the clearance layer is above the plate, never below it")
     void clearanceIsAboveThePlate() {
-        VsTestShipPlan plan = new VsTestShipPlan(0, 64, 0);
-        assertEquals(64 + VsTestShipPlan.HEADROOM_LAYERS, plan.clearanceTopY());
+        ShipPlatePlan plan = new ShipPlatePlan(0, 64, 0);
+        assertEquals(64 + ShipPlatePlan.HEADROOM_LAYERS, plan.clearanceTopY());
         assertTrue(plan.clearanceTopY() > plan.centreY());
     }
 
     @Test
     @DisplayName("contains is layer-exact: the block above the deck is not part of the ship")
     void containsIsLayerExact() {
-        VsTestShipPlan plan = new VsTestShipPlan(10, 64, 10);
+        ShipPlatePlan plan = new ShipPlatePlan(10, 64, 10);
         assertTrue(plan.contains(10, 64, 10));
         assertTrue(plan.contains(13, 64, 7));
         assertFalse(plan.contains(14, 64, 10));
@@ -151,11 +151,11 @@ class VsTestShipPlanTest {
     @Test
     @DisplayName("placement, the site scan, and the rollback all walk the same cells in the same order")
     void everyWalkAgreesOnCellsAndOrder() {
-        VsTestShipPlan plan = new VsTestShipPlan(10, 64, -10);
+        ShipPlatePlan plan = new ShipPlatePlan(10, 64, -10);
 
         List<String> plateCells = new ArrayList<>();
         plan.forEachPlateCell((x, y, z) -> plateCells.add(x + "," + y + "," + z));
-        assertEquals(VsTestShipPlan.PLATE_BLOCK_COUNT, plateCells.size());
+        assertEquals(ShipPlatePlan.PLATE_BLOCK_COUNT, plateCells.size());
         assertEquals(plateCells.size(), Set.copyOf(plateCells).size(), "a cell was visited twice");
 
         // The rollback's correctness rests entirely on this: capture and restore share this walk, so
@@ -165,7 +165,7 @@ class VsTestShipPlanTest {
         List<String> siteCells = new ArrayList<>();
         plan.forEachSiteCell(plan.clearanceTopY(), (x, y, z) -> siteCells.add(x + "," + y + "," + z));
         assertEquals(
-                VsTestShipPlan.PLATE_BLOCK_COUNT * (VsTestShipPlan.HEADROOM_LAYERS + 1),
+                ShipPlatePlan.PLATE_BLOCK_COUNT * (ShipPlatePlan.HEADROOM_LAYERS + 1),
                 siteCells.size());
         assertEquals(siteCells.size(), Set.copyOf(siteCells).size(), "a cell was visited twice");
 
@@ -184,7 +184,7 @@ class VsTestShipPlanTest {
     @Test
     @DisplayName("the ring is exactly the cells one block outside the plate, and never inside it")
     void ringSurroundsThePlateWithoutOverlappingIt() {
-        VsTestShipPlan plan = new VsTestShipPlan(0, 64, 0);
+        ShipPlatePlan plan = new ShipPlatePlan(0, 64, 0);
         List<String> ring = new ArrayList<>();
         plan.forEachRingCell((x, y, z) -> {
             assertFalse(plan.contains(x, y, z), "ring cell " + x + "," + y + "," + z + " is inside the plate");
@@ -200,14 +200,14 @@ class VsTestShipPlanTest {
     @DisplayName("build height is inclusive at the floor and exclusive at the ceiling, headroom aside")
     void buildHeightBoundsAreInclusiveBelowAndExclusiveAbove() {
         // Overworld limits as Minecraft reports them: -64 is buildable, 320 is the exclusive limit.
-        assertTrue(new VsTestShipPlan(0, -64, 0).isInsideBuildHeight(-64, 320));
-        assertFalse(new VsTestShipPlan(0, -65, 0).isInsideBuildHeight(-64, 320));
-        assertTrue(new VsTestShipPlan(0, 319, 0).isInsideBuildHeight(-64, 320));
-        assertFalse(new VsTestShipPlan(0, 320, 0).isInsideBuildHeight(-64, 320));
+        assertTrue(new ShipPlatePlan(0, -64, 0).isInsideBuildHeight(-64, 320));
+        assertFalse(new ShipPlatePlan(0, -65, 0).isInsideBuildHeight(-64, 320));
+        assertTrue(new ShipPlatePlan(0, 319, 0).isInsideBuildHeight(-64, 320));
+        assertFalse(new ShipPlatePlan(0, 320, 0).isInsideBuildHeight(-64, 320));
 
         // Headroom must not turn into a build-height refusal: a plate at 318 needs y 319 and 320, and
         // 320 does not exist, but the plate itself fits and the assembler needs no space above it.
-        assertTrue(new VsTestShipPlan(0, 318, 0).isInsideBuildHeight(-64, 320));
+        assertTrue(new ShipPlatePlan(0, 318, 0).isInsideBuildHeight(-64, 320));
     }
 
     @Test
@@ -216,22 +216,22 @@ class VsTestShipPlanTest {
         // WorldPoint guarantees finite, not bounded. Without the explicit check this became an
         // ArithmeticException from Math.toIntExact, which the command tree reports as an
         // "unexpected error" — a real refusal dressed up as a bug.
-        VsTestShipSpawnException refusal = assertThrows(VsTestShipSpawnException.class, () ->
-                VsTestShipPlan.inFrontOf(new WorldPoint(1e18, 64.0, 0.0), 0.0f));
+        ShipPlateException refusal = assertThrows(ShipPlateException.class, () ->
+                ShipPlatePlan.inFrontOf(new WorldPoint(1e18, 64.0, 0.0), 0.0f));
         assertTrue(refusal.getMessage().contains("outside any Minecraft world"), refusal.getMessage());
 
-        assertThrows(VsTestShipSpawnException.class, () ->
-                VsTestShipPlan.inFrontOf(new WorldPoint(0.0, -1e18, 0.0), 0.0f));
-        assertThrows(VsTestShipSpawnException.class, () ->
-                VsTestShipPlan.inFrontOf(new WorldPoint(0.0, 64.0, 1e18), 0.0f));
+        assertThrows(ShipPlateException.class, () ->
+                ShipPlatePlan.inFrontOf(new WorldPoint(0.0, -1e18, 0.0), 0.0f));
+        assertThrows(ShipPlateException.class, () ->
+                ShipPlatePlan.inFrontOf(new WorldPoint(0.0, 64.0, 1e18), 0.0f));
     }
 
     @Test
     @DisplayName("a non-finite yaw is refused rather than producing a nonsense site")
     void nonFiniteYawIsRefused() {
-        assertThrows(VsTestShipSpawnException.class, () ->
-                VsTestShipPlan.inFrontOf(STANDING, Float.NaN));
-        assertThrows(VsTestShipSpawnException.class, () ->
-                VsTestShipPlan.inFrontOf(STANDING, Float.POSITIVE_INFINITY));
+        assertThrows(ShipPlateException.class, () ->
+                ShipPlatePlan.inFrontOf(STANDING, Float.NaN));
+        assertThrows(ShipPlateException.class, () ->
+                ShipPlatePlan.inFrontOf(STANDING, Float.POSITIVE_INFINITY));
     }
 }

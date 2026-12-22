@@ -83,8 +83,6 @@ import dev.voidcraft.adapter.fabric.scenario.FabricScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioShipFactory;
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
-import dev.voidcraft.adapter.vs.VsTestShipPlan;
-import dev.voidcraft.adapter.vs.VsTestShipSpawnException;
 import dev.voidcraft.diagnostics.atmosphere.AirlockInspector;
 import dev.voidcraft.diagnostics.atmosphere.CompartmentInspector;
 import dev.voidcraft.diagnostics.component.ComponentInspector;
@@ -150,6 +148,8 @@ import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.ReactorCommands;
+import dev.voidcraft.domain.vessel.ShipPlateException;
+import dev.voidcraft.domain.vessel.ShipPlatePlan;
 import dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
@@ -3877,11 +3877,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             public ScenarioStage.PlateTicket spawnPlate(
                     DimensionKey dimension, int centreX, int centreY, int centreZ) {
                 try {
-                    var spawned = scenarioShips.spawn(dimension, new VsTestShipPlan(centreX, centreY,
+                    var spawned = scenarioShips.spawn(dimension, new ShipPlatePlan(centreX, centreY,
                             centreZ));
                     return new ScenarioStage.PlateTicket(
                             spawned.engineShipId(), centreX, centreY, centreZ);
-                } catch (VsTestShipSpawnException refused) {
+                } catch (ShipPlateException refused) {
                     throw new ScenarioStageException(refused.getMessage(), refused);
                 }
             }

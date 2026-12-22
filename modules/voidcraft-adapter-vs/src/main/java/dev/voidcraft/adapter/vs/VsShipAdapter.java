@@ -5,6 +5,7 @@ import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
 import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
 import dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch;
+import dev.voidcraft.domain.gravity.PlayerInteractionPose;
 import dev.voidcraft.domain.ship.PhysicsDrainSummary;
 import dev.voidcraft.domain.ship.PhysicsResultConsumer;
 import dev.voidcraft.domain.ship.ProximityQuery;
@@ -422,8 +423,8 @@ public final class VsShipAdapter {
     private final Physics physics = new Physics();
     private final Lifecycle lifecycle = new Lifecycle();
     private final Proximity proximity = new Proximity();
-    private BiFunction<ServerPlayer, ShipHandle, VsPlayerInteractionPose> interactionPoses =
-            (player, ship) -> VsPlayerInteractionPose.WORLD;
+    private BiFunction<ServerPlayer, ShipHandle, PlayerInteractionPose> interactionPoses =
+            (player, ship) -> PlayerInteractionPose.WORLD;
     private final EntityEffects entityEffects = new EntityEffects();
     private final VsShipTransfer transfers = new VsShipTransfer(new TransferHost());
 
@@ -801,7 +802,7 @@ public final class VsShipAdapter {
     }
 
     /** Wires the server's local held-player authorization source; queried afresh on every reach check. */
-    public void setPlayerInteractionPoses(BiFunction<ServerPlayer, ShipHandle, VsPlayerInteractionPose> source) {
+    public void setPlayerInteractionPoses(BiFunction<ServerPlayer, ShipHandle, PlayerInteractionPose> source) {
         interactionPoses = Objects.requireNonNull(source, "source");
     }
 
@@ -824,7 +825,7 @@ public final class VsShipAdapter {
         if (record == null) {
             return ordinaryDistance.getAsDouble();
         }
-        VsPlayerInteractionPose pose = adapter.interactionPoses.apply(player, record.handle());
+        PlayerInteractionPose pose = adapter.interactionPoses.apply(player, record.handle());
         ResourceLocation dimension = level.dimension().location();
         if (pose.held() && (record.state() != ShipLifecycleState.ACTIVE
                 || !record.dimension().equals(new DimensionKey(dimension.getNamespace(), dimension.getPath())))) {

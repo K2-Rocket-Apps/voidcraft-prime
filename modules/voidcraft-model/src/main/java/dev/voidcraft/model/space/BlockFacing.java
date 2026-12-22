@@ -13,7 +13,7 @@ package dev.voidcraft.model.space;
  * <p>Deliberately not a Minecraft {@code Direction}. This module names no Minecraft type, and the
  * platform adapter that does owns the mapping and proves it against Minecraft's own enum rather
  * than against a second copy of the author's belief — the same reasoning
- * {@code VsTestShipPlanDirectionParityTest} already applies to the yaw-to-cardinal snap.
+ * {@code ShipPlatePlanDirectionParityTest} already applies to the yaw-to-cardinal snap.
  *
  * <p>The six constants are declared in Minecraft's own declaration order. Nothing here depends on
  * the ordinals, and no conversion may: the platform mapping is an explicit per-constant switch, so

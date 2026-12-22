@@ -1,7 +1,7 @@
-package dev.voidcraft.adapter.vs;
+package dev.voidcraft.domain.vessel;
 
 /**
- * A developer test ship could not be created, with a reason a developer can act on.
+ * A ship could not be made from a plate, with a reason whoever asked can act on.
  *
  * <p>Unchecked, and deliberately not a {@code ShipFault}: the Ship API's fault codes describe what
  * an authoritative gameplay caller is allowed to observe about a ship that already exists.
@@ -9,10 +9,10 @@ package dev.voidcraft.adapter.vs;
  * those, and minting production fault codes for a developer-only fixture would put dev tooling in
  * the model every gameplay system reads.
  *
- * <p>Names no Valkyrien Skies or Minecraft type, so a caller — including a unit test — can throw
- * and catch it without a game runtime.
+ * <p>Names no engine or Minecraft type, so a caller — including a unit test — can throw and catch
+ * it without a game runtime.
  */
-public final class VsTestShipSpawnException extends RuntimeException {
+public final class ShipPlateException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
@@ -21,7 +21,7 @@ public final class VsTestShipSpawnException extends RuntimeException {
      *
      * @param message what stopped the spawn, phrased for the developer who typed the command
      */
-    public VsTestShipSpawnException(String message) {
+    public ShipPlateException(String message) {
         super(message);
     }
 
@@ -32,7 +32,7 @@ public final class VsTestShipSpawnException extends RuntimeException {
      * @param cause the failure underneath it, kept so the server log carries a stack trace even
      *     though the chat reply carries only the message
      */
-    public VsTestShipSpawnException(String message, Throwable cause) {
+    public ShipPlateException(String message, Throwable cause) {
         super(message, cause);
     }
 }

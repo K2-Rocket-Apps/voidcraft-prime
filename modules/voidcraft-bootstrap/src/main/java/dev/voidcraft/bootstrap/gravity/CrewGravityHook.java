@@ -4,8 +4,8 @@ import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
 import dev.voidcraft.adapter.vs.VsEntityDragging;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
-import dev.voidcraft.adapter.vs.VsPlayerInteractionPose;
 import dev.voidcraft.application.gravity.CrewGravityService;
+import dev.voidcraft.domain.gravity.PlayerInteractionPose;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -437,16 +437,16 @@ public final class CrewGravityHook {
                 && !player.isDeadOrDying() && !player.isRemoved();
     }
 
-    private VsPlayerInteractionPose interactionPose(ServerPlayer player, ShipHandle queriedShip) {
+    private PlayerInteractionPose interactionPose(ServerPlayer player, ShipHandle queriedShip) {
         if (!poses || !ledger.held(player.getUUID()) || !mayBeHeld(player)) {
-            return VsPlayerInteractionPose.WORLD;
+            return PlayerInteractionPose.WORLD;
         }
         Optional<Report> report = freshReport(player);
         Optional<ShipHandle> heldShip = ledger.told(player.getUUID()).flatMap(this::activeHandle);
         if (report.isEmpty() || heldShip.isEmpty() || !heldShip.get().equals(queriedShip)) {
-            return VsPlayerInteractionPose.UNAVAILABLE;
+            return PlayerInteractionPose.UNAVAILABLE;
         }
-        return new VsPlayerInteractionPose(true,
+        return new PlayerInteractionPose(true,
                 interactionPoses.fresh(player.getUUID(), queriedShip, ticks, POSE_FRESH_TICKS));
     }
 
