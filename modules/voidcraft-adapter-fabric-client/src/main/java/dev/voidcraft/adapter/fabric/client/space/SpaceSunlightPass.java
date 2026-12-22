@@ -113,8 +113,8 @@ public final class SpaceSunlightPass {
         shader.safeGetUniform("SunView").set(sunView.x, sunView.y, sunView.z);
         shader.safeGetUniform("SunColor").set(0.55f + 0.45f * ((rgb >> 16) & 0xFF) / 255.0f,
                 0.55f + 0.45f * ((rgb >> 8) & 0xFF) / 255.0f, 0.55f + 0.45f * (rgb & 0xFF) / 255.0f);
-        shader.safeGetUniform("Params").set((float) sun.visible(), NEAR_START + shut * FAR_END, NEAR_END + shut * FAR_END,
-                FAR_END);
+        shader.safeGetUniform("Params").set((float) sun.visible(), NEAR_START + shut * FAR_END,
+                NEAR_END + shut * FAR_END, FAR_END);
         shader.safeGetUniform("ScreenSize").set((float) main.width, (float) main.height);
 
         RenderSystem.disableDepthTest();

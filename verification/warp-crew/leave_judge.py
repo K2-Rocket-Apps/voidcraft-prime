@@ -8,8 +8,8 @@ import re
 import sys
 
 STAY, LEAVE = "WarpStay", "WarpLeave"
-DRAWN = re.compile(r"VISUALS-WITNESS WARP (\S+) ship=(-?\d+) aboard=(\w+) state=(\w+) stretch=([\d.]+)"
-                   r" tunnel=([\d.]+) flash=([\d.]+) strip=(\w+)")
+DRAWN = re.compile(r"VISUALS-WITNESS WARP (\S+) ship=(-?\d+) aboard=(\w+) state=(\w+) stage=(\w+)"
+                   r" alpha=([\d.]+) room=([\d.]+) flash=([\d.]+) strip=(\w+)")
 
 
 def seconds(text, at):
@@ -64,8 +64,8 @@ def judge(report):
 
     def shown(name, tag):
         got = drawn[name].get(tag)
-        return got and dict(ship=got[0], aboard=got[1] == "true", state=got[2], stretch=float(got[3]),
-                            tunnel=float(got[4]), flash=float(got[5]), strip=got[6] == "true")
+        return got and dict(ship=got[0], aboard=got[1] == "true", state=got[2], stage=got[3],
+                            alpha=float(got[4]), room=float(got[5]), flash=float(got[6]), strip=got[7] == "true")
 
     for name in (STAY, LEAVE):
         got = shown(name, "aboard-charging")
@@ -77,12 +77,12 @@ def judge(report):
     for tag in ("off-charging", "off-spinup", "transit-1", "transit-2"):
         got = shown(LEAVE, tag)
         check(f"{tag}: {LEAVE} is drawn nothing from inside her", got and not got["aboard"] and not got["strip"]
-              and got["stretch"] == got["tunnel"] == got["flash"] == 0, got)
+              and got["stage"] == "NONE" and got["alpha"] == got["room"] == got["flash"] == 0, got)
     for name, tag in ((STAY, "transit-1"), (STAY, "aboard-transit"), (LEAVE, "aboard-transit"), (STAY, "transit-2"),
                       (STAY, "aboard-doomed"), (LEAVE, "aboard-doomed")):
         got = shown(name, tag)
         check(f"{tag}: {name} is in the tunnel", got and got["aboard"] and got["state"] == "TRANSIT"
-              and got["tunnel"] > 0.9, got)
+              and got["stage"] == "TRANSIT" and got["alpha"] > 0.9, got)
 
     leaver = logs[LEAVE]
     for step, back in (("charging", "BOARD charging"), ("spinup", "BOARD arrival"), ("transit", "BOARD again")):
@@ -116,7 +116,7 @@ def judge(report):
               and gone[name].count("WARP-CLIENT left ") == 1 and "WARP-CLIENT state=" not in gone[name][told:])
         got = shown(name, "deleted")
         check(f"deleted: {name} is drawn nothing from inside her", got and not got["aboard"] and not got["strip"]
-              and got["stretch"] == got["tunnel"] == got["flash"] == 0, got)
+              and got["stage"] == "NONE" and got["alpha"] == got["room"] == got["flash"] == 0, got)
         check(f"deleted: {name} was put out on her lane", re.search(rf"WARP-STRANDED .*rider={name} ", gone["server"]))
     lines.append("ALL PASS" if failed == 0 else f"{failed} FAILED")
     (report / "summary.txt").write_text("\n".join(lines) + "\n")

@@ -33,9 +33,9 @@ import org.slf4j.LoggerFactory;
  * strip says what the drive is doing in words. What the crew see is Boreshot (Amendment 8): {@link WarpConductor}
  * turns the records into one frame, the sky pass draws the bore from it ({@link WarpSkyPass}), her rooms are lit by it
  * ({@link WarpRoomPass}, {@link #lightTexel}), and the view shakes and kicks with it ({@link #shakeView},
- * {@link #kickView}). An observer sees a departure or arrival where it happened ({@link WarpOutsideRenderer}). Everything
- * follows a committed record; nothing here predicts. The record that says its player has left the ship ends all of it
- * but the observer's part (ADR-0171 Amendment 7).
+ * {@link #kickView}). An observer sees a departure or arrival where it happened ({@link WarpOutsideRenderer}).
+ * Everything follows a committed record; nothing here predicts. The record that says its player has left the ship ends
+ * all of it but the observer's part (ADR-0171 Amendment 7).
  *
  * <p>{@code -Dvoidcraft.warp.visuals=off} turns every warp visual off, {@code -Dvoidcraft.warp.tunnel=off} the bore and
  * everything it does to the rooms and the view, leaving the strip, for a frame-time comparison;
@@ -237,7 +237,8 @@ public final class WarpClient {
      */
     public static void shakeView(PoseStack pose) {
         WarpConductor.Frame frame = frame();
-        if (!frame.shown || RenderPass.secondary() || frame.shake[0] == 0 && frame.shake[1] == 0 && frame.shake[2] == 0) {
+        if (!frame.shown || RenderPass.secondary()
+                || frame.shake[0] == 0 && frame.shake[1] == 0 && frame.shake[2] == 0) {
             return;
         }
         pose.mulPose(Axis.ZP.rotation(-frame.shake[2]));

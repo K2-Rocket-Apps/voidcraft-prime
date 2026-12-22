@@ -3,6 +3,7 @@ package dev.voidcraft.client.warp;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.DropCause;
 import dev.voidcraft.model.warp.Warp.Refusal;
@@ -20,45 +21,53 @@ class WarpVisualsTest {
                 true, 0.6f, -0.8f, List.of());
     }
 
+    private static WarpConductor.Frame seen(WarpVisuals v, long now, boolean reducedMotion, boolean reducedFlash) {
+        return new WarpConductor().frame(v, now,
+                new AccessibilityConfig(reducedMotion, reducedFlash, false, 1, false, true));
+    }
+
     @Test
-    void spinUpStretchesTheStarsThenTheBubbleFlashesAndTheTunnelOpens() {
+    void spinUpShutsOutTheStarsThenTheShotFlashesAndSheIsInTheBore() {
         WarpVisuals v = new WarpVisuals();
         v.accept(at(State.ENGAGING, 0, DropCause.NONE), 0);
-        assertEquals(0.5, v.stretch(S * 3 / 2, false), 1e-9);
-        assertEquals(0, v.stretch(S, true), "reduced motion: no stretch");
-        assertEquals(0, v.tunnel(S));
+        assertEquals(1, seen(v, S * 3 / 2, false, false).blackout, 1e-6);
+        assertTrue(seen(v, S * 5 / 2, false, false).viewKick != 0);
+        assertEquals(0, seen(v, S * 5 / 2, true, false).viewKick, "reduced motion: the view does not close in");
+        assertEquals(0, seen(v, S, false, false).deep);
         v.accept(at(State.TRANSIT, 0, DropCause.NONE), 3 * S);
-        assertEquals(1, v.flash(3 * S, false), 1e-9);
-        assertEquals(0, v.flash(3 * S, true), "reduced flash: none");
-        assertEquals(1, v.tunnel(3 * S + WarpVisuals.OPEN_NANOS));
+        assertTrue(seen(v, 3 * S + S / 100, false, false).flash > 1);
+        assertEquals(0, seen(v, 3 * S + S / 100, false, true).flash, "reduced flash: none");
+        assertEquals(1, seen(v, 3 * S + S / 10, false, false).deep, 1e-6);
         assertEquals("WARP  Sol → Alpha Centauri", v.headline());
         assertTrue(v.detail().contains("arrival in 0:10"));
     }
 
     @Test
-    void dropOutCollapsesTheTunnelWithARedFlashForAnEmergency() {
+    void dropOutBreaksTheBoreForAnEmergency() {
         WarpVisuals v = new WarpVisuals();
         v.accept(at(State.TRANSIT, 400, DropCause.NONE), 0);
         v.accept(at(State.DROPPING_OUT, 400, DropCause.POWER_LOST), 5 * S);
-        assertTrue(v.flashRed());
-        assertTrue(v.tunnel(5 * S + WarpVisuals.COLLAPSE_NANOS / 2) > 0.4);
-        assertEquals(0, v.tunnel(5 * S + WarpVisuals.COLLAPSE_NANOS));
+        assertEquals(WarpVisuals.Stage.EXIT, v.stage(5 * S));
+        assertTrue(seen(v, 5 * S + S * 2 / 5, false, false).distress > 1, "its walls break up");
+        assertTrue(seen(v, 5 * S + S * 2 / 5, false, false).alpha > 0.4);
+        assertEquals(WarpVisuals.Stage.NONE, v.stage(5 * S + WarpVisuals.EXIT_NANOS));
         assertEquals("EMERGENCY DROP OUT", v.headline());
         assertTrue(v.detail().contains("the coils lost power"));
     }
 
     @Test
-    void theCollapseThrowsAShockThatFadesWithTheTunnel() {
+    void theWayOutBeginsWithTheRecordThatEndsTheTransitAndRunsOut() {
         WarpVisuals v = new WarpVisuals();
-        assertEquals(0, v.exitShock(0), "no shock before a tunnel");
+        assertEquals(WarpVisuals.Stage.NONE, v.stage(0), "nothing before a warp");
         v.accept(at(State.TRANSIT, 900, DropCause.NONE), 0);
-        assertEquals(0, v.exitShock(S), "none while she is in the tunnel");
+        assertEquals(WarpVisuals.Stage.TRANSIT, v.stage(S), "no way out while she is in it");
         v.accept(at(State.ARRIVING, 1000, DropCause.NONE), 2 * S);
-        assertEquals(1, v.exitShock(2 * S), 1e-9);
-        assertEquals(0.5, v.exitShock(2 * S + WarpVisuals.COLLAPSE_NANOS / 2), 1e-9);
-        assertEquals(0, v.exitShock(2 * S + WarpVisuals.COLLAPSE_NANOS));
+        assertEquals(1, seen(v, 2 * S, false, false).alpha, 1e-6);
+        assertEquals(0.5, seen(v, 2 * S + S * 6 / 5, false, false).alpha, 1e-6);
+        assertEquals(0, seen(v, 2 * S + S * 3 / 2, false, false).alpha, 1e-6);
+        assertEquals(WarpVisuals.Stage.EXIT, v.stage(2 * S + 1));
         v.invalidate();
-        assertEquals(0, v.exitShock(2 * S + 1), "forgotten on a disconnect");
+        assertEquals(WarpVisuals.Stage.NONE, v.stage(2 * S + 1), "forgotten on a disconnect");
     }
 
     /** ADR-0171 Amendment 5: an emergency warp is named for what it is on the strip. */
@@ -84,19 +93,19 @@ class WarpVisualsTest {
     }
 
     @Test
-    void anArrivalFlashesWhite() {
+    void anArrivalBreaksNothing() {
         WarpVisuals v = new WarpVisuals();
         v.accept(at(State.TRANSIT, 900, DropCause.NONE), 0);
         v.accept(at(State.ARRIVING, 1000, DropCause.NONE), S);
-        assertTrue(!v.flashRed());
+        assertEquals(0, seen(v, S + S * 2 / 5, false, false).distress);
     }
 
     @Test
     void aTunnelTheServerStopsConfirmingFades() {
         WarpVisuals v = new WarpVisuals();
         v.accept(at(State.TRANSIT, 100, DropCause.NONE), 0);
-        assertEquals(1, v.tunnel(S));
-        assertEquals(0, v.tunnel(WarpVisuals.STALE_NANOS + S), "no news: no tunnel");
+        assertEquals(1, seen(v, S, false, false).alpha, 1e-6);
+        assertTrue(!seen(v, WarpVisuals.STALE_NANOS + S, false, false).shown, "no news: no bore");
         assertTrue(!v.strip(WarpVisuals.STALE_NANOS + S));
     }
 

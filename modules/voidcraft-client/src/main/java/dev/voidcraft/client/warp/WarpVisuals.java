@@ -11,7 +11,7 @@ import java.util.Optional;
 
 /**
  * What the crew's client shows of her warp drive (Issue #43, ADR-0171 D9), derived only from the server's progress
- * records: the HUD strip's lines and the sky's warp layer, every amount a pure function of the last record and the
+ * records: the HUD strip's lines, and what {@link WarpConductor} draws from, all a pure function of the records and the
  * clock. Nothing here predicts the drive: a phase begins on screen when its record arrives, a player who is no longer
  * aboard her is shown none of it from the record that says so, and a busy record not renewed for {@link #STALE_NANOS}
  * ends rather than holding a tunnel the server has stopped confirming.
@@ -33,10 +33,6 @@ public final class WarpVisuals {
     public static final long RETURN_NANOS = 1_000_000_000L;
     /** How long spin-up takes on screen (the server's 60 ticks). */
     public static final long SPIN_UP_NANOS = 3_000_000_000L;
-    /** How long the tunnel takes to open after the bubble forms. */
-    public static final long OPEN_NANOS = 400_000_000L;
-    /** How long the streaks take to collapse back into stars at drop-out. */
-    public static final long COLLAPSE_NANOS = 1_200_000_000L;
     /**
      * How long the way out of a warp is on screen, from the tunnel's last record: the bore has gone by after a second
      * and a half, and the last broken block a little later ({@link WarpConductor}). Once begun it runs to its end,
@@ -49,16 +45,11 @@ public final class WarpVisuals {
     static final long GLIDE_NANOS = 60L * CrewReport.RENEW_TICKS * 1_000_000L;
     /** Someone who comes to a ship already in transit is shown the trip as it looks this long after the shot. */
     static final double JOINED_SECONDS = 6;
-    /** How long a flash takes to fade. */
-    public static final long FLASH_NANOS = 700_000_000L;
 
     private CrewReport report = CrewReport.left(CrewReport.UNKNOWN_SHIP);
     private Progress current = Progress.idle();
     private long receivedAt;
     private long stateSince;
-    private long flashAt = Long.MIN_VALUE;
-    private boolean flashRed;
-    private long collapseAt = Long.MIN_VALUE;
     /** The picture's own clocks: when it came up, when its stage began, and when it was last put up from nothing. */
     private long pictureSince;
     private long stageSince;
@@ -161,16 +152,6 @@ public final class WarpVisuals {
         if (progress.state() != before || progress.request() != current.request()) {
             stateSince = now;
             stoodDown = progress.state() == State.IDLE;
-            if (progress.state() == State.TRANSIT && before != State.TRANSIT) {
-                flashAt = now;
-                flashRed = false;
-            }
-            if (tunnelShown && progress.state() != State.TRANSIT) {
-                collapseAt = now;
-                flashAt = now;
-                flashRed = progress.dropCause() != DropCause.NONE && progress.dropCause() != DropCause.ABORTED
-                        || progress.state() == State.DROPPING_OUT;
-            }
         }
         current = progress;
         receivedAt = now;
@@ -182,9 +163,6 @@ public final class WarpVisuals {
         current = Progress.idle();
         receivedAt = 0;
         stateSince = 0;
-        flashAt = Long.MIN_VALUE;
-        flashRed = false;
-        collapseAt = Long.MIN_VALUE;
         shudderAt = Long.MIN_VALUE;
         stoodDown = false;
         beforeLeaving = report;
@@ -368,45 +346,6 @@ public final class WarpVisuals {
         return current.state() == State.IDLE || now - receivedAt <= STALE_NANOS;
     }
 
-    /**
-     * @param now the clock
-     * @param reducedMotion whether motion is reduced: no stretch, the tunnel cross-fades in
-     * @return how far spin-up has stretched the stars, 0 to 1
-     */
-    public double stretch(long now, boolean reducedMotion) {
-        if (reducedMotion || current.state() != State.ENGAGING || !fresh(now)) {
-            return 0;
-        }
-        return clamp((now - stateSince) / (double) SPIN_UP_NANOS);
-    }
-
-    /**
-     * @param now the clock
-     * @return how much of the sky is the warp tunnel, 0 to 1
-     */
-    public double tunnel(long now) {
-        if (current.state() == State.TRANSIT && fresh(now)) {
-            return clamp((now - stateSince) / (double) OPEN_NANOS);
-        }
-        if (collapseAt != Long.MIN_VALUE && now - collapseAt < COLLAPSE_NANOS) {
-            return 1 - clamp((now - collapseAt) / (double) COLLAPSE_NANOS);
-        }
-        return 0;
-    }
-
-    /**
-     * @param now the clock
-     * @param reducedFlash whether flashes are reduced: none is drawn
-     * @return how bright the bubble's flash is, 0 to 1
-     */
-    public double flash(long now, boolean reducedFlash) {
-        if (reducedFlash || flashAt == Long.MIN_VALUE || now - flashAt >= FLASH_NANOS || now < flashAt) {
-            return 0;
-        }
-        double t = (now - flashAt) / (double) FLASH_NANOS;
-        return (1 - t) * (1 - t);
-    }
-
     /** How long the field's shudder lasts after turbulence, nanoseconds. */
     public static final long SHUDDER_NANOS = 1_600_000_000L;
     private long shudderAt = Long.MIN_VALUE;
@@ -420,56 +359,9 @@ public final class WarpVisuals {
         shudderAt = now;
     }
 
-    /**
-     * @param now the clock
-     * @param reducedMotion whether motion is reduced: the shudder is then only a tint, never a shake
-     * @return how hard the field shudders, 0 to 1, fading over {@link #SHUDDER_NANOS}
-     */
-    public double shudder(long now, boolean reducedMotion) {
-        if (shudderAt == Long.MIN_VALUE || now < shudderAt || now - shudderAt >= SHUDDER_NANOS) {
-            return 0;
-        }
-        double t = (now - shudderAt) / (double) SHUDDER_NANOS;
-        return (reducedMotion ? 0.5 : 1.0) * (1 - t);
-    }
-
-    /**
-     * The shock thrown out of the vanishing point as the tunnel collapses, at arrival or drop-out.
-     *
-     * @param now the clock
-     * @return 1 the moment the tunnel starts to collapse, falling to 0 as it is gone; 0 otherwise
-     */
-    public double exitShock(long now) {
-        if (collapseAt == Long.MIN_VALUE || now < collapseAt || now - collapseAt >= COLLAPSE_NANOS) {
-            return 0;
-        }
-        return 1 - (now - collapseAt) / (double) COLLAPSE_NANOS;
-    }
-
     /** @return whether the drive is on an emergency warp (ADR-0171 Amendment 5): its effects burn amber and red */
     public boolean emergency() {
         return current.emergency();
-    }
-
-    /** @return whether the last flash was an emergency drop-out's, so it is drawn red */
-    public boolean flashRed() {
-        return flashRed;
-    }
-
-    /** @return the direction of travel in the world's horizontal plane, when a leg is in hand */
-    public Optional<double[]> heading() {
-        double x = current.headingX();
-        double z = current.headingZ();
-        double length = Math.hypot(x, z);
-        return length < 0.5 ? Optional.empty() : Optional.of(new double[] {x / length, z / length});
-    }
-
-    /**
-     * @param now the clock
-     * @return how far along the lane the drive is, 0 to 1, for the destination star's growth
-     */
-    public double progress(long now) {
-        return current.progressPermille() / 1000.0;
     }
 
     /**

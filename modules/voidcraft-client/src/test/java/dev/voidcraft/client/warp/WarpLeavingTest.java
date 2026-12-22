@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.warp.WarpVisuals.Stage;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.CrewReport;
@@ -32,16 +34,35 @@ class WarpLeavingTest {
         return CrewReport.aboard(ship, at(request, state, Refusal.NONE));
     }
 
-    /** Every amount the screen, the sky and the HUD draw for someone inside a warping ship. */
+    /** What someone inside sees at a moment: the one thing the sky, the rooms and the view are drawn from. */
+    private static WarpConductor.Frame seen(WarpVisuals v, long now) {
+        return new WarpConductor().frame(v, now, AccessibilityConfig.defaults());
+    }
+
+    /** Everything the sky, the rooms, the view and the HUD show someone inside a warping ship. */
     private static void showsNothing(WarpVisuals v, long now, String when) {
-        assertEquals(0, v.stretch(now, false), when + ": the stars are not stretched");
-        assertEquals(0, v.tunnel(now), when + ": no tunnel");
-        assertEquals(0, v.flash(now, false), when + ": no flash");
-        assertEquals(0, v.shudder(now, false), when + ": no shudder");
-        assertEquals(0, v.exitShock(now), when + ": no shock");
+        assertEquals(Stage.NONE, v.stage(now), when);
+        WarpConductor.Frame seen = seen(v, now);
+        assertFalse(seen.shown, when + ": no bore");
+        assertEquals(0, seen.alpha, when + ": nothing over the stars");
+        assertEquals(0, seen.flash, when + ": no flash");
+        assertEquals(0, seen.room, when + ": no light in her rooms");
+        assertEquals(0, WarpRoomLight.hold(seen), when + ": her own lights are back");
+        assertEquals(0, Math.abs(seen.shake[0]) + Math.abs(seen.shake[1]) + Math.abs(seen.shake[2]),
+                when + ": no shake");
+        assertEquals(0, seen.viewKick, when + ": no kick");
         assertFalse(v.strip(now), when + ": no strip");
         assertFalse(v.emergency(), when);
         assertEquals(State.IDLE, v.current().state(), when);
+    }
+
+    /** She is in transit and the bore is all there is to see: no share of the stars shows through it. */
+    private static void inTheBore(WarpVisuals v, long now, String when) {
+        assertEquals(Stage.TRANSIT, v.stage(now), when);
+        WarpConductor.Frame seen = seen(v, now);
+        assertTrue(seen.shown, when);
+        assertEquals(1, seen.alpha, 1e-6, when);
+        assertEquals(1, seen.deep, 1e-6, when);
     }
 
     /** The owner's report, on the client: off the ship in the spin-up, and the animation played on. */
@@ -51,7 +72,8 @@ class WarpLeavingTest {
         v.accept(on(70, 3, State.CHARGING), 0);
         v.accept(on(70, 3, State.READY), S);
         v.accept(on(70, 3, State.ENGAGING), 2 * S);
-        assertTrue(v.stretch(3 * S, false) > 0.3);
+        assertEquals(Stage.SPIN, v.stage(3 * S - 1));
+        assertTrue(seen(v, 3 * S - 1).alpha > 0.3 && WarpRoomLight.hold(seen(v, 3 * S - 1)) > 0.3);
         assertTrue(v.strip(3 * S));
         v.accept(CrewReport.left(70), 3 * S);
         showsNothing(v, 3 * S, "the moment they left");
@@ -75,11 +97,12 @@ class WarpLeavingTest {
         WarpVisuals v = new WarpVisuals();
         v.accept(on(70, 3, State.ENGAGING), 0);
         v.accept(on(70, 3, State.TRANSIT), 3 * S);
-        v.shudder(5 * S - 1);
-        assertTrue(v.tunnel(5 * S) > 0 && v.shudder(5 * S, false) > 0);
+        v.shudder(5 * S - S / 2);
+        inTheBore(v, 5 * S, "aboard");
+        assertTrue(Math.abs(seen(v, 5 * S).shake[0]) > 0, "and it shudders");
         v.accept(CrewReport.left(70), 5 * S);
         showsNothing(v, 5 * S, "the moment they fell");
-        showsNothing(v, 5 * S + WarpVisuals.COLLAPSE_NANOS / 2, "after");
+        showsNothing(v, 5 * S + WarpVisuals.EXIT_NANOS / 4, "after");
     }
 
     /** Request numbers are counted per ship: another ship's lower one is not an old record of this one's. */
@@ -90,7 +113,7 @@ class WarpLeavingTest {
             v.accept(on(70, 5, State.ENGAGING), 0);
             v.accept(on(80, request, State.CHARGING), 2 * S);
             assertEquals(State.CHARGING, v.current().state(), "request " + request);
-            assertEquals(0, v.stretch(2 * S, false), "request " + request);
+            assertEquals(Stage.CHARGE, seen(v, 2 * S + 1).stage, "request " + request);
             assertTrue(v.strip(2 * S));
         }
     }
@@ -101,8 +124,14 @@ class WarpLeavingTest {
         WarpVisuals v = new WarpVisuals();
         v.accept(on(70, 1, State.ENGAGING), 0);
         v.accept(on(80, 1, State.ENGAGING), 2 * S);
-        assertEquals(0, v.stretch(2 * S, false), 1e-9);
-        assertEquals(0.5, v.stretch(2 * S + WarpVisuals.SPIN_UP_NANOS / 2, false), 1e-9);
+        WarpVisuals other = new WarpVisuals();
+        other.accept(on(80, 1, State.ENGAGING), 2 * S);
+        for (long into : new long[] {0, WarpVisuals.SPIN_UP_NANOS / 2, WarpVisuals.SPIN_UP_NANOS - 1}) {
+            assertEquals(Stage.SPIN, v.stage(2 * S + into));
+            assertEquals(seen(other, 2 * S + into).blackout, seen(v, 2 * S + into).blackout, 1e-6);
+        }
+        assertEquals(0, seen(v, 2 * S).blackout, "the dark comes late in a spin-up: this one has only begun");
+        assertEquals(1, seen(v, 2 * S + WarpVisuals.SPIN_UP_NANOS / 2).blackout, 1e-6);
     }
 
     /** From a tunnel straight onto a ship that is charging: her record is not the old ship's drop-out. */
@@ -111,9 +140,11 @@ class WarpLeavingTest {
         WarpVisuals v = new WarpVisuals();
         v.accept(on(70, 1, State.TRANSIT), 0);
         v.accept(on(80, 1, State.CHARGING), 2 * S);
-        assertEquals(0, v.tunnel(2 * S));
-        assertEquals(0, v.exitShock(2 * S));
-        assertEquals(0, v.flash(2 * S, false));
+        for (long now = 2 * S; now < 2 * S + WarpVisuals.EXIT_NANOS; now += S / 20) {
+            assertEquals(Stage.CHARGE, v.stage(now), "no way out of the other's bore");
+            assertEquals(0, seen(v, now).deep, "nor the bore itself");
+            assertEquals(0, seen(v, now).flash);
+        }
     }
 
     @Test
@@ -123,7 +154,8 @@ class WarpLeavingTest {
         v.accept(on(80, 1, State.ENGAGING), S);
         v.accept(CrewReport.left(70), 2 * S);
         assertEquals(State.ENGAGING, v.current().state());
-        assertTrue(v.stretch(2 * S, false) > 0.3, "she is still spinning up round them");
+        assertEquals(Stage.SPIN, v.stage(2 * S), "she is still spinning up round them");
+        assertTrue(seen(v, 2 * S).alpha > 0.3);
     }
 
     @Test
@@ -152,12 +184,13 @@ class WarpLeavingTest {
     void withNoMoreRecordsEverythingEndsInTenSeconds() {
         WarpVisuals v = new WarpVisuals();
         v.accept(on(70, 3, State.ENGAGING), 0);
-        assertTrue(v.stretch(S, false) > 0);
-        assertEquals(0, v.stretch(10 * S + 1, false));
+        assertEquals(Stage.SPIN, seen(v, S).stage);
+        assertFalse(seen(v, 10 * S + 1).shown);
         assertFalse(v.strip(10 * S + 1));
         v.accept(on(70, 3, State.TRANSIT), 11 * S);
         assertTrue(v.hum(12 * S));
-        assertEquals(0, v.tunnel(21 * S + 1));
+        inTheBore(v, 12 * S, "while she still says so");
+        assertFalse(seen(v, 21 * S + 1).shown);
         assertFalse(v.hum(21 * S + 1), "her hum ends with her tunnel");
     }
 
@@ -174,11 +207,11 @@ class WarpLeavingTest {
             WarpVisuals v = new WarpVisuals();
             v.accept(on(70, 3, State.ENGAGING), 0);
             assertTrue(v.strip(silence), "the strip, through " + stall + " ms");
-            assertTrue(v.stretch(silence, false) > 0.7, "the spin-up, through " + stall + " ms");
+            assertEquals(Stage.SPIN, v.stage(silence), "the spin-up, through " + stall + " ms");
+            assertEquals(1, seen(v, silence).alpha, 1e-6, "all of it, through " + stall + " ms");
             v.accept(on(70, 3, State.TRANSIT), silence);
-            long open = silence + WarpVisuals.OPEN_NANOS;
-            for (long t = open; t <= silence + silence; t += S / 100) {
-                assertEquals(1, v.tunnel(t), "the tunnel, through " + stall + " ms");
+            for (long t = silence; t <= silence + silence; t += S / 100) {
+                inTheBore(v, t, "the bore, through " + stall + " ms");
                 assertTrue(v.hum(t), "the hum, through " + stall + " ms");
             }
         }
@@ -188,27 +221,28 @@ class WarpLeavingTest {
     void aServerSilentForLongerIsPickedUpWhereItWas() {
         WarpVisuals v = new WarpVisuals();
         v.accept(on(70, 3, State.TRANSIT), 0);
-        assertEquals(0, v.tunnel(11 * S));
+        assertFalse(seen(v, 11 * S).shown);
         v.accept(on(70, 3, State.TRANSIT), 12 * S);
-        assertEquals(1, v.tunnel(12 * S), "open, not opening again");
+        assertEquals(Stage.TRANSIT, v.stage(12 * S), "in it, not fired into it again");
         assertTrue(v.hum(12 * S), "and heard again");
-        assertEquals(0, v.flash(12 * S, false), "and no second flash");
+        assertEquals(0, seen(v, 12 * S + 1).flash, "and no second flash");
+        inTheBore(v, 13 * S, "back before a second is out");
     }
 
-    /** The tunnel is long gone from the screen: it does not jump back to collapse. */
+    /** The tunnel is long gone from the screen: it does not jump back to run out of its bore. */
     @Test
     void aTunnelThatEndedInSilenceDoesNotComeBackToCollapse() {
         WarpVisuals v = new WarpVisuals();
         v.accept(on(70, 3, State.TRANSIT), 0);
         v.accept(on(70, 3, State.ARRIVING), 11 * S);
-        assertEquals(0, v.tunnel(11 * S));
-        assertEquals(0, v.exitShock(11 * S));
-        assertEquals(0, v.flash(11 * S, false));
+        assertEquals(Stage.NONE, v.stage(11 * S));
+        assertFalse(seen(v, 11 * S).shown);
         assertTrue(v.strip(11 * S), "what she is doing now is still said");
         WarpVisuals heard = new WarpVisuals();
         heard.accept(on(70, 3, State.TRANSIT), 0);
         heard.accept(on(70, 3, State.ARRIVING), 5 * S);
-        assertEquals(1, heard.tunnel(5 * S), "one still on the screen does");
+        assertEquals(Stage.EXIT, heard.stage(5 * S), "one still on the screen does");
+        assertEquals(1, seen(heard, 5 * S).alpha, 1e-6);
     }
 
     /** Singleplayer: Escape stops the server, so nothing arrives until the menu is closed. */
@@ -218,11 +252,11 @@ class WarpLeavingTest {
         WarpClock clock = new WarpClock();
         v.accept(on(70, 3, State.TRANSIT), clock.read(0, false));
         clock.read(4 * S, true);
-        assertEquals(1, v.tunnel(clock.read(30 * S, true)), "behind the menu");
+        inTheBore(v, clock.read(30 * S, true), "behind the menu");
         long back = clock.read(64 * S, false);
-        assertEquals(1, v.tunnel(back), "the first frame after it closes, before the server's next record");
+        inTheBore(v, back, "the first frame after it closes, before the server's next record");
         assertTrue(v.strip(back) && v.hum(back));
-        assertEquals(0, v.tunnel(clock.read(71 * S, false)), "and a silent server still ends it");
+        assertFalse(seen(v, clock.read(71 * S, false)).shown, "and a silent server still ends it");
     }
 
     /** The server says QUARANTINED once and does not renew it, so the client's limit is all there is to read it by. */

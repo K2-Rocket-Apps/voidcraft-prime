@@ -172,10 +172,12 @@ public final class SpaceVisualsWitness {
                 dev.voidcraft.client.warp.WarpVisuals visuals =
                         dev.voidcraft.adapter.fabric.client.warp.WarpClient.visuals();
                 long now = dev.voidcraft.adapter.fabric.client.warp.WarpClient.now();
-                LOGGER.info(String.format(Locale.ROOT, "%s WARP %s ship=%d aboard=%s state=%s stretch=%.3f tunnel=%.3f"
-                        + " flash=%.3f strip=%s", TAG, tag, visuals.report().ship(), visuals.report().aboard(),
-                        visuals.current().state(), visuals.stretch(now, false), visuals.tunnel(now),
-                        visuals.flash(now, false), visuals.strip(now)));
+                dev.voidcraft.client.warp.WarpConductor.Frame seen =
+                        dev.voidcraft.adapter.fabric.client.warp.WarpClient.frame();
+                LOGGER.info(String.format(Locale.ROOT, "%s WARP %s ship=%d aboard=%s state=%s stage=%s alpha=%.3f"
+                        + " room=%.3f flash=%.3f strip=%s", TAG, tag, visuals.report().ship(),
+                        visuals.report().aboard(), visuals.current().state(), seen.stage, seen.alpha, seen.room,
+                        seen.flash, visuals.strip(now)));
                 return "warp";
             }
             case "drone-marker": {
