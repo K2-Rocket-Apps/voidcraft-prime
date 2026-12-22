@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewTravel;
 import dev.voidcraft.adapter.vs.VsEntityDragging;
+import dev.voidcraft.adapter.vs.VsHeldCrew;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsPlayerInteractionPose;
 import dev.voidcraft.application.gravity.CrewGravityService;
@@ -28,6 +29,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
+import org.joml.Vector3d;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -96,8 +98,8 @@ public final class CrewGravityHook {
     private final Map<UUID, Long> lastLogged = new HashMap<>();
     /** How many position packets this server has sent each player on this connection. */
     private final Map<UUID, Long> moves = new HashMap<>();
-    /** Players who left since the last tick, by the ship that held them: they are saved after they are forgotten. */
-    private final Map<UUID, Long> leaving = new HashMap<>();
+    /** Players who left since the last tick, by what held them: they are saved after they are forgotten. */
+    private final Map<UUID, VsHeldCrew.Hold> leaving = new HashMap<>();
     private final Map<UUID, String> lastRelease = new HashMap<>();
     /** What the last evaluation of each online player found, for the operator lines. */
     private final Map<UUID, String> lastJudged = new HashMap<>();
@@ -208,14 +210,17 @@ public final class CrewGravityHook {
     }
 
     /**
-     * Which ship carries a player in her field, for what they drop and for the save their logout makes: unlike
-     * {@link #heldFeet}, a player dying or leaving this tick still counts.
+     * Which ship carries a player in her field and where on her they stand, for what they drop, for a block put where
+     * they are and for the save their logout makes: unlike {@link #heldFeet}, a player dying or leaving this tick
+     * still counts.
      *
      * @param player a player
-     * @return the ship's engine id, empty when no field holds them
+     * @return what holds them, empty when no field does
      */
-    public Optional<Long> carrying(ServerPlayer player) {
-        return ledger.told(player.getUUID()).or(() -> Optional.ofNullable(leaving.get(player.getUUID())));
+    public Optional<VsHeldCrew.Hold> carrying(ServerPlayer player) {
+        return ledger.told(player.getUUID()).map(ship -> new VsHeldCrew.Hold(ship, lastFeet(player, ship)
+                .map(feet -> new Vector3d(feet.x(), feet.y(), feet.z()))))
+                .or(() -> Optional.ofNullable(leaving.get(player.getUUID())));
     }
 
     /**
@@ -372,7 +377,7 @@ public final class CrewGravityHook {
      * @param player the player
      */
     public void disconnect(ServerPlayer player) {
-        ledger.told(player.getUUID()).ifPresent(ship -> leaving.put(player.getUUID(), ship));
+        carrying(player).ifPresent(hold -> leaving.put(player.getUUID(), hold));
         ledger.forget(player.getUUID());
         owedRelease.remove(player.getUUID());
         decision.forget(player.getUUID());
@@ -624,6 +629,10 @@ public final class CrewGravityHook {
         if (!mayBeHeld(player) || !ledger.told(player.getUUID()).equals(Optional.of(engineId))) {
             return Optional.empty();
         }
+        return lastFeet(player, engineId);
+    }
+
+    private Optional<ModelPoint> lastFeet(ServerPlayer player, long engineId) {
         Report report = reports.get(player.getUUID());
         if (report != null && report.ship() == engineId && ticks - report.tick() <= POSE_FRESH_TICKS) {
             return Optional.of(report.feet());

@@ -351,6 +351,7 @@ public final class PeopleAboardWitness implements ModInitializer {
         tryToBuild(hull, builder, which + "-into-the-other-player", new BlockPos(2, 1, 1), false);
         tryToBuild(hull, builder, which + "-into-the-other-players-head", new BlockPos(2, 2, 1), false);
         tryToBuild(hull, builder, which + "-beside-the-other-player", new BlockPos(2, 1, 3), true);
+        intoThemUnderWay(hull, turn, builder, other, which);
         if (!held) {
             Mob cow = on(() -> hull.spawn(EntityType.COW, new Vector3d(0.5, 1, 2.5)));
             waitTicks(1);
@@ -371,30 +372,66 @@ public final class PeopleAboardWitness implements ModInitializer {
         waitTicks(5);
     }
 
+    /** Twenty tries at 100 m/s: her place and a body's may be from different moments of a tick, now and then. */
+    private void intoThemUnderWay(Hull hull, Quaterniond turn, Crew builder, Crew other, String which)
+            throws Exception {
+        on(() -> hull.place(hull.home, turn, new Vector3d(100, 0, 0)));
+        waitTicks(20);
+        int[] built = new int[2];
+        double[] worst = new double[1];
+        for (int tried = 0; tried < 20; tried++) {
+            int index = tried % 2;
+            BlockPos cell = index == 0 ? new BlockPos(2, 1, 1) : new BlockPos(2, 1, 3);
+            on(() -> {
+                built[index] += build(hull, builder, cell) ? 1 : 0;
+                double eye = gravity.holding(other.player.getUUID()).isPresent() ? other.player.getEyeHeight() : 0;
+                Vector3d there = hull.ship().getWorldToShip().transformPosition(new Vector3d(other.player.getX(),
+                        other.player.getY() + eye, other.player.getZ())).sub(0, eye, 0);
+                double off = there.distance(hull.yard(new Vector3d(other.feet)));
+                worst[0] = Math.max(worst[0], off);
+                LOG.info("PEOPLE 19 {} at {} m/s: the server has them {} blocks from their place", which,
+                        hull.speed(), off);
+                return null;
+            });
+            waitTicks(1 + tried % 3);
+        }
+        judge("19", which + "-into-the-other-player-at-speed", built[0] == 0, "built %d of 10 times at %.0f m/s; "
+                + "the server's copy of them was up to %.2f blocks from their place", built[0], hull.speed(), worst[0]);
+        judge("19", which + "-beside-the-other-player-at-speed", built[1] == 10, "built %d of 10 times", built[1]);
+        on(() -> hull.place(hull.home, turn, new Vector3d()));
+        waitTicks(20);
+    }
+
     private void tryToBuild(Hull hull, Crew builder, String name, BlockPos cell, boolean allowed) throws Exception {
         on(() -> {
-            ServerLevel level = hull.level();
-            BlockPos at = hull.cell(cell);
-            BlockPos onto = at.getY() > hull.centre.getY() + 1 ? at.east() : at.below();
-            boolean propped = level.getBlockState(onto).isAir();
-            if (propped) {
-                level.setBlock(onto, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
-            }
-            ItemStack stack = new ItemStack(Items.STONE, 8);
-            builder.player.setGameMode(GameType.SURVIVAL);
-            builder.player.setItemInHand(InteractionHand.MAIN_HAND, stack);
-            Direction face = onto.equals(at.below()) ? Direction.UP : Direction.WEST;
-            builder.player.gameMode.useItemOn(builder.player, level, stack, InteractionHand.MAIN_HAND,
-                    new BlockHitResult(Vec3.atCenterOf(onto).relative(face, 0.5), face, onto, false));
-            boolean built = level.getBlockState(at).is(Blocks.STONE);
-            judge("19", name, built == allowed, "built=%s allowed=%s stack=%d", built, allowed, stack.getCount());
-            level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-            if (propped) {
-                level.setBlock(onto, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-            }
+            boolean built = build(hull, builder, cell);
+            judge("19", name, built == allowed, "built=%s allowed=%s", built, allowed);
             return null;
         });
         waitTicks(2);
+    }
+
+    /** Has somebody place a block on her as a player does, and takes it away again. */
+    private boolean build(Hull hull, Crew builder, BlockPos cell) {
+        ServerLevel level = hull.level();
+        BlockPos at = hull.cell(cell);
+        BlockPos onto = at.getY() > hull.centre.getY() + 1 ? at.east() : at.below();
+        boolean propped = level.getBlockState(onto).isAir();
+        if (propped) {
+            level.setBlock(onto, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+        }
+        ItemStack stack = new ItemStack(Items.STONE, 8);
+        builder.player.setGameMode(GameType.SURVIVAL);
+        builder.player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        Direction face = onto.equals(at.below()) ? Direction.UP : Direction.WEST;
+        builder.player.gameMode.useItemOn(builder.player, level, stack, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(onto).relative(face, 0.5), face, onto, false));
+        boolean built = level.getBlockState(at).is(Blocks.STONE);
+        level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        if (propped) {
+            level.setBlock(onto, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        }
+        return built;
     }
 
     // ---- 17: mobs in a crash -----------------------------------------------------------------------------------
@@ -546,34 +583,44 @@ public final class PeopleAboardWitness implements ModInitializer {
                     away);
             return null;
         });
-        Vector3d left = on(() -> {
-            Vector3d feet = new Vector3d(sailor.feet);
-            leaveNow(sailor);
-            return feet;
-        });
-        waitTicks(5);
-        on(() -> hull.place(new Vector3d(hull.home).add(5_000, 0, 0), new Quaterniond().rotateY(0.7).rotateZ(0.5),
-                new Vector3d()));
-        waitTicks(10);
-        Crew back = join("Sailor");
+        // More than once: her place and the player's may be from different moments of a tick, now and then.
+        double[] worst = new double[1];
+        Crew back = sailor;
+        for (int time = 0; time < 6; time++) {
+            Crew leaves = back;
+            Vector3d left = on(() -> {
+                Vector3d feet = new Vector3d(leaves.feet);
+                leaveNow(leaves);
+                return feet;
+            });
+            waitTicks(5);
+            on(() -> hull.place(new Vector3d(hull.home).add(5_000, 0, 0),
+                    new Quaterniond().rotateY(0.7).rotateZ(0.5), new Vector3d()));
+            waitTicks(10);
+            Crew returned = join("Sailor");
+            on(() -> {
+                Vector3d eyes = hull.ship().getWorldToShip().transformPosition(new Vector3d(returned.player.getX(),
+                        returned.player.getEyeY(), returned.player.getZ()));
+                double off = eyes.sub(0, returned.player.getEyeHeight(), 0).distance(hull.yard(new Vector3d(left)));
+                LOG.info("PEOPLE 15 logged out and in: {} blocks from their place", off);
+                worst[0] = Math.max(worst[0], off);
+                return null;
+            });
+            returned.board(hull, new Vector3d(0.5, 1, 0.5), true);
+            waitTicks(30);
+            on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d(100, 0, 0)));
+            waitTicks(20 + time);
+            back = returned;
+        }
+        judge("15", "who-logged-out-aboard-comes-back-to-their-place", worst[0] < 0.5,
+                "%.2f blocks from it at worst in 6 times, she flew 5 km and rolled meanwhile", worst[0]);
+        Crew last = back;
         on(() -> {
-            Vector3d eyes = hull.ship().getWorldToShip().transformPosition(new Vector3d(back.player.getX(),
-                    back.player.getEyeY(), back.player.getZ()));
-            double off = eyes.sub(0, back.player.getEyeHeight(), 0).distance(hull.yard(new Vector3d(left)));
-            judge("15", "who-logged-out-aboard-comes-back-to-their-place", off < 0.5,
-                    "%.2f blocks from it, she flew 5 km and rolled meanwhile", off);
-            return null;
-        });
-        back.board(hull, new Vector3d(0.5, 1, 0.5), true);
-        waitTicks(30);
-        on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d(100, 0, 0)));
-        waitTicks(20);
-        on(() -> {
-            back.player.getInventory().clearContent();
-            back.player.getInventory().setItem(3, new ItemStack(Items.NETHER_STAR));
-            LOG.info("PEOPLE 15 dying: held={} at {} m/s", gravity.holding(back.player.getUUID()), hull.speed());
-            back.mortal = true;
-            back.player.kill();
+            last.player.getInventory().clearContent();
+            last.player.getInventory().setItem(3, new ItemStack(Items.NETHER_STAR));
+            LOG.info("PEOPLE 15 dying: held={} at {} m/s", gravity.holding(last.player.getUUID()), hull.speed());
+            last.mortal = true;
+            last.player.kill();
             return null;
         });
         waitTicks(20);
@@ -584,12 +631,12 @@ public final class PeopleAboardWitness implements ModInitializer {
                     stars.add(item);
                 }
             }
-            double away = stars.isEmpty() ? Double.NaN : hull.local(stars.get(0)).distance(back.feet);
+            double away = stars.isEmpty() ? Double.NaN : hull.local(stars.get(0)).distance(last.feet);
             judge("15", "what-the-dead-leave-stays-aboard", stars.size() == 1 && away < 12,
                     "%d found, %.1f blocks from where they died after a second", stars.size(), away);
             return null;
         });
-        leave(back);
+        leave(last);
         on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d()));
     }
 

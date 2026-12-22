@@ -8,7 +8,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 import org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider;
@@ -32,13 +34,23 @@ public final class VsHeldCrew {
     private static final String ON_DECK = "voidcraft:on_deck";
     private static final double SAME_PLACE = 1e-3;
 
-    private static volatile Function<ServerPlayer, Optional<Long>> held = player -> Optional.empty();
+    /**
+     * A field's hold on a player.
+     *
+     * @param ship the engine id of the ship whose field it is
+     * @param feet their feet in her frame, as the server last accepted them, empty when it does not know. Their world
+     *     position is no substitute under way: it is hers of an earlier moment of the tick, metres behind at speed
+     */
+    public record Hold(long ship, Optional<Vector3d> feet) {
+    }
+
+    private static volatile Function<ServerPlayer, Optional<Hold>> held = player -> Optional.empty();
 
     private VsHeldCrew() {
     }
 
-    /** @param holding the engine id of the ship whose field holds a player, the dying and the leaving included */
-    public static void heldBy(Function<ServerPlayer, Optional<Long>> holding) {
+    /** @param holding what holds a player, the dying and the leaving included */
+    public static void heldBy(Function<ServerPlayer, Optional<Hold>> holding) {
         held = Objects.requireNonNull(holding, "holding");
     }
 
@@ -47,8 +59,8 @@ public final class VsHeldCrew {
         held = player -> Optional.empty();
     }
 
-    /** The engine id of the ship whose field holds an entity on this server. */
-    static Optional<Long> holding(Entity entity) {
+    /** What holds an entity on this server. */
+    static Optional<Hold> holding(Entity entity) {
         return entity instanceof ServerPlayer player ? held.apply(player) : Optional.empty();
     }
 
@@ -96,10 +108,7 @@ public final class VsHeldCrew {
         if (ship == null) {
             return;
         }
-        double eye = player.getEyeHeight();
-        // A held player hangs from their eye: the world point under it is not their feet unless she is level.
-        Vector3d feet = ship.getWorldToShip().transformPosition(
-                new Vector3d(player.getX(), player.getY() + eye, player.getZ())).sub(0, eye, 0);
+        Vector3d feet = feet(holding(player).orElseThrow(), ship, player);
         tag.putLong(SHIP, ship.getId());
         tag.putDouble(X, feet.x);
         tag.putDouble(Y, feet.y);
@@ -134,10 +143,27 @@ public final class VsHeldCrew {
 
     /** The ship whose field holds an entity, null when none does or Valkyrien Skies already carries it. */
     private static Ship shipHolding(Entity entity) {
-        Optional<Long> ship = holding(entity);
-        if (ship.isEmpty() || VsEntityDragging.carrier(entity).equals(OptionalLong.of(ship.get()))) {
+        Optional<Hold> hold = holding(entity);
+        if (hold.isEmpty() || VsEntityDragging.carrier(entity).equals(OptionalLong.of(hold.get().ship()))) {
             return null;
         }
-        return ValkyrienSkies.getShipById(entity.level(), ship.get());
+        return ValkyrienSkies.getShipById(entity.level(), hold.get().ship());
+    }
+
+    /** The feet in her frame of somebody her field holds. */
+    static Vector3d feet(Hold hold, Ship ship, Entity body) {
+        return feet(hold, ship.getWorldToShip(), new Vector3d(body.getX(), body.getEyeY(), body.getZ()),
+                body.getEyeHeight());
+    }
+
+    /**
+     * @param hold her field's hold on them
+     * @param worldToShip her transform now
+     * @param eyes their eyes in the world: they hang from there, along her up
+     * @param eyeHeight how high their eyes are above their feet
+     * @return their feet in her frame
+     */
+    static Vector3d feet(Hold hold, Matrix4dc worldToShip, Vector3dc eyes, double eyeHeight) {
+        return worldToShip.transformPosition(eyes, new Vector3d()).sub(0, eyeHeight, 0);
     }
 }

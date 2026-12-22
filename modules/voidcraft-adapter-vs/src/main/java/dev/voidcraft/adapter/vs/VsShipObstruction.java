@@ -68,7 +68,7 @@ public final class VsShipObstruction {
             // whichever it is, and leaves the rest to the server.
             return upright && box.intersects(onDeck(ship, body).deflate(ALLOWANCE));
         }
-        return VsHeldCrew.holding(body).equals(Optional.of(ship.getId()))
+        return VsHeldCrew.holding(body).map(VsHeldCrew.Hold::ship).equals(Optional.of(ship.getId()))
                 ? box.intersects(onDeck(ship, body).deflate(ALLOWANCE)) : upright;
     }
 
