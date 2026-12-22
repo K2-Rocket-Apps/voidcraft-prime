@@ -86,8 +86,8 @@ and how much of the damage must have slowed a ship. They are the acceptance crit
 ## Earlier records this changes
 
 "Superseded" means the clause stops applying at that phase. "Amended" means its intent stays and the VS half of it goes.
-"Carried over" means the engine has to keep the behaviour. A record not listed here is unchanged. Record numbers 0122,
-0146, 0169 and 0179 are each used by two files, so those are named.
+"Carried over" means the engine has to keep the behaviour. A record not listed here is unchanged. Some record numbers
+are used by two files. Of those listed here they are 0122, 0146, 0169 and 0179, so these are named.
 
 ### Foundation, boundaries and threads
 
