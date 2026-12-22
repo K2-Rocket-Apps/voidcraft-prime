@@ -3,12 +3,14 @@
 
     python3 scripts/ship-flight-baseline.py fly --ships endeavour halcyon --runs 1 2
     python3 scripts/ship-flight-baseline.py write
+    python3 scripts/ship-flight-baseline.py table
 
 `fly` records every flight that is not kept yet. It boots one server for each batch and run, spawns each ship fresh in
 the overworld and in voidcraft:space, flies the programme in ship_flight.py through `/voidcraftdev helm`, and keeps
 every `inspect flight` sample. A flight the server was too slow for is refused, and the next `fly` repeats it. `write`
-turns the kept samples into one JSON file a ship, with tolerances from the scatter of all of them. It only uses
-developer commands that exist; it changes nothing the ships do. Run nothing else on the machine meanwhile.
+turns the kept samples into one JSON file a ship, with tolerances from the scatter of all of them, and `table` prints
+them for the README. It only uses developer commands that exist; it changes nothing the ships do. Run nothing else on
+the machine meanwhile.
 """
 import argparse
 import hashlib
@@ -58,6 +60,8 @@ CASTS = {
     "cosco": ("sandbox ship cosco {at}", "USS Cosco"),
 }
 CRAFT = {"Shuttle": "launch", "Escape Pod": "pod"}  # docked as blocks until the hangar builds them as ships
+# What could not be recorded: (ship, overworld or space) and why.
+GAPS = {}
 SHIPS = ("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "halcyon", "strake", "drone",
          *(name for name in CASTS if name != "cosco"),
          "horizon", "bastion", "thessaly", "concordance", "aeternum", "tempest", "cosco")
@@ -332,8 +336,8 @@ def keep(out, flights):
     return refused
 
 
-def write(out):
-    """Turn every kept flight into one recording a ship, and return the ships written."""
+def recordings(out):
+    """One recording a ship from every flight kept there, each with the scatter of all of them."""
     flown = {}
     for path in sorted((out / "raw").glob("*.csv.gz")):
         found = flight.read_raw(path)
@@ -343,15 +347,57 @@ def write(out):
          "ticks_a_second": flight.ticks_a_second(found)} for path, found in flights])
         for ship, flights in flown.items()]
     flight.pool_tolerances(made)
+    return [flight.check(each) for each in made]
+
+
+def write(out):
+    """Turn every kept flight into one recording a ship, and return the ships written."""
+    made = recordings(out)
     for each in made:
-        text = json.dumps(flight.check(each), indent=1, allow_nan=False)
-        (out / f"{each['ship']}.json").write_text(text + "\n", encoding="utf-8")
+        text = json.dumps(each, indent=1, allow_nan=False)
+        (out / f"{each['ship']}.json").write_text(text + "\n", encoding="utf-8", newline="\n")
     return [each["ship"] for each in made]
+
+
+COLUMNS = ("ship", "where", "mass t", "blocks", "forward m/s^2", "reverse m/s^2", "port / starboard m/s^2",
+           "up / down m/s^2", "m/s after 8 s", "yaw deg/s (s to 90%)", "pitch deg/s (s to 90%)",
+           "roll deg/s (s to 90%)", "hover drift m", "All Stop", "Emergency Stop")
+
+
+def table(made):
+    """The README's table: the mean of the repeats, in the order the ships are recorded."""
+    rows = ["| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
+    seconds = {leg.name: leg.seconds for leg in flight.PROGRAMME}
+    for each in sorted(made, key=lambda each: SHIPS.index(each["ship"])):
+        for env, here in sorted(each["environments"].items()):
+            mean = {name: m["mean"] for name, m in here["measurements"].items()}
+
+            def turn(way):
+                late = mean.get(way + ".time_to_rate")
+                return f"{mean[way + '.rate']:.1f}" + (f" ({late:.1f})" if late is not None else "")
+
+            def stop(way):
+                if f"{way}_time" in mean:
+                    return f"{mean[way + '_time']:.1f} s, {mean[way + '_distance']:.0f} m"
+                return f"still {mean[way + '_speed_left']:.1f} m/s after {seconds[way.replace('.', '_')]} s"
+
+            row = [each["ship"], env, f"{mean['mass'] / 1000:,.0f}",
+                   f"{mean['blocks']:,.0f}" + ("" if here["blocks_counted"] else " laid")]
+            if mean["answers_helm"]:
+                row += [f"{mean['forward.acceleration']:.2f}", f"{mean['reverse.acceleration']:.2f}",
+                        f"{mean['port.acceleration']:.2f} / {mean['starboard.acceleration']:.2f}",
+                        f"{mean['up.acceleration']:.2f} / {mean['down.acceleration']:.2f}",
+                        f"{mean['forward.speed']:.1f}", turn("yaw_left"), turn("pitch_up"), turn("roll_left"),
+                        f"{mean['hover.drift']:.2f}", stop("forward.all_stop"), stop("forward.emergency_stop")]
+            else:
+                row += ["no engines"] + ["-"] * (len(COLUMNS) - 5)
+            rows.append("| " + " | ".join(row) + " |")
+    return "\n".join(rows)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=("fly", "write"))
+    parser.add_argument("what", choices=("fly", "write", "table"))
     parser.add_argument("--ships", nargs="+", default=SHIPS)
     parser.add_argument("--runs", nargs="+", type=int, default=[1, 2])
     parser.add_argument("--envs", nargs="+", default=list(PLACES), choices=PLACES)
@@ -364,6 +410,9 @@ def main():
     try:
         if options.what == "write":
             print("wrote " + ", ".join(write(options.out)))
+            return 0
+        if options.what == "table":
+            print(table(recordings(options.out)))
             return 0
         boots = missing(options.out, options.ships, options.envs, options.runs, options.together)
         refused = []
