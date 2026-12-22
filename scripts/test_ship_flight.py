@@ -37,7 +37,7 @@ class Ship:
 
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
-                 slip=0.0, creep=0.0, tumbles=()):
+                 slip=0.0, creep=0.0, tumbles=(), sinks=0.0):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -47,6 +47,7 @@ class Ship:
         self.angle = [0.0, 0.0, 0.0]  # pitch, yaw, roll in radians
         self.w = [0.0, 0.0, 0.0]
         self.told = "stop"
+        self.sinks = sinks  # m/s of height she loses while going ahead
         self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
         self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
 
@@ -84,6 +85,7 @@ class Ship:
             self.angle[axis] += self.w[axis] * dt
             self.at[axis] += self.v[axis] * dt
         self.at[0] += self.drift * dt
+        self.at[1] -= self.sinks * dt if self.told == "forward" else 0.0
 
     def block(self, step, tick):
         # Right-handed: pitch about +X drops the bow, a turn to port (+Y) lowers the compass heading.
@@ -788,6 +790,23 @@ class TheRecorder(unittest.TestCase):
         with unittest.mock.patch.object(record.time, "sleep", server.sleep):
             record.fly(server, [record.identify(server, subject)], 1, COMMIT, MODULES)
         self.assertNotIn("forward.all_stop_time", flight.measure(*flight.read_log(server.lines)))
+
+    def test_a_ship_that_has_sunk_is_taken_up_again_before_her_next_push(self):
+        # Live: an Endeavour lost height each time she was flown again, until she was nine metres over the ground.
+        record = load("ship-flight-baseline")
+        ship = Ship(env="ATMOSPHERE", sinks=3.5)
+        server = FakeServer([ship])
+        server.slow = {"forward": 6}
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            ground = ship.at[1]
+            record.fly(server, [record.identify(server, record.Subject("endeavour", "ATMOSPHERE", 1))], 1, COMMIT,
+                       MODULES)
+        flown, = flight.read_log(server.lines)
+        self.assertEqual(("forward",) * 6, flown.again)
+        for group in flight.GROUPS:
+            self.assertGreater(flown.legs[group[0].name][0].y - ground, 29.0, group[0].name)
+        self.assertGreater(min(sample.y for samples in flown.legs.values() for sample in samples), ground)
 
     def test_a_ship_waiting_for_her_turn_is_in_nobody_elses_leg(self):
         first, second = Ship(engine=7), Ship("strake", engine=9)
