@@ -259,6 +259,22 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         return out;
     }
 
+    @Override
+    public int[] scienceEnvironment(ShipKey ship) {
+        boolean sensing = sensorArrayComponentKeys(ship).stream()
+                .anyMatch(key -> components.get(new ComponentKey(key), ship).value()
+                        .map(record -> record.operatingState() != ComponentOperatingState.DESTROYED
+                                && record.operatingState() != ComponentOperatingState.INOPERATIVE)
+                        .orElse(false));
+        if (!sensing) {
+            return dev.voidcraft.model.environment.EnvironmentReadout.absentWords();
+        }
+        return dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.environmentViews()
+                .flatMap(views -> views.apply(ship))
+                .map(dev.voidcraft.model.environment.EnvironmentReadout::words)
+                .orElseGet(dev.voidcraft.model.environment.EnvironmentReadout::absentWords);
+    }
+
     /** ADR-0180: the environment words, the same numbers the Captain and Lumen read. */
     private void putEnvironment(ShipKey ship, int[] out) {
         dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.environmentViews()
