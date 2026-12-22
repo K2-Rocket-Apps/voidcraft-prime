@@ -4,9 +4,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.content.ComponentClassTooltip;
+import dev.voidcraft.adapter.fabric.weapon.FlakCannonBlock;
 import dev.voidcraft.adapter.fabric.weapon.FlakCannonBlockEntity;
 import dev.voidcraft.adapter.fabric.weapon.WeaponMountBlock;
-import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.client.weapon.FlakShellLook;
 import dev.voidcraft.client.weapon.FlakTurretLod;
 import dev.voidcraft.client.weapon.FlakTurretMotion;
@@ -64,16 +65,8 @@ public final class FlakCannonRenderer implements BlockEntityRenderer<FlakCannonB
      * @return its flak class, or null when it is not a flak cannon
      */
     static ComponentGrade gradeOf(Block block) {
-        if (block == WeaponRegistrations.FLAK_CANNON_LIGHT_BLOCK) {
-            return ComponentGrade.LIGHT;
-        }
-        if (block == WeaponRegistrations.FLAK_CANNON_BLOCK) {
-            return ComponentGrade.STANDARD;
-        }
-        if (block == WeaponRegistrations.FLAK_CANNON_CAPITAL_BLOCK) {
-            return ComponentGrade.CAPITAL;
-        }
-        return null;
+        return block instanceof FlakCannonBlock flak
+                ? flak.componentClass().map(ComponentClassTooltip::grade).orElse(null) : null;
     }
 
     /**
