@@ -10,6 +10,7 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
@@ -72,6 +74,13 @@ public final class FabricScenarioStage implements ScenarioStage {
      * sum so no scenario can pin an unbounded part of the world in memory.
      */
     static final int MAX_TOTAL_FORCED_CHUNKS = 6_144;
+
+    /** Lapses by itself, so an arena given up half way leaves nothing behind. */
+    private static final TicketType<ChunkPos> APPROACH_TICKET = TicketType.create("voidcraft_arena_approach",
+            Comparator.comparingLong(ChunkPos::toLong), ChunkApproach.TICKET_TICKS);
+
+    private final ChunkApproach<ServerLevel> approach = new ChunkApproach<>((level, centre, radius) ->
+            level.getChunkSource().addRegionTicket(APPROACH_TICKET, centre, radius, centre));
 
     private int totalForced;
 
@@ -422,6 +431,12 @@ public final class FabricScenarioStage implements ScenarioStage {
     @Override
     public ForcedChunks forceLoadInBackground(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
         return force(dimension, minX, minZ, maxX, maxZ, false);
+    }
+
+    @Override
+    public boolean readyToForceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return approach.advance(requireLevel(dimension), new ChunkPos(minX >> 4, minZ >> 4),
+                new ChunkPos(maxX >> 4, maxZ >> 4), server.getTickCount());
     }
 
     /**

@@ -165,6 +165,21 @@ public final class MatchRuntime implements MatchControl {
     }
 
     /**
+     * The most blocks of a hull a match commits in one tick (Issue #473). At the 0.38 ms a block that a cold, slow CI
+     * machine took it is about 100 ms. An Endeavour takes 10 ticks and a Strake about 40.
+     */
+    static final int HULL_BLOCKS_PER_TICK = 256;
+
+    /** How the steps of {@link ScenarioBuild#ship} end that begin a piece of world work. */
+    private static final List<String> WORLD_WORK = List.of("-assemble", "-turn", "-fit");
+
+    /** None of them begins in the tick after one this long: five times what a tick may take. */
+    private static final long LONG_TICK_NANOS = 250_000_000L;
+
+    /** The most ticks one is put off, so that a match is staged on a server whose every tick is long too. */
+    private static final int MOST_RESTS = 4;
+
+    /**
      * Issue #315's staging: take the fixed arena and check each spawn is clear, then build every slot's ship at her
      * spawn with no pad, turned so her bow faces the other side's.
      */
@@ -383,6 +398,10 @@ public final class MatchRuntime implements MatchControl {
         boolean released;
         /** Whether this tick began in STAGING, so its whole-tick time is staging's. */
         boolean stagingTick;
+        /** The wall time of the last whole server tick. */
+        long lastTickNanos;
+        /** For how many ticks the next piece of world work has been put off. */
+        int rests;
         /** The staging ticks that entered no Valkyrien Skies plate assembly, and those that did. */
         final TickCosts ownTicks = new TickCosts();
         final TickCosts assemblyTicks = new TickCosts();
@@ -1778,6 +1797,9 @@ public final class MatchRuntime implements MatchControl {
     public void recordWholeTick(ServerTickCost cost) {
         long nanos = cost.wallNanos();
         Match current = match;
+        if (current != null) {
+            current.lastTickNanos = nanos;
+        }
         if (current != null && current.state == MatchState.LIVE) {
             // Preserve every LIVE sample, including an operator-extended match, using one primitive per tick.
             if (current.tickSamples == current.liveTickNanos.length) {
@@ -2226,6 +2248,26 @@ public final class MatchRuntime implements MatchControl {
         @Override
         public boolean oneStagingStepPerTick() {
             return true;
+        }
+
+        @Override
+        public OptionalInt hullBlocksPerTick() {
+            return OptionalInt.of(HULL_BLOCKS_PER_TICK);
+        }
+
+        /**
+         * Only before a plate, a turn or a hull. Between a hull that is whole and the engineer who caps her warp cores
+         * nothing may wait: they overheat.
+         */
+        @Override
+        public boolean restsBefore(ScenarioStep step) {
+            Match current = match;
+            boolean rests = current != null && WORLD_WORK.stream().anyMatch(step.label()::endsWith)
+                    && current.lastTickNanos >= LONG_TICK_NANOS && current.rests < MOST_RESTS;
+            if (current != null) {
+                current.rests = rests ? current.rests + 1 : 0;
+            }
+            return rests;
         }
 
         @Override
