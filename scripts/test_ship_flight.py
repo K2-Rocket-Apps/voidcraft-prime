@@ -530,6 +530,7 @@ class FakeServer:
     def __init__(self, ships):
         self.ships, self.lines, self.coming, self.step, self.tick = ships, [], [], 1000, 5000
         self.sent, self.asked, self.scenario, self.laid = [], 0, None, 0
+        self.clock = 0.0
         self.slow, self.steps = {}, 3  # leg: how many times she is flown on a server at a third of its speed
 
     def out(self, text):
@@ -588,7 +589,9 @@ class FakeServer:
                 self.out(text)
 
     def sleep(self, seconds):
-        for _ in range(round(seconds * 20)):
+        ticks = int(self.clock * 20 + 1e-6)
+        self.clock += seconds
+        for _ in range(int(self.clock * 20 + 1e-6) - ticks):
             self.step, self.tick = self.step + self.steps, self.tick + 1
             for ship in self.ships:
                 for _ in range(self.steps):
@@ -615,6 +618,21 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual((2436, 691), (endeavour.blocks, halcyon.blocks))
         self.assertEqual(("SPACE", "ATMOSPHERE"), (endeavour.env, halcyon.env))
         self.assertEqual((COMMIT, MODULES), (endeavour.commit, endeavour.modules))
+
+    def test_every_push_lasts_as_long_as_it_says(self):
+        # Live, a push of 4 s took 3.7 s one time and 4.3 s another, and the distance to stop from it a sixth more.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship(), Ship("halcyon", engine=9, env="ATMOSPHERE", accel=7.0)])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            subjects = [record.identify(server, record.Subject("endeavour", "SPACE", 1)),
+                        record.identify(server, record.Subject("halcyon", "ATMOSPHERE", 2))]
+            record.fly(server, subjects, 1, COMMIT, MODULES)
+        for flown in flight.read_log(server.lines):
+            for leg, after in zip(flight.PROGRAMME, flight.PROGRAMME[1:]):
+                if leg.seconds:
+                    lasted = (flown.legs[after.name][0].step - flown.legs[leg.name][0].step) * STEP
+                    self.assertAlmostEqual(leg.seconds, lasted, delta=0.051, msg=f"{flown.ship} {leg.name}")
 
     def test_a_ship_that_settles_to_a_creep_is_at_rest_and_has_stopped(self):
         # Live: in space the Endeavour's brakes leave her creeping at up to 0.32 m/s, for as long as anybody watches.
