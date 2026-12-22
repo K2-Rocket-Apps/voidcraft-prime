@@ -6,6 +6,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.valkyrienskies.core.api.ships.ClientShip;
 import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
@@ -104,6 +105,17 @@ public final class VsClientShipTransforms {
     }
 
     private static final double TICKS_PER_SECOND = 20.0;
+
+    /** World motion at the carrying hull's centre of mass, independent of the rider or chase camera. */
+    public static Optional<WorldMotion> carryingMotion(Entity entity) {
+        return shipCarrying(entity).flatMap(id -> {
+            Ship ship = ValkyrienSkies.getShipById(entity.level(), id);
+            return ship == null ? Optional.empty() : Optional.of(new WorldMotion(id,
+                    new Vector3d(ship.getTransform().getPositionInWorld()), new Vector3d(ship.getVelocity())));
+        });
+    }
+
+    public record WorldMotion(long shipId, Vector3dc position, Vector3dc velocity) { }
 
     /**
      * The block extent of one client ship, in its own model space: the same cells the server fits

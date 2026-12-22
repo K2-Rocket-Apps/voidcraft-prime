@@ -16,12 +16,14 @@ dev.voidcraft.adapter.fabric.client.mixin.EntityRenderDispatcherDissolveMixin	cl
 dev.voidcraft.adapter.fabric.client.mixin.EntityRenderDispatcherTransportMixin	client	EntityRenderDispatcher	no	keep	-	Transporter effect
 dev.voidcraft.adapter.fabric.client.mixin.EntityTurnGravityMixin	client	Entity	no	keep	3	Crew walk and look in the ship's frame; the ship's position comes from the new engine
 dev.voidcraft.adapter.fabric.client.mixin.FogRendererAccessor	client	FogRenderer	no	keep	-	Viewscreen's second view of the world
+dev.voidcraft.adapter.fabric.client.mixin.FogRendererTerrainLodMixin	client	FogRenderer	no	keep	-	Fog reaches as far as the distant terrain
 dev.voidcraft.adapter.fabric.client.mixin.GameRendererFlakKickMixin	client	GameRenderer	no	keep	-	Zoom and flak camera kick
 dev.voidcraft.adapter.fabric.client.mixin.GameRendererFovMixin	client	GameRenderer	no	keep	-	Zoom and flak camera kick
 dev.voidcraft.adapter.fabric.client.mixin.GameRendererGravityMixin	client	GameRenderer	no	keep	3	Crew walk and look in the ship's frame; the ship's position comes from the new engine
 dev.voidcraft.adapter.fabric.client.mixin.GameRendererGravityPickingMixin	client	GameRenderer	partly	keep	3	Aims from the deck camera; the second Valkyrien Skies aim goes
 dev.voidcraft.adapter.fabric.client.mixin.GameRendererSeatChaseMixin	client	GameRenderer	yes	drop	-	Puts the chase view back after Valkyrien Skies mounts the camera; nothing will move it
 dev.voidcraft.adapter.fabric.client.mixin.GameRendererSeatHandMixin	client	GameRenderer	no	keep	-	Clears vanilla overlays for Voidcraft's own views
+dev.voidcraft.adapter.fabric.client.mixin.GameRendererTerrainLodMixin	client	GameRenderer	no	keep	-	The view reaches as far as the distant terrain
 dev.voidcraft.adapter.fabric.client.mixin.GuiFlightViewMixin	client	Gui	no	keep	-	Clears vanilla overlays for Voidcraft's own views
 dev.voidcraft.adapter.fabric.client.mixin.GuiPersonalSightMixin	client	Gui	no	keep	-	Handheld phasers
 dev.voidcraft.adapter.fabric.client.mixin.GuiSeatMixin	client	Gui	no	keep	-	Clears vanilla overlays for Voidcraft's own views
@@ -36,6 +38,7 @@ dev.voidcraft.adapter.fabric.client.mixin.KeyboardInputFighterMixin	client	Keybo
 dev.voidcraft.adapter.fabric.client.mixin.LevelRendererAccessor	client	LevelRenderer	partly	keep	3	Viewscreen puts the view's visible list back; the ship half of that list becomes our own
 dev.voidcraft.adapter.fabric.client.mixin.LevelRendererGravityAvatarMixin	client	LevelRenderer	no	keep	-	Draws a crew member upright on the deck
 dev.voidcraft.adapter.fabric.client.mixin.LevelRendererSecondaryPassMixin	client	LevelRenderer	no	keep	-	Viewscreen's second view of the world
+dev.voidcraft.adapter.fabric.client.mixin.LevelRendererTerrainLodMixin	client	LevelRenderer	partly	keep	3	Extends the culling view again because Valkyrien Skies' mounted camera replaces it; see whether it is still needed once the camera is ours
 dev.voidcraft.adapter.fabric.client.mixin.LightTextureSpaceTintMixin	client	LightTexture	no	keep	-	How space and the trip into it look
 dev.voidcraft.adapter.fabric.client.mixin.LivingEntityRendererGravityMixin	client	LivingEntityRenderer	no	keep	-	Draws a crew member upright on the deck
 dev.voidcraft.adapter.fabric.client.mixin.LocalPlayerGravityPoseMixin	client	LocalPlayer	no	keep	3	Crew walk and look in the ship's frame; the ship's position comes from the new engine
@@ -78,6 +81,7 @@ dev.voidcraft.adapter.vs.client.mixin.RaycastRenderBoundsMixin	client	org.valkyr
 dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin	client	org.valkyrienskies.core.impl.shadow.Eg	yes	drop	-	Stops Valkyrien Skies sliding a ship across a jump; our own smoothing must snap on a jump
 dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin	client	SoundEngine	partly	keep	4	Sounds on or in a cloaked ship stay silent outside her; the position test moves to the new engine
 dev.voidcraft.adapter.vs.mixin.AssemblerAttributionMixin	both	Item	yes	drop	-	Works out who used the Valkyrien Skies assembler; our own assembler knows
+dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin	both	ChunkMap	partly	keep	4	Spreads the saving of chunks nobody holds; a hull's own chunks go with Valkyrien Skies, a released match arena's do not; measure again then
 dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin	both	Level	yes	drop	-	Hears hull edits by watching the world; hull edits will go through the engine, which reports them
 dev.voidcraft.adapter.vs.mixin.MinecraftPlayerIdentityMixin	both	MinecraftPlayer	yes	drop	-	Keeps one Valkyrien Skies identity per player across a respawn
 dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor	both	ServerLevel	no	keep	-	Bounded search for things near a breach or a closing door; moves out of the adapter

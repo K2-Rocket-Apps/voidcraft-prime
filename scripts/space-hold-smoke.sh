@@ -275,8 +275,10 @@ if [ "${SPACE_HOLD_TEMPEST:-0}" = "1" ]; then
     heap="5G"
 fi
 
+# Her hulls are built near the origin, inside Sol, and this rig judges flight, not heat (ADR-0180).
 drive | ./gradlew runServer \
     -Dvoidcraft.devCommands=true \
+    -Dvoidcraft.environment=off \
     "-Dvoidcraft.runHeap=${heap}" \
     --console=plain 2>&1 | tee "${log_file}"
 status="${PIPESTATUS[1]}"

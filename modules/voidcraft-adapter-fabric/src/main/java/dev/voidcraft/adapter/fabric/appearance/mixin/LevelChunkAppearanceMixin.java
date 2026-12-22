@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.appearance.mixin;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.voidcraft.adapter.fabric.appearance.AppearanceService;
+import dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -25,7 +26,11 @@ abstract class LevelChunkAppearanceMixin {
     private BlockState voidcraft$dropStaleAppearance(BlockState previous,
             @Local(argsOnly = true) BlockPos pos, @Local(argsOnly = true) BlockState now) {
         if (previous != null) {
-            AppearanceService.onBlockChanged((LevelChunk) (Object) this, pos, now);
+            var chunk = (LevelChunk) (Object) this;
+            AppearanceService.onBlockChanged(chunk, pos, now);
+            if (previous.getBlock() != now.getBlock()) {
+                IntegratedTerrainSnapshot.blockChanged(chunk, pos);
+            }
         }
         return previous;
     }
