@@ -1139,6 +1139,9 @@ final class ScenarioHarness {
             Optional<dev.voidcraft.model.power.PowerAllocationView> solved =
                     timeValue("P5 power.solvePower", () -> powerDriver.solvePower(ship, tick));
             solved.ifPresent(repairs::observePowerOverload);
+            if (environment != null) {
+                powerDriver.setExternalHeat(ship.ship(), environment.ambientHeat(ship.ship()));
+            }
             time("P5 power.solveThermal", () -> powerDriver.solveThermal(ship, tick));
             time("P6 shield.step", () -> shieldDriver.step(ship, tick));
             if (environment != null) {
@@ -1181,6 +1184,11 @@ final class ScenarioHarness {
         time("P8 nullstar.tick", () -> nullstar.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P8 pointDefense.engage", () -> pointDefense.engage(ship, tick));
+        }
+        if (environment != null) {
+            for (ShipHandle ship : world.directory().activeShips()) {
+                environment.submitHull(ship, world.state(), damageDriver, tick);
+            }
         }
         time("P9 damage.resolve", () -> damageDriver.resolve());
         time("P9 damage.commit", () -> damageDriver.commit());

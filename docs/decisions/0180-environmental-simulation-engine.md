@@ -41,8 +41,16 @@ Rejected: scaling Sol's flux down to fit the map (it would take Mercury's danger
 11. **Warnings never hold a warp.** HULL_HEAT and RADIATION_EXPOSURE do not count toward the warp drive's critical-damage refusal: they are why a ship flees.
 12. **The ship's dose is a dosimeter.** The console and Lumen show the ship's representative dose; each person's own dose decides what hurts them.
 
-## Amendment 3 — the later sources
+## Amendment 3 — environmental hull damage
 
-13. **One sample carries them.** Flares scale a star; shadow scales its light by disc coverage; belts add an external particle rate; air sets the base temperature and re-entry adds heat. Planet data, flares, re-entry and cooling come from one data file with a world overlay.
-14. **Cooling is the reactor loop's spare capacity**, read without consuming coolant, so reactor conservation is unchanged. No radiator block was added.
-15. **Compartment temperatures are derived** on the published topology, bounded and unsaved. Harm still follows the hull temperature.
+Damage-band heat is a real damage kind, `ENVIRONMENT`, with its own ingress. The kind is appended so persisted ordinals stay valid. It walks a ray and proposes no secondary blast. The ingress skips the weapon shield boundary because the thermal model already applied the shield's block; asking again would let a raised bubble erase hull damage the heat had already earned. Polarization still applies. Default energy is 30 so ablative plate loses one integrity per interval. The ray is one walk per ship per damage interval, not a block scan.
+
+## Amendment 4 — reactor ambient heat
+
+A hull above the warm band adds heat to `ReactorMath` as an explicit `heatIn` term. The five-argument tick stays at zero so the conservation tests keep their inputs. Cooling already on the reactor rejects the added heat; no radiator block is invented. The thermal step runs before the sample, so the term uses the previous sample.
+
+## Amendment 5 — the later sources
+
+16. **One sample carries them.** Flares scale a star; shadow scales its light by disc coverage; belts add an external particle rate; air sets the base temperature and re-entry adds heat. Planet data, flares, re-entry and cooling come from one data file with a world overlay.
+17. **Cooling is the reactor loop's spare capacity**, read without consuming coolant, so reactor conservation is unchanged. No radiator block was added.
+18. **Compartment temperatures are derived** on the published topology, bounded and unsaved. Harm still follows the hull temperature.

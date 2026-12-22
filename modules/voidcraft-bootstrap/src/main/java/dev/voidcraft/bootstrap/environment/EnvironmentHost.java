@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.environment;
 
+import dev.voidcraft.application.damage.DamageTickDriver;
 import dev.voidcraft.bootstrap.match.MatchArena;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.environment.HullSurvey;
@@ -17,8 +18,11 @@ import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
+import dev.voidcraft.model.damage.DamageOrigin;
+import dev.voidcraft.model.damage.DamageRequest;
 import dev.voidcraft.model.environment.CompartmentHeat;
 import dev.voidcraft.model.environment.CrewDoseState;
+import dev.voidcraft.model.environment.EnvironmentHullStrike;
 import dev.voidcraft.model.environment.CrewExposureLedger;
 import dev.voidcraft.model.environment.EnvironmentProtection;
 import dev.voidcraft.model.environment.EnvironmentReadout;
@@ -105,6 +109,7 @@ public final class EnvironmentHost {
     private final Map<ShipKey, Long> roomsAt = new HashMap<>();
     /** A hull is surveyed once a minute; at most one ship a tick. */
     static final int SURVEY_EVERY_TICKS = 1_200;
+    private final Map<ShipKey, ThermalHarm> claimedHarm = new HashMap<>();
     private final CrewExposureLedger crew = new CrewExposureLedger();
     private boolean crewWritable = true;
 
@@ -285,6 +290,7 @@ public final class EnvironmentHost {
         nextSurvey.remove(ship);
         demands.remove(ship);
         nextHarm.remove(ship);
+        claimedHarm.remove(ship);
         if (persist) {
             try {
                 store.delete(ship);
@@ -305,6 +311,85 @@ public final class EnvironmentHost {
     }
 
     /**
+     * Heat the previous sample's hull delivers to the reactors this tick.
+     *
+     * <p>Zero at or below the warm band, and zero when this run has not sampled the ship.
+     * Above warm, the heat is the hull's degrees above warm, rounded.
+     *
+     * @param ship the ship
+     * @return the ambient heat, never negative
+     */
+    public int ambientHeat(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        if (!persist) {
+            return 0;
+        }
+        return runtime.book().reading(ship)
+                .map(reading -> {
+                    double hull = reading.sample().thermal().hullCelsius();
+                    if (hull <= tuning.warmCelsius()) {
+                        return 0;
+                    }
+                    return (int) Math.round(hull - tuning.warmCelsius());
+                })
+                .orElse(0);
+    }
+
+    /**
+     * Claims this tick's thermal interval so P7 can submit hull energy before the damage queue
+     * resolves. The first time a band is seen, the interval waits. Call from P7. {@link #harm}
+     * consumes the claim; a harness that only calls {@code harm} claims there instead.
+     *
+     * @param ship the ship
+     * @param tick the simulation stamp
+     * @return the claimed harm, or {@link ThermalHarm#NONE}
+     */
+    public ThermalHarm claimHarm(ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        ThermalHarm harm = dueHarm(ship.ship(), tick);
+        claimedHarm.put(ship.ship(), harm);
+        return harm;
+    }
+
+    /**
+     * Claims the interval and, in the damage band, submits one environmental ray before the
+     * damage queue resolves. A refused submit is logged; the component strike still happens in P8.
+     *
+     * @param ship the ship
+     * @param state the server's frames
+     * @param damage the damage driver
+     * @param tick the simulation stamp
+     */
+    public void submitHull(ShipHandle ship, ShipStatePort state, DamageTickDriver damage, TickStamp tick) {
+        Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(damage, "damage");
+        ThermalHarm harm = claimHarm(ship, tick);
+        if (harm.hullEnergy() <= 0) {
+            return;
+        }
+        Optional<Long> version = damage.boundFrameVersion(ship);
+        ShipResult<ShipFrame> frame = state.frameOf(ship);
+        if (version.isEmpty() || !frame.isAvailable()) {
+            return;
+        }
+        try {
+            DamageRequest request = EnvironmentHullStrike.request(
+                    ship,
+                    version.get(),
+                    frame.orElseThrow(),
+                    harm.hullEnergy(),
+                    damage.mintRequestSequence(ship));
+            var submitted = damage.submit(DamageOrigin.SERVER, request);
+            if (!submitted.isAvailable()) {
+                LOGGER.warn("Voidcraft environmental hull strike on ship {} was refused", ship.ship().value());
+            }
+        } catch (RuntimeException failed) {
+            LOGGER.warn("Voidcraft environmental hull strike on ship {} failed", ship.ship().value(), failed);
+        }
+    }
+
+    /**
      * Applies one thermal interval when it is due. The first time a band is seen, the interval
      * waits. A nominal or warm hull clears the wait. Call from P8.
      *
@@ -321,23 +406,11 @@ public final class EnvironmentHost {
             return 0;
         }
         ShipKey key = ship.ship();
-        // A ship not sampled now (restored, absent, or space unavailable) is not struck for a stale temperature.
-        if (runtime.book().reading(key).isEmpty()) {
-            nextHarm.remove(key);
-            return 0;
+        ThermalHarm harm = claimedHarm.remove(key);
+        if (harm == null) {
+            harm = dueHarm(key, tick);
         }
-        ThermalBand band = ThermalBand.of(runtime.book().state(key, tuning).hullCelsius(), tuning);
-        ThermalHarm harm = ThermalHarm.forBand(band, tuning);
         if (!harm.active()) {
-            nextHarm.remove(key);
-            return 0;
-        }
-        long now = tick.tick();
-        Long due = nextHarm.get(key);
-        if (due == null || now < due) {
-            if (due == null) {
-                nextHarm.put(key, now + harm.intervalTicks());
-            }
             return 0;
         }
         int applied = 0;
@@ -362,11 +435,44 @@ public final class EnvironmentHost {
                 applied++;
             }
         }
-        nextHarm.put(key, now + harm.intervalTicks());
         if (applied > 0) {
-            LOGGER.info("Voidcraft heat struck {} component(s) on ship {} ({})", applied, key.value(), band);
+            LOGGER.info("Voidcraft heat struck {} component(s) on ship {}", applied, key.value());
         }
         return applied;
+    }
+
+    /**
+     * The harm due on this tick, advancing the interval clock when the interval fires.
+     *
+     * @param key the ship
+     * @param tick the simulation stamp
+     * @return the harm, or {@link ThermalHarm#NONE}
+     */
+    private ThermalHarm dueHarm(ShipKey key, TickStamp tick) {
+        if (!persist) {
+            return ThermalHarm.NONE;
+        }
+        // A ship not sampled now (restored, absent, or space unavailable) is not struck for a stale temperature.
+        if (runtime.book().reading(key).isEmpty()) {
+            nextHarm.remove(key);
+            return ThermalHarm.NONE;
+        }
+        ThermalBand band = ThermalBand.of(runtime.book().state(key, tuning).hullCelsius(), tuning);
+        ThermalHarm harm = ThermalHarm.forBand(band, tuning);
+        if (!harm.active()) {
+            nextHarm.remove(key);
+            return ThermalHarm.NONE;
+        }
+        long now = tick.tick();
+        Long due = nextHarm.get(key);
+        if (due == null || now < due) {
+            if (due == null) {
+                nextHarm.put(key, now + harm.intervalTicks());
+            }
+            return ThermalHarm.NONE;
+        }
+        nextHarm.put(key, now + harm.intervalTicks());
+        return harm;
     }
 
     /**

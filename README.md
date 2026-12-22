@@ -44,7 +44,7 @@ Annotation-based test-class and payload-channel counts are omitted rather than r
 |---|---|
 | Commits on the `develop` base | **1,758** through `2b3aef32e` |
 | ADR Markdown files in `docs/decisions/` | **185** |
-| Java files under `modules/` | **3,546 production** (`src/main`) and **1,724 test-source** (`src/test`) |
+| Java files under `modules/` | **3,547 production** (`src/main`) and **1,725 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
 | Top-level directories under `verification/` | **176**, including collision and assembly-core verification |
 | Tracked files under `scripts/` | **191**, including nested files |

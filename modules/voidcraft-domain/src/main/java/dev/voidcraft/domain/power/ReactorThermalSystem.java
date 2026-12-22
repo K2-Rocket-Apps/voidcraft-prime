@@ -97,6 +97,7 @@ public final class ReactorThermalSystem
     private final Set<ShipKey> persistDirty = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, ReactorPersistState> pendingInstall = new LinkedHashMap<>();
+    private final Map<ShipKey, Integer> externalHeat = new LinkedHashMap<>();
 
     /**
      * @param components the registry generator, conduit, and breaker components live in
@@ -189,7 +190,8 @@ public final class ReactorThermalSystem
                     profile,
                     contribution.declaredCapacity(),
                     utilized.getOrDefault(node, 0),
-                    flushRequested);
+                    flushRequested,
+                    externalHeat.getOrDefault(ship.ship(), 0));
             states.put(node, result.next());
             if (!result.next().equals(before)) {
                 persistDirty.add(ship.ship());
@@ -872,6 +874,29 @@ public final class ReactorThermalSystem
         journalSequences.remove(ship);
         persistDirty.remove(ship);
         pendingInstall.remove(ship);
+        externalHeat.remove(ship);
+    }
+
+    /**
+     * Heat the hull delivers to every reactor on this ship on the next thermal step.
+     *
+     * <p>The environmental engine sets this from the previous sample, because the thermal step
+     * runs before this tick's sample. Zero clears it. The cooling loop rejects the heat the same
+     * way it rejects the reactor's own.
+     *
+     * @param ship the ship
+     * @param heat heat units, not negative
+     */
+    public void setExternalHeat(ShipKey ship, int heat) {
+        Objects.requireNonNull(ship, "ship");
+        if (heat < 0) {
+            throw new IllegalArgumentException("external heat must not be negative, got " + heat);
+        }
+        if (heat == 0) {
+            externalHeat.remove(ship);
+        } else {
+            externalHeat.put(ship, heat);
+        }
     }
 
     private static <V> boolean removeNode(Map<PowerNodeId, V> byNode, PowerNodeId node) {

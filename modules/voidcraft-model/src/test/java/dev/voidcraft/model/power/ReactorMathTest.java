@@ -31,6 +31,18 @@ class ReactorMathTest {
     }
 
     @Test
+    @DisplayName("external heat enters heatIn and the conservation identity still holds")
+    void ambientHeatIsPartOfHeatIn() {
+        ReactorState state = ReactorState.initialRunning(DECLARED, AUX).withHeat(0);
+        ReactorTick cold = ReactorMath.tick(state, AUX, DECLARED, 0, false);
+        ReactorTick hot = ReactorMath.tick(state, AUX, DECLARED, 0, false, 40);
+        assertEquals(cold.heatIn() + 40, hot.heatIn());
+        assertTrue(hot.conservesHeat(state));
+        assertTrue(hot.next().heat() > cold.next().heat());
+        assertEquals(cold.heatIn(), ReactorMath.tick(state, AUX, DECLARED, 0, false, 0).heatIn());
+    }
+
+    @Test
     @DisplayName("auto target follows utilized load plus headroom, ramping down bounded")
     void autoTargetRampsDownTowardLoad() {
         ReactorState state = ReactorState.initialRunning(DECLARED, AUX);

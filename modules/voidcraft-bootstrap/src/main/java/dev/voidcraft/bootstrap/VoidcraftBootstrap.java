@@ -4676,6 +4676,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             java.util.Optional<dev.voidcraft.model.power.PowerAllocationView> environmentAllocation =
                     active.powerDriver().solvePower(ship, active.ships().tick());
             environmentAllocation.ifPresent(allocation -> active.repairDriver().observePowerOverload(allocation));
+            dev.voidcraft.bootstrap.environment.EnvironmentHost reactorHeat = environment;
+            if (reactorHeat != null) {
+                // P5, before the thermal step: last sample's hull heat, which the cooling loop rejects.
+                active.powerDriver().setExternalHeat(ship.ship(), reactorHeat.ambientHeat(ship.ship()));
+            }
             var thermal = active.powerDriver().solveThermal(ship, active.ships().tick());
             dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glow = emissive;
             if (glow != null) {
@@ -4838,6 +4843,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         if (rams != null) {
             rams.resolve(active.ships().tick());
+        }
+        dev.voidcraft.bootstrap.environment.EnvironmentHost hullHeat = environment;
+        if (hullHeat != null) {
+            // P7, before the damage queue resolves: a damage-band hull takes one environmental ray.
+            for (var ship : active.ships().directory().activeShips()) {
+                hullHeat.submitHull(ship, active.ships().state(), active.damageDriver(), active.ships().tick());
+            }
         }
         active.damageDriver().resolve();
         active.damageDriver().commit();
