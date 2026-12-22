@@ -329,7 +329,8 @@ before they fall out, and sees the tunnel until they do. For ten seconds after a
 placed whom it finds off her (Amendment 3).
 
 Tests: `WarpAudienceTest` (23), `WarpCrewTest`, `WarpHullsTest`, `WarpLeavingTest` (14), `WarpCodecTest`. Live:
-`verification/warp-crew/leave.py`, a dedicated server with two real clients; it has not been run yet.
+`verification/warp-crew/leave.py`, a dedicated server with two real clients. Stepping off while she charges and in the
+spin-up passed live; stepping off in transit has not been shown live yet (`verification/warp-crew/README.md`).
 
 ## Consequences
 

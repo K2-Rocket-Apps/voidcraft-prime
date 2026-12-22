@@ -137,6 +137,8 @@ def send(command):
 def look(tag, *names):
     """Asks each client what it is drawing of the warp, and for a picture of it."""
     global sequence
+    # A picture is the last frame drawn, which at this renderer's rate can be from before the record just waited for.
+    time.sleep(0.7)
     asked = {}
     for name in names or (STAY, LEAVE):
         with (clients[name][0] / "visuals-witness-control.txt").open("a") as control:
@@ -218,21 +220,23 @@ def run():
     wait(clients[LEAVE][1], "WARP-CLIENT event=DEPART", 10, leave)
     wait(server_log, rf"WARP-ARRIVE ship=ship#{ship}\b", 180, engaged)
     until_state(STAY, "COOLDOWN", stay, 60)
-    stay = size(clients[STAY][1])
+    # Cool coils end the cooldown within the second, so the drive at rest is looked for from the arrival on.
+    wait(clients[STAY][1], r"(?s)WARP-CLIENT state=COOLDOWN .*?WARP-CLIENT state=IDLE ", 400, stay)
     look("after-1")
 
     print("Warp 2: off in transit", flush=True)
     step_aboard("arrival")
     time.sleep(5)
-    until_state(STAY, "IDLE", stay, 400)
     stay, leave = size(clients[STAY][1]), size(clients[LEAVE][1])
     charge(ship, "voidcraft:sol")
     until_state(STAY, "READY", stay, 240)
     order(ship, "confirm")
+    engaged = size(server_log)
     order(ship, "engage")
     until_state(LEAVE, "TRANSIT", leave, 60)
-    # For ten seconds after a move the server puts back anyone it finds off her hull (Amendment 3's placement watch).
-    time.sleep(11)
+    # For 200 ticks after a move the server puts back anyone it finds off her hull (Amendment 3's placement watch).
+    # It counts its own ticks, and on a loaded machine they take longer than 50 ms.
+    wait(server_log, r"WARP-CHUNKS \+2[2-9]0t", 90, engaged)
     look("aboard-transit")
     step_off("transit")
     wait(clients[LEAVE][1], "WARP-CLIENT left ", 10, leave)

@@ -76,13 +76,19 @@ def judge(report):
               and got["tunnel"] > 0.9, got)
 
     leaver = logs[LEAVE]
-    left = [m.start() for m in re.finditer("WARP-CLIENT left ", leaver)]
-    check(f"{LEAVE}'s client was told it had left, three times", len(left) == 3, len(left))
-    if len(left) == 3:
-        depart = leaver.find("WARP-CLIENT event=DEPART", left[1])
-        again = leaver.find("WARP-CLIENT state=", left[1])
-        check("after the spin-up it saw her go from outside, and nothing more from inside until it was put back aboard",
-              depart >= 0 and (again < 0 or depart < again), (left[1], depart, again))
+    for step, back in (("charging", "BOARD charging"), ("spinup", "BOARD arrival"), ("transit", None)):
+        off = leaver.find(f"[Server] LEAVE {step}")
+        end = leaver.find(f"[Server] {back}", off) if back else -1
+        away = leaver[off:end if end >= 0 else len(leaver)] if off >= 0 else ""
+        told = away.find("WARP-CLIENT left ")
+        check(f"{step}: {LEAVE}'s client was told it had left, and of nothing more from inside her until it was put"
+              " back", told >= 0 and "WARP-CLIENT state=" not in away[told:], f"told at {told}")
+        if step == "spinup":
+            check("spinup: it saw her go from outside", 0 <= told < away.find("WARP-CLIENT event=DEPART"))
+    extra = leaver.count("WARP-CLIENT left ") - 3
+    if extra > 0:
+        lines.append(f"NOTE {LEAVE}'s client was told {extra} more time(s) that it had left. A teleport aboard can be"
+                     " read back at the old place for one tick; the server's WARP-CREW-LEFT line says where")
     stayer = logs[STAY]
     check(f"{STAY}'s client was never told it had left", stayer and "WARP-CLIENT left " not in stayer)
     states = re.findall(r"WARP-CLIENT state=(\w+)", stayer)

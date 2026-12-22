@@ -27,7 +27,8 @@ line 9) at 1, 5 and 15 s. `judge.py` decides PASS or FAIL per assertion. Run not
 
 1. 60 m off her beam while the field charges, then back aboard, then off again in the 3 s spin-up. It must watch her
    leave from outside.
-2. back aboard for a second warp, and off again 11 s into the transit.
+2. back aboard for a second warp, and off again in transit once the server's 200-tick placement watch has run out
+   (Amendment 3: until then it puts back anyone it finds off her).
 
 After each step both clients log what they are drawing of the warp (the witness's `warp` verb: the stretch, the tunnel,
 the flash, the strip) and save a picture. `leave_judge.py` decides PASS or FAIL per assertion from those lines, the
@@ -38,5 +39,16 @@ It compiles with the witness in, records Loom's launches with `verification/issu
 takes the witness out again and starts the three JVMs without Gradle (about 1.25 GB of heap for the server and 1 GB for
 each client). Run no other Gradle work in this checkout until it ends: the JVMs run from its build outputs.
 
-It has not been run yet: when it was written the machine it was written on had no room for a server and two clients. The
-judge was tried on hand-made logs of a passing and a failing run.
+Runs so far, 2026-12-22, software rendering on a machine shared with other work. Neither reached the end, both because
+of the script:
+
+1. `run1`: the first warp passed: off while charging and off in the spin-up, the server told WarpLeave in the second it
+   moved them, the client drew no stretch, tunnel, flash or strip, and it was sent the departure as seen from outside.
+   The script then waited for a cooldown that had already ended.
+2. `run2`: the first warp passed again. In the second, 11 s of wall time was fewer than 200 server ticks on the loaded
+   machine, so the watch put WarpLeave back aboard (`WARP-REPLACE ... 60 m ... put back aboard (1/5)`), as Amendment 3
+   means it to. The script now counts the server's ticks.
+
+Stepping off in transit has therefore not been shown live. In `run2` WarpLeave was told it had left a second time, one
+tick after being teleported back aboard: the server had it at the old place for that tick. It was told it was aboard
+again within the second.
