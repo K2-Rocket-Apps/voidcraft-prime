@@ -2,12 +2,17 @@ package dev.voidcraft.bootstrap.environment;
 
 import dev.voidcraft.bootstrap.match.MatchArena;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.environment.HullSurvey;
+import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.environment.EnvironmentRuntime;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.space.CelestialRegistry;
+import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
@@ -38,6 +43,7 @@ import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
@@ -57,6 +63,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Properties;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -86,6 +93,12 @@ public final class EnvironmentHost {
     private final boolean persist;
     private final Map<ShipKey, ShieldEnvironmentDemand.Demand> demands = new HashMap<>();
     private final Map<ShipKey, Long> nextHarm = new HashMap<>();
+    /** ENV-F7: what each ship's outer hull stops, and when to look again. */
+    private final Map<ShipKey, OptionalInt> hulls = new HashMap<>();
+    private final Map<ShipKey, Long> nextSurvey = new HashMap<>();
+    private long surveyedAt = Long.MIN_VALUE;
+    /** A hull is surveyed once a minute; at most one ship a tick. */
+    static final int SURVEY_EVERY_TICKS = 1_200;
     private final CrewExposureLedger crew = new CrewExposureLedger();
     private boolean crewWritable = true;
 
@@ -260,6 +273,8 @@ public final class EnvironmentHost {
     public void retire(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         runtime.book().forget(ship);
+        hulls.remove(ship);
+        nextSurvey.remove(ship);
         demands.remove(ship);
         nextHarm.remove(ship);
         if (persist) {
@@ -444,7 +459,8 @@ public final class EnvironmentHost {
         } else {
             discard(ship.ship());
         }
-        Optional<EnvironmentRuntime.ShipPose> pose = poseOf(ship, state, protection);
+        Optional<EnvironmentRuntime.ShipPose> pose = poseOf(ship, state, protection)
+                .map(found -> found.hulledBy(hulls.getOrDefault(ship.ship(), OptionalInt.empty())));
         if (pose.isEmpty() || pose.get().inSpace()) {
             return pose;
         }
@@ -471,6 +487,33 @@ public final class EnvironmentHost {
                         .sum())
                 .orElse(0);
         return pose.cooledBy(units);
+    }
+
+    /**
+     * ENV-F7: surveys one ship's outer hull material when she is due, at most one ship a tick.
+     *
+     * @param ship the ship
+     * @param blocks her blocks
+     * @param catalog the materials
+     * @param tick the simulation tick
+     */
+    public void surveyHull(ShipHandle ship, ShipBlockPort blocks, MaterialCatalog catalog, long tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(blocks, "blocks");
+        Objects.requireNonNull(catalog, "catalog");
+        ShipKey key = ship.ship();
+        if (!persist || surveyedAt == tick || tick < nextSurvey.getOrDefault(key, Long.MIN_VALUE)) {
+            return;
+        }
+        ShipResult<BlockRegion> extent = blocks.extentOf(ship);
+        if (!extent.isAvailable()) {
+            return;
+        }
+        surveyedAt = tick;
+        nextSurvey.put(key, tick + SURVEY_EVERY_TICKS);
+        hulls.put(key, HullSurvey.attenuation(extent.orElseThrow(), cell -> blocks.sample(ship, cell).value()
+                .map(BlockSample::type)
+                .filter(type -> !BlockTypeId.AIR.equals(type)), catalog, tuning.hullAttenuationPermille()));
     }
 
     /**

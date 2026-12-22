@@ -479,6 +479,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
     private volatile dev.voidcraft.bootstrap.environment.EnvironmentHost environment;
     private Path environmentConfigDirectory;
+    private final dev.voidcraft.model.damage.MaterialCatalog environmentMaterials =
+            dev.voidcraft.domain.damage.ProductionMaterialCatalog.create();
 
     /** ADR-0180: the one readout the consoles, the Captain, Lumen and the bridge warnings share. */
     private java.util.Optional<dev.voidcraft.model.environment.EnvironmentReadout> environmentReadout(
@@ -4683,6 +4685,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.environment.EnvironmentHost heatingPose = environment;
             if (heatingPose != null) {
                 dev.voidcraft.bootstrap.planet.PlanetRuntime surfaces = planet;
+                heatingPose.surveyHull(
+                        ship, active.ships().blocks(), environmentMaterials, active.ships().tick().tick());
                 heatingPose.measure(ship, environmentAllocation, active.ships().state(),
                                 dimension -> surfaces == null ? java.util.Optional.empty()
                                         : surfaces.bodyOfSurface(dimension))

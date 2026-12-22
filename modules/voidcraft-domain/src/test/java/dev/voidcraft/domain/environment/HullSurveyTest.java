@@ -20,7 +20,7 @@ class HullSurveyTest {
 
     private static final BlockTypeId ARMOR = new BlockTypeId("voidcraft", "capital_armor");
     private static final BlockTypeId PLATE = new BlockTypeId("minecraft", "iron_block");
-    private static final BlockRegion HULL = new BlockRegion(new BlockCell(0, 0, 0), new BlockCell(8, 8, 8));
+    private static final BlockRegion HULL = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(8, 8, 8));
 
     @Test
     @DisplayName("armour on the outside stops more radiation than plain plate, and the walk is bounded")
@@ -37,7 +37,7 @@ class HullSurveyTest {
         assertEquals(OptionalInt.empty(), HullSurvey.attenuation(HULL, cell -> Optional.empty(), catalog, 400));
 
         AtomicInteger reads = new AtomicInteger();
-        BlockRegion huge = new BlockRegion(new BlockCell(0, 0, 0), new BlockCell(999, 999, 999));
+        BlockRegion huge = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(999, 999, 999));
         HullSurvey.attenuation(huge, cell -> {
             reads.incrementAndGet();
             return Optional.empty();

@@ -164,6 +164,17 @@ class EnvironmentHostTest {
     }
 
     @Test
+    @DisplayName("the surveyed hull material reaches the pose the sample uses")
+    void hullSurveyReachesThePose() {
+        EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
+        FakeShipWorld world = FakeShipWorld.withOnePlateShip();
+        ShipHandle handle = world.directory().activeShips().iterator().next();
+        host.surveyHull(handle, world.blocks(), new dev.voidcraft.model.damage.MaterialCatalog(), 1L);
+        var pose = host.measure(handle, Optional.empty(), world.state()).orElseThrow();
+        assertEquals(java.util.OptionalInt.of(400), pose.hullAttenuationPermille());
+    }
+
+    @Test
     @DisplayName("sampling stores the exposure the inspect line prints")
     void sampleIsWhatInspectPrints() {
         EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
