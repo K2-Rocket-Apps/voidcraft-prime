@@ -79,10 +79,18 @@ class MatchRuntimeIntegrationTest {
         Rig(ScenarioHarness harness, FakeScenarioStage stage, MatchRuntime.Staging staging,
                 java.util.function.IntFunction<MatchDefinition> definitions,
                 dev.voidcraft.bootstrap.match.MatchArenaLedger.Store store, MatchArena arena) {
+            this(harness, stage, staging, definitions, store, arena, harness.systems);
+        }
+
+        /** A runtime whose scenarios see the harness through {@code systems}, so a test can watch what they do. */
+        Rig(ScenarioHarness harness, FakeScenarioStage stage, MatchRuntime.Staging staging,
+                java.util.function.IntFunction<MatchDefinition> definitions,
+                dev.voidcraft.bootstrap.match.MatchArenaLedger.Store store, MatchArena arena,
+                ScenarioSystems systems) {
             this.harness = harness;
             this.stage = stage == null ? new FakeScenarioStage(harness.world) : stage;
             this.ledgerStore = store;
-            runtime = new MatchRuntime(harness.systems, this.stage, people, arena, staging, definitions,
+            runtime = new MatchRuntime(systems, this.stage, people, arena, staging, definitions,
                     new dev.voidcraft.bootstrap.match.MatchArenaLedger(store), new HarnessShipRecords(harness));
             harness.match = runtime;
             people.join(ALICE, "survival");

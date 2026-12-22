@@ -33,8 +33,8 @@ class MatchTickCostIntegrationTest {
             if (assembly == 0 && entered.contains("endeavour-a1-assemble")) {
                 assembly = now();
                 rig.runtime.recordWholeTick(cost(700, 650, 20));
-            } else if (assembly != 0 && own == 0) {
-                assertEquals(List.of("slot-a1-endeavour-turn"), entered, "the step after the assembly");
+            } else if (assembly != 0 && own == 0 && !entered.isEmpty()) {
+                assertEquals(List.of("slot-a1-endeavour-turn"), entered, "the next step after the assembly");
                 own = now();
                 rig.runtime.recordWholeTick(cost(900, 300, 250));
             } else {

@@ -262,7 +262,7 @@ public final class VsShipAdapter {
     /**
      * How long before a tick is due to end it has to start for the engine to find time in it to save chunks. It saves
      * them only until the tick is due to end, so in one that starts late, as they do while the server catches up, it
-     * saves none. Half a tick is more than {@link ShipBlockResidency#RELEASE_CHUNKS_PER_TICK} take.
+     * saves next to none. Half a tick is more than {@link ShipBlockResidency#RELEASE_CHUNKS_PER_TICK} take.
      */
     private static final long TIME_TO_SPARE_MILLIS = 25L;
 
@@ -3410,6 +3410,7 @@ public final class VsShipAdapter {
                 record.collisionMotionGeneration().incrementAndGet();
                 record.capitalDrag().workload().changed();
                 if (notifyStructure) {
+                    blockResidency.blocksChanged();
                     ShipStructureChange change = new ShipStructureChange(
                             record.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
                             tick, Optional.of(plan.plan()));

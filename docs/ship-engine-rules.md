@@ -106,7 +106,9 @@ Every number below is marked:
   checks it against the flight recordings. Phase 3 has gravity and no air, so hulls coast further there.
 - Block edits asked for by Voidcraft go in as one batch, are applied on the server thread in a fixed order, and return
   which cells changed and why the others did not. Section 9 has the rule for blocks a contact broke.
-- Moves and teleports raise the ship's incarnation. A command for the old one is refused and counted, never applied.
+- A teleport raises the ship's **incarnation**, and a command for the old one is refused and counted, never applied. A
+  continuous move between worlds or servers raises her **move number** instead: seats, leases, held keys and orders in
+  her own frame carry on, and only an order that names a place or a target of the old world is refused.
 
 ## 6. Change lists (E6)
 
@@ -117,10 +119,13 @@ Every number below is marked:
 
 ## 7. Regions, ids and positions (M1 to M3)
 
-- **M1. One engine object per region of space.** It has no static or global state. One server can run several, and the
-  same region can later run on another server.
-- **M2. Ship ids are unique everywhere** and never come from one server's counter. Which server owns a ship is a
-  separate counter beside the id. A write from an old owner is refused.
+- **M1. One engine object per region of space.** It has no static or global state. Every limit on its work is its own.
+  One server can run several, and the same region can later run on another server.
+- **M2. Ship ids are unique everywhere** and never come from one server's counter. Short numbers that must be saved
+  (ship key, part key, task, invitation) come from a block that belongs to the world, and a counter follows only its
+  own block. The block and the world's own id are saved with the world. The short ship numbers in the engine's own
+  packets belong to one connection. Which server owns a ship is a separate counter beside the id. A write from an old
+  owner is refused.
 - **M3. A position is a region plus a local position.** Physics runs near a local origin, so it stays exact far out.
   Code that wants a world position asks for the conversion by name.
 
@@ -140,8 +145,9 @@ Every number below is marked:
   settled at first touch and kept until the two part. Blocks, wear, shock, shields and people aboard all follow that
   answer. A block that holds has unlimited strength: it stops things, throws nothing back and does not break. A ship
   drove into it only with speed of her own, not with speed another ship gave her.
-- Strength, weight and grip for every block come from **one table**, used for motion and for damage. A block in the
-  ground may have another row than the same block in a hull.
+- Strength, weight and grip for every block come from **one table**, used for motion and for damage. The table has a
+  version. A saved ship never keeps weight, centre or thrust as truth. A block in the ground may have another row than
+  the same block in a hull.
 - A broken block takes its weight, and the motion it had, with it in that same step. Broken ground does too.
 - A gentle touch breaks nothing, and below a block's static strength it leaves no wear. There is no list of excused
   contacts.
@@ -193,8 +199,12 @@ without saying so here.
   stores, which carry on without the folder force and try a blocked move again later (`FileReplace`,
   `ReactorPersister`). Never build a file name from a player's text. Tests have to inject the exception Windows throws,
   as `DurablePlanetFileWindowsTest` does.
-- A file has a format version, a size limit and a hash. A newer version than the code knows is refused, and the file is
-  left exactly as it was. The same ship always gives the same bytes.
+- A file has a format version, a size limit and a hash, and each part of a ship's file has its own. Blocks and items
+  are written by name, never by the number one world gave them, and times as time left, never as a server's tick; only
+  the header holds the moment of saving. A newer version than the code knows is refused, and the file is left exactly
+  as it was. A part that must be understood and is not refuses the whole file. Apart from the time and the save number
+  in the header, the same ship always gives the same bytes.
+- Files that belong together are written beside the old ones and swapped in after one record says all are safe.
 - Exactly one live copy of a ship exists at any time. A crash at any point leaves one, never none and never two.
 
 ## 11. Server time and network
@@ -277,7 +287,7 @@ What that work asked for, and the phase that brings it. Nothing here may be desi
 | E2 | Awake and resting; stored; coasting | 3; 4; 5 |
 | E3 | Groups on workers, the same result on any number of threads | 2 in the lab, 3 on a server |
 | E4 | Frozen views | 3 |
-| E5 | Commands as messages; refused after a move between worlds | 3; 4 |
+| E5 | Commands as messages; refused after a teleport; carried on over a continuous move | 3; 4 |
 | E6 | Change lists and events: spawned, removed, woke, rested; stored, joined, changed world; split | 3; 4; 5 |
 | E7 | A portable ship package: her file; storing her and changing world; every size between worlds; between servers | 3; 4; 9; 10 |
 | E8 | Contacts reported by the engine | 2 in the lab, 3 on a server |
@@ -292,7 +302,7 @@ What that work asked for, and the phase that brings it. Nothing here may be desi
 | M4 | One owner at a time: the counter is in the file; enforced between servers | 3; 10 |
 | M5 | Ships that touch, tow or dock change region together | 9 |
 | M6 | Read-only copies of a neighbour region's ships | 10 |
-| M7 | One handoff for every move: between worlds; between servers | 4 and 9; 10 |
+| M7 | One handoff for every move: between worlds; between servers | 4 (one move for a list of ships), 9; 10 |
 
 **No agreement is recorded yet** from the agent that does the multi-core work. Its answer goes here.
 

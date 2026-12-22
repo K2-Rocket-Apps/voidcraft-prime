@@ -773,7 +773,9 @@ public final class CompartmentAtmosphereSystem implements ShipLifecycleListener 
      */
     private double reconcile(
             ShipAtmosphere state, CompartmentPublishedView view, TickStamp tick) {
-        if (state.version == view.topologyVersion()) {
+        // One version can be published twice, by the job that rebuilt it and then by the engine that was still catching
+        // up, and the two may number the same rooms differently. The lookup is new whenever the numbers may be.
+        if (state.version == view.topologyVersion() && state.lookup == view.lookup()) {
             return 0.0;
         }
         // Nominal seeding is for a ship that arrived carrying no gas at all: a brand new ship, or
