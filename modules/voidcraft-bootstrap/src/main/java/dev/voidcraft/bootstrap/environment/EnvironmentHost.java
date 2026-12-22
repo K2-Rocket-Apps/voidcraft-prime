@@ -33,6 +33,7 @@ import dev.voidcraft.model.environment.ThermalStrikeOrder;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerResult;
+import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -453,6 +454,23 @@ public final class EnvironmentHost {
                 .map(v -> Math.sqrt(v.x() * v.x() + v.y() * v.y() + v.z() * v.z()))
                 .orElse(0.0);
         return pose.map(found -> found.onSurface(body, speed));
+    }
+
+    /**
+     * ENV-F8: the reactor loops' spare capacity, which also carries heat out of the interior. A damaged or scrammed
+     * loop removes less, so cooling damage is felt aboard.
+     *
+     * @param pose the ship's pose
+     * @param reactors her last thermal view, empty when she has no reactor
+     * @return the pose with its cooling
+     */
+    public static EnvironmentRuntime.ShipPose cooled(
+            EnvironmentRuntime.ShipPose pose, Optional<ReactorThermalView> reactors) {
+        int units = reactors.map(view -> view.reactors().values().stream()
+                        .mapToInt(status -> Math.max(0, status.coolingCapacity() - status.heatIn()))
+                        .sum())
+                .orElse(0);
+        return pose.cooledBy(units);
     }
 
     /**

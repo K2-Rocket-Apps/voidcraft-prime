@@ -1142,7 +1142,10 @@ final class ScenarioHarness {
             time("P5 power.solveThermal", () -> powerDriver.solveThermal(ship, tick));
             time("P6 shield.step", () -> shieldDriver.step(ship, tick));
             if (environment != null) {
-                environment.measure(ship, solved, world.state()).ifPresent(environmentPoses::add);
+                environment.measure(ship, solved, world.state())
+                        .map(pose -> dev.voidcraft.bootstrap.environment.EnvironmentHost.cooled(
+                                pose, reactors.last(ship.ship())))
+                        .ifPresent(environmentPoses::add);
             }
             time("P6 hullFields.step", () -> hullFields.step(ship, tick));
             time("P6 transporters.step", () -> transporters.step(ship, tick.tick()));
