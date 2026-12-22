@@ -173,6 +173,11 @@ reaches only after its own `natural` check has already refused silently. `bed_wo
 as a second guard: if anything reached vanilla's bed logic, it would refuse rather than explode.
 Respawn anchors keep vanilla's `respawn_anchor_works: false` behaviour.
 
+**Luna and Mars (2026-12-22).** Their dimension types are not `natural` either, so vanilla refused a bed there and
+said nothing at all. `SpaceBeds.refusal` now answers in every world a planet profile names as its surface, with "You
+can't sleep on this world". A bed aboard a ship answers as the world the ship is in. `SpaceBedsTest` reads the shipped
+dimension types, so a new world that refuses sleep in silence fails the build.
+
 ## Decision D5 — Crew breathe a compartment's oxygen
 
 A player breathing a compartment's air turns oxygen into inert gas in it (`CrewRespiration`,

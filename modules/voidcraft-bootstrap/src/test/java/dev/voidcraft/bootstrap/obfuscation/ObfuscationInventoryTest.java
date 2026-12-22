@@ -56,7 +56,7 @@ class ObfuscationInventoryTest {
         String rules = inventory.render();
         List<String> sections = new ArrayList<>(inventory.sections().keySet());
         assertEquals(6, sections.size());
-        assertTrue(sections.get(1).startsWith("2. 10 mixin configs, 89 classes"), sections.get(1));
+        assertTrue(sections.get(1).startsWith("2. 10 mixin configs, 97 classes"), sections.get(1));
         for (String required : List.of(
                 "-keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }",
                 "-keep class dev.voidcraft.adapter.fabric.client.VoidcraftClientBootstrap { *; }",

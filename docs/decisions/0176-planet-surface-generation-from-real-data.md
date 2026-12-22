@@ -159,6 +159,14 @@ three things:
 - `DimensionGravity`, so Helm weight support cancels the same gravity;
 - the factor a living-entity mixin applies to Minecraft's 0.08 blocks/tick² on the server and on the client.
 
+**Everything else that falls (2026-12-22).** Only living entities read the factor at first, so a dropped item, an arrow
+or a boat fell on Luna as on Earth. Minecraft has no one place that applies gravity: each kind of entity takes its own
+number off its own speed. Each of those numbers is now scaled by `PlanetEntityGravity.factor` (items, experience, TNT,
+falling blocks, arrows, thrown things, boats, minecarts, fishing hooks and the rest), on both sides, so a client draws
+the arc the server decides. The factor is 1 in every other world, `voidcraft:space` included.
+`PlanetEntityGravityCoverageTest` reads the pinned game's classes and fails when a method that makes something fall
+has no mixin.
+
 Players get two caps:
 
 - jump height is capped at 3 blocks on Luna and 2 blocks on Mars, by scaling jump speed until Minecraft's own
