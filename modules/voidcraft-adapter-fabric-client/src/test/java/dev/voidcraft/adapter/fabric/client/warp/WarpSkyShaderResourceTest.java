@@ -13,6 +13,7 @@ import dev.voidcraft.client.warp.BoreUniforms;
 import dev.voidcraft.client.warp.BoreView;
 import dev.voidcraft.client.warp.WarpConductor;
 import dev.voidcraft.client.warp.WarpSkyLook;
+import dev.voidcraft.client.warp.WindowLight;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -149,7 +150,7 @@ class WarpSkyShaderResourceTest {
     @Test
     @DisplayName("every warp shader draws a screen-filling square and names what it reads")
     void screens() throws IOException {
-        for (String name : new String[] {"warp_sky", "warp_smooth"}) {
+        for (String name : new String[] {"warp_sky", "warp_smooth", "warp_room"}) {
             JsonObject json = json(name);
             assertEquals("voidcraft:" + name, json.get("fragment").getAsString());
             assertEquals("voidcraft:warp_screen", json.get("vertex").getAsString());
@@ -173,5 +174,22 @@ class WarpSkyShaderResourceTest {
         int reads = source.split("texture\\(Sampler0", -1).length - 1;
         assertTrue(reads >= 5 && reads <= 9, "a handful of reads a pixel: " + reads);
         assertEquals("1-srcalpha", json("warp_smooth").getAsJsonObject("blend").get("dstrgb").getAsString());
+    }
+
+    @Test
+    @DisplayName("the room light reads the picture, its depth and the volume, and is laid out as WindowLight packs it")
+    void rooms() throws IOException {
+        String source = read("warp_room.fsh");
+        assertTrue(source.startsWith("#version 150\n"));
+        assertEquals(declared(source), listed(json("warp_room")), "the JSON lists what the shader declares");
+        assertEquals("[{\"name\":\"Sampler0\"},{\"name\":\"Sampler1\"},{\"name\":\"Sampler2\"}]",
+                json("warp_room").getAsJsonArray("samplers").toString());
+        assertTrue(source.contains("const vec3 BOX = vec3(" + WindowLight.WIDE + ".0, " + WindowLight.HIGH + ".0, "
+                + WindowLight.LONG + ".0);"), "the same box");
+        assertTrue(source.contains("const float ACROSS = " + WindowLight.FLOORS_ACROSS + ".0;"));
+        assertFalse(source.contains("for (") || source.contains("while"), "a fixed number of reads");
+        JsonObject blend = json("warp_room").getAsJsonObject("blend");
+        assertEquals("1", blend.get("srcrgb").getAsString());
+        assertEquals("0", blend.get("dstrgb").getAsString(), "it writes the picture back, lit");
     }
 }
