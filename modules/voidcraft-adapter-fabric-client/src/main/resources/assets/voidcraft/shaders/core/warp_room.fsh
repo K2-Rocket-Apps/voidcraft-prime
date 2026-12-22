@@ -74,11 +74,13 @@ void main() {
     vec2 light = mix(vec2(uBeyond), lightAt(near), within);
     vec2 ahead = mix(vec2(uBeyond), lightAt(far), within);
     vec2 facing = clamp(vec2(0.62) + 2.2 * (ahead - light) / (light + 0.04), 0.16, 1.35);
-    // Outside there is no nearer or further: only which way the plate faces the light ahead.
+    // From a window or a screen ahead: floors and desk tops take most of it, ceilings and side walls little, and what
+    // faces aft next to nothing. Outside there is no nearer or further, only which way the plate faces.
     float open = smoothstep(0.90, 1.0, light.g);
-    facing.r = mix(facing.r * (0.8 + 0.5 * max(n.z, 0.0)), 0.18 + 1.0 * max(n.z, 0.0), open);
+    float lies = 0.55 + max(0.95 * n.y, -0.15 * n.y) + 0.6 * max(n.z, 0.0) - 0.35 * max(-n.z, 0.0);
+    facing.r = mix(facing.r * lies, 0.18 + max(n.z, 0.0), open);
     facing.g = mix(facing.g, 0.75 + 0.25 * (1.0 - abs(n.z)), open);
-    vec3 glow = (uAhead * light.r * facing.r + uAbeam * light.g * facing.g) * uGain;
+    vec3 glow = (uAhead * light.r * facing.r + uAbeam * light.g * facing.g) * uGain * (1.0 - 0.5 * open);
     // In linear light, and laid over what is there so that nothing is pushed past white.
     vec3 own = pow(colour.rgb, vec3(2.2));
     float most = max(own.r, max(own.g, own.b));

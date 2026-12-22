@@ -30,7 +30,10 @@ public final class WindowLight {
     public static final int SOLID = 0;
     public static final int PARTIAL = 1;
     public static final int OPEN = 2;
+    /** A wall to light that gives off light from ahead: a viewscreen with a picture on it. */
     public static final int SCREEN = 3;
+    /** A screen's light beside a window's in its place. */
+    private static final float GLASS = .8f;
 
     private static final int CELLS = WIDE * HIGH * LONG;
     /** One cell on, across, along her and up, in the arrays. */
@@ -55,7 +58,10 @@ public final class WindowLight {
     @FunctionalInterface
     public interface Cells {
 
-        /** @return {@link #SOLID}; {@link #OPEN} for air and glass; {@link #PARTIAL} for what is lit but in the way */
+        /**
+         * @return {@link #SOLID}; {@link #OPEN} for air and glass; {@link #PARTIAL} for what is lit but in the way;
+         *     {@link #SCREEN} for a viewscreen that shows the way ahead
+         */
         int at(int x, int y, int z);
     }
 
@@ -192,6 +198,9 @@ public final class WindowLight {
 
     /** What comes from a neighbour: its light, a share of it straight from outside, some of our own off a wall. */
     private float flow(float[] light, int from, float mine, float straightIn) {
+        if (kind[from] == SCREEN && light == fromAhead) {
+            return GLASS * straightIn;
+        }
         if (kind[from] != OPEN) {
             return WALL * mine;
         }

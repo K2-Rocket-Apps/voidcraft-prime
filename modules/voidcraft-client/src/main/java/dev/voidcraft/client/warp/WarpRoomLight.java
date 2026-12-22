@@ -8,12 +8,12 @@ package dev.voidcraft.client.warp;
 public final class WarpRoomLight {
 
     /** How much of the room's own light goes at full hold: with no lamp near, and right under one. */
-    private static final float UNLIT = .52f;
-    private static final float LAMPLIT = .30f;
+    private static final float UNLIT = .72f;
+    private static final float LAMPLIT = .46f;
     /** How far what is left leans to the bore's own colour. */
     private static final float LEAN = .30f;
     /** The hold a charge reaches: the lights sink a little as the walls are placed, and fail in the spin-up. */
-    private static final float CHARGED = .35f;
+    private static final float CHARGED = .60f;
     /** Light map rows from here up are full brightness: screens, what glows, items in a menu. */
     private static final int BRIGHT_ROWS = 14;
 

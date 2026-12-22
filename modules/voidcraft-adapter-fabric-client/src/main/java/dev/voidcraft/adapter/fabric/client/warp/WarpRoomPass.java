@@ -5,13 +5,17 @@ import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
+import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlock;
+import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.fabric.hull.HullSlopeBlock;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.warp.WarpConductor;
+import dev.voidcraft.client.warp.WarpRoomLight;
 import dev.voidcraft.client.warp.WindowLight;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import it.unimi.dsi.fastutil.objects.Reference2ByteOpenHashMap;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.GraphicsStatus;
@@ -45,7 +49,10 @@ import org.slf4j.LoggerFactory;
 final class WarpRoomPass {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-client");
-    private static final float GAIN = 7.0f;
+    /** How strongly the bore lights a wall at a window, beside the wall's own colour in full light. */
+    private static final float GAIN = 2.3f;
+    /** The lamp light a room is taken to have, to undo the light map's sinking when the wall's colour is asked. */
+    private static final int LAMPS = 5;
 
     private static final WindowLight LIGHT = new WindowLight();
     private static final Reference2ByteOpenHashMap<BlockState> KINDS = new Reference2ByteOpenHashMap<>();
@@ -101,6 +108,13 @@ final class WarpRoomPass {
 
     private static int kind(int x, int y, int z) {
         BlockState state = level.getBlockState(AT.set(x, y, z));
+        if (state.getBlock() instanceof ViewscreenBlock) {
+            // Its picture is the hull camera's, so what it shows is the bore.
+            return level.getBlockEntity(AT) instanceof ViewscreenBlockEntity screen
+                    && (screen.signal() == ViewscreenSignalState.LIVE
+                            || screen.signal() == ViewscreenSignalState.DEGRADED)
+                    ? WindowLight.SCREEN : WindowLight.SOLID;
+        }
         byte known = KINDS.getByte(state);
         if (known < 0) {
             known = (byte) kind(state, level, AT, state.is(AtmosphereRegistrations.VIEWPORT_PANEL_BLOCK));
@@ -179,7 +193,7 @@ final class WarpRoomPass {
         shader.safeGetUniform("uLast").set(extent.max().x() + 1.5f - LIGHT.cornerX(),
                 extent.max().y() + 1.5f - LIGHT.cornerY(), extent.max().z() + 1.5f - LIGHT.cornerZ());
         shader.safeGetUniform("uBeyond").set(outside ? 1f : 0f);
-        shader.safeGetUniform("uGain").set(GAIN);
+        shader.safeGetUniform("uGain").set(GAIN / (float) Math.pow(WarpRoomLight.left(frame, LAMPS), 2.2));
         shader.safeGetUniform("uTexel").set(1f / main.width, 1f / main.height);
 
         int first = RenderSystem.getShaderTexture(0);
