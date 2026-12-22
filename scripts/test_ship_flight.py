@@ -644,6 +644,7 @@ class FakeServer:
         self.standing, self.clock = 0, 0.0
         self.slow, self.steps = {}, 3  # leg: how many times she is flown on a server at a third of its speed
         self.busy, self.until = {}, 0.0  # leg: for how many seconds from it the server is that slow
+        self.most = {}  # leg: how many ships can fly it at once before the server is that slow
 
     def out(self, text):
         self.coming.append(f"[08:10:22] [Server thread/INFO] (Minecraft) {text}")
@@ -697,7 +698,8 @@ class FakeServer:
         elif said[0] == "say":
             self.out("[Server] " + command[4:])
             if said[2] == "LEG":
-                self.steps = 9 if self.slow.get(said[3], 0) > 0 else 3
+                flying = len(said[4].split(",")) if len(said) > 4 else len(self.ships)
+                self.steps = 9 if self.slow.get(said[3], 0) > 0 or flying > self.most.get(said[3], flying) else 3
                 self.slow[said[3]] = self.slow.get(said[3], 0) - 1
                 self.until = max(self.until, self.clock + self.busy.pop(said[3], 0.0))
         elif said[1] == "helm":
@@ -782,6 +784,21 @@ class TheRecorder(unittest.TestCase):
             record.fly(server, [record.identify(server, subject)], 1, COMMIT, MODULES)
         self.assertNotIn("forward.all_stop_time", flight.measure(*flight.read_log(server.lines)))
 
+    def test_a_ship_waiting_for_her_turn_is_in_nobody_elses_leg(self):
+        first, second = Ship(engine=7), Ship("strake", engine=9)
+        lines = [line for ship in (first, second) for line in fly(ship) if "FLIGHTBASE SHIP" in line]
+
+        def said(engine, *answers):
+            lines.append(f"[08:10:22] [Server thread/INFO] (Minecraft) [Server] FLIGHTBASE LEG hover engines={engine}")
+            lines.extend(f"[08:10:22] [Server thread/INFO] (Minecraft) {text}"
+                         for ship, count in answers for n in range(count) for text in ship.block(1000 + n, 5000 + n))
+
+        said(7, (first, 5), (second, 3))
+        said(9, (second, 2), (first, 4))
+        one, other = flight.read_log(lines, whole=False)
+        self.assertEqual((5, 2), (len(one.legs["hover"]), len(other.legs["hover"])))
+        self.assertEqual(((), ()), (one.again, other.again), "neither flew it twice")
+
     def test_a_tumbling_ship_does_not_hold_the_others_up(self):
         record = load("ship-flight-baseline")
         server = FakeServer([Ship(tumbles=("back", "up", "down", "forward"), brake=0.05)])
@@ -856,6 +873,28 @@ class TheRecorder(unittest.TestCase):
     def test_a_push_is_flown_again_for_as_long_as_the_boot_has_time_for_it(self):
         # Live, four tries at a push of 4 s were not enough beside a build, and the whole boot was thrown away.
         self.assertEqual(("port",) * 7, self.flown_on({"port": 7})[1].again)
+
+    def test_a_push_too_much_for_the_server_is_flown_by_fewer_ships_at_a_time(self):
+        # Live: six fast hulls going sideways at once need more new terrain than one server makes. Nine tries in a row
+        # gave 5 to 11 server ticks a second, and the boot was thrown away.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("endeavour2", engine=7), Ship("endeavour3", engine=9), Ship("strake", engine=11)])
+        server.most = {"port": 1}
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            subjects = [record.identify(server, record.Subject(name, "SPACE", number))
+                        for number, name in enumerate(("endeavour2", "endeavour3", "strake"), 1)]
+            record.fly(server, subjects, 1, COMMIT, MODULES)
+        flown = flight.read_log(server.lines)
+        self.assertEqual([("port",) * 4, ("port",) * 4, ("port",) * 2], [found.again for found in flown])
+        for found in flown:
+            self.assertAlmostEqual(4.0, flight.measure(found)["port.acceleration"]["value"], delta=0.02)
+        self.assertEqual([5, 5, 3], [server.sent.count(f"voidcraftdev helm {number} port") for number in (1, 2, 3)])
+        self.assertEqual([1] * 3, [server.sent.count(f"voidcraftdev helm {number} starboard") for number in (1, 2, 3)])
+        alone = [line for line in server.sent if line.startswith("say FLIGHTBASE LEG starboard ")]
+        self.assertEqual([f"say FLIGHTBASE LEG starboard engines={engine}" for engine in (7, 9, 11)], alone)
+        together = [line for line in server.sent if line.startswith("say FLIGHTBASE LEG roll_right ")]
+        self.assertEqual(["say FLIGHTBASE LEG roll_right engines=7,9,11"], together)
 
     def test_the_server_is_let_catch_up_before_anything_is_flown_again(self):
         # Live, a server that had fallen behind then ran its ticks too fast, and spoilt the next try as well.
