@@ -228,6 +228,8 @@ model, and the turret as one mesh a class in `assets/voidcraft/turret/`, which `
 (house, cradle, each barrel, tracking dish) so that it traverses, elevates and recoils. The item shows the same turret.
 `--preview DIR` pictures them beside the three smaller classes, at rest, aimed up, recoiling and hot
 (`checkFiveClassFlak`, `testFiveClassFlak`). Those three keep the boxes the renderer builds itself.
+`verification/issue-716-flak-cannon/capture.sh` photographs all five in a real client; its pictures are in
+`verification/issue-716-flak-cannon/five-class/`.
 
 The machines of those two classes (reactor core, power storage and conduit, the three engines, warp coil, life support,
 gravity generator, search and survey arrays, transporter core, inhibitor and pattern buffer, holographic projector) are
