@@ -74,7 +74,7 @@ public final class ThrusterLoopClient {
                 continue;
             }
             Vector3d centre = worldCentre(ship,
-                    dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry.anchoredTransform(
+                    dev.voidcraft.client.propulsion.ThrusterPlumeGeometry.anchoredTransform(
                             transform.get(), ship.modelAnchor()));
             double dx = centre.x - listener.x;
             double dy = centre.y - listener.y;

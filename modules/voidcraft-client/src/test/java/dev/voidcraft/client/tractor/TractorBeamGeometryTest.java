@@ -1,11 +1,11 @@
-package dev.voidcraft.adapter.vs.client.tractor;
+package dev.voidcraft.client.tractor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.client.tractor.TractorBeamGeometry.Layer;
-import dev.voidcraft.adapter.vs.client.tractor.TractorBeamGeometry.Look;
-import dev.voidcraft.adapter.vs.client.tractor.TractorBeamGeometry.Quad;
+import dev.voidcraft.client.tractor.TractorBeamGeometry.Layer;
+import dev.voidcraft.client.tractor.TractorBeamGeometry.Look;
+import dev.voidcraft.client.tractor.TractorBeamGeometry.Quad;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
 import dev.voidcraft.model.tractor.TractorBeamSample;

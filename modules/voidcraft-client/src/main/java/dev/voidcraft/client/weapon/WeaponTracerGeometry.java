@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.weapon;
+package dev.voidcraft.client.weapon;
 
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.weapon.WeaponBeamDetail;

@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.weapon;
+package dev.voidcraft.client.weapon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

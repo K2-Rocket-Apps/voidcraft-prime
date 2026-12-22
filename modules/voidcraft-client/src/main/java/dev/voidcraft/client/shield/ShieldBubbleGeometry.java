@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.shield;
+package dev.voidcraft.client.shield;
 
 import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldBubbleSpec;

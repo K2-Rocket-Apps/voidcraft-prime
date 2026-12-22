@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.pointdefense;
+package dev.voidcraft.client.pointdefense;
 
 import dev.voidcraft.model.pointdefense.InterceptFlashStyle;
 import dev.voidcraft.model.pointdefense.PointDefenseTracerStyle;

@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.propulsion;
+package dev.voidcraft.client.propulsion;
 
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;

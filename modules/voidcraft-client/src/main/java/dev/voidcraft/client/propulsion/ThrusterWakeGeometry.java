@@ -1,7 +1,7 @@
-package dev.voidcraft.adapter.vs.client.propulsion;
+package dev.voidcraft.client.propulsion;
 
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry.Layer;
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry.Quad;
+import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry.Layer;
+import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry.Quad;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import java.util.ArrayList;
 import java.util.List;

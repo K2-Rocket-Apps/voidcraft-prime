@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.propulsion;
+package dev.voidcraft.client.propulsion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;

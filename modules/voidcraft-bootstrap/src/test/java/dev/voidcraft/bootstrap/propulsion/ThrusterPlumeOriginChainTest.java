@@ -56,7 +56,7 @@ class ThrusterPlumeOriginChainTest {
                 ThrusterPlumeBroadcastHook.interestSources(live, packet.plumes(), held.modelAnchor()), 1e-8);
         var raw = new org.joml.Matrix4d().translation(80, 64, -120).rotateY(Math.PI / 2)
                 .translate(-movedMassAnchor.x(), -movedMassAnchor.y(), -movedMassAnchor.z());
-        var anchored = dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry
+        var anchored = dev.voidcraft.client.propulsion.ThrusterPlumeGeometry
                 .anchoredTransform(raw, held.modelAnchor());
         var point = held.plumes().get(0).sample().position();
         var renderedCell = anchored.transformPosition(new org.joml.Vector3d(point.x(), point.y(), point.z()));

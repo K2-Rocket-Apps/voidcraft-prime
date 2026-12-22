@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.tractor;
+package dev.voidcraft.client.tractor;
 
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.tractor.TractorBeamSample;

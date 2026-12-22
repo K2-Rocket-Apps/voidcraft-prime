@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.pointdefense;
+package dev.voidcraft.client.pointdefense;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
