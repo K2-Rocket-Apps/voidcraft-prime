@@ -92,6 +92,18 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * Asked once a tick while a step waits to begin: whether to leave it for another tick. The match runtime does after
+     * a long tick, so that its next piece of work does not come on top of what the last one left the server to do
+     * (Issue #473). A step that has begun goes on.
+     *
+     * @param step the step that would begin
+     * @return true to rest
+     */
+    default boolean restsBefore(ScenarioStep step) {
+        return false;
+    }
+
+    /**
      * How many of something a starter may choose, typed after the scenario's name; a scenario with
      * none refuses a number.
      *

@@ -32,7 +32,7 @@ public final class ChunkUnloadPace {
      * @return how many
      */
     public static int forChunksTakenBack(int saves, int chunks) {
-        return 0;
+        return Math.max(0, saves - chunks);
     }
 
     /**

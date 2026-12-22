@@ -105,7 +105,8 @@ final class ShipBlockResidency<L> {
     /**
      * So many chunks a tick. A ticket cannot hold part of a ring, so a ring dearer than that is taken whole and the
      * ticks after it pay for it before the next. In slow ticks it is the other way round: they put by for a ring first,
-     * so that none is taken in the tick that made the server late.
+     * so that none is taken in the tick that made the server late. A tick takes one ring, or several that are no more
+     * than its share together; what it leaves over for that goes to the next of its kind.
      */
     private static final class Budget {
         private int perTick;
@@ -113,20 +114,23 @@ final class ShipBlockResidency<L> {
         /** What is left to spend, or below zero what is still to be paid. */
         private int left;
         private boolean puttingBy;
+        private int spent;
 
         private void startTick(int chunks, boolean slowTick) {
-            left = (slowTick && puttingBy ? left : Math.min(left, 0)) + chunks;
+            left = (puttingBy && slowTick == slow ? left : Math.min(left, 0)) + chunks;
             perTick = chunks;
             slow = slowTick;
             puttingBy = false;
+            spent = 0;
         }
 
         private boolean spend(int chunks) {
-            if (left < (slow ? chunks : Math.min(chunks, perTick))) {
-                puttingBy = slow;
+            if (left < (slow ? chunks : Math.min(chunks, perTick)) || spent > 0 && spent + chunks > perTick) {
+                puttingBy = true;
                 return false;
             }
             left -= chunks;
+            spent += chunks;
             return true;
         }
     }
@@ -155,8 +159,14 @@ final class ShipBlockResidency<L> {
         Region region = regions.computeIfAbsent(place, unknown -> new Region());
         region.own = own;
         region.askedFor = now;
-        if (region.radius < own + NEAR_MARGIN_CHUNKS) {
-            resize(place, region, own + NEAR_MARGIN_CHUNKS);
+        int atOnce = own + NEAR_MARGIN_CHUNKS;
+        if (region.radius == NOTHING) {
+            // A hull that lost or gained her outermost chunks has a new middle. What is held round it already costs
+            // nothing to hold on to, and she does not wait for it behind everybody else's rings.
+            atOnce = Math.max(atOnce, Math.min(own + MARGIN_CHUNKS, heldRound(level, centre)));
+        }
+        if (region.radius < atOnce) {
+            resize(place, region, atOnce);
         } else {
             tickets.hold(level, centre, region.radius);
         }
@@ -202,7 +212,8 @@ final class ShipBlockResidency<L> {
             // A hull that grew to one side has a new middle. What the old one holds is hers still, so it costs nothing
             // to stop holding it twice.
             int radius = !asked(region) && insideAnother(place, region) ? NOTHING : region.radius;
-            while (radius > due(region) && releasing.spend(ring(radius))) {
+            int due = due(place, region);
+            while (radius > due && releasing.spend(ring(radius))) {
                 radius--;
             }
             if (radius == NOTHING) {
@@ -221,20 +232,35 @@ final class ShipBlockResidency<L> {
     }
 
     /** The radius a region is due to shrink to: a ship's own margin, all of a region in its grace, or nothing. */
-    private int due(Region region) {
+    private int due(Place<L> place, Region region) {
         if (asked(region)) {
             // A hull that lost her far end holds more than she is due, and that goes the same way.
             return region.own + MARGIN_CHUNKS;
         }
-        return now - region.askedFor <= GRACE_TICKS ? region.radius : NOTHING;
+        // What an earlier middle of a hull held is no gone ship's, so once her present one has its whole margin the
+        // rest needs no grace.
+        return regions.entrySet().stream().filter(other -> asked(other.getValue())
+                        && other.getValue().margin() >= MARGIN_CHUNKS && other.getKey().level().equals(place.level())
+                        && distance(other.getKey().centre(), place.centre()) <= other.getValue().own)
+                .mapToInt(other -> other.getValue().radius - distance(other.getKey().centre(), place.centre())).max()
+                .orElse(now - region.askedFor <= GRACE_TICKS ? region.radius : NOTHING);
+    }
+
+    /** The widest radius round a chunk that lies inside one region held already. */
+    private int heldRound(L level, ChunkPos centre) {
+        return regions.entrySet().stream().filter(each -> each.getKey().level().equals(level))
+                .mapToInt(each -> each.getValue().radius - distance(each.getKey().centre(), centre)).max()
+                .orElse(NOTHING);
+    }
+
+    private static int distance(ChunkPos one, ChunkPos other) {
+        return Math.max(Math.abs(one.x - other.x), Math.abs(one.z - other.z));
     }
 
     private boolean insideAnother(Place<L> place, Region region) {
         return regions.entrySet().stream().anyMatch(other -> asked(other.getValue())
                 && other.getKey().level().equals(place.level())
-                && Math.max(Math.abs(other.getKey().centre().x - place.centre().x),
-                        Math.abs(other.getKey().centre().z - place.centre().z))
-                + region.radius <= other.getValue().radius);
+                && distance(other.getKey().centre(), place.centre()) + region.radius <= other.getValue().radius);
     }
 
     private void resize(Place<L> place, Region region, int radius) {

@@ -61,7 +61,26 @@ final class ChunkApproach<L> {
     boolean advance(L level, ChunkPos min, ChunkPos max, long tick) {
         ChunkPos centre = new ChunkPos((min.x + max.x + 1) >> 1, (min.z + max.z + 1) >> 1);
         int half = Math.max(Math.max(centre.x - min.x, max.x - centre.x), Math.max(centre.z - min.z, max.z - centre.z));
-        tickets.hold(level, centre, half + FORCED_RADIUS);
+        int enough = half + FORCED_RADIUS;
+        Area<L> area = new Area<>(level, centre, enough);
+        Reached before = under.get(area);
+        int radius = before == null || tick - before.tick() > TICKET_TICKS ? -RIM_CHUNKS - 1 : before.radius();
+        int chunks = 0;
+        do {
+            radius++;
+            chunks += ring(radius);
+        } while (radius < enough && chunks + ring(radius + 1) <= CHUNKS_PER_TICK);
+        tickets.hold(level, centre, radius);
+        if (radius < enough) {
+            under.put(area, new Reached(radius, tick));
+            return false;
+        }
+        under.remove(area);
         return true;
+    }
+
+    /** How many chunks the outermost ring is that a ticket of this radius holds. */
+    private static int ring(int radius) {
+        return Math.max(1, 8 * (radius + RIM_CHUNKS));
     }
 }

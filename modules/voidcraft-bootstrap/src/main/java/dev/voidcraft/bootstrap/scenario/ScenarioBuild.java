@@ -185,19 +185,26 @@ public final class ScenarioBuild {
                 run -> {
                     ScenarioContext ctx = run.context();
                     ctx.site(new ArenaSite(dimension, centre.x(), centre.y() - 1, centre.z(), plan));
-                    List<ScenarioStage.ForcedChunks> forced = new ArrayList<>();
                     ctx.resources().hold("arena force-load", () -> {
                         ctx.arenaChunks().forEach(ctx.stage()::release);
                         ctx.arenaChunks(List.of());
                     });
-                    for (BlockRegion region : clear) {
-                        forced.add(ctx.stage().forceLoadInBackground(dimension, region.min().x(), region.min().z(),
-                                region.max().x(), region.max().z()));
-                        ctx.arenaChunks(forced);
-                    }
                 },
                 run -> {
                     ScenarioContext ctx = run.context();
+                    List<ScenarioStage.ForcedChunks> forced = new ArrayList<>(ctx.arenaChunks());
+                    if (forced.size() < clear.size()) {
+                        // One spawn after another, and a part of it a tick: with the chunks round them they are over a
+                        // thousand (Issue #473).
+                        BlockRegion region = clear.get(forced.size());
+                        if (ctx.stage().readyToForceLoad(dimension, region.min().x(), region.min().z(),
+                                region.max().x(), region.max().z())) {
+                            forced.add(ctx.stage().forceLoadInBackground(dimension, region.min().x(),
+                                    region.min().z(), region.max().x(), region.max().z()));
+                            ctx.arenaChunks(forced);
+                        }
+                        return StepOutcome.PROGRESS;
+                    }
                     for (BlockRegion region : clear) {
                         if (!ctx.stage().areaLoaded(dimension, region.min().x(), region.min().z(), region.max().x(),
                                 region.max().z())) {
