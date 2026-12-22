@@ -12,12 +12,12 @@
 #      ship active in Voidcraft's directory, and `forceload query` lists exactly the chunks it listed before;
 #   4a. every server tick while it stages is under 1,000 ms, except the tick each hull's plate is assembled by
 #       Valkyrien Skies' own assembler, one engine call Voidcraft cannot split, which is reported as a NOTE line
-#       (ADR-0122). The time is the composition root's whole-tick wall time, from the start of the tick to the
+#       (#473 owns it). The time is the composition root's whole-tick wall time, from the start of the tick to the
 #       end of Voidcraft's end-of-tick work;
 #   4b. every server tick from the start of its reset to the start of the next match, or for thirty seconds after
 #       the second one, is under 1,000 ms too: that is when the deleted ships' chunks unload (#473);
 #   5. a second match in the same server process does all of 2 to 4 again;
-#   6. each structured health summary agrees with its persisted record;
+#   6. each structured health summary agrees with its persisted record; its worst LIVE tick is a NOTE line;
 #   7. the server stops cleanly.
 #
 # WHAT IT DOES NOT ESTABLISH: a VICTORY or DEFEAT live (nobody fights on a headless server; both are proved in
@@ -216,7 +216,7 @@ for number in (1, 2):
           and float(cost.group(2)) < 1000.0,
           f"{cost.group(1)} ticks, worst {cost.group(2)} ms {cost.group(3)}" if cost else "no staging cost line")
     if cost:
-        # Reported, not asserted: the Valkyrien Skies assembler is one engine call per hull (ADR-0122).
+        # Reported, not asserted until #473: the Valkyrien Skies assembler is one engine call per hull (ADR-0122).
         print(f"NOTE match {number}: worst tick that entered a Valkyrien Skies plate assembly: {cost.group(4)}")
     # The second match has none after it, so its ticks are measured for long enough to hold the whole unload.
     fewest = 1 if number == 1 else 600
@@ -240,8 +240,12 @@ records = [json.loads(path.read_text(encoding="utf-8")) for path in Path(sys.arg
 by_id = {record["matchId"]: record for record in records}
 check("two unique matches produced one health summary and one record each",
       len(summaries) == len(records) == len(by_id) == 2 and len({row["matchId"] for row in summaries}) == 2)
-for row in summaries:
+for number, row in enumerate(summaries, 1):
     match_id = row["matchId"]
+    ticks = row["ticks"]
+    # Reported, not asserted: a match that starts while the last one's ships are still let go of shows it here (#473).
+    print(f"NOTE match {number}: worst LIVE tick of {ticks['samples']}: {ticks['maxNanos'] / 1e6:.3f} ms,"
+          f" p99 {ticks['p99Nanos'] / 1e6:.3f} ms")
     check(f"{match_id}: health and timing values match the archive",
           match_id in by_id and all(by_id[match_id][field] == row[field] for field in row))
     check(f"{match_id}: LIVE ticks were measured and the reset was clean",

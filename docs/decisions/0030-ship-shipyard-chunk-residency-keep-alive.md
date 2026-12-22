@@ -242,22 +242,32 @@ In the recording, the tick after a plate's assembly spent nearly all its samples
 ticks after a reset spent nearly all of its in the second. The numbers are in the table at the end.
 
 **Decision.** `ShipBlockResidency` decides which regions are held and how wide. The adapter tells it where every loaded
-ship is and gives it the engine's tickets to work with.
+ship is and gives it the engine's tickets to work with. The budgets below are for the whole server, and averages: a ring of
+chunks is taken whole, and the ticks after it pay for it.
 
 1. **At once:** a ship's own chunks and two more on every side, on the tick she is seen or grows. The engine ticks
-   entities only from two chunks inside a region's edge, and a crew seat is an entity in the shipyard.
-2. **In steps:** the rest of D2's nine-chunk margin, a ring at a time, narrowest ship first, within 160 chunks a tick for
-   the whole server. One Endeavour has it all in under half a second.
+   entities only from two chunks inside a region's edge, and a crew seat is an entity in the shipyard. A ship whose middle
+   moves, because she lost or gained her outermost chunks, also keeps at once whatever is held round the new one already.
+2. **In steps:** the rest of D2's nine-chunk margin, a ring at a time, narrowest ship first, 160 chunks a tick. One
+   Endeavour has it all in seven ticks. In a tick that starts late, and in the two after one that put blocks into any ship
+   or took some out, it is 8, put by until it pays for a whole ring. Those ticks are long already.
 3. **Kept for a grace:** a gone ship's region stays whole for 100 ticks, which is how long her ticket used to outlive her,
    so a ship that is back within five seconds has lost nothing.
-4. **Let go of in steps:** then a ring at a time, within 40 chunks a tick for the whole server, however many ships went
-   together. Two Endeavours take about 130 ticks. The engine saves chunks only until a tick is due to end, so in a tick
-   that starts late it saves none and they pile up. In those the budget is 4 chunks. The first version had no such rule,
-   and a second match that started while the first one's chunks were going filled the engine's queue to its 2,000. It is
-   4 and not 0 so that a server that is always late still lets them go.
+4. **Let go of in steps:** then a ring at a time, 40 chunks a tick, however many ships went together. Two Endeavours take
+   about 110 ticks. In a tick that starts late it is 4, and not 0, so that a server that is always late still lets them go.
+5. **Saved steadily:** this one is for every chunk of every dimension, not only for shipyards. `ChunkMapUnloadPaceMixin`
+   has the engine ask `ChunkUnloadPace` how many chunks that nobody holds it takes up to be saved, and how many it saves
+   whatever the time. It takes up only as many as there is room for below its 2,000, so there is never an excess to save
+   in one tick. The others stay loaded where they are. And every tick, late or not, saves at least one in 200 of all that
+   wait. `ChunkMapUnloadPaceContractTest` fails if the engine's method is no longer the one this was written for.
 
 The 100-tick lifespan of the ticket type stays, now only as the backstop D1 wanted: if the reconciliation stops running,
 nothing is renewed and everything lapses.
+
+The first version had only steps 1 to 4, with no smaller share for growing in long ticks. On a slow machine that was not
+enough. The margin grew in the very ticks that placed and discovered a hull, and the engine saves chunks only until a tick
+is due to end, so in late ticks it saved next to none. Its queue stood at 2,000 through most of the next match, each ring let
+go of was saved in the tick it went (11 LIVE ticks of 165 to 569 ms), and a reset on top of that took 1,573 ms.
 
 **What a reader sees.** While a new ship's margin is still growing, a read out in it answers `REGION_NOT_RESIDENT`, as a
 read beyond the margin always has. Every reader of `ShipBlockPort` was looked at for this:
@@ -270,36 +280,43 @@ read beyond the margin always has. Every reader of `ShipBlockPort` was looked at
 - Reads a block or two outside the hull (repairs, breach fields, landing sites, crew standing on her) are inside the two
   chunks held at once.
 
-A deleted match's shipyard files are purged once none of her chunks is loaded, so that comes a few seconds later.
+A deleted match's shipyard files are purged once none of her chunks is loaded, so that comes some seconds later, and later
+still on a slow machine.
 
 **What this does not change.**
 
 - A standing ship holds as many chunks as before. This is about when they come and go, not how many there are.
-- Her world footprint (second amendment) is still given back in the tick she goes. With the match arena's own chunks that
-  came to 1,350 at each reset measured here, one Endeavour a side. Many ships deleted in one tick could still pass 2,000.
+- Ships first seen in the same tick each still take about 1,089 chunks in it (a hull 33 chunks long about 3,700), which
+  is half of what they took before. Several together, or a capital hull loaded whole, can still make a long tick. A match
+  builds its ships one after another.
+- A ship's world footprint (second amendment) is still given back in the tick she goes. With the match arena's own chunks
+  that came to 1,350 at each reset with one ship a side, and 1,837 with two. They now wait for room like all others.
+- The steps and the grace count simulation ticks, so `/voidcraftdev timescale` stretches them.
 - The plate assembly itself is one engine call ([ADR-0122](0122-production-match-runtime.md)).
 
 `ShipBlockResidencyTest` runs the plan against a model of the engine's tickets: the first tick, the steps, ships that come
 or go together, a ship back within the grace or half way through the release, one deleted while her region still grows, a
-hull that grows or shrinks, a move to another world, and a neighbour.
+hull that grows or shrinks, 24 ships whose middles move together, a move to another world, a neighbour, and a server that is
+always late. `ChunkUnloadPaceTest` runs a whole match of late ticks and a reset against a model of the engine's queue.
 
-**Measured** with `scripts/match-loop-smoke.sh`, one Endeavour a side and two matches a run, on a shared four-core machine
-with a Java Flight Recording of the server and one line logged for every tick. The machine was busier in some runs than in
-others, which wall time shows, so the processor time of the server thread is given too.
+**Measured** with `scripts/match-loop-smoke.sh`, one Endeavour a side and two matches a run, on a shared four-core machine.
+Each row is one run. Wall time shows how busy the machine was, so the processor time of the server thread in the same tick
+is given with it.
+
+The first version, with a Java Flight Recording of the server and one line logged for every tick:
 
 | Run | Machine load at the start | The tick after a plate's assembly, worst: wall / processor | Worst staging tick, match 1 / match 2 | Worst tick after the second reset: wall / processor | Most chunks waiting to be saved |
 |---|---|---|---|---|---|
 | Before, 1 | 12.7 | 1,765 / 314 ms | 1,765 / 1,975 ms | 1,098 / 934 ms | 2,000 |
-| Before, 2 | 8.7 | 627 / 295 ms | 627 / 572 ms | 1,117 / 1,000 ms | 2,000 |
-| Before, 3 | 4.3 | 407 / 282 ms | 512 / 492 ms | 1,202 / 1,024 ms | 2,000 |
-| After, 1 | 3.6 | 119 / 110 ms | 476 / 288 ms | 77 / 53 ms | 1,331 |
-| After, 2 | 2.8 | 158 / 151 ms | 456 / 262 ms | 76 / 52 ms | 1,339 |
+| Before, 2 | 8.7 | 627 / 257 ms | 627 / 572 ms | 1,117 / 1,000 ms | 2,000 |
+| Before, 3 | 4.3 | 407 / 280 ms | 512 / 492 ms | 1,202 / 1,024 ms | 2,000 |
+| First version, 1 | 3.6 | 119 / 110 ms | 476 / 288 ms | 77 / 42 ms | 1,331 |
+| First version, 2 | 2.8 | 158 / 151 ms | 456 / 262 ms | 76 / 48 ms | 1,339 |
 | Before, on two processors | 3.0 | 1,615 / 423 ms | 1,133 / 1,777 ms | 2,111 / 1,200 ms | 2,000 |
-| After, on two processors | 8.6 | 290 / 144 ms | 774 / 451 ms | 111 / 49 ms | 1,349 |
+| First version, on two processors | 8.6 | 290 / 80 ms | 774 / 451 ms | 111 / 27 ms | 1,349 |
 
-"Staging tick" leaves out the ticks that assembled a plate. The runs on two processors stand in for a slow CI machine:
-the old code fails the smoke there as it did in CI, and the new code passes.
-
-On a quiet machine the first match's worst staging tick is only a little shorter than it was. What is left in it is mostly
-the first sight of a new hull's components, the block commits that build her, and garbage collection. A machine slow
-enough can still take those past 1,000 ms.
+On two processors that nothing else kept busy the first version passed the smoke where the old code failed it. With other
+work on the same two it failed in four runs of four, for the reasons under the decision above. As decided here it passed
+three of three at that speed, with 1,989 to 1,998 saves waiting at most, so none was forced by the limit, and it passed
+unslowed. Those runs, before and after, are in [ADR-0122](0122-production-match-runtime.md)'s "Measured cost", with what else
+a match's staging now spreads and what a slow machine still shows.

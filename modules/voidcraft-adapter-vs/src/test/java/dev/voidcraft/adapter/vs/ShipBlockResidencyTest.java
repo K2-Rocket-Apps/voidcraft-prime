@@ -83,6 +83,51 @@ class ShipBlockResidencyTest {
     }
 
     @Test
+    @DisplayName("while the server is behind, a new ship's margin gives way: a second of late ticks takes on one ring")
+    void theMarginGivesWayWhileTheServerIsBehind() {
+        Ship ship = new Ship(1, ENDEAVOUR);
+        tickBehind(ship);
+        assertTrue(engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.NEAR_MARGIN_CHUNKS),
+                "what she needs at once never gives way");
+        int took = 0;
+        for (int i = 0; i < 20; i++) {
+            tickBehind(ship);
+            took += engine.gained;
+        }
+        assertTrue(took <= ENGINE_DROPS_A_TICK, "chunks taken on in 20 late ticks: " + took);
+    }
+
+    @Test
+    @DisplayName("a server that is always behind still gives a new ship her whole margin in the end")
+    void anOverloadedServerStillWidens() {
+        Ship ship = new Ship(1, ENDEAVOUR);
+        int ticks = 0;
+        do {
+            tickBehind(ship);
+            assertTrue(++ticks < 400, "the whole margin within 20 seconds");
+        } while (!engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS));
+    }
+
+    @Test
+    @DisplayName("the margin stays out of the ticks that build a hull and discover her, and comes once they are over")
+    void theMarginStaysOutOfTheTicksThatBuildAHull() {
+        Ship ship = new Ship(1, ENDEAVOUR);
+        tick(ship);
+        int took = 0;
+        for (int i = 0; i < 12; i++) {
+            if (i < 10) {
+                // The blocks go in after the tick's regions are settled, and she is discovered in the ticks after.
+                residency.blocksChanged();
+            }
+            tick(ship);
+            took += engine.gained;
+        }
+        assertTrue(took <= ENGINE_DROPS_A_TICK, "chunks taken on in 12 ticks of building: " + took);
+        ticks(20, ship);
+        assertEquals(ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS, engine.widest(ship));
+    }
+
+    @Test
     @DisplayName("ships that arrive together widen together: none waits for another to be whole")
     void shipsThatArriveTogetherWidenTogether() {
         Ship[] ships = IntStream.range(0, 4).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
@@ -97,6 +142,53 @@ class ShipBlockResidencyTest {
         for (Ship ship : ships) {
             assertEquals(ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS, engine.widest(ship));
         }
+    }
+
+    @Test
+    @DisplayName("ships whose middles move together keep the margin they had: 24 of them each lose a chunk of hull")
+    void shipsWhoseMiddlesMoveTogetherKeepTheirMargin() {
+        Ship[] ships = IntStream.range(0, 24).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
+        ticks(400, ships);
+        Ship[] moved = IntStream.range(0, 24).mapToObj(i -> new Ship("space", i * 1_000 + 1, 0, ENDEAVOUR))
+                .toArray(Ship[]::new);
+        int reach = ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS;
+        for (int i = 0; i < 400; i++) {
+            tick(moved);
+            for (Ship ship : moved) {
+                // All of her margin but the column that is new to it.
+                for (int x = ship.x() - reach; x < ship.x() + reach; x++) {
+                    assertTrue(engine.wholeAt(ship.level(), x, reach), "tick " + i + ", chunk " + x);
+                }
+            }
+        }
+        for (Ship ship : moved) {
+            assertEquals(reach, engine.widest(ship));
+        }
+    }
+
+    @Test
+    @DisplayName("the budgets are what they say on average: 160 chunks a tick taken on, 40 let go of")
+    void theBudgetsAreSpentInFull() {
+        Ship[] ships = IntStream.range(0, 10).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
+        tick(ships);
+        int narrow = engine.held().size();
+        int growing = 1;
+        while (IntStream.range(0, 10).anyMatch(n -> engine.widest(ships[n])
+                < ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS)) {
+            tick(ships);
+            growing++;
+        }
+        int wide = engine.held().size();
+        assertTrue(growing <= (wide - narrow) / ShipBlockResidency.GROW_CHUNKS_PER_TICK + 3,
+                (wide - narrow) + " chunks taken on in " + growing + " ticks");
+        ticks(ShipBlockResidency.GRACE_TICKS);
+        int releasing = 0;
+        while (!engine.held().isEmpty()) {
+            tick();
+            releasing++;
+        }
+        assertTrue(releasing <= wide / ShipBlockResidency.RELEASE_CHUNKS_PER_TICK + 3,
+                wide + " chunks let go of in " + releasing + " ticks");
     }
 
     @Test
@@ -289,8 +381,11 @@ class ShipBlockResidencyTest {
         engine.endTick(true);
     }
 
-    /** A tick with no ship in it that the server started late, so the engine has no time to save chunks in it. */
-    private void tickBehind() {
+    /** A tick that the server started late, so the engine has no time to save chunks in it. */
+    private void tickBehind(Ship... seen) {
+        for (Ship ship : seen) {
+            residency.keep(ship.level(), new ChunkPos(ship.x(), ship.z()), ship.own());
+        }
         residency.settle(false);
         engine.endTick(false);
     }
@@ -301,10 +396,11 @@ class ShipBlockResidencyTest {
         }
     }
 
-    private static final class Engine implements ShipBlockResidency.Tickets<String> {
+    /** Package-private for {@link ChunkUnloadPaceTest}, which gives what is let go of here to the engine to save. */
+    static final class Engine implements ShipBlockResidency.Tickets<String> {
         private record Ticket(String level, ChunkPos centre, int radius) { }
 
-        private record Chunk(String level, int x, int z) { }
+        record Chunk(String level, int x, int z) { }
 
         private static final int SAVES_A_TICK = 45;
 
@@ -313,7 +409,7 @@ class ShipBlockResidencyTest {
         private Set<Chunk> held = Set.of();
         private long now;
         private int gained;
-        private int lost;
+        int lost;
         private int waiting;
 
         @Override
@@ -330,7 +426,7 @@ class ShipBlockResidencyTest {
          * What the game does with the tickets once a tick: lapse the old, then load and unload to match the rest. A
          * tick with time to spare saves chunks, at a pace measured on a busy four-core machine. One without saves none.
          */
-        private void endTick(boolean timeToSpare) {
+        void endTick(boolean timeToSpare) {
             count();
             waiting = Math.max(0, waiting + lost - (timeToSpare ? SAVES_A_TICK : 0));
         }
@@ -358,8 +454,14 @@ class ShipBlockResidencyTest {
             lost = (int) before.stream().filter(chunk -> !held.contains(chunk)).count();
         }
 
-        private Set<Chunk> held() {
+        Set<Chunk> held() {
             return held;
+        }
+
+        /** Whether some ticket makes this chunk whole. */
+        private boolean wholeAt(String level, int x, int z) {
+            return created.keySet().stream().anyMatch(ticket -> ticket.level().equals(level)
+                    && Math.max(Math.abs(ticket.centre().x - x), Math.abs(ticket.centre().z - z)) <= ticket.radius());
         }
 
         /** Whether one ticket makes every chunk within a radius of a ship's centre whole. */
