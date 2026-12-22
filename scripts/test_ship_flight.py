@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""The flight baseline must refuse evidence that is cut short or in the wrong units, and name what a ship does
+differently. Every log here is written by a small simulated ship in the words `inspect flight` uses on a server."""
+import contextlib
+import copy
+import importlib.util
+import io
+import json
+import math
+import pathlib
+import sys
+import tempfile
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import ship_flight as flight  # noqa: E402
+
+STEP = 1.0 / 60.0
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), HERE / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Ship:
+    """One simulated ship: constant acceleration, a yaw rate she settles to, a tilt she holds, and a brake."""
+
+    def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
+                 mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None):
+        self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
+        self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
+        # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
+        self.coast = env == "ATMOSPHERE" if coast is None else coast
+        self.at = [100.0, 200.0, 300.0]
+        self.v = [0.0, 0.0, 0.0]
+        self.angle = [0.0, 0.0, 0.0]  # pitch, yaw, roll in radians
+        self.w = [0.0, 0.0, 0.0]
+        self.told = "stop"
+
+    def advance(self, dt):
+        push = {"forward": (2, 1), "back": (2, -1), "port": (0, 1), "starboard": (0, -1), "up": (1, 1),
+                "down": (1, -1)}
+        turn = {"yawleft": (1, 1), "yawright": (1, -1), "pitchup": (0, -1), "pitchdown": (0, 1),
+                "rollleft": (2, -1), "rollright": (2, 1)}
+        for axis in range(3):
+            wanted = 0.0
+            if self.told in push and push[self.told][0] == axis:
+                strength = self.lift if axis == 1 else self.accel
+                self.v[axis] += strength * push[self.told][1] * dt
+            elif not (self.coast and axis != 1 and self.told == "stop"):
+                change = self.brake * dt
+                self.v[axis] = math.copysign(max(0.0, abs(self.v[axis]) - change), self.v[axis])
+            if axis == 1:
+                if self.told in turn and turn[self.told][0] == 1:
+                    wanted = self.yaw * turn[self.told][1]
+                self.w[1] += (wanted - self.w[1]) * 2.0 * dt
+            else:
+                if self.told in turn and turn[self.told][0] == axis:
+                    wanted = math.radians(self.tilt) * turn[self.told][1]
+                self.w[axis] += (4.0 * (wanted - self.angle[axis]) - 4.0 * self.w[axis]) * dt
+            self.angle[axis] += self.w[axis] * dt
+            self.at[axis] += self.v[axis] * dt
+        self.at[0] += self.drift * dt
+
+    def block(self, step, tick):
+        # Right-handed: pitch about +X drops the bow, a turn to port (+Y) lowers the compass heading.
+        return [
+            "1 helm: status=NOMINAL token=Optional[1] holder=Optional[server-console] stick:t=(0,0,1) eStop=false",
+            f"1a nav: lever=100.0% autopilot=OFF lastRelease=NONE power=E4 S4 W4 vertical=FULL env={self.env}"
+            " climbLimit=10.0m/s",
+            f"2 demand: AccelerationDemand[linear=(0,0,19.6)] (tick {tick})",
+            "3 allocation: outcome=SATURATED feasible=42 excluded=0 saturated=4",
+            "4 achieved F=(0.0,0.0,1.0E7) T=(0.0,0.0,0.0)",
+            "4b external: none",
+            f"5 published:v{tick} F=(0.0,0.0,1.0E7)",
+            f"6 physics consumed: engineShip={self.engine} at=ModelPoint[x=0.5, y=4.4, z=3.4] frame=v{tick}"
+            f" applied=true F=(0.0,0.0,1.0) T=(0.0,0.0,0.0) physTick={step} delta=0.01667s",
+            "7 body: static=false sleeping=false speed 0.0000 -> 0.0000 m/s (+0.0000) across the step that held"
+            " F=(0.0,0.0,0.0)",
+            "8 kinematicsOf: 0.0000 m/s",
+            f"9 pose: at ({self.at[0]:.2f}, {self.at[1]:.2f}, {self.at[2]:.2f})"
+            f" heading {math.degrees(-self.angle[1]):.1f} pitch {math.degrees(-self.angle[0]):+.2f}"
+            f" roll {math.degrees(self.angle[2]):+.2f} deg (up.y 1.0000)"
+            f" | v ({self.v[0]:+.3f}, {self.v[1]:+.3f}, {self.v[2]:+.3f}) m/s | omega ship"
+            f" (pitch {self.w[0]:+.4f}, yaw {self.w[1]:+.4f}, roll {self.w[2]:+.4f}) rad/s | mass {self.mass:.0f} kg",
+        ]
+
+
+def fly(*ships, run=1, steps_per_tick=3, every=2, skip=(), stop_after=None, hole=None):
+    """Flies the whole programme and writes the server's log of it.
+
+    :param skip: legs never flown; :param stop_after: the last leg written before the log is cut
+    :param hole: (leg, seconds) with that many seconds of samples lost from the middle of a leg
+    """
+    lines, step, tick = [], 1000, 5000
+
+    def out(text):
+        lines.append(f"[08:10:22] [Server thread/INFO] (Minecraft) {text}")
+
+    for ship in ships:
+        out(f"[Server] FLIGHTBASE SHIP {ship.label} engine={ship.engine} env={ship.env} run={run}"
+            f" blocks={ship.blocks}")
+    for leg in flight.PROGRAMME:
+        if leg.name in skip:
+            continue
+        out(f"[Server] FLIGHTBASE LEG {leg.name}")
+        count = round(leg.seconds / STEP / steps_per_tick)
+        for n in range(count + 1):
+            if n % every == 0 and not (hole and hole[0] == leg.name
+                                       and abs(n / count - 0.5) * leg.seconds < hole[1] / 2):
+                for ship in ships:
+                    for text in ship.block(step, tick):
+                        out(text)
+                    out("Can't sleep, someone else is talking")
+            if n == 0:
+                for ship in ships:
+                    ship.told = leg.maneuver
+            if n < count:
+                for ship in ships:
+                    for _ in range(steps_per_tick):
+                        ship.advance(STEP)
+                step, tick = step + steps_per_tick, tick + 1
+        if leg.name == stop_after:
+            return lines
+    for ship in ships:
+        out(f"[Server] FLIGHTBASE END {ship.label}")
+    return lines
+
+
+def recording(runs=2, jitter=0.002, **ship):
+    """A ship's recording from `runs` flights that differ by `jitter` of her acceleration, as real ones do."""
+    base = dict(ship)
+    flights = []
+    for run in range(runs):
+        for env in ("ATMOSPHERE", "SPACE"):
+            each = dict(base, accel=base.get("accel", 4.0) * (1 + jitter * (run - (runs - 1) / 2)))
+            flights += flight.read_log(fly(Ship(env=env, **each), run=run + 1))
+    return flight.recording("endeavour", flights, commit="0" * 40)
+
+
+def value(document, env, name):
+    return document["environments"][env]["measurements"][name]["mean"]
+
+
+class ReadingAServerLog(unittest.TestCase):
+    def test_what_she_was_told_is_what_is_measured(self):
+        found, = flight.read_log(fly(Ship(accel=4.0, brake=2.0, yaw=0.25, lift=8.0)))
+        measured = {name: m["value"] for name, m in flight.measure(found).items()}
+        self.assertAlmostEqual(4.0, measured["forward.acceleration"], delta=0.02)
+        self.assertAlmostEqual(4.0, measured["reverse.acceleration"], delta=0.02)
+        self.assertAlmostEqual(4.0, measured["port.acceleration"], delta=0.02)
+        self.assertAlmostEqual(8.0, measured["up.acceleration"], delta=0.04)
+        hold = next(leg.seconds for leg in flight.PROGRAMME if leg.name == "forward")
+        self.assertAlmostEqual(4.0 * hold, measured["forward.speed"], delta=0.2)
+        self.assertAlmostEqual(4.0 * hold / 2.0, measured["forward.all_stop_time"], delta=0.15)
+        self.assertAlmostEqual((4.0 * hold) ** 2 / (2 * 2.0), measured["forward.all_stop_distance"], delta=1.0)
+        self.assertAlmostEqual(math.degrees(0.25), measured["yaw_left.rate"], delta=0.05)
+        self.assertAlmostEqual(math.degrees(0.25), measured["yaw_right.rate"], delta=0.05)
+        self.assertAlmostEqual(math.log(10) / 2.0, measured["yaw_left.time_to_rate"], delta=0.1)
+        self.assertAlmostEqual(20.0, measured["pitch_up.held_angle"], delta=0.2)
+        self.assertAlmostEqual(20.0, measured["roll_left.held_angle"], delta=0.2)
+        self.assertGreater(measured["pitch_up.rate"], 5.0)
+        self.assertAlmostEqual(0.0, measured["hover.drift"], delta=0.02)
+        self.assertAlmostEqual(2_516_000, measured["mass"], delta=0.5)
+        self.assertEqual(2436, measured["blocks"])
+
+    def test_a_ship_that_coasts_after_all_stop_is_measured_as_coasting(self):
+        found, = flight.read_log(fly(Ship(env="ATMOSPHERE")))
+        measured = flight.measure(found)
+        self.assertNotIn("forward.all_stop_time", measured, "she never stopped, so there is no time to give")
+        hold = next(leg.seconds for leg in flight.PROGRAMME if leg.name == "forward")
+        self.assertAlmostEqual(4.0 * hold, measured["forward.all_stop_speed_left"]["value"], delta=0.2)
+        self.assertIn("forward.emergency_stop_time", measured)
+        found, = flight.read_log(fly(Ship(env="SPACE")))
+        self.assertAlmostEqual(0.0, flight.measure(found)["forward.all_stop_speed_left"]["value"], delta=0.11)
+
+    def test_two_ships_in_one_log_are_told_apart(self):
+        found = flight.read_log(fly(Ship(accel=4.0), Ship("strake", engine=9, accel=2.0)))
+        self.assertEqual(["endeavour", "strake"], [f.ship for f in found])
+        self.assertAlmostEqual(2.0, flight.measure(found[1])["forward.acceleration"]["value"], delta=0.02)
+
+    def test_every_measurement_says_its_unit(self):
+        found, = flight.read_log(fly(Ship()))
+        for name, measured in flight.measure(found).items():
+            self.assertEqual(flight.unit_of(name), measured["unit"], name)
+
+    def test_hover_drift_is_seen(self):
+        found, = flight.read_log(fly(Ship(drift=0.05)))
+        hover = next(leg.seconds for leg in flight.PROGRAMME if leg.name == "hover")
+        self.assertAlmostEqual(0.05 * hover, flight.measure(found)["hover.drift"]["value"], delta=0.03)
+
+
+class RefusingBadLogs(unittest.TestCase):
+    def refused(self, wording, lines):
+        with self.assertRaisesRegex(flight.BadRecording, wording):
+            for found in flight.read_log(lines):
+                flight.measure(found)
+
+    def test_a_log_cut_short(self):
+        self.refused("cut short.*after yaw_left", fly(Ship(), stop_after="yaw_left"))
+        whole = fly(Ship())
+        self.refused("cut short", whole[:len(whole) // 2])
+        self.refused("cut short", whole[:-1])
+
+    def test_a_leg_that_was_never_flown(self):
+        self.refused("roll_left", fly(Ship(), skip=("roll_left",)))
+
+    def test_a_hole_in_the_samples(self):
+        self.refused("forward.*no sample for", fly(Ship(), hole=("forward", 1.5)))
+
+    def test_a_server_that_could_not_keep_up(self):
+        self.refused("ticks a second", fly(Ship(), steps_per_tick=5))
+
+    def test_the_wrong_units(self):
+        lines = fly(Ship())
+        self.refused("unreadable pose", [line.replace(") m/s | omega", ") km/h | omega") for line in lines])
+        self.refused("unreadable pose", [line.replace(" rad/s |", " deg/s |") for line in lines])
+        self.refused("unreadable pose", [line.replace(" kg", " t") for line in lines])
+
+    def test_a_ship_somewhere_else_than_the_harness_said(self):
+        lines = fly(Ship(env="SPACE"))
+        self.refused("env", [line.replace("env=SPACE run", "env=ATMOSPHERE run") for line in lines])
+
+    def test_a_ship_the_engine_has_pinned(self):
+        self.refused("static", [line.replace("static=false", "static=true") for line in fly(Ship())])
+
+    def test_a_block_with_a_line_missing_is_not_filled_in(self):
+        lines = fly(Ship())
+        without = [line for line in lines if "9 pose" not in line]
+        self.refused("no sample", without)
+
+    def test_two_flights_under_one_name(self):
+        self.refused("twice", fly(Ship()) + fly(Ship()))
+
+
+class MakingARecording(unittest.TestCase):
+    def test_it_keeps_every_repeat_with_its_unit_and_spread(self):
+        made = recording(runs=3)
+        flight.check(made)
+        accel = made["environments"]["space"]["measurements"]["forward.acceleration"]
+        self.assertEqual("m/s^2", accel["unit"])
+        self.assertEqual(3, len(accel["values"]))
+        self.assertAlmostEqual(max(accel["values"]) - min(accel["values"]), accel["spread"], places=6)
+        self.assertGreater(accel["spread"], 0)
+        self.assertEqual({"overworld", "space"}, set(made["environments"]))
+        self.assertEqual("0" * 40, made["commit"])
+
+    def test_one_flight_has_no_spread_and_is_refused(self):
+        with self.assertRaisesRegex(flight.BadRecording, "at least 2"):
+            recording(runs=1)
+
+    def test_a_file_cut_short_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "endeavour.json"
+            text = json.dumps(recording())
+            path.write_text(text)
+            self.assertEqual("endeavour", flight.load(path)["ship"])
+            path.write_text(text[:len(text) // 2])
+            with self.assertRaisesRegex(flight.BadRecording, "endeavour.json"):
+                flight.load(path)
+
+    def test_a_measurement_with_no_number_is_refused(self):
+        for broken in (None, float("nan"), "4.0", True):
+            made = recording()
+            made["environments"]["space"]["measurements"]["yaw_left.rate"]["values"][0] = broken
+            with self.assertRaisesRegex(flight.BadRecording, "yaw_left.rate"):
+                flight.check(made)
+
+    def test_a_mean_that_is_not_its_values_is_refused(self):
+        made = recording()
+        made["environments"]["space"]["measurements"]["yaw_left.rate"]["mean"] *= 1.1
+        with self.assertRaisesRegex(flight.BadRecording, "yaw_left.rate"):
+            flight.check(made)
+
+    def test_raw_samples_survive_being_written_and_read(self):
+        found, = flight.read_log(fly(Ship()))
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "raw.csv.gz"
+            flight.write_raw(path, found)
+            again = flight.read_raw(path)
+            self.assertEqual(flight.measure(found), flight.measure(again))
+            before = path.read_bytes()
+            flight.write_raw(path, found)
+            self.assertEqual(before, path.read_bytes(), "the same flight is always the same bytes")
+            path.write_bytes(before[:len(before) // 2])
+            with self.assertRaises(flight.BadRecording):
+                flight.read_raw(path)
+
+
+class ComparingTwoRecordings(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.base = recording()
+
+    def differences(self, other, base=None):
+        return {(d.environment, d.name): d for d in flight.compare(base or self.base, other)}
+
+    def test_the_same_ship_flown_again_matches(self):
+        self.assertEqual({}, self.differences(copy.deepcopy(self.base)))
+        self.assertEqual({}, self.differences(recording(accel=4.004)))
+
+    def test_a_ship_that_accelerates_differently(self):
+        found = self.differences(recording(accel=3.8))
+        self.assertIn(("space", "forward.acceleration"), found)
+        self.assertIn(("overworld", "forward.acceleration"), found)
+        self.assertNotIn(("space", "yaw_left.rate"), found)
+        self.assertNotIn(("space", "mass"), found)
+
+    def test_a_ship_that_turns_differently(self):
+        found = self.differences(recording(yaw=0.22))
+        self.assertIn(("space", "yaw_left.rate"), found)
+        self.assertNotIn(("space", "forward.acceleration"), found)
+        self.assertIn(("space", "pitch_up.held_angle"), self.differences(recording(tilt=15.0)))
+
+    def test_a_ship_that_stops_differently(self):
+        found = self.differences(recording(brake=1.6))
+        self.assertIn(("space", "forward.all_stop_time"), found)
+        self.assertIn(("space", "forward.all_stop_distance"), found)
+        self.assertNotIn(("space", "forward.acceleration"), found)
+
+    def test_a_ship_that_no_longer_stops_at_all(self):
+        found = self.differences(recording(coast=True))
+        self.assertIn(("space", "forward.all_stop_time"), found)
+        self.assertRegex(str(found[("space", "forward.all_stop_time")]), "missing")
+
+    def test_a_ship_that_weighs_or_holds_differently(self):
+        self.assertIn(("space", "mass"), self.differences(recording(mass=2_600_000)))
+        self.assertIn(("space", "blocks"), self.differences(recording(blocks=2435)))
+        self.assertIn(("space", "hover.drift"), self.differences(recording(drift=0.2)))
+
+    def test_a_missing_measurement(self):
+        other = copy.deepcopy(self.base)
+        del other["environments"]["space"]["measurements"]["roll_left.rate"]
+        found = self.differences(other)
+        self.assertEqual([("space", "roll_left.rate")], list(found))
+        self.assertRegex(str(found[("space", "roll_left.rate")]), "missing")
+
+    def test_a_missing_environment(self):
+        other = copy.deepcopy(self.base)
+        del other["environments"]["space"]
+        self.assertTrue(all(env == "space" for env, _ in self.differences(other)))
+        self.assertGreater(len(self.differences(other)), 10)
+
+    def test_the_wrong_unit_never_passes_on_its_number(self):
+        other = copy.deepcopy(self.base)
+        other["environments"]["space"]["measurements"]["yaw_left.rate"]["unit"] = "rad/s"
+        with self.assertRaisesRegex(flight.BadRecording, "yaw_left.rate.*rad/s"):
+            flight.compare(self.base, other)
+
+    def test_something_the_baseline_does_not_have(self):
+        other = copy.deepcopy(self.base)
+        self.assertRegex(str(self.differences(self.base, recording(coast=True))
+                             [("space", "forward.all_stop_time")]), "not in the baseline")
+        other["ship"] = "strake"
+        with self.assertRaisesRegex(flight.BadRecording, "strake"):
+            flight.compare(self.base, other)
+
+    def test_another_programme_is_not_comparable(self):
+        other = copy.deepcopy(self.base)
+        other["programme"] = "0" * len(other["programme"])
+        with self.assertRaisesRegex(flight.BadRecording, "programme"):
+            flight.compare(self.base, other)
+
+
+class DerivingTolerances(unittest.TestCase):
+    def tolerance(self, document, name="forward.acceleration"):
+        return document["environments"]["space"]["measurements"][name]["tolerance"]
+
+    def test_a_ship_that_scatters_more_is_allowed_more(self):
+        self.assertGreater(self.tolerance(recording(jitter=0.02)), 5 * self.tolerance(recording(jitter=0.002)))
+
+    def test_perfect_repeats_still_leave_what_the_recorder_cannot_see(self):
+        made = recording(jitter=0.0)
+        self.assertEqual(0.0, made["environments"]["space"]["measurements"]["forward.acceleration"]["spread"])
+        self.assertGreater(self.tolerance(made), 0.0)
+        self.assertLess(self.tolerance(made), 0.04, "one hundredth of what she does")
+
+    def test_the_fleets_scatter_covers_a_ship_whose_two_repeats_happened_to_agree(self):
+        lucky = recording(jitter=0.0)
+        alone = self.tolerance(lucky)
+        fleet = [recording(jitter=0.01, accel=a) for a in (2.0, 4.0, 8.0)] + [lucky]
+        flight.pool_tolerances(fleet)
+        self.assertGreater(self.tolerance(lucky), 2 * alone)
+
+    def test_a_block_count_and_a_unit_have_no_tolerance(self):
+        self.assertEqual(0, self.tolerance(recording(), "blocks"))
+
+    def test_a_tolerance_someone_typed_in_is_refused(self):
+        made = recording()
+        made["environments"]["space"]["measurements"]["yaw_left.rate"]["tolerance"] *= 10
+        with self.assertRaisesRegex(flight.BadRecording, "yaw_left.rate.*tolerance"):
+            flight.check(made)
+
+
+class TheCompareCommand(unittest.TestCase):
+    def run_it(self, *documents):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = []
+            for n, document in enumerate(documents):
+                path = pathlib.Path(folder) / f"{n}.json"
+                path.write_text(document if isinstance(document, str) else json.dumps(document))
+                paths.append(str(path))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                code = load("ship-flight-compare").main(paths)
+            return code, out.getvalue()
+
+    def test_it_says_match_or_lists_what_differs(self):
+        base = recording()
+        code, said = self.run_it(base, recording(accel=4.002))
+        self.assertEqual(0, code, said)
+        self.assertRegex(said, r"(?m)^MATCH endeavour")
+        code, said = self.run_it(base, recording(accel=3.0))
+        self.assertEqual(1, code)
+        self.assertRegex(said, r"(?m)^DIFFERS endeavour")
+        self.assertRegex(said, r"space +forward\.acceleration .*4\.0.*3\.0.* m/s\^2")
+        self.assertNotIn("MATCH", said)
+
+    def test_what_it_cannot_read_is_not_a_match(self):
+        text = json.dumps(recording())
+        code, said = self.run_it(text, text[:-200])
+        self.assertEqual(2, code)
+        self.assertNotIn("MATCH", said)
+
+
+if __name__ == "__main__":
+    unittest.main()
