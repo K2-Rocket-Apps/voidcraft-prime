@@ -29,6 +29,9 @@ final class ShipEngineBindingTest {
     /** The one package that may name the engine adapter. */
     private static final String BINDING = "dev.voidcraft.bootstrap.engine.vs";
     private static final String CODE = "SHIP_ENGINE_OUTSIDE_BINDING";
+    /** The engine's registry namespace, where it is not part of a package name. */
+    private static final String NAMESPACE_CODE = "SHIP_ENGINE_NAMESPACE";
+    private static final String RESOURCES = "voidcraft-bootstrap/src/main/resources/";
     private static final String HOOK = "voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/Hook.java";
 
     /** The modules the server side is made of. The two engine adapters and the two client modules are not here. */
@@ -36,7 +39,11 @@ final class ShipEngineBindingTest {
             "voidcraft-domain", "voidcraft-application", "voidcraft-persistence", "voidcraft-replication",
             "voidcraft-diagnostics", "voidcraft-adapter-fake", "voidcraft-adapter-fabric", "voidcraft-bootstrap");
 
-    /** A string that carries the engine's registry namespace: an item id, a data path, a mod id. */
+    /**
+     * A string that carries the engine's registry namespace: an item id, a data path, a mod id. This reads one source
+     * line at a time, so it is only the quick answer with a line number; the bytecode gate reads the strings the
+     * compiler wrote.
+     */
     private static final Pattern NAMESPACE_IN_STRING = Pattern.compile("\"[^\"]*valkyrienskies[^\"]*\"");
 
     private static ModuleRules rules;
@@ -150,6 +157,112 @@ final class ShipEngineBindingTest {
     }
 
     @Test
+    void aNewPackageBelowTheBindingIsRefused(@TempDir Path work) throws IOException {
+        assertEquals(List.of(CODE), codesFor(work,
+                "voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/vs/hooks/Hook.java",
+                "package dev.voidcraft.bootstrap.engine.vs.hooks;\n"
+                        + "import dev.voidcraft.adapter.vs.VsShipAdapter;\n"
+                        + "final class Hook { }\n"));
+    }
+
+    @Test
+    void onlyTheSelectorClassMayNameTheBinding(@TempDir Path work) throws IOException {
+        assertEquals(List.of(CODE), codesFor(work.resolve("package"),
+                "voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/other/Hook.java",
+                "package dev.voidcraft.bootstrap.engine.other;\n"
+                        + "import dev.voidcraft.bootstrap.engine.vs.VsShipEngine;\n"
+                        + "final class Hook { }\n"));
+        assertEquals(List.of(CODE), codesFor(work.resolve("class"),
+                "voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/ShipEnginesToo.java",
+                "package dev.voidcraft.bootstrap.engine;\n"
+                        + "import dev.voidcraft.bootstrap.engine.vs.VsShipEngine;\n"
+                        + "final class ShipEnginesToo { }\n"));
+    }
+
+    @Test
+    void theClassesOfTheBindingMayNameEachOther(@TempDir Path work) throws IOException {
+        assertEquals(List.of(), codesFor(work,
+                "voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/vs/VsShipWorld.java",
+                "package dev.voidcraft.bootstrap.engine.vs;\n"
+                        + "import dev.voidcraft.bootstrap.engine.vs.VsShipPlates;\n"
+                        + "final class VsShipWorld { }\n"));
+    }
+
+    @Test
+    void aServicesFileNamingTheAdapterIsRefused(@TempDir Path work) throws IOException {
+        assertEquals(List.of(CODE), codesForResource(work,
+                RESOURCES + "META-INF/services/dev.voidcraft.bootstrap.engine.ShipEngine",
+                "dev.voidcraft.adapter.vs.VsShipAdapter\n"));
+    }
+
+    @Test
+    void aSecondMixinConfigInTheAdaptersPackageIsRefused(@TempDir Path work) throws IOException {
+        assertEquals(List.of(CODE), codesForResource(work, RESOURCES + "voidcraft.hooks.mixins.json",
+                "{\"package\": \"dev.voidcraft.adapter.vs.mixin\", \"mixins\": [\"HookMixin\"]}\n"));
+    }
+
+    @Test
+    void anEntrypointNamingTheAdapterIsRefused(@TempDir Path work) throws IOException {
+        // The mod metadata may say which engine the game depends on. That does not let it start the engine's classes.
+        assertEquals(List.of(CODE), codesForResource(work, RESOURCES + "fabric.mod.json",
+                "{\"entrypoints\": {\"main\": [\"dev.voidcraft.adapter.vs.VsEntrypoint\"]}}\n"));
+    }
+
+    @Test
+    void theSlashFormInAResourceIsRefused(@TempDir Path work) throws IOException {
+        assertEquals(List.of(CODE), codesForResource(work.resolve("adapter"), RESOURCES + "voidcraft.accesswidener",
+                "accessible class dev/voidcraft/adapter/vs/VsShipAdapter\n"));
+        assertEquals(List.of("VS_OUTSIDE_ADAPTER"), codesForResource(work.resolve("engine"),
+                RESOURCES + "voidcraft.accesswidener",
+                "accessible class org/valkyrienskies/core/api/ships/ServerShip\n"));
+    }
+
+    @Test
+    void aDataFileNamingTheEnginesNamespaceIsRefused(@TempDir Path work) throws IOException {
+        assertEquals(List.of(NAMESPACE_CODE), codesForResource(work.resolve("named"),
+                RESOURCES + "data/voidcraft/recipes/plate.json", "{\"item\": \"valkyrienskies:ship_assembler\"}\n"));
+        assertEquals(List.of(NAMESPACE_CODE), codesForResource(work.resolve("capital"),
+                RESOURCES + "data/voidcraft/recipes/plate.json", "{\"mod\": \"ValkyrienSkies\"}\n"));
+        assertEquals(List.of(NAMESPACE_CODE), codesForResource(work.resolve("folder"),
+                "voidcraft-adapter-fabric/src/main/resources/data/valkyrienskies/vs_mass/plate.json", "[]\n"));
+    }
+
+    @Test
+    void aResourceOfAnyKindIsRead(@TempDir Path work) throws IOException {
+        for (String name : List.of("engine.toml", "engine.json5", "engine.properties", "pack.mcmeta", "engine",
+                "engine.md", "assets/voidcraft/shaders/engine.fsh")) {
+            assertEquals(List.of(NAMESPACE_CODE), codesForResource(work.resolve(name.replace('/', '-')),
+                    RESOURCES + name, "engine = valkyrienskies\n"), name);
+        }
+    }
+
+    @Test
+    void theResourcesTheEngineNeedsTodayAreAllowedByName(@TempDir Path work) throws IOException {
+        assertEquals(List.of(), codesForResource(work.resolve("mixins"), RESOURCES + "voidcraft.mixins.json",
+                "{\"package\": \"dev.voidcraft.adapter.vs.mixin\", \"mixins\": [\"LevelBlockChangeMixin\"]}\n"));
+        assertEquals(List.of(), codesForResource(work.resolve("metadata"), RESOURCES + "fabric.mod.json",
+                "{\"depends\": {\"valkyrienskies\": \"*\"}}\n"));
+        assertEquals(List.of(), codesForResource(work.resolve("mass"),
+                RESOURCES + "data/valkyrienskies/vs_mass/plate.json", "[{\"block\": \"voidcraft:plate\"}]\n"));
+        assertEquals(List.of(), codesForResource(work.resolve("test"),
+                "voidcraft-bootstrap/src/test/resources/plate.json", "{\"item\": \"valkyrienskies:x\"}\n"));
+    }
+
+    /** An exception nobody needs any more is a hole, and the removal of an engine is when they are left behind. */
+    @Test
+    void everyResourceTheRulesExceptIsStillInTheShippedTree() throws IOException {
+        Path modules = Path.of(System.getProperty("voidcraft.moduleSources"));
+        List<String> excepted = Files.readAllLines(Path.of(System.getProperty("voidcraft.moduleRules"))).stream()
+                .map(line -> line.trim().split("\\s+"))
+                .filter(words -> words.length > 3 && (words[0].equals("confine") || words[0].equals("permit-text")))
+                .filter(words -> words[3].contains("/"))
+                .map(words -> words[1] + "/" + words[3]).toList();
+        assertTrue(excepted.size() >= 4, "the rules except the mixin config, the metadata and the data files: "
+                + excepted);
+        assertEquals(List.of(), excepted.stream().filter(path -> Files.notExists(modules.resolve(path))).toList());
+    }
+
+    @Test
     void aTestMayStillNameTheAdapter(@TempDir Path work) throws IOException {
         assertEquals(List.of(), codesFor(work,
                 "voidcraft-bootstrap/src/test/java/dev/voidcraft/bootstrap/HookTest.java",
@@ -181,11 +294,26 @@ final class ShipEngineBindingTest {
     }
 
     private static List<String> codesFor(Path work, String file, String source) throws IOException {
+        Path root = write(work, file, source);
+        return codesOf(BoundaryRuleCheck.analyse(rules,
+                BoundaryRuleCheck.collectSources(root, rules.referenceRoots())));
+    }
+
+    private static List<String> codesForResource(Path work, String file, String text) throws IOException {
+        Path root = write(work, file, text);
+        return codesOf(BoundaryRuleCheck.analyseResources(rules, root, BoundaryRuleCheck.collectResources(root)));
+    }
+
+    /** Writes one file of a small modules tree and returns the tree's root. */
+    private static Path write(Path work, String file, String text) throws IOException {
         Path root = work.resolve("modules");
         Path target = root.resolve(file);
         Files.createDirectories(target.getParent());
-        Files.writeString(target, source, StandardCharsets.UTF_8);
-        return BoundaryRuleCheck.analyse(rules, BoundaryRuleCheck.collectSources(root, rules.referenceRoots())).stream()
-                .map(BoundaryRuleCheck.Violation::code).distinct().sorted().toList();
+        Files.writeString(target, text, StandardCharsets.UTF_8);
+        return root;
+    }
+
+    private static List<String> codesOf(List<BoundaryRuleCheck.Violation> violations) {
+        return violations.stream().map(BoundaryRuleCheck.Violation::code).distinct().sorted().toList();
     }
 }

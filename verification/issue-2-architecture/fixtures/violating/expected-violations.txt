@@ -5,7 +5,7 @@
 # direction, so this file is what proves the checker detects rather than that
 # the checker defines its own result.
 #
-# 28 seeded violations across 20 files, 12 modules, and 7 detection origins
+# 32 seeded violations across 24 files, 12 modules, and 7 detection origins
 # (IMPORT, PACKAGE, PUBLIC_SIGNATURE, QUALIFIED_CALL, QUALIFIED_NAME, RESOURCE,
 # and STRING_LITERAL). Every declared rule code has at least one fixture
 # that fires it.
@@ -21,6 +21,10 @@ voidcraft-adapter-vs/dev/voidcraft/adapter/vs/VsInternalPeek.java:7: VS_UNAPPROV
 voidcraft-application/dev/voidcraft/application/FabricTickHook.java:5: FABRIC_OUTSIDE_PLATFORM module=voidcraft-application ref=net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents origin=IMPORT
 voidcraft-bootstrap/dev/voidcraft/bootstrap/EngineAdapterInHook.java:5: SHIP_ENGINE_OUTSIDE_BINDING module=voidcraft-bootstrap ref=dev.voidcraft.adapter.vs.VsShipPhysicsAdapter origin=IMPORT
 voidcraft-bootstrap/dev/voidcraft/bootstrap/PacketRegistrationInRoot.java:8: TRANSPORT_IN_COMPOSITION_ROOT module=voidcraft-bootstrap ref=net.minecraft.network.FriendlyByteBuf origin=IMPORT
+voidcraft-bootstrap/src/main/resources/META-INF/services/dev.voidcraft.bootstrap.engine.ShipEngine:2: SHIP_ENGINE_OUTSIDE_BINDING module=voidcraft-bootstrap ref=dev.voidcraft.adapter.vs.VsShipPhysicsAdapter origin=RESOURCE
+voidcraft-bootstrap/src/main/resources/data/voidcraft/recipes/seeded_plate.json:5: SHIP_ENGINE_NAMESPACE module=voidcraft-bootstrap ref=valkyrienskies origin=RESOURCE
+voidcraft-bootstrap/src/main/resources/fabric.mod.json:6: SHIP_ENGINE_OUTSIDE_BINDING module=voidcraft-bootstrap ref=dev.voidcraft.adapter.vs.VsShipPhysicsAdapter origin=RESOURCE
+voidcraft-bootstrap/src/main/resources/voidcraft.hooks.mixins.json:3: SHIP_ENGINE_OUTSIDE_BINDING module=voidcraft-bootstrap ref=dev.voidcraft.adapter.vs.mixin origin=RESOURCE
 voidcraft-client/dev/voidcraft/client/ClientDamageResolver.java:6: DISALLOWED_MODULE_DEPENDENCY module=voidcraft-client ref=dev.voidcraft.domain.power.PowerNetworkSolver origin=IMPORT
 voidcraft-client/dev/voidcraft/client/ClientDamageResolver.java:8: SERVER_TYPE_IN_CLIENT module=voidcraft-client ref=net.minecraft.server.level.ServerLevel origin=IMPORT
 voidcraft-diagnostics/dev/voidcraft/wrongplace/MisplacedPackage.java:3: PACKAGE_OUTSIDE_MODULE module=voidcraft-diagnostics ref=dev.voidcraft.wrongplace origin=PACKAGE
