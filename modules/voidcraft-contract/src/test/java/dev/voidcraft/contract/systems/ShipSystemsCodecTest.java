@@ -46,6 +46,16 @@ class ShipSystemsCodecTest {
     }
 
     @Test
+    @DisplayName("ADR-0180: the environment words round-trip after the defenses")
+    void environmentRoundTrips() {
+        ShipSystemsProjection projection = ShipSystemsFixtures.defendedFrigate()
+                .withEnvironment(new SystemsEnvironment(List.of(1, 3, 112, 61, 1_250, 250, 45, 425, 350, 0, 1)));
+        ShipSystemsProjection decoded = codec.decode(codec.encode(projection));
+        assertEquals(projection, decoded);
+        assertTrue(decoded.environment().isPresent());
+    }
+
+    @Test
     @DisplayName("ADR-0158: a defended hull's polarization, emitters, devices, fields and stealth field round-trip")
     void defenseRoundTrips() {
         ShipSystemsProjection projection = ShipSystemsFixtures.defendedFrigate();
