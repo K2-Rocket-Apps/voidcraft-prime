@@ -93,7 +93,9 @@ ceiling, and startup refuses a snapshot above the configured value.
 `ProductionMaterialCatalog` defines stable rows for fragile blocks, wood,
 masonry, metals, ceramic armor, obsidian, current Voidcraft system blocks, and
 TNT. Unknown modded blocks use a bounded structural profile; the Ship API never
-consults Minecraft hardness. Destruction leaves air in this first table. TNT is
+consults Minecraft hardness. Water, bubble columns, lava and fire take no energy
+from a hit: it passes their cells as it passes empty ones. Destruction leaves air
+in this first table. TNT is
 the only declared volatile material and proposes a radius-4, energy-64 blast.
 
 No salvage inventory hook is added. A block becomes its declared remnant and
