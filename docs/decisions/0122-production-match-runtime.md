@@ -201,6 +201,14 @@ budget for the ticks Voidcraft schedules and prints the assembly ticks as NOTE l
 it on the reference server, and pre-build or reuse hulls (#315's fixed arena) so no match pays the assembler during
 staging. Setup took 8 to 11 s per match for two Endeavours, inside ADR-0120 D6's 90 s.
 
+**2026-12-22, Issue #473.** The long ticks that entered no assembly were the chunks of a ship's shipyard, taken on in the
+tick after she was assembled, and let go of in one tick 100 ticks after the last match's ships were deleted, which was
+often the next match's staging. Both now happen in steps ([ADR-0030](0030-ship-shipyard-chunk-residency-keep-alive.md)'s
+fourth amendment, with the measurements). The staging line now names its worst tick: the tick number, the step, the
+server thread's processor time and the time spent collecting garbage. The runtime also measures every tick from a reset
+to the next match, or for 600 ticks when none follows, in a line of the same form, and the smoke holds those to 1,000 ms
+too. `/vcmatch status` shows both lines. The assembly tick is still one engine call and is still only reported.
+
 ## Verification
 
 - `./gradlew build`, with:
