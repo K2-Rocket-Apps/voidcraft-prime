@@ -5,11 +5,12 @@
 # direction, so this file is what proves the checker detects rather than that
 # the checker defines its own result.
 #
-# 32 seeded violations across 24 files, 12 modules, and 7 detection origins
+# 34 seeded violations across 27 files, 13 modules, and 7 detection origins
 # (IMPORT, PACKAGE, PUBLIC_SIGNATURE, QUALIFIED_CALL, QUALIFIED_NAME, RESOURCE,
 # and STRING_LITERAL). Every declared rule code has at least one fixture
 # that fires it.
 
+voidcraft-adapter-fabric-client/dev/voidcraft/adapter/fabric/client/EngineAdapterInRenderer.java:5: SHIP_ENGINE_OUTSIDE_BINDING module=voidcraft-adapter-fabric-client ref=dev.voidcraft.adapter.vs.client.ServerTypeInClientAdapter origin=IMPORT
 voidcraft-adapter-fabric/dev/voidcraft/adapter/fabric/ClientTypeOnServer.java:6: CLIENT_TYPE_ON_SERVER module=voidcraft-adapter-fabric ref=net.minecraft.client.Minecraft origin=IMPORT
 voidcraft-adapter-fabric/dev/voidcraft/adapter/fabric/PacketHandlerMutatesDomain.java:5: DISALLOWED_MODULE_DEPENDENCY module=voidcraft-adapter-fabric ref=dev.voidcraft.domain.power.PowerNetworkSolver origin=IMPORT
 voidcraft-adapter-fake/dev/voidcraft/adapter/fake/FakeWithVs.java:5: VS_OUTSIDE_ADAPTER module=voidcraft-adapter-fake ref=org.valkyrienskies.core.api.ships.ServerShip origin=IMPORT
@@ -25,6 +26,7 @@ voidcraft-bootstrap/src/main/resources/META-INF/services/dev.voidcraft.bootstrap
 voidcraft-bootstrap/src/main/resources/data/voidcraft/recipes/seeded_plate.json:5: SHIP_ENGINE_NAMESPACE module=voidcraft-bootstrap ref=valkyrienskies origin=RESOURCE
 voidcraft-bootstrap/src/main/resources/fabric.mod.json:6: SHIP_ENGINE_OUTSIDE_BINDING module=voidcraft-bootstrap ref=dev.voidcraft.adapter.vs.VsShipPhysicsAdapter origin=RESOURCE
 voidcraft-bootstrap/src/main/resources/voidcraft.hooks.mixins.json:3: SHIP_ENGINE_OUTSIDE_BINDING module=voidcraft-bootstrap ref=dev.voidcraft.adapter.vs.mixin origin=RESOURCE
+voidcraft-client/dev/voidcraft/client/EngineAdapterInPresenter.java:5: DISALLOWED_MODULE_DEPENDENCY module=voidcraft-client ref=dev.voidcraft.adapter.vs.client.ServerTypeInClientAdapter origin=IMPORT
 voidcraft-client/dev/voidcraft/client/ClientDamageResolver.java:6: DISALLOWED_MODULE_DEPENDENCY module=voidcraft-client ref=dev.voidcraft.domain.power.PowerNetworkSolver origin=IMPORT
 voidcraft-client/dev/voidcraft/client/ClientDamageResolver.java:8: SERVER_TYPE_IN_CLIENT module=voidcraft-client ref=net.minecraft.server.level.ServerLevel origin=IMPORT
 voidcraft-diagnostics/dev/voidcraft/wrongplace/MisplacedPackage.java:3: PACKAGE_OUTSIDE_MODULE module=voidcraft-diagnostics ref=dev.voidcraft.wrongplace origin=PACKAGE

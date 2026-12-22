@@ -34,5 +34,6 @@ it never derives pressure, entity forces, or door outcomes. See
 
 `ship/ClientShipEngine` is what this module asks of whichever engine moves and draws ships: transforms, velocities,
 extents, ownership, contact, and hiding a ship from a player. `ship/ClientShips` holds the one in use, and
-`ship/VsClientShipEngine` is the one class here that names `voidcraft-adapter-vs-client`. `ClientShipBoundaryTest`
-fails the build when any other file of this module or `voidcraft-client` names that module or Valkyrien Skies.
+`ship/VsClientShipEngine` is the one class here that names `voidcraft-adapter-vs-client`. Both architecture gates
+refuse any other one as `SHIP_ENGINE_OUTSIDE_BINDING`, and `voidcraft-client` may not reach that module at all.
+`ClientShipBoundaryTest` holds the tests and comments of both modules to the same.

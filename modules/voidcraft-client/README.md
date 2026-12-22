@@ -4,7 +4,7 @@
 |---|---|
 | Package prefix | `dev.voidcraft.client` |
 | Owns | Presentation: HUD, consoles, viewscreen, particles, audio, interpolation. |
-| May depend on | voidcraft-model, voidcraft-contract, voidcraft-adapter-vs-client |
+| May depend on | voidcraft-model, voidcraft-contract |
 | External policy | open, VS-forbidden, server-type-forbidden |
 
 Approved by [ADR-0002](../../docs/decisions/0002-boundaries-authority-tick-thread-model.md)

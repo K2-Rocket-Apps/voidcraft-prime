@@ -129,12 +129,12 @@ allow voidcraft-adapter-fabric-client voidcraft-adapter-vs-client
 # not reach the exact MenuType/menu subtype the server registered. See ADR-0019.
 allow voidcraft-adapter-fabric-client voidcraft-adapter-fabric
 
-# The client presentation module may read shared value and wire types and the
-# client-side VS transform adapter. It must not reach a server simulation,
-# persistence, replication-authoring, diagnostics, or server adapter module.
+# The client presentation module may read shared value and wire types. It must
+# not reach a server simulation, persistence, replication-authoring,
+# diagnostics, or server adapter module, nor either ship engine adapter: the
+# Fabric client module hands it what it draws of a ship.
 allow voidcraft-client                voidcraft-model
 allow voidcraft-client                voidcraft-contract
-allow voidcraft-client                voidcraft-adapter-vs-client
 
 # The composition root wires everything and handles nothing.
 allow voidcraft-bootstrap             voidcraft-model
@@ -281,6 +281,9 @@ confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraf
 # Only the selector class names the binding, and the binding's own classes name each other.
 confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine.ShipEngines SHIP_ENGINE_OUTSIDE_BINDING
 confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine.vs SHIP_ENGINE_OUTSIDE_BINDING
+# The client's half: one class ties it to an engine, and everything else asks ClientShips. ClientShipBoundaryTest holds
+# the client's tests and comments to the same.
+confine voidcraft-adapter-fabric-client dev.voidcraft.adapter.vs dev.voidcraft.adapter.fabric.client.ship.VsClientShipEngine SHIP_ENGINE_OUTSIDE_BINDING
 # The engine's registry namespace is an item id, a data path or a mod id, so no package rule sees it. What is permitted
 # below is what the mod still needs from the engine while it plays on it: the binding reads the engine's block masses,
 # the metadata depends on it, and the data files tell it our masses, our dimensions and how a seat moves with a ship.

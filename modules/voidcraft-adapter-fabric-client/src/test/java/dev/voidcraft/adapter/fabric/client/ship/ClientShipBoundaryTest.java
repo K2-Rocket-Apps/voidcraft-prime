@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.tools.ToolProvider;
@@ -23,11 +24,10 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code ClientShips.engine()}, so replacing Valkyrien Skies changes one class and not the renderers, consoles,
  * cameras and sounds that draw ships.
  *
- * <p>ADR-0002's module gates cannot say this: they decide which module may name which, and the Fabric client module as
- * a whole is allowed to name the Valkyrien Skies one. This looks inside the module, twice. The source scan reads every
- * file whole, so an import, a fully qualified name, a mixin target written as a string and a stale comment all count.
- * The class scan reads the compiled constant pools, which also hold the types the compiler inferred and no source
- * file spells out.
+ * <p>ADR-0002's module gates hold the shipped code to this. They let a test name what it checks and take a comment for
+ * prose, and here neither may name the engine, so this scan reads both. The source scan reads every file whole, so an
+ * import, a fully qualified name, a mixin target written as a string and a stale comment all count. The class scan
+ * reads the compiled constant pools, which also hold the types the compiler inferred and no source file spells out.
  */
 class ClientShipBoundaryTest {
 
@@ -41,6 +41,9 @@ class ClientShipBoundaryTest {
 
     /** The one class allowed to name the engine's adapter. */
     private static final String BINDING = "dev/voidcraft/adapter/fabric/client/ship/VsClientShipEngine";
+
+    /** Pictures, sounds and meshes hold no names. Everything else is read, so a new kind of text file is not missed. */
+    private static final List<String> BINARY_ENDINGS = List.of(".png", ".ogg", ".vmesh");
 
     private static final Path MODULES = Path.of("modules");
     private static final List<String> CLIENT_MODULES = List.of("voidcraft-adapter-fabric-client", "voidcraft-client");
@@ -184,20 +187,20 @@ class ClientShipBoundaryTest {
     }
 
     private static List<Path> textFiles(Path root) throws IOException {
-        return files(root, ".java", ".json", ".properties", ".accesswidener", ".vsh", ".fsh", ".glsl");
+        return files(root, name -> BINARY_ENDINGS.stream().noneMatch(name::endsWith));
     }
 
     private static List<Path> classFiles(Path root) throws IOException {
-        return files(root, ".class");
+        return files(root, name -> name.endsWith(".class"));
     }
 
-    private static List<Path> files(Path root, String... endings) throws IOException {
+    private static List<Path> files(Path root, Predicate<String> named) throws IOException {
         if (!Files.isDirectory(root)) {
             return List.of();
         }
         try (Stream<Path> walk = Files.walk(root)) {
             return walk.filter(Files::isRegularFile)
-                    .filter(file -> Stream.of(endings).anyMatch(file.getFileName().toString()::endsWith))
+                    .filter(file -> named.test(file.getFileName().toString()))
                     .sorted().toList();
         }
     }
