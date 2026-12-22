@@ -510,6 +510,7 @@ public final class PeopleAboardWitness implements ModInitializer {
         });
         ItemEntity dropped = on(() -> sailor.player.drop(new ItemStack(Items.DIAMOND), false, true));
         AbstractArrow[] arrow = new AbstractArrow[1];
+        Vector3d bow = new Vector3d();
         on(() -> {
             ServerPlayer player = sailor.player;
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
@@ -524,14 +525,21 @@ public final class PeopleAboardWitness implements ModInitializer {
                 judge("15", "arrow", false, "no arrow left the bow");
                 return null;
             }
-            Vector3d ship = new Vector3d(hull.ship().getVelocity()).mul(0.05);
-            Vec3 own = arrow[0].getDeltaMovement().subtract(ship.x, ship.y, ship.z);
-            judge("15", "an-arrow-leaves-at-its-own-speed-from-her", Math.abs(own.length() - 3) < 0.5,
-                    "%.2f blocks a tick relative to her, %.2f in the world, she makes %.2f", own.length(),
-                    arrow[0].getDeltaMovement().length(), ship.length());
+            bow.set(hull.local(arrow[0]));
             return null;
         });
-        waitTicks(20);
+        waitTicks(5);
+        on(() -> {
+            // How it flies, not what it was given: her speed may be added any time before its first move.
+            if (arrow[0] != null) {
+                double own = hull.local(arrow[0]).distance(bow) / arrow[0].tickCount;
+                judge("15", "an-arrow-leaves-at-its-own-speed-from-her", Math.abs(own - 3) < 0.5,
+                        "%.2f blocks a tick from her over %d ticks, she makes %.2f", own, arrow[0].tickCount,
+                        hull.speed() / 20);
+            }
+            return null;
+        });
+        waitTicks(15);
         on(() -> {
             double away = hull.local(dropped).distance(sailor.feet);
             judge("15", "a-dropped-item-stays-aboard", away < 9, "%.1f blocks from who dropped it after a second",

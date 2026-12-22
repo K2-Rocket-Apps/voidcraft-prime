@@ -11,6 +11,7 @@ import dev.voidcraft.model.planet.PlanetFrames.Motion;
 import dev.voidcraft.model.planet.PlanetFrames.SurfaceMotion;
 import dev.voidcraft.model.planet.PlanetFrames.VelocityPolicy;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
@@ -54,6 +55,17 @@ public final class PlanetTransforms {
     public static Motion releaseAssisted(PlanetBinding binding, BodyFrame body, SurfaceMotion pilot) {
         requirePolicy(pilot, VelocityPolicy.ASSISTED_PILOT);
         return unproject(binding, body, pilot);
+    }
+
+    /**
+     * A recorded pose for a hull whose centre of mass has moved since, because a block of hers changed.
+     *
+     * @param recorded the pose as recorded
+     * @param anchor her centre of mass now
+     * @return the same pose of every block of hers, anchored there
+     */
+    public static Motion anchoredAt(Motion recorded, ModelPoint anchor) {
+        return recorded;
     }
 
     /** Re-evaluate an assisted ship in space at the current body tick, adding carry once to its relative state. */

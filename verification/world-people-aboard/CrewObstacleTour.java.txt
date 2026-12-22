@@ -291,10 +291,10 @@ public final class CrewObstacleTour {
         lane(hull, 1, Blocks.AIR.defaultBlockState());
         lane(hull, 0, Blocks.SLIME_BLOCK.defaultBlockState());
         double bounce = leap(client, hull, false);
-        judge("slime-throws-them-back", bounce > 1, "%.2f blocks up again after a 4-block fall", bounce);
+        judge("slime-throws-them-back", bounce > 1, "%.2f blocks up again after a 2.9-block fall", bounce);
         lane(hull, 0, Blocks.IRON_BLOCK.defaultBlockState());
         double dead = leap(client, hull, false);
-        judge("iron-does-not", dead < 0.01, "%.2f blocks up again after a 4-block fall", dead);
+        judge("iron-does-not", dead < 0.01, "%.2f blocks up again after a 2.9-block fall", dead);
     }
 
     private static void lane(PeopleAboardWitness.Hull hull, int layer, BlockState state) throws Exception {
@@ -324,16 +324,22 @@ public final class CrewObstacleTour {
         return along.size() < 26 ? Double.NaN : (along.get(24) - along.get(9)) / 15;
     }
 
-    /** How high they get: by a jump from the lane, or thrown back after falling four blocks onto it. */
+    /** How high they get: by a jump from the lane, or thrown back after falling 2.9 blocks, in her gravity's reach. */
     private static double leap(Minecraft client, PeopleAboardWitness.Hull hull, boolean jump) throws Exception {
-        put(client, hull, new Vector3d(3.5, jump ? 1 : 5, 0.5));
+        put(client, hull, new Vector3d(3.5, 1, 0.5));
         List<Double> heights = new ArrayList<>();
-        eachTick = () -> heights.add(local(hull).y);
+        client.submit(() -> {
+            if (!jump) {
+                field("feet", Vector3d.class).add(0, 2.9, 0);
+                field("velocity", Vector3d.class).set(0, 0, 0);
+            }
+            heights.add(local(hull).y);
+            eachTick = () -> heights.add(local(hull).y);
+        }).get();
         if (jump) {
             hold(client, client.options.keyJump, 3);
             waitTicks(25);
         } else {
-            client.submit(() -> field("velocity", Vector3d.class).set(0, 0, 0)).get();
             waitTicks(60);
         }
         eachTick = () -> { };
@@ -435,7 +441,7 @@ public final class CrewObstacleTour {
             field("velocity", Vector3d.class).set(0, 0, 0);
             set("yaw", 0.0);
         }).get();
-        waitTicks(from.y > 1 ? 0 : 4);
+        waitTicks(4);
     }
 
     private static void ground(Minecraft client) throws Exception {
