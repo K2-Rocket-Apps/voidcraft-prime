@@ -1,0 +1,163 @@
+package dev.voidcraft.adapter.fabric.client.warp;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.voidcraft.client.warp.BoreUniforms;
+import dev.voidcraft.client.warp.BoreView;
+import dev.voidcraft.client.warp.WarpConductor;
+import dev.voidcraft.client.warp.WarpSkyLook;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The warp's core shaders as the game's loader reads them, without a graphics card: a uniform the shader has and the
+ * JSON or the Java does not is silently zero in the game.
+ */
+class WarpSkyShaderResourceTest {
+
+    private static final String ROOT = "/assets/voidcraft/shaders/core/";
+    private static final Pattern UNIFORM = Pattern.compile("(?m)^uniform\\s+(\\w+)\\s+(\\w+)\\s*;");
+
+    private static String read(String file) throws IOException {
+        try (InputStream in = WarpSkyShaderResourceTest.class.getResourceAsStream(ROOT + file)) {
+            assertNotNull(in, ROOT + file + " is packed with the client");
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static JsonObject json(String name) throws IOException {
+        return JsonParser.parseString(read(name + ".json")).getAsJsonObject();
+    }
+
+    /** What a fragment shader declares, by name, textures left out. */
+    private static Map<String, String> declared(String source) {
+        Map<String, String> found = new TreeMap<>();
+        Matcher uniform = UNIFORM.matcher(source);
+        while (uniform.find()) {
+            if (!uniform.group(1).startsWith("sampler")) {
+                assertNull(found.put(uniform.group(2), uniform.group(1)), uniform.group(2) + " is declared once");
+            }
+        }
+        return found;
+    }
+
+    /** What the JSON lists, by name, in GLSL's own words, with as many start values as it says. */
+    private static Map<String, String> listed(JsonObject json) {
+        Map<String, String> found = new TreeMap<>();
+        for (JsonElement element : json.getAsJsonArray("uniforms")) {
+            JsonObject entry = element.getAsJsonObject();
+            String name = entry.get("name").getAsString();
+            int count = entry.get("count").getAsInt();
+            String type = switch (entry.get("type").getAsString()) {
+                case "int" -> "int";
+                case "float" -> count == 1 ? "float" : "vec" + count;
+                case "matrix3x3" -> "mat3";
+                case "matrix4x4" -> "mat4";
+                default -> "unknown";
+            };
+            int values = type.equals("mat3") ? 9 : type.equals("mat4") ? 16 : count;
+            assertEquals(values, entry.getAsJsonArray("values").size(), name + " has every start value");
+            assertNull(found.put(name, type), name + " is listed once");
+        }
+        return found;
+    }
+
+    /** What the Java sets, by name. */
+    private static Map<String, String> written() {
+        Map<String, String> found = new TreeMap<>();
+        BoreUniforms.write(new WarpConductor.Frame(), new BoreView(), WarpSkyLook.of(true, true, false, false, true),
+                new BoreUniforms.Sink() {
+                    private void put(String name, String type) {
+                        assertNull(found.put(name, type), name + " is set once");
+                    }
+
+                    @Override
+                    public void whole(String name, int value) {
+                        put(name, "int");
+                    }
+
+                    @Override
+                    public void number(String name, float value) {
+                        put(name, "float");
+                    }
+
+                    @Override
+                    public void numbers(String name, float[] values) {
+                        put(name, "vec" + values.length);
+                    }
+
+                    @Override
+                    public void matrix(String name, float[] columns) {
+                        assertEquals(9, columns.length, name);
+                        put(name, "mat3");
+                    }
+                });
+        return found;
+    }
+
+    @Test
+    @DisplayName("the sky's shader, its JSON and the Java agree on every uniform")
+    void everyUniform() throws IOException {
+        Map<String, String> shader = declared(read("warp_sky.fsh"));
+        assertTrue(shader.size() > 40, "the whole of the prototype's shader is here: " + shader.keySet());
+        assertEquals(shader, listed(json("warp_sky")), "the JSON lists what the shader declares");
+        assertEquals(shader, written(), "the Java sets what the shader declares");
+    }
+
+    @Test
+    @DisplayName("the sky's shader is desktop GLSL 1.50, reads no texture and lays its light over the stars")
+    void theSky() throws IOException {
+        String source = read("warp_sky.fsh");
+        assertTrue(source.startsWith("#version 150\n"), "Minecraft's own version");
+        assertFalse(source.contains("precision "), "no mobile precision lines");
+        assertFalse(source.contains("layout("), "attributes are listed in the JSON");
+        assertFalse(source.contains("sampler"), "everything it draws is worked out, not read");
+        JsonObject blend = json("warp_sky").getAsJsonObject("blend");
+        assertEquals("add", blend.get("func").getAsString());
+        assertEquals("1", blend.get("srcrgb").getAsString(), "its colour already has its cover in it");
+        assertEquals("1-srcalpha", blend.get("dstrgb").getAsString());
+    }
+
+    @Test
+    @DisplayName("the wall march has a fixed ceiling, whatever number it is sent")
+    void bounded() throws IOException {
+        Matcher loop = Pattern.compile("for \\(int \\w+ = 0; \\w+ < (\\d+); \\w+\\+\\+\\)").matcher(
+                read("warp_sky.fsh"));
+        int loops = 0;
+        while (loop.find()) {
+            loops++;
+            assertTrue(Integer.parseInt(loop.group(1)) <= 64, loop.group());
+        }
+        assertEquals(3, loops, "the wall march, the tracers and the loose cubes");
+        assertFalse(read("warp_sky.fsh").contains("while"), "no loop without an end");
+    }
+
+    @Test
+    @DisplayName("every warp shader draws a screen-filling square and names what it reads")
+    void screens() throws IOException {
+        for (String name : new String[] {"warp_sky"}) {
+            JsonObject json = json(name);
+            assertEquals("voidcraft:" + name, json.get("fragment").getAsString());
+            assertEquals("voidcraft:warp_screen", json.get("vertex").getAsString());
+            assertEquals("[\"Position\"]", json.getAsJsonArray("attributes").toString());
+        }
+        String vertex = read("warp_screen.vsh");
+        assertTrue(vertex.startsWith("#version 150\n"));
+        assertTrue(vertex.contains("in vec3 Position;") && vertex.contains("gl_Position = vec4(Position.xy, "));
+        assertTrue(vertex.contains("out vec2 screen;") && read("warp_sky.fsh").contains("in vec2 screen;"));
+    }
+}
