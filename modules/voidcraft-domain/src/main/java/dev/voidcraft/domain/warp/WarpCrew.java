@@ -26,15 +26,32 @@ public final class WarpCrew {
 
     /** The bubble's margin round the hull's block extent, blocks; twice as much above her, for her top deck. */
     public static final int MARGIN = 4;
+
     private WarpCrew() {
     }
 
-    /** One player, as the server has them this tick. */
-    public record Person(UUID id, DimensionKey dimension, WorldPoint at, boolean alive) {
+    /**
+     * One player, as the server has them this tick.
+     *
+     * @param id the player
+     * @param dimension the dimension they are in
+     * @param at where they are read
+     * @param alive whether they are alive
+     * @param seat the ship whose seat they sit in, if they sit in one
+     * @param roundTripTicks how long a packet takes to their client and back, server ticks
+     */
+    public record Person(UUID id, DimensionKey dimension, WorldPoint at, boolean alive, Optional<ShipKey> seat,
+            double roundTripTicks) {
         public Person {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(dimension, "dimension");
             Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(seat, "seat");
+        }
+
+        /** Someone on their feet, on a connection with no delay to speak of. */
+        public Person(UUID id, DimensionKey dimension, WorldPoint at, boolean alive) {
+            this(id, dimension, at, alive, Optional.empty(), 0);
         }
     }
 
@@ -135,5 +152,17 @@ public final class WarpCrew {
                                 .orElse(Long.MAX_VALUE))
                         .thenComparingLong(bubble -> bubble.ship().value()))
                 .map(Bubble::ship);
+    }
+
+    /**
+     * Where on a ship's deck a player who is aboard her stands, to put them back there later.
+     *
+     * @param person a player aboard her
+     * @param bubble her bubble
+     * @param carriedAt where on her deck her last move had them, if it carried them
+     * @return the point in her model space, empty when nothing says where
+     */
+    public static Optional<ModelPoint> stoodAt(Person person, Bubble bubble, Optional<ModelPoint> carriedAt) {
+        return bubble.hull().map(hull -> hull.frame().toModel(person.at())).or(() -> carriedAt);
     }
 }

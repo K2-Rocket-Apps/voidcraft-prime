@@ -133,7 +133,9 @@ class WarpAudienceTest {
             ship.moving = false;
             ship.at = at;
             ship.state = state;
-            ship.roster.forEach(rider -> stand(rider, ship.deck(10, 10)));
+            // A seat holds its rider wherever its own ship is, so nobody is placed out of one.
+            ship.roster.stream().filter(rider -> people.get(rider).seat().isEmpty())
+                    .forEach(rider -> stand(rider, ship.deck(10, 10)));
         }
 
         List<Message> tick() {
@@ -338,6 +340,84 @@ class WarpAudienceTest {
         assertEquals(70, scene.held.get(LEAVES).ship(), "the carrier is about to take them with her");
         List<Message> told = scene.ticks(20);
         assertTrue(of(told, LEAVES).stream().allMatch(report -> report.ship() == 70), "and only her");
+    }
+
+    /**
+     * The pilot sits in a shuttle parked on her deck. Her bubble moves her and whoever stands in it, not another ship
+     * and not whoever sits in one, so the pilot is left where she was: outside her warp from first to last.
+     */
+    @Test
+    void thePilotOfAShipParkedOnHerDeckIsLeftBehindAndNeverToldOfHerTunnel() {
+        Scene scene = crewed(State.CHARGING);
+        Ship ship = scene.ships.get(0);
+        Ship shuttle = new Ship(8, 80, ship.deck(2, 2), 5);
+        scene.ships.add(shuttle);
+        UUID pilot = new UUID(0, 3);
+        scene.people.put(pilot, new Person(pilot, SPACE, shuttle.deck(2, 2), true, Optional.of(shuttle.key), 0));
+        List<Message> told = new ArrayList<>(scene.ticks(20));
+        scene.engage(ship);
+        told.addAll(scene.ticks(60));
+        scene.enter(ship);
+        assertFalse(ship.roster.contains(pilot), "her bubble does not count them");
+        told.addAll(scene.ticks(3));
+        scene.settle(ship, new WorldPoint(5_600_000, 128, 5_600_000), State.TRANSIT);
+        told.addAll(scene.ticks(400));
+        assertEquals(List.of(), of(told, pilot), "their own ship's drive is at rest, and this one is not theirs");
+        assertEquals(State.TRANSIT, scene.held.get(STAYS).progress().state());
+    }
+
+    /** Someone aboard who takes another ship's seat in transit has left her, though her roster still names them. */
+    @Test
+    void takingAnotherShipsSeatIsLeavingHer() {
+        Scene scene = crewed(State.TRANSIT);
+        Ship ship = scene.ships.get(0);
+        ship.roster = Set.of(STAYS, LEAVES);
+        Ship shuttle = scene.ship(8, 80, new WorldPoint(3000, 100, 3000));
+        scene.people.put(LEAVES, new Person(LEAVES, SPACE, ship.deck(4, 4), true, Optional.of(shuttle.key), 0));
+        assertEquals(List.of(CrewReport.left(70)), scene.toldNow(LEAVES));
+    }
+
+    /**
+     * Two ships in company at 200 m/s with 30 m of clear space between them, the small one charging. The allowance for
+     * how late a player is read is 50 m at that speed, and it reaches into the ship next door.
+     */
+    @Test
+    void aShipFlyingInCompanyDoesNotTakeTheOtherShipsCrew() {
+        Scene scene = new Scene();
+        Ship big = scene.ship(7, 70, new WorldPoint(0, 100, 0));
+        Ship small = new Ship(8, 80, new WorldPoint(50, 100, 0), 9);
+        scene.ships.add(small);
+        small.state = State.CHARGING;
+        big.speed = 200;
+        small.speed = 200;
+        List<Message> told = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            big.at = new WorldPoint(0, 100, big.at.z() + 10);
+            small.at = new WorldPoint(50, 100, small.at.z() + 10);
+            scene.stand(STAYS, big.deck(10, 6));
+            scene.stand(LEAVES, small.deck(4, 4));
+            told.addAll(scene.tick());
+        }
+        assertEquals(List.of(), of(told, STAYS), "in the middle of the big ship, whose drive is at rest");
+        assertFalse(of(told, LEAVES).isEmpty(), "the small ship's own crew are told");
+    }
+
+    /** An idle shuttle parked on her deck, and someone boarding it, change nothing for the crew standing by. */
+    @Test
+    void aShuttleParkedOnHerDeckDoesNotTakeHerCrewFromHer() {
+        for (double speed : new double[] {0, 40}) {
+            Scene scene = crewed(State.READY);
+            Ship ship = scene.ships.get(0);
+            ship.speed = speed;
+            Ship shuttle = new Ship(8, 80, ship.deck(12, 12), 5);
+            shuttle.speed = speed;
+            scene.ships.add(shuttle);
+            scene.stand(LEAVES, ship.deck(9, 9));
+            List<Message> told = scene.ticks(40);
+            assertTrue(told.stream().allMatch(message -> message.report().ship() == 70
+                    && message.report().aboard()), "nobody left her, at " + speed + " m/s: " + told);
+            assertFalse(of(told, LEAVES).isEmpty(), "and they are told of her drive, at " + speed + " m/s");
+        }
     }
 
     @Test

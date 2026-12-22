@@ -111,4 +111,102 @@ class WarpCrewTest {
         assertEquals(Optional.of(shuttle), WarpCrew.shipOf(person, List.of(going, carrying)));
         assertEquals(Optional.empty(), WarpCrew.shipOf(at(500, 2, 2), List.of(big, little)));
     }
+
+    private static Person seated(ShipKey ship, WorldPoint at, boolean alive) {
+        return new Person(WHO, SPACE, at, alive, Optional.of(ship), 0);
+    }
+
+    /**
+     * A seat is certain. A ship's bubble moves her and whoever stands in it, never another ship, so the pilot of one
+     * parked on her deck stays with the one they sit in, whatever a roster says.
+     */
+    @Test
+    void whoeverSitsInAShipsSeatIsAboardThatShipAndNoOther() {
+        ShipKey carrier = new ShipKey(1);
+        ShipKey shuttle = new ShipKey(2);
+        Bubble going = new Bubble(carrier, State.TRANSIT, SPACE, Set.of(WHO), Optional.of(hull(0, 0)));
+        Bubble parked = new Bubble(shuttle, State.IDLE, SPACE, Set.of(), Optional.of(hull(2, 0)));
+        Person pilot = seated(shuttle, new WorldPoint(5, 5, 5), true);
+        assertFalse(WarpCrew.aboard(pilot, going), "inside her bubble and on her roster, in another ship's seat");
+        assertEquals(Optional.of(shuttle), WarpCrew.shipOf(pilot, List.of(going, parked)));
+        assertEquals(Optional.empty(), WarpCrew.shipOf(pilot, List.of(going)));
+        Person farRead = seated(carrier, new WorldPoint(400, 5, 5), true);
+        assertTrue(WarpCrew.aboard(farRead, new Bubble(carrier, State.CHARGING, SPACE, Set.of(),
+                Optional.of(hull(0, 0)))), "her own seat holds them wherever their position reads");
+        assertFalse(WarpCrew.aboard(seated(carrier, new WorldPoint(5, 5, 5), false), going), "the dead sit nowhere");
+    }
+
+    /** Four metres round a hull is another ship's deck as often as not: the hull a player is nearest is theirs. */
+    @Test
+    void theSmallerHullTakesNobodyWhoIsNearerTheOther() {
+        ShipKey carrier = new ShipKey(1);
+        ShipKey shuttle = new ShipKey(2);
+        Hull parked = new Hull(new ShipFrame(SPACE, new ModelPoint(0, 0, 0), new WorldPoint(2, 0, 2),
+                Rotation.IDENTITY, 1), BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(4, 4, 4)), 0);
+        for (State state : List.of(State.IDLE, State.CHARGING)) {
+            Bubble big = new Bubble(carrier, State.CHARGING, SPACE, Set.of(), Optional.of(hull(0, 0)));
+            Bubble little = new Bubble(shuttle, state, SPACE, Set.of(), Optional.of(parked));
+            assertEquals(Optional.of(carrier), WarpCrew.shipOf(at(10, 2, 4), List.of(big, little)),
+                    "on her deck, three blocks from the shuttle, whose drive is " + state);
+            assertEquals(Optional.of(shuttle), WarpCrew.shipOf(at(4, 2, 4), List.of(big, little)), "in the shuttle");
+            assertEquals(Optional.of(shuttle), WarpCrew.shipOf(at(4, 2, -2), List.of(big, new Bubble(shuttle, state,
+                    SPACE, Set.of(), Optional.of(new Hull(new ShipFrame(SPACE, new ModelPoint(0, 0, 0),
+                    new WorldPoint(2, 0, -6), Rotation.IDENTITY, 1), parked.extent(), 0))))), "in one alongside");
+        }
+    }
+
+    /** A ship in warp comes first because she is about to take whoever is in her bubble: them, and nobody else. */
+    @Test
+    void aShipInWarpComesFirstOnlyForThoseHerBubbleWouldTake() {
+        ShipKey carrier = new ShipKey(1);
+        ShipKey shuttle = new ShipKey(2);
+        BlockRegion small = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(4, 4, 4));
+        ShipFrame parked = new ShipFrame(SPACE, new ModelPoint(0, 0, 0), new WorldPoint(0, 0, 0), Rotation.IDENTITY,
+                1);
+        Bubble big = new Bubble(carrier, State.CHARGING, SPACE, Set.of(), Optional.of(hull(0, 0)));
+        // Five blocks off her is outside her bubble; what she flew with a moment ago still widens it.
+        Bubble coasting = new Bubble(shuttle, State.ENGAGING, SPACE, Set.of(), Optional.of(new Hull(parked, small,
+                10)));
+        assertEquals(Optional.of(carrier), WarpCrew.shipOf(at(10, 2, 2), List.of(big, coasting)));
+        assertEquals(Optional.of(shuttle), WarpCrew.shipOf(at(8, 2, 2), List.of(big, coasting)));
+        assertEquals(Optional.of(shuttle), WarpCrew.shipOf(at(10, 2, 2), List.of(coasting)),
+                "with no other ship round them they are hers, read late");
+    }
+
+    /**
+     * A position is behind a flying hull by the client's own delay ({@link WarpHulls}) and by the round trip: at 150
+     * m/s and 150 ms, seven ticks, which is 52 m.
+     */
+    @Test
+    void someoneOnASlowConnectionIsReadFartherBehindAFlyingHullAndIsStillAboardHer() {
+        double speed = 150;
+        Hull flying = hull(0, speed * WarpHulls.LAG_TICKS / 20);
+        WorldPoint read = new WorldPoint(2 - speed * 7 / 20, 5, 5);
+        Bubble bubble = new Bubble(SHIP, State.CHARGING, SPACE, Set.of(), Optional.of(flying));
+        assertTrue(WarpCrew.aboard(new Person(WHO, SPACE, read, true, Optional.empty(), 3), bubble));
+        assertFalse(WarpCrew.aboard(new Person(WHO, SPACE, read, true), bubble), "nobody is read that late at 0 ms");
+        assertFalse(WarpCrew.aboard(new Person(WHO, SPACE, new WorldPoint(-5, 5, 5), true, Optional.empty(), 10),
+                new Bubble(SHIP, State.CHARGING, SPACE, Set.of(), Optional.of(hull(0, 0)))),
+                "a hull at rest has exactly her bubble whatever the delay");
+        assertFalse(WarpCrew.aboard(new Person(WHO, SPACE, new WorldPoint(-500, 5, 5), true, Optional.empty(), 100),
+                bubble), "and a dead connection does not widen it without end");
+    }
+
+    /** A player who logs out is put back at this point of her deck, so it must be on her deck. */
+    @Test
+    void whereSomeoneStoodIsWhereTheyAreReadOnlyIfThatIsInHerBubble() {
+        ModelPoint placed = new ModelPoint(3, 1, 3);
+        Bubble transit = new Bubble(SHIP, State.TRANSIT, SPACE, Set.of(WHO), Optional.of(hull(5_600_000, 0)));
+        assertEquals(new ModelPoint(8, 1, 9), WarpCrew.stoodAt(at(5_600_008, 1, 9), transit, Optional.of(placed))
+                .orElseThrow(), "they walked since the move");
+        assertEquals(Optional.of(placed), WarpCrew.stoodAt(at(8, 1, 9), transit, Optional.of(placed)),
+                "still read where the ship left from, 5,600 km away: where the move put them");
+        assertEquals(Optional.of(placed), WarpCrew.stoodAt(at(8, 1, 9), new Bubble(SHIP, State.ENGAGING, SPACE,
+                Set.of(WHO), Optional.empty()), Optional.of(placed)), "her pose unread while she is moved");
+        assertEquals(Optional.empty(), WarpCrew.stoodAt(at(8, 1, 9), transit, Optional.empty()),
+                "nothing says where, so nothing is remembered");
+        Bubble flying = new Bubble(SHIP, State.CHARGING, SPACE, Set.of(), Optional.of(hull(0, 50)));
+        assertEquals(new ModelPoint(-4, 1, 9), WarpCrew.stoodAt(at(-30, 1, 9), flying, Optional.empty())
+                .orElseThrow(), "read late behind a flying ship: the nearest point of her bubble, not open space");
+    }
 }
