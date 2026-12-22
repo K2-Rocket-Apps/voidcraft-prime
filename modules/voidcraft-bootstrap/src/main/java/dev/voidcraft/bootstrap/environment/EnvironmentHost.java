@@ -14,6 +14,7 @@ import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.environment.CrewDoseState;
 import dev.voidcraft.model.environment.CrewExposureLedger;
 import dev.voidcraft.model.environment.EnvironmentProtection;
+import dev.voidcraft.model.environment.EnvironmentReadout;
 import dev.voidcraft.model.environment.EnvironmentReport;
 import dev.voidcraft.model.environment.EnvironmentSwitch;
 import dev.voidcraft.model.environment.EnvironmentTuning;
@@ -392,6 +393,20 @@ public final class EnvironmentHost {
         } catch (RuntimeException failed) {
             LOGGER.error("Voidcraft environmental state did not flush", failed);
         }
+    }
+
+    /**
+     * What a crew member reads about the space around their ship, from the last sample.
+     *
+     * @param ship the ship
+     * @return empty while the engine is off or the ship has not been sampled
+     */
+    public Optional<EnvironmentReadout> readout(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        if (!persist) {
+            return Optional.empty();
+        }
+        return runtime.book().reading(ship).map(reading -> EnvironmentReadout.of(reading, tuning));
     }
 
     /**

@@ -3042,7 +3042,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 reactors::last,
                 repairs::destroyedBlockCells,
                 ship -> interference.field().bandAgainstSuite(ship, ships.tick()),
-                tractors::heldStrain).withCombat(combatStatus::record),
+                tractors::heldStrain).withCombat(combatStatus::record).withEnvironment(ship -> {
+                    dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
+                    return heating == null ? java.util.Optional.empty() : heating.readout(ship);
+                }),
                 () -> ships.tick().tick());
         BridgeAlertSystem bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         BridgeStatusSourceImpl bridgeStatus = new BridgeStatusSourceImpl(

@@ -264,7 +264,15 @@ public enum ShipAlertKind {
      * and the breach condition still holds while a crushed hull is open.
      */
     HULL_CRUSHED(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.CELL, 200, Visibility.ANNOUNCED,
-            CommandDomain.FLIGHT, CommandDomain.DAMAGE_CONTROL);
+            CommandDomain.FLIGHT, CommandDomain.DAMAGE_CONTROL),
+
+    /** ADR-0180: the hull is past the warning line. Announced: everyone aboard needs to know. */
+    HULL_HEAT(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.NONE, 0, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.SHIELDS, CommandDomain.DAMAGE_CONTROL, CommandDomain.FLIGHT),
+
+    /** ADR-0180: the crew is being irradiated. */
+    RADIATION_EXPOSURE(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.NONE, 0, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.SHIELDS, CommandDomain.FLIGHT);
 
     /** The translation key prefix every kind's display name is under. */
     public static final String TRANSLATION_PREFIX = "voidcraft.ship_alert.";

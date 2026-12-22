@@ -3241,6 +3241,8 @@
   "voidcraft.ship_alert.emergency_warp_failed": "EMERGENCY WARP FAILED",
   "voidcraft.ship_alert.emergency_warp_power_failed": "EMERGENCY WARP FAILED \u2014 INSUFFICIENT POWER",
   "voidcraft.ship_alert.hull_crushed": "HULL CRUSHED",
+  "voidcraft.ship_alert.hull_heat": "HULL HEAT",
+  "voidcraft.ship_alert.radiation_exposure": "RADIATION",
   "hud.voidcraft.transporter.involuntary_warning": "TRANSPORTER LOCK \u2014 YOU ARE BEING BEAMED  %s s",
   "message.voidcraft.console.involuntary_authorized": "Involuntary transport authorized for 60 seconds",
   "screen.voidcraft.captain.authorize_involuntary": "AUTHORIZE INVOLUNTARY TRANSPORT",
