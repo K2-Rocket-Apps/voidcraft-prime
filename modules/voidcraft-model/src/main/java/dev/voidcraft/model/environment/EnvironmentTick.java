@@ -49,6 +49,26 @@ public record EnvironmentTick(
             int hullAttenuationPermille,
             double elapsedSeconds,
             EnvironmentTuning tuning) {
+        return integrate(thermal, dose, solarMultiples, radiationIndexPermille, protection, hullAttenuationPermille,
+                elapsedSeconds, tuning, ExposureContext.NONE);
+    }
+
+    /**
+     * As {@link #integrate}, with the sample's other sources.
+     *
+     * @param context belt particles and air around the hull
+     * @return the sample
+     */
+    public static EnvironmentTick integrate(
+            ShipThermalState thermal,
+            CrewDoseState dose,
+            double solarMultiples,
+            int radiationIndexPermille,
+            EnvironmentProtection protection,
+            int hullAttenuationPermille,
+            double elapsedSeconds,
+            EnvironmentTuning tuning,
+            ExposureContext context) {
         ShipThermalState nextThermal = ShipThermalMath.advance(
                 thermal, solarMultiples, protection.thermalBlockPermille(), elapsedSeconds, tuning);
         double rate = CrewDoseMath.rateNanoGrayPerSecond(
@@ -56,7 +76,9 @@ public record EnvironmentTick(
                 radiationIndexPermille,
                 protection.radiationBlockPermille(),
                 hullAttenuationPermille,
-                tuning);
+                tuning)
+                + CrewDoseMath.transmittedExternal(context.beltNanoGrayPerSecond(),
+                        protection.radiationBlockPermille(), hullAttenuationPermille);
         CrewDoseState nextDose = CrewDoseMath.advance(dose, rate, elapsedSeconds, tuning);
         ThermalBand hullBand = ThermalBand.of(nextThermal.hullCelsius(), tuning);
         return new EnvironmentTick(

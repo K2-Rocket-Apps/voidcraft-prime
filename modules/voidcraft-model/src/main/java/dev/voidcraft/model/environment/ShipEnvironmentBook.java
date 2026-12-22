@@ -127,7 +127,8 @@ public final class ShipEnvironmentBook {
                 protection,
                 tuning.hullAttenuationPermille(),
                 elapsedTicks / 20.0,
-                tuning);
+                tuning,
+                exposure.context());
         held.put(ship, new Held(
                 integrated.thermal(), integrated.dose(), tick, exposure, protection, Optional.of(integrated)));
         return integrated;

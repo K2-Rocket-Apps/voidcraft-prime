@@ -105,7 +105,8 @@ public record EnvironmentReadout(
         StellarExposure exposure = reading.exposure();
         EnvironmentTick tick = reading.sample();
         double external = CrewDoseMath.rateNanoGrayPerSecond(
-                exposure.solarMultiples(), exposure.radiationIndexPermille(), 0, 0, tuning);
+                exposure.solarMultiples(), exposure.radiationIndexPermille(), 0, 0, tuning)
+                + exposure.context().beltNanoGrayPerSecond();
         return new EnvironmentReadout(
                 exposure.solarMultiples(),
                 exposure.shelter().map(ShelterStatus::unshelteredSolar).orElse(exposure.solarMultiples()),

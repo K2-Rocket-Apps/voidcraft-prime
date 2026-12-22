@@ -67,6 +67,22 @@ public final class CrewDoseMath {
     }
 
     /**
+     * Another external ionizing rate (a radiation belt) reaching the crew through the same shields and hull.
+     *
+     * @param externalNanoGrayPerSecond rate outside the hull
+     * @param radiationBlockPermille fraction the shield stops
+     * @param hullAttenuationPermille fraction the hull stops
+     * @return nanogray per second reaching the crew
+     */
+    public static double transmittedExternal(
+            double externalNanoGrayPerSecond, int radiationBlockPermille, int hullAttenuationPermille) {
+        EnvironmentProtection.requirePermille(radiationBlockPermille, "radiationBlockPermille");
+        EnvironmentProtection.requirePermille(hullAttenuationPermille, "hullAttenuationPermille");
+        return externalNanoGrayPerSecond * ((1_000 - radiationBlockPermille) / 1_000.0)
+                * ((1_000 - hullAttenuationPermille) / 1_000.0);
+    }
+
+    /**
      * Adds a rate over an interval without overflowing.
      *
      * @param state the dose so far
