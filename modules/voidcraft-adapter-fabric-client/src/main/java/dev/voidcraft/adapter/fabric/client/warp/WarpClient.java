@@ -1,10 +1,14 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
-import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.warp.WarpClock;
-import dev.voidcraft.client.warp.WarpPalette;
+import dev.voidcraft.client.warp.WarpConductor;
+import dev.voidcraft.client.warp.WarpRoomLight;
+import dev.voidcraft.client.warp.WarpViewKick;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
@@ -26,14 +30,17 @@ import org.slf4j.LoggerFactory;
 /**
  * The warp drive on the client (Issue #43, ADR-0171 D9): the crew's {@code voidcraft:warp_state} records and nearby
  * observers' {@code voidcraft:warp_event}s, received strictly, kept in {@link WarpVisuals} and drawn from it. The HUD
- * strip says what the drive is doing in words; the sky pass draws the stretch and the tunnel ({@link #drawSky}); a
- * flash marks the bubble forming and collapsing; and an observer sees a departure or arrival where it happened
- * ({@link WarpEventEffects}). Everything follows a committed record; nothing here predicts. The record that says its
- * player has left the ship ends all of it but the observer's part (ADR-0171 Amendment 7).
+ * strip says what the drive is doing in words. What the crew see is Boreshot (Amendment 8): {@link WarpConductor}
+ * turns the records into one frame, the sky pass draws the bore from it ({@link WarpSkyPass}), her rooms are lit by it
+ * ({@link WarpRoomPass}, {@link #lightTexel}), and the view shakes and kicks with it ({@link #shakeView},
+ * {@link #kickView}). An observer sees a departure or arrival where it happened ({@link WarpOutsideRenderer}). Everything
+ * follows a committed record; nothing here predicts. The record that says its player has left the ship ends all of it
+ * but the observer's part (ADR-0171 Amendment 7).
  *
- * <p>{@code -Dvoidcraft.warp.visuals=off} turns every warp visual off, {@code -Dvoidcraft.warp.tunnel=off} the tunnel,
- * the stretch and the screen layer ({@link WarpHud}), leaving the strip, for a frame-time comparison. Reduced motion,
- * reduced flash and the colour-safe palette are the client's own accessibility settings. {@code WARP-CLIENT} log lines
+ * <p>{@code -Dvoidcraft.warp.visuals=off} turns every warp visual off, {@code -Dvoidcraft.warp.tunnel=off} the bore and
+ * everything it does to the rooms and the view, leaving the strip, for a frame-time comparison;
+ * {@code -Dvoidcraft.warp.sky=plain} draws the version made for shader packs. Reduced motion, reduced flash and the
+ * colour-safe palette are the client's own accessibility settings. {@code WARP-CLIENT} log lines
  * record what was received, for live harnesses.
  */
 public final class WarpClient {
@@ -41,9 +48,15 @@ public final class WarpClient {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-client");
     private static final WarpVisuals VISUALS = new WarpVisuals();
     private static final WarpClock CLOCK = new WarpClock();
+    private static final WarpConductor CONDUCTOR = new WarpConductor();
+    /** What the light map is being written from: read once at its first texel, not 256 times. */
+    private static WarpConductor.Frame lightFrame = new WarpConductor.Frame();
+    private static final WarpConductor.Frame NOTHING = new WarpConductor.Frame();
     private static final boolean VISUALS_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.visuals"));
     private static final boolean TUNNEL_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.tunnel"));
     private static final boolean DIAGNOSTICS = Boolean.getBoolean("voidcraft.bridgeDiagnostics");
+    /** How long ago a shot may have been, ticks, to be heard by someone who only now comes to see it. */
+    private static final int SOUND_TICKS = 10;
     private static final int CYAN = 0x7FE6FF;
     private static final int AMBER = 0xFFC24D;
     private static final int RED = 0xFF5A5A;
@@ -82,14 +95,17 @@ public final class WarpClient {
                 if (client.getConnection() != handler) {
                     return;
                 }
-                LOGGER.info(String.format(Locale.ROOT, "WARP-CLIENT event=%s at=(%.1f, %.1f, %.1f) radius=%.1f",
-                        event.kind(), event.x(), event.y(), event.z(), event.radius()));
+                // A wait for a shot is told again every few ticks: it is logged and heard once.
+                boolean news = event.kind() == Warp.EventKind.TURBULENCE || WarpOutsideRenderer.heard(event, now());
+                if (news) {
+                    LOGGER.info(String.format(Locale.ROOT, "WARP-CLIENT event=%s at=(%.1f, %.1f, %.1f) radius=%.1f",
+                            event.kind(), event.x(), event.y(), event.z(), event.radius()));
+                }
                 if (event.kind() == Warp.EventKind.TURBULENCE) {
                     // Her own crew's: the tunnel shudders and reddens, and the alarm sounds where they stand.
                     VISUALS.shudder(now());
                     WarpAudio.onShudder();
-                } else {
-                    WarpEventEffects.add(event, System.nanoTime());
+                } else if (news && event.kind().shot() && event.moment() < SOUND_TICKS) {
                     WarpAudio.onEvent(event);
                 }
             });
@@ -110,8 +126,11 @@ public final class WarpClient {
                 }
             }
         });
+        ClientTickEvents.END_CLIENT_TICK.register(client -> WarpRoomPass.tick(frame(), VISUALS.report().ship()));
+        WarpShaders.register();
+        WorldRenderEvents.BEFORE_ENTITIES.register(context -> WarpRoomPass.render(context, frame()));
         HudRenderCallback.EVENT.register(WarpClient::renderHud);
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
+        WarpOutsideRenderer.register();
     }
 
     /**
@@ -149,7 +168,9 @@ public final class WarpClient {
     private static void forget() {
         WarpAudio.reset();
         VISUALS.invalidate();
-        WarpEventEffects.clear();
+        WarpOutsideRenderer.forget();
+        WarpSkyPass.release();
+        WarpRoomPass.forget();
         malformedTold = false;
     }
 
@@ -168,39 +189,72 @@ public final class WarpClient {
         return VISUALS;
     }
 
+    /** @return what the crew see just now: one object, the same every time, not shown when the bore is off */
+    public static WarpConductor.Frame frame() {
+        return VISUALS_ON && TUNNEL_ON ? CONDUCTOR.frame(VISUALS, now(), AccessibilityHolder.get()) : NOTHING;
+    }
+
     /**
-     * Called by the space sky pass: draws the spin-up stretch and the tunnel over the stars.
+     * Called last by the space sky pass: draws the bore over the stars.
      *
      * @param pose the sky pass's pose
-     * @param seconds the sky's clock
-     * @return how much of the sky the tunnel now is, 0 to 1, so the pass can dim the stars behind it
+     * @param projection the picture's projection
      */
-    public static double drawSky(Matrix4f pose, double seconds) {
-        if (!VISUALS_ON || !TUNNEL_ON) {
-            return 0;
+    public static void drawSky(Matrix4f pose, Matrix4f projection) {
+        WarpConductor.Frame frame = frame();
+        if (!frame.shown) {
+            WarpSkyPass.release();
+            return;
         }
-        long now = now();
-        AccessibilityConfig access = AccessibilityHolder.get();
-        double tunnel = VISUALS.tunnel(now);
-        double stretch = VISUALS.stretch(now, access.motionReduced());
-        double exit = VISUALS.exitShock(now);
-        double[] heading = VISUALS.heading().orElse(null);
-        if (heading == null || tunnel <= 0 && stretch <= 0 && exit <= 0) {
-            return 0;
+        WarpSkyPass.draw(frame, VISUALS.report().ship(), pose, projection,
+                Minecraft.getInstance().options.graphicsMode().get() != GraphicsStatus.FAST);
+    }
+
+    /** @return how much of the sky the bore has shut out, 0 to 1: the sun no longer lights her by so much */
+    public static float skyShut() {
+        return WarpRoomLight.shut(frame());
+    }
+
+    /**
+     * One texel of the game's light map, sunk while the warp has hold of her rooms.
+     *
+     * @param block the lamp light it is for, 0 to 15
+     * @param sky the sky light it is for, 0 to 15
+     * @param colour the game's own answer
+     * @return the colour to use; the very same number when there is no warp
+     */
+    public static int lightTexel(int block, int sky, int colour) {
+        if (block == 0 && sky == 0) {
+            lightFrame = frame();
         }
-        boolean fancy = Minecraft.getInstance().options.graphicsMode().get() != GraphicsStatus.FAST;
-        double shudder = VISUALS.shudder(now, access.motionReduced());
-        Matrix4f drawn = pose;
-        if (shudder > 0 && !access.motionReduced()) {
-            // Turbulence: the tunnel is jolted a little off its axis, hardest at first.
-            double phase = now / 1e9 * 31.0;
-            drawn = new Matrix4f(pose).rotateX((float) (Math.sin(phase) * 0.02 * shudder))
-                    .rotateY((float) (Math.cos(phase * 1.3) * 0.02 * shudder));
+        return WarpRoomLight.texel(colour, block, sky, lightFrame);
+    }
+
+    /**
+     * Shakes the view with the bore, where the game tilts it for a hit; never a viewscreen's.
+     *
+     * @param pose the view's pose
+     */
+    public static void shakeView(PoseStack pose) {
+        WarpConductor.Frame frame = frame();
+        if (!frame.shown || RenderPass.secondary() || frame.shake[0] == 0 && frame.shake[1] == 0 && frame.shake[2] == 0) {
+            return;
         }
-        int[][] palette = WarpPalette.of(VISUALS.emergency(), access.colorSafePalette(), shudder);
-        WarpTunnel.draw(drawn, new WarpTunnel.Frame(heading[0], heading[1], tunnel, stretch, exit, VISUALS.flashRed(),
-                VISUALS.emergency(), VISUALS.progress(now), seconds, fancy, access.motionReduced(), palette));
-        return tunnel;
+        pose.mulPose(Axis.ZP.rotation(-frame.shake[2]));
+        pose.mulPose(Axis.XP.rotation(-frame.shake[1]));
+        pose.mulPose(Axis.YP.rotation(frame.shake[0]));
+    }
+
+    /**
+     * Widens or narrows the view with the bore, inside the player's own FOV Effects setting.
+     *
+     * @param degrees the field of view decided so far
+     * @return the field of view to draw with
+     */
+    public static double kickView(double degrees) {
+        WarpConductor.Frame frame = frame();
+        return frame.shown && !RenderPass.secondary() ? WarpViewKick.apply(degrees, frame.viewKick,
+                Minecraft.getInstance().options.fovEffectScale().get()) : degrees;
     }
 
     private static void renderHud(GuiGraphics graphics, float partialTick) {
@@ -209,24 +263,9 @@ public final class WarpClient {
         if (!VISUALS_ON || minecraft.options.hideGui || minecraft.screen instanceof WarpPanelScreen) {
             return;
         }
-        long now = now();
-        int width = minecraft.getWindow().getGuiScaledWidth();
-        int height = minecraft.getWindow().getGuiScaledHeight();
-        AccessibilityConfig access = AccessibilityHolder.get();
-        double shudder = VISUALS.shudder(now, access.motionReduced());
-        if (TUNNEL_ON) {
-            // The screen layer: vignette, speed lines, the charge reticle, the flash and its shock ring, the red rim.
-            boolean fancy = minecraft.options.graphicsMode().get() != GraphicsStatus.FAST;
-            WarpHud.draw(graphics, width, height, new WarpHud.Frame(VISUALS.tunnel(now),
-                    VISUALS.stretch(now, access.motionReduced()), VISUALS.exitShock(now),
-                    VISUALS.flash(now, access.flashReduced()), shudder, VISUALS.flashRed(), VISUALS.emergency(),
-                    now / 1e9, fancy, access.motionReduced(), access.flashReduced(),
-                    WarpPalette.of(VISUALS.emergency(), access.colorSafePalette(), shudder)));
+        if (VISUALS.strip(now())) {
+            strip(graphics, minecraft, minecraft.getWindow().getGuiScaledWidth() / 2, 6);
         }
-        if (!VISUALS.strip(now)) {
-            return;
-        }
-        strip(graphics, minecraft, width / 2, 6);
     }
 
     private static void strip(GuiGraphics graphics, Minecraft minecraft, int centreX, int y) {

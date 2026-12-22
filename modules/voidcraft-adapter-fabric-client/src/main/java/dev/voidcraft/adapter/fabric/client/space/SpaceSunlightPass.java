@@ -64,6 +64,11 @@ public final class SpaceSunlightPass {
                 || RenderPass.secondary() || !SpaceVisualSettings.sunlight()) {
             return;
         }
+        // A warp's bore closes round her: the sun goes from her hull with the sky, from near to far.
+        float shut = dev.voidcraft.adapter.fabric.client.warp.WarpClient.skyShut();
+        if (shut >= 1) {
+            return;
+        }
         Optional<ShaderInstance> shader = SpaceShaders.sunlight();
         if (shader.isEmpty()) {
             return;
@@ -74,7 +79,7 @@ public final class SpaceSunlightPass {
             return;
         }
         try {
-            apply(context, shader.get(), sun.get());
+            apply(context, shader.get(), sun.get(), shut);
         } catch (RuntimeException failure) {
             if (!failedOnce) {
                 failedOnce = true;
@@ -83,7 +88,8 @@ public final class SpaceSunlightPass {
         }
     }
 
-    private static void apply(WorldRenderContext context, ShaderInstance shader, SunVisibility.Sunlight sun) {
+    private static void apply(WorldRenderContext context, ShaderInstance shader, SunVisibility.Sunlight sun,
+            float shut) {
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         if (copy == null || copy.width != main.width || copy.height != main.height) {
             if (copy != null) {
@@ -107,7 +113,8 @@ public final class SpaceSunlightPass {
         shader.safeGetUniform("SunView").set(sunView.x, sunView.y, sunView.z);
         shader.safeGetUniform("SunColor").set(0.55f + 0.45f * ((rgb >> 16) & 0xFF) / 255.0f,
                 0.55f + 0.45f * ((rgb >> 8) & 0xFF) / 255.0f, 0.55f + 0.45f * (rgb & 0xFF) / 255.0f);
-        shader.safeGetUniform("Params").set((float) sun.visible(), NEAR_START, NEAR_END, FAR_END);
+        shader.safeGetUniform("Params").set((float) sun.visible(), NEAR_START + shut * FAR_END, NEAR_END + shut * FAR_END,
+                FAR_END);
         shader.safeGetUniform("ScreenSize").set((float) main.width, (float) main.height);
 
         RenderSystem.disableDepthTest();

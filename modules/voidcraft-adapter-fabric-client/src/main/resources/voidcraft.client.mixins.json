@@ -36,6 +36,7 @@
     "CameraAccessor",
     "GameRendererSeatChaseMixin",
     "LightTextureSpaceTintMixin",
+    "LightTextureWarpMixin",
     "ClientPacketListenerTransitionMixin",
     "ReceivingLevelScreenTransitionMixin",
     "RenderChunkRegionAppearanceMixin",

@@ -47,6 +47,7 @@
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererGravityAvatarMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererSecondaryPassMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LightTextureSpaceTintMixin { *; }  # voidcraft.client.mixins.json
+-keep class dev.voidcraft.adapter.fabric.client.mixin.LightTextureWarpMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LivingEntityRendererGravityMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LocalPlayerGravityPoseMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.MinecraftMainTargetMixin { *; }  # voidcraft.client.mixins.json

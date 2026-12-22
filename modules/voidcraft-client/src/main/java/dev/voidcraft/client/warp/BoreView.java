@@ -51,6 +51,11 @@ public final class BoreView {
         return true;
     }
 
+    /** @param which 0 for her right, 1 up, 2 ahead; @param part 0 to 2 for x, y, z; @return that axis in the world */
+    public float axis(int which, int part) {
+        return (float) axes[which * 3 + part];
+    }
+
     /**
      * Reads one picture's view.
      *

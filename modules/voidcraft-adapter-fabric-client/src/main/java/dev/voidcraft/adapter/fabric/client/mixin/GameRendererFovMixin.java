@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.mixin;
 
 import dev.voidcraft.adapter.fabric.client.personal.PersonalOptics;
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,7 +28,7 @@ public abstract class GameRendererFovMixin {
             return;
         }
         double decided = answer.getReturnValueD();
-        double rendered = PlayerViewFov.apply(PersonalOptics.applyFov(decided, partialTick));
+        double rendered = PlayerViewFov.apply(PersonalOptics.applyFov(WarpClient.kickView(decided), partialTick));
         if (rendered != decided) {
             answer.setReturnValue(rendered);
         }
