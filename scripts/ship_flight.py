@@ -144,6 +144,7 @@ class Flight:
     helm: dict = None
     counted: bool = True  # her blocks were counted on the server, and are not only what her builder says it laid
     boot: str = ""  # the server she was flown on; whatever its timing did, it did to every ship there
+    levelled: tuple = ()  # the pushes and turns she was set upright and still for, because she no longer was
     lifted: bool = True  # the Helm's Up took her clear of her pad before the programme began
     again: tuple = ()  # the groups flown again, by their first leg, because the server fell behind; the last one counts
 
@@ -158,6 +159,7 @@ class Flight:
         return (f"ship={self.ship} env={self.env} run={self.run} blocks={self.blocks} commit={self.commit}"
                 f" modules={self.modules} boot={self.boot}"
                 f"{'' if self.counted else ' counted=no'}{'' if self.lifted else ' lifted=no'}"
+                f"{' levelled=' + ','.join(self.levelled) if self.levelled else ''}"
                 f"{' again=' + ','.join(self.again) if self.again else ''}" + "".join(
                     f" helm.{name}={value.replace(' ', '_')}" for name, value in (self.helm or {}).items()))
 
@@ -168,8 +170,8 @@ def _from_header(text):
         helm = {name[5:]: value.replace("_", " ") for name, value in said.items() if name.startswith("helm.")}
         return Flight(said["ship"], said["env"], int(said["run"]), int(said["blocks"]), said["commit"],
                       said["modules"], {}, helm or None, said.get("counted") != "no",
-                      said.get("boot", ""), said.get("lifted") != "no",
-                      tuple(said["again"].split(",")) if "again" in said else ())
+                      said.get("boot", ""), tuple(filter(None, said.get("levelled", "").split(","))),
+                      said.get("lifted") != "no", tuple(filter(None, said.get("again", "").split(","))))
     except (KeyError, ValueError) as bad:
         raise BadRecording(f"not a flight's header, {bad}: {text}") from bad
 
@@ -181,12 +183,25 @@ HELM = ("lever", "power", "vertical", "climbLimit")
 
 NUMBER = r"([+-]?\d+(?:\.\d+)?)"
 PREFIX = re.compile(r"^\[[^\]]*\] \[[^\]]*\]:? (?:\([^)]*\) )?(.*)$")
-MARK = re.compile(r"FLIGHTBASE (SHIP|LEG|END) (\S+)(.*)$")
+MARK = re.compile(r"FLIGHTBASE (SHIP|LEVELLED|LEG|END) (\S+)(.*)$")
 POSE = re.compile(
     r"^9 pose: at \(" + ", ".join([NUMBER] * 3) + r"\) heading " + NUMBER + " pitch " + NUMBER + " roll " + NUMBER
     + r" deg \(up\.y " + NUMBER + r"\) \| v \(" + ", ".join([NUMBER] * 3) + r"\) m/s \| omega ship \(pitch "
     + NUMBER + ", yaw " + NUMBER + ", roll " + NUMBER + r"\) rad/s \| mass " + NUMBER + r" kg$")
 ENGINE = re.compile(r"^6 physics consumed: engineShip=(\d+) .*physTick=(\d+) delta=([\d.]+)s$")
+
+
+def _sample(step, tick, pose, engines):
+    values = [float(group) for group in pose.groups()]
+    del values[6]  # up.y says nothing pitch and roll do not
+    return Sample(step, tick, *values, engines)
+
+
+def pose_of(line):
+    """The pose a log line states, as a sample of no particular step, or None."""
+    prefixed = "9 pose: " in line and PREFIX.match(line)
+    pose = prefixed and POSE.match(prefixed.group(1))
+    return _sample(None, None, pose, None) if pose else None
 
 
 def read_log(lines, whole=True):
@@ -216,6 +231,12 @@ def read_log(lines, whole=True):
                 flights[key] = by_engine[int(engine.removeprefix("engine="))] = flown
                 order.append(key)
                 leg = None
+            elif kind == "LEVELLED":
+                leg = None  # being set still is no part of the leg before it
+                engine, push = rest.split()
+                flown = by_engine[int(engine.removeprefix("engine="))]
+                if push not in flown.levelled:
+                    flown.levelled += (push,)
             elif kind == "LEG":
                 leg = name
                 for key in order:
@@ -260,11 +281,9 @@ def read_log(lines, whole=True):
                     raise BadRecording(f"{flight.what}: she is in env={block.get('env')} during {leg}")
                 if block.get("static"):
                     raise BadRecording(f"{flight.what}: the engine holds her static during {leg}")
-                values = [float(group) for group in pose.groups()]
-                del values[6]  # up.y says nothing pitch and roll do not
                 if flight.helm is None:
                     flight.helm = block["helm"]
-                flight.legs[leg].append(Sample(block["step"], block["tick"], *values, block["engines"]))
+                flight.legs[leg].append(_sample(block["step"], block["tick"], pose, block["engines"]))
             block = {}
     for key in order:
         if whole and key not in ended:
@@ -386,7 +405,8 @@ def turning(sample):
     return math.degrees(math.hypot(sample.wx, sample.wy, sample.wz))
 
 
-def _level(sample):
+def is_level(sample):
+    """Whether she is upright enough and turns slowly enough to begin a push or a turn."""
     return max(abs(sample.pitch), abs(sample.roll)) < LEVEL[0] and turning(sample) < LEVEL[1]
 
 
@@ -406,8 +426,9 @@ def measure(flight):
 
 def _flying(flight, legs, seconds):
     """What a ship that is off the ground does, but for the pushes and turns she was not level for."""
-    level = {leg.name: _level(legs[leg.name][0][1]) for leg in PROGRAMME}
-    found = {"keeps_level": int(all(level[name] for name in ("hover", *TURNS, *PUSHES, "forward_again")))}
+    level = {leg.name: is_level(legs[leg.name][0][1]) for leg in PROGRAMME}
+    found = {"keeps_level": int(not flight.levelled
+                                and all(level[name] for name in ("hover", *TURNS, *PUSHES, "forward_again")))}
     for name, (axis, sign) in PUSHES.items():
         if not level[name]:
             continue
@@ -584,21 +605,29 @@ def _freedom(repeats):
     return sum(len(batch) - 1 for batch in batches)
 
 
+def keeps_level(here):
+    """Whether she does in one environment, every time; a hull without engines has nothing to lose it with."""
+    return ("keeps_level" not in here["unrepeatable"]
+            and here["measurements"].get("keeps_level", {"values": [1]})["values"][0] == 1)
+
+
 def pool_tolerances(recordings):
     """Give every ship the scatter of the whole fleet, in place, where it is wider than her own.
 
     Two repeats that happen to agree say little about how far a third would land. Every ship is flown by the same
     recorder on the same machine, so the fleet's repeats together say how much a measurement of this kind scatters.
+    A ship that does not keep level never flies the same way twice, which is hers and not the recorder's: she counts
+    only for what no other ship does.
     """
-    groups = collections.defaultdict(list)
+    groups, wild = collections.defaultdict(list), collections.defaultdict(list)
     for made in recordings:
         for env, here in made["environments"].items():
             for name, m in here["measurements"].items():
-                groups[env, name].append((here["boots"], m["values"]))
+                (groups if keeps_level(here) else wild)[env, name].append((here["boots"], m["values"]))
     for made in recordings:
         for env, here in made["environments"].items():
             for name, m in here["measurements"].items():
-                group = groups[env, name]
+                group = groups.get((env, name)) or wild[env, name]
                 variance = (sum((len(values) - 1) * _scatter(name, values) ** 2 for _, values in group)
                             / sum(len(values) - 1 for _, values in group))
                 here["measurements"][name] = _summary(name, m["values"], round(math.sqrt(variance), 9),

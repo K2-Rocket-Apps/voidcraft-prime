@@ -116,7 +116,8 @@ class Subject:
         self.blocks, self.counted = None, True
         self.lifted, self.tumbling = True, None  # `tumbling`: the step since which she has turned too fast to be level
         self.ground = None  # how to let go of the chunks she was built over
-        self.step = self.seen = self.height = None  # `seen`: when the log said she had reached that step
+        self.step = self.seen = None  # `seen`: when the log said she had reached that step
+        self.pose = None  # the last one, as a sample
         self.ticks = []  # (server tick, physics step), oldest first
         self.velocities = collections.deque()  # (physics step, velocity), newest last
 
@@ -127,6 +128,14 @@ class Subject:
         seconds, change = flight.STEADY
         before = [v for step, v in self.velocities if (self.step - step) * flight.STEP >= seconds]
         return bool(before) and math.dist(before[-1], self.velocities[-1][1]) < change
+
+    @property
+    def height(self):
+        return self.pose.y
+
+    def flies(self):
+        """Whether an order moves her through the air or space, and does not only drag her over the ground."""
+        return self.lifted or self.env == "SPACE"
 
     def kept_up(self):
         """Whether the server ticked as it should for her since her ticks were last forgotten."""
@@ -234,12 +243,10 @@ class Watch:
                     if not self.after:
                         self.started.setdefault(self.said.engine, self.said.step)
                 self.tick = None
-            found = re.search(r"pose: at \(\S+, (\S+), .*\| v \((\S+), (\S+), (\S+)\) m/s \| omega ship"
-                              r" \(pitch (\S+), yaw (\S+), roll (\S+)\) rad/s", line)
-            if found and self.said:
-                self.said.height, *velocity = map(float, found.groups())
-                velocity, turning = velocity[:3], math.degrees(math.hypot(*velocity[3:]))
-                if turning < flight.LEVEL[1]:
+            pose = flight.pose_of(line)
+            if pose and self.said:
+                self.said.pose, velocity = pose, (pose.vx, pose.vy, pose.vz)
+                if flight.turning(pose) < flight.LEVEL[1]:
                     self.said.tumbling = None
                 elif self.said.tumbling is None:
                     self.said.tumbling = self.said.step
@@ -314,6 +321,21 @@ def settle(server, subjects):
     poll(server, subjects, flight.PATIENCE - flight.STEADY[0], until=Subject.settled)
 
 
+def set_level(server, subjects, push):
+    """Set the ships that lean or turn upright and still where they are, and leave a push that begins with the others.
+
+    Only a ship without the engines to stop a turn gets here. It is how she would begin the push had she just been
+    spawned, and the log says that she was.
+    """
+    astray = [subject for subject in subjects if subject.flies() and not flight.is_level(subject.pose)]
+    for subject in astray:
+        server.send(f"say FLIGHTBASE LEVELLED {subject.name} engine={subject.engine} {push}")
+        server.send(f"{PLACES[subject.env][0]}vs teleport @v[id={subject.engine}] {subject.pose.x:.2f}"
+                    f" {subject.pose.y:.2f} {subject.pose.z:.2f} (0 0 0) (0 0 0) (0 0 0)")
+    if astray:
+        poll(server, subjects, 0.5)
+
+
 def order(server, subjects, maneuver):
     for subject in subjects:
         server.send(f"voidcraftdev helm {subject.number} {maneuver}")
@@ -326,7 +348,7 @@ def fly_group(server, subjects, group):
         for subject in subjects:
             server.send(f"voidcraftdev inspect flight {subject.number}")
         for subject in subjects:
-            if subject.lifted or subject.env == "SPACE":  # she would only be dragged over the ground
+            if subject.flies():
                 order(server, [subject], flight.told(leg, subject.env))
         if leg.seconds:
             poll(server, subjects, leg.seconds, watch)
@@ -361,6 +383,7 @@ def fly(server, subjects, run, commit, modules):
     for group in flight.GROUPS:
         while True:
             began = time.monotonic()
+            set_level(server, subjects, group[0].name)
             since = server.mark()
             fly_group(server, subjects, group)
             flown = flight.read_log(named + server.lines[since:], whole=False)
@@ -453,7 +476,8 @@ def recordings(out):
         flown.setdefault(found.ship, []).append((path, found))
     made = [flight.recording(ship, [found for _, found in flights], [
         {"raw": str(path.relative_to(out)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-         "ticks_a_second": flight.ticks_a_second(found), "flown_again": list(found.again)} for path, found in flights])
+         "ticks_a_second": flight.ticks_a_second(found), "flown_again": list(found.again),
+         "set_level_for": list(found.levelled)} for path, found in flights])
         for ship, flights in flown.items()]
     flight.pool_tolerances(made)
     return [flight.check(each) for each in made]
@@ -495,7 +519,7 @@ def table(made):
                     return f"still {mean[way + '_speed_left']:.1f} m/s after {seconds[way.replace('.', '_')]} s"
                 return "-"
 
-            row = [each["ship"], env, f"{mean['mass'] / 1000:,.0f}",
+            row = [each["ship"] + ("" if flight.keeps_level(here) else " (1)"), env, f"{mean['mass'] / 1000:,.0f}",
                    f"{mean['blocks']:,.0f}" + ("" if here["blocks_counted"] else " laid")]
             if "hover.drift" in mean:
                 row += [said("forward.acceleration") if "forward.acceleration" in mean else "tumbles",

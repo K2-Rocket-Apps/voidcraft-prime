@@ -37,7 +37,7 @@ class Ship:
 
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
-                 slip=0.0, creep=0.0, tumbles=False):
+                 slip=0.0, creep=0.0, tumbles=()):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -47,7 +47,7 @@ class Ship:
         self.angle = [0.0, 0.0, 0.0]  # pitch, yaw, roll in radians
         self.w = [0.0, 0.0, 0.0]
         self.told = "stop"
-        self.tumbles, self.tumbling = tumbles, False  # whether going astern sets her turning for good
+        self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
         self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
 
     def advance(self, dt):
@@ -78,7 +78,7 @@ class Ship:
                 self.w[axis] += (4.0 * (wanted - self.angle[axis]) - 4.0 * self.w[axis]) * dt
                 # A tilted ship is pushed sideways by her own lift, and in the air All Stop leaves her that way.
                 self.v[2 - axis] += self.slip * self.angle[axis] * dt
-            self.tumbling = self.tumbling or self.tumbles and self.told == "back"
+            self.tumbling = self.tumbling or self.told in self.tumbles
             if self.tumbling and axis == 0:
                 self.w[0] = 1.6
             self.angle[axis] += self.w[axis] * dt
@@ -272,7 +272,7 @@ class ReadingAServerLog(unittest.TestCase):
 
     def test_nothing_is_measured_of_a_push_she_began_tumbling(self):
         # Live: going astern set the same tug turning at 90 to 285 degrees a second in space, with nothing to stop it.
-        found, = flight.read_log(fly(Ship(tumbles=True)))
+        found, = flight.read_log(fly(Ship(tumbles=("back",))))
         measured = flight.measure(found)
         self.assertEqual(0, measured["keeps_level"]["value"])
         for name in ("hover.drift", "yaw_left.rate", "roll_right.rate", "port.acceleration", "reverse.acceleration"):
@@ -391,7 +391,8 @@ class MakingARecording(unittest.TestCase):
         self.assertEqual([], flight.compare(still, recording(engines=0)))
 
     def test_a_ship_that_tumbled_only_once_has_no_answer(self):
-        flights = [found for run in (1, 2) for found in flight.read_log(fly(Ship(tumbles=run == 2), run=run))]
+        flights = [found for run, tumbles in ((1, ()), (2, ("back",)))
+                   for found in flight.read_log(fly(Ship(tumbles=tumbles), run=run))]
         here = flight.recording("endeavour", flights)["environments"]["space"]
         self.assertEqual([1, 0], here["unrepeatable"]["keeps_level"])
         self.assertIn("up.acceleration", here["unrepeatable"])
@@ -783,7 +784,7 @@ class TheRecorder(unittest.TestCase):
 
     def test_a_tumbling_ship_does_not_hold_the_others_up(self):
         record = load("ship-flight-baseline")
-        server = FakeServer([Ship(tumbles=True, brake=0.05)])
+        server = FakeServer([Ship(tumbles=("back", "up", "down", "forward"), brake=0.05)])
         with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
                 unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
             record.fly(server, [record.identify(server, record.Subject("endeavour", "SPACE", 1))], 1, COMMIT, MODULES)
@@ -796,7 +797,7 @@ class TheRecorder(unittest.TestCase):
         # Live: a corvette has nothing to stop a turn with. After the first she was never level again, so nothing said
         # how she goes ahead or astern.
         record = load("ship-flight-baseline")
-        server = FakeServer([Ship("tow-corvette", tumbles=True, brake=0.05), Ship("halcyon", engine=9)])
+        server = FakeServer([Ship("tow-corvette", tumbles=("back",), brake=0.05), Ship("halcyon", engine=9)])
         with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
                 unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
             subjects = [record.identify(server, record.Subject(name, "SPACE", number))
@@ -1047,11 +1048,11 @@ class TheReadmesTable(unittest.TestCase):
         row = self.row(recording(engines=0), "space")
         self.assertEqual("no engines", row["forward m/s^2"])
         level = recording()
-        level["environments"]["space"]["measurements"]["keeps_level"]["mean"] = 0
+        level["environments"]["space"]["measurements"]["keeps_level"]["values"] = [0, 0]
         self.assertEqual("endeavour (1)", self.row(level, "space")["ship"])
         row = self.row(recording(lift=0.0), "overworld")
         self.assertEqual("does not lift off", row["forward m/s^2"])
-        row = self.row(recording(tumbles=True), "space")
+        row = self.row(recording(tumbles=("back",)), "space")
         self.assertEqual(("tumbles", "-"), (row["forward m/s^2"], row["Emergency Stop"]))
         self.assertRegex(row["port / starboard m/s^2"], r"^4\.0\d / 4\.0\d$")
         made = recording()
