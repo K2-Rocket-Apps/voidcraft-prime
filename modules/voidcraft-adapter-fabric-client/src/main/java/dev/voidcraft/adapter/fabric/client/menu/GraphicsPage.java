@@ -106,6 +106,25 @@ final class GraphicsPage implements MenuPage {
                         screen.rebuild();
                     }));
             form.help(text("terrain.distance.help"));
+            List<Integer> targets = List.of(0, 60, 120, 144);
+            List<Component> rates = targets.stream().<Component>map(fps -> fps == 0
+                    ? text("off") : Component.translatable("screen.voidcraft.menu.graphics.terrain.fps", fps)).toList();
+            form.row(text("terrain.adaptive"), box -> MenuPage.choice(box, rates,
+                    targets.indexOf(settings.terrainLod().targetFps()), index -> {
+                        GraphicsSettings current = GraphicsSettingsHolder.get();
+                        GraphicsSettingsHolder.set(current.withTerrainLod(
+                                current.terrainLod().withTargetFps(targets.get(index))));
+                        screen.rebuild();
+                    }));
+            form.help(text("terrain.adaptive.help"));
+            if (settings.terrainLod().targetFps() != 0) {
+                form.liveParagraph(2, () -> {
+                    var budget = dev.voidcraft.adapter.fabric.client.terrain.TerrainLodPass.adaptiveBudget();
+                    return Component.translatable("screen.voidcraft.menu.graphics.terrain.adaptive.status",
+                            budget.cpuPressure(), budget.gpuPressure(), text("terrain.adaptive."
+                                    + budget.bottleneck().name().toLowerCase(java.util.Locale.ROOT)));
+                }, () -> MenuForm.NOTE);
+            }
         });
         form.card(text("effects.card"), () -> {
             form.row(text("shield.style"), box -> MenuPage.choice(box,

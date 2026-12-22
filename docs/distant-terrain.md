@@ -17,6 +17,7 @@ local resource budgets.
 | `pendingMeshes` | 16 | 4–32 |
 | `drawsPerFrame` | 640 | 128–1536 |
 | `samplingDutyPercent` | 35 | 10–75 |
+| `targetFps` | 0 (off) | 0, 60, 120, 144 |
 
 The GPU budget accounts for vertex and index payload bytes. Driver allocation overhead, Minecraft's own buffers,
 textures and framebuffer targets require separate VRAM telemetry. A budget that cannot fit fine tiles retains
@@ -93,6 +94,18 @@ A single in-flight native CPU or GPU call can exceed its allowance. The integrat
 two already-loaded edited surfaces per tick. The scan checks up to 64 dirty entries and stops starting
 captures after 1 ms. Speculation pauses after a tick spends 40 ms of its 50 ms target, and resumes after 20
 healthy ticks. No extra chunk tickets, simulation distance, or generator calls on the server thread are used.
+
+## Adaptive frame budget
+
+The optional frame target in **Voidcraft → Graphics → Distant Terrain** measures CPU time within the main world
+pass before frame pacing. A three-slot OpenGL timestamp ring samples GPU time where supported. The renderer only
+reads completed queries. When timestamps are unavailable, the menu reports unresolved GPU timing.
+
+Sustained CPU pressure reduces sampling duty and pending work, with speculative requests paused at higher pressure.
+GPU pressure reduces uploads and distant refinement draws. The draw policy reserves a coarse draw for each region
+within the configured ceiling. Recovery waits for six consecutive healthy half-second windows and restores one step
+at a time. This is an opt-in terrain adapter for the frame budget. Ship meshes and network streaming have separate
+qualification requirements under the epic.
 
 ## Limitations
 

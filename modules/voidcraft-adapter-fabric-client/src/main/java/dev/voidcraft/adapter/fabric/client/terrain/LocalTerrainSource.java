@@ -34,7 +34,7 @@ final class LocalTerrainSource implements Surface {
     private static final int MAX_COLUMNS = 16_384;
     private static final long WINDOW_NS = 50_000_000;
     private final IntegratedTerrainSnapshot inputs;
-    private final long allowedNs;
+    private volatile long allowedNs;
     private final ResourceManager resources;
     private final TerrainMeshStore store;
     private final SavedTerrain saved;
@@ -56,9 +56,13 @@ final class LocalTerrainSource implements Surface {
     LocalTerrainSource(IntegratedTerrainSnapshot inputs, int dutyPercent, ResourceManager resources) {
         this.inputs = inputs;
         this.resources = resources;
-        allowedNs = WINDOW_NS * dutyPercent / 100;
+        setDuty(dutyPercent);
         saved = new SavedTerrain(inputs);
         store = new TerrainMeshStore(inputs.world().resolve("voidcraft").resolve("terrain-lod").resolve("overworld"));
+    }
+
+    void setDuty(int percent) {
+        allowedNs = WINDOW_NS * percent / 100;
     }
 
     IntegratedTerrainSnapshot.LiveSurfaces live() {

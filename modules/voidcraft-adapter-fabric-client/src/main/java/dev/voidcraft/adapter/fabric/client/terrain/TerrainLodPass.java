@@ -10,6 +10,7 @@ import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.graphics.LodFrameBudget;
 import dev.voidcraft.client.graphics.TerrainLodSettings;
 import dev.voidcraft.client.terrain.TerrainFlightPrediction;
 import dev.voidcraft.client.terrain.TerrainFlightPrediction.Point;
@@ -88,6 +89,10 @@ public final class TerrainLodPass {
     private final Map<Tile, MeshRequest> pending = new LinkedHashMap<>();
     private final Map<Tile, GpuTile> cache = new LinkedHashMap<>(64, 0.75f, true);
     private final TerrainFlightPrediction flight = new TerrainFlightPrediction();
+    private final LodFrameBudget frameBudget = new LodFrameBudget();
+    private final LodGpuTimer gpuTimer = new LodGpuTimer();
+    private LodFrameBudget.Decision budget = frameBudget.reset();
+    private long frameStart;
     private final List<GpuTile> visible = new ArrayList<>();
     private final BufferBuilder builder =
             new BufferBuilder(TerrainLodMesh.MAX_VERTICES * VERTEX_FORMAT.getVertexSize());
@@ -144,9 +149,48 @@ public final class TerrainLodPass {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> PASS.reset());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             PASS.reset();
+            PASS.gpuTimer.close();
             PASS.worker.shutdownNow();
         });
+        WorldRenderEvents.START.register(PASS::beginFrame);
         WorldRenderEvents.BEFORE_ENTITIES.register(PASS::render);
+        WorldRenderEvents.END.register(PASS::endFrame);
+    }
+
+    private void beginFrame(WorldRenderContext context) {
+        if (RenderPass.secondary()) {
+            return;
+        }
+        frameStart = 0;
+        if (settings.targetFps() > 0 && active(context.camera())) {
+            frameStart = System.nanoTime();
+            gpuTimer.begin();
+        }
+    }
+
+    private void endFrame(WorldRenderContext context) {
+        if (RenderPass.secondary() || frameStart == 0) {
+            return;
+        }
+        long now = System.nanoTime();
+        long gpu = gpuTimer.end(now);
+        long cpu = now - frameStart;
+        frameStart = 0;
+        if (source == null || plan == null) {
+            return;
+        }
+        var previous = budget;
+        budget = frameBudget.sample(settings.targetFps(), now, cpu, gpu);
+        if (previous.gpuPressure() != budget.gpuPressure()) {
+            selectDrawable();
+        }
+        if (previous.cpuPressure() != budget.cpuPressure()) {
+            source.setDuty(budget.duty(settings.samplingDutyPercent()));
+        }
+    }
+
+    public static LodFrameBudget.Decision adaptiveBudget() {
+        return PASS.budget;
     }
 
     private void tick(Minecraft client) {
@@ -290,7 +334,7 @@ public final class TerrainLodPass {
 
     private void updateFlight(Camera camera, Vec3 eye, double height) {
         long now = System.nanoTime();
-        boolean allowed = source.live().prefetchAllowed();
+        boolean allowed = budget.prefetch() && source.live().prefetchAllowed();
         List<Tile> next = forecast;
         if (nextMotionSample == 0 || now - nextMotionSample >= 0) {
             nextMotionSample = now + TerrainFlightPrediction.SAMPLE_NS;
@@ -417,7 +461,8 @@ public final class TerrainLodPass {
         int radius = view.coverage() * TerrainLodPlan.CHUNK;
         boolean safetyReady = !forecast.isEmpty()
                 && coveredRadius() >= Math.min(radius, Math.max(plan.overlap() + 256, radius * 3 / 4));
-        while (pending.size() < settings.pendingMeshes() && worker.getQueue().size() < QUEUED_LOOKAHEAD) {
+        int limit = budget.pending(settings.pendingMeshes());
+        while (pending.size() < limit && worker.getQueue().size() < QUEUED_LOOKAHEAD) {
             Tile ahead = safetyReady ? nextSpeculative() : null;
             if (demandSinceForecast >= 3 && ahead != null) {
                 submit(ahead, true);
@@ -480,12 +525,13 @@ public final class TerrainLodPass {
     }
 
     private void uploadReady() {
-        int remaining = settings.uploadsPerFrame();
+        int uploads = budget.uploads(settings.uploadsPerFrame());
+        int remaining = uploads;
         long deadline = System.nanoTime() + UPLOAD_WINDOW_NS;
         boolean changed = false;
         var entries = pending.entrySet().iterator();
         while (remaining > 0 && entries.hasNext()
-                && (remaining == settings.uploadsPerFrame() || System.nanoTime() - deadline < 0)) {
+                && (remaining == uploads || System.nanoTime() - deadline < 0)) {
             var entry = entries.next();
             var result = entry.getValue().future();
             if (!result.isDone()) {
@@ -578,7 +624,7 @@ public final class TerrainLodPass {
     private void selectDrawable() {
         drawable.clear();
         uncovered.clear();
-        int drawBudget = settings.drawsPerFrame();
+        int drawBudget = drawLimit();
         int extra = Math.max(0, drawBudget - plan.regions().size());
         for (TerrainLodPlan.Region region : plan.regions()) {
             if (drawable.size() >= drawBudget) {
@@ -606,6 +652,10 @@ public final class TerrainLodPass {
                 drawable.add(parent);
             }
         }
+    }
+
+    private int drawLimit() {
+        return budget.draws(settings.drawsPerFrame(), plan.regions().size());
     }
 
     /** Fade into the sky at the completed coverage boundary, even immediately after a teleport. */
@@ -686,10 +736,11 @@ public final class TerrainLodPass {
             return;
         }
         visible.clear();
+        int limit = drawLimit();
         for (GpuTile gpu : drawable) {
             if (context.frustum().isVisible(gpu.bounds())) {
                 visible.add(gpu);
-                if (visible.size() >= settings.drawsPerFrame()) {
+                if (visible.size() >= limit) {
                     break;
                 }
             }
@@ -829,6 +880,9 @@ public final class TerrainLodPass {
     }
 
     private void reset() {
+        budget = frameBudget.reset();
+        gpuTimer.reset();
+        frameStart = 0;
         if (source != null) {
             source.live().clearInterest();
             LOGGER.info("Terrain cache {}", source.statistics());
