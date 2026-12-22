@@ -301,7 +301,11 @@ public final class WarpOutsideConductor {
      * @return whether it begins a picture, or another part of one, or ends one; false when it only says a wait goes on
      */
     public boolean news(Warp.Event event) {
-        return true;
+        Picture known = event.show() == 0 ? null : find(event.show());
+        if (event.kind() == EventKind.OVER) {
+            return known != null && !known.over;
+        }
+        return known == null || known.kind != event.kind();
     }
 
     private static void hear(Picture picture, Warp.Event event, long now) {
