@@ -36,7 +36,7 @@ class Ship:
 
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
-                 slip=0.0, creep=0.0):
+                 slip=0.0, creep=0.0, tumbles=False):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -46,6 +46,7 @@ class Ship:
         self.angle = [0.0, 0.0, 0.0]  # pitch, yaw, roll in radians
         self.w = [0.0, 0.0, 0.0]
         self.told = "stop"
+        self.tumbles, self.tumbling = tumbles, False  # whether going astern sets her turning for good
         self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
 
     def advance(self, dt):
@@ -76,6 +77,9 @@ class Ship:
                 self.w[axis] += (4.0 * (wanted - self.angle[axis]) - 4.0 * self.w[axis]) * dt
                 # A tilted ship is pushed sideways by her own lift, and in the air All Stop leaves her that way.
                 self.v[2 - axis] += self.slip * self.angle[axis] * dt
+            self.tumbling = self.tumbling or self.tumbles and self.told == "back"
+            if self.tumbling and axis == 0:
+                self.w[0] = 1.6
             self.angle[axis] += self.w[axis] * dt
             self.at[axis] += self.v[axis] * dt
         self.at[0] += self.drift * dt
@@ -118,7 +122,7 @@ def fly(*ships, run=1, steps_per_tick=3, every=4, skip=(), stop_after=None, hole
 
     for ship in ships:
         out(f"[Server] FLIGHTBASE SHIP {ship.label} engine={ship.engine} env={ship.env} run={run}"
-            f" blocks={ship.blocks} commit={COMMIT} modules={MODULES}")
+            f" blocks={ship.blocks} commit={COMMIT} modules={MODULES}{'' if ship.lift else ' lifted=no'}")
     for leg in flight.PROGRAMME:
         if leg.name in skip:
             continue
@@ -244,6 +248,28 @@ class ReadingAServerLog(unittest.TestCase):
         flying, = flight.read_log(fly(Ship()))
         self.assertEqual(1, flight.measure(flying)["answers_helm"]["value"])
 
+    def test_a_ship_that_never_left_the_ground_is_not_measured_scraping_along_it(self):
+        # Live: a tow's tug has no lift, and slid 340 m over the overworld at 56 m/s when she was told to go ahead.
+        found, = flight.read_log(fly(Ship(env="ATMOSPHERE", lift=0.0)))
+        self.assertEqual({"mass": 2_516_000.0, "blocks": 2436, "answers_helm": 1, "lifts_off": 0},
+                         {name: m["value"] for name, m in flight.measure(found).items()})
+        found, = flight.read_log(fly(Ship(env="SPACE", lift=0.0)))
+        self.assertEqual(0, flight.measure(found)["lifts_off"]["value"])
+        self.assertAlmostEqual(4.0, flight.measure(found)["forward.acceleration"]["value"], delta=0.02)
+        found, = flight.read_log(fly(Ship(env="ATMOSPHERE")))
+        self.assertEqual(1, flight.measure(found)["lifts_off"]["value"])
+
+    def test_nothing_is_measured_of_a_push_she_began_tumbling(self):
+        # Live: going astern set the same tug turning at 90 to 285 degrees a second in space, with nothing to stop it.
+        found, = flight.read_log(fly(Ship(tumbles=True)))
+        measured = flight.measure(found)
+        self.assertEqual(0, measured["keeps_level"]["value"])
+        for name in ("hover.drift", "yaw_left.rate", "roll_right.rate", "port.acceleration", "reverse.acceleration"):
+            self.assertIn(name, measured)
+        self.assertEqual([], [name for name in measured if name.startswith(("up.", "down.", "forward."))])
+        level, = flight.read_log(fly(Ship()))
+        self.assertEqual(1, flight.measure(level)["keeps_level"]["value"])
+
     def test_the_speed_along_her_way_decides_when_she_has_stopped_not_a_sideways_creep(self):
         found, = flight.read_log(fly(Ship()))
         for leg in ("forward", "forward_all_stop"):
@@ -353,6 +379,13 @@ class MakingARecording(unittest.TestCase):
                       [(each.environment, each.name) for each in flight.compare(still, flown)])
         self.assertEqual([], flight.compare(still, recording(engines=0)))
 
+    def test_a_ship_that_tumbled_only_once_has_no_answer(self):
+        flights = [found for run in (1, 2) for found in flight.read_log(fly(Ship(tumbles=run == 2), run=run))]
+        here = flight.recording("endeavour", flights)["environments"]["space"]
+        self.assertEqual([1, 0], here["unrepeatable"]["keeps_level"])
+        self.assertIn("up.acceleration", here["unrepeatable"])
+        self.assertEqual({}, {name: m for name, m in here["measurements"].items() if name.startswith(("up", "keeps"))})
+
     def test_one_flight_has_no_spread_and_is_refused(self):
         with self.assertRaisesRegex(flight.BadRecording, "at least 2"):
             recording(runs=1)
@@ -442,6 +475,15 @@ class ComparingTwoRecordings(unittest.TestCase):
         found = self.differences(recording(coast=True))
         self.assertIn(("space", "forward.all_stop_time"), found)
         self.assertRegex(str(found[("space", "forward.all_stop_time")]), "missing")
+
+    def test_a_ship_that_does_only_sometimes_what_she_always_did(self):
+        other = copy.deepcopy(self.base)
+        here = other["environments"]["space"]
+        here["unrepeatable"]["forward.all_stop_time"] = here["measurements"].pop("forward.all_stop_time")["values"][:1]
+        found = self.differences(other)
+        self.assertEqual([("space", "forward.all_stop_time")], list(found))
+        self.assertRegex(str(found[("space", "forward.all_stop_time")]), "missing")
+        self.assertEqual({}, self.differences(self.base, other), "nothing the baseline cannot say is held against her")
 
     def test_a_ship_that_weighs_or_holds_differently(self):
         self.assertIn(("space", "mass"), self.differences(recording(mass=2_600_000)))
@@ -659,6 +701,30 @@ class TheRecorder(unittest.TestCase):
             record.fly(server, [record.identify(server, subject)], 1, COMMIT, MODULES)
         self.assertNotIn("forward.all_stop_time", flight.measure(*flight.read_log(server.lines)))
 
+    def test_a_tumbling_ship_does_not_hold_the_others_up(self):
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship(tumbles=True, brake=0.05)])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            record.fly(server, [record.identify(server, record.Subject("endeavour", "SPACE", 1))], 1, COMMIT, MODULES)
+        flown, = flight.read_log(server.lines)
+        for leg in ("reverse_rest", "up_rest", "down_rest", "forward_rest"):
+            samples = flown.legs[leg]
+            self.assertLess((samples[-1].step - samples[0].step) * STEP, 45.0, leg)
+
+    def test_a_ship_that_cannot_leave_the_ground_is_left_standing_and_said_to(self):
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("tow-tug", env="ATMOSPHERE", lift=0.0), Ship("tow-tug", engine=9, lift=0.0),
+                             Ship("halcyon", engine=11, env="ATMOSPHERE")])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            subjects = [record.identify(server, record.Subject(name, env, number)) for number, (name, env) in enumerate(
+                (("tow-tug", "ATMOSPHERE"), ("tow-tug", "SPACE"), ("halcyon", "ATMOSPHERE")), 1)]
+            record.fly(server, subjects, 1, COMMIT, MODULES)
+        self.assertEqual([False, False, True], [flown.lifted for flown in flight.read_log(server.lines)])
+        flown = server.sent[server.sent.index("say FLIGHTBASE LEG hover"):]
+        self.assertEqual((False, True, True), tuple(f"voidcraftdev helm {n} forward" in flown for n in (1, 2, 3)))
+
     def flown_on(self, slow, busy=()):
         record = load("ship-flight-baseline")
         server = FakeServer([Ship(accel=4.0)])
@@ -859,6 +925,11 @@ class TheReadmesTable(unittest.TestCase):
     def test_a_hull_without_engines_and_one_nobody_could_count(self):
         row = self.row(recording(engines=0), "space")
         self.assertEqual("no engines", row["forward m/s^2"])
+        row = self.row(recording(lift=0.0), "overworld")
+        self.assertEqual("does not lift off", row["forward m/s^2"])
+        row = self.row(recording(tumbles=True), "space")
+        self.assertEqual(("tumbles", "-"), (row["forward m/s^2"], row["Emergency Stop"]))
+        self.assertRegex(row["port / starboard m/s^2"], r"^4\.0\d / 4\.0\d$")
         made = recording()
         made["environments"]["space"]["blocks_counted"] = False
         self.assertEqual("2,436 laid", self.row(made, "space")["blocks"])
