@@ -90,7 +90,8 @@ class WindowLightTest {
             assertTrue(i < 59, "finished");
         }
         assertTrue(light.ahead(BASE, 64, 8) > .4, "at the screen: " + light.ahead(BASE, 64, 8));
-        assertTrue(light.ahead(BASE, 64, 0) > .05 && light.ahead(BASE, 64, 0) < light.ahead(BASE, 64, 8), "it fades aft");
+        assertTrue(light.ahead(BASE, 64, 0) > .05, "it reaches aft");
+        assertTrue(light.ahead(BASE, 64, 0) < light.ahead(BASE, 64, 8), "and fades");
         assertEquals(0, light.abeam(BASE, 64, 8), "it shows the light ahead and no other");
         assertFalse(light.outside(BASE, 64, 8), "a screen is no way out");
     }
