@@ -36,7 +36,8 @@ WORLD = "ship-flight-baseline"
 # (dimension prefix, base x, base y, base z); ships stand in a row along x and all fly south, so none meets another.
 PLACES = {"ATMOSPHERE": ("", 4000, -60, 4000), "SPACE": ("execute in voidcraft:space run ", -6000, 100, -6000)}
 APART = 1500
-TRIES = 4         # at each push or turn, while something else slows the server
+AGAIN = 900.0     # seconds a boot may spend on flying again what a busy server spoilt
+CALM = 3.0        # seconds a server that fell behind has to keep up before anything is flown on it again
 CLEAR = 60.0      # metres every ship is lifted off her pad, more than the programme lets her sink again
 
 # Hulls only a scenario builds: the scenario to stage, and what it calls her. Her blocks are copied with `ship copy`,
@@ -112,6 +113,7 @@ class Subject:
         self.name, self.env, self.number, self.engine = name, env, number, None
         self.blocks, self.counted = None, True
         self.step = self.seen = self.height = None  # `seen`: when the log said she had reached that step
+        self.ticks = []  # (server tick, physics step), oldest first
         self.velocities = collections.deque()  # (physics step, velocity), newest last
 
     def settled(self):
@@ -119,6 +121,14 @@ class Subject:
         seconds, change = flight.STEADY
         before = [v for step, v in self.velocities if (self.step - step) * flight.STEP >= seconds]
         return bool(before) and math.dist(before[-1], self.velocities[-1][1]) < change
+
+    def kept_up(self):
+        """Whether the server ticked as it should for her since her ticks were last forgotten."""
+        if len(self.ticks) < 2:
+            return False
+        (tick, step), (last_tick, last_step) = self.ticks[0], self.ticks[-1]
+        slowest, fastest = (pace * (last_step - step) * flight.STEP for pace in flight.TICKS_A_SECOND)
+        return slowest <= last_tick - tick <= fastest
 
     def flown(self, since):
         """Seconds of her physics since a step, counting on for the moment since the log last spoke of her."""
@@ -190,19 +200,26 @@ class Watch:
         self.server, self.since, self.said = server, server.mark(), None
         self.subjects = {subject.engine: subject for subject in subjects}
         self.started, self.after = {}, after  # engine: the first step that counts
+        self.tick = None
 
     def update(self):
         end = self.server.mark()
         for line in self.server.lines[self.since:end]:
             if self.after and line.endswith(self.after):
                 self.after = None
+            found = re.search(r"\(tick (\d+)\)$", line)
+            if found:
+                self.tick = int(found.group(1))
             found = re.search(r"6 physics consumed: engineShip=(\d+) .*physTick=(\d+)", line)
             if found:
                 self.said = self.subjects.get(int(found.group(1)))
                 if self.said:
                     self.said.step, self.said.seen = int(found.group(2)), time.monotonic()
+                    if self.tick is not None:  # a hull without engines states no tick
+                        self.said.ticks.append((self.tick, self.said.step))
                     if not self.after:
                         self.started.setdefault(self.said.engine, self.said.step)
+                self.tick = None
             found = re.search(r"pose: at \(\S+, (\S+), .*\| v \((\S+), (\S+), (\S+)\) m/s", line)
             if found and self.said:
                 self.said.height, *velocity = map(float, found.groups())
@@ -293,6 +310,17 @@ def fly_group(server, subjects, group):
             settle(server, subjects)
 
 
+def wait_for_calm(server, subjects, seconds):
+    """Let a server that fell behind catch up, for at most this many seconds."""
+    limit = time.monotonic() + seconds
+    while time.monotonic() < limit:
+        for subject in subjects:
+            subject.ticks.clear()
+        poll(server, subjects, CALM)
+        if all(subject.kept_up() for subject in subjects if subject.ticks):
+            return
+
+
 def fly(server, subjects, run, commit, modules):
     lift(server, subjects)
     since = server.mark()
@@ -302,19 +330,24 @@ def fly(server, subjects, run, commit, modules):
                     f"{'' if subject.counted else ' counted=no'}")
     expect(server, f"FLIGHTBASE SHIP {subjects[-1].name} ", 30, since, "the server did not name the ships")
     named = [line for line in server.lines[since:] if "FLIGHTBASE SHIP" in line]
+    spare = AGAIN
     for group in flight.GROUPS:
-        for tried in range(TRIES):
-            if tried:
-                order(server, subjects, "estop")
-                settle(server, subjects)
+        while True:
+            began = time.monotonic()
             since = server.mark()
             fly_group(server, subjects, group)
             flown = flight.read_log(named + server.lines[since:], whole=False)
             spoilt = [bad for bad in (flight.spoilt(found, group) for found in flown) if bad]
             if not spoilt:
                 break
-        else:
-            raise Failed(f"flown {TRIES} times and never on a server that kept up: {spoilt[0]}")
+            spare -= time.monotonic() - began
+            began = time.monotonic()
+            order(server, subjects, "estop")
+            settle(server, subjects)
+            wait_for_calm(server, subjects, spare)
+            spare -= time.monotonic() - began
+            if spare <= 0:
+                raise Failed(f"flown again for {AGAIN:.0f} s and never on a server that kept up: {spoilt[0]}")
     for subject in subjects:
         server.send(f"say FLIGHTBASE END {subject.name}")
     if not server.wait(f"FLIGHTBASE END {subjects[-1].name}", 30):
