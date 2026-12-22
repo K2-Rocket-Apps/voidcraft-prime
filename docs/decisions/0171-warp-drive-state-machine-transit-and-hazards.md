@@ -299,12 +299,24 @@ another's.
   standing in her bubble; otherwise it is whoever is alive, in her dimension and inside her bubble: four blocks round
   her block extent and eight above it, in her own frame. That is what D1 always carried. Telling her crew by chat, the
   turbulence event and what is remembered of a player who disconnects used a second rule (the tightest hull within
-  three blocks), and now use this one. Who is carried is unchanged but for one thing: a player lying dead in the
-  bubble is not taken. A player in two bubbles is told of one ship: the one whose roster holds them, then one in warp,
-  then the smaller. `WarpHulls` allows for the tick or two by which a hull's published pose and her riders' positions
-  can disagree: a quarter of a second of her own speed is added to the box when her crew are told, never when they
-  are carried.
+  three blocks), and now use this one. A player lying dead in the bubble is not taken. `WarpHulls` allows for the tick
+  or two by which a hull's published pose and her riders' positions can disagree: a quarter of a second of her own
+  speed, and more by the player's own round trip up to ten ticks, is added to the box when her crew are told, never
+  when they are carried.
+- **A seat decides.** Whoever sits in a ship's seat is aboard that ship and no other. The bubble moves her hull alone,
+  so the pilot of a shuttle parked in it stays behind with the shuttle, is not on the roster, and is shown nothing.
+  Whoever rides anything else (a boat, a horse) in the bubble is stood up from it before she is moved, as a planet
+  crossing does, because a rider cannot be placed while it rides: rider and vehicle then both go with her.
+- **Of two bubbles, the nearer hull.** A player in two bubbles is told of one ship: the one whose roster or seat holds
+  them, then one in warp whose bubble holds them with no allowance for speed, then the one whose block extent they are
+  nearest, and only at the same distance the smaller. A shuttle parked on a deck does not take the crew round it.
+- **What a logout remembers is a place aboard her.** Where the player is read, if that is in her bubble; else where her
+  last move put them; else, at speed, the nearest point of her bubble. It is never a point she had already left.
 - **The roster is taken only as she is moved.** ENGAGE counts who is aboard for the log and keeps nothing.
+- **A ship that is gone holds nobody.** In transit she holds her crew by her roster, so a ship deleted there would go on
+  telling them of her tunnel. When the engine has had no pose for her for five ticks and is not moving her, she is
+  recovered as after a crash (`WARP-LOST`) and nobody is aboard her until she is found. If the engine no longer has
+  her at all, her drive is QUARANTINED at once and whoever she left in the corridor is put out on her lane.
 - **Leaving is a record (`WarpAudience`).** On the tick a player stops being aboard (they step off, are moved off,
   die, change dimension, fall out of the bubble, or she is lost) they are sent a record that names the ship and says
   they are not aboard her. It carries nothing else about her. Boarding a drive that is busy is told on the tick it
@@ -317,20 +329,28 @@ another's.
   nothing dropped out round them. What is drawn at a place, the departure seen from outside among it, is not touched.
   A record about another ship starts afresh whatever its request number. A leaving record about a ship the client is no
   longer following changes nothing.
-- **A lost server ends it in 2.5 s, not 10.** A busy drive's record is renewed every five server ticks (250 ms). The
-  limit is ten renewals. The longest server tick on record round a warp and its arrival is 2.07 s
-  (`verification/issue-43-warp/live/results/planet-jump/run-1-checks.txt`), and it can begin just as a renewal falls
-  due: 2.32 s without one, in which the tunnel must not blink out round the people in it. The renewal counts server
-  ticks rather than the warp clock, which a developer timescale slows (ADR-0059).
+  Someone told within a second that they are aboard again does not hear the same step of the drive begin twice.
+- **A silent server still ends it in ten seconds.** A busy drive's record is renewed every five server ticks (250 ms),
+  counted in server ticks rather than the warp clock, which a developer timescale slows (ADR-0059). The limit is for a
+  server that has stopped talking, and a leaver does not wait for it. This amendment first cut it to 2.5 s and review
+  put it back: single ticks of 4.67 s (`verification/2026-11-23-lan-playtest/latest.log`, right after a departure) and
+  4.75 s (`verification/warp-crew`) are on record round a warp, and the tunnel must not blink out round the people in
+  it. The hum now ends with the tunnel, and a tunnel that ended in silence does not come back to collapse.
+- **The pause menu is not silence.** A paused singleplayer game sends nothing, so the clock the display is drawn by
+  (`WarpClock`, read through `WarpClient.now()`) leaves out the time it was paused.
+
+Client and server must run the same build for the warp display: an older client refuses a version 3 record, and then
+shows its crew nothing of the warp. A client logs that once a connection.
 
 Deliberately unchanged: anyone in the bubble as she moves goes with her, so a player flying beside her within four
 blocks sees the spin-up and is carried. Someone who steps through the bubble in transit has two seconds to step back
 before they fall out, and sees the tunnel until they do. For ten seconds after a move the server puts back anyone it
 placed whom it finds off her (Amendment 3).
 
-Tests: `WarpAudienceTest` (23), `WarpCrewTest`, `WarpHullsTest`, `WarpLeavingTest` (14), `WarpCodecTest`. Live:
+Tests: `WarpAudienceTest`, `WarpCrewTest`, `WarpHullsTest`, `WarpLeavingTest`, `WarpClockTest`, `WarpCodecTest`. Live:
 `verification/warp-crew/leave.py`, a dedicated server with two real clients: stepping off while she charges, in the
-spin-up and in transit all passed on 2026-12-22 (`verification/warp-crew/README.md`).
+spin-up and in transit, entering warp in a boat, and the ship deleted in transit
+(`verification/warp-crew/README.md` has the runs and what they showed).
 
 ## Consequences
 

@@ -95,8 +95,13 @@ map. A player who disconnects in transit is put aboard on rejoining; one who die
 
 Her bubble is her hull's block extent with four blocks round it and eight above. That is also who is told anything about
 the warp: the strip, the spin-up, the tunnel, its sounds and the chat lines are for whoever is in the bubble, and they
-end the moment you leave it. **Step off while she charges or spins up** and you see her go from outside like anyone
-else. Hovering beside her within four blocks is still aboard: she takes you with her.
+end the moment you leave it (in transit, two seconds after you step out, which is the time you have to step back).
+**Step off while she charges or spins up** and you see her go from outside like anyone else. Hovering beside her within
+four blocks is still aboard: she takes you with her.
+
+If you sit in another ship's seat, you are aboard that ship: a shuttle parked on her deck is not taken, nor is its
+pilot. If you sit in a boat or on a horse, you are stood up as she goes, and both of you go with her. If she is deleted
+on her way, the tunnel ends and everyone she held is left in deep space on her lane.
 
 ## Hull visibility on arrival
 
@@ -131,8 +136,9 @@ cannot read is set aside and warp is held off for that run. Client switches: `-D
 ## Checking it live
 
 - `python3 verification/warp-crew/leave.py <name>`: a dedicated server and two real clients under Xvfb. One player
-  stays aboard for two warps; the other steps off and on while she charges, off in the spin-up, and off in transit. It
-  checks what each client was told and what it was drawing (ADR-0171 Amendment 7).
+  stays aboard; the other steps off and on while she charges, off in the spin-up, and, after entering the second warp
+  in a boat, off in transit. In a third warp she is deleted in transit. It checks what each client was told and what it
+  was drawing (ADR-0171 Amendment 7).
 - `verification/warp-crew/capture.sh`: one real client, who must still be aboard after an arrival and an emergency
   drop-out (Amendment 3).
 - `python3 verification/issue-43-warp/live/warp_live.py [hull]`: a dedicated server warps the hull Sol to Alpha
