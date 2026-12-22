@@ -12,7 +12,7 @@ import java.util.Objects;
 public record SystemsEnvironment(List<Integer> words) {
 
     /** How many words travel. */
-    public static final int WORDS = 11;
+    public static final int WORDS = 15;
 
     public SystemsEnvironment {
         Objects.requireNonNull(words, "words");

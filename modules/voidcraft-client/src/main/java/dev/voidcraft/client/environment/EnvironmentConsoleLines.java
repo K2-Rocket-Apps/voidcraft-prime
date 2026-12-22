@@ -63,6 +63,17 @@ public final class EnvironmentConsoleLines {
             lines.add(new Line("voidcraft.environment.console.shelter",
                     List.of(Integer.toString((sheltered + 5) / 10)), 0));
         }
+        int flare = words[EnvironmentReadout.WORD_FLARE];
+        if (flare > 0) {
+            lines.add(new Line(flare == 2 ? "voidcraft.environment.console.flare_active"
+                    : "voidcraft.environment.console.flare_warning",
+                    List.of(Integer.toString(words[EnvironmentReadout.WORD_FLARE_SECONDS])), flare == 2 ? 2 : 1));
+        }
+        int shadowed = words[EnvironmentReadout.WORD_SHADOW_PERMILLE];
+        if (shadowed > 0) {
+            lines.add(new Line("voidcraft.environment.console.shadow",
+                    List.of(Integer.toString((shadowed + 5) / 10)), 0));
+        }
         return List.copyOf(lines);
     }
 }

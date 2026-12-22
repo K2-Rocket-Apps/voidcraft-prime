@@ -140,6 +140,8 @@ public final class ShipConditionDerivation {
                 new ShipAlertCondition(ShipAlertKind.HULL_HEAT, Optional.empty(), level(severity))));
         readout.radiationSeverity().ifPresent(severity -> out.add(
                 new ShipAlertCondition(ShipAlertKind.RADIATION_EXPOSURE, Optional.empty(), level(severity))));
+        readout.flareSeverity().ifPresent(severity -> out.add(
+                new ShipAlertCondition(ShipAlertKind.SOLAR_FLARE, Optional.empty(), level(severity))));
     }
 
     private static AlertLevel level(EnvironmentReadout.Severity severity) {

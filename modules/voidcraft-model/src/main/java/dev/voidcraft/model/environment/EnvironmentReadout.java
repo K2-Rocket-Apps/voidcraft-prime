@@ -21,6 +21,9 @@ import java.util.Optional;
  * @param hullBand the hull's band
  * @param radiationBand the crew's band
  * @param shelter what screens the ship, if anything
+ * @param flare a flare on the brightest flaring star, warned or erupting
+ * @param shadowPermille how much starlight a planet blocks
+ * @param hottestCelsius the hottest compartment, or the interior when there are none
  */
 public record EnvironmentReadout(
         double solarMultiples,
@@ -36,7 +39,20 @@ public record EnvironmentReadout(
         int radiationBlockPermille,
         ThermalBand hullBand,
         RadiationBand radiationBand,
-        Optional<ShelterStatus> shelter) {
+        Optional<ShelterStatus> shelter,
+        Optional<FlareStatus> flare,
+        int shadowPermille,
+        double hottestCelsius) {
+
+    /** A readout with no flare, shadow or separate compartment temperature. */
+    public EnvironmentReadout(double solarMultiples, double unshelteredSolar, int radiationIndexPermille,
+            double externalNanoGrayPerSecond, double crewNanoGrayPerSecond, long doseNanoGray, boolean irradiating,
+            double hullCelsius, double interiorCelsius, int thermalBlockPermille, int radiationBlockPermille,
+            ThermalBand hullBand, RadiationBand radiationBand, Optional<ShelterStatus> shelter) {
+        this(solarMultiples, unshelteredSolar, radiationIndexPermille, externalNanoGrayPerSecond,
+                crewNanoGrayPerSecond, doseNanoGray, irradiating, hullCelsius, interiorCelsius, thermalBlockPermille,
+                radiationBlockPermille, hullBand, radiationBand, shelter, Optional.empty(), 0, interiorCelsius);
+    }
 
     /** How urgently a warning should read. */
     public enum Severity {
@@ -60,13 +76,20 @@ public record EnvironmentReadout(
     public static final int WORD_RADIATION_BLOCK = 8;
     public static final int WORD_SHELTER_PERMILLE = 9;
     public static final int WORD_RADIATION_BAND = 10;
+    /** 0 quiet, 1 flare warned, 2 flare erupting. */
+    public static final int WORD_FLARE = 11;
+    /** Seconds until the eruption, or until it ends. */
+    public static final int WORD_FLARE_SECONDS = 12;
+    public static final int WORD_SHADOW_PERMILLE = 13;
+    public static final int WORD_HOTTEST_CELSIUS = 14;
     /** How many console words a readout takes. */
-    public static final int WORDS = 11;
+    public static final int WORDS = 15;
 
     public EnvironmentReadout {
         Objects.requireNonNull(hullBand, "hullBand");
         Objects.requireNonNull(radiationBand, "radiationBand");
         Objects.requireNonNull(shelter, "shelter");
+        Objects.requireNonNull(flare, "flare");
     }
 
     /**
@@ -97,7 +120,10 @@ public record EnvironmentReadout(
                 reading.protection().radiationBlockPermille(),
                 tick.hullBand(),
                 tick.radiationBand(),
-                exposure.shelter());
+                exposure.shelter(),
+                exposure.context().flare(),
+                exposure.context().shadowPermille(),
+                tick.thermal().interiorCelsius());
     }
 
     /**
@@ -134,6 +160,15 @@ public record EnvironmentReadout(
     }
 
     /**
+     * The flare warning: caution while warned, warning while erupting.
+     *
+     * @return empty while the star is quiet
+     */
+    public Optional<Severity> flareSeverity() {
+        return flare.map(status -> status.stage() == FlareStatus.Stage.ACTIVE ? Severity.WARNING : Severity.CAUTION);
+    }
+
+    /**
      * The readout as console words, each inside a vanilla menu short.
      *
      * @return {@link #WORDS} words
@@ -151,6 +186,10 @@ public record EnvironmentReadout(
         words[WORD_RADIATION_BLOCK] = radiationBlockPermille;
         words[WORD_SHELTER_PERMILLE] = shelter.map(ShelterStatus::coveragePermille).orElse(0);
         words[WORD_RADIATION_BAND] = radiationBand.ordinal();
+        words[WORD_FLARE] = flare.map(status -> status.stage() == FlareStatus.Stage.ACTIVE ? 2 : 1).orElse(0);
+        words[WORD_FLARE_SECONDS] = flare.map(status -> word(status.ticksRemaining() / 20.0)).orElse(0);
+        words[WORD_SHADOW_PERMILLE] = shadowPermille;
+        words[WORD_HOTTEST_CELSIUS] = word(hottestCelsius);
         return words;
     }
 

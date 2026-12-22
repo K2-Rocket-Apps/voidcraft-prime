@@ -80,7 +80,8 @@ public record ShipCondition(
     public static AlertLevel levelIgnoringEnvironment(List<ShipAlertCondition> causes) {
         return levelOf(causes.stream()
                 .filter(cause -> cause.kind() != ShipAlertKind.HULL_HEAT
-                        && cause.kind() != ShipAlertKind.RADIATION_EXPOSURE)
+                        && cause.kind() != ShipAlertKind.RADIATION_EXPOSURE
+                        && cause.kind() != ShipAlertKind.SOLAR_FLARE)
                 .toList());
     }
 

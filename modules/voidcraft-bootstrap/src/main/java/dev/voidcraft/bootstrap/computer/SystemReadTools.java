@@ -130,6 +130,13 @@ final class SystemReadTools {
                 .put("radiationShieldPercent", r.radiationBlockPermille() / 10)
                 .put("heat", words(r.hullBand()))
                 .put("radiation", words(r.radiationBand()));
+        r.flare().ifPresent(flare -> body.put("solarFlare", JsonValue.object()
+                .put("stage", words(flare.stage()))
+                .put("seconds", flare.ticksRemaining() / 20)
+                .build()));
+        if (r.shadowPermille() > 0) {
+            body.put("planetShadowPercent", r.shadowPermille() / 10);
+        }
         r.shelter().ifPresent(shelter -> body.put("shelter", JsonValue.object()
                 .put("name", shelter.label())
                 .put("coveragePercent", shelter.coveragePermille() / 10)

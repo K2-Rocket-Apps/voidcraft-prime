@@ -272,7 +272,11 @@ public enum ShipAlertKind {
 
     /** ADR-0180: the crew is being irradiated. */
     RADIATION_EXPOSURE(AlertLevel.CAUTION, AlertLevel.CRITICAL, SubjectType.NONE, 0, Visibility.ANNOUNCED,
-            CommandDomain.COMMAND, CommandDomain.SHIELDS, CommandDomain.FLIGHT);
+            CommandDomain.COMMAND, CommandDomain.SHIELDS, CommandDomain.FLIGHT),
+
+    /** ENV-F1: a stellar flare is coming or erupting. */
+    SOLAR_FLARE(AlertLevel.CAUTION, AlertLevel.WARNING, SubjectType.NONE, 0, Visibility.ANNOUNCED,
+            CommandDomain.COMMAND, CommandDomain.SHIELDS, CommandDomain.FLIGHT, CommandDomain.SENSORS);
 
     /** The translation key prefix every kind's display name is under. */
     public static final String TRANSLATION_PREFIX = "voidcraft.ship_alert.";
