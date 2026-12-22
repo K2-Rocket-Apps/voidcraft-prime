@@ -20,7 +20,10 @@ import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipFault;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipEpoch;
+import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockCell;
@@ -82,6 +85,7 @@ class PhysicalStationBindingTest {
     private static final DimensionKey OVERWORLD = new DimensionKey("minecraft", "overworld");
     private static final ShipKey SHIP_KEY = new ShipKey(1);
     private static final ActorKey PILOT = new ActorKey(9);
+    private static final ActorKey RELIEF = new ActorKey(10);
 
     /**
      * The shipyard region the level actually stores this ship's blocks in.
@@ -113,6 +117,7 @@ class PhysicalStationBindingTest {
     private boolean proximityRefuses;
     private int worldSpaceLookups;
     private long tick = 1L;
+    private ShipLifecycleState state = ShipLifecycleState.ACTIVE;
 
     /**
      * A ship the test can move and unload, exposing both locator lookups the way the live adapter
@@ -769,6 +774,109 @@ class PhysicalStationBindingTest {
 
         assertTrue(protocol.leaseOf(session).isEmpty(),
                 "a console must not renew a lease for an operator who is no longer at it");
+    }
+
+    @Test
+    @DisplayName("a pilot still at the open Helm has it back after a warp moves the ship, once she is placed aboard")
+    void aMoveOfTheShipGivesTheOpenConsoleBack() {
+        PhysicalStationHost helm = seatedHelm();
+        proximityVerdict = ProximityVerdict.OUT_OF_RANGE;
+        moveShip();
+
+        assertEquals(List.of(), consoleTick(helm, true), "the crew are placed after the ship");
+        proximityVerdict = ProximityVerdict.WITHIN;
+        assertEquals(List.of(PILOT), consoleTick(helm, true));
+
+        SessionKey session = helm.sessionOf(PILOT).orElseThrow();
+        assertEquals(helm.station(), protocol.leaseOf(session).map(lease -> lease.station()));
+        assertEquals(List.of(), consoleTick(helm, true), "she is seated once");
+    }
+
+    @Test
+    @DisplayName("a pilot who closed the Helm during the move is not seated again")
+    void aMoveDoesNotSeatSomebodyWhoLeft() {
+        PhysicalStationHost helm = seatedHelm();
+        moveShip();
+        assertEquals(List.of(), consoleTick(helm, false));
+        assertEquals(List.of(), consoleTick(helm, true));
+        assertEquals(0, protocol.leaseCount(), "nobody holds the Helm");
+    }
+
+    @Test
+    @DisplayName("a session closed for any other reason is not given back")
+    void onlyAMoveOfTheShipGivesASeatBack() {
+        PhysicalStationHost helm = seatedHelm();
+        gateway.closeSession(helm.sessionOf(PILOT).orElseThrow(), stamp());
+        assertEquals(List.of(), consoleTick(helm, true));
+        moveShip();
+        assertEquals(List.of(), consoleTick(helm, true), "her seat ended before the ship moved");
+    }
+
+    @Test
+    @DisplayName("a pilot who is never placed back within reach is given up after five seconds")
+    void aCarriedSeatIsNotOwedForever() {
+        PhysicalStationHost helm = seatedHelm();
+        proximityVerdict = ProximityVerdict.OUT_OF_RANGE;
+        moveShip();
+        for (int i = 0; i <= 101; i++) {
+            consoleTick(helm, true);
+        }
+        proximityVerdict = ProximityVerdict.WITHIN;
+        assertEquals(List.of(), consoleTick(helm, true));
+    }
+
+    @Test
+    @DisplayName("a warp gives the Helm back to whoever was flying, not to an open screen that had lost it")
+    void aMoveGivesTheHelmBackToItsHolder() {
+        PhysicalStationHost helm = seatedHelm();
+        gateway.release(helm.sessionOf(PILOT).orElseThrow(), stamp());
+        assertTrue(helm.seat(gateway, RELIEF, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        consoleTick(helm, true);
+
+        moveShip();
+
+        assertEquals(List.of(RELIEF), consoleTick(helm, true));
+        assertEquals(1, protocol.leaseCount());
+    }
+
+    @Test
+    @DisplayName("somebody who takes the Helm first after a warp keeps it, and it is not taken when they leave")
+    void aHelmTakenAfterTheMoveIsNotOwed() {
+        PhysicalStationHost helm = seatedHelm();
+        consoleTick(helm, true);
+        moveShip();
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        assertTrue(helm.seat(gateway, RELIEF, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+
+        assertEquals(List.of(), consoleTick(helm, true));
+        helm.leave(gateway, RELIEF, stamp());
+        assertEquals(List.of(), consoleTick(helm, true));
+    }
+
+    private PhysicalStationHost seatedHelm() {
+        PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        return helm;
+    }
+
+    /** What a warp's move does: the lifecycle fence ends her leases, and she comes back a later incarnation. */
+    private void moveShip() {
+        for (ShipLifecycleState to : List.of(ShipLifecycleState.QUIESCING, ShipLifecycleState.SUSPENDED,
+                ShipLifecycleState.RECONCILING, ShipLifecycleState.ACTIVE)) {
+            ShipHandle before = ship;
+            ship = new ShipHandle(SHIP_KEY, before.epoch().next());
+            protocol.onLifecycleTransition(new ShipLifecycleTransition(before, ship, state, to,
+                    LifecycleReason.DIMENSION_CHANGED, stamp()));
+            state = to;
+        }
+    }
+
+    private List<ActorKey> consoleTick(PhysicalStationHost console, boolean attending) {
+        TickStamp now = stamp();
+        console.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
+        console.holdSeats(gateway, now);
+        return console.reseatCarried(gateway, OVERWORLD, CONSOLE_CELL, now, actor -> attending);
     }
 
     private TickStamp stamp() {

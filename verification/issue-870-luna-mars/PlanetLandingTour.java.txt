@@ -1,0 +1,533 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.bridge.HelmConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.navigation.HelmNavigationMapScreen;
+import dev.voidcraft.adapter.fabric.client.navigation.NavMapClient;
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.contract.navigation.NavMapView;
+import dev.voidcraft.model.warp.Warp;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for Issue #870 / ADR-0170 A7: a pilot who picks Luna or Mars itself on the star map must
+ * end on its ground. It lives in {@code verification/issue-870-luna-mars/} as a {@code .java.txt}; {@code live.py}
+ * copies it in for one run and takes it out again.
+ *
+ * <p>It plays as a player: a singleplayer world, an Endeavour, sent to space with her pilot aboard, the Helm opened,
+ * the body picked with the map's own keys, GO THERE pressed, the warp confirmed and engaged from the Helm. Nothing
+ * asks for the orbit entry but the game (LANDING_CANCEL=1 cancels that entry, then presses the map's ENTER ORBIT). In
+ * the body's world Down is held on the Helm until she stands on the ground.
+ */
+public final class PlanetLandingTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/planet-landing-tour");
+    private static final String TAG = "LANDTOUR";
+
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+    /** The Helm console, and where a player stands to use it (EndeavourHull.HELM). */
+    private static final int[] HELM = {-2, 2, 16};
+    private static final double[] HELM_FEET = {-1.5, 2.0, 15.2};
+    /** The body's chart path below Sol, from its parent down, and its surface world. */
+    private static final String BODY = Optional.ofNullable(System.getenv("LANDING_BODY")).orElse("luna");
+    private static final List<String> PATH = BODY.equals("luna") ? List.of("sol/earth", "sol/earth/luna")
+            : List.of("sol/" + BODY);
+    private static final boolean CANCEL = "1".equals(System.getenv("LANDING_CANCEL"));
+
+    private static final List<Step> STEPS = new ArrayList<>();
+
+    private static Phase phase = Phase.TITLE;
+    private static int waitTicks;
+    private static int findAttempts;
+    private static int stepIndex;
+    private static int stepAttempts;
+    private static long endeavourId;
+    private static int originX;
+    private static int originY;
+    private static int originZ;
+    private static int watchTicks;
+    private static int stillTicks;
+    private static double lastY;
+    private static volatile boolean listening;
+    private static volatile boolean asked;
+
+    private PlanetLandingTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed body={} cancel={}", TAG, BODY, CANCEL);
+        ClientTickEvents.END_CLIENT_TICK.register(PlanetLandingTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (listening) {
+                for (String line : message.getString().split("\\n")) {
+                    LOGGER.info("{} reply overlay={}: {}", TAG, overlay, line);
+                    asked |= line.contains("entering orbit");
+                }
+            }
+        });
+    }
+
+    private enum Phase { TITLE, JOIN, START, FIND, RUN, WATCH, DONE }
+
+    private record Step(String label, int delayTicks, int attempts, BooleanSupplier action) {
+    }
+
+    private static void tick(Minecraft client) {
+        if (phase == Phase.WATCH) {
+            watch(client);
+        }
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        switch (phase) {
+            case TITLE -> createWorld(client);
+            case JOIN -> join(client);
+            case START -> start(client);
+            case FIND -> find(client);
+            case RUN -> next();
+            case WATCH, DONE -> { }
+        }
+    }
+
+    private static void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
+        LOGGER.info("{} creating a superflat world", TAG);
+        client.createWorldOpenFlows().createFreshLevel("planet-landing",
+                new LevelSettings("planet-landing", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(151L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private static void join(Minecraft client) {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "time set noon");
+        command(client, "tp @s 0 -60 0 0 0");
+        phase = Phase.START;
+        waitTicks = 100;
+    }
+
+    private static void start(Minecraft client) {
+        listening = true;
+        command(client, "voidcraftdev ship spawn endeavour 0 -60 30");
+        phase = Phase.FIND;
+        waitTicks = 200;
+    }
+
+    /** The Endeavour near the player: she has a new client id and shipyard after every change of dimension. */
+    private static boolean locate(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return false;
+        }
+        Vec3 at = client.player.position();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 100, at.z - 300, at.x + 300, at.y + 100, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            if (box != null && box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavourId = ship.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} found Endeavour ship {} origin=({},{},{}) in {}", TAG, endeavourId, originX, originY,
+                        originZ, dimension(client));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void find(Minecraft client) {
+        if (locate(client)) {
+            script(client);
+            phase = Phase.RUN;
+            waitTicks = 100;
+        } else if (++findAttempts > 90) {
+            LOGGER.error("{} FAILED no Endeavour-sized ship near the player", TAG);
+            phase = Phase.DONE;
+        } else {
+            waitTicks = 40;
+        }
+    }
+
+    private static String dimension(Minecraft client) {
+        return client.level == null ? "none" : client.level.dimension().location().toString();
+    }
+
+    private static void next() {
+        if (stepIndex >= STEPS.size()) {
+            LOGGER.info("{} coming down; watching", TAG);
+            phase = Phase.WATCH;
+            return;
+        }
+        Step step = STEPS.get(stepIndex);
+        if (stepAttempts == 0) {
+            LOGGER.info("{} step {}", TAG, step.label());
+        }
+        boolean done;
+        try {
+            done = step.action().getAsBoolean();
+        } catch (RuntimeException failure) {
+            LOGGER.error("{} FAILED step {} threw", TAG, step.label(), failure);
+            phase = Phase.DONE;
+            return;
+        }
+        stepAttempts++;
+        if (!done && stepAttempts < step.attempts()) {
+            waitTicks = step.delayTicks();
+            return;
+        }
+        if (!done) {
+            LOGGER.error("{} FAILED {} after {} attempts", TAG, step.label(), stepAttempts);
+            grab(Minecraft.getInstance(), BODY + "-failed-" + step.label());
+            phase = Phase.DONE;
+            return;
+        }
+        stepIndex++;
+        stepAttempts = 0;
+        waitTicks = Math.max(waitTicks, step.delayTicks());
+    }
+
+    private static void script(Minecraft client) {
+        add("stand", 60, () -> standAtHelm(client));
+        add("to-space", 100, () -> command(client, "voidcraftdev ship space here"));
+        until("in-space", 20, 120, () -> dimension(client).equals("voidcraft:space") && locate(client));
+        add("settle", 100, () -> { });
+        until("found-in-space", 20, 20, () -> locate(client));
+        openHelm(client);
+        add("nav-page", 20, () -> pressKey(client, "voidcraft.helm.page.nav"));
+        add("star-map", 40, () -> pressKey(client, "voidcraft.helm.star_map"));
+        pickBody(client);
+        add("routed", 20, () -> grab(client, BODY + "-1-star-map"));
+        until("go-there", 40, 30, () -> pressKey(client, "screen.voidcraft.nav_map.go_warp"));
+        until("arming", 20, 30, () -> warp() != Warp.State.IDLE);
+        until("confirm", 60, 60, () -> {
+            command(client, "warp confirm");
+            return warp() == Warp.State.READY || warp() == Warp.State.CHARGING;
+        });
+        until("engage", 40, 120, () -> {
+            if (warp() == Warp.State.READY) {
+                command(client, "warp engage");
+            }
+            return warp() == Warp.State.ENGAGING || warp() == Warp.State.TRANSIT;
+        });
+        until("out-of-warp", 5, 2_400, () -> warp() == Warp.State.COOLDOWN || warp() == Warp.State.IDLE);
+        if (CANCEL) {
+            until("entry-asked", 1, 200, () -> asked);
+            add("cancel-entry", 60, () -> command(client, "helm orbit cancel"));
+            add("still-beside-her", 1, () -> LOGGER.info("{} after cancel: {}", TAG, dimension(client)));
+            openHelm(client);
+            add("nav-page-again", 10, () -> pressKey(client, "voidcraft.helm.page.nav"));
+            add("star-map-again", 20, () -> pressKey(client, "voidcraft.helm.star_map"));
+            pickBody(client);
+            add("enter-orbit-shot", 5, () -> grab(client, BODY + "-2-enter-orbit"));
+            until("enter-orbit-key", 20, 5, () -> pressKey(client, "screen.voidcraft.nav_map.go_orbit"));
+        } else {
+            add("arrived", 10, () -> grab(client, BODY + "-2-arrived"));
+        }
+        until("in-orbit", 20, 75, () -> dimension(client).equals("voidcraft:" + BODY));
+        add("orbit-settle", 100, () -> { });
+        until("found-in-orbit", 20, 60, () -> locate(client));
+        openHelm(client);
+        add("orbit-shot", 5, () -> grab(client, BODY + "-3-orbit"));
+        add("flight-page", 20, () -> pressKey(client, "voidcraft.helm.page.flight"));
+        until("fine-hover", 40, 5, () -> {
+            if (client.player.containerMenu instanceof HelmConsoleMenu menu
+                    && (menu.status(BridgeStationBlockEntity.HELM_IDX_ASSISTS)
+                    & BridgeStationBlockEntity.HELM_ASSIST_FINE_HOVER) != 0) {
+                return true;
+            }
+            pressKey(client, "voidcraft.helm.fine_hover");
+            return false;
+        });
+        add("throttle-click", 4, () -> mouseOnSlider(client, 1.0, "click"));
+        add("throttle-release", 20, () -> mouseOnSlider(client, 1.0, "release"));
+        add("down", 100, () -> {
+            pressKey(client, "voidcraft.helm.down");
+            status(client);
+        });
+    }
+
+    /** Up to Sol, then down the chart to the body, with the map's own keys. */
+    private static void pickBody(Minecraft client) {
+        until("at-sol", 10, 40, () -> {
+            if (view().filter(view -> view.focus().key().path().equals("sol")).isPresent()) {
+                return true;
+            }
+            mapKey(client, GLFW.GLFW_KEY_BACKSPACE);
+            return false;
+        });
+        for (int i = 0; i < PATH.size(); i++) {
+            String path = PATH.get(i);
+            until("select-" + path, 10, 80, () -> {
+                if (selected(path)) {
+                    return true;
+                }
+                mapKey(client, GLFW.GLFW_KEY_TAB);
+                return false;
+            });
+            if (i < PATH.size() - 1) {
+                add("open-" + path, 20, () -> mapKey(client, GLFW.GLFW_KEY_ENTER));
+            }
+        }
+    }
+
+    private static void openHelm(Minecraft client) {
+        until("open-helm", 20, 20, () -> {
+            if (client.screen instanceof HelmConsoleScreen) {
+                return true;
+            }
+            if (client.screen != null) {
+                client.screen.onClose();
+                return client.screen instanceof HelmConsoleScreen;
+            }
+            // The server ignores a use until the client has answered a teleport: stand and press on different attempts.
+            if (stepAttempts % 3 == 2) {
+                locate(client);
+                standAtHelm(client);
+            } else {
+                use(client, HELM, Direction.NORTH);
+            }
+            return false;
+        });
+    }
+
+    private static void standAtHelm(Minecraft client) {
+        stand(client, HELM_FEET, new double[] {HELM[0] + 0.5, HELM[1] + 0.5, HELM[2] + 0.5});
+    }
+
+    private static Optional<NavMapView> view() {
+        return NavMapClient.view();
+    }
+
+    private static boolean selected(String path) {
+        return view().flatMap(NavMapView::selection).filter(selection -> selection.place().key().path().equals(path)
+                && !selection.options().isEmpty()).isPresent();
+    }
+
+    private static void mapKey(Minecraft client, int key) {
+        if (client.screen instanceof HelmNavigationMapScreen screen) {
+            screen.keyPressed(key, 0, 0);
+        }
+    }
+
+    private static Warp.State warp() {
+        return WarpClient.visuals().current().state();
+    }
+
+    /** Every five seconds on the way down; the end is ten seconds at rest with the ground under her. */
+    private static void watch(Minecraft client) {
+        if (client.player == null || client.level == null || ++watchTicks % 20 != 0) {
+            return;
+        }
+        Vec3 at = client.player.position();
+        BlockPos feet = client.player.blockPosition();
+        // The open ground beside her: her own hull is not in the world's heightmap.
+        BlockPos beside = feet.offset(40, 0, 0);
+        int ground = client.level.getHeight(Heightmap.Types.WORLD_SURFACE, beside.getX(), beside.getZ());
+        stillTicks = Math.abs(at.y - lastY) < 0.05 ? stillTicks + 20 : 0;
+        lastY = at.y;
+        if (watchTicks % 100 == 0 || stillTicks == 200) {
+            LOGGER.info("{} DESCENT t={}s dim={} y={} groundTop={} block={} screen={}", TAG, watchTicks / 20,
+                    dimension(client), String.format(Locale.ROOT, "%.1f", at.y), ground,
+                    client.level.getBlockState(beside.atY(ground - 1)).getBlock(),
+                    client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+        }
+        boolean landed = stillTicks >= 200 && at.y < 400 && dimension(client).equals("voidcraft:" + BODY);
+        if (!landed && watchTicks < 20 * 900) {
+            return;
+        }
+        LOGGER.info("{} {} body={} y={} groundTop={}", TAG, landed ? "LANDED" : "FAILED not landed", BODY,
+                String.format(Locale.ROOT, "%.1f", at.y), ground);
+        grab(client, BODY + "-4-landed-helm");
+        phase = Phase.RUN;
+        STEPS.clear();
+        stepIndex = 0;
+        add("step-out", 100, () -> {
+            client.player.closeContainer();
+            client.player.getAbilities().flying = true;
+            client.player.onUpdateAbilities();
+            command(client, String.format(Locale.ROOT, "tp @s %.1f %d %.1f 90 20", at.x + 60, ground + 22, at.z));
+        });
+        add("outside", 40, () -> grab(client, BODY + "-5-landed-outside"));
+        add("finish", 20, () -> {
+            LOGGER.info("{} DONE landed={}", TAG, landed);
+            phase = Phase.DONE;
+        });
+    }
+
+    private static void status(Minecraft client) {
+        if (client.player.containerMenu instanceof HelmConsoleMenu menu) {
+            LOGGER.info("{} HELM throttle={} token={}", TAG,
+                    menu.status(BridgeStationBlockEntity.HELM_IDX_THROTTLE_PERMILLE),
+                    menu.status(BridgeStationBlockEntity.HELM_IDX_TOKEN_HELD));
+        } else {
+            LOGGER.info("{} HELM no menu open", TAG);
+        }
+    }
+
+    private static void mouseOnSlider(Minecraft client, double share, String what) {
+        if (!(client.screen instanceof HelmConsoleScreen screen)) {
+            LOGGER.info("{} SLIDER no Helm screen for {}", TAG, what);
+            return;
+        }
+        try {
+            int left = (int) field(screen, "leftPos");
+            int top = (int) field(screen, "topPos");
+            HelmConsolePanel.Slot slider = HelmConsolePanel.throttleSlider();
+            double x = left + slider.x() + share * (slider.width() - 1);
+            double y = top + slider.y() + slider.height() / 2.0;
+            boolean handled = "click".equals(what) ? screen.mouseClicked(x, y, 0) : screen.mouseReleased(x, y, 0);
+            LOGGER.info("{} SLIDER {} at {} handled={}", TAG, what, share, handled);
+        } catch (ReflectiveOperationException failure) {
+            LOGGER.warn("{} SLIDER unreadable: {}", TAG, failure.toString());
+        }
+    }
+
+    private static void add(String label, int delay, Runnable action) {
+        STEPS.add(new Step(label, delay, 1, () -> {
+            action.run();
+            return true;
+        }));
+    }
+
+    private static void until(String label, int delay, int attempts, BooleanSupplier action) {
+        STEPS.add(new Step(label, delay, attempts, action));
+    }
+
+    private static Object field(Object owner, String name) throws ReflectiveOperationException {
+        Class<?> type = owner.getClass();
+        while (type != null) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(owner);
+            } catch (NoSuchFieldException missing) {
+                type = type.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    private static boolean pressKey(Minecraft client, String labelKey) {
+        if (client.screen != null) {
+            for (var child : client.screen.children()) {
+                if (child instanceof Button button && labelKey.equals(labelKey(button)) && button.visible
+                        && button.active) {
+                    button.onPress();
+                    LOGGER.info("{} KEY {} pressed", TAG, labelKey);
+                    return true;
+                }
+            }
+        }
+        LOGGER.info("{} KEY {} not on screen ({})", TAG, labelKey,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+        return false;
+    }
+
+    private static String labelKey(Button button) {
+        return button.getMessage().getContents() instanceof TranslatableContents translatable
+                ? translatable.getKey() : button.getMessage().getString();
+    }
+
+    private static void stand(Minecraft client, double[] feet, double[] target) {
+        Optional<Vector3d> from = shipWorld(client, feet[0], feet[1], feet[2]);
+        Optional<Vector3d> to = shipWorld(client, target[0], target[1], target[2]);
+        if (from.isEmpty() || to.isEmpty()) {
+            LOGGER.warn("{} no transform for the Endeavour", TAG);
+            return;
+        }
+        Vector3d at = from.get();
+        Vector3d look = to.get();
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z, yaw, pitch));
+    }
+
+    private static void use(Minecraft client, int[] cell, Direction face) {
+        BlockPos pos = new BlockPos(originX + cell[0], originY + cell[1], originZ + cell[2]);
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        InteractionResult result = client.gameMode.useItemOn(
+                client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+        client.player.swing(InteractionHand.MAIN_HAND);
+        LOGGER.info("{} use {} -> {} screen={}", TAG, pos, result,
+                client.screen == null ? "none" : client.screen.getClass().getSimpleName());
+    }
+
+    private static Optional<Vector3d> shipWorld(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavourId);
+        return transform.map(matrix -> matrix.transformPosition(
+                new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private static void command(Minecraft client, String command) {
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand(command);
+            LOGGER.info("{} command /{}", TAG, command);
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> { });
+        LOGGER.info("{} shot {}", TAG, name);
+    }
+}

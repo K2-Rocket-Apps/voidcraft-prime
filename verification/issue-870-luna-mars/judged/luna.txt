@@ -1,0 +1,32 @@
+[21:55:12] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp drive armed for Luna. Checking her systems.
+[21:55:12] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp coils charging.
+[21:55:15] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Engineering confirms the warp drive.
+[21:55:21] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp field charged. Awaiting Engineering's confirmation.
+[21:55:22] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Engaging. Warp to Luna.
+[21:55:25] (voidcraft/warp) WARP-DEPART ship=ship#1 request=1 slot=0
+[21:55:25] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] We are at warp.
+[21:55:25] (voidcraft/station) RESEATED the pilot at the helm after the ship moved
+[21:55:32] (voidcraft/warp) WARP-ARRIVE ship=ship#1 request=1 reached=1000 at=WorldPoint[x=1429982.4367209794, y=128.5, z=312039.078414763]
+[21:55:32] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Dropping out of warp. Welcome to Luna.
+[21:55:32] (voidcraft/station) RESEATED the pilot at the helm after the ship moved
+[21:55:32] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Warp coils cooled. The drive is ready to arm.
+[21:55:33] (voidcraft/warp) WARP-PLANET-ENTRY ship=ship#1 body=voidcraft:sol/earth/luna target=beneath pilot=the pilot ack=ACCEPTED
+[21:55:33] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=false: [WARP] Out of warp beside Luna: entering orbit.
+[21:55:33] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=QUEUED refusal=NONE queue=1 work=0/0 region=SPACE to=1 request accepted
+[21:55:33] (voidcraft/planet) PLANET-REQUEST request enter-orbit sol/earth/luna ship 1 by the pilot: accepted #1
+[21:55:38] (voidcraft/planet) PLANET-COST transfer=1 direction=DESCEND outcome=DESTINATION admitToInvokeTicks=38 invokeToTerminalTicks=34 nativeMs=117.6681 scopedSaveMs=712.2634 journalBytes=198 wallMs=5096.5329
+[21:55:38] (voidcraft/planet) PLANET-PROGRESS ship=1 request=1 phase=ARRIVED refusal=NONE queue=0 work=0/0 region=UPPER_ORBIT to=1 in upper orbit, flying relative to the planet
+[21:55:38] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=true: Captured by Luna: upper orbit, flying relative to the planet
+[21:55:53] (voidcraft/planet-landing-tour) LANDTOUR KEY voidcraft.helm.down pressed
+[21:55:59] (voidcraft/planet-landing-tour) LANDTOUR coming down; watching
+[21:56:04] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=5s dim=voidcraft:luna y=11775.9 groundTop=68 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[21:56:44] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=45s dim=voidcraft:luna y=9967.3 groundTop=69 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[21:57:18] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=true: Low orbit
+[21:57:24] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=85s dim=voidcraft:luna y=5836.0 groundTop=73 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[21:58:04] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=125s dim=voidcraft:luna y=2519.7 groundTop=69 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[21:58:44] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=165s dim=voidcraft:luna y=870.3 groundTop=65 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[21:59:04] (voidcraft/planet-landing-tour) LANDTOUR reply overlay=true: Surface approach: below 512 m
+[21:59:24] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=205s dim=voidcraft:luna y=380.7 groundTop=70 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[22:00:04] (voidcraft/planet-landing-tour) LANDTOUR DESCENT t=245s dim=voidcraft:luna y=73.0 groundTop=73 block=Block{minecraft:light_gray_concrete} screen=HelmConsoleScreen
+[22:00:31] (voidcraft/planet-landing-tour) LANDTOUR LANDED body=luna y=71.4 groundTop=73
+[22:00:38] (voidcraft/planet-landing-tour) LANDTOUR DONE landed=true

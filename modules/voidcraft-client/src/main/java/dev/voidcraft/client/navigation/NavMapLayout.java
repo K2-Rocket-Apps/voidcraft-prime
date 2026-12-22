@@ -1,6 +1,9 @@
 package dev.voidcraft.client.navigation;
 
 import dev.voidcraft.contract.navigation.NavMapView;
+import dev.voidcraft.model.navigation.DestinationTier;
+import dev.voidcraft.model.navigation.LegMode;
+import dev.voidcraft.model.navigation.RouteFault;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -170,5 +173,33 @@ public final class NavMapLayout {
     private static int pixel(int centre, double metres, double pixelsPerMetre) {
         double value = centre + metres * pixelsPerMetre;
         return (int) Math.max(-1_000_000, Math.min(1_000_000, Math.round(value)));
+    }
+
+    /**
+     * How far beyond a body's arrival radius its orbit is still offered. Nearer than this the planner flies rather than
+     * warps, and it is inside the rendezvous range of every body that has a surface world.
+     */
+    private static final double ORBIT_KEY_METRES = 50_000.0;
+
+    private static boolean beside(NavMapView.RouteOption option) {
+        return option.fault().map(RouteFault.ALREADY_THERE::equals).orElseGet(() -> option.legs().size() == 1
+                && option.legs().get(0).mode() == LegMode.SUBLIGHT
+                && option.legs().get(0).distanceMetres() < ORBIT_KEY_METRES);
+    }
+
+    /**
+     * Whether the map offers the orbit of the body the ship is beside (ADR-0170 A7). There is no route to a place she
+     * is at, and a body moves on past its arrival radius within seconds (Luna at up to 1.7 km/s), after which the route
+     * is a short flight she cannot win; from either the way on is down. The server decides the entry itself.
+     *
+     * @param view the view
+     * @return whether the selection is a body she is at or near, unless this level shows it with nothing charted under
+     *         it
+     */
+    public static boolean offersOrbitHere(NavMapView view) {
+        return view.selection().filter(selected -> selected.place().tier() == DestinationTier.BODY
+                && !selected.options().isEmpty() && selected.options().stream().allMatch(NavMapLayout::beside)
+                && view.children().stream().noneMatch(node -> !node.browsable()
+                        && node.place().key().equals(selected.place().key()))).isPresent();
     }
 }

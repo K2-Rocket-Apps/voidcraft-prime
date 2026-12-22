@@ -6,9 +6,12 @@ The synthetic tests need no download. The landmark tests run only when a real da
 import json
 import math
 import os
+import ssl
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -25,6 +28,40 @@ class SyntheticGrid(pt.EquirectGrid):
 
     def sample(self, lat, lon):
         return 100.0 * lat + lon / 4.0
+
+
+class DownloadTest(unittest.TestCase):
+
+    def test_windows_without_the_certificate_chain_downloads_with_verifying_curl(self):
+        """Python on Windows cannot fetch a missing intermediate; the system's curl can, and still verifies."""
+        calls = []
+
+        def no_chain(url, timeout):
+            raise urllib.error.URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+
+        def curl(command, check):
+            calls.append(command)
+            Path(command[command.index("--output") + 1]).write_bytes(b"heights")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "grid.part"
+            with mock.patch.object(pt.urllib.request, "urlopen", no_chain), \
+                    mock.patch("shutil.which", return_value="curl"), mock.patch("subprocess.run", curl):
+                pt.download("https://example.invalid/grid", target)
+            self.assertEqual(b"heights", target.read_bytes())
+        self.assertIn("https://example.invalid/grid", calls[0])
+        self.assertFalse({"-k", "--insecure"} & set(calls[0]), "the certificate is still verified")
+        self.assertIn("--speed-time", calls[0], "a stalled download ends")
+
+    def test_any_other_failure_is_not_retried(self):
+        def offline(url, timeout):
+            raise urllib.error.URLError(OSError("no network"))
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pt.urllib.request, "urlopen", offline), \
+                mock.patch("subprocess.run") as run:
+            with self.assertRaises(urllib.error.URLError):
+                pt.download("https://example.invalid/grid", Path(tmp) / "grid.part")
+            run.assert_not_called()
 
 
 class ProjectionTest(unittest.TestCase):
