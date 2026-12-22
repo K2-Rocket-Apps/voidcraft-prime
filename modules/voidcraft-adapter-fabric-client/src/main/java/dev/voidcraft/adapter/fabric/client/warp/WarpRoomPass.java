@@ -117,7 +117,7 @@ final class WarpRoomPass {
     static int kind(BlockState state, BlockGetter around, BlockPos at, boolean viewport) {
         boolean plate = state.getBlock() instanceof HullSlopeBlock slope && !slope.glass();
         boolean clear = state.getVisualShape(around, at, CollisionContext.empty()).isEmpty();
-        return state.isAir() ? WindowLight.OPEN
+        return viewport || state.isAir() ? WindowLight.OPEN
                 : plate || state.isCollisionShapeFullBlock(around, at) && !clear ? WindowLight.SOLID
                 : clear ? WindowLight.OPEN : WindowLight.PARTIAL;
     }
