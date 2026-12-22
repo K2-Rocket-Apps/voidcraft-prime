@@ -59,12 +59,13 @@ public final class EnvironmentRuntime {
      *
      * @param poses active ships this tick; a missing pose is not sampled
      * @param registry admitted stars
-     * @param tick the server tick
+     * @param tick the simulation tick, which paces heat, dose and the sample budget
+     * @param celestialTick the clock the sky's stars are placed by
      * @param layout the sector layout
      * @return the samples taken, possibly empty
      */
     public List<EnvironmentTick> tick(
-            List<ShipPose> poses, CelestialRegistry registry, long tick, SectorLayout layout) {
+            List<ShipPose> poses, CelestialRegistry registry, long tick, long celestialTick, SectorLayout layout) {
         Objects.requireNonNull(poses, "poses");
         Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(layout, "layout");
@@ -81,7 +82,7 @@ public final class EnvironmentRuntime {
         for (ShipKey ship : book.due(active, tick, tuning)) {
             ShipPose pose = byShip.get(ship);
             StellarExposure exposure = pose.inSpace()
-                    ? StellarField.exposure(pose.x(), pose.y(), pose.z(), registry, tick, layout, catalog)
+                    ? StellarField.exposure(pose.x(), pose.y(), pose.z(), registry, celestialTick, layout, catalog)
                     : StellarExposure.NONE;
             taken.add(book.sample(ship, tick, exposure, pose.protection(), tuning));
         }

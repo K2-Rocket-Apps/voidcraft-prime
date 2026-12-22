@@ -67,7 +67,7 @@ public final class EnvironmentHost {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/environment");
 
-    /** How often a live book is written, in celestial ticks. Shutdown also writes. */
+    /** How often a live book is written, in simulation ticks. Shutdown also writes. */
     static final int SAVE_EVERY_TICKS = 600;
 
     private final EnvironmentRuntime runtime;
@@ -218,11 +218,10 @@ public final class EnvironmentHost {
      *
      * @param ship the ship
      * @param registry where component health is committed
-     * @param celestialTick the overworld game time
-     * @param tick the simulation stamp written on the record
+     * @param tick the simulation stamp: it paces the interval and is written on the record
      * @return how many components lost health
      */
-    public int harm(ShipHandle ship, ComponentRegistry registry, long celestialTick, TickStamp tick) {
+    public int harm(ShipHandle ship, ComponentRegistry registry, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(tick, "tick");
@@ -236,19 +235,23 @@ public final class EnvironmentHost {
             nextHarm.remove(key);
             return 0;
         }
+        long now = tick.tick();
         Long due = nextHarm.get(key);
-        if (due == null || celestialTick < due) {
+        if (due == null || now < due) {
             if (due == null) {
-                nextHarm.put(key, celestialTick + harm.intervalTicks());
+                nextHarm.put(key, now + harm.intervalTicks());
             }
             return 0;
         }
         int applied = 0;
         for (ComponentRecord record : ThermalStrikeOrder.choose(registry.recordsOf(key), harm.strikes())) {
             int next = Math.max(0, record.health().current() - harm.healthEach());
-            ComponentOperatingState state = next == 0
-                    ? ComponentOperatingState.DESTROYED
-                    : record.operatingState();
+            ComponentOperatingState state = record.operatingState();
+            if (next == 0) {
+                state = ComponentOperatingState.DESTROYED;
+            } else if (next < record.health().current() && state == ComponentOperatingState.OPERATIONAL) {
+                state = ComponentOperatingState.DEGRADED; // the same rule weapon damage follows
+            }
             ComponentResult<ComponentRecord> updated = registry.update(
                     record.key(),
                     key,
@@ -262,7 +265,7 @@ public final class EnvironmentHost {
                 applied++;
             }
         }
-        nextHarm.put(key, celestialTick + harm.intervalTicks());
+        nextHarm.put(key, now + harm.intervalTicks());
         if (applied > 0) {
             LOGGER.info("Voidcraft heat struck {} component(s) on ship {} ({})", applied, key.value(), band);
         }
@@ -337,16 +340,18 @@ public final class EnvironmentHost {
      *
      * @param poses active ships this tick
      * @param registry admitted stars
+     * @param tick the simulation tick, so slow motion slows the heating too
      * @param celestialTick the overworld game time the sky uses
      * @param layout the sector layout
      */
     public void sample(
             List<EnvironmentRuntime.ShipPose> poses,
             CelestialRegistry registry,
+            long tick,
             long celestialTick,
             SectorLayout layout) {
-        runtime.tick(poses, registry, celestialTick, layout);
-        if (persist && celestialTick > 0L && celestialTick % SAVE_EVERY_TICKS == 0L) {
+        runtime.tick(poses, registry, tick, celestialTick, layout);
+        if (persist && tick > 0L && tick % SAVE_EVERY_TICKS == 0L) {
             save();
         }
     }

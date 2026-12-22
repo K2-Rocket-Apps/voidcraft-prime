@@ -53,7 +53,7 @@ class EnvironmentRuntimeTest {
         EnvironmentTick warmed = null;
         int interval = TUNING.sampleIntervalTicks();
         for (int tick = interval; tick <= 120 * interval; tick += interval) {
-            for (EnvironmentTick taken : runtime.tick(List.of(inSpace, elsewhere), registry, tick, LAYOUT)) {
+            for (EnvironmentTick taken : runtime.tick(List.of(inSpace, elsewhere), registry, tick, 0L, LAYOUT)) {
                 if (taken.thermal() == runtime.book().state(hotShip, TUNING)) {
                     warmed = taken;
                 }
@@ -82,12 +82,12 @@ class EnvironmentRuntimeTest {
         ShipKey ship = new ShipKey(3);
         EnvironmentRuntime killed = new EnvironmentRuntime(
                 new ShipEnvironmentBook(), TUNING, StellarCatalog.builtIn(), EnvironmentSwitch.killed("off"));
-        assertEquals(List.of(), killed.tick(List.of(pose(ship)), registry, 20, LAYOUT));
+        assertEquals(List.of(), killed.tick(List.of(pose(ship)), registry, 20, 0L, LAYOUT));
         assertEquals(TUNING.comfortCelsius(), killed.book().state(ship, TUNING).hullCelsius(), 0.01);
         EnvironmentTuning disabled = EnvironmentTuningParser.parse(Map.of("enabled", "false"));
         EnvironmentRuntime off = new EnvironmentRuntime(
                 new ShipEnvironmentBook(), disabled, StellarCatalog.builtIn(), false);
-        assertEquals(List.of(), off.tick(List.of(pose(ship)), registry, 20, LAYOUT));
+        assertEquals(List.of(), off.tick(List.of(pose(ship)), registry, 20, 0L, LAYOUT));
     }
 
     @Test

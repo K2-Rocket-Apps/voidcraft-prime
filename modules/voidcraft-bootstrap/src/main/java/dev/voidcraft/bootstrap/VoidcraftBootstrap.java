@@ -4726,6 +4726,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             heating.sample(
                     environmentPoses,
                     spaceRuntime.registry(),
+                    active.ships().tick().tick(),
                     spaceRuntime.celestialTickNow(),
                     dev.voidcraft.model.space.SectorLayout.standard());
         }
@@ -4929,13 +4930,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.powerDriver().commitThermal(ship, active.ships().tick());
             active.shieldDriver().commit(ship, active.ships().tick());
             dev.voidcraft.bootstrap.environment.EnvironmentHost striking = environment;
-            if (striking != null && spaceRuntime != null) {
+            if (striking != null) {
                 // P8: a due thermal band takes health from sensors, computers, then life support.
-                striking.harm(ship, active.registry(), spaceRuntime.celestialTickNow(), active.ships().tick());
+                striking.harm(ship, active.registry(), active.ships().tick());
             }
         }
         dev.voidcraft.bootstrap.environment.EnvironmentHost radiating = environment;
-        if (radiating != null && spaceRuntime != null) {
+        if (radiating != null) {
             long simulation = active.ships().tick().tick();
             for (net.minecraft.server.level.ServerPlayer player : active.server().getPlayerList().getPlayers()) {
                 if (player.isSpectator()) {
