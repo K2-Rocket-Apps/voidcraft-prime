@@ -80,13 +80,14 @@ class Part(kit.Model):
                 for a, b, c, d, flat in zip(low, high, other["start"], other["end"], plane))
             for other in others if other is not box)
 
-    def lamp(self, start, end, colour, core=None, name="lamp", paint=None, **options):
-        """Adds a box that gives light: it is drawn at full brightness from every side and colours what is near it."""
+    def lamp(self, start, end, colour, core=None, name="lamp", paint=None, reach=GLOW_REACH, **options):
+        """Adds a box that gives light: it is drawn at full brightness from every side and colours what is within
+        `reach` of it."""
         self.box(start, end, paint or lit(colour, core or colour), name, **options)
-        self.lamps.append((self.boxes[-1], colour))
+        self.lamps.append((self.boxes[-1], colour, reach))
         return self
 
-    def around(self, start, end, paint, name="", angle=0, middle=(8, 8), glow=None, skip=()):
+    def around(self, start, end, paint, name="", angle=0, middle=(8, 8), glow=None, skip=(), reach=GLOW_REACH):
         """Adds the same box to all four walls. It is written for the north wall, and so is its paint, which is told
         where on that wall it is. `angle` turns the box in the plane of the wall round `middle`; such a box hides
         nothing, so the faces nobody sees are left out with `skip`."""
@@ -99,8 +100,31 @@ class Part(kit.Model):
             (self.lamp if glow else self.box)(
                 tuple(map(min, one, two)), tuple(map(max, one, two)), *((glow,) if glow else ()),
                 paint=self._from_north(paint, wall), name=name, turn=turn, cull=WALLS[wall] if turn else None,
-                skip=[WALLS[(WALLS.index(side) + wall) % 4] if side in WALLS else side for side in skip])
+                **({"reach": reach} if glow else {}), skip=[WALLS[(WALLS.index(side) + wall) % 4] if side in WALLS else side for side in skip])
         return self
+
+    def prism(self, reach, depth, y0, y1, paint, name, glow=None, skip=("up", "down")):
+        """Adds an upright square bar to each wall, turned so that one of its edges points out: two long facets that meet
+        in a ridge `reach` in front of its middle, which stands `depth` behind the wall. `paint` is told, in place of
+        `s.x`, how far a pixel is from the ridge along its facet, below nothing on the facet that faces west."""
+        half = reach / math.sqrt(2)
+        for wall in range(4):
+            (x, _, z), turn = self._round((8, 0, depth), wall), ("y", 45, self._round((8, 0, depth), wall))
+            front = [side for side in WALLS
+                     if sum(a * b for a, b in zip(kit._turned(kit.NORMALS[side], "y", 45, (0, 0, 0)),
+                                                  kit.NORMALS[WALLS[wall]])) > 0]
+            (self.lamp if glow else self.box)(
+                (x - half, y0, z - half), (x + half, y1, z + half), *((glow,) if glow else ()),
+                paint=self._from_ridge(paint, wall, turn), name=name, turn=turn, cull=WALLS[wall],
+                skip=(*skip, *(side for side in WALLS if side not in front)))
+        return self
+
+    @classmethod
+    def _from_ridge(cls, paint, wall, turn):
+        def painted(s):
+            x, _, _ = cls._round(kit._turned((s.x, s.y, s.z), *turn), (4 - wall) % 4)
+            return paint(s._replace(x=(x - 8) * math.sqrt(2)))
+        return painted
 
     def ledges(self, side, start, end, paint, name):
         """The `side` face of a strip along all four walls, and nothing else of it. A shelf that runs round the block is
@@ -150,9 +174,10 @@ class Part(kit.Model):
         across = [(b - a) / real[0] for a, b in zip(top_left, top_right)]
         down = [(b - a) / real[1] for a, b in zip(top_left, bottom_left)]
         normal, across_, down_ = (world(v, (0, 0, 0)) for v in (kit.NORMALS[direction], across, down))
-        shaded = not any(box is lamp for lamp, _ in self.lamps)
+        shaded = not any(box is lamp for lamp, _, _ in self.lamps)
         near = [other for other in self.boxes if other is not box and self._close(box, other)] if shaded else []
-        lamps = [(lamp, colour) for lamp, colour in self.lamps] if shaded else []
+        # The class band says which class this is, so no lamp may tint it.
+        lamps = self.lamps if shaded and box["name"] != "belt" else []
         rows = []
         for v, u in itertools.product(range(h), range(w)):
             fu, fv = min(u + 0.5, real[0] - 0.01), min(v + 0.5, real[1] - 0.01)
@@ -185,7 +210,7 @@ class Part(kit.Model):
             hidden += any(self._inside(box, probe) for box in near)
         light = 1 - SHADOW_DEPTH * round(hidden / len(SHADOW) * 8) / 8
         colour = [c * light for c in colour[:3]]
-        for lamp, glow in lamps:
+        for lamp, glow, reach in lamps:
             local = kit._turned(point, lamp["turn"][0], -lamp["turn"][1], lamp["turn"][2]) if lamp["turn"] else point
             gap = math.dist(local, [min(max(p, a), b) for p, a, b in zip(local, lamp["start"], lamp["end"])])
             middle = [(a + b) / 2 for a, b in zip(lamp["start"], lamp["end"])]
@@ -193,15 +218,15 @@ class Part(kit.Model):
                 middle = kit._turned(middle, *lamp["turn"])
             away = [m - p for m, p in zip(middle, point)]
             facing = sum(a * n for a, n in zip(away, normal)) / (math.hypot(*away) or 1)
-            if gap < GLOW_REACH and facing > 0:
-                strength = round((1 - gap / GLOW_REACH) ** 2 * min(1, 0.4 + facing) * 8) / 8
+            if gap < reach and facing > 0:
+                strength = round((1 - gap / reach) ** 2 * min(1, 0.4 + facing) * 8) / 8
                 colour = [c + g * 0.5 * strength for c, g in zip(colour, glow)]
         return tuple(colour)
 
     def _build(self):
         if not self._built:
             elements, _ = super()._build()
-            bright = [[[kit._number(v) for v in box[end]] for end in ("start", "end")] for box, _ in self.lamps]
+            bright = [[[kit._number(v) for v in box[end]] for end in ("start", "end")] for box, _, _ in self.lamps]
             for element in elements:
                 if [element["from"], element["to"]] in bright:
                     element["shade"] = False
@@ -484,13 +509,13 @@ def phaser_array(grade):
             build.box((x, 6, -2), (x + 2, 13, 3), over(metal(SC.steel, 5), studs(SC.steel)), "trunnion")
         for i, (y, z) in enumerate(((10, -2), (7, -3))):
             build.box((3, y - 0.5, z + 1), (13, y + 2.5, 3), metal(SC.dark, 6), "carrier")
-            build.lamp((3, y, z), (13, y + 2, z + 1), kit.POWER, name=f"emitter strip {i + 1}",
+            build.lamp((3, y, z), (13, y + 2, z + 1), kit.POWER, name=f"emitter strip {i + 1}", reach=2,
                        paint=emitters(kit.POWER, HOT, SC.recess))
         return build
     build = cased("phaser_array", grade, power_feed, bay=(4, 5, 12, 14))
     for i, (y, z) in enumerate(((11, -4), (8, -5), (5, -6))):
         build.box((1.5, y, z + 1), (14.5, y + 3, 3), metal(ST.steel, 6), "carrier")
-        build.lamp((2.5, y + 0.5, z), (13.5, y + 2.5, z + 1), kit.POWER, name=f"emitter strip {i + 1}",
+        build.lamp((2.5, y + 0.5, z), (13.5, y + 2.5, z + 1), kit.POWER, name=f"emitter strip {i + 1}", reach=2,
                    paint=emitters(kit.POWER, HOT, ST.recess))
     return build
 
@@ -533,54 +558,120 @@ def launcher_mount(grade):
         build.box((9, 7, -3.5), (14, 13, 3), tube_door(SC), "tube 2")
         build.lamp((7.5, 8, -3), (8.5, 12, -2.5), SC.mark, SC.core, "ready light")
         return build
-    build = cased("launcher_mount", grade, loading_hatch, bay=(2, 5, 14, 14), without=(*SIDE_RAILS, "rail"))
-    frame, lip = metal(ST.plate, 5), warning(kit.POWER, ST.recess)
-    build.box((1.5, 4, -6), (14.5, 5, 3), lambda s: lip(s) if s.side == "north" else frame(s), "blast lip")
-    for y in (9, 14):
-        build.box((1.5, y, -5), (14.5, y + 1, 3), frame, "frame")
-    for i, y in enumerate((5, 10)):
-        for x0, x1 in ((1, 3), (7, 9), (13, 15)):
-            build.box((x0, y, -4.75), (x1, y + 4, 3), metal(ST.steel, 5), "frame")
-        for k, x in enumerate((5, 11)):
-            build.box((x - 2, y, -4), (x + 2, y + 4, 3), round_nose(ST, (x, y + 2)), f"tube {i * 2 + k + 1}")
-        build.lamp((7.5, y + 1, -5.25), (8.5, y + 3, -4.75), ST.mark, ST.core, "ready light")
+    build = cased("launcher_mount", grade, loading_hatch, bay=(2, 3, 14, 14), without=(*SIDE_RAILS, "rail"))
+    build.boxes = [box for box in build.boxes if box["name"] != "belt" or box["start"][0] == 16 or box["end"][0] == 0]
+    block = bored(ST)
+    build.lamp((1, 1, -6), (15, 3, 0), ST.mark, paint=ready_band(ST), name="ready light", reach=3)
+    build.box((1, 14, -5), (15, 15, 0), block, "block")
+    for x in (1, 14):
+        build.box((x, 3, -5), (x + 1, 14, 0), block, "block")
+    build.box((7, 3, -5), (9, 14, 3), block, "block")
+    build.box((2, 8, -5), (14, 9, 3), block, "block")
+    for i, (y, x) in enumerate(itertools.product((3, 9), (2, 9))):
+        round_off(build, (x, y), (x + 5, y + 5), 1.1, -4.93, 0, block, "block")
+        build.box((x + 1, y + 1, -1.5), (x + 4, y + 4, 3), warhead(ST), f"tube {i + 1}")
     return build
+
+
+def bored(colours):
+    """The block four tubes are bored through: bright on its front, and dark down inside each bore."""
+    front = metal(colours.plate, 5, bevel=22)
+
+    def paint(s):
+        if s.side == "north":
+            return front(s)
+        if s.x in (1, 15) or s.y == 15:
+            return front(s)
+        return kit.shift(colours.dark, max(-20.0, 16 - 9 * (s.z + 5)))
+    return paint
+
+
+def ready_band(colours):
+    """The class band as a light under the tubes: they are loaded."""
+    def paint(s):
+        away = abs(s.x - 8)
+        if s.side != "north" or away > 6:
+            return kit.shift(colours.dark, 10)
+        return colours.mark_dark if away < 2 else colours.core if s.v == 0 else colours.mark
+    return paint
+
+
+def round_off(build, low, high, cut, z0, z1, paint, name):
+    """Cuts the four corners of a square bore with a plate across each, so that it is round."""
+    for x, side in ((low[0], 1), (high[0], -1)):
+        for y, up in ((low[1], 1), (high[1], -1)):
+            ends = (y, y + cut) if up > 0 else (y - cut, y)
+            build.box((x - cut, ends[0], z0), (x + cut, ends[1], z1), paint, name, turn=("z", -45 * side * up, (x, y, 0)),
+                      cull="north", skip=("east", "west", "south", "down" if up > 0 else "up"))
+    return build
+
+
+def warhead(colours):
+    """The nose of a round set back in its tube: pale steel, lit from above, with a red fuse at its tip and nowhere
+    else."""
+    def paint(s):
+        if s.side != "north":
+            return kit.shift(colours.trim, (6 if s.side == "up" else -40) - 14 * max(0, s.z))
+        if s.u == s.v == 1:
+            return kit.shift(kit.DANGER, 24)
+        return kit.shift(colours.trim, (30, 0, -36)[s.v] - (26 if s.u != 1 and s.v != 1 else 0))
+    return paint
 
 
 def pointdefense_mount(grade):
-    """Quick guns in a ball: clusters of thin barrels, and the eye that aims them."""
+    """A rotary gun: thin dark barrels in a ring round the red eye that aims them, held together by an eight-sided
+    clamp behind their muzzles. Strategic has twice as many in a wider ring."""
+    at, colours = (8, 9), kit.PALETTES[grade]
     if grade == SUPER:
-        at = (8, 9)
         build = cased("pointdefense_mount", grade, shell_feed, bay=(3, 5, 13, 13))
-        build.box((4, 5, -1), (12, 13, 3), ring_face(at, 1, 4, SC.steel), "ball")
-        build.lamp((7.5, 8.5, -4.5), (8.5, 9.5, -2), kit.DANGER, LIVE, "eye")
-        return cluster(build, at, 2, 1.5, -5, -1, SC, 1)
-    build = cased("pointdefense_mount", grade, shell_feed, bay=(4, 5, 12, 14), without=SIDE_RAILS)
-    build.box((4, 5, -2), (12, 14, 3), metal(ST.steel, 5), "cradle")
-    for i, y in enumerate((5.75, 12.5)):
-        cluster(build, (8, y), 1.25, 1, -6, -2, ST, i * 4 + 1)
-    build.lamp((5, 8.5, -4), (11, 9.75, -2), kit.DANGER, LIVE, "eye")
+        ring, half, clamp, z0, turns = 2.5, 1, 4, -5.5, (0,)
+    else:
+        build = cased("pointdefense_mount", grade, shell_feed, bay=(3, 4, 13, 14), without=SIDE_RAILS)
+        ring, half, clamp, z0, turns = 3.5, 0.875, 5, -6, (0, 45)
+    build.box((8 - clamp, 9 - clamp, 0), (8 + clamp, 9 + clamp, 3), bearing(at, clamp, colours), "bearing")
+    for k, angle in enumerate(turns):
+        for i, (dx, dy) in enumerate(((0, 1), (1, 0), (0, -1), (-1, 0))):
+            x, y = at[0] + dx * ring, at[1] + dy * ring
+            turn = {"turn": ("z", angle, (*at, 0)), "cull": "north", "skip": ("south",)} if angle else {}
+            build.box((x - half, y - half, z0), (x + half, y + half, 0), gun_barrel(colours, z0),
+                      f"barrel {k * 4 + i + 1}", **turn)
+    disc(build, at, clamp - 0.25, z0 + 1, z0 + 2, ring_face(at, 1.5, clamp - 0.25, colours.plate), "clamp")
+    build.lamp((7, 8, z0 + 0.5), (9, 10, z0 + 1), kit.DANGER, LIVE, "eye", reach=3)
     return build
 
 
-def cluster(build, at, spread, half, z0, z1, colours, first):
-    """Four barrels in a square with a gap between them, held by one clamp."""
-    x, y = at
-    for i, (dx, dy) in enumerate(itertools.product((-spread, spread), repeat=2)):
-        build.box((x + dx - half, y + dy - half, z0), (x + dx + half, y + dy + half, z1), gun_barrel(colours, z0),
-                  f"barrel {first + i}")
-    reach = spread + half + 1
-    return build.box((x - reach, y - spread - 0.5, z1 - 1), (x + reach, y + spread + 0.5, z1),
-                     metal(colours.dark, 6, bevel=24), "clamp")
+def disc(build, middle, radius, z0, z1, paint, name):
+    """A true eight-sided plate that stands clear of the block, so that its back is drawn too. Its four slabs lie a hair
+    apart: too little to see past, and enough for no two faces to share a plane."""
+    (x, y), half = middle, radius * math.tan(math.radians(22.5))
+    build.box((x - half, y - radius, z0), (x + half, y + radius, z1), paint, name)
+    build.box((x - radius, y - half, z0 + 0.004), (x + radius, y + half, z1 - 0.004), paint, name)
+    for i, angle in enumerate((45, -45)):
+        inset = 0.008 + i * 0.004
+        build.box((x - radius, y - half, z0 + inset), (x + radius, y + half, z1 - inset), paint, name,
+                  turn=("z", angle, (x, y, 0)), cull="north", skip=("up", "down"))
+    return build
+
+
+def bearing(middle, radius, colours):
+    """What a rotary gun turns in: a round plate with a bright race, dark where it meets the square bay."""
+    def paint(s):
+        away = math.hypot(s.x - middle[0], s.y - middle[1])
+        if s.side != "north" or away > radius:
+            return colours.recess
+        return kit.shift(colours.trim, 10 if s.y > middle[1] else -30) if away > radius - 1 else kit.shift(colours.dark, 6)
+    return paint
 
 
 def gun_barrel(colours, muzzle):
-    """A thin barrel: pale steel with a dark collar behind its muzzle and a black bore."""
+    """A thin barrel: gunmetal with a line of light down it, a pale muzzle and a black bore."""
     def paint(s):
         if s.side == "north":
-            bore = s.u == s.v == 1
-            return colours.recess if bore else kit.shift(colours.trim, 10 if s.v == 0 else -30)
-        return kit.shift(colours.trim, -6 if s.z < muzzle + 1 else -48 if s.z < muzzle + 2 else -24)
+            return colours.recess
+        if s.z < muzzle + 1:
+            return kit.shift(colours.trim, 6 if s.side == "up" else -20)
+        middle = min(s.u, s.w - 1 - s.u) if s.side in ("up", "down") else min(s.v, s.h - 1 - s.v)
+        return kit.shift(colours.dark, (34 if s.side in ("up", "west") else 12) + 6 * middle)
     return paint
 
 
@@ -597,28 +688,35 @@ def nullstar_launcher(grade):
                       f"clamp {i + 1}")
         build.lamp((7, 8, -4), (9, 10, -3), SC.mark, SC.core, "seal")
         return build
-    build = cased("nullstar_launcher", grade, pressure_ribs, bay=(3, 4.5, 13, 13.5), without=(*SIDE_RAILS, "rail"))
-    octagon_ring(build, at, 5.5, 1.5, -5, 0, ring_face(at, 4, 5.5, ST.plate), "iris")
+    build = cased("nullstar_launcher", grade, pressure_ribs, bay=(3, 4, 13, 14), without=(*SIDE_RAILS, "rail"))
+    octagon_ring(build, at, 6, 1, -5, 0, ring_face(at, 5, 6, ST.plate), "iris")
     for i, (dx, dy) in enumerate(((0, 1), (0, -1), (1, 0), (-1, 0))):
-        x, y = at[0] + 5 * dx, at[1] + 5 * dy
-        wide, high = (3, 2) if dy else (2, 3)
+        x, y = at[0] + 5.25 * dx, at[1] + 5.25 * dy
+        wide, high = (3, 1.5) if dy else (1.5, 3)
         build.box((x - wide / 2, y - high / 2, -6), (x + wide / 2, y + high / 2, -1), metal(ST.dark, 6, bevel=26),
                   f"clamp {i + 1}")
     for i, (side, angle) in enumerate(itertools.product((1, -1), (45, -45))):
-        low = at[1] + (4.25 if side > 0 else -6)
-        build.box((7, low, -5.75), (9, low + 1.75, -4), metal(ST.dark, 6, bevel=26), f"clamp {i + 5}",
-                  turn=("z", angle, (*at, 0)), cull="north", skip=("south", "down" if side > 0 else "up"))
-    build.lamp((5, 6, -1), (11, 12, 3), ST.mark, name="throat", paint=dead_star(at, ST))
+        low = at[1] + (4.5 if side > 0 else -6)
+        build.box((7, low, -5.75), (9, low + 1.5, 0), metal(ST.dark, 6, bevel=26), f"clamp {i + 5}",
+                  turn=("z", angle, (*at, 0)), cull="north", skip=("south",))
+    build.lamp((3, 4, -0.5), (13, 14, 3), ST.mark, name="throat", paint=dead_star(at, ST))
+    build.box((5.5, 6.5, -2.5), (10.5, 11.5, -0.5), flat(BLACK), "star")
+    build.box((5.5, 6.5, -2.4), (10.5, 11.5, -0.5), flat(BLACK), "star", turn=("z", 45, (*at, 0)), cull="north",
+              skip=("south",))
     return build
 
 
+BLACK = (5, 6, 9)  # The star itself: no light comes back from it.
+
+
 def dead_star(middle, colours):
-    """What waits in the throat: a black disc with light bent round it."""
+    """What waits in the throat: the dark round a black star, with all the light there is bent into one thin ring."""
     def paint(s):
         away = math.hypot(s.x - middle[0], s.y - middle[1])
-        if s.side != "north" or away > 3.4:
+        if s.side != "north":
             return colours.recess
-        return (4, 5, 8) if away < 1.5 else colours.core if away < 2.3 else colours.mark
+        return (4, 5, 8) if away < 3.1 else colours.core if away < 4.1 else kit.shift(colours.mark_dark, 14) if away < 5 \
+            else colours.recess
     return paint
 
 
@@ -732,26 +830,29 @@ def tractor_emitter(grade):
 
 
 def prong(build, middle, side, angle, inner, outer, z, colours, name, half):
-    """One finger of a claw: an arm out from the ring, and a bright tip bent in over the lens."""
+    """One finger of a claw: an arm out from the ring, and a bright tip bent in over the lens. Only the arm's back, which
+    is on the block, is left out: the tip hangs clear of everything, so all six of its faces can be seen."""
     x, y = middle
-    turn = {"turn": ("z", angle, (x, y, 0)), "cull": "north", "skip": ("south",)} if angle else {}
+    turn = {"turn": ("z", angle, (x, y, 0)), "cull": "north"} if angle else {}
 
     def span(a, b):
         return (y + a, y + b) if side > 0 else (y - b, y - a)
 
     low, high = span(inner, outer)
-    build.box((x - half, low, z), (x + half, high, 0), metal(colours.plate, 6, bevel=22), name, **turn)
+    build.box((x - half, low, z), (x + half, high, 0), metal(colours.plate, 6, bevel=22), name,
+              **{**turn, **({"skip": ("south",)} if angle else {})})
     low, high = span(inner - 1, inner + 1)
     return build.box((x - 0.75, low, z - 1), (x + 0.75, high, z), metal(colours.trim, 7), name, **turn)
 
 
 # ------------------------------------------------------------------------------- blocks that never turn
 
-def pod(family, grade, roof=None, body=None, brow=True, bay=None, back=None):
+def pod(family, grade, roof=None, body=None, brow=True, bay=None, back=None, wall=None):
     """The class's casing for a block that never turns, in fewer boxes than the shared one so that every wall can carry a
     working part: one belt a wall with the class band on it, supercapital's brow, and strategic's rails drawn flat.
 
     @param roof a layer for the top face
+    @param wall a layer for the four walls, told where on the north one it is
     @param body the plate's colour, when it is not the class's steel
     @param bay a bay in each wall as (depth, y0, y1), or None for a flat wall; the bays leave a post at each corner
     @param back what the bays go in to, as (name, paint), when the part itself does not fill them
@@ -761,6 +862,8 @@ def pod(family, grade, roof=None, body=None, brow=True, bay=None, back=None):
     skin = pod_wall(colours, body or colours.steel, grade == STRAT)
     if roof:
         skin = over(skin, on(("up",), roof))
+    if wall:
+        skin = over(skin, on(WALLS, lambda s: wall(s._replace(x=s.x if s.side in ("north", "south") else s.z))))
     if bay:
         post, low, high = bay
         part.box((0, 0, 0), (16, low, 16), skin, "floor", skip=("up",))
@@ -843,37 +946,42 @@ def target(colours, *stops):
 
 
 def shield_emitter(grade):
-    """A dish on every side, because a shield goes all the way round."""
-    colours, at = kit.PALETTES[grade], (8, 9.5)
+    """A dish on every side, because a shield goes all the way round: a charged ring turned on a heavier dark one, and on
+    the strategic class a third that stands on the roof."""
+    colours, at, r = kit.PALETTES[grade], (8, 9.5 if grade == SUPER else 10.5), 2.75 if grade == SUPER else 3
     roof = target(colours, (1, colours.core), (2, colours.mark), (3, colours.recess), (5, colours.plate),
                   (6, colours.dark))
-    build = pod("shield_emitter", grade, roof)
-    if grade == SUPER:
-        rings = ((3.5, 0, -1.25, metal(SC.dark, 5, bevel=22)), (2.5, 45, -1.75, dish(SC)))
-    else:
-        rings = ((4, 0, -1, metal(ST.dark, 5, bevel=22)), (3.5, 45, -1.375, dish(ST)), (2.5, 0, -1.75, dish(ST)))
-    for i, (r, angle, z, paint) in enumerate(rings):
-        build.around((8 - r, at[1] - r, z), (8 + r, at[1] + r, 0), paint, f"ring {i + 1}", angle=angle, middle=at,
-                     skip=("south",) if angle else ())
-    build.around((7, at[1] - 1, -2), (9, at[1] + 1, -1), flat(colours.core), "lens", angle=45, middle=at,
-                 glow=colours.mark, skip=("south", "up", "down", "east", "west"))
+    build = pod("shield_emitter", grade, roof if grade == SUPER else target(colours, (6, colours.recess)),
+                brow=grade == SUPER)
+    build.around((8 - r - 0.75, at[1] - r - 0.75, -0.75), (8 + r + 0.75, at[1] + r + 0.75, 0),
+                 metal(kit.shift(colours.steel, 26), 5, bevel=30), "ring 1")
+    build.around((8 - r, at[1] - r, -1.75), (8 + r, at[1] + r, 0), dish(colours, at, r), "ring 2", angle=45, middle=at,
+                 skip=("south",))
+    build.around((7, at[1] - 1, -2), (9, at[1] + 1, -1), flat(colours.core), "lens", glow=colours.mark, skip=("south",))
+    if grade == STRAT:
+        build.box((4, 16, 4), (12, 17, 12), dish(colours, (8, 8), 4), "ring 3", turn=("y", 45, (8, 16, 8)), cull="up",
+                  skip=("down",))
+        build.lamp((6.5, 17, 6.5), (9.5, 18, 9.5), colours.mark, colours.core, "lens", cull="up")
     return build
 
 
-def dish(colours):
-    """A dish from the front: a pale rim, a charged ring inside it in the class's colour, and a dark bowl."""
-    rim = metal(colours.trim, 5, bevel=10)
-
+def dish(colours, middle, reach):
+    """A dish seen from the front: a pale rim a pixel wide, a charged ring in the class's colour, and a dark bowl. It is
+    painted before it is turned."""
     def paint(s):
-        edge = min(s.u, s.v, s.w - 1 - s.u, s.h - 1 - s.v)
-        if s.side != "north":
-            return kit.shift(colours.plate, 0)
-        return rim(s) if edge == 0 else colours.mark if edge == 1 else colours.recess
+        if s.side not in ("north", "up"):
+            return kit.shift(colours.plate, -18 if s.side == "down" else 6)
+        a, b = s.x - middle[0], (s.y if s.side == "north" else s.z) - middle[1]
+        away = reach - max(abs(a), abs(b))
+        if away < 1:
+            return kit.shift(colours.trim, 16 if a + b > 0 else -26)
+        return colours.mark if away < 2 else colours.recess
     return paint
 
 
 def launcher_magazine(grade):
-    """Rounds in racks behind bars, and the hoist that lifts them out of the roof."""
+    """Rounds in racks behind bars, and the hoist that lifts them out: a hatch in the roof on the supercapital class, and
+    on the strategic one a hoist that stands out of it with three rounds in its cups."""
     colours = kit.PALETTES[grade]
 
     def hoist(s):
@@ -884,43 +992,51 @@ def launcher_magazine(grade):
             return warning(kit.POWER, colours.recess)(s)
         return colours.recess if away > 3 else kit.shift(colours.plate, 14 if s.z < 8 else -8)
 
-    if grade == SUPER:
-        build = pod("launcher_magazine", grade, hoist, bay=(2, 6, 13), brow=False)
-        for i, (y, top) in enumerate(((6, 9), (9, 13))):
-            build.box((1, y, 1), (15, top, 15), rounds(colours, 4), f"rack {i + 1}")
-        for x in (5, 10):
-            build.around((x, 6, -0.5), (x + 1, 13, 1), metal(SC.plate, 5), "bar")
-        return live_mark(build, (8, 14.5), -0.25)
-    build = pod("launcher_magazine", grade, hoist, bay=(4, 6, 15), brow=False)
-    for i, y in enumerate((6, 9, 12)):
-        build.box((1 + i, y, 1 + i), (15 - i, y + 3, 15 - i), rounds(colours, 5), f"rack {i + 1}", skip=("up",))
-        if y < 12:
-            build.ledges("up", (4, y, 1 + i), (12, y + 3, 2 + i), rounds(colours, 5), "shelf")
-    build.around((7, 6, -0.5), (9, 14, 3), metal(ST.plate, 5), "blast rail")
-    return live_mark(build, (8, 12), -0.75)
+    high = 13 if grade == SUPER else 15.5
+    racks = ((6, 9), (9, high)) if grade == SUPER else ((6, 9), (9, 12), (12, high))
+    build = pod("launcher_magazine", grade, hoist, bay=(2.5, 6, high), brow=False)
+    for i, (low, top) in enumerate(racks):
+        build.box((1, low, 1), (15, top, 15), rounds(colours, low), f"rack {i + 1}")
+    for x in (5.5, 9.5):
+        build.around((x, 6, -0.5 if grade == SUPER else 0), (x + 1, high, 1), metal(colours.plate, 5), "bar")
+    build.around((2.5, high - 0.5, 0.25), (13.5, high, 1), flat(LIVE), "live rounds", glow=kit.DANGER)
+    if grade == STRAT:
+        build.box((3, 16, 3), (13, 17, 13), cups(colours), "hoist", cull="up", skip=("down",))
+        build.box((5.5, 17, 5.5), (10.5, 18, 10.5), cups(colours), "round", cull="up", skip=("down",))
+    return build
 
 
-def live_mark(build, at, z):
-    """A small red light on its point: live rounds behind this wall."""
-    return build.around((at[0] - 0.75, at[1] - 0.75, z), (at[0] + 0.75, at[1] + 0.75, z + 0.25), flat(LIVE), "lamp",
-                        angle=45, middle=at, glow=kit.DANGER, skip=("south", "up", "down", "east", "west"))
+def cups(colours):
+    """The hoist's head: a plate with a warning edge, and the noses of the rounds it has brought up."""
+    base = metal(colours.plate, 5, bevel=22)
+
+    def paint(s):
+        if s.side != "up":
+            return warning(kit.POWER, colours.recess)(s) if s.w > 6 else base(s)
+        away = max(abs(s.x - 8), abs(s.z - 8))
+        if away > 2.5:
+            return base(s) if away > 3.5 else colours.recess
+        return kit.DANGER if away < 1 else kit.shift(colours.trim, 20 if s.z < 8 else -10)
+    return paint
 
 
-def rounds(colours, pitch):
-    """The noses of rounds in their rack, three pixels each: pale steel round a red fuse, dark between and above."""
+def rounds(colours, low):
+    """The noses of rounds in their rack, three to a wall and three pixels each: pale steel round a red fuse, with a dark
+    pixel between them."""
     def paint(s):
         if s.side not in WALLS:
             return kit.shift(colours.dark, 10)
-        along = math.floor(s.x if s.side in ("north", "south") else s.z)
-        across, down = (along - 2) % pitch - 1 if pitch == 4 else (along - 4) % pitch - 1, s.v - (s.h - 2)
-        if across > 1 or abs(down) > 1:
+        along = math.floor((s.x if s.side in ("north", "south") else s.z) - 2.5)
+        across, down = along % 4 - 1, 1 - math.floor(s.y - low)
+        if across > 1 or down < -1 or along < 0:
             return colours.recess
         return kit.DANGER if across == down == 0 else kit.shift(colours.trim, 14 - 22 * (across + down + 1))
     return paint
 
 
 def decoy_launcher(grade):
-    """Rows of short tubes, stepped so that each row fires over the one below."""
+    """Rows of short tubes, stepped so that each row fires over the one below. The strategic class has a third row, and
+    a block of tubes on its roof that fires straight up."""
     colours = kit.PALETTES[grade]
     build = pod("decoy_launcher", grade, tube_roof(colours, grade == STRAT), brow=False)
     if grade == SUPER:
@@ -931,13 +1047,14 @@ def decoy_launcher(grade):
         for i, (y, z) in enumerate(((12, -1), (9, -1.5), (6, -2))):
             build.around((2, y, z), (14, y + 3, 0), mouths(colours, 3), f"row {i + 1}")
         launch_light(build, 9, -2)
+        build.box((3, 16, 3), (13, 18, 13), tube_roof(colours, False), "roof tubes", cull="up")
     return build
 
 
 def launch_light(build, y, z):
     """An amber bar on the step between two rows of tubes: charged and ready to throw."""
     return build.around((3, y, z), (13, y + 1, z + 0.5), lambda s: HOT if s.side == "north" and s.u % 3 else kit.POWER,
-                        "lamp", glow=kit.POWER)
+                        "lamp", glow=kit.POWER, reach=2.5)
 
 
 def mouths(colours, pitch):
@@ -956,9 +1073,13 @@ def mouths(colours, pitch):
 
 def tube_roof(colours, marked):
     """The tubes that fire straight up, inside a warning strip on the strategic class."""
+    side = metal(colours.plate, 5, bevel=20)
+
     def layer(s):
         a, b = s.x - 8, s.z - 8
         reach = max(abs(a), abs(b))
+        if s.side != "up":
+            return side(s)
         if marked and 5 < reach < 6:
             return warning(kit.POWER, colours.recess)(s)
         if reach > 5:
@@ -968,28 +1089,41 @@ def tube_roof(colours, marked):
 
 
 def jammer_array(grade):
-    """A burst of aerials round a lit core on every side: it is loud in every direction."""
-    colours, at = kit.PALETTES[grade], (8, 9.5 if grade == SUPER else 10)
-    roof = target(colours, (1.5, colours.core), (2.5, colours.mark), (3.5, colours.recess))
-    build = pod("jammer_array", grade, roof, brow=False)
-    long = 4 if grade == SUPER else 5
-    aerial = dipole(colours, at)
-    for i, angle in enumerate((0, 45, -45) if grade == SUPER else (0, 90, 45, -45)):
-        across = angle == 90
-        reach = (long, 0.5) if across else (0.5, long)
-        build.around((8 - reach[0], at[1] - reach[1], -1.625 + i * 0.0625), (8 + reach[0], at[1] + reach[1], 0),
-                     aerial, f"aerial {i + 1}", angle=0 if across else angle, middle=at,
-                     skip=("south",) if angle in (45, -45) else ())
-    build.around((6.75, at[1] - 1.25, -2), (9.25, at[1] + 1.25, -1), flat(colours.core), "core", angle=45, middle=at,
-                 glow=colours.mark, skip=("south", "up", "down", "east", "west"))
+    """Whips of uneven length that fan out from a red emitter over a dark reflector: it is loud in every direction."""
+    colours = kit.PALETTES[grade]
+    roof = target(colours, (3.5, colours.recess), (4.5, colours.plate)) if grade == SUPER else reflector(colours, 6)
+    build = pod("jammer_array", grade, roof, brow=False, wall=reflector(colours, 5.5))
+    out = -1.25 if grade == SUPER else -1.75
+    fan = ((-45, 7), (0, 8), (22.5, 6.5)) if grade == SUPER else ((-22.5, 8.5), (22.5, 7.5), (45, 9))
+    for i, (angle, long) in enumerate(fan):
+        build.around((7.5, 6, out + i / 16), (8.5, 6 + long, 0), whip(colours, 6 + long), f"aerial {i + 1}", angle=angle,
+                     middle=(8, 6), skip=("south", "down"))
+    build.around((6.5, 5.5, -2), (9.5, 8, 0), lit(kit.DANGER, LIVE), "emitter", glow=kit.DANGER)
+    if grade == STRAT:
+        for i, (angle, back, front) in enumerate(((-22.5, 5, 7), (45, 7, 4.5), (-45, 4, 6.5))):
+            build.box((7.5, 16, 8 - back), (8.5, 17.25 - i / 16, 8 + front), whip(colours, 99), f"aerial {i + 4}",
+                      turn=("y", angle, (8, 16, 8)), cull="up", skip=("down",))
+        build.lamp((6.5, 16, 6.5), (9.5, 18, 9.5), kit.DANGER, LIVE, "emitter", cull="up")
     return build
 
 
-def dipole(colours, middle):
-    """An aerial: a pale rod with dark insulators on it and a red tip, because it radiates."""
+def reflector(colours, reach):
+    """A dark mesh behind an aerial: what it is given goes out from here, not back into the ship."""
+    def layer(s):
+        a, b = s.x - 8, (s.y - 10.5 if s.side in WALLS else s.z - 8)
+        if abs(a) > reach or abs(b) > min(reach, 4.5 if s.side in WALLS else reach):
+            return None
+        return kit.shift(colours.steel, 10) if math.floor(a) % 3 == 0 or math.floor(b) % 3 == 0 else colours.recess
+    return layer
+
+
+def whip(colours, tip):
+    """An aerial: a thin pale rod with dark insulators on it and a bright end."""
     def paint(s):
-        away = max(abs(s.x - middle[0]), abs(s.y - middle[1]))
-        return kit.shift(kit.DANGER, 20) if away > 3 else colours.dark if 2 < away else kit.shift(colours.trim, 0)
+        along = s.y if tip < 99 else math.hypot(s.x - 8, s.z - 8)
+        if tip - along < 1:
+            return kit.shift(colours.trim, 40)
+        return kit.shift(colours.dark, 0) if math.floor(along) % 3 == 0 else kit.shift(colours.trim, -8)
     return paint
 
 
@@ -997,29 +1131,44 @@ FIELD, FIELD_CORE = (78, 144, 230), (184, 222, 255)
 
 
 def hull_field_emitter(grade):
-    """A blue crystal held in clamps: the field it lays along the hull is that colour."""
+    """A blue crystal as wide as its bay, its ridge standing out of every wall: the field it lays along the hull is that
+    colour. Supercapital holds it in the jaw; strategic's has grown out through the roof of its cage."""
     colours = kit.PALETTES[grade]
-    build = pod("hull_field_emitter", grade, target(colours, (1.5, FIELD_CORE), (3, FIELD), (4, colours.recess)),
-                brow=False)
-    at, half = ((8, 10), 2.25) if grade == SUPER else ((8, 10.25), 2.75)
-    if grade == STRAT:
-        build.around((2.5, at[1] - 1, -1), (13.5, at[1] + 1, 0), metal(colours.plate, 5, bevel=20), "clamp 3")
-    build.around((8 - half, at[1] - half, -1.75), (8 + half, at[1] + half, 0), facets(at), "crystal", angle=45,
-                 middle=at, glow=FIELD, skip=("south",))
-    reach = half * 1.4142
-    for i, y in enumerate((at[1] + reach - 1, 6)):
-        build.around((5, y, -2), (11, y + 1.5, 0), metal(colours.plate, 5, bevel=20), f"clamp {i + 1}")
+    if grade == SUPER:
+        build = pod("hull_field_emitter", grade, target(colours, (1.5, FIELD_CORE), (3, FIELD), (4, colours.recess)),
+                    bay=(3, 6, 14), back=("heart", flat(FIELD)), brow=False)
+        build.around((1, 14, -1.5), (15, 15, 0), metal(colours.plate, 4), "brow")
+        build.around((5.5, 5, -2), (10.5, 7, -1), metal(colours.steel, 5, bevel=24), "lower jaw")
+        build.prism(5, 3, 6, 14, facets(6, 14), "crystal 1", glow=FIELD, skip=("down",))
+        return build
+    build = pod("hull_field_emitter", grade, target(colours, (5, colours.recess), (6, colours.plate)), bay=(3, 6, 15),
+                back=("heart", flat(FIELD)))
+    build.prism(5, 3, 6, 15, facets(6, 15), "crystal 1", glow=FIELD, skip=("down",))
+    for x, z, half, top in ((8, 8, 2.5, 17), (8, 8, 1.5, 18), (4.5, 7, 1, 17.5), (10.5, 11, 1, 18), (10, 4.5, 1, 17)):
+        build.lamp((x - half, 16, z - half), (x + half, top, z + half), FIELD, paint=shard, name="crystal 2",
+                   turn=("y", 45, (x, 16, z)), cull="up", skip=("down",))
     return build
 
 
-def facets(middle):
-    """A cut crystal standing on its point: a lit half, a shaded half and a bright ridge between them. It is painted
-    before it is turned, so its upright line is a diagonal here."""
+def shard(s):
+    """A shoot of the crystal: a pale tip, and one side of it lighter than the next."""
+    if s.side == "up":
+        return FIELD_CORE
+    return kit.shift(FIELD, {"north": 40, "west": 14, "east": -20, "south": -40}[s.side] + (30 if s.v == 0 else 0))
+
+
+def facets(low, high):
+    """Two facets of a cut crystal: the west one takes the light and the east one is in its own shade, each with a paler
+    cut along its top, a deeper one along its foot, and a bright line down the ridge they share."""
     def paint(s):
-        across = (s.x - middle[0]) - (s.y - middle[1])
-        if s.side != "north":
-            return kit.shift(FIELD, 10 if s.side in ("up", "west") else -30)
-        return FIELD_CORE if abs(across) < 0.6 else kit.shift(FIELD, 24) if across < 0 else kit.shift(FIELD, -40)
+        away, lit_side = abs(s.x), s.x < 0
+        if away < 1 and lit_side:
+            return FIELD_CORE
+        if high - s.y < 1 + away * 0.55:
+            return kit.shift(FIELD, 62 if lit_side else 22)
+        if s.y - low < away * 0.45:
+            return kit.shift(FIELD, -22 if lit_side else -66)
+        return kit.shift(FIELD, 28 if lit_side else -30) if away < 4 else kit.shift(FIELD, 8 if lit_side else -46)
     return paint
 
 
@@ -1027,42 +1176,58 @@ CLOAK, CLOAK_CORE = (104, 74, 186), (228, 210, 255)
 
 
 def cloaking_device(grade):
-    """A violet core sunk in the block behind braces, or behind frames turned one inside the other."""
+    """A violet core sunk in the block: supercapital grips it from above and below in a pair of clamps, strategic has it
+    so big that it needs a frame round it, another turned across that one, and a third on the roof."""
     colours = kit.PALETTES[grade]
-    roof = target(colours, (1, CLOAK_CORE), (2, CLOAK), (3, (52, 36, 100)), (4, colours.dark))
     if grade == SUPER:
-        at = (8, 9.5)
-        build = pod("cloaking_device", grade, roof, body=colours.dark, bay=(3, 6, 13), brow=False,
-                    back=("back", flat(colours.recess)))
-        build.around((5.5, at[1] - 2.5, 1), (10.5, at[1] + 2.5, 3), ember, "core", glow=CLOAK)
-        for i, angle in enumerate((45, -45)):
-            build.around((2.5, at[1] - 0.5, -0.5 + i * 0.0625), (13.5, at[1] + 0.5, 0.5), metal(SC.plate, 5),
-                         f"frame {i + 1}", angle=angle, middle=at, skip=("south", "east", "west"))
+        at, bay = (8, 9.5), (3, 6, 13)
+        roof = target(colours, (1, CLOAK_CORE), (2, CLOAK), (3, (52, 36, 100)), (4, colours.dark))
+    else:
+        at, bay, roof = (8, 10.5), (3, 6, 15), target(colours, (5, colours.recess), (6, colours.plate))
+    build = pod("cloaking_device", grade, roof, body=colours.dark, bay=bay, brow=False,
+                back=("back", halo(at, colours.recess)) if grade == SUPER else ("frame 1", framed(halo(at, CLOAK))))
+    if grade == SUPER:
+        build.around((5.5, 7, 0.5), (10.5, 12, 3), ember(at, 2.5), "core", glow=CLOAK)
+        for i, (low, high) in enumerate(((12, 13), (6, 7))):
+            build.around((4.5, low, -0.5), (11.5, high, 3), metal(colours.plate, 5, bevel=24), f"frame {i + 1}")
         return build
-    at = (8, 10)
-    nested = nested_frame(at)
-    build = pod("cloaking_device", grade, roof, body=colours.dark, bay=(4, 6, 14), brow=False, back=("frame 1", nested))
-    build.around((5.25, at[1] - 2.75, 1.5), (10.75, at[1] + 2.75, 3), nested, "frame 2", angle=45, middle=at,
-                 skip=("south",))
-    build.around((6, at[1] - 2, 0), (10, at[1] + 2, 3), nested, "frame 3")
-    build.around((7, at[1] - 1, -0.25), (9, at[1] + 1, 0), flat(CLOAK_CORE), "core", angle=45, middle=at, glow=CLOAK,
-                 skip=("south", "up", "down", "east", "west"))
+    build.around((8 - 3.5, at[1] - 3.5, 1), (8 + 3.5, at[1] + 3.5, 3), framed(halo(at, CLOAK)), "frame 2", angle=45,
+                 middle=at, skip=("south",))
+    build.around((5, at[1] - 3, -1), (11, at[1] + 3, 1), ember(at, 3), "core", glow=CLOAK)
+    build.box((4, 16, 4), (12, 17, 12), framed(flat(kit.shift(CLOAK, -30))), "frame 3", turn=("y", 45, (8, 16, 8)),
+              cull="up", skip=("down",))
+    build.lamp((6, 17, 6), (10, 18, 10), CLOAK, CLOAK_CORE, "core", cull="up")
     return build
 
 
-def ember(s):
-    """The cloak's core: white in its middle and violet out to its edges."""
-    away = eight(s.u + 0.5 - s.w / 2, s.v + 0.5 - s.h / 2)
-    return CLOAK_CORE if away < 1 else kit.shift(CLOAK, 34) if away < 1.6 else CLOAK if away < 2.4 else kit.shift(CLOAK, -40)
-
-
-def nested_frame(middle):
-    """A frame of pale steel round a black gap with violet light in it."""
+def ember(middle, radius):
+    """The cloak's core: white in its middle and violet out to its edges, with a dim skin round its sides."""
     def paint(s):
-        if s.side not in WALLS or s.w < 4:
-            return kit.shift(CLOAK, -40)
-        edge = min(s.u, s.v, s.w - 1 - s.u, s.h - 1 - s.v)
-        return kit.shift(ST.trim, -8 if s.v else 14) if edge == 0 else kit.shift(CLOAK, -20) if edge == 1 else ST.recess
+        if s.side != "north":
+            return kit.shift(CLOAK, 20 if s.side == "up" else -34)
+        away = math.hypot(s.x - middle[0], s.y - middle[1]) / radius
+        return CLOAK_CORE if away < 0.72 else kit.shift(CLOAK, 62) if away < 0.95 else kit.shift(CLOAK, 26)
+    return paint
+
+
+def halo(middle, far):
+    """The light a core throws on what stands behind it: violet close by, falling away to `far`."""
+    def paint(s):
+        if s.side != "north":
+            return kit.shift(CLOAK, -50)
+        away = math.hypot(s.x - middle[0], s.y - middle[1])
+        return blend(CLOAK, far, max(0.0, min(1.0, 1.55 - away * 0.2)))
+    return paint
+
+
+def framed(inside):
+    """A thin frame of pale steel round the edge of a face, lit from above, and `inside` in it."""
+    def paint(s):
+        if s.w < 5 or s.h < 5:
+            return kit.shift(ST.trim, -30)
+        if min(s.u, s.v, s.w - 1 - s.u, s.h - 1 - s.v) == 0:
+            return kit.shift(ST.trim, 14 if s.v == 0 else -26 if s.v == s.h - 1 else -8)
+        return inside(s)
     return paint
 
 
@@ -1075,7 +1240,7 @@ WORKING = {
     "beam_mount": ("muzzle ring", 1, 2), "phaser_array": ("emitter strip", 2, 3), "launcher_mount": ("tube", 2, 4),
     "pointdefense_mount": ("barrel", 4, 8), "nullstar_launcher": ("clamp", 4, 8), "spinal_mount": ("rail", 2, 4),
     "tractor_emitter": ("prong", 3, 4), "shield_emitter": ("ring", 2, 3), "launcher_magazine": ("rack", 2, 3),
-    "decoy_launcher": ("row", 2, 3), "jammer_array": ("aerial", 3, 4), "hull_field_emitter": ("clamp", 2, 3),
+    "decoy_launcher": ("row", 2, 3), "jammer_array": ("aerial", 3, 6), "hull_field_emitter": ("crystal", 1, 2),
     "cloaking_device": ("frame", 2, 3)}
 
 

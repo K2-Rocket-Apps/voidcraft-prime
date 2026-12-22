@@ -133,6 +133,15 @@ class OwnModelsTest(unittest.TestCase):
             looks = {name: kit.png_bytes(kit.texture_rows(kit.load_model(name)["textures"]["skin"])) for name in names}
             self.assertEqual(len(names), len(set(looks.values())), f"{family} {grade}: two states look the same")
 
+    def test_no_side_wall_is_a_flat_box_with_stripes(self):
+        """The class's belts and rails stand out of both side walls; a painted band is flat from every angle."""
+        flat = []
+        for family, grade in itertools.product(FAMILIES, kit.GRADES):
+            elements = kit.load_model(kit.state_models(family, grade)[0])["elements"]
+            if kit.occludes(family) and not (min(e["from"][0] for e in elements) < 0
+                                             and max(e["to"][0] for e in elements) > 16):
+                flat.append(f"{family}_{grade}")
+        self.assertEqual([], flat)
 
     def test_a_machine_that_never_turns_looks_the_same_from_all_four_sides(self):
         """Its blockstate has no facing, so a wall drawn differently would show one side of a ship something else."""
@@ -228,6 +237,22 @@ class JoiningTest(unittest.TestCase):
                 for (low, high), (inner_low, inner_high) in zip(spans, standard[direction]):
                     self.assertLessEqual(low, inner_low)
                     self.assertGreaterEqual(high, inner_high)
+
+    def test_the_current_runs_unbroken_from_conduit_to_conduit(self):
+        """Two conduits end to end, seen from in front, from above and from the end of a third: the lit core is one line
+        across both, over their collars and over the joint, and the steel beside it has no gap at the joint."""
+        for grade in kit.GRADES:
+            quads = kit.model_quads(kit.load_model(f"power_conduit_{grade}_load3"))
+            run = quads + [quad._replace(points=tuple((x + 16, y, z) for x, y, z in quad.points)) for quad in quads]
+            for view in (kit.View(0, 0, 0.5, (16.0, 8.0, 8.0)), kit.View(0, 90, 0.5, (16.0, 8.0, 8.0))):
+                image = kit.render(run, view, 128, samples=1)
+                row = image[64]
+                dark = [x for x in range(1, 127) if not amber(*row[x][:3])]
+                self.assertEqual([], dark, f"{grade} {view}: the line is broken at these columns")
+            elements = kit.load_model(f"power_conduit_{grade}")["elements"]
+            collar = max(e["to"][1] for e in elements if e["to"][0] <= 4)
+            joint = max(e["to"][1] for e in elements if e["from"][0] == 0)
+            self.assertEqual(collar, joint, f"{grade}: a gap shows between the collars of two conduits")
 
     def test_stacked_warp_coils_keep_one_spacing_along_a_nacelle(self):
         """The gap between two coils' windings is the gap inside one, so a nacelle reads as one long winding."""

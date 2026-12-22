@@ -30,7 +30,6 @@ shift, tint = kit.shift, kit._base.tint
 # What a lit part means, from the look sheet, each with the paler colour of its hottest pixels.
 AMBER, AMBER_HOT = kit.POWER, kit.rgb("#FFE3A0")
 COOLANT, COOLANT_HOT = kit.COOLANT, kit.rgb("#A9E2FF")
-DANGER, DANGER_HOT = kit.DANGER, kit.rgb("#FFB0A6")
 
 
 # ------------------------------------------------------------------------------------------ shadow and cast light
@@ -80,6 +79,11 @@ class Art(kit.Paint):
         self.rect(x0, y0, x1, y1, colour)
         self.lamps.update((x, y) for y in range(max(0, y0), min(self.height, y1))
                           for x in range(max(0, x0), min(self.width, x1)))
+        return self
+
+    def copied(self, picture):
+        """This picture with another's pixels, none of them a lamp."""
+        self.rows = [list(row) for row in picture.rows]
         return self
 
     def cut(self, x0, y0, width, height):
@@ -412,10 +416,68 @@ def class_wall(feature=None):
 solid = kit.solid
 
 
+def side_wall(feature=None):
+    """A side wall that `armoured` puts raised belts or rails on: only the panel between them is worked."""
+    def draw(art, spot):
+        colours, t = PALETTES[spot.grade], spot.texels
+        n, steel = 16 * t, colours.steel
+        art.grained(1.4, 3).frame(0, 0, n, n, shift(steel, -20))
+        art.rect(1, 1, n - 1, 2, shift(steel, 16)).rect(1, n - 2, n - 1, n - 1, shift(steel, -14))
+        panel = (2 * t, 3 * t, 14 * t, 10 * t) if spot.grade == SC else (4 * t, 2 * t, 12 * t, 10 * t)
+        inner = shift(steel, 26 if spot.grade == SC else 18)[:3]
+        inlay(art, *panel, inner)
+        if feature:
+            feature(art, spot, panel, inner)
+    return whole(draw)
+
+
+def armoured(build, grade, roof=True, brow=True):
+    """The class's armour standing out of the walls a block turns with it. Supercapital: a belt with its two bands low
+    on each side, and a brow over it. Strategic: two rails up each side tied by a belt. Both: a raised plate on the
+    roof, twice as high for strategic. 20 or 26 quads for the sides and 5 for the roof."""
+    c = PALETTES[grade]
+    if grade == SC:
+        kit.sided(build, (16, 1, 1), (17, 6, 15), jaw_plate(grade), "belt")
+        if brow:
+            kit.sided(build, (16, 13, 1), (17, 15, 15), brow_plate(grade), "brow")
+    else:
+        for z in (1, 12):
+            kit.sided(build, (16, 1, z), (18, 15, z + 3), cage_rail(grade), "rail")
+        kit.sided(build, (16, 2, 4), (17, 6, 12), tie_belt(grade), "belt")
+    if roof:
+        edge = slab(c.plate, 24, 5)
+        low, high = ((2, 16, 2), (14, 17, 14)) if grade == SC else ((4, 16, 1), (12, 18, 15))
+        build.box(low, high, {"up": roof_plate(roof), "all": edge, "side": edge}, "roof plate")
+    return build
+
+
+def roof_plate(feature):
+    """The raised plate on a machine's roof: bolted at its corners, with `feature` let into it."""
+    def paint(spot):
+        colours, t = PALETTES[spot.grade], spot.texels
+        art = slab(shift(colours.steel, 20)[:3], 26, 5)(spot)
+        w, h = art.width, art.height
+        inner = shift(colours.steel, 4)[:3]
+        panel = 2 * t, 2 * t, w - 2 * t, h - 2 * t
+        inlay(art, *panel, inner)
+        if feature is not True:
+            feature(art, spot, panel, inner)
+        for x, y in itertools.product((t - 1 if t > 1 else 0, w - t), (t - 1 if t > 1 else 0, h - 2 * t)):
+            bolt(art, x, y, shift(colours.plate, 6)[:3])
+        return art
+    return paint
+
+
 def vents(art, spot, panel, colour):
     t = spot.texels
     x0, y0, x1, y1 = panel
     slots(art, x0 + 2 * t, y0 + t, x1 - 2 * t, y1 - t, colour, step=2 * t)
+
+
+def grille(art, spot, panel, colour):
+    """A roof grille: cooling slots across the whole plate."""
+    x0, y0, x1, y1 = panel
+    slots(art, x0 + 1, y0 + 1, x1 - 1, y1 - 1, colour, step=2 * spot.texels)
 
 
 def hatch(art, spot, panel, colour):
@@ -454,25 +516,25 @@ def recess(build, bay, depth, front, inner, floor, walls, back, name="body"):
 
     @param bay the opening, (x0, y0, x1, y1), a pixel or more in from each edge
     @param front the paint of the front face round it, `inner` of the opening's four sides, `floor` of its far end
-    @param walls the paint of the four sides that touch other blocks, `back` of the south face
+    @param walls the paint of the four sides that touch other blocks, or a dict of them, `back` of the south face
     """
     x0, y0, x1, y1 = bay
-    skin = {"north": floor, "south": back, "all": walls}
-    build.box((0, 0, depth), (16, 16, 16), {**skin, "side": walls}, name)
-    build.box((0, 0, 0), (16, y0, depth), {"north": front, "up": inner, "all": walls, "side": walls}, "sill")
-    build.box((0, y1, 0), (16, 16, depth), {"north": front, "down": inner, "all": walls, "side": walls}, "lintel")
-    build.box((0, y0, 0), (x0, y1, depth), {"north": front, "east": inner, "all": walls, "side": walls}, "cheek west")
-    build.box((x1, y0, 0), (16, y1, depth), {"north": front, "west": inner, "all": walls, "side": walls}, "cheek east")
+    sides = walls if isinstance(walls, dict) else {"all": walls, "side": walls}
+    build.box((0, 0, depth), (16, 16, 16), {**sides, "north": floor, "south": back}, name)
+    build.box((x0, 0, 0), (x1, y0, depth), {**sides, "north": front, "up": inner}, "sill")
+    build.box((x0, y1, 0), (x1, 16, depth), {**sides, "north": front, "down": inner}, "lintel")
+    build.box((0, 0, 0), (x0, 16, depth), {**sides, "north": front, "east": inner}, "cheek west")
+    build.box((x1, 0, 0), (16, 16, depth), {**sides, "north": front, "west": inner}, "cheek east")
 
 
-def octagon(build, outer, thick, start, end, paint, skip=(), centre=(8, 8), name="ring", step=0.05):
+def octagon(build, outer, thick, start, end, paint, skip=(), centre=(8, 8), name="ring", step=0.012):
     """An eight-sided ring round the block's front axis: four upright staves and four between them, turned 45 degrees.
 
     `outer` is the distance from the axis to a flat. The turned staves stop `step` short of the others at both ends, so
     that where two staves cross they do not lie on one plane. `skip` leaves "inner", "front" or "back" faces out.
     """
     x, y = centre
-    half = round(outer * math.tan(math.radians(22.5)) * 2) / 2
+    half = outer * math.tan(math.radians(22.5))
     faces = {"front": "north", "back": "south", "inner": "down", "outer": "up"}
     out = {faces[s] for s in skip} | {"east", "west"}
     paints = {"north": paint["front"], "south": paint.get("back", paint["outer"]), "up": paint["outer"],
@@ -490,9 +552,6 @@ def octagon(build, outer, thick, start, end, paint, skip=(), centre=(8, 8), name
         left_out = {side[toward].get(d, d) for d in out - {"east", "west"}} | ends[toward]
         build.box(low, high, named, f"{name} {toward}", skip=left_out)
         turned_low, turned_high = [low[0], low[1], start + step], [high[0], high[1], end]
-        long = 0 if toward in ("up", "down") else 1
-        reach = outer * math.tan(math.radians(22.5)) + 0.1
-        turned_low[long], turned_high[long] = (x, y)[long] - reach, (x, y)[long] + reach
         build.box(turned_low, turned_high, named, f"{name} {toward} turned", skip=left_out, cull="north",
                   turn=("z", 45, (x, y, 8)))
 
@@ -515,8 +574,11 @@ def frame(build, outer, thick, start, end, paint, skip=(), centre=(8, 8), name="
 
 # ------------------------------------------------------------------------------------------------------ engines
 
-def hot_floor(radius, colour=AMBER, pale=AMBER_HOT):
-    """The far end of a throat: burning at the middle, dark steel at the rim."""
+def hot_floor(radius, colour=AMBER, pale=AMBER_HOT, core=0):
+    """The far end of a throat: burning hottest in a ring round the injector, dark steel at the rim.
+
+    @param core how far from the axis the injector's foot reaches: the fire is hottest just outside it
+    """
     def paint(spot):
         colours = PALETTES[spot.grade]
         art = Art(spot.width, spot.height, colours.recess)
@@ -526,7 +588,7 @@ def hot_floor(radius, colour=AMBER, pale=AMBER_HOT):
         for y in range(art.height):
             for x in range(art.width):
                 r = math.hypot(x + 0.5 - cx, y + 0.5 - cy) / t
-                if r < radius * 0.62:
+                if r < core + (radius - core) * 0.62:
                     art.lamp(x, y, x + 1, y + 1, pale)
                 elif r < radius:
                     art.lamp(x, y, x + 1, y + 1, colour)
@@ -536,8 +598,13 @@ def hot_floor(radius, colour=AMBER, pale=AMBER_HOT):
     return paint
 
 
-def heat_ribs(colour, glow, heat=0.42, step=2):
-    """A bell's outside: ribs round it, with the heat showing in the grooves nearest the hull."""
+# Steel that has been hot: straw where it was coolest, then violet, then blue-black nearest the fire.
+SCORCH = kit.rgb("#8A6F4E"), kit.rgb("#5E4A63"), kit.rgb("#2E3442")
+
+
+def heat_ribs(colour, scorch=0.6, step=2):
+    """A bell's outside: ribs round it, and the steel stained by heat toward the hull. It never glows: the fire is
+    inside."""
     def paint(spot):
         art = Art(spot.width, spot.height, colour).grained(1.4, 8)
         down = spot.direction in ("up", "down")
@@ -546,13 +613,30 @@ def heat_ribs(colour, glow, heat=0.42, step=2):
             for x in range(art.width):
                 along = y if down else x
                 front = along if spot.direction in ("west", "up") else length - 1 - along
-                if front == 0:
-                    art.rows[y][x] = shift(colour, 34)
-                elif front % step == 0:
-                    art.rows[y][x] = shift(colour, 16)
-                else:
-                    near = front / max(1, length - 1)
-                    art.rows[y][x] = tint(glow, shift(colour, -46), 0.08 + heat * near)
+                near = front / max(1, length - 1)
+                stain = SCORCH[min(2, int(near * 3))]
+                base = tint(stain, solid(shift(colour, -18 * near)), scorch * near)[:3]
+                art.rows[y][x] = shift(base, 34 if front == 0 else 14 if front % step == 0 else -26)
+        return art
+    return paint
+
+
+def fire_channels(colour, reach=1.0):
+    """The inside of a bell: cooling channels running out from the throat, lit by the fire, hottest at the hull end.
+
+    @param reach how far along this ring the light carries: 1 for the ring at the throat, less for one further out
+    """
+    def paint(spot):
+        art = Art(spot.width, spot.height, colour).grained(1.2, 5)
+        down = spot.direction in ("up", "down")
+        length = art.height if down else art.width
+        for y in range(art.height):
+            for x in range(art.width):
+                along = y if down else x
+                front = along if spot.direction in ("west", "up") else length - 1 - along
+                heat = reach * (front + 1) / length
+                rib = 16 if (x if down else y) % 2 == 0 else -12
+                art.rows[y][x] = tint(AMBER, solid(shift(colour, rib)), 0.75 * heat * heat)
         return art
     return paint
 
@@ -615,10 +699,29 @@ def lit_ring(grade):
     return paint
 
 
-def plug(grade):
-    """The injector in the middle of a throat."""
+def injector(grade):
+    """The cone in the middle of a throat: dark steel with a lit side and a shaded one, so it stands out of the fire
+    behind it. Its sides glow only at their foot."""
     c = PALETTES[grade]
-    return {"north": lamp(AMBER, AMBER_HOT), "all": slab(c.steel, 20), "side": slab(c.steel, 20)}
+
+    def tip(spot):
+        art = Art(spot.width, spot.height, shift(c.dark, 14)[:3])
+        n = art.width
+        for y, x in itertools.product(range(art.height), range(n)):
+            away = max(abs(x + 0.5 - n / 2), abs(y + 0.5 - n / 2))
+            lift = 40 if x + y < n - 1 else 10 if x + y == n - 1 else -14
+            art.rows[y][x] = shift(c.dark, lift if away > n / 2 - 1 else lift // 2 + 8)
+        return art
+
+    def flank(spot):
+        art = Art(spot.width, spot.height, shift(c.dark, {"up": 44, "west": 26}.get(spot.direction, 2))[:3])
+        down = spot.direction in ("up", "down")
+        foot = art.height - 1 if spot.direction == "up" else 0 if spot.direction in ("down", "east") else art.width - 1
+        for y, x in itertools.product(range(art.height), range(art.width)):
+            if (y if down else x) == foot:
+                art.rows[y][x] = tint(AMBER, art.rows[y][x], 0.7)
+        return art
+    return {"north": tip, "all": flank, "side": flank}
 
 
 def jaws(build, grade, reach=2, low=(1, 6), high=(13, 15), x=(1, 15)):
@@ -663,16 +766,25 @@ def jaw_plate(grade):
     return paint
 
 
+def _outward(spot):
+    """The way a proud part stands out of the block, or None for one inside it."""
+    for direction, out in (("north", -spot.start[2]), ("south", spot.end[2] - 16), ("west", -spot.start[0]),
+                           ("east", spot.end[0] - 16)):
+        if out > 0:
+            return direction
+    return None
+
+
 def cage_rail(grade):
-    """A strategic corner rail: steel with the class's lit line let into its broad face."""
+    """A strategic corner rail: steel with the class's lit line let into the face it turns outward."""
     c = PALETTES[grade]
 
     def paint(spot):
         t = spot.texels
         art = slab(c.plate, 20, 6)(spot)
         w, h = art.width, art.height
-        if spot.direction not in ("up", "down") and w >= 2 * t and h >= 8 * t:
-            middle = w // 2 if w // t > 2 else (w // 2 if _left(spot) >= 8 else w // 2 - t)
+        if spot.direction == _outward(spot) and w >= 2 * t and h >= 8 * t:
+            middle = w // 2 if w // t > 2 or _left(spot) >= 8 else w // 2 - t
             art.rect(middle - (t // 2 if w // t > 2 else 0), 2 * t, middle + max(1, t - t // 2), h - 2 * t,
                      shift(c.recess, 4))
             art.lamp(middle, 3 * t, middle + 1, h - 3 * t, c.mark)
@@ -698,32 +810,39 @@ def main_engine(grade):
     14-pixel bell further out, with a lit ring inside its mouth, coolant pipes round its collar and cage rails."""
     build, c = Machine("main_engine", grade), PALETTES[grade]
     steel, plate = c.steel, c.plate
-    walls, face, bore = class_wall(vents), slab(steel, 18, 1), channels(shift(c.dark, 12)[:3])
+    walls, face = side_wall(vents), slab(steel, 18, 1)
+    skin = {"up": deck(), "down": deck(), "all": walls, "side": walls}
     back = coupling(lambda art, spot: art.lamp(7, 7, 9, 9, AMBER))
-    hot = heat_ribs(shift(plate, -34)[:3], AMBER, 0.4)
+    inside = shift(c.dark, 12)[:3]
     if grade == SC:
-        recess(build, (4, 4, 12, 12), 4, face, bore, hot_floor(3.2), walls, back)
+        recess(build, (4, 4, 12, 12), 4, face, fire_channels(inside), hot_floor(4, core=1.5), skin, back)
         build.shine((4, 4, 4), (12, 12, 5), AMBER)
-        build.box((7, 7, 1), (9, 9, 4), plug(grade), "injector")
-        octagon(build, 5, 1, -2, 0, {"front": bore, "outer": hot, "inner": bore}, skip=("front",), name="collar")
-        octagon(build, 6, 2, -4, -2, {"front": lip(grade), "outer": heat_ribs(plate, AMBER, 0.2), "inner": bore,
-                                      "back": slab(steel, 8)}, name="bell")
+        build.box((6.5, 6.5, 2), (9.5, 9.5, 4), injector(grade), "injector foot")
+        build.box((7, 7, 0.5), (9, 9, 2), injector(grade), "injector")
+        octagon(build, 5, 1, -2, 0, {"front": face, "outer": heat_ribs(shift(plate, -26)[:3], 0.9),
+                                     "inner": fire_channels(inside, 0.8)}, skip=("front", "back"), name="collar")
+        octagon(build, 6, 2, -4, -2, {"front": lip(grade), "outer": heat_ribs(plate, 0.45),
+                                      "inner": fire_channels(inside, 0.45), "back": slab(steel, 8)}, name="bell")
         build.box((1, 13, -2), (15, 15, 0), brow_plate(grade), "brow")
         build.box((1, 1, -2), (15, 3, 0), kit.capped(plate, steel, c.mark), "belt")
-        for x in (1, 12):
-            build.box((x, 4, -2), (x + 3, 6, 0), slab(tint(c.mark, solid(steel), 0.8)[:3], 14), "belt end")
-        return build
-    recess(build, (3, 3, 13, 13), 5, face, bore, hot_floor(4), walls, back)
-    build.shine((3, 3, 5), (13, 13, 6), AMBER)
-    build.box((7, 7, -1), (9, 9, 5), plug(grade), "injector")
-    octagon(build, 6, 2, -3, 0, {"front": lit_ring(grade), "outer": hot, "inner": bore}, name="collar")
-    octagon(build, 7, 2, -6, -3, {"front": lip(grade), "outer": heat_ribs(plate, AMBER, 0.2), "inner": bore,
-                                  "back": slab(steel, 8)}, name="bell")
-    for x in (1, 13.5):
-        build.box((x, 1, -2.5), (x + 1.5, 15, 0), cage_rail(grade), "rail")
-    for y in (1, 13.5):
-        build.box((2.5, y, -1.5), (13.5, y + 1.5, 0), rod(COOLANT, False, (0, 10), c.dark), "coolant pipe")
-    return build
+        return armoured(build, grade, roof=False)
+
+    def front(art, spot):
+        art.grained(1.4, 1).frame(0, 0, 16, 16, shift(steel, -20)).rect(1, 1, 15, 2, shift(steel, 18))
+        floor = hot_floor(5.4, core=1.5)(Spot("north", 16, 16, grade, 1, (0, 0, 0), (16, 16, 16)))
+        for x, y in floor.lamps:
+            art.lamp(x, y, x + 1, y + 1, floor.rows[y][x])
+    build.box((0, 0, 0), (16, 16, 16), {**skin, "north": whole(front), "south": back}, "body")
+    build.shine((3, 3, 0), (13, 13, 1), AMBER)
+    build.box((6.5, 6.5, -1.5), (9.5, 9.5, 0), injector(grade), "injector foot")
+    build.box((7, 7, -3.5), (9, 9, -1.5), injector(grade), "injector")
+    octagon(build, 6, 1.5, -3, 0, {"front": lit_ring(grade), "outer": heat_ribs(shift(plate, -26)[:3], 0.9),
+                                   "inner": fire_channels(inside)}, skip=("back",), name="collar")
+    octagon(build, 7, 2, -6, -3, {"front": lip(grade), "outer": heat_ribs(plate, 0.45),
+                                  "inner": fire_channels(inside, 0.75), "back": slab(steel, 8)}, name="bell")
+    for x in (1, 13):
+        build.box((x, 1, -2.5), (x + 2, 15, 0), cage_rail(grade), "rail")
+    return armoured(build, grade, roof=False)
 
 
 def petals(build, inner, thick, wide, hinge, length, paint):
@@ -748,54 +867,69 @@ def petals(build, inner, thick, wide, hinge, length, paint):
 
 def thruster(grade):
     """A steering nozzle: four petals opened round a square throat, in a collar, with a ram at each corner to swing
-    them. Supercapital: short thick petals. Strategic: longer ones that open wider, a second collar, and a cross vane
-    that holds the flame."""
+    them. Supercapital: short thick petals. Strategic: a wider throat, longer petals, a second collar, and four short
+    vanes standing in from the rim that turn the flame and run hot along their inner edges."""
     build, c = Machine("thruster", grade), PALETTES[grade]
     plate, steel = c.plate, c.steel
-    bore = channels(shift(c.dark, 12)[:3])
+    inside = shift(c.dark, 12)[:3]
+    bore = fire_channels(inside, 0.75)
     back = coupling(lambda art, spot: art.lamp(7, 7, 9, 9, AMBER))
-    heat = hot_floor(2.6 if grade == SC else 3.2)
+    wide = 4 if grade == SC else 5
+    fire = hot_floor(wide + 0.3)
 
     def front(art, spot):
         art.grained(1.4, 1)
         art.frame(0, 0, 16, 16, shift(steel, -20)).rect(1, 1, 15, 2, shift(steel, 18))
         for x, y in itertools.product((1, 14), (1, 13)):
             bolt(art, x, y, shift(steel, 10)[:3])
-        hot = heat(Spot("north", 16, 16, grade, 1, (0, 0, 0), (16, 16, 16)))
-        inner = 5 if grade == SC else 4
-        for y in range(inner, 16 - inner):
-            for x in range(inner, 16 - inner):
-                art.rows[y][x] = hot.rows[y][x]
-        art.lamps |= {(x, y) for x, y in hot.lamps if inner <= x < 16 - inner and inner <= y < 16 - inner}
+        hot = fire(Spot("north", 16, 16, grade, 1, (0, 0, 0), (16, 16, 16)))
+        for y, x in itertools.product(range(8 - wide, 8 + wide), repeat=2):
+            art.rows[y][x] = hot.rows[y][x]
+            if (x, y) in hot.lamps:
+                art.lamps.add((x, y))
 
-    build.box((0, 0, 0), (16, 16, 16), {"north": whole(front), "south": back, "all": class_wall(vents),
-                                        "side": class_wall(vents)}, "body")
-    build.shine((5, 5, 0), (11, 11, 1), AMBER)
+    walls = side_wall(vents)
+    build.box((0, 0, 0), (16, 16, 16), {"north": whole(front), "south": back, "up": deck(), "down": deck(),
+                                        "all": walls, "side": walls}, "body")
+    build.shine((8 - wide, 8 - wide, 0), (8 + wide, 8 + wide, 1), AMBER)
 
     def ram(spot):
         """A gimbal ram: a steel sleeve at the hull and the bright rod it drives."""
         art = slab(shift(steel, 10)[:3], 22, 2)(spot)
         if spot.direction == "north":
-            return art.lamp(1, 1, 2, 2, c.trim)
+            return art.rect(1, 1, 2, 2, c.trim)
         return art
     petal = {"front": lip(grade), "inner": bore, "edge": slab(shift(plate, -20)[:3], 14),
-             "outer": heat_ribs(plate, AMBER, 0.25)}
-    collar = {"front": slab(shift(plate, -30)[:3], 26), "outer": slab(shift(plate, -30)[:3], 20), "inner": bore}
-    reach = 2.5 if grade == SC else 4
-    for x, y in itertools.product((1, 12), repeat=2):
-        build.box((x, y, -reach), (x + 3, y + 3, 0), ram, "ram")
+             "outer": heat_ribs(plate, 0.6)}
+    collar = {"front": slab(shift(plate, -30)[:3], 26), "outer": heat_ribs(shift(plate, -30)[:3], 0.8),
+              "inner": fire_channels(inside)}
     if grade == SC:
-        frame(build, 5, 1.5, -1.5, 0, collar, name="collar")
-        petals(build, 3.6, 2, 4.6, -0.25, 3.1, petal)
-        return build
-    frame(build, 6, 2, -1.5, 0, collar, name="collar")
-    frame(build, 5, 1, -3, -1.5, {**collar, "outer": heat_ribs(shift(plate, -40)[:3], AMBER, 0.5)}, name="inner collar")
-    petals(build, 4.1, 1, 5.4, -2, 3.9, petal)
-    vane = {"north": slab(shift(plate, 4)[:3], 26), "all": bore, "side": bore}
-    for angle, front_at in ((45, -3.4), (-45, -3.3)):
-        build.box((2.4, 7.4, front_at), (13.6, 8.6, front_at + 1.4), vane, "vane", skip=("south", "east", "west"),
-                  cull="north", turn=("z", angle, (8, 8, 8)))
-    return build
+        for x, y in itertools.product((1, 12), repeat=2):
+            build.box((x, y, -2.5), (x + 3, y + 3, 0), ram, "ram")
+        frame(build, 5, 1, -1.5, 0, collar, name="collar")
+        petals(build, 4, 1.6, 4.6, -0.25, 3.1, petal)
+        return armoured(build, grade, roof=grille)
+    for x in (1, 13.25):
+        build.box((x, 1, -3.5), (x + 1.75, 15, 0), cage_rail(grade), "rail")
+    frame(build, 6, 1, -2, 0, collar, name="collar")
+    petals(build, 4.9, 1, 5.6, -1.75, 4.1, petal)
+
+    def vane(spot):
+        """Its front edge is steel, and the edge turned to the flame glows."""
+        art = slab(shift(plate, 6)[:3], 26)(spot)
+        toward = {"north": None, "up": "up" if spot.end[1] < 8 else None, "down": "down" if spot.start[1] > 8 else None,
+                  "east": "east" if spot.end[0] < 7 else None, "west": "west" if spot.start[0] > 9 else None}
+        if toward.get(spot.direction):
+            return art.lamp(0, 0, art.width, art.height, AMBER_HOT)
+        if spot.direction == "north":
+            return art
+        for y, x in itertools.product(range(art.height), range(art.width)):
+            art.rows[y][x] = tint(AMBER, art.rows[y][x], 0.45)
+        return art
+    for start, end in (((7.5, 10.75, -3.5), (8.5, 13, 0)), ((7.5, 3, -3.5), (8.5, 5.25, 0)),
+                       ((10.75, 7.5, -3.5), (13, 8.5, 0)), ((3, 7.5, -3.5), (5.25, 8.5, 0))):
+        build.box(start, end, vane, "vane")
+    return armoured(build, grade, roof=grille)
 
 
 def cheek(grade):
@@ -819,12 +953,14 @@ def cheek(grade):
 
 
 def lift_engine(grade):
-    """Supercapital: three thick turned vanes between two heavy cheeks. Strategic: a second layer behind them, of upright
-    blades that run hot, in a cage. The fire lies just inside the face, so it shows between the vanes from every side
-    and lights them from behind."""
+    """Supercapital: three thick turned vanes between two heavy cheeks. Strategic: a wider bell that stands further out,
+    five vanes deep in it, held by a heavy post at each corner. The fire lies just inside the face, so it shows between
+    the vanes from every side and lights them from behind."""
     build, c = Machine("lift_engine", grade), PALETTES[grade]
-    plate, steel, bore = c.plate, c.steel, slab(c.dark, 8)
-    walls, face = class_wall(vents), slab(steel, 18, 1, bolted=True)
+    plate, steel = c.plate, c.steel
+    inside = shift(c.dark, 12)[:3]
+    walls, face = side_wall(vents), slab(steel, 18, 1, bolted=True)
+    skin = {"up": deck(), "down": deck(), "all": walls, "side": walls}
     back = coupling(lambda art, spot: art.lamp(7, 7, 9, 9, AMBER))
 
     def glow(spot):
@@ -840,21 +976,12 @@ def lift_engine(grade):
                              kit.rgb("#B87A10"))
         return art
 
-    fireside = slab(tint(AMBER, solid(shift(plate, -30)), 0.45)[:3], 10)
+    fireside = slab(tint(AMBER, solid(shift(plate, -30)), 0.6)[:3], 10)
     vane = {"north": slab(plate, 26), "up": slab(shift(plate, 8)[:3], 10), "south": fireside, "down": fireside,
             "all": slab(shift(plate, -30)[:3], 10), "side": slab(plate, 26)}
-
-    def hot(spot):
-        """A blade that stands in the fire: hottest at the middle of its length."""
-        art = Art(spot.width, spot.height, AMBER)
-        for y in range(art.height):
-            edge = min(y, art.height - 1 - y)
-            art.lamp(0, y, art.width, y + 1, AMBER_HOT if edge >= 4 else AMBER if edge >= 1 else kit.rgb("#B87A10"))
-        return art
-
-    recess(build, (3, 3, 13, 13), 1, face, bore, glow, walls, back)
-    build.shine((3, 3, 1), (13, 13, 2), AMBER)
     if grade == SC:
+        recess(build, (3, 3, 13, 13), 1, face, slab(c.dark, 8), glow, skin, back)
+        build.shine((3, 3, 1), (13, 13, 2), AMBER)
         for x in (1, 12):
             build.box((x, 1, -4), (x + 3, 15, 0), cheek(grade), "cheek")
         build.box((4, 13, -2), (12, 15, 0), slab(plate, 18), "brow")
@@ -862,18 +989,34 @@ def lift_engine(grade):
         for y in (4.4, 7.5, 10.6):
             build.box((4, y, -2.75), (12, y + 1, -1.25), vane, "vane", skip=("east", "west"), cull="north",
                       turn=("x", -22.5, (8, y + 0.5, -2)))
-        return build
-    for x in (1, 13):
-        build.box((x, 1, -5), (x + 2, 15, 0), cage_rail(grade), "rail")
-    for y in (1, 13):
-        build.box((3, y, -4), (13, y + 2, 0), slab(steel, 20), "crossbar")
-    for x in (4.5, 7.5, 10.5):
-        build.box((x, 3, -1.75), (x + 1, 13, -0.25), hot, "hot blade", skip=("up", "down", "south"), cull="north",
-                  turn=("y", 22.5, (x + 0.5, 8, -1)))
-    for y in (4, 7.5, 11):
-        build.box((3, y, -3.5), (13, y + 1, -2), vane, "outer vane", skip=("east", "west"), cull="north",
-                  turn=("x", -22.5, (8, y + 0.5, -2.75)))
-    return build
+        return armoured(build, grade, roof=grille)
+
+    def front(art, spot):
+        art.grained(1.4, 1).frame(0, 0, 16, 16, shift(steel, -20))
+        fire = glow(Spot("north", 12, 12, grade, 1, (2, 2, 0), (14, 14, 0)))
+        for y, x in itertools.product(range(12), repeat=2):
+            art.rows[y + 2][x + 2] = fire.rows[y][x]
+        art.lamps |= {(x + 2, y + 2) for x, y in fire.lamps}
+    build.box((0, 0, 0), (16, 16, 16), {**skin, "north": whole(front), "south": back}, "body")
+    build.shine((2, 2, 0), (14, 14, 1), AMBER)
+    bell = {"front": lip(grade), "outer": heat_ribs(plate, 0.6), "inner": fire_channels(inside, 0.9)}
+    for start, end, outer, inner in (((4, 14, -4), (12, 15, 0), "up", "down"), ((4, 1, -4), (12, 2, 0), "down", "up"),
+                                     ((1, 4, -4), (2, 12, 0), "west", "east"),
+                                     ((14, 4, -4), (15, 12, 0), "east", "west")):
+        build.box(start, end, {"north": bell["front"], outer: bell["outer"], inner: bell["inner"],
+                               "all": bell["outer"]}, "bell")
+
+    def post(spot):
+        art = slab(plate, 26, 4)(spot)
+        if spot.direction == "north":
+            art.rect(1, 1, 2, 2, c.core)
+        return art
+    for x, y in itertools.product((1, 12), repeat=2):
+        build.box((x, y, -5), (x + 3, y + 3, 0), post, "post")
+    for y in (2.9, 6, 9.1, 12.2):
+        build.box((2, y, -3.2), (14, y + 0.9, -1.8), vane, "vane", skip=("east", "west"), cull="north",
+                  turn=("x", -22.5, (8, y + 0.45, -2.5)))
+    return armoured(build, grade, roof=grille)
 
 
 # ---------------------------------------------------------------------------------------------- power and reactors
@@ -907,7 +1050,8 @@ def backing(draw=None):
 
 def reactor_core(grade):
     """Supercapital: a bank of fire behind two heavy coolant ribs on every wall, under a bolted lid.
-    Strategic: a full-height column of fire on every wall, clamped twice, inside a cage of rails, and a deeper plug."""
+    Strategic: a column of fire the full height of every wall and half its width, between rails whose belts stop at its
+    edges, and a deeper plug."""
     build, c = Machine("reactor_core", grade), PALETTES[grade]
     plate, steel = c.plate, c.steel
 
@@ -950,31 +1094,37 @@ def reactor_core(grade):
                                              "side": slab(plate, 20)}, "plug")
         return build
 
-    def dark_bay(art, spot):
-        for x in (5, 10):
-            for y in range(2, 14):
-                art.rows[y][x] = shift(c.recess, 4)
-    build.box((0, 0, 0), (16, 16, 16), {"side": backing(dark_bay), "all": deck(lid)}, "body")
+    build.box((0, 0, 0), (16, 16, 16), {"side": backing(), "all": deck(lid)}, "body")
 
     def column(spot):
+        """Hottest up the middle, with a darker ring where each turn of the containment coil holds it in."""
         art = Art(spot.width, spot.height, AMBER)
         if spot.direction in ("up", "down"):
             return art.lamp(0, 0, art.width, art.height, AMBER)
-        art.lamp(0, 0, art.width, art.height, AMBER)
-        if art.width >= 4:
-            art.lamp(1, 0, art.width - 1, art.height, AMBER_HOT)
-            for y in range(art.height):
-                if (y + int(spot.end[1])) % 3 == 0:
-                    art.lamp(0, y, art.width, y + 1, kit.rgb("#D08A10"))
+        for y, x in itertools.product(range(art.height), range(art.width)):
+            edge, ring = min(x, art.width - 1 - x), y % 4 == 1
+            colour = kit.rgb("#D08A10") if ring or not edge else AMBER_HOT if edge >= 2 else kit.rgb("#F6BE4C")
+            art.lamp(x, y, x + 1, y + 1, colour)
         return art
-    build.shine((6, 6, -1), (10, 15, 0), AMBER, around=True)
-    kit.around(build, (6, 6, -1), (10, 15, 0), column, "column")
+    build.shine((4, 1, -1), (12, 15, 0), AMBER, around=True)
+    kit.around(build, (4, 1, -1), (12, 15, 0), column, "column")
     for x in (1, 12):
-        kit.around(build, (x, 6, -1), (x + 3, 15, 0), cage_rail(grade), "rail")
-    kit.around(build, (1, 1, -2), (15, 6, 0), tie_belt(grade), "belt")
-    kit.around(build, (4, 9, -2), (12, 11, 0), slab(plate, 24), "clamp")
-    build.box((2, 16, 2), (14, 17, 14), whole(_lid_ring(grade)), "lid")
-    build.box((5, 17, 5), (11, 18, 11), {"up": lamp(AMBER, AMBER_HOT, c.dark), "all": slab(plate, 24),
+        kit.around(build, (x, 1, -1.75), (x + 3, 15, 0), cage_rail(grade), "rail")
+
+    def tie(spot):
+        """One end of the belt: the class's lit band, broken where the column passes in front of the wall."""
+        art = slab(c.dark, 14, 8)(spot)
+        if spot.direction not in ("up", "down") and art.width >= 3 and art.height >= 4:
+            for y in range(art.height):
+                art.lamp(0, y, art.width, y + 1, c.core if 0 < y < art.height - 1 else c.mark)
+            for y in range(art.height):
+                art.rect(0, y, 1, y + 1, shift(c.dark, 10)).rect(art.width - 1, y, art.width, y + 1, shift(c.dark, -4))
+                art.lamps -= {(0, y), (art.width - 1, y)}
+        return art
+    for x in (1.25, 11.5):
+        kit.around(build, (x, 2, -2), (x + 3.25, 6, 0), tie, "belt")
+    build.box((1, 16, 1), (15, 17.25, 15), whole(_lid_ring(grade)), "lid")
+    build.box((4, 17.25, 4), (12, 18, 12), {"up": lamp(AMBER, AMBER_HOT, c.dark), "all": slab(plate, 24),
                                          "side": slab(plate, 24)}, "plug")
     return build
 
@@ -1096,69 +1246,70 @@ def _terminals(grade):
 
 
 def power_conduit(grade):
-    """Supercapital: an 8-pixel trunk with a clamped collar on each arm. Strategic: the same trunk, so the two join,
-    in heavy flanges, with a hub where the arms meet. The current shows in the trunk's slots, wider with each load."""
+    """An 8-pixel trunk along all three axes whose collars meet the next block's, so a run is one pipe. Supercapital: a
+    deep collar on each arm. Strategic: wider flanges, and a hub where the arms meet. The current is one lit line along
+    the middle of every face, over the trunk, the collars and the hub alike, so it never breaks from block to block; it
+    grows wider, then hotter, with each load. The two rails beside it run on in the same way."""
     build, c = Machine("power_conduit", grade, ("", "_load1", "_load2", "_load3")), PALETTES[grade]
     plate, steel = c.plate, c.steel
     loads = {"": 0, "_load1": 1, "_load2": 2, "_load3": 3}
     dim, edge = tint(AMBER, solid(c.recess), 0.5)[:3], shift(AMBER, -50)[:3]
 
-    def current(art, x0, y0, x1, y1, across):
-        """A slot along an arm: its lit width is its load."""
-        load = loads[build.look]
-        wide = (y1 - y0) if across else (x1 - x0)
-        middle = (wide - 1) / 2
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                away = abs((y - y0 if across else x - x0) - middle)
-                if away <= load + 0.1 or load == 0 and away < 1:
-                    if load == 0:
-                        art.rows[y][x] = solid(dim)
+    def lines(art, across, along):
+        """The channel, its current and its rails, along a face or across it or both, measured from its middle."""
+        load, w, h = loads[build.look], art.width, art.height
+
+        def draw(wanted):
+            for y, x in itertools.product(range(h), range(w)):
+                away = min([abs(y + 0.5 - h / 2)] * across + [abs(x + 0.5 - w / 2)] * along)
+                if wanted == "rail" and 2 < away < 3:
+                    art.rows[y][x] = shift(plate, 34 if (y < h / 2 if across else x < w / 2) else 8)
+                elif wanted == "line" and away < 2:
+                    if not load:
+                        art.rows[y][x] = solid(dim) if away < 1 else shift(c.recess, 4)
+                    elif away < 1:
+                        art.lamp(x, y, x + 1, y + 1, AMBER if load < 3 else AMBER_HOT)
+                    elif load == 1:
+                        art.rows[y][x] = shift(c.recess, 4)
                     else:
-                        hot = away < 1 and load >= 2 or load == 3 and away < 2
-                        art.lamp(x, y, x + 1, y + 1, AMBER_HOT if hot else AMBER if away < load else edge)
-                else:
-                    art.rows[y][x] = shift(c.recess, 4)
+                        art.lamp(x, y, x + 1, y + 1, edge if load == 2 else AMBER)
+        draw("rail")
+        draw("line")
+        return art
 
     def trunk(spot):
-        art = slab(shift(steel, 8)[:3], 16, 4)(spot)
-        w, h = art.width, art.height
+        art = slab(shift(steel, 16)[:3], 16, 4)(spot)
+        return lines(art, art.width > art.height, art.height >= art.width)
+
+    def crossing(spot):
+        """The end of an arm, or a face of the hub: the lines cross on it, in a bolted plate."""
+        art = lines(slab(plate, 24, 2)(spot), True, True)
+        w = art.width
+        for a, b in itertools.product((0, w - 1), (0, w - 2)):
+            bolt(art, a, b, plate)
+        return art
+
+    def collar(spot):
+        w, h = spot.width, spot.height
         if w == h:
-            art.frame(0, 0, w, h, shift(plate, 12)).frame(1, 1, w - 1, h - 1, shift(steel, -20))
-            current(art, 2, 2, w - 2, h - 2, True)
-            return art
-        if w > h:
-            current(art, 0, 1, w, h - 1, True)
-        else:
-            current(art, 1, 0, w - 1, h, False)
-        return art
-
-    collar = slab(plate, 22, 2)
-
-    def flange(spot):
-        art = collar(spot)
-        w, h = art.width, art.height
-        if w > 8 and h > 8:
-            for a, b in itertools.product((1, w - 2), (1, h - 3)):
-                bolt(art, a, b, plate)
-        elif max(w, h) > 8:
-            mark = tint(c.mark, solid(steel), 0.9)
-            mid = max(w, h) // 2
-            for i in ((mid - 3, mid - 2, mid + 1, mid + 2) if grade == SC else range(mid - 2, mid + 2)):
-                for j in range(min(w, h)):
-                    x, y = (i, j) if w > h else (j, i)
-                    art.rows[y][x] = mark if grade == SC or i not in (mid - 1, mid) else solid(c.core)
-        return art
+            return crossing(spot)
+        art = slab(shift(plate, 6)[:3], 26, 2)(spot)
+        for i, j in itertools.product(range(1, 3), range(min(w, h))):
+            for at in (i - 1, max(w, h) - i):
+                x, y = (at, j) if w > h else (j, at)
+                art.rows[y][x] = tint(c.mark, solid(steel), 0.88 if grade == SC else 0.75)
+        return lines(art, h > w, w > h)
 
     for start, end in (((0, 4, 4), (16, 12, 12)), ((4, 0, 4), (12, 16, 12)), ((4, 4, 0), (12, 12, 16))):
-        build.box(start, end, trunk, "trunk")
-    size, (near, far) = (3, (0.5, 2)) if grade == SC else (2, (0.25, 1.75))
-    for axis, low in itertools.product(range(3), (near, 16 - far)):
+        axis = [e - s for s, e in zip(start, end)].index(16)
+        build.box(start, end, trunk, "trunk", skip=(("west", "east"), ("down", "up"), ("north", "south"))[axis])
+    size, deep = (3, 2.5) if grade == SC else (2, 1.5)
+    for axis, low in itertools.product(range(3), (0, 16 - deep)):
         start, end = [size] * 3, [16 - size] * 3
-        start[axis], end[axis] = low, low + far - near
-        build.box(start, end, flange, "collar")
+        start[axis], end[axis] = low, low + deep
+        build.box(start, end, collar, "collar")
     if grade == ST:
-        build.box((3, 3, 3), (13, 13, 13), slab(shift(steel, 10)[:3], 26, 3), "hub")
+        build.box((3, 3, 3), (13, 13, 13), crossing, "hub")
     build.shine((3, 3, 3), (13, 13, 13), lambda look: tuple(a * (0, 0.35, 0.6, 1)[loads[look]] for a in AMBER))
     return build
 
@@ -1282,7 +1433,7 @@ def life_support_unit(grade):
         build.box((3, 16, 3), (13, 17, 13), whole(_fan(grade)), "fan housing")
         return build
     for y in (6.5, 9.5, 12.5):
-        kit.around(build, (3, y, -1), (13, y + 2.5, 0), tank(air, (2, 7), plate), "tank")
+        kit.around(build, (3, y, -1.5), (13, y + 2, 0), tank(air, (2, 7), plate), "tank")
     for x in (1, 13):
         kit.around(build, (x, 6, -2), (x + 2, 15, 0), cage_rail(grade), "rail")
     kit.around(build, (1, 1, -2), (15, 6, 0), tie_belt(grade), "belt")
@@ -1391,11 +1542,11 @@ def _gyro(grade):
 # -------------------------------------------------------------------------------------------------------- sensors
 
 def search_array(grade):
-    """Supercapital: one bar antenna in a trough on a yoke. Strategic: two crossed bars, a feed horn in their middle,
-    and four corner posts."""
+    """Supercapital: one bar antenna in a trough on a yoke. Strategic: an eight-sided receiver panel that fills the
+    front, stepped in three plates toward its rim, with its cells lit in rows round a feed horn on its own mast."""
     build, c = Machine("search_array", grade), PALETTES[grade]
     plate, steel = c.plate, c.steel
-    walls = class_wall(hatch)
+    walls = side_wall(hatch)
 
     def front(art, spot):
         art.grained(1.4, 1).frame(0, 0, 16, 16, shift(steel, -20)).rect(1, 1, 15, 2, shift(steel, 18))
@@ -1404,7 +1555,8 @@ def search_array(grade):
             art.rect(3, y, 13, y + 1, shift(c.dark, 26))
 
     back = coupling(lambda art, spot: art.lamp(7, 7, 9, 9, c.mark))
-    build.box((0, 0, 0), (16, 16, 16), {"north": whole(front), "south": back, "all": walls, "side": walls}, "body")
+    build.box((0, 0, 0), (16, 16, 16), {"north": whole(front), "south": back, "up": deck(), "down": deck(),
+                                        "all": walls, "side": walls}, "body")
 
     def dipoles(spot):
         """The feed: lit elements on a dark board."""
@@ -1429,69 +1581,79 @@ def search_array(grade):
         build.box((2, 7, -4), (14, 9, -3), {"north": dipoles, "all": slab(c.dark, 14), "side": slab(c.dark, 14)},
                   "feed")
         build.shine((3, 7, -4), (13, 9, -3.5), c.mark)
-        return build
+        return armoured(build, grade, roof=hatch)
 
-    def post(spot):
-        art = slab(steel, 26, 2)(spot)
-        if spot.direction == "north":
-            art.lamp(1, 1, 2, 2, c.mark)
+    def cells(spot):
+        """The receiver's face, drawn as one picture over the three plates it is made of: a lit cell every other pixel
+        in a dark board, inside a steel rim."""
+        art = slab(plate, 30, 2)(spot)
+        if spot.direction != "north":
+            return art
+        left, top = round(16 - spot.end[0]), round(16 - spot.end[1])
+        for y, x in itertools.product(range(art.height), range(art.width)):
+            across, down = x + left, y + top
+            r = max(abs(across - 7.5), abs(down - 7.5), (abs(across - 7.5) + abs(down - 7.5)) * 0.72)
+            if r > 6:
+                continue
+            art.rows[y][x] = shift(c.recess, 10)
+            if across % 2 and not down % 3 == 0:
+                art.lamp(x, y, x + 1, y + 1, c.core if down % 3 == 1 else c.mark)
         return art
 
     def horn(spot):
-        art = slab(plate, 36)(spot)
-        return art.lamp(1, 1, 3, 3, c.core)
-    for x, y in itertools.product((1, 12), repeat=2):
-        build.box((x, y, -3), (x + 3, y + 3, 0), post, "corner post")
-    build.box((6, 6, -6), (10, 10, -4), {"north": horn, "all": dish, "side": dish}, "feed horn")
-    build.box((1, 6, -4), (15, 10, 0), {"north": _bar(grade), "all": dish, "side": dish}, "bar across")
-    build.box((6, 1, -4), (10, 15, 0), {"north": _bar(grade), "all": dish, "side": dish}, "bar upright")
-    return build
-
-
-def _bar(grade):
-    c = PALETTES[grade]
-
-    def paint(spot):
-        art = slab(c.plate, 24, 2)(spot)
-        flat = art.width >= art.height
-        long = max(art.width, art.height)
-        for i in range(1, long - 1):
-            for j in (1, 2):
-                x, y = (i, j) if flat else (j, i)
-                if min(i, long - 1 - i) == 3:
-                    art.rows[y][x] = shift(c.recess, 8)
-                else:
-                    art.lamp(x, y, x + 1, y + 1, c.core if j == 1 else c.mark)
+        art = slab(plate, 40)(spot)
+        if spot.direction == "north":
+            art.rect(1, 1, art.width - 1, art.height - 1, c.recess)
+            art.lamp(art.width // 2 - 1, art.height // 2 - 1, art.width // 2 + 1, art.height // 2 + 1, c.core)
         return art
-    return paint
+    build.box((1, 4, -3), (15, 12, 0), cells, "panel")
+    for low, high in ((12, 15), (1, 4)):
+        build.box((4, low, -3), (12, high, 0), cells, "panel")
+    for x, y in itertools.product((2, 12), (2, 12)):
+        build.box((x, y, -2.5), (x + 2, y + 2, 0), cells, "panel step")
+    build.box((7, 7, -4.5), (9, 9, -3), slab(c.dark, 24), "mast")
+    build.box((6, 6, -6), (10, 10, -4.5), horn, "feed horn")
+    return armoured(build, grade, roof=hatch)
 
 
 def lens(grade, radius):
-    """A sensor's glass: a dark ring, the class's light, and a glint high on one side."""
+    """A sensor's glass, dark and deep like a camera's: a small lit aperture in the middle, a bright coating low on the
+    right and a thinner one high on the left, where the curve of the glass catches them, and one white glint."""
     c = PALETTES[grade]
 
     def paint(spot):
         art = Art(spot.width, spot.height, shift(c.recess, 4)[:3])
-        cx, cy = art.width / 2, art.height / 2
+        cx, cy = (spot.end[0] - spot.start[0]) / 2, (spot.end[1] - spot.start[1]) / 2
         for y in range(art.height):
             for x in range(art.width):
-                r = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
-                if r < radius * 0.45:
-                    art.lamp(x, y, x + 1, y + 1, c.core)
-                elif r < radius:
-                    art.lamp(x, y, x + 1, y + 1, tint(c.mark, solid(c.mark_dark), 0.35 + 0.5 * (1 - r / radius))[:3])
-        art.lamp(int(cx - radius * 0.5), int(cy - radius * 0.6), int(cx - radius * 0.5) + 1,
-                 int(cy - radius * 0.6) + 1, (255, 255, 255))
-        return art
+                dx, dy = x + 0.5 - cx, y + 0.5 - cy
+                r = math.hypot(dx, dy) / radius
+                if r >= 1:
+                    continue
+                slope = (dx + dy) / radius
+                if r < 0.24:
+                    colour = c.core
+                elif r < 0.45:
+                    colour = tint(c.mark, solid(c.mark_dark), 0.45)
+                elif slope > 0.6 and r < 0.88:
+                    colour = c.mark if r > 0.6 else tint(c.mark, solid(c.mark_dark), 0.6)
+                elif slope < -0.8 and 0.62 < r < 0.85:
+                    colour = tint(c.mark, solid(c.mark_dark), 0.55)
+                else:
+                    colour = tint(c.mark_dark, solid(c.recess), 0.95 - 0.6 * r)
+                art.lamp(x, y, x + 1, y + 1, colour[:3])
+        glint = int(cx - radius * 0.45), int(cy - radius * 0.5)
+        return art.lamp(*glint, glint[0] + 1, glint[1] + 1, (255, 255, 255))
     return paint
 
 
 def survey_array(grade):
-    """Supercapital: one great lens in an eight-sided hood, with two finders under it. Strategic: three hooded lenses
-    round a finder."""
+    """Supercapital: one great lens in an eight-sided hood, with two finders under it. Strategic: a greater one at the
+    end of a barrel in two steps that fills the front, with a small lens at each of its corners."""
     build, c = Machine("survey_array", grade), PALETTES[grade]
     plate, steel, bore = c.plate, c.steel, channels(shift(c.dark, 12)[:3])
-    walls = class_wall(hatch)
+    walls = side_wall(hatch)
+    skin = {"up": deck(), "down": deck(), "all": walls, "side": walls}
     back = coupling(lambda art, spot: art.lamp(7, 7, 9, 9, c.mark))
 
     def glint(spot):
@@ -1501,27 +1663,29 @@ def survey_array(grade):
         return art.lamp(1, 1, 2, 2, c.core)
     finder = {"north": glint, "all": slab(plate, 22), "side": slab(plate, 22)}
     if grade == SC:
-        recess(build, (4, 5, 12, 13), 3, slab(steel, 18, 1), bore, lens(grade, 3.6), walls, back)
+        recess(build, (4, 5, 12, 13), 3, slab(steel, 18, 1), bore, lens(grade, 3.8), skin, back)
         build.shine((5, 6, 3), (11, 12, 4), c.mark)
         hood = {"front": lip(grade), "outer": slab(plate, 20), "inner": bore}
-        octagon(build, 5, 1, -4, 0, hood, centre=(8, 9), name="hood")
+        octagon(build, 5, 1, -4, 0, hood, skip=("back",), centre=(8, 9), name="hood")
         for x in (1.5, 10.5):
             build.box((x, 1, -3), (x + 4, 4, 0), finder, "finder")
-        return build
+        return armoured(build, grade)
 
     def front(art, spot):
         art.grained(1.4, 1).frame(0, 0, 16, 16, shift(steel, -20)).rect(1, 1, 15, 2, shift(steel, 18))
-        for cx, cy in ((5, 5), (11, 5), (8, 12)):
-            art.lamp(cx - 2, cy - 2, cx + 2, cy + 2, tint(c.mark, solid(c.mark_dark), 0.6)[:3])
-            art.lamp(cx - 1, cy - 1, cx + 1, cy + 1, c.mark).lamp(cx - 1, cy - 1, cx, cy, c.core)
-    build.box((0, 0, 0), (16, 16, 16), {"north": whole(front), "south": back, "all": walls, "side": walls}, "body")
-    hood = {"front": slab(plate, 34), "outer": slab(plate, 20), "inner": bore}
-    for x in (1, 12):
-        build.box((x, 1, -3), (x + 3, 7, 0), finder, "finder")
-    for centre, reach in (((5, 11), 5), ((11, 11), 5), ((8, 4), 6)):
-        frame(build, 3, 1, -reach, 0, hood, centre=centre, name="hood")
-        build.shine((centre[0] - 2, centre[1] - 2, 0), (centre[0] + 2, centre[1] + 2, 1), c.mark)
-    return build
+        glass = lens(grade, 5.2)(Spot("north", 12, 12, grade, 1, (2, 2, 0), (14, 14, 0)))
+        for y, x in itertools.product(range(12), repeat=2):
+            if (x, y) in glass.lamps:
+                art.lamp(x + 2, y + 2, x + 3, y + 3, glass.rows[y][x])
+    build.box((0, 0, 0), (16, 16, 16), {**skin, "north": whole(front), "south": back}, "body")
+    build.shine((3, 3, 0), (13, 13, 1), c.mark)
+    octagon(build, 7, 2, -2.5, 0, {"front": slab(plate, 34), "outer": heat_ribs(plate, 0), "inner": bore},
+            skip=("back",), name="barrel")
+    octagon(build, 6, 1, -6, -2.5, {"front": lip(grade), "outer": heat_ribs(plate, 0), "inner": bore},
+            skip=("back",), name="hood")
+    for x, y in itertools.product((1, 12.5), repeat=2):
+        build.box((x, y, -3.5), (x + 2.5, y + 2.5, 0), finder, "finder")
+    return armoured(build, grade, roof=False)
 
 
 # --------------------------------------------------------------------------------------- the transporter's machines
@@ -1532,20 +1696,26 @@ CONDITION_GLOW = {"": None, "_active": ((56, 225, 255), (190, 246, 255)), "_dama
 DARK_GLASS = 24, 32, 40
 
 
-def glass(build, inset=1, ribs=0, upright=True):
+# Unlit glass where it is the middle of the machine: grey enough to read as a column in a dark cabinet.
+PALE_GLASS = 58, 70, 82
+
+
+def glass(build, ribs=0, upright=True, dark=DARK_GLASS):
     """A transporter's glass: dark offline, cyan at work, red and broken when damaged. `ribs` darkens every nth row."""
     def paint(spot):
-        art = Art(spot.width, spot.height, DARK_GLASS)
+        art = Art(spot.width, spot.height, dark)
         glow = CONDITION_GLOW[build.look]
         w, h = art.width, art.height
         for y in range(h):
             for x in range(w):
                 along = y if upright else x
                 across = (x if upright else y) / max(1, (w if upright else h) - 1)
+                rib = ribs and along % ribs == 0
                 if not glow:
-                    art.rows[y][x] = shift(DARK_GLASS, 34 if 0.15 < across < 0.35 else 6)
+                    art.rows[y][x] = shift(dark, (-26 if dark is PALE_GLASS else 0) if rib else
+                                           44 if 0.15 < across < 0.35 else 6 if across < 0.7 else -8)
                     continue
-                if ribs and along % ribs == 0:
+                if rib:
                     art.rows[y][x] = tint(glow[0], solid(DARK_GLASS), 0.45)
                     continue
                 broken = build.look == "_damaged" and kit.grain(x // 2, y // 2, 21) > 0.35
@@ -1562,27 +1732,62 @@ def condition_light(look):
     return glow and glow[0]
 
 
+def ribbed(colour):
+    """The inside of a cabinet: a steel rib every other pixel up its walls, which take the light of what stands in it."""
+    def paint(spot):
+        art = Art(spot.width, spot.height, colour).grained(1.2, 5)
+        if spot.direction not in ("up", "down"):
+            for y in range(0, art.height, 4):
+                for x in range(art.width):
+                    art.rows[y][x] = shift(colour, 24)
+        return art
+    return paint
+
+
 def transporter_core(grade):
     """Supercapital: the matter column between two stacks of coils that stand out of the cabinet. Strategic: four
-    stacks, two before and one on each side, under a heavy head. Nothing stands before the column itself, where
+    stacks, two before and one on each side, under a heavy head with a coil of its own on the roof. The column stands on
+    a lit pedestal under a steel collar, so it reads as one with the power off. Nothing stands before it, where
     `TransporterEquipmentRenderer` draws its moving light."""
     build, c = Machine("transporter_core", grade, CONDITIONS), PALETTES[grade]
-    plate, steel, bore = c.plate, c.steel, slab(shift(c.dark, 8)[:3], 12)
-    walls, face = class_wall(vents), slab(steel, 20, 1)
+    plate, steel = c.plate, c.steel
+    walls, face = side_wall(vents) if grade == SC else class_wall(vents), slab(steel, 20, 1)
+    skin = {"up": deck(), "down": deck(), "all": walls, "side": walls}
     back = coupling(lambda art, spot: art.lamp(14, 14, 18, 18, condition_light(build.look) or DARK_GLASS))
-    recess(build, (4, 2, 12, 14), 8, face, bore, slab(shift(c.dark, -4)[:3], 6), walls, back)
-    build.box((6, 2, 3), (10, 14, 7), glass(build, ribs=4), "column")
-    build.shine((6, 2, 3), (10, 14, 7), condition_light)
+
+    recess(build, (4, 2, 12, 14), 8, face, ribbed(shift(steel, 6)[:3]), slab(shift(c.dark, 6)[:3], 10), skin, back)
+    build.box((6, 3.5, 3), (10, 12.5, 7), glass(build, ribs=4, dark=PALE_GLASS), "column")
+    build.shine((6, 3.5, 3), (10, 12.5, 7), condition_light)
+
+    def pedestal(spot):
+        """The column's foot and collar: pale steel with a lit edge."""
+        art = slab(shift(plate, 24)[:3], 24, 3)(spot)
+        if spot.direction in ("up", "down"):
+            return art
+        glow, line = condition_light(build.look), art.height - 1 if spot.start[1] > 8 else 0
+        for x in range(1, art.width - 1):
+            if glow:
+                art.lamp(x, line, x + 1, line + 1, glow)
+            else:
+                art.rows[line][x] = shift(plate, 58)
+        return art
+    build.box((5, 2, 2), (11, 3.5, 8), pedestal, "pedestal")
+    build.box((5, 12.5, 2), (11, 14, 8), pedestal, "collar")
     coil, core = coil_turn(build, grade), slab(c.dark, 14)
-    reach, rows = (3, (2, 5, 8, 11)) if grade == SC else (4, (2, 5.5, 9))
+    if grade == SC:
+        for x in (0.5, 12.5):
+            build.box((x + 0.5, 1, -2.5), (x + 2.5, 15, 0), core, "stack core")
+            for y in (2, 5, 8, 11):
+                build.box((x, y, -3), (x + 3, y + 2, 0), coil, "coil")
+        return armoured(build, grade, brow=False)
     for x in (0.5, 12.5):
-        build.box((x + 0.5, 1, 0.5 - reach), (x + 2.5, 15 if grade == SC else 14, 0), core, "stack core")
-        for y in rows:
-            build.box((x, y, -reach), (x + 3, y + 2, 0), coil, "coil")
-    if grade == ST:
-        build.box((1, 14, -4), (15, 15.5, 0), slab(plate, 26, 3), "head")
-        for y in (1.5, 5.5, 9.5):
-            kit.sided(build, (16, y, 4), (18, y + 2.5, 12), coil, "side coil")
+        build.box((x + 0.5, 2, -3.5), (x + 2.5, 14, 0), core, "stack core")
+        for y in (1, 5, 9):
+            build.box((x, y, -4), (x + 3, y + 2, 0), coil, "coil")
+    build.box((1, 14, -4), (15, 15.5, 0), slab(plate, 26, 3), "head")
+    for y in (2.5, 8.5):
+        kit.sided(build, (16, y, 2), (18, y + 4, 14), coil, "side coil")
+    build.box((3, 16, 3), (13, 18, 13), {"up": roof_plate(grille), "all": coil, "side": coil}, "roof coil")
     return build
 
 
@@ -1600,77 +1805,101 @@ def coil_turn(build, grade):
     return paint
 
 
-def canister(build, grade, straps=2):
-    """An upright pattern tank: steel ends and straps round a long glass that shows the machine's condition."""
-    c = PALETTES[grade]
-
-    def paint(spot):
-        w, h, t = spot.width, spot.height, spot.texels
-        if spot.direction in ("up", "down"):
-            return slab(c.plate, 22)(spot)
-        upright = h >= w
-        art = rod(shift(c.steel, 20)[:3], upright)(spot)
-        pane = glass(build, upright=upright)(spot)
-        long, wide = max(w, h), min(w, h)
-        step = (long - 2 * t) / (straps + 1)
-        for i, j in itertools.product(range(long), range(wide)):
-            x, y = (j, i) if upright else (i, j)
-            cap = i < 2 * t or i >= long - 2 * t
-            strap = any(abs(i + 0.5 - t - step * n) < t / 2 + 0.1 for n in range(1, straps + 1))
-            if cap or strap:
-                art.rows[y][x] = shift(c.plate, 24 - 40 * j // wide)
-            elif 1 <= j < wide - 1:
-                art.rows[y][x] = pane.rows[y][x]
-                if (x, y) in pane.lamps:
-                    art.lamps.add((x, y))
-        return art
-    return paint
-
-
 def pattern_buffer(grade):
-    """Supercapital: a closed cabinet with one tall window between two pattern tanks. Strategic: a third tank across
-    its head, and a lit ring round the window. The motes `TransporterEquipmentRenderer` floats in the middle of the
-    block show through the window, so nothing stands between them and the glass."""
+    """One great drum standing forward out of its cabinet, banded in steel, with a long pane down each flank and a
+    chamber open up its middle. Supercapital: clamped between a brow and a jaw. Strategic: taller, on a belted foot,
+    with a third band and its cap showing through the roof. The motes `TransporterEquipmentRenderer` floats in the
+    middle of the block show in the chamber, so only the bands stand between them and the crew."""
     build, c = Machine("pattern_buffer", grade, CONDITIONS), PALETTES[grade]
     plate, steel = c.plate, c.steel
-    walls, face, bore = class_wall(vents), slab(steel, 20, 1), slab(shift(c.dark, 8)[:3], 12)
+    walls, inside = side_wall(vents), ribbed(shift(steel, 34)[:3])
+    skin = {"up": deck(), "down": deck(), "all": walls, "side": walls}
     back = coupling(lambda art, spot: art.lamp(14, 14, 18, 18, condition_light(build.look) or DARK_GLASS))
 
     def far_wall(spot):
-        """Behind the motes: two strips of the machine's light on a dark board."""
-        art = slab(shift(c.dark, -4)[:3], 10)(spot)
-        glow = condition_light(build.look)
-        for x in (2, art.width - 4):
-            for y in range(2, art.height - 2):
+        """Behind the motes: a rack of pattern plates in pale steel between two strips of the machine's light."""
+        art = Art(spot.width, spot.height, shift(steel, 20)[:3])
+        glow, middle = condition_light(build.look), art.width // 2
+        for y in range(art.height):
+            for x in range(middle - 3, middle + 3):
+                art.rows[y][x] = shift(plate, (44, 24, 6, -60)[y % 4])
+            for x in (middle - 5, middle + 3):
                 if glow and (build.look != "_damaged" or kit.grain(1, y // 3, 5) < 0.3):
                     art.lamp(x, y, x + 2, y + 1, glow)
                 else:
-                    art.rect(x, y, x + 2, y + 1, DARK_GLASS)
-        for y in range(4, art.height - 2, 6):
-            art.rect(5, y, art.width - 5, y + 1, shift(c.dark, 20))
+                    art.rect(x, y, x + 2, y + 1, shift(PALE_GLASS, 10))
         return art
 
-    recess(build, (4, 2, 12, 14) if grade == SC else (3, 1.5, 13, 14), 12, face, bore, far_wall, walls, back)
-    build.box((6, 3, 10.5), (10, 13, 12), glass(build, ribs=6), "guide column")
-    build.shine((6, 3, 10.5), (10, 13, 12), condition_light)
-    for y in (2, 13):
-        build.box((5, y, 4), (11, y + 1, 12), {"up": lens_plate(build, grade), "down": lens_plate(build, grade),
-                                               "all": slab(plate, 20), "side": slab(plate, 20)}, "focus plate")
+    low, high = 3, 13 if grade == SC else 14
+    slot, front = 2.75, 3.15
+    recess(build, (8 - slot, low, 8 + slot, high), 10.5, slab(steel, 20, 1), inside, far_wall, skin, back)
+    build.shine((8 - slot, low, 10.3), (8 + slot, high, 10.7), condition_light)
+    for x in (8 - slot - 0.5, 8 + slot):
+        build.box((x, low, -front), (x + 0.5, high, 0), {"north": slab(plate, 20), "all": inside, "side": inside},
+                  "jamb")
+
+    def flank(spot):
+        """One side of the drum: a long pane in a steel frame."""
+        art = slab(shift(plate, -6)[:3], 22, 4)(spot)
+        size = art.width - 4, art.height - 4
+        pane = glass(build, dark=PALE_GLASS)(Spot("north", *size, grade, 2, spot.start, spot.end))
+        for y, x in itertools.product(range(size[1]), range(size[0])):
+            art.rows[y + 2][x + 2] = pane.rows[y][x]
+            if (x, y) in pane.lamps:
+                art.lamps.add((x + 2, y + 2))
+        return art
+
+    def band(spot):
+        """A steel hoop round the drum, with the class's light at the front of a strategic one."""
+        art = slab(shift(plate, 30)[:3], 30, 2)(spot)
+        middle = art.width // 2
+        if spot.direction == "north" and grade == ST and spot.start[0] < 8 < spot.end[0]:
+            art.lamp(middle - 2, 1, middle + 2, art.height - 1, c.mark)
+        return art
+
+    def around_drum(paint, out, y0, y1, name, skip):
+        """A box down each flank, turned 45 degrees back from the edge of the chamber to the cabinet."""
+        edge, reach = slot + 0.5 + 0.4142 * out, (front + out) * math.sqrt(2)
+        for sign, angle in ((-1, 45), (1, -45)):
+            pivot = 8 + sign * edge, 8, -front - out
+            start, end = sorted((pivot[0], pivot[0] + sign * reach))
+            build.box((start, y0, pivot[2]), (end, y1, pivot[2] + 0.6), paint, name, turn=("y", angle, pivot),
+                      cull="north", skip=skip)
+        return edge
+    around_drum(flank, 0, low, high, "drum", ("south", "up", "down", "east", "west"))
+    for y in (5, 9.75) if grade == SC else (low, 7.9, high - 1.25):
+        hidden = {low: ("down",), high - 1.25: ("up",)}.get(y, ())
+        edge = around_drum(band, 0.4, y, y + 1.25, "band", ("south", "east", "west", *hidden))
+        build.box((8 - edge, y, -front - 0.4), (8 + edge, y + 1.25, -front), band, "band")
     if grade == SC:
-        for x in (0.5, 12.5):
-            build.box((x, 1, -3), (x + 3, 15, 0), canister(build, grade), "tank")
-        build.box((3.5, 14, -1.5), (12.5, 15.5, 0), slab(plate, 24, 3), "brow")
-        build.box((3.5, 0.5, -1.5), (12.5, 2, 0), jaw_strip(grade), "sill plate")
-        return build
-    for x in (0.5, 12.5):
-        build.box((x, 1, -4), (x + 3, 12.5, 0), canister(build, grade), "tank")
-    build.box((0.5, 12.5, -4), (15.5, 15.5, 0), canister(build, grade, 3), "head tank")
-    ring = glass(build)
-    build.box((3.5, 1, -1), (12.5, 2, 0), {"north": ring, "all": slab(plate, 20), "side": slab(plate, 20)}, "ring")
-    for x in (3.5, 11.5):
-        build.box((x, 2, -1), (x + 1, 12.5, 0), {"north": ring, "all": slab(plate, 20), "side": slab(plate, 20)},
-                  "ring")
-    return build
+        def brow(spot):
+            """The brow, with the machine's condition in a lit line along it."""
+            art, glow = brow_plate(grade)(spot), condition_light(build.look)
+            art = Art(art.width, art.height, steel).copied(art)
+            if spot.direction == "north":
+                art.rect(6, 1, art.width - 6, 3, shift(c.recess, 4)).lamp(7, 1, art.width - 7, 2, glow or PALE_GLASS)
+            return art
+        build.box((1, high, -3.25), (15, 15, 0), brow, "brow")
+        build.box((1, 1, -3.25), (15, low, 0), jaw_strip(grade), "sill plate")
+        return armoured(build, grade)
+    build.box((1, 1, -4), (15, low, 0), foot_plate(grade), "foot")
+    build.box((1, high, -4), (15, 15, 0), slab(plate, 26, 3), "head")
+    build.box((3, 16, 1), (13, 18, 15), {"up": lens_plate(build, grade), "all": slab(plate, 26, 2),
+                                         "side": slab(plate, 26, 2)}, "cap")
+    return armoured(build, grade, roof=False)
+
+
+def foot_plate(grade):
+    """A strategic foot: dark steel with the class's band let into its front."""
+    c = PALETTES[grade]
+
+    def paint(spot):
+        art, t = slab(c.dark, 18, 8)(spot), spot.texels
+        if spot.direction == "north":
+            art.lamp(2 * t, 1, art.width - 2 * t, art.height - 1, c.mark)
+            art.rect(art.width // 2 - t, 1, art.width // 2 + t, art.height - 1, c.mark_dark)
+        return art
+    return paint
 
 
 def lens_plate(build, grade):

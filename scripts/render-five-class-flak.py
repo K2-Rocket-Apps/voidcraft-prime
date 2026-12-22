@@ -174,15 +174,16 @@ class Turret:
         self.barrel_start, self.sleeve_end, self.brake_length = barrel_start, sleeve_end, brake_length
         self.atlas = atlas
         self.solids = {part: [] for part in ("house", "cradle", "barrel", "dish")}
-        self.shapes, self.lights, self._built = [], [], None
+        self.shapes, self.lights, self.left_out, self._built = [], [], [], None
 
     # ----------------------------------------------------------------------------------------------- building
 
-    def loft(self, part, low, high, paint, lods=ALL, skip=(), mirror=False, name="", ghost=False):
+    def loft(self, part, low, high, paint, lods=ALL, skip=(), mirror=False, name="", ghost=False, hollow=()):
         """Adds the solid between two outlines with the same number of corners.
 
         `paint` is a function given a `Side` that returns a `kit.Paint`, or a dict of them by "low", "high", direction
-        (for a face that looks almost straight that way), "side" or "all". `skip` names faces that nothing can see.
+        (for a face that looks almost straight that way), "side" or "all". `skip` names faces that nothing can see,
+        and `hollow` those that are open, with faces of their own drawn inside: a dish, a well.
         `mirror` adds the same solid on the other side of the turret, sharing its pixels. A `ghost` casts no shadow
         and counts for no clearance.
         """
@@ -204,7 +205,13 @@ class Turret:
             normal = normal_of(list(face))
             direction = self._direction(normal)
             square = direction if dot(normal, kit.NORMALS[direction]) > 0.9 else None
+            if key in hollow or ("side" in hollow and isinstance(key, int)):
+                continue
             if key in skip or square in skip or ("side" in skip and isinstance(key, int)):
+                self.left_out.append((part, face, lods, f"{name} {direction}"))
+                if mirror:
+                    self.left_out.append((part, tuple((-x, y, z) for x, y, z in reversed(face)), lods,
+                                          f"{name} {direction} mirrored"))
                 continue
             chosen = paint
             if isinstance(paint, dict):
@@ -464,6 +471,18 @@ class Turret:
         return found
 
 
+    def seen_missing(self, lod, elevation, recoil):
+        """Which faces the lofts left out somebody can see in a pose: where a part overhangs what is under it."""
+        drawn = [points for points, _ in self.posed(lod, elevation, recoil)] + [RING_UNDER]
+        left_out = [(name, [place(p) for p in face]) for part, face, lods, name in self.left_out if lods & lod
+                    for place in self.places(part, elevation, recoil)]
+        return kit.seen_missing(drawn, left_out)
+
+
+# The traverse ring the turntable stands on, as somebody looking up from under it would meet it.
+RING_UNDER = tuple(p for p in sorted(at_y(rounded(7.6), 0.0), key=lambda p: math.atan2(p[2], p[0])))
+
+
 def _holes(faces, yaw, pitch, size):
     """How many pixels of a flat picture of some faces show the back of one, with nothing in front."""
     forward = (-math.sin(yaw) * math.cos(pitch), -math.sin(pitch), -math.cos(yaw) * math.cos(pitch))
@@ -675,7 +694,7 @@ def guns(gun, sleeve, barrel, brake, thick, wide, paints):
     half = wide * 0.95
     gun.loft("barrel", at_z(rect(-half, -half, half, half), brake), at_z(rect(-half, -half, half, half), end),
              {"side": body, "low": body, "high": mouth}, MID, name="far brake")
-    half = max(thick * 1.1, 1.55)
+    half = max(thick * 1.1, 1.51)
     gun.loft("barrel", at_z(rect(-half, -half, half, half), barrel), at_z(rect(-half, -half, half, half), end),
              {"side": distant, "high": mouth}, FAR, ("low",), name="distant barrel")
     ring, collar = rounded(thick + 0.05), rounded(wide + 0.05)
@@ -693,12 +712,12 @@ def supercapital():
     """Low and wide: two armoured cheeks with an ammunition drum on each, and four heavy barrels between them."""
     c = kit.PALETTES[SUPER]
     gun = Turret(SUPER, trunnion=(0, 7, 0), barrels=[(-2.25, 2.25), (2.25, -2.25), (2.25, 2.25), (-2.25, -2.25)],
-                 muzzle=23.0, barrel_start=8.0, sleeve_end=13.0, brake_length=4.5)
+                 muzzle=23.0, barrel_start=11.3, sleeve_end=13.0, brake_length=4.5)
     steel, plate, dark, pit = c.steel, c.plate, c.dark, flat(c.recess, 3)
     letters = {".": dark, "#": steel, "o": c.recess, "+": c.trim, "p": plate, "a": kit.POWER, "k": INK, "v": c.mark}
 
     # The turntable, and the jaw that flares out over it with the class's two bands either side of its edge.
-    gun.loft("house", at_y(rounded(7.3), 0), at_y(rounded(7.3), 1.2), {"side": armour(dark, 1), "high": pit}, CLOSE,
+    gun.loft("house", at_y(rounded(7.3), 0), at_y(rounded(7.3), 1.2), {"side": armour(dark, 1), "high": pit}, ALL,
              ("low",), name="turntable")
     jaw = banded(plate, c.mark, [(0, 2, 1)], 2)
     crown = slotted(banded(plate, c.mark, [(4, 6, 1)], 4), c.recess)
@@ -726,13 +745,12 @@ def supercapital():
     gun.loft("house", at_y(back_wide, 4.6), at_y(back_top, 9.0),
              {"side": banded(plate, c.mark, [(3, 5, 1)], 4), "north": grille(steel, c.recess), "south": pit,
               "high": armour(plate, 5)}, skip=("low",), name="bustle")
-    gun.box("house", (-5.0, 9.0, -6.2), (5.0, 11.4, -4.4), armour(steel, 8), name="far rangefinder", lods=MID,
-            skip=("down",))
+    gun.box("house", (-5.0, 9.0, -6.2), (5.0, 11.4, -4.4), armour(steel, 8), name="far rangefinder", lods=MID)
     gun.box("house", (-3.2, 9.0, -6.2), (3.2, 11.0, -4.7), armour(steel, 8), name="rangefinder", lods=NEAR,
             skip=("down", "east", "west"))
     gun.box("house", (3.2, 9.0, -6.2), (5.0, 11.8, -4.2),
             {"all": armour(plate, 9), "south": art(["pp", "oo", "pp"], letters)}, name="rangefinder end", lods=NEAR,
-            mirror=True, skip=("down",))
+            mirror=True)
     gun.light("house", "track", [(3.2, 9.8, -4.2), (5.0, 9.8, -4.2), (5.0, 10.8, -4.2), (3.2, 10.8, -4.2)], mirror=True)
 
     # An ammunition drum high on each cheek, where the crew can change it from the deck.
@@ -745,8 +763,11 @@ def supercapital():
             name="far drum")
 
     # The guns: a drum on the trunnion, the receiver with the recoil gear on its back, four sleeves in a clamp.
-    gun.loft("cradle", at_x(rounded(4.0), -4.4), at_x(rounded(4.0), 4.4), {"side": armour(steel, 11), "all": pit},
-             CLOSE, name="rotor")
+    gun.loft("cradle", at_x(rounded(4.0), -4.45), at_x(rounded(4.0), 4.45), {"side": armour(steel, 11), "all": pit},
+             NEAR, name="rotor")
+    gun.loft("cradle", at_x([(2.0, 3.9), (4.3, 0), (2.0, -3.9), (-2.0, -3.9), (-4.3, 0), (-2.0, 3.9)], -4.45),
+             at_x([(2.0, 3.9), (4.3, 0), (2.0, -3.9), (-2.0, -3.9), (-4.3, 0), (-2.0, 3.9)], 4.45),
+             {"side": armour(steel, 11), "all": pit}, MID, name="far rotor")
     def body(half, top, bottom):
         chin = half - (bottom - 1) * 0.6
         return [(-half, top), (-half, -1), (-chin, -bottom), (chin, -bottom), (half, -1), (half, top)]
@@ -755,7 +776,7 @@ def supercapital():
              ("low",), name="receiver")
     gun.box("cradle", (-1.0, 3.4, 5.4), (1.0, 5.0, 11.4),
             {"all": along(c.trim, [(6, 7, steel), (9, 10, steel)], 6), "south": armour(c.trim)}, lods=NEAR,
-            skip=("down",), name="recoil gear")
+            name="recoil gear")
     gun.box("cradle", (-4.2, -4.2, 8.6), (4.2, 4.2, 10.0), armour(plate, 7, bolts=True), lods=CLOSE, name="clamp")
     for x, y in sorted(gun.barrels):
         side = along(kit.shift(steel, 12)[:3], [(7, 8, dark), (11, 12, dark), (12, 13.1, c.trim)], 14)
@@ -765,11 +786,11 @@ def supercapital():
         square = rect(-1.8, -1.8, 1.8, 1.8)
         gun.loft("cradle", at_z(square, 7.0, (x, y)), at_z(square, 13.0, (x, y)),
                  {"side": side, "high": flat(c.recess, 2), "low": flat(dark)}, MID, behind, name="far sleeve")
-    gun.box("cradle", (-4.1, -3.4, -1.2), (4.1, 4.1, 13.0), armour(steel, 14), lods=FAR, name="distant guns")
+    gun.box("cradle", (-4.1, -3.76, -1.2), (4.1, 4.1, 13.0), armour(steel, 14), lods=FAR, name="distant guns")
     tube = along(kit.shift(dark, 22)[:3], [(15, 16, steel)], 15, fade=(16, 19, kit.rgb("#3A2C2E")))
     brake = ported(steel, c.trim, 18.5, 23.0)
     muzzle = art([".++.", "+kk+", "+kk+", ".++."], {"+": kit.shift(c.trim, -34), ".": steel, "k": INK})
-    guns(gun, 13.0, 8.0, 18.5, 1.35, 1.95,
+    guns(gun, 13.0, 11.3, 18.5, 1.35, 1.95,
          (tube, brake, muzzle, along(kit.shift(dark, 22)[:3], [(18.5, 24, kit.shift(steel, 30)[:3])], 15)))
     return gun
 
@@ -779,15 +800,15 @@ def supercapital():
 def strategic():
     """Tall and caged: a frame of lit rails either side of one armoured jacket with five barrels in it."""
     c = kit.PALETTES[STRAT]
-    gun = Turret(STRAT, trunnion=(0, 8, 0.7), dish=(0, 19.8, -4.8), muzzle=27.0, barrel_start=10.0, sleeve_end=16.0,
+    gun = Turret(STRAT, trunnion=(0, 8, 0.7), dish=(0, 19.8, -4.8), muzzle=27.0, barrel_start=15.9, sleeve_end=16.0,
                  brake_length=4.5,
                  barrels=[(-3.7, 1.9), (3.7, 1.9), (-1.85, -1.9), (1.85, -1.9), (0.0, 1.9)])
     steel, plate, dark, pit = kit.shift(c.steel, 12)[:3], c.plate, c.dark, flat(c.recess, 3)
     pale = kit.shift(plate, 26)[:3]
     letters = {".": dark, "#": steel, "o": c.recess, "+": c.trim, "=": plate, "m": c.mark, "a": kit.POWER, "k": INK}
 
-    gun.loft("house", at_y(rounded(7.3), 0), at_y(rounded(7.3), 1.2), {"side": armour(dark, 1), "high": pit},
-             skip=("low", "high"), name="turntable")
+    ring = octagon(7.35, 7.35, 4.35)
+    gun.loft("house", at_y(ring, 0), at_y(ring, 1.2), {"side": armour(dark, 1)}, skip=("low", "high"), name="turntable")
     # The hull ring with the lit belt: the class's cyan with a bright seam, and its diamond in front and behind.
     lit = banded(dark, c.mark, [(0, 2, 1), (2, 3, 0), (3, 4, 1)], 2, bright=c.core)
 
@@ -798,8 +819,8 @@ def strategic():
             for y, half in ((0, 1), (1, 2), (2, 2), (3, 1)):
                 picture.rect(middle - half, y, middle + half, y + 1, c.mark_dark)
         return picture
-    ring = octagon(7.35, 7.35, 4.35)
-    gun.loft("house", at_y(ring, 1.2), at_y(ring, 6.0), {"side": belted}, skip=("low", "high"), name="belt", ghost=True)
+    gun.loft("house", at_y(ring, 1.2), at_y(ring, 6.0), {"side": belted}, skip=("low",), hollow=("high",), name="belt",
+             ghost=True)
     gun.loft("house", at_y(ring, 1.2), at_y(ring, 6.0), pit, FAR, ("low", "side"), name="far deck", ghost=True)
     # The well the guns hang in: the belt is solid round it.
     x, front, back = 5.5, 4.85, -4.3
@@ -815,14 +836,17 @@ def strategic():
 
     # The cage: a yoke either side between two rails that carry the charge up, tied by a rail along the top.
     inner = 5.6
+    post, width = 3.35, 1.45
+    gun.face("house", [(inner, 6, post), (inner, 14, post), (inner, 14, -post), (inner, 6, -post)], flat(dark, 3),
+             NEAR, True, "cage inside")
     gun.face("house", [(inner, 6, 3.85), (inner, 15.4, 3.85), (inner, 15.4, -3.85), (inner, 6, -3.85)], flat(dark, 3),
-             mirror=True, name="cage inside")
+             MID | FAR, True, "far cage inside")
     yoke = armour(plate, 4, seam=2, bolts=True)
     gun.box("house", (inner, 6.0, -1.9), (6.4, 14.0, 1.9), yoke, lods=NEAR, mirror=True, name="yoke",
             skip=("up", "down", "north", "south", "west"))
     hub = ["####", "#++#", "#++#", "####"]
-    gun.box("house", (6.4, 6.2, -1.7), (7.6, 9.8, 1.7), {"all": armour(steel, 10), "east": art(hub, letters)},
-            lods=NEAR, skip=("west",), mirror=True, name="trunnion cap")
+    gun.box("house", (6.4, 6.0, -1.7), (7.35, 9.6, 1.7), {"all": armour(steel, 10), "east": art(hub, letters)},
+            lods=NEAR, skip=("west", "down"), mirror=True, name="trunnion cap")
 
     def rail(line):
         def paint(side):
@@ -831,30 +855,30 @@ def strategic():
                 picture.rect(line, 1, line + 1, side.height - 1, c.mark_dark)
             return picture
         return paint
-    for z in (1.9, -3.85):
-        gun.box("house", (inner, 6.0, z), (7.0, 14.0, z + 1.95), rail(0 if z > 0 else 1), lods=NEAR,
-                skip=("down", "up", "west"), mirror=True, name="rail")
-        near = z + 1.95 - 0.1 if z > 0 else z + 0.1
+    for z in (post - width, -post):
+        gun.box("house", (inner, 6.0, z), (7.0, 14.0, z + width), rail(0 if z > 0 else 1), lods=NEAR,
+                skip=("up", "down", "west"), mirror=True, name="rail")
+        near = z + width - 0.1 if z > 0 else z + 0.1
         a, b = (near, near - 0.8) if z > 0 else (near + 0.8, near)
         for step, y in zip(CELL_STEPS, (7.0, 9.4, 11.8)):
             gun.light("house", "charge", [(7.0, y, a), (7.0, y, b), (7.0, y + 1.8, b), (7.0, y + 1.8, a)], step,
                       mirror=True)
-    gun.box("house", (inner, 14.0, -3.85), (7.0, 15.4, 3.85), armour(pale, 7), lods=NEAR, mirror=True, name="top rail",
-            skip=("down", "west"))
+    gun.box("house", (inner, 14.0, -3.85), (7.0, 15.4, 3.85), armour(pale, 7), lods=NEAR, mirror=True, name="top rail")
     gun.box("house", (inner, 6.0, -3.85), (7.0, 15.4, 3.85), armour(pale, 7), lods=MID | FAR, mirror=True,
-            name="far cage", skip=("down", "west"))
+            name="far cage", skip=("west",))
 
     # The feed tower behind the guns, with the hoist in its back, and the dish that tracks the target.
-    tower = [(3.4, -3.9), (3.4, -6.4), (2.4, -7.4), (-2.4, -7.4), (-3.4, -6.4), (-3.4, -3.9)]
-    crown = [(3.7, -3.7), (3.7, -6.5), (2.6, -7.5), (-2.6, -7.5), (-3.7, -6.5), (-3.7, -3.7)]
+    tower = [(3.4, -3.9), (3.4, -6.35), (2.4, -7.35), (-2.4, -7.35), (-3.4, -6.35), (-3.4, -3.9)]
+    crown = [(3.7, -3.7), (3.7, -6.5), (2.7, -7.5), (-2.7, -7.5), (-3.7, -6.5), (-3.7, -3.7)]
     walls = {"side": armour(plate, 12, seam=3), "north": grille(plate, c.recess), "high": armour(steel, 13)}
-    gun.loft("house", at_y(tower, 6.0), at_y(tower, 15.6), walls, NEAR, ("low", "high"), name="feed tower")
+    gun.loft("house", at_y(tower, 6.0), at_y(crown, 15.6), walls, NEAR, ("low", "high"), name="feed tower")
     gun.loft("house", at_y(crown, 15.6), at_y(crown, 17.0), {"side": armour(pale, 14), "all": armour(steel, 13)}, NEAR,
              ("low",), name="tower crown")
     gun.loft("house", at_y(tower, 6.0), at_y(tower, 17.0), walls, MID | FAR, ("low",), name="far tower")
     gun.box("house", (-0.9, 17.0, -5.7), (0.9, 19.8, -3.9), armour(steel, 15), skip=("down",), lods=CLOSE, name="mast")
     rim, neck = rounded(3.0), rounded(0.5)
-    gun.loft("dish", at_z(neck, 0.4), at_z(rim, 1.8), armour(plate, 16), NEAR, ("high", "low"), name="dish back")
+    gun.loft("dish", at_z(neck, 0.4), at_z(rim, 1.8), armour(plate, 16), NEAR, ("low",), name="dish back",
+             hollow=("high",))
     for i in range(8):
         a, b, inside, outside = rim[i - 1], rim[i], neck[i - 1], neck[i]
         gun.face("dish", [(*b, 1.8), (*a, 1.8), (*inside, 0.7), (*outside, 0.7)], armour(c.trim, 17), NEAR,
@@ -862,7 +886,7 @@ def strategic():
     gun.box("dish", (-0.5, -0.5, 0.35), (0.5, 0.5, 3.0), {"all": armour(steel, 1), "south": flat(c.mark)}, lods=NEAR,
             name="horn")
     gun.loft("dish", at_z(rim, 1.3), at_z(rim, 1.31), {"high": armour(c.trim, 17), "low": armour(plate, 16)}, MID,
-             ("side",), name="far dish")
+             name="far dish", hollow=("side",))
     gun.light("dish", "track", [(-0.5, -0.5, 3.0), (0.5, -0.5, 3.0), (0.5, 0.5, 3.0), (-0.5, 0.5, 3.0)])
 
     # The guns: a drum on the trunnion and one jacket with a cooling sleeve between two armour bands.
@@ -873,23 +897,22 @@ def strategic():
         a, b, d = 5.3 + grow, 3.8 + grow, 3.4 + grow
         return [(-a, 2.6 + grow / 2), (-a + 1.2, b), (a - 1.2, b), (a, 2.6 + grow / 2), (a, -0.2), (d, -b), (-d, -b),
                 (-a, -0.2)]
-    ribs = along(steel, [(7, 8, c.recess), (9, 10, c.recess), (11, 12, c.recess)], 21)
+    ribs = along(steel, [(7, 8, c.recess), (9, 10, c.recess)], 21)
     gun.loft("cradle", at_z(jacket(0), 2.0), at_z(jacket(0), 6.0), {"side": armour(plate, 20), "high": flat(dark)},
              NEAR, ("low",), name="collar")
-    gun.loft("cradle", at_z(jacket(-0.7), 6.0), at_z(jacket(-0.7), 13.0), {"side": ribs}, NEAR, ("low", "high"),
+    gun.loft("cradle", at_z(jacket(-0.7), 6.0), at_z(jacket(-0.7), 11.0), {"side": ribs}, NEAR, ("low", "high"),
              name="jacket")
-    gun.loft("cradle", at_z(jacket(0), 13.0), at_z(jacket(0), 16.0),
+    gun.loft("cradle", at_z(jacket(0), 11.0), at_z(jacket(0), 16.0),
              {"side": along(pale, [(14, 15, c.mark)], 22), "high": flat(c.recess, 23), "low": flat(dark, 23)}, NEAR,
              name="shroud")
-    whole = along(plate, [(6, 13, steel), (7, 8, c.recess), (9, 10, c.recess), (11, 12, c.recess),
-                          (14, 15, c.mark)], 21)
+    whole = along(plate, [(6, 11, steel), (7, 8, c.recess), (9, 10, c.recess), (14, 15, c.mark)], 21)
     gun.loft("cradle", at_z(jacket(0), 2.0), at_z(jacket(0), 16.0), {"side": whole, "high": flat(dark, 23)}, MID,
              ("low",), name="far jacket")
     gun.box("cradle", (-5.2, -3.7, -1.8), (5.2, 3.7, 16.0), armour(plate, 20), lods=FAR, name="distant jacket")
     tube = along(steel, [(17, 18, plate)], 15, fade=(19, 22, kit.rgb("#2B2A30")))
     brake = ported(plate, c.trim, 22.5, 27.0)
     muzzle = art([".++.", "+kk+", "+kk+", ".++."], {"+": kit.shift(c.trim, -20), ".": plate, "k": INK})
-    guns(gun, 16.0, 10.0, 22.5, 1.25, 1.7, (tube, brake, muzzle, along(steel, [(22.5, 28, pale)], 15)))
+    guns(gun, 16.0, 15.9, 22.5, 1.25, 1.7, (tube, brake, muzzle, along(steel, [(22.5, 28, pale)], 15)))
     return gun
 
 

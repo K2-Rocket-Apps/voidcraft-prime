@@ -73,6 +73,14 @@ class FlakTurretTest(unittest.TestCase):
                         self.assertEqual([], turret.see_through(lod, elevation, recoil),
                                          f"level {lod}, {elevation} degrees, recoil {recoil}")
 
+    def test_no_face_was_left_out_where_a_part_overhangs_what_is_under_it(self):
+        """The picture above is 72 pixels, so a crack under a cap a third of a pixel wide never showed in it."""
+        for _, turret, motion in self.each():
+            for lod in (NEAR, MID, FAR):
+                for elevation, recoil in ((motion["low"], 0.0), (90, motion["recoil"])):
+                    self.assertEqual([], turret.seen_missing(lod, elevation, recoil),
+                                     f"level {lod}, {elevation} degrees, recoil {recoil}")
+
     def test_it_never_turns_into_the_blocks_beside_it(self):
         """Everything that only traverses stays inside its own cell's round, so nothing next to it is ever touched."""
         for _, turret, motion in self.each():

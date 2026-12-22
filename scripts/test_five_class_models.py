@@ -3,10 +3,15 @@
     python3 -m unittest scripts/test_five_class_models.py -v
 """
 
+import colorsys
+import contextlib
 import copy
+import io
 import itertools
 import json
+import math
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -88,6 +93,17 @@ class ModelTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             model.json()
 
+    def test_short_faces_fill_the_space_beside_tall_ones(self):
+        """Rows alone waste what is under each row's shorter faces, and turned down models that fit with room to spare."""
+        def picture(width, height, tone):
+            return tuple(((tone, 0, 0, 255),) * width for _ in range(height))
+        pictures = {picture(8, 16, 0): [(0, "north")]}
+        pictures.update({picture(8, 4, tone): [(tone, "north")] for tone in range(1, 5)})
+        places = kit.Model("test_part", kit.STRATEGIC, budget=40, atlas=16)._pack(pictures)
+        taken = [(x + dx, y + dy) for face, (x, y) in places.items() for dy in range(len(face))
+                 for dx in range(len(face[0]))]
+        self.assertEqual(sorted(itertools.product(range(16), repeat=2)), sorted(taken), "each pixel is used once")
+
     def test_the_same_model_is_the_same_bytes(self):
         first, second = tub(), tub()
         self.assertEqual(first.json(), second.json())
@@ -163,19 +179,64 @@ class ProblemsTest(unittest.TestCase):
 
     def test_a_face_a_turned_box_covers_is_neither_drawn_nor_missed(self):
         """An eight-sided ring: the ends of its straight staves lie inside the staves turned 45 degrees."""
+        half = 6 * math.tan(math.radians(22.5))
+
         def stave(turn=None):
             model = kit.Model("test_part", kit.STRATEGIC, budget=40)
             model.box((0, 0, 0), (16, 16, 16), flat)
-            model.box((5.5, 13, -3), (10.5, 14, 0), flat, "stave", skip=("west",))
+            model.box((8 - half, 13, -3), (8 + half, 14, 0), flat, "stave", skip=("west",))
             if turn:
                 for side in (-1, 1):
-                    model.box((5.5, 13, -2.9), (10.5, 14, 0), flat, "turned", skip=("east", "west"), cull="north",
-                              turn=("z", side * turn, (8, 8, 8)))
+                    model.box((8 - half, 13, -2.99), (8 + half, 14, 0), flat, "turned", cull="north",
+                              skip=("east" if side * turn > 0 else "west",), turn=("z", side * turn, (8, 8, 8)))
             return model
         self.found(stave(), "no face west")
         covered = stave(45)
         self.assertEqual([], covered.problems())
         self.assertNotIn("east", covered.json()["elements"][1]["faces"], "that end was not skipped by hand")
+
+    def test_a_face_left_out_of_a_turned_part_must_be_covered(self):
+        """A cap on a post, both turned: the cap's underside shows sky wherever it is wider than the post."""
+        def cap(wider, skip, over=0.0):
+            model = kit.Model("test_part", kit.STRATEGIC, budget=40)
+            model.box((0, 0, 0), (16, 16, 16), flat)
+            turn = ("z", 45, (8, 8, 8))
+            model.box((6, 6, -3), (10, 10, 0), flat, "post", skip=("south", "north"), cull="north", turn=turn)
+            model.box((6 - wider, 6 - wider, -4), (10 + wider, 10 + wider, -3 - over), flat, "cap", skip=skip,
+                      cull="north", turn=turn)
+            return model
+        self.found(cap(0.3, ("south",)), "can be seen")
+        self.found(cap(0.0625, ("south",)), "can be seen")
+        self.found(cap(0, ("south",), over=0.2), "can be seen")
+        for closed in (cap(0.3, ()), cap(0, ("south",))):
+            self.assertEqual([], [p for p in closed.problems() if "can be seen" in p])
+
+    def test_a_face_left_out_deep_in_a_closed_part_is_no_gap(self):
+        model = kit.Model("test_part", kit.STRATEGIC, budget=60)
+        for start, end in (((0, 0, 8), (16, 16, 16)), ((0, 0, 0), (16, 2, 8)), ((0, 14, 0), (16, 16, 8)),
+                           ((0, 2, 0), (2, 14, 8)), ((14, 2, 0), (16, 14, 8))):
+            model.box(start, end, flat)
+        model.box((5, 5, 3), (11, 11, 7.5), flat, "standing on the back of the bay", skip=("south",), cull="north",
+                  turn=("z", 45, (8, 8, 8)))
+        self.assertEqual([], [p for p in model.problems() if "can be seen" in p],
+                         "nobody can look at the back of something from in front of it")
+
+    def test_a_turned_box_closes_a_recess_only_where_it_fills_it(self):
+        """A crystal that stands turned in the middle of a block is what its bays end on, if it leaves no way past."""
+        def lantern(reach):
+            model = kit.Model("test_part", kit.STRATEGIC, budget=80)
+            model.box((0, 0, 0), (16, 4, 16), flat)
+            model.box((0, 12, 0), (16, 16, 16), flat)
+            for x, z in itertools.product((0, 13), repeat=2):
+                model.box((x, 4, z), (x + 3, 12, z + 3), flat)
+            half = reach / math.sqrt(2)
+            for x, z, cull in ((8, 3, "north"), (8, 13, "south"), (3, 8, "west"), (13, 8, "east")):
+                model.box((x - half, 4, z - half), (x + half, 12, z + half), flat, turn=("y", 45, (x, 0, z)), cull=cull,
+                          skip=("up", "down"))
+            return kit.problems(model.json(), occludes=True, rules=("holes",))
+
+        self.assertEqual([], [problem for problem in lantern(5) if "see through" in problem])
+        self.assertTrue([problem for problem in lantern(4.5) if "see through" in problem])
 
     def test_the_budget_is_held(self):
         model = tub()
@@ -401,6 +462,78 @@ class CommittedModelsTest(unittest.TestCase):
                 if share < kit.CONTRAST_SHARE:
                     close.append(f"{family}: {one} and {two} differ on {share:.1%} of the block")
         self.assertEqual([], close)
+
+
+class ClassStepTest(unittest.TestCase):
+    """Each class must look like more of the machine than the one below it, not the same machine in other colours."""
+
+    FRONT = kit.View(0, 0, 0.56)
+    AMBER = staticmethod(lambda hue, saturation, value: 0.07 < hue < 0.17 and saturation > 0.3 and value > 0.6)
+    BLUE = staticmethod(lambda hue, saturation, value: 0.54 < hue < 0.66 and saturation > 0.3 and value > 0.5)
+    # The cloak's own violet and its white-hot middle, but not the supercapital class band, which is paler and duller.
+    VIOLET = staticmethod(lambda hue, saturation, value: 0.68 < hue < 0.82 and (
+        saturation > 0.35 and value > 0.35 or saturation > 0.12 and value > 0.9))
+
+    def share(self, family, grade, wanted):
+        """How much of a block's front shows a colour, seen square on, and how tall the coloured part is in pixels."""
+        rows = kit.render(kit.block_quads(family, grade), self.FRONT, 160, samples=1)
+        found = [y for y, row in enumerate(rows) for pixel in row
+                 if pixel[3] > 127 and wanted(*colorsys.rgb_to_hsv(*(c / 255 for c in pixel[:3])))]
+        solid = sum(pixel[3] > 127 for row in rows for pixel in row)
+        return len(found) / solid, (max(found) - min(found) + 1) * 16 / (160 * self.FRONT.zoom) if found else 0
+
+    def test_a_field_s_crystal_and_a_cloak_s_core_grow_with_the_class(self):
+        for family, wanted in (("hull_field_emitter", self.BLUE), ("cloaking_device", self.VIOLET)):
+            capital, _ = self.share(family, "capital", wanted)
+            supercapital, tall = self.share(family, kit.SUPERCAPITAL, wanted)
+            strategic, taller = self.share(family, kit.STRATEGIC, wanted)
+            self.assertGreaterEqual(supercapital, capital, family)
+            self.assertGreater(strategic, supercapital, family)
+            self.assertGreaterEqual(taller, tall, family)
+
+    def test_fire_and_power_grow_from_supercapital_to_strategic(self):
+        for family in ("reactor_core", "main_engine", "thruster", "lift_engine"):
+            capital, _ = self.share(family, "capital", self.AMBER)
+            supercapital, _ = self.share(family, kit.SUPERCAPITAL, self.AMBER)
+            strategic, _ = self.share(family, kit.STRATEGIC, self.AMBER)
+            self.assertGreater(strategic, supercapital, family)
+            self.assertGreaterEqual(strategic, capital, family)
+
+    def test_the_outline_alone_tells_strategic_from_supercapital(self):
+        """The checkers measured families at 3.7% to 5.2%, which nobody could tell apart by shape."""
+        alike = {}
+        for family in kit.BUDGETS:
+            looks = []
+            for grade in kit.GRADES:
+                image = kit.render(kit.block_quads(family, grade), kit.PROFILE, 110, samples=1)
+                looks.append([1.0 if pixel[3] else None for row in image for pixel in row])
+            apart = kit.difference(*looks)
+            if apart <= 0.06:
+                alike[family] = round(apart, 3)
+        self.assertEqual({}, alike)
+
+
+class SheetTest(unittest.TestCase):
+    """The pictures `scripts/five_class_models.py sheet` and `overview` write for a person to look at."""
+
+    def test_the_sheet_command_draws_every_family_there_is(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, kit.main(["sheet", folder], size=16))
+            self.assertEqual({f"{family}.png" for family in kit.BUDGETS}, {p.name for p in Path(folder).iterdir()})
+
+    def test_the_overview_command_draws_every_family_there_is(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, kit.main(["overview", folder], size=16))
+            self.assertEqual(["overview.png"], [p.name for p in Path(folder).iterdir()])
+
+    def test_a_flak_cannon_is_drawn_with_the_turret_its_class_has(self):
+        flak = kit.load_script("render-five-class-flak.py")
+        for grade in kit.CLASSES:
+            alone = kit.model_quads(kit.load_model(kit.state_models("flak_cannon", grade)[0]))
+            turret = len(kit.block_quads("flak_cannon", grade)) - len(alone)
+            self.assertGreater(turret, 20, grade or "standard")
+            if grade in kit.GRADES:
+                self.assertEqual(flak.TURRETS[grade].count(flak.NEAR), turret, grade)
 
 
 if __name__ == "__main__":

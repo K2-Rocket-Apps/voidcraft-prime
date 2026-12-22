@@ -12,6 +12,7 @@ What is here:
   face pixels of its own at one pixel size, sets the cullfaces and writes the model JSON and its texture;
 - `problems`: what is wrong with a finished model: a hole a neighbour's hidden face would show through, a missing or
   doubled face, a stretched texture, a wrong cullface, a budget passed;
+- `seen_missing`: which faces left out of any shape, a block model's or a turret's, somebody outside it could see;
 - `render`, `scene` and `sheet`: a small software renderer for block models, blockstates and the flak turret, used for
   the design sheets. It draws Minecraft's directional shading, not its light or ambient occlusion;
 - `run`: the command line a family's script needs (write, `--check`, `--preview DIR`).
@@ -21,6 +22,7 @@ What is here:
     python3 scripts/five_class_models.py demo DIR                   # the shared casings and an example
 """
 
+import functools
 import importlib.util
 import itertools
 import json
@@ -244,8 +246,8 @@ def _straight(element):
 
 class _Grid:
     """The unturned boxes of a model on the grid their own edges make: which cells are solid, and what each solid
-    cell's outward faces are. Turned boxes are decoration to it: they never close a hole in the block, but a face that
-    lies inside one (the end of a stave in an eight-sided ring) is hidden."""
+    cell's outward faces are. Turned boxes are decoration to it: they close a hole in the block only where they fill it
+    completely, and a face that lies inside one (the end of a stave in an eight-sided ring) is hidden."""
 
     def __init__(self, elements):
         self.elements = elements
@@ -293,6 +295,8 @@ class _Grid:
         """For every empty cell inside the block, the block faces its pocket of air opens on."""
         inside = [range(self.at[a][0], self.at[a][16]) for a in range(3)]
         empty = {cell for cell in itertools.product(*inside) if cell not in self.solid}
+        filled = {cell for cell in empty if self._filled(cell)} if self.turned else set()
+        empty -= filled
         openings, left = {}, set(empty)
         while left:
             pocket, queue, open_on = [], [left.pop()], set()
@@ -304,11 +308,24 @@ class _Grid:
                     if near in left:
                         left.discard(near)
                         queue.append(near)
-                    elif near not in empty and near not in self.solid:
+                    elif near not in empty and near not in filled and near not in self.solid:
                         open_on.add(direction)
             for cell in pocket:
                 openings[cell] = frozenset(open_on)
         return openings
+
+    def _filled(self, cell):
+        """Whether turned boxes fill the whole of an empty cell, so that nobody sees across it."""
+        spans = [(self.lines[a][cell[a]], self.lines[a][cell[a] + 1]) for a in range(3)]
+        return all(self._turned_box_holds([low + (high - low) * share for (low, high), share in zip(spans, shares)])
+                   for shares in itertools.product((0.01, 0.3, 0.5, 0.7, 0.99), repeat=3))
+
+    def _turned_box_holds(self, point):
+        for start, end, turn in self.turned:
+            back = _turned(point, turn["axis"], -turn["angle"], turn["origin"])
+            if all(a - 0.001 <= v <= b + 0.001 for a, v, b in zip(start, back, end)):
+                return True
+        return False
 
     def seen_from(self, cell, direction):
         """The block faces one face of a solid cell can be seen through, or None when another box covers it."""
@@ -326,11 +343,7 @@ class _Grid:
             shares = list(shares)
             shares.insert(axis, 1.0 if direction in POSITIVE else 0.0)
             point = [low + (high - low) * share + 0.01 * n for (low, high), share, n in zip(spans, shares, normal)]
-            for start, end, turn in self.turned:
-                back = _turned(point, turn["axis"], -turn["angle"], turn["origin"])
-                if all(a <= v <= b for a, v, b in zip(start, back, end)):
-                    break
-            else:
+            if not self._turned_box_holds(point):
                 return False
         return True
 
@@ -355,7 +368,7 @@ OUTSIDE_FAMILIES = {
     "flak_cannon", "thruster", "main_engine", "lift_engine", "shield_emitter", "search_array", "survey_array",
     "jammer_array", "decoy_launcher", "tractor_emitter", "hull_field_emitter",
 }
-RULES = ("holes", "culling", "proud", "pixels", "budget")
+RULES = ("holes", "gaps", "culling", "proud", "pixels", "budget")
 
 
 def problems(model, budget=None, atlas=None, occludes=True, texels=1, family=None, rules=RULES):
@@ -377,6 +390,8 @@ def problems(model, budget=None, atlas=None, occludes=True, texels=1, family=Non
     grid = _Grid(elements)
     if "holes" in rules:
         found += _holes(grid, occludes)
+    if "gaps" in rules:
+        found += _gaps(model)
     if "culling" in rules:
         found += _culling(grid)
     if "proud" in rules:
@@ -410,6 +425,138 @@ def _holes(grid, occludes):
                 found.append(f"see through from {' to '.join(sorted(open_on))} at {grid.where(cell)}: the "
                              "neighbour's face there is hidden, so the hull shows a hole")
     return found
+
+
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _cross(a, b):
+    return a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]
+
+
+def _less(a, b):
+    return a[0] - b[0], a[1] - b[1], a[2] - b[2]
+
+
+def _ways(count=96):
+    """Directions spread evenly over a ball (a golden-angle spiral), none of them along an edge of anything."""
+    turn, out = math.pi * (3 - math.sqrt(5)), []
+    for i in range(count):
+        y = 1 - 2 * (i + 0.5) / count
+        r = math.sqrt(1 - y * y)
+        out.append((r * math.cos(turn * i + 0.3), y, r * math.sin(turn * i + 0.3)))
+    return out
+
+
+WAYS = _ways()
+# Parts that run through each other stand a few hundredths of a pixel apart, so that they do not flicker. A gap or a
+# step no wider than this is one of those, not a hole.
+HAIR = 0.015
+
+
+class _Plate:
+    """A flat convex face, for whether a line of sight ends on it. Its corners are counterclockwise from outside."""
+
+    def __init__(self, points):
+        corners = []
+        for point in points:
+            if point not in corners:
+                corners.append(point)
+        normal = (0.0, 0.0, 0.0)
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            c = _cross(a, b)
+            normal = normal[0] + c[0], normal[1] + c[1], normal[2] + c[2]
+        length = math.sqrt(_dot(normal, normal))
+        self.corners, self.normal = corners, tuple(v / length for v in normal)
+        self.level = _dot(self.normal, corners[0])
+        self.edges = []
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            inward = _cross(self.normal, _less(b, a))
+            size = math.sqrt(_dot(inward, inward))
+            inward = tuple(v / size for v in inward)
+            self.edges.append((inward, _dot(inward, a)))
+
+    def stops(self, eye, way):
+        """Whether looking out from a point one way meets the back of this face, whose front is then what is seen."""
+        facing = _dot(self.normal, way)
+        if facing < 1e-6:
+            return False
+        depth = self.level - _dot(self.normal, eye)
+        if depth < -HAIR:
+            return False
+        far = max(0.0, depth / facing)
+        at = eye[0] + way[0] * far, eye[1] + way[1] * far, eye[2] + way[2] * far
+        return all(_dot(inward, at) > edge - HAIR for inward, edge in self.edges)
+
+    def samples(self, step=0.6, inset=0.03):
+        """Points a hair in front of the face: along its edges, where one part first passes another, and over it."""
+        middle = tuple(sum(p[i] for p in self.corners) / len(self.corners) for i in range(3))
+        out = []
+        for a, b in zip(self.corners, self.corners[1:] + self.corners[:1]):
+            count = max(1, math.ceil(math.dist(a, b) / step))
+            for i in range(count):
+                t = (i + 0.5) / count
+                rim = tuple(p + (q - p) * t for p, q in zip(a, b))
+                reach = math.dist(rim, middle)
+                for depth in {min(inset, reach / 2), reach * 0.4, reach * 0.75}:
+                    out.append(tuple(r + (m - r) * depth / reach + HAIR / 2 * n for r, m, n in
+                                     zip(rim, middle, self.normal)))
+        return out
+
+
+def seen_missing(drawn, left_out):
+    """Which faces left out of a shape somebody outside it can see, so that they look through it: their names.
+
+    A face may only be left out where another part covers it. From points on each one this looks out in every direction;
+    a line of sight that leaves the shape without meeting the inside of a drawn face is one a player can look in along.
+
+    @param drawn the faces that are drawn, each as its corners counterclockwise from outside
+    @param left_out (name, corners) of the faces that are not
+    """
+    plates, found = [_Plate(points) for points in drawn], []
+    for name, points in left_out:
+        face = _Plate(points)
+        ways = [way for way in WAYS if _dot(way, face.normal) > 0.05]
+        last = None
+        for eye in face.samples():
+            for way in ways:
+                if last and last.stops(eye, way):
+                    continue
+                last = next((plate for plate in plates if plate.stops(eye, way)), None)
+                if last is None:
+                    found.append(f"{name}, seen at {tuple(round(v, 1) for v in eye)} from towards "
+                                 f"{tuple(round(v, 1) for v in way)}")
+                    break
+            else:
+                continue
+            break
+    return found
+
+
+def _gaps(model):
+    """Faces left out of a turned box, or left to a turned box to cover, that can be seen. The grid cannot tell: it
+    knows only unturned boxes."""
+    if all(_straight(element) for element in model["elements"]):
+        return []
+    return list(_gaps_of(tuple(
+        (tuple(e["from"]), tuple(e["to"]), tuple(d for d in DIRECTIONS if d in e["faces"]),
+         (e["rotation"]["axis"], e["rotation"]["angle"], tuple(e["rotation"]["origin"])) if "rotation" in e else None)
+        for e in model["elements"])))
+
+
+@functools.lru_cache(maxsize=256)
+def _gaps_of(boxes):
+    """`_gaps` of a shape alone: the states of one block mostly differ in their pictures, not their shape."""
+    drawn, left_out = [], []
+    for index, (start, end, faces, turn) in enumerate(boxes):
+        for direction in DIRECTIONS:
+            points = tuple(_turned(p, *(turn or ("x", 0, (8, 8, 8)))) for p in _corners(start, end, direction))
+            if direction in faces:
+                drawn.append(points)
+            else:
+                left_out.append((f"box {index} {direction}", points))
+    return tuple(f"a face left out can be seen: {where}" for where in seen_missing(drawn, left_out))
 
 
 def _culling(grid):
@@ -713,19 +860,44 @@ class Model:
         return self._built
 
     def _pack(self, pictures):
-        """A place in the texture for each different picture: tallest first, along shelves."""
+        """A place in the texture for each different picture: tallest first, along shelves, or closer together when
+        they do not fit that way."""
         order = sorted(pictures, key=lambda p: (-len(p), -len(p[0]), pictures[p][0]))
+        places = self._shelved(order) or self._fitted(order)
+        if places is None:
+            area = sum(len(p) * len(p[0]) for p in pictures)
+            raise ValueError(f"{self.name}: its faces need {area} pixels and do not fit a {self.atlas} pixel "
+                             "square texture; share more faces' paint or pass a larger atlas")
+        return places
+
+    def _shelved(self, order):
         places, x, y, shelf = {}, 0, 0, 0
         for picture in order:
             width, height = len(picture[0]), len(picture)
             if x + width > self.atlas:
                 x, y, shelf = 0, y + shelf, 0
             if width > self.atlas or y + height > self.atlas:
-                area = sum(len(p) * len(p[0]) for p in pictures)
-                raise ValueError(f"{self.name}: its faces need {area} pixels and do not fit a {self.atlas} pixel "
-                                 "square texture; share more faces' paint or pass a larger atlas")
+                return None
             places[picture] = (x, y)
             x, shelf = x + width, max(shelf, height)
+        return places
+
+    def _fitted(self, order):
+        """Each picture in the corner of the free rectangle it fills best, whose rest stays free as two others."""
+        places, free = {}, [(0, 0, self.atlas, self.atlas)]
+        for picture in order:
+            width, height = len(picture[0]), len(picture)
+            fits = [(min(w - width, h - height), y, x, w, h) for x, y, w, h in free if w >= width and h >= height]
+            if not fits:
+                return None
+            _, y, x, w, h = min(fits)
+            free.remove((x, y, w, h))
+            places[picture] = (x, y)
+            if w - width > h - height:
+                rest = (x + width, y, w - width, h), (x, y + height, width, h - height)
+            else:
+                rest = (x + width, y, w - width, height), (x, y + height, w, h - height)
+            free += [part for part in rest if part[2] and part[3]]
         return places
 
     def json(self):
@@ -1154,21 +1326,25 @@ def _shrink(colour, side, samples):
 
 FlakShape = namedtuple("FlakShape", "half_width height offsets barrel_width barrel_length suffix")
 
-# FlakCannonRenderer's five shapes at 2db41088. Its gradeOf knew only the first three then, so the game drew no turret
-# at all on the other two. `sheet` draws these for a class until that class has a turret model of its own.
+# The three turrets FlakCannonRenderer builds from boxes. The other two are the meshes render-five-class-flak.py makes.
 FLAK_SHAPES = {
     "light": FlakShape(4, 5, (0,), 2, 10, "_light"),
     "": FlakShape(5, 5, (-2.5, 2.5), 2, 11, ""),
     "capital": FlakShape(6, 6, (-3.75, 0, 3.75), 2.5, 13, "_capital"),
-    SUPERCAPITAL: FlakShape(6.5, 6.5, (-4.5, -1.5, 1.5, 4.5), 2.25, 14, "_supercapital"),
-    STRATEGIC: FlakShape(7, 7, (-5, -2.5, 0, 2.5, 5), 2, 15, "_strategic"),
 }
-FLAK_DRAWN = ("light", "", "capital")
+
+
+@functools.lru_cache(maxsize=None)
+def _flak_script():
+    return load_script("render-five-class-flak.py")
 
 
 def flak_turret_quads(grade, yaw=160, elevation=30):
-    """The turret FlakCannonRenderer draws on a cannon that faces up, in its rest pose: every box takes the whole of
-    its texture on every face, whatever its size, as the renderer's `box` does."""
+    """The turret FlakCannonRenderer draws on a cannon that faces up, in its rest pose: a mesh for the supercapital and
+    strategic classes, and for the others boxes that take the whole of their texture on every face, whatever its size,
+    as the renderer's `box` does."""
+    if grade in GRADES:
+        return _flak_script().turret_quads(grade)
     shape = FLAK_SHAPES[grade]
     housing, barrel, muzzle = (texture_rows(f"voidcraft:block/flak_cannon_{name}") for name in (
         f"housing{shape.suffix}", f"barrel{shape.suffix}", "muzzle"))
@@ -1200,18 +1376,17 @@ def flak_turret_quads(grade, yaw=160, elevation=30):
 
 # ---------------------------------------------------------------------------------------------------- sheets
 
-def block_quads(family, grade, hidden=(), turret=None):
+def block_quads(family, grade, hidden=(), turret=True):
     """A block as its class shows it at rest, ready to draw: its first state's model, or a flak cannon facing up.
 
     @param hidden the sides (in the world) where a full block stands against it
-    @param turret whether to add the flak turret; by default when the game draws one for the class
+    @param turret whether to add a flak cannon's turret
     """
     names = state_models(family, grade)
     name = next((n for n in names if n.endswith(("_idle", "_ready"))), names[0])
     quads = model_quads(load_model(name))
     if family == "flak_cannon":
-        drawn = grade in FLAK_DRAWN if turret is None else turret
-        return placed(quads, x=270, hidden=hidden) + (flak_turret_quads(grade) if drawn else [])
+        return placed(quads, x=270, hidden=hidden) + (flak_turret_quads(grade) if turret else [])
     return placed(quads, hidden=hidden)
 
 
@@ -1315,12 +1490,10 @@ def quad_count(name):
 
 
 def family_sheet(family, size=220):
-    """Every class of a family: from the two angles, and in the hull it belongs to. For the flak cannon a fourth row
-    shows the turrets the renderer has shapes for but does not draw."""
+    """Every class of a family: from the two angles, and in the hull it belongs to."""
     flak = family == "flak_cannon"
     rows = [("front, right and top", []), ("front and left, low", []), ("on a deck" if flak else "in the hull", [])]
-    if flak:
-        rows.append(("with every turret in the code", []))
+    views = [view._replace(zoom=0.36, centre=(8, 16, 8)) if flak else view for view in VIEWS]
     for grade in CLASSES:
         name = grade or "standard"
         if not exists(family, grade):
@@ -1329,15 +1502,12 @@ def family_sheet(family, size=220):
             continue
         quads = block_quads(family, grade)
         count = max(quad_count(model) for model in state_models(family, grade))
-        rows[0][1].append((render(quads, VIEWS[0], size), f"{name} {count} quads"))
-        rows[1][1].append((render(quads, VIEWS[1], size), name))
+        rows[0][1].append((render(quads, views[0], size), f"{name} {count} quads"))
+        rows[1][1].append((render(quads, views[1], size), name))
         covered = ("down",) if flak else ("up", "down", "east", "west", "south")
         scene = in_hull(block_quads(family, grade, hidden=covered), HULLS[grade], on_deck=flak,
                         hides=occludes(family))
         rows[2][1].append((render(scene, View(30, 24, 0.3), size), HULLS[grade]))
-        if flak:
-            rows[3][1].append((render(block_quads(family, grade, turret=True), VIEWS[0], size),
-                               name if grade in FLAK_DRAWN else f"{name}: not drawn"))
     return grid_sheet(rows, title=family, size=size)
 
 
@@ -1379,15 +1549,15 @@ def overview_sheet(families=None, size=104):
             for y in range(height)]
 
 
-def main(arguments):
-    """The command line in this module's own description."""
+def main(arguments, size=None):
+    """The command line in this module's own description. `size` is a picture's width in the sheets, in pixels."""
     if len(arguments) < 2 or arguments[0] not in ("sheet", "overview", "demo"):
         print(__doc__)
         return 2
     command, folder, families = arguments[0], Path(arguments[1]), arguments[2:]
     folder.mkdir(parents=True, exist_ok=True)
-    drawn = {"demo": {"example": example_sheet}, "overview": {"overview": lambda: overview_sheet(families)},
-             "sheet": {family: lambda family=family: family_sheet(family) for family in families or BUDGETS}}[command]
+    drawn = {"demo": {"example": example_sheet}, "overview": {"overview": lambda: overview_sheet(families, size or 104)},
+             "sheet": {family: lambda family=family: family_sheet(family, size or 220) for family in families or BUDGETS}}[command]
     for name, draw in drawn.items():
         (folder / f"{name}.png").write_bytes(png_bytes(draw()))
         print(f"wrote {folder / name}.png")
