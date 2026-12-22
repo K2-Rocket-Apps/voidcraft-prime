@@ -90,4 +90,35 @@ class RulesTransportBoardingTest {
         assertEquals(Optional.empty(), boarding.forbidden(RED, BLUE, new BlockCell(6, 0, 3)),
                 "the rule turned off, and far from the station");
     }
+
+    @Test
+    @DisplayName("Issue #473: rooms numbered afresh at the same topology version move no reactor room")
+    void aRepublishedTopologyKeepsTheReactorRoom() {
+        CompartmentPublishedView[] published = {numbered(new CompartmentId(1), new CompartmentId(2))};
+        int[] built = {0};
+        RulesTransportBoarding boarding = new RulesTransportBoarding(() -> rules, SIDES, () -> live,
+                ship -> Optional.of(published[0])).useReactors(ship -> {
+                    built[0]++;
+                    return java.util.List.of(new BlockCell(9, 1, 0));
+                });
+        for (int publication = 1; publication <= 2; publication++) {
+            for (int asked = 0; asked < 3; asked++) {
+                assertEquals(Optional.of(dev.voidcraft.model.transporter.TransportFaultCode.NO_TRANSPORT_ROOM),
+                        boarding.forbidden(RED, BLUE, new BlockCell(6, 0, 0)),
+                        "the reactor's room, publication " + publication);
+                assertEquals(Optional.empty(), boarding.forbidden(RED, BLUE, new BlockCell(1, 0, 0)),
+                        "the room beside it, publication " + publication);
+            }
+            assertEquals(publication, built[0], "her reactor rooms are found once a publication, not once a question");
+            published[0] = numbered(new CompartmentId(2), new CompartmentId(1));
+        }
+    }
+
+    /** The two rooms of {@link #boarding()}, at one version whatever their numbers are. */
+    private static CompartmentPublishedView numbered(CompartmentId breached, CompartmentId sealed) {
+        return new CompartmentPublishedView(BLUE, 1, true, false, Map.of(
+                breached, new CompartmentAggregates(10, 10, true, new BlockCell(0, 1, 0)),
+                sealed, new CompartmentAggregates(10, 10, false, new BlockCell(5, 1, 0))), Map.of(),
+                cell -> Optional.of(cell.x() < 3 ? breached : sealed));
+    }
 }
