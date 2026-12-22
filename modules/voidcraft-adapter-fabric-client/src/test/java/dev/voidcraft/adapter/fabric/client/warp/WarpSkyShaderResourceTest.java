@@ -149,7 +149,7 @@ class WarpSkyShaderResourceTest {
     @Test
     @DisplayName("every warp shader draws a screen-filling square and names what it reads")
     void screens() throws IOException {
-        for (String name : new String[] {"warp_sky"}) {
+        for (String name : new String[] {"warp_sky", "warp_smooth"}) {
             JsonObject json = json(name);
             assertEquals("voidcraft:" + name, json.get("fragment").getAsString());
             assertEquals("voidcraft:warp_screen", json.get("vertex").getAsString());
@@ -159,5 +159,19 @@ class WarpSkyShaderResourceTest {
         assertTrue(vertex.startsWith("#version 150\n"));
         assertTrue(vertex.contains("in vec3 Position;") && vertex.contains("gl_Position = vec4(Position.xy, "));
         assertTrue(vertex.contains("out vec2 screen;") && read("warp_sky.fsh").contains("in vec2 screen;"));
+    }
+
+    @Test
+    @DisplayName("the smoothing pass reads one picture a fixed number of times and lays it over the stars")
+    void smoothing() throws IOException {
+        String source = read("warp_smooth.fsh");
+        assertTrue(source.startsWith("#version 150\n"));
+        assertEquals(declared(source), listed(json("warp_smooth")), "the JSON lists what the shader declares");
+        assertTrue(source.contains("uniform sampler2D Sampler0;"));
+        assertEquals("[{\"name\":\"Sampler0\"}]", json("warp_smooth").getAsJsonArray("samplers").toString());
+        assertFalse(source.contains("for (") || source.contains("while"), "no search along the edge");
+        int reads = source.split("texture\\(Sampler0", -1).length - 1;
+        assertTrue(reads >= 5 && reads <= 9, "a handful of reads a pixel: " + reads);
+        assertEquals("1-srcalpha", json("warp_smooth").getAsJsonObject("blend").get("dstrgb").getAsString());
     }
 }
