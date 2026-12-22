@@ -118,8 +118,23 @@ The terrain pass summarizes block columns rather than building complete distant 
 caves, thin structures, and individual block shapes can be simplified or missed between samples. The main
 singleplayer Overworld view is supported. Remote servers, other dimensions, unsupported generators,
 Fabulous, and active Iris shader packs keep their existing paths. Cold teleports and travel beyond the prediction
-and worker limits use the existing fog fallback as coarse tiles finish. Ship LOD, multiplayer terrain streaming,
-and adaptive performance are tracked in the epic.
+and worker limits use the existing fog fallback as coarse tiles finish.
+
+## Ship and multiplayer integration
+
+Ship LOD needs a backend-neutral client handoff that reports whether a full-detail renderer owns the hull for
+this view. The renderer must distinguish ship incarnations, secondary cameras, and disappearance from lost
+tracking. Reuse immutable resident sections and stable ship-local origins for meshing, and observe authoritative
+damage commits alongside ordinary structure edits. A distant hull that lacks resident sections needs a saved
+visual projection. The native ship-engine rollout is tracked in #1048, with world and fleet rendering in its
+Phase 6. Coordinate the renderer handoff with that phase through #999.
+
+Dedicated server terrain needs server-owned visual disclosure. The existing terrain source is an integrated-world
+reader that can sample by seed and inspect local region files. A separate remote source needs bounded, revisioned
+surface messages with server-approved coordinates, dimension and publication epochs. Its saved-column access must
+exclude shipyard backing regions and other restricted data. The server should authorize each player before admitting
+work and again before sending it. Ship postcards must also be fenced by visible hull incarnation and revoked as
+soon as disclosure ends. Track these integration and two-client qualification requirements in #1002 and #1053.
 
 [LOD epic #997](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/997) ·
 [Persistent terrain #1001](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1001)

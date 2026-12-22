@@ -12,6 +12,7 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
     public static final int CHUNK = 16;
     static final int ROOT = 512;
     static final int WIDE_ROOT = ROOT * 2;
+    private static final int NEAR_COVERAGE_ROOTS = 16;
     public static final int STANDARD_CHUNKS = 192;
 
     public TerrainLodPlan {
@@ -35,11 +36,12 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
     }
 
     public static TerrainLodPlan around(int chunkX, int chunkZ, int vanillaChunks, int visualChunks, int minimumTile) {
-        return around(chunkX, chunkZ, vanillaChunks, visualChunks, minimumTile, visualChunks > STANDARD_CHUNKS);
+        return around(chunkX, chunkZ, vanillaChunks, visualChunks, minimumTile,
+                visualChunks > STANDARD_CHUNKS, Integer.MAX_VALUE);
     }
 
     public static TerrainLodPlan around(int chunkX, int chunkZ, int vanillaChunks, int visualChunks, int minimumTile,
-            boolean wide) {
+            boolean wide, int drawCeiling) {
         int x = chunkX * CHUNK + CHUNK / 2;
         int z = chunkZ * CHUNK + CHUNK / 2;
         int radius = visualChunks * CHUNK;
@@ -82,11 +84,25 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
         }
         regions.sort(nearFirst);
         detail.sort(nearFirst);
+        return new TerrainLodPlan(regions, requests(regions, detail, wide, drawCeiling), overlap);
+    }
+
+    private static List<Tile> requests(List<Region> regions, List<Region> detail, boolean wide, int drawCeiling) {
         // Keep each parent resident until all of its selected children can replace it together.
         // Stable aligned parents keep the view filled during a camera move or a budget refusal.
         var requests = new LinkedHashSet<Tile>();
-        for (Region region : regions) {
+        int roots = Math.min(drawCeiling, regions.size());
+        boolean canRefine = drawCeiling - roots >= (wide ? 3 : 1);
+        if (wide && canRefine && roots > 0) {
+            // Fill a nearby area first, then give the camera's own coarse region priority at the vanilla handoff.
+            regions.subList(0, Math.min(NEAR_COVERAGE_ROOTS, roots)).forEach(region -> requests.add(region.root()));
+            regions.get(0).children().forEach(child -> requests.add(child.root()));
+        }
+        for (Region region : regions.subList(0, roots)) {
             requests.add(region.root());
+        }
+        if (!canRefine) {
+            return List.copyOf(requests);
         }
         for (Region region : detail) {
             requests.add(region.root());
@@ -99,7 +115,7 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
         for (Region region : detail) {
             requests.addAll(region.leaves());
         }
-        return new TerrainLodPlan(regions, List.copyOf(requests), overlap);
+        return List.copyOf(requests);
     }
 
     private static Region detailed(Tile root, int x, int z, int core, int overlap, int radius, int minimumTile) {

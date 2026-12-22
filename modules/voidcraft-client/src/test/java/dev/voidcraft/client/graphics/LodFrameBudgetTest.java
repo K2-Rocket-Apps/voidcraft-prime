@@ -49,11 +49,19 @@ class LodFrameBudgetTest {
         assertTrue(decision.cpuPressure() > 0);
     }
 
-    private LodFrameBudget.Decision sample(int target, int cpuMillis, int gpuMillis, int frames) {
+    @Test
+    void onlyWorkOverTheTargetIncreasesPressure() {
+        var decision = sample(60, 18.67, 17.9, 60);
+        assertEquals(LodFrameBudget.Bottleneck.CPU, decision.bottleneck());
+        assertTrue(decision.cpuPressure() > 0);
+        assertEquals(0, decision.gpuPressure());
+    }
+
+    private LodFrameBudget.Decision sample(int target, double cpuMillis, double gpuMillis, int frames) {
         LodFrameBudget.Decision result = null;
         for (int i = 0; i < frames; i++) {
             now += 20_000_000;
-            result = budget.sample(target, now, cpuMillis * 1_000_000L, gpuMillis * 1_000_000L);
+            result = budget.sample(target, now, (long) (cpuMillis * 1_000_000), (long) (gpuMillis * 1_000_000));
         }
         return result;
     }

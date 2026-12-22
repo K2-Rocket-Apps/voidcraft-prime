@@ -123,11 +123,14 @@ class TerrainLodTest {
             var plan = TerrainLodPlan.around(-34, 63, vanilla, 512, 64);
             var roots = plan.regions().stream().map(TerrainLodPlan.Region::root).toList();
             assertTrue(roots.size() < 256);
-            assertEquals(roots, plan.requests().subList(0, roots.size()));
+            var coverage = new HashSet<>(roots);
+            assertEquals(roots, plan.requests().stream().filter(coverage::contains).toList());
+            var nearChild = plan.regions().get(0).children().get(0).root();
+            assertTrue(plan.requests().indexOf(nearChild) < plan.requests().indexOf(roots.get(roots.size() - 1)));
             assertEquals(plan.requests().size(), new HashSet<>(plan.requests()).size());
             var drawable = new ArrayList<Tile>();
             var uncovered = new ArrayList<Tile>();
-            plan.selectReady(640, new HashSet<>(roots)::contains, drawable::add, uncovered::add);
+            plan.selectReady(640, coverage::contains, drawable::add, uncovered::add);
             assertEquals(roots, drawable);
             assertTrue(uncovered.isEmpty());
             for (int x = -34 * 16 - 8192; x <= -34 * 16 + 8192; x += 256) {
@@ -136,6 +139,19 @@ class TerrainLodTest {
                 assertTrue(drawable.stream().anyMatch(tile -> tile.distance(at, z) == 0));
             }
         }
+    }
+
+    @Test
+    void tightWideDrawCeilingAvoidsRequestsThatWouldHaveNoDrawSlot() {
+        var plan = TerrainLodPlan.around(0, 0, 8, 512, 64, true, 128);
+        assertTrue(plan.regions().size() > 128);
+        var roots = plan.regions().stream().map(TerrainLodPlan.Region::root).toList();
+        assertEquals(roots.subList(0, 128), plan.requests());
+        var drawable = new ArrayList<Tile>();
+        var uncovered = new ArrayList<Tile>();
+        plan.selectReady(128, new HashSet<>(plan.requests())::contains, drawable::add, uncovered::add);
+        assertEquals(plan.requests(), drawable);
+        assertEquals(roots.subList(128, roots.size()), uncovered);
     }
 
     @Test

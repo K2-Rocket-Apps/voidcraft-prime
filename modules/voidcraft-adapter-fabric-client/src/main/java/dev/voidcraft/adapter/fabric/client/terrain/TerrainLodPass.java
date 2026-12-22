@@ -309,7 +309,7 @@ public final class TerrainLodPass {
         }
         view = next;
         plan = TerrainLodPlan.around(view.x(), view.z(), view.vanillaChunks(), view.coverage(), view.minimumTile(),
-                wideCoverage());
+                wideCoverage(), settings.drawsPerFrame());
         source.live().interest(view.x(), view.z(), settings.chunks() + 16);
         desired = new HashSet<>(plan.requests());
         prefetched.removeIf(tile -> {
@@ -335,7 +335,8 @@ public final class TerrainLodPass {
 
     private void updateFlight(Camera camera, Vec3 eye, double height) {
         long now = System.nanoTime();
-        boolean allowed = budget.prefetch() && source.live().prefetchAllowed();
+        boolean allowed = budget.prefetch() && source.live().prefetchAllowed()
+                && plan.regions().size() <= settings.drawsPerFrame();
         List<Tile> next = forecast;
         if (nextMotionSample == 0 || now - nextMotionSample >= 0) {
             nextMotionSample = now + TerrainFlightPrediction.SAMPLE_NS;

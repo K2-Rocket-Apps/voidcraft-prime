@@ -6,6 +6,7 @@ public final class LodFrameBudget {
     private static final long MAX_FRAME_GAP_NS = 1_000_000_000L;
     private static final int RECOVERY_WINDOWS = 6;
     private static final int MAX_PRESSURE = 3;
+    private static final double PRESSURE_THRESHOLD = 1.08;
     private static final Decision FULL = new Decision(0, 0, Bottleneck.MEASURING);
 
     private long windowStart;
@@ -50,8 +51,8 @@ public final class LodFrameBudget {
         int cpuPressure = last.cpuPressure();
         int gpuPressure = last.gpuPressure();
         Bottleneck bottleneck;
-        if (Math.max(cpu, gpu) > 1.08) {
-            if (gpuMeasured && gpu >= cpu * 0.95) {
+        if (Math.max(cpu, gpu) > PRESSURE_THRESHOLD) {
+            if (gpu > PRESSURE_THRESHOLD && (cpu <= PRESSURE_THRESHOLD || gpu >= cpu * 0.95)) {
                 gpuPressure = Math.min(MAX_PRESSURE, gpuPressure + 1);
                 bottleneck = Bottleneck.GPU;
             } else {
