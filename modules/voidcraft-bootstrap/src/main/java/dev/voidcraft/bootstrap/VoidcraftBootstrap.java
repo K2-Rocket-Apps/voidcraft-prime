@@ -3632,7 +3632,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             environment = dev.voidcraft.bootstrap.environment.EnvironmentHost.open(
                     server.getWorldPath(LevelResource.ROOT),
                     configDirectory,
-                    System.getProperty(dev.voidcraft.model.environment.EnvironmentSwitch.PROPERTY));
+                    System.getProperty(dev.voidcraft.model.environment.EnvironmentSwitch.PROPERTY),
+                    serverConfig.arena());
         } catch (RuntimeException failed) {
             LOGGER.error("Voidcraft environmental engine did not start; ships will not heat", failed);
             environment = null;

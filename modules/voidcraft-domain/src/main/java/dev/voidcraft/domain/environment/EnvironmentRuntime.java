@@ -4,6 +4,7 @@ import dev.voidcraft.domain.space.CelestialRegistry;
 import dev.voidcraft.model.environment.EnvironmentProtection;
 import dev.voidcraft.model.environment.EnvironmentTick;
 import dev.voidcraft.model.environment.EnvironmentTuning;
+import dev.voidcraft.model.environment.ExposureAttenuator;
 import dev.voidcraft.model.environment.ShipEnvironmentBook;
 import dev.voidcraft.model.environment.StellarCatalog;
 import dev.voidcraft.model.environment.StellarExposure;
@@ -30,6 +31,7 @@ public final class EnvironmentRuntime {
     private final EnvironmentTuning tuning;
     private final StellarCatalog catalog;
     private final boolean killed;
+    private final ExposureAttenuator screens;
 
     /**
      * @param book the ship's temperatures
@@ -39,6 +41,20 @@ public final class EnvironmentRuntime {
      */
     public EnvironmentRuntime(
             ShipEnvironmentBook book, EnvironmentTuning tuning, StellarCatalog catalog, boolean killed) {
+        this(book, tuning, catalog, killed, ExposureAttenuator.NONE);
+    }
+
+    /**
+     * @param book the ship's temperatures
+     * @param tuning thresholds and the budget
+     * @param catalog stellar profiles
+     * @param killed {@code -Dvoidcraft.environment=off}
+     * @param screens what stands between the stars and a ship
+     */
+    public EnvironmentRuntime(
+            ShipEnvironmentBook book, EnvironmentTuning tuning, StellarCatalog catalog, boolean killed,
+            ExposureAttenuator screens) {
+        this.screens = Objects.requireNonNull(screens, "screens");
         this.book = Objects.requireNonNull(book, "book");
         this.tuning = Objects.requireNonNull(tuning, "tuning");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
@@ -82,7 +98,10 @@ public final class EnvironmentRuntime {
         for (ShipKey ship : book.due(active, tick, tuning)) {
             ShipPose pose = byShip.get(ship);
             StellarExposure exposure = pose.inSpace()
-                    ? StellarField.exposure(pose.x(), pose.y(), pose.z(), registry, celestialTick, layout, catalog)
+                    ? screens.attenuate(
+                            StellarField.exposure(
+                                    pose.x(), pose.y(), pose.z(), registry, celestialTick, layout, catalog),
+                            pose.x(), pose.y(), pose.z(), celestialTick)
                     : StellarExposure.NONE;
             taken.add(book.sample(ship, tick, exposure, pose.protection(), tuning));
         }

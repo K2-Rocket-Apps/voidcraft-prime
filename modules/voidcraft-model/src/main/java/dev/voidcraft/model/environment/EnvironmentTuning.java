@@ -40,6 +40,7 @@ package dev.voidcraft.model.environment;
  * @param recoveryBelowNanoGrayPerSecond transmitted rate under which a body heals and old dose stops
  *     hurting
  * @param doseRecoveryHalfLifeSeconds seconds for an old dose to halve while healing
+ * @param sheltersEnabled whether sheltered zones screen the ships inside them
  */
 public record EnvironmentTuning(
         boolean enabled,
@@ -72,7 +73,8 @@ public record EnvironmentTuning(
         int strikesPerInterval,
         int hullEnergy,
         int recoveryBelowNanoGrayPerSecond,
-        double doseRecoveryHalfLifeSeconds) {
+        double doseRecoveryHalfLifeSeconds,
+        boolean sheltersEnabled) {
 
     /** Schema of {@code voidcraft-environment.properties}. */
     public static final int VERSION = 1;
@@ -156,7 +158,8 @@ public record EnvironmentTuning(
                 1,
                 4,
                 100,
-                1_200.0);
+                1_200.0,
+                true);
     }
 
     /**
@@ -199,7 +202,8 @@ public record EnvironmentTuning(
                 defaults.strikesPerInterval(),
                 defaults.hullEnergy(),
                 defaults.recoveryBelowNanoGrayPerSecond(),
-                defaults.doseRecoveryHalfLifeSeconds());
+                defaults.doseRecoveryHalfLifeSeconds(),
+                defaults.sheltersEnabled());
     }
 
     private static void requirePositive(double value, double max, String name) {

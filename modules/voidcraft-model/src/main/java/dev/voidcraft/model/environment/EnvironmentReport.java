@@ -45,7 +45,7 @@ public final class EnvironmentReport {
                 doseRateNanoGrayPerSecond, dose.accumulatedNanoGray(), tuning);
         return String.format(Locale.ROOT,
                 "environment ship=%d hull=%.1fC interior=%.1fC band=%s dose=%dnGy rate=%.1fnGy/s "
-                        + "solar=%.3f radIndex=%d thermalBlock=%d radiationBlock=%d radiation=%s nearest=%s",
+                        + "solar=%.3f radIndex=%d thermalBlock=%d radiationBlock=%d radiation=%s nearest=%s shelter=%s",
                 ship.value(),
                 thermal.hullCelsius(),
                 thermal.interiorCelsius(),
@@ -57,6 +57,10 @@ public final class EnvironmentReport {
                 protection.thermalBlockPermille(),
                 protection.radiationBlockPermille(),
                 radiation,
-                exposure.nearest().map(key -> key.toString()).orElse("none"));
+                exposure.nearest().map(key -> key.toString()).orElse("none"),
+                exposure.shelter()
+                        .map(shelter -> String.format(Locale.ROOT, "%s:%d unsheltered=%.3f",
+                                shelter.id(), shelter.coveragePermille(), shelter.unshelteredSolar()))
+                        .orElse("none"));
     }
 }

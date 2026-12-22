@@ -17,14 +17,26 @@ import java.util.Optional;
  * @param radiationIndexPermille flux-weighted ionizing index; zero when there is no flux
  * @param nearest the closest star by registry metres, empty when no star was sampled
  * @param nearestRegistryMetres registry metres to that star after the photosphere clamp
+ * @param shelter what screened this sample, empty in open space
  */
 public record StellarExposure(
         double solarMultiples,
         int radiationIndexPermille,
         Optional<CelestialKey> nearest,
-        double nearestRegistryMetres) {
+        double nearestRegistryMetres,
+        Optional<ShelterStatus> shelter) {
+
+    /** A sample nothing screened. */
+    public StellarExposure(
+            double solarMultiples,
+            int radiationIndexPermille,
+            Optional<CelestialKey> nearest,
+            double nearestRegistryMetres) {
+        this(solarMultiples, radiationIndexPermille, nearest, nearestRegistryMetres, Optional.empty());
+    }
 
     public StellarExposure {
+        Objects.requireNonNull(shelter, "shelter");
         Objects.requireNonNull(nearest, "nearest");
         if (!Double.isFinite(solarMultiples) || solarMultiples < 0.0) {
             throw new IllegalArgumentException("solarMultiples must be finite and non-negative");

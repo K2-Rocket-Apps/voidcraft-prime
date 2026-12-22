@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.environment;
 
+import dev.voidcraft.bootstrap.match.MatchArena;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.environment.EnvironmentRuntime;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -17,6 +18,8 @@ import dev.voidcraft.model.environment.EnvironmentReport;
 import dev.voidcraft.model.environment.EnvironmentSwitch;
 import dev.voidcraft.model.environment.EnvironmentTuning;
 import dev.voidcraft.model.environment.EnvironmentTuningParser;
+import dev.voidcraft.model.environment.ExposureAttenuator;
+import dev.voidcraft.model.environment.ShelterField;
 import dev.voidcraft.model.environment.ShieldEnvironmentDemand;
 import dev.voidcraft.model.environment.ShipEnvironmentBook;
 import dev.voidcraft.model.environment.StellarCatalog;
@@ -96,6 +99,21 @@ public final class EnvironmentHost {
      * @return the host
      */
     public static EnvironmentHost open(Path worldRoot, Path configDirectory, String killProperty) {
+        return open(worldRoot, configDirectory, killProperty, MatchArena.DEFAULT);
+    }
+
+    /**
+     * Opens the engine for one world whose match arena is configured elsewhere.
+     *
+     * @param worldRoot the world directory that contains {@code voidcraft/}
+     * @param configDirectory the server config directory
+     * @param killProperty {@link EnvironmentSwitch#PROPERTY}, null when unset
+     * @param arena the configured match arena, screened wherever it is
+     * @return the host
+     */
+    public static EnvironmentHost open(
+            Path worldRoot, Path configDirectory, String killProperty, MatchArena arena) {
+        Objects.requireNonNull(arena, "arena");
         Objects.requireNonNull(worldRoot, "worldRoot");
         Objects.requireNonNull(configDirectory, "configDirectory");
         EnvironmentTuning tuning = read(configDirectory.resolve(EnvironmentTuning.FILE_NAME));
@@ -126,7 +144,10 @@ public final class EnvironmentHost {
                         failed);
             }
         }
-        EnvironmentRuntime runtime = new EnvironmentRuntime(book, tuning, StellarCatalog.builtIn(), !run);
+        ExposureAttenuator screens = run && tuning.sheltersEnabled()
+                ? new ShelterField(ShelterCatalog.load(worldRoot.resolve("voidcraft"), arena))
+                : ExposureAttenuator.NONE;
+        EnvironmentRuntime runtime = new EnvironmentRuntime(book, tuning, StellarCatalog.builtIn(), !run, screens);
         EnvironmentHost host = new EnvironmentHost(runtime, tuning, store, run);
         if (run) {
             host.loadCrew(directory);
