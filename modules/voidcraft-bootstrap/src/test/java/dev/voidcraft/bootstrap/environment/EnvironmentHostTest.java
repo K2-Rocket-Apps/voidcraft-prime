@@ -103,6 +103,8 @@ class EnvironmentHostTest {
                 new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL, Optional.empty(),
                 ComponentCause.FIXTURE, new TickStamp(1L)).orElseThrow();
         host.runtime().book().restore(handle.ship(), ShipThermalState.atCelsius(120.0, 60.0), CrewDoseState.NONE, 0L);
+        host.runtime().book().sample(handle.ship(), 20L, StellarExposure.NONE, EnvironmentProtection.NONE,
+                EnvironmentTuning.defaults());
 
         assertEquals(0, host.harm(handle, registry, new TickStamp(10L)));
         assertEquals(1, host.harm(handle, registry, new TickStamp(1_000L)));
@@ -122,6 +124,43 @@ class EnvironmentHostTest {
         host.runtime().book().sample(ship, 20L, sheltered, EnvironmentProtection.NONE, EnvironmentTuning.defaults());
         String line = host.report(ship);
         assertTrue(line.contains("shelter=voidcraft:cradle_field:1000 unsheltered=99.000"), line);
+    }
+
+    @Test
+    @DisplayName("a ship not sampled this run takes no harm from the temperature she was saved with")
+    void unsampledShipTakesNoHarm() {
+        EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
+        FakeShipWorld world = FakeShipWorld.withOnePlateShip();
+        ShipHandle handle = world.directory().activeShips().iterator().next();
+        ComponentTypeCatalog types = new ComponentTypeCatalog();
+        ComputerCoreTypes.registerInto(types);
+        ComponentRegistry registry = new ComponentRegistry(types);
+        ComponentRecord core = registry.register(handle.ship(), ComputerCoreTypes.CORE,
+                new ComponentPlacement(new BlockCell(0, 9, 0), new ModelVector(0, 1, 0)),
+                new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL, Optional.empty(),
+                ComponentCause.FIXTURE, new TickStamp(1L)).orElseThrow();
+        host.runtime().book().restore(handle.ship(), ShipThermalState.atCelsius(150.0, 60.0), CrewDoseState.NONE, 0L);
+        assertEquals(0, host.harm(handle, registry, new TickStamp(10L)));
+        assertEquals(0, host.harm(handle, registry, new TickStamp(1_000L)));
+        assertEquals(100, registry.get(core.key()).orElseThrow().health().current());
+    }
+
+    @Test
+    @DisplayName("a retired ship is forgotten and her file deleted")
+    void retiredShipIsForgotten() {
+        Path world = root.resolve("world");
+        EnvironmentHost host = EnvironmentHost.open(world, root.resolve("config"), null);
+        ShipKey ship = new ShipKey(31);
+        host.runtime().book().sample(ship, 20L, new StellarExposure(6.7, 1_000, Optional.empty(), 0.0),
+                EnvironmentProtection.NONE, EnvironmentTuning.defaults());
+        host.save();
+        Path file = world.resolve("voidcraft").resolve("environment").resolve("ship-31.dat");
+        assertTrue(Files.exists(file));
+        host.retire(ship);
+        assertFalse(Files.exists(file));
+        host.save();
+        assertFalse(Files.exists(file), "a later save does not bring her back");
+        assertEquals(Optional.empty(), host.readout(ship));
     }
 
     @Test

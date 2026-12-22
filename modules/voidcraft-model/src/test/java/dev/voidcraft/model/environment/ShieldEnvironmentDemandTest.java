@@ -1,6 +1,7 @@
 package dev.voidcraft.model.environment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.power.PowerConsumerShare;
@@ -61,6 +62,39 @@ class ShieldEnvironmentDemandTest {
         EnvironmentProtection full = ShieldEnvironmentDemand.achieved(
                 demand, Map.of(EMITTER, share(1, 1)), TUNING);
         assertEquals(TUNING.shieldThermalPermille() / 6, full.thermalBlockPermille());
+    }
+
+    @Test
+    @DisplayName("only an operational emitter is billed, and a face with none is not raised")
+    void deadEmittersAreNotBilled() {
+        ComponentKey dead = new ComponentKey(8);
+        ShieldBankSnapshot two = withForward(java.util.List.of(dead, EMITTER));
+        ShieldEnvironmentDemand.Demand demand =
+                ShieldEnvironmentDemand.of(two, 1.0, TUNING, key -> !key.equals(dead));
+        assertEquals(List.of(EMITTER), demand.emitters());
+        assertEquals(1, demand.raisedFaces());
+        ShieldEnvironmentDemand.Demand none =
+                ShieldEnvironmentDemand.of(withForward(List.of(dead)), 1.0, TUNING, key -> !key.equals(dead));
+        assertEquals(0, none.raisedFaces());
+        assertEquals(0, none.watts());
+    }
+
+    @Test
+    @DisplayName("the environment watts are bounded, so adding them to a load cannot overflow")
+    void wattsAreBounded() {
+        EnvironmentTuning greedy = EnvironmentTuningParser.parse(Map.of("shield_watts_at_one_solar", "100000"));
+        ShieldEnvironmentDemand.Demand demand = ShieldEnvironmentDemand.of(bank(), 149_000.0, greedy);
+        assertTrue(demand.watts() <= 1_000_000, "watts " + demand.watts());
+    }
+
+    private static ShieldBankSnapshot withForward(List<ComponentKey> emitters) {
+        ShieldBankSnapshot base = ShieldBankSnapshot.charged(new ShipKey(3), 100.0);
+        EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(ShieldRegion.class);
+        for (ShieldRegion region : ShieldRegion.values()) {
+            ShieldRegionState state = base.region(region);
+            regions.put(region, region == ShieldRegion.FORWARD ? state.withEmitters(emitters) : state);
+        }
+        return new ShieldBankSnapshot(base.ship(), base.revision(), ShieldFieldGeometry.standard(), regions);
     }
 
     private static ShieldBankSnapshot bank() {

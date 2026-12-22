@@ -49,6 +49,21 @@ class CrewExposureLedgerTest {
     }
 
     @Test
+    @DisplayName("stepped every tick, a faint rate adds what it should and an old dose still heals")
+    void everyTickStepsDoNotRound() {
+        CrewExposureLedger ledger = new CrewExposureLedger();
+        for (int tick = 0; tick <= 2_000; tick++) {
+            ledger.step(ADA, 12.0, tick, tuning);
+        }
+        assertEquals(1_200.0, ledger.dose(ADA).accumulatedNanoGray(), 5.0);
+        ledger.restore(BO, new CrewDoseState(1_000L));
+        for (int tick = 0; tick <= 24_000; tick++) {
+            ledger.step(BO, 0.0, tick, tuning);
+        }
+        assertEquals(500.0, ledger.dose(BO).accumulatedNanoGray(), 5.0);
+    }
+
+    @Test
     @DisplayName("crew doses round-trip and a newer file is refused")
     void codec() {
         Map<UUID, CrewDoseState> doses = Map.of(ADA, new CrewDoseState(77L), BO, new CrewDoseState(5L));

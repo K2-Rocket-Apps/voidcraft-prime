@@ -106,6 +106,23 @@ class EnvironmentRuntimeTest {
         assertEquals(two.hullCelsius(), runtime.book().state(ship, TUNING).hullCelsius(), 0.05);
     }
 
+    @Test
+    @DisplayName("a ship that left the active set integrates one interval on her return, not the gap")
+    void absenceIsNotExposure() {
+        CelestialRegistry registry = sol();
+        WorldPoint star = registry.worldPositionOf(SOL, 0L, LAYOUT).orElseThrow();
+        ShipKey ship = new ShipKey(5);
+        EnvironmentRuntime runtime = new EnvironmentRuntime(
+                new ShipEnvironmentBook(), TUNING, StellarCatalog.builtIn(), false);
+        var near = new EnvironmentRuntime.ShipPose(ship, star.x() + 50_000.0, star.y(), star.z(), true);
+        runtime.tick(List.of(near), registry, 20L, 20L, LAYOUT);
+        ShipThermalState first = runtime.book().state(ship, TUNING);
+        runtime.tick(List.of(), registry, 40L, 40L, LAYOUT);
+        runtime.tick(List.of(near), registry, 100_000L, 100_000L, LAYOUT);
+        var expected = ShipThermalMath.advance(first, runtime.book().solarMultiples(ship), 0, 1.0, TUNING);
+        assertEquals(expected.hullCelsius(), runtime.book().state(ship, TUNING).hullCelsius(), 0.05);
+    }
+
     private static EnvironmentRuntime.ShipPose pose(ShipKey ship) {
         return new EnvironmentRuntime.ShipPose(ship, 0, 0, 0, true);
     }

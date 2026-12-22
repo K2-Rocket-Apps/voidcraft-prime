@@ -47,6 +47,29 @@ class FileEnvironmentStoreTest {
     }
 
     @Test
+    @DisplayName("an unchanged ship is not written again, so periodic saves stay cheap")
+    void unchangedShipsAreNotRewritten() {
+        int[] writes = {0};
+        FileEnvironmentStore store = new FileEnvironmentStore(directory, (source, target) -> {
+            writes[0]++;
+            Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        });
+        ShipEnvironmentBook book = new ShipEnvironmentBook();
+        EnvironmentTuning tuning = EnvironmentTuning.defaults();
+        book.sample(new ShipKey(12), 20, new StellarExposure(6.7, 1_000, java.util.Optional.empty(), 0.0),
+                dev.voidcraft.model.environment.EnvironmentProtection.NONE, tuning);
+        store.saveAll(book);
+        store.saveAll(book);
+        assertEquals(1, writes[0]);
+        book.sample(new ShipKey(12), 40, new StellarExposure(6.7, 1_000, java.util.Optional.empty(), 0.0),
+                dev.voidcraft.model.environment.EnvironmentProtection.NONE, tuning);
+        store.saveAll(book);
+        assertEquals(2, writes[0]);
+        store.delete(new ShipKey(12));
+        assertTrue(store.load(new ShipKey(12)).isEmpty());
+    }
+
+    @Test
     @DisplayName("a newer-version file is left byte for byte and the load fails")
     void newerVersionStays() throws Exception {
         ShipKey ship = new ShipKey(8);
