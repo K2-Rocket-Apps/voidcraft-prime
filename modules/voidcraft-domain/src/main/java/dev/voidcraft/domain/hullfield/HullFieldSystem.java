@@ -15,6 +15,7 @@ import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.component.ComponentKey;
@@ -1568,7 +1569,7 @@ public final class HullFieldSystem
                 continue;
             }
             ShipResult<BlockSample> sample = ports.blocks().sample(handle.orElseThrow(), cell);
-            if (sample.isAvailable() && BlockTypeId.AIR.equals(sample.orElseThrow().type())) {
+            if (sample.isAvailable() && OpenCells.isOpen(sample.orElseThrow().type())) {
                 retry.add(cell);
             }
         }
@@ -1664,7 +1665,7 @@ public final class HullFieldSystem
                 return BreachSealPlan.Neighbour.CLOSED;
             }
             ShipResult<BlockSample> sample = ports.blocks().sample(handle.orElseThrow(), cell);
-            return sample.isAvailable() && BlockTypeId.AIR.equals(sample.orElseThrow().type())
+            return sample.isAvailable() && OpenCells.isOpen(sample.orElseThrow().type())
                     ? BreachSealPlan.Neighbour.SPACE : BreachSealPlan.Neighbour.CLOSED;
         });
     }
@@ -1804,7 +1805,7 @@ public final class HullFieldSystem
             written.put(cell, entry.getValue());
             BlockTypeId standing = sample.orElseThrow().type();
             boolean field = HullFieldTypes.BREACH_FIELD_BLOCK.equals(standing);
-            boolean empty = BlockTypeId.AIR.equals(standing);
+            boolean empty = OpenCells.isOpen(standing);
             switch (entry.getValue()) {
                 case REMOVE -> {
                     if (field) {
@@ -1886,7 +1887,7 @@ public final class HullFieldSystem
                 }
                 BlockTypeId standing = sample.orElseThrow().type();
                 boolean field = HullFieldTypes.BREACH_FIELD_BLOCK.equals(standing);
-                boolean empty = BlockTypeId.AIR.equals(standing);
+                boolean empty = OpenCells.isOpen(standing);
                 if (!field && !empty) {
                     releaseCell(state, cluster, cell);
                 } else if (cluster.phase.hasBlocks()) {
@@ -1938,7 +1939,7 @@ public final class HullFieldSystem
             if (HullFieldTypes.BREACH_FIELD_BLOCK.equals(standing)) {
                 continue;
             }
-            if (BlockTypeId.AIR.equals(standing)) {
+            if (OpenCells.isOpen(standing)) {
                 if (cluster.phase.hasBlocks() && !state.ops.containsKey(cell)) {
                     // A field block vanished without the ledger removing it: put it back.
                     state.ops.put(cell, cluster.phase == BreachFieldPhase.FORMING ? FieldOp.PLACE_FORMING

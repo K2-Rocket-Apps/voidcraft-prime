@@ -16,6 +16,7 @@ import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.component.ComponentCause;
@@ -375,11 +376,11 @@ public final class RepairSystem implements
     }
 
     /**
-     * Whether a cell still owes its hull: empty, or held only by an emergency breach field (ADR-0148), which is
-     * energy over a hole and repairs nothing. Placing plating into the field is the repair.
+     * Whether a cell still owes its hull: empty, flooded or burning ({@link OpenCells}), or held only by an emergency
+     * breach field (ADR-0148), which is energy over a hole and repairs nothing. Placing plating into it is the repair.
      */
     private static boolean vacant(BlockTypeId standing) {
-        return standing.equals(BlockTypeId.AIR) || standing.equals(BREACH_FIELD);
+        return OpenCells.isOpen(standing) || standing.equals(BREACH_FIELD);
     }
 
     private static final MaterialCatalog DAMAGE_MATERIALS = ProductionMaterialCatalog.create();
@@ -530,7 +531,7 @@ public final class RepairSystem implements
         if (sampled.orElseThrow().type().equals(PowerTypes.EMERGENCY_CABLE_BLOCK)
                 && emergencyCables.orElseThrow().contains(ship, cell)) {
             kind = RepairKind.MAINTAIN_EMERGENCY_CABLE;
-        } else if (sampled.orElseThrow().type().equals(BlockTypeId.AIR)) {
+        } else if (OpenCells.isOpen(sampled.orElseThrow().type())) {
             kind = RepairKind.EMERGENCY_CABLE;
         } else {
             return Optional.empty();

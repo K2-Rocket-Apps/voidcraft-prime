@@ -125,7 +125,10 @@ and it is still powered.
 
 The block is unbreakable in survival, has no item and no drops, gives nothing to pick-block, cannot be pushed, and is
 **replaceable**: placing a block into a field cell repairs that cell, the cluster gives it up, and the last cell ends
-the cluster. Atmosphere treats a field cell as sealing while keeping its breach identity (`SealCatalog.retainsBreach`),
+the cluster. Water, lava and fire in a hole do not count as a block (`OpenCells`): a flooded hole is sealed as an empty
+one is, and a field takes back a cell that water got into. Water does not flow into a field's cell
+(`BreachFieldBlock.canPlaceLiquid`). Atmosphere treats a field cell as sealing while keeping its breach identity
+(`SealCatalog.retainsBreach`),
 so the room holds pressure while the field stands and vents when it falls; the repair system treats it as vacant, so
 the destroyed block is still owed; component discovery leaves a destroyed component's record in place under a field
 (`IncrementalComponentDiscovery.useVacantFillers`) and still while the field is down or being taken away, since a

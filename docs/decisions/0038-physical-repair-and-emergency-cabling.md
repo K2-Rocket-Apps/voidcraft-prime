@@ -74,6 +74,10 @@ refilled with a different block, an emergency cable over a lost conduit, is auth
 is. Only a `DESTROYED` record is touched; a merely damaged component remains the `COMPONENT`
 family's work and keeps its identity, extension, and history.
 
+Water, lava or fire that got into a hole is not a rebuild (`OpenCells`). The plate that stood there is still owed, a
+component is not repaired in a cell that holds only water, and an emergency cable goes into a flooded cell as it goes
+into an empty one.
+
 ADR-0017 deliberately represented damaged cooling paths as retained reactor cooling damage until
 this issue supplied a physical repair contract. A committed generator strike now raises that fault
 without reducing an existing worse value; a `COOLANT_PATH` task repairs the named reactor fault in
