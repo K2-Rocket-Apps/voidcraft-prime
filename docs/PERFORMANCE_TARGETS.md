@@ -59,6 +59,10 @@ measured what Minecraft 1.20.1 plus Valkyrien Skies 2.4.11 costs per tick at
 these ship sizes. Issue #5 owns that measurement, and if the reserve is not there
 every Voidcraft budget below shrinks.
 
+[ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md) moves that ship work into Voidcraft's own engine. Its
+server-thread time then counts against Voidcraft's budget, and no number here changes. Targets for 400 ships are in
+[the engine rules](ship-engine-rules.md#11-server-time).
+
 ## Scale tiers
 
 Ship classes are declared once and composed into tiers, so a fleet is a real mix

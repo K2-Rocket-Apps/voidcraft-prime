@@ -25,6 +25,8 @@ physical repair task. The bridge reports those real failures to the crew.
 > knowledge-gated routes across the destination hierarchy (#42), and the warp drive (#43) flies their warp legs. The
 > `VISION.md` checkboxes are the authority; this README describes **merged `develop` only**,
 > not features in open pull requests.
+> **Voidcraft's own ship engine is decided but not built** ([ADR-0183](docs/decisions/0183-voidcraft-owns-its-ship-engine.md)):
+> it replaces Valkyrien Skies in ten phases. The game needs Valkyrien Skies until Phase 8.
 
 ## What exists today
 
@@ -36,17 +38,17 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-File counts reflect `develop` at `2b3aef32e` plus the warp hull visibility fix (#791) and the Luna and Mars arrival fix (#870),
-from tracked tree paths. The commit count names that base.
+File counts reflect `develop` at `b13655a9` plus the ship engine decision (ADR-0183), from tracked tree paths. The commit
+count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits on the `develop` base | **1,758** through `2b3aef32e` |
-| ADR Markdown files in `docs/decisions/` | **185** |
-| Java files under `modules/` | **3,546 production** (`src/main`) and **1,724 test-source** (`src/test`) |
+| Commits on the `develop` base | **1,766** through `b13655a9` |
+| ADR Markdown files in `docs/decisions/` | **186** |
+| Java files under `modules/` | **3,546 production** (`src/main`) and **1,725 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **177**, including collision and assembly-core verification |
+| Top-level directories under `verification/` | **178**, including collision and assembly-core verification |
 | Tracked files under `scripts/` | **191**, including nested files |
 
 | System | State | Evidence |
@@ -360,6 +362,10 @@ Voidcraft owns starship gameplay. Gameplay never calls VS APIs directly: systems
 API, and a replaceable adapter translates to VS. Both gates enforce that no Valkyrien Skies type appears in a
 public signature and that VS-specific code stays on the adapter's side of the boundary. A deterministic fake
 adapter backs the whole contract suite, which is why most of the test suite needs no game runtime.
+
+[ADR-0183](docs/decisions/0183-voidcraft-owns-its-ship-engine.md) replaces Valkyrien Skies with Voidcraft's own ship engine
+in Phase 8 of ten. No engine code exists yet, and everything above stays true until then. [The engine rules](docs/ship-engine-rules.md)
+and [the inventory of what is kept](docs/ship-engine-inventory.md) are its working documents.
 
 See [Technology Baseline](docs/TECHNOLOGY.md) and [Architecture Plan](docs/ARCHITECTURE_PLAN.md).
 

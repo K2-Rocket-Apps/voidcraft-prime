@@ -32,6 +32,9 @@ Decision date: **2026-08-10**. Issue #1 accepted the build baseline and archived
 
 This is deliberately the combination that the stable VS tag used, not the newest number available from each independent repository.
 
+[ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md) removes Valkyrien Skies, VS Core and the physics backends in Phase 8 of the ship
+engine work. Until then these pins stand, and nothing here is upgraded for that work.
+
 ## Current-versus-tested distinction
 
 As of the research date, official Fabric releases newer than the VS tag exist:

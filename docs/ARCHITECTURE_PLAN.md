@@ -57,6 +57,9 @@ expose VS types to gameplay or change ship authority, coordinates, interest or b
 
 ## Responsibility boundary
 
+This table describes the game until Phase 8 of [ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md). After that
+Voidcraft's own ship engine, behind the same Ship API, owns the whole Valkyrien Skies column.
+
 | Concern | Valkyrien Skies | Voidcraft Prime |
 |---|---|---|
 | Moving block structure and rigid body | Own | Observe through adapter |

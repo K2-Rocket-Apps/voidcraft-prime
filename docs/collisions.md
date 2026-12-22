@@ -1,5 +1,10 @@
 # Collisions
 
+**This page describes crashes on Valkyrien Skies**, where VS bounces the hulls and Voidcraft works out the damage afterwards.
+[ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md) replaces both steps with one contact rule in Voidcraft's own ship
+engine, so no new crash features are added here. [The inventory](ship-engine-inventory.md#crash-code) says what happens to
+each file.
+
 The collision material and retained-wear contract is specified in
 [ADR-0175](decisions/0175-mechanical-hull-materials.md), including the versioned calibration table.
 
