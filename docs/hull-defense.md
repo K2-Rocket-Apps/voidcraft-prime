@@ -1,15 +1,16 @@
 # Hull defense: polarization, breach fields, camouflage and the cloak
 
 [ADR-0148](decisions/0148-hull-polarization-breach-fields-and-cloaking.md), Issue
-[#548](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/548). The Endeavour and the USS Strake carry all of
-it; any ship built with the blocks below does too.
+[#548](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/548). All five Endeavours, the Strake, the
+Bastion, the Thessaly, the Concordance and the Aeternum carry all of it. The Horizon carries all but the cloaking
+device. Any ship built with the blocks below has it too.
 
 ## The hardware
 
 | Block | What it does | Classes |
 |---|---|---|
-| **Hull Field Emitter** (`voidcraft:hull_field_emitter`) | Polarizes the hull within its reach; seals breaches; resists tractors | light, standard, capital |
-| **Cloaking Device** (`voidcraft:cloaking_device`) | Camouflage and the cloak | light, standard, capital |
+| **Hull Field Emitter** (`voidcraft:hull_field_emitter`) | Polarizes the hull within its reach; seals breaches; resists tractors | light, standard, capital, supercapital, strategic |
+| **Cloaking Device** (`voidcraft:cloaking_device`) | Camouflage and the cloak | light, standard, capital, supercapital, strategic |
 | **Defense Console** (`voidcraft:defense_console`) | The controls for all of it | — |
 | **Emergency Breach Field** (`voidcraft:breach_field`) | Placed by the emitters only; no item | — |
 
