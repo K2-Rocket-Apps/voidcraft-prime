@@ -805,12 +805,12 @@ class TheRecorder(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(record, "boot", boot), \
                 contextlib.redirect_stdout(io.StringIO()) as said, unittest.mock.patch.object(sys, "argv", [
-                    "", "fly", "--ships", *ships, "--together", "6", "--boots", "1", "--heap", "4G",
+                    "", "fly", "--ships", *ships, "--together", "6", "--boots", "1", "--heap", "4G", "--envs", "SPACE",
                     "--out", folder, "--logs", folder]):
             self.assertEqual(0, record.main())
-            self.assertEqual(12, len(list(pathlib.Path(folder, "raw").iterdir())))
-        self.assertEqual([(1, 12, "4G")], booted)
-        self.assertIn("12 flights left", said.getvalue())
+            self.assertEqual(6, len(list(pathlib.Path(folder, "raw").iterdir())))
+        self.assertEqual([(1, 6, "4G")], booted)
+        self.assertIn("6 flights left", said.getvalue())
 
     def test_the_kept_samples_do_not_overwrite_another_run(self):
         record = load("ship-flight-baseline")

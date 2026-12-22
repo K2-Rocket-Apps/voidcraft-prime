@@ -480,7 +480,7 @@ def main():
     parser.add_argument("--ships", nargs="+", default=SHIPS)
     parser.add_argument("--runs", nargs="+", type=int, default=[1, 2])
     parser.add_argument("--envs", nargs="+", default=list(PLACES), choices=PLACES)
-    parser.add_argument("--together", type=int, default=3, choices=(1, 2, 3), help="ships on one server")
+    parser.add_argument("--together", type=int, default=3, choices=range(1, 7), help="ships on one server")
     parser.add_argument("--boots", type=int, default=0, help="stop after this many servers; 0 records everything")
     parser.add_argument("--heap", default="3G")
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
