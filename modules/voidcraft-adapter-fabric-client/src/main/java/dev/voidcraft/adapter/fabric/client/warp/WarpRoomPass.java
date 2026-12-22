@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.fabric.hull.HullSlopeBlock;
@@ -19,6 +20,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -97,20 +99,27 @@ final class WarpRoomPass {
         }
     }
 
-    /** What one of her blocks is to light. Glass and air let it through; a wedge of plating seals as a wall does. */
     private static int kind(int x, int y, int z) {
         BlockState state = level.getBlockState(AT.set(x, y, z));
         byte known = KINDS.getByte(state);
         if (known < 0) {
-            boolean plate = state.getBlock() instanceof HullSlopeBlock slope && !slope.glass();
-            known = (byte) (state.isAir() ? WindowLight.OPEN
-                    : plate || state.isCollisionShapeFullBlock(level, AT)
-                            && !state.getVisualShape(level, AT, CollisionContext.empty()).isEmpty() ? WindowLight.SOLID
-                    : state.getVisualShape(level, AT, CollisionContext.empty()).isEmpty() ? WindowLight.OPEN
-                    : WindowLight.PARTIAL);
+            known = (byte) kind(state, level, AT, state.is(AtmosphereRegistrations.VIEWPORT_PANEL_BLOCK));
             KINDS.put(state, known);
         }
         return known;
+    }
+
+    /**
+     * What one of her blocks is to light. Glass and air let it through; a wedge of plating seals as a wall does. A
+     * viewport panel, the window most of her rooms have, is drawn as a frosted pane nobody sees through, and light
+     * comes in at it all the same.
+     */
+    static int kind(BlockState state, BlockGetter around, BlockPos at, boolean viewport) {
+        boolean plate = state.getBlock() instanceof HullSlopeBlock slope && !slope.glass();
+        boolean clear = state.getVisualShape(around, at, CollisionContext.empty()).isEmpty();
+        return state.isAir() ? WindowLight.OPEN
+                : plate || state.isCollisionShapeFullBlock(around, at) && !clear ? WindowLight.SOLID
+                : clear ? WindowLight.OPEN : WindowLight.PARTIAL;
     }
 
     /** Draws it, before the entities. */
