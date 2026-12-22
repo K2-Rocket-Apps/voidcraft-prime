@@ -25,6 +25,9 @@ public record WarpSkyLook(Kind kind, boolean fast, boolean smooth, int steps) {
     public static final int STEPS_FAST = 18;
 
     private static final WarpSkyLook NOTHING = new WarpSkyLook(Kind.NONE, true, false, 0);
+    private static final WarpSkyLook WALLS = new WarpSkyLook(Kind.PLAIN, true, false, 0);
+    private static final WarpSkyLook FULL = new WarpSkyLook(Kind.SHADER, false, true, STEPS);
+    private static final WarpSkyLook CHEAP = new WarpSkyLook(Kind.SHADER, true, false, STEPS_FAST);
 
     /**
      * @param shown whether the conductor shows anything
@@ -36,6 +39,12 @@ public record WarpSkyLook(Kind kind, boolean fast, boolean smooth, int steps) {
      */
     public static WarpSkyLook of(boolean shown, boolean loaded, boolean shaderPack, boolean viewscreen,
             boolean fancy) {
-        return NOTHING;
+        if (!shown) {
+            return NOTHING;
+        }
+        if (shaderPack || !loaded) {
+            return WALLS;
+        }
+        return viewscreen || !fancy ? CHEAP : FULL;
     }
 }

@@ -29,7 +29,26 @@ public final class BoreView {
      * @return whether the two make a frame; when not, what was set before stands
      */
     public boolean along(double bowX, double bowY, double bowZ, double topX, double topY, double topZ) {
-        return false;
+        double bow = Math.sqrt(bowX * bowX + bowY * bowY + bowZ * bowZ);
+        // Right is ahead across up: the game's world is right-handed, so facing +z starboard is -x.
+        double x = bowY * topZ - bowZ * topY;
+        double y = bowZ * topX - bowX * topZ;
+        double z = bowX * topY - bowY * topX;
+        double right = Math.sqrt(x * x + y * y + z * z);
+        if (!(bow > 1e-9) || !(right > 1e-9 * bow) || !Double.isFinite(bow) || !Double.isFinite(right)) {
+            return false;
+        }
+        axes[0] = x / right;
+        axes[1] = y / right;
+        axes[2] = z / right;
+        axes[6] = bowX / bow;
+        axes[7] = bowY / bow;
+        axes[8] = bowZ / bow;
+        // Up is made square to both: a hull's own axes are square already, a course and a guess at up need not be.
+        axes[3] = axes[1] * axes[8] - axes[2] * axes[7];
+        axes[4] = axes[2] * axes[6] - axes[0] * axes[8];
+        axes[5] = axes[0] * axes[7] - axes[1] * axes[6];
+        return true;
     }
 
     /**
@@ -40,6 +59,37 @@ public final class BoreView {
      * @return whether the view can be used; a picture whose projection is not finite or has no inverse cannot
      */
     public boolean look(float[] clip, int height) {
-        return false;
+        // A direction d lands at (clip.x / clip.w, clip.y / clip.w): undo those three rows, and leave the depth out.
+        double a = clip[0];
+        double b = clip[4];
+        double c = clip[8];
+        double d = clip[1];
+        double e = clip[5];
+        double f = clip[9];
+        double g = clip[3];
+        double h = clip[7];
+        double i = clip[11];
+        double determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+        if (!Double.isFinite(determinant) || Math.abs(determinant) < 1e-12 || height <= 0) {
+            return false;
+        }
+        inverse[0] = (e * i - f * h) / determinant;
+        inverse[1] = (f * g - d * i) / determinant;
+        inverse[2] = (d * h - e * g) / determinant;
+        inverse[3] = (c * h - b * i) / determinant;
+        inverse[4] = (a * i - c * g) / determinant;
+        inverse[5] = (b * g - a * h) / determinant;
+        inverse[6] = (b * f - c * e) / determinant;
+        inverse[7] = (c * d - a * f) / determinant;
+        inverse[8] = (a * e - b * d) / determinant;
+        for (int column = 0; column < 3; column++) {
+            for (int row = 0; row < 3; row++) {
+                rays[column * 3 + row] = (float) (axes[row * 3] * inverse[column * 3]
+                        + axes[row * 3 + 1] * inverse[column * 3 + 1] + axes[row * 3 + 2] * inverse[column * 3 + 2]);
+            }
+        }
+        pixel = (float) (2 * Math.sqrt(inverse[3] * inverse[3] + inverse[4] * inverse[4] + inverse[5] * inverse[5])
+                / height);
+        return true;
     }
 }
