@@ -36,7 +36,7 @@ class Ship:
 
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
-                 slip=0.0):
+                 slip=0.0, creep=0.0):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -46,7 +46,7 @@ class Ship:
         self.angle = [0.0, 0.0, 0.0]  # pitch, yaw, roll in radians
         self.w = [0.0, 0.0, 0.0]
         self.told = "stop"
-        self.engines, self.slip = engines, slip
+        self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
 
     def advance(self, dt):
         if not self.engines:
@@ -63,7 +63,8 @@ class Ship:
             elif not (self.coast and axis != 1 and self.told == "stop"):
                 # Emergency Stop brakes on every axis with all she has; All Stop is gentler.
                 change = self.brake * (3.0 if self.told == "estop" else 1.0) * dt
-                self.v[axis] = math.copysign(max(0.0, abs(self.v[axis]) - change), self.v[axis])
+                least = self.creep if axis == 1 else 0.0
+                self.v[axis] = math.copysign(max(least, abs(self.v[axis]) - change), self.v[axis])
             if axis == 1:
                 if self.told in turn and turn[self.told][0] == 1:
                     wanted = self.yaw * turn[self.told][1]
@@ -122,8 +123,11 @@ def fly(*ships, run=1, steps_per_tick=3, every=4, skip=(), stop_after=None, hole
             continue
         out(f"[Server] FLIGHTBASE LEG {leg.name}")
         count = round((leg.seconds or flight.PATIENCE) / STEP / steps_per_tick)
+        before = []
         for n in range(count + 1):
-            if not leg.seconds and n > 20 and all(math.hypot(*ship.v) < flight.STOPPED for ship in ships):
+            before.append([tuple(ship.v) for ship in ships])
+            if not leg.seconds and n >= 40 and all(math.dist(ship.v, was) < 0.02
+                                                   for ship, was in zip(ships, before[n - 40])):
                 count = n
             if n % every == 0 and not (hole and hole[0] == leg.name
                                        and abs(n / count - 0.5) * leg.seconds < hole[1] / 2):
@@ -215,7 +219,7 @@ class ReadingAServerLog(unittest.TestCase):
             found, = flight.read_log(fly(Ship(env=env, brake=0.2, lift=20.0, slip=3.0)))
             for push in flight.PUSHES:
                 first = found.legs[push][0]
-                self.assertLess(math.hypot(first.vx, first.vy, first.vz), 0.15, f"{push} in {env}")
+                self.assertLess(math.hypot(first.vx, first.vy, first.vz), flight.STOPPED, f"{push} in {env}")
 
     @unittest.mock.patch.object(flight, "PATIENCE", 30.0)
     def test_a_ship_that_never_stops_is_not_given_a_time(self):
@@ -592,6 +596,19 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual((2436, 691), (endeavour.blocks, halcyon.blocks))
         self.assertEqual(("SPACE", "ATMOSPHERE"), (endeavour.env, halcyon.env))
         self.assertEqual((COMMIT, MODULES), (endeavour.commit, endeavour.modules))
+
+    def test_a_ship_that_settles_to_a_creep_is_at_rest_and_has_stopped(self):
+        # Live: in space the Endeavour's brakes leave her creeping at up to 0.32 m/s, for as long as anybody watches.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship(creep=0.32)])
+        subject = record.Subject("endeavour", "SPACE", 1)
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+            record.fly(server, [record.identify(server, subject)], 1, COMMIT, MODULES)
+        flown, = flight.read_log(server.lines)
+        for leg in ("up_rest", "down_rest", "forward_rest"):
+            samples = flown.legs[leg]
+            self.assertLess((samples[-1].step - samples[0].step) * STEP, 30.0, leg)
+        self.assertIn("up.all_stop_time", flight.measure(flown))
 
     @unittest.mock.patch.object(flight, "PATIENCE", 30.0)
     def test_a_ship_that_never_stops_does_not_hold_the_others_for_ever(self):
