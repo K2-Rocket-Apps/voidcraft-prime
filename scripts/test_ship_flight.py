@@ -1017,7 +1017,7 @@ class TheRecorder(unittest.TestCase):
     def test_a_ship_that_cannot_be_built_does_not_cost_the_others_their_flight(self):
         # Live, one scenario that failed threw away the turn of five ships that already stood.
         record = load("ship-flight-baseline")
-        server = FakeServer([Ship("drone")])
+        server = FakeServer([Ship("tow-corvette", env="ATMOSPHERE")])
         server.unbuildable = "capture"
         with tempfile.TemporaryDirectory() as folder, \
                 unittest.mock.patch.object(record, "Server", lambda *said, **more: server), \
@@ -1141,6 +1141,7 @@ class TheRecorder(unittest.TestCase):
         def boot(wanted, run, heap, log):
             booted.append((run, len(wanted), heap, log.name.split("pod-")[1]))
             log.write_text("\n".join(line for name, env in wanted for line in fly(Ship(name, env=env), run=run)))
+            return []
 
         with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(record, "boot", boot), \
                 contextlib.redirect_stdout(io.StringIO()) as said, unittest.mock.patch.object(sys, "argv", [

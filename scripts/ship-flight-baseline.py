@@ -55,8 +55,9 @@ CASTS = {
     "capture-corvette": ("capture cast at {at}", "Corvette"),
     "capture-endeavour": ("capture cast at {at}", "Endeavour"),
     "capture-strake": ("capture cast capturer=strake at {at}", "Strake"),
-    "dogfight-resolute": ("dogfight cast at {at}", "Resolute"),
-    "dogfight-raider": ("dogfight cast at {at}", "Raider"),
+    # Not from the dogfight: it has no raider until the Resolute has flown and stopped, which in space she never does.
+    "damage-control-resolute": ("damage-control {at}", "Resolute"),
+    "damage-control-raider": ("damage-control {at}", "Raider"),
     "fleet-corvette": ("fleet ship endeavour {at} 2", "Corvette 1"),
     "fleet-torpedo-boat": ("fleet ship endeavour {at} 2", "Corvette 2"),
     "shield-stress-gunboat": ("shield-stress {at}", "Hammer"),
@@ -65,7 +66,6 @@ CASTS = {
     "hangar-escape-pod": ("hangar {at}", "Escape Pod"),
     "cosco": ("sandbox ship cosco {at}", "USS Cosco"),
 }
-ARRIVES = {"dogfight-raider": "Raider arrived"}  # built while her scenario runs, and named before her blocks are in
 CRAFT = {"Shuttle": "launch", "Escape Pod": "pod"}  # docked as blocks until the hangar builds them as ships
 # What could not be recorded: (ship, overworld or space) and why.
 GAPS = {}
@@ -193,7 +193,6 @@ def laid(server, subject, since):
 def stage(server, name, start, at, timeout):
     """Have a scenario build its ships, and say which ship number the wanted hull has."""
     scenario, hull = CASTS[name]
-    begun = server.mark()
     server.send(start + scenario.format(at=at))
     limit = time.monotonic() + timeout
     while True:
@@ -202,10 +201,10 @@ def stage(server, name, start, at, timeout):
         server.send("voidcraftdev scenario status")
         said = expect(server, r"^.*\): ([A-Z]+), \d+ ticks|no scenario is running", 60, since, "no scenario status")
         state = said.group(1)
-        built = state in ("STAGED", "READY", "RUNNING")
-        if built and (name not in ARRIVES or any(ARRIVES[name] in line for line in server.lines[begun:])):
+        if state in ("STAGED", "READY", "RUNNING"):
             break
-        if not built and state != "SETUP" or time.monotonic() > limit:
+        if state != "SETUP" or time.monotonic() > limit:
+            server.send("voidcraftdev scenario stop")  # or no other scenario could start
             raise Failed(f"{name}'s scenario is not built: {said.string}")
     if hull in CRAFT:
         since = server.mark()
@@ -443,6 +442,7 @@ def code():
 
 
 def boot(wanted, run, heap, log):
+    """Fly every ship wanted that can be built, and return why each of the others could not."""
     commit, modules = code()
     log.unlink(missing_ok=True)
     server = Server(WORLD, log, planet_live.free_port(), [f"-Dvoidcraft.runHeap={heap}"])
@@ -451,12 +451,20 @@ def boot(wanted, run, heap, log):
     try:
         expect(server, r"For help, type", 900, 0, "the server did not start")
         ships = list(dict.fromkeys(name for name, _ in wanted))
-        subjects = [spawn(server, name, env, ships.index(name), 900) for name, env in wanted]
+        subjects, refused = [], []
+        for name, env in wanted:
+            try:
+                subjects.append(spawn(server, name, env, ships.index(name), 900))
+            except Failed as bad:
+                refused.append(str(bad))
+        if not subjects:
+            raise Failed("; ".join(refused))
         for subject in subjects:
             identify(server, subject)
         fly(server, subjects, run, commit, modules)
         if server.stop() != 0:
             raise Failed("the server did not exit cleanly")
+        return refused
     finally:
         if server.alive():
             server.kill()
@@ -589,7 +597,7 @@ def main():
             where = {flight.ENVIRONMENTS[env] for _, env in wanted}
             log = options.logs / "-".join([names, *(where if len(where) == 1 else ()), f"{run}.log"])
             started = time.time()
-            boot(wanted, run, options.heap, log)
+            refused += boot(wanted, run, options.heap, log)
             refused += keep(options.out, flight.read_log(log.read_text(encoding="utf-8").splitlines()))
             print(f"run {run} of {names}: {len(wanted)} flights, {time.time() - started:.0f} s", flush=True)
         for each in refused:
