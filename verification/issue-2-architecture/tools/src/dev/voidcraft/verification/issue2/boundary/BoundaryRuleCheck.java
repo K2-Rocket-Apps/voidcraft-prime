@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /**
@@ -28,6 +27,9 @@ import java.util.stream.Stream;
  * declared inputs and outputs without adding a build dependency.</p>
  */
 public final class BoundaryRuleCheck {
+
+    /** Pictures, sounds and meshes. Every other file among a module's resources is read, whatever its ending. */
+    private static final Set<String> BINARY_ENDINGS = Set.of(".png", ".ogg", ".vmesh");
 
     public record Violation(String relativePath, int line, String code, String module, String symbol, String origin) {
 
@@ -162,20 +164,23 @@ public final class BoundaryRuleCheck {
     }
 
     /**
-     * Non-source files that can name a class: mod metadata, mixin configs,
-     * service declarations, and build scripts. A `fabric.mod.json` entrypoint or
-     * a mixin target is a real reference that no source scan would see.
+     * Non-source files that can name a class: everything a module ships as a
+     * resource, and mod metadata, mixin configs, service declarations, and build
+     * scripts wherever they are. A `fabric.mod.json` entrypoint or a mixin target
+     * is a real reference that no source scan would see.
      */
     static List<Path> collectResources(Path root) throws IOException {
         try (Stream<Path> walk = Files.walk(root)) {
             return walk.filter(Files::isRegularFile)
                     .filter(path -> {
                         String name = path.getFileName().toString();
-                        String parent = path.getParent() == null ? "" : path.getParent().toString();
+                        String relative = root.relativize(path).toString().replace('\\', '/');
                         return name.endsWith(".json")
                                 || name.endsWith(".gradle")
                                 || name.endsWith(".accesswidener")
-                                || parent.replace('\\', '/').endsWith("META-INF/services");
+                                || relative.contains("/META-INF/services/")
+                                || relative.contains("/src/main/resources/")
+                                        && BINARY_ENDINGS.stream().noneMatch(name::endsWith);
                     })
                     .sorted()
                     .toList();
@@ -185,53 +190,43 @@ public final class BoundaryRuleCheck {
     static List<Violation> analyseResources(ModuleRules rules, Path root, List<Path> resources)
             throws IOException {
         List<Violation> violations = new ArrayList<>();
-        Set<String> prefixes = rules.allRulePrefixes();
         for (Path resource : resources) {
             String relative = root.relativize(resource).toString().replace('\\', '/');
             ModuleRules.Module module = rules.moduleForPath(relative);
             if (module == null) {
                 continue;
             }
-            List<String> lines = Files.readAllLines(resource, StandardCharsets.UTF_8);
+            String path = relative.substring(module.sourceRoot().length() + 1);
+            boolean test = isTestSource(module, relative);
+            // The path itself can carry a name: a service is named by its file, and a data pack by its folder.
+            analyseText(rules, module, relative, path, 1, path, test, "PATH", violations);
+            // Read byte for byte: every name a rule looks for is plain ASCII, and a file in another encoding must not
+            // stop the scan.
+            List<String> lines = Files.readAllLines(resource, StandardCharsets.ISO_8859_1);
             for (int index = 0; index < lines.size(); index++) {
-                String line = lines.get(index);
-                // Several rule prefixes can match the same token; resolve each
-                // distinct token once so one reference is one violation.
-                Set<String> tokens = new TreeSet<>();
-                for (String prefix : prefixes) {
-                    int at = line.indexOf(prefix);
-                    while (at >= 0) {
-                        tokens.add(tokenAt(line, at));
-                        at = line.indexOf(prefix, at + 1);
-                    }
-                }
-                for (String token : tokens) {
-                    ModuleRules.Decision decision = rules.resolve(module, token, isTestSource(module, relative));
-                    if (!decision.allowed()) {
-                        violations.add(new Violation(relative, index + 1, decision.code(),
-                                module.id(), token, SourceUnit.Origin.RESOURCE.name()));
-                    }
-                }
+                analyseText(rules, module, relative, path, index + 1, lines.get(index), test,
+                        SourceUnit.Origin.RESOURCE.name(), violations);
             }
         }
         return violations;
     }
 
-    private static String tokenAt(String line, int start) {
-        int end = start;
-        while (end < line.length()) {
-            char current = line.charAt(end);
-            if (Character.isLetterOrDigit(current) || current == '.' || current == '_' || current == '$') {
-                end++;
-            } else {
-                break;
+    /** One reference is one violation: a text rule is only asked where no refused class name explains the text. */
+    private static void analyseText(ModuleRules rules, ModuleRules.Module module, String relative, String path,
+                                    int line, String text, boolean test, String origin, List<Violation> violations) {
+        int before = violations.size();
+        for (String name : rules.namesIn(text)) {
+            ModuleRules.Decision decision = rules.resolveFrom(module, path, name, test);
+            if (!decision.allowed()) {
+                violations.add(new Violation(relative, line, decision.code(), module.id(), name, origin));
             }
         }
-        String token = line.substring(start, end);
-        while (token.endsWith(".")) {
-            token = token.substring(0, token.length() - 1);
+        if (violations.size() == before) {
+            ModuleRules.Decision decision = rules.resolveText(module, path, text, test);
+            if (!decision.allowed()) {
+                violations.add(new Violation(relative, line, decision.code(), module.id(), decision.detail(), origin));
+            }
         }
-        return token;
     }
 
     static List<Violation> analyse(ModuleRules rules, List<SourceUnit> units) {
@@ -259,7 +254,7 @@ public final class BoundaryRuleCheck {
                     }
                     continue;
                 }
-                ModuleRules.Decision decision = rules.resolveFrom(module, unit.declaredPackage(), reference.symbol(),
+                ModuleRules.Decision decision = rules.resolveFrom(module, unit.className(), reference.symbol(),
                         isTestSource(module, unit.relativePath()));
                 if (!decision.allowed()) {
                     violations.add(new Violation(unit.relativePath(), reference.line(), decision.code(),
