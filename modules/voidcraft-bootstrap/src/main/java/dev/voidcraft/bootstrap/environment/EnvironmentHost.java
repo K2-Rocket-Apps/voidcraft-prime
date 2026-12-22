@@ -358,6 +358,27 @@ public final class EnvironmentHost {
     }
 
     /**
+     * One ship's P6 measurement: the block this tick's solve bought, and her pose for {@link #sample}.
+     *
+     * @param ship the ship
+     * @param allocation this tick's solve, empty when she has no power network
+     * @param state the server's ship frames
+     * @return her pose, empty when she has no frame
+     */
+    public Optional<EnvironmentRuntime.ShipPose> measure(
+            ShipHandle ship, Optional<PowerAllocationView> allocation, ShipStatePort state) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(allocation, "allocation");
+        EnvironmentProtection protection = EnvironmentProtection.NONE;
+        if (allocation.isPresent()) {
+            protection = achieved(ship.ship(), allocation.get());
+        } else {
+            discard(ship.ship());
+        }
+        return poseOf(ship, state, protection);
+    }
+
+    /**
      * Samples due ships and, every {@link #SAVE_EVERY_TICKS} celestial ticks, writes the book.
      *
      * @param poses active ships this tick

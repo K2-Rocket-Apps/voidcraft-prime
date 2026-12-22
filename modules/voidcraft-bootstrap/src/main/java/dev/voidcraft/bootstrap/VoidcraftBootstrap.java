@@ -4676,14 +4676,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.shieldDriver().step(ship, active.ships().tick());
             dev.voidcraft.bootstrap.environment.EnvironmentHost heatingPose = environment;
             if (heatingPose != null) {
-                dev.voidcraft.model.environment.EnvironmentProtection protection =
-                        dev.voidcraft.model.environment.EnvironmentProtection.NONE;
-                if (environmentAllocation.isPresent()) {
-                    protection = heatingPose.achieved(ship.ship(), environmentAllocation.get());
-                } else {
-                    heatingPose.discard(ship.ship());
-                }
-                heatingPose.poseOf(ship, active.ships().state(), protection).ifPresent(environmentPoses::add);
+                heatingPose.measure(ship, environmentAllocation, active.ships().state())
+                        .ifPresent(environmentPoses::add);
             }
             dev.voidcraft.domain.hullfield.HullFieldSystem steppingFields = hullFields;
             if (steppingFields != null) {
