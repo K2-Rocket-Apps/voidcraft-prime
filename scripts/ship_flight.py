@@ -315,7 +315,7 @@ def _group(flight, group):
     """
     timed = {}
     for leg, after in zip(group, group[1:] + [None]):
-        samples = flight.legs[leg.name] + (flight.legs[after.name][:1] if after else [])
+        samples = flight.legs.get(leg.name, []) + (flight.legs.get(after.name, [])[:1] if after else [])
         if len(samples) < 2:
             raise BadRecording(f"{flight.what}: no sample for {leg.name}")
         kept = [samples[0]]

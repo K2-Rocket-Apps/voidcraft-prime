@@ -138,11 +138,12 @@ class Subject:
         """Whether an order moves her through the air or space, and does not only drag her over the ground."""
         return self.lifted or self.env == "SPACE"
 
-    def kept_up(self):
-        """Whether the server ticked as it should for her since her ticks were last forgotten."""
-        if len(self.ticks) < 2:
+    def kept_up(self, since=0):
+        """Whether the server ticked as it should for her since a physics step, or since her ticks were forgotten."""
+        ticks = [(tick, step) for tick, step in self.ticks if step >= since]
+        if len(ticks) < 2:
             return False
-        (tick, step), (last_tick, last_step) = self.ticks[0], self.ticks[-1]
+        (tick, step), (last_tick, last_step) = ticks[0], ticks[-1]
         slowest, fastest = (pace * (last_step - step) * flight.STEP for pace in flight.TICKS_A_SECOND)
         return slowest <= last_tick - tick <= fastest
 
@@ -357,6 +358,7 @@ def order(server, subjects, maneuver):
 
 
 def fly_group(server, subjects, group):
+    """Give the orders of one group of legs, or as many of them as it takes to see that the server cannot keep up."""
     engines = ",".join(str(subject.engine) for subject in subjects)
     for leg in group:
         begins = f"FLIGHTBASE LEG {leg.name} engines={engines}"
@@ -369,6 +371,8 @@ def fly_group(server, subjects, group):
                 order(server, [subject], flight.told(leg, subject.env))
         if leg.seconds:
             poll(server, subjects, leg.seconds, watch)
+            if not all(subject.kept_up(watch.started[subject.engine]) for subject in subjects if subject.ticks):
+                return  # what is missing now says that it was spoilt
         else:
             settle(server, subjects)
 
