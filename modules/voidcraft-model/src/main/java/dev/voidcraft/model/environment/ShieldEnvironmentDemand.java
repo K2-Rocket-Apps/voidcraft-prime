@@ -62,9 +62,13 @@ public final class ShieldEnvironmentDemand {
             faces++;
             emitters.addAll(region.emitters());
         }
-        int watts = faces == 0
-                ? 0
-                : ShipThermalMath.shieldGameWatts(solarMultiples, tuning.shieldThermalPermille(), tuning);
+        int watts = 0;
+        if (faces > 0 && solarMultiples > 0.0 && tuning.shieldThermalPermille() > 0
+                && tuning.shieldWattsAtOneSolar() > 0) {
+            // Faint flux still costs a watt: rounding it to nothing would switch the protection off.
+            watts = Math.max(1,
+                    ShipThermalMath.shieldGameWatts(solarMultiples, tuning.shieldThermalPermille(), tuning));
+        }
         return new Demand(faces, emitters, watts);
     }
 

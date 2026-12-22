@@ -96,12 +96,10 @@ public final class ShipEnvironmentBook {
         Objects.requireNonNull(protection, "protection");
         Objects.requireNonNull(tuning, "tuning");
         Held previous = held.get(ship);
-        long elapsedTicks = previous == null
-                ? tuning.sampleIntervalTicks()
-                : Math.max(0L, tick - previous.sampledAt());
         if (previous != null && tick < previous.sampledAt()) {
             throw new IllegalArgumentException("sample tick " + tick + " is before " + previous.sampledAt());
         }
+        long elapsedTicks = elapsedTicks(previous, tick, tuning);
         ShipThermalState thermal = previous == null ? ShipThermalState.comfortable(tuning) : previous.thermal();
         CrewDoseState dose = previous == null ? CrewDoseState.NONE : previous.dose();
         EnvironmentTick integrated = EnvironmentTick.integrate(
@@ -170,7 +168,8 @@ public final class ShipEnvironmentBook {
     }
 
     /**
-     * Restores a ship from a save. The sample clock starts at {@code tick}.
+     * Restores a ship from a save. Her first sample integrates at most one sample interval: the
+     * server's clock at boot says nothing about how long she sat on disk.
      *
      * @param ship the ship
      * @param thermal the saved temperatures
@@ -184,7 +183,6 @@ public final class ShipEnvironmentBook {
         held.put(ship, new Held(
                 thermal, dose, tick, StellarExposure.NONE, EnvironmentProtection.NONE, Optional.empty()));
     }
-
     /**
      * Every ship the book still holds, in insertion order, including the representative dose.
      *
@@ -210,6 +208,15 @@ public final class ShipEnvironmentBook {
             copy.put(entry.getKey(), entry.getValue().thermal());
         }
         return Map.copyOf(copy);
+    }
+
+    private static long elapsedTicks(Held previous, long tick, EnvironmentTuning tuning) {
+        if (previous == null) {
+            return tuning.sampleIntervalTicks();
+        }
+        long since = tick - previous.sampledAt();
+        // A restored ship has no sample yet, so her save tick is not a sample clock.
+        return previous.sample().isEmpty() ? Math.min(since, tuning.sampleIntervalTicks()) : since;
     }
 
     private boolean isDue(ShipKey ship, long tick, EnvironmentTuning tuning) {
