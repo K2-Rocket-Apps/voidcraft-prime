@@ -2242,6 +2242,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 operations.forget(transition.after().ship(), ships.tick().tick());
                 siteCatalog.forget(transition.after().ship());
+                boardingPolicy.forget(transition.after().ship());
                 roomNames.forget(transition.after().ship());
                 disclosure.forget(transition.after().ship());
                 dev.voidcraft.domain.transporter.BrigFields retiringCages = brigFields;

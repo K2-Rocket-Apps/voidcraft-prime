@@ -114,6 +114,22 @@ class RulesTransportBoardingTest {
         }
     }
 
+    @Test
+    @DisplayName("nothing is kept of a ship that is gone, so her topology is not either")
+    void aShipThatIsGoneIsForgotten() {
+        CompartmentPublishedView view = numbered(new CompartmentId(1), new CompartmentId(2));
+        int[] built = {0};
+        RulesTransportBoarding boarding = new RulesTransportBoarding(() -> rules, SIDES, () -> live,
+                ship -> Optional.of(view)).useReactors(ship -> {
+                    built[0]++;
+                    return java.util.List.of(new BlockCell(9, 1, 0));
+                });
+        boarding.forbidden(RED, BLUE, new BlockCell(6, 0, 0));
+        boarding.forget(BLUE);
+        boarding.forbidden(RED, BLUE, new BlockCell(6, 0, 0));
+        assertEquals(2, built[0], "her rooms are found anew");
+    }
+
     /** The two rooms of {@link #boarding()}, at one version whatever their numbers are. */
     private static CompartmentPublishedView numbered(CompartmentId breached, CompartmentId sealed) {
         return new CompartmentPublishedView(BLUE, 1, true, false, Map.of(
