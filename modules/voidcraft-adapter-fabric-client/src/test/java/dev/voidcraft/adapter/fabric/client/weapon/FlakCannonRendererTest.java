@@ -46,7 +46,8 @@ class FlakCannonRendererTest {
     private static final RenderType SOLID = RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS);
     private static final RenderType FLASH = RenderType.eyes(
             new ResourceLocation("voidcraft", "textures/effect/flak_fx_add.png"));
-    private static final RenderType SMOKE = RenderType.entityTranslucent(
+    /** Writes no depth: smoke that did would cut the other sheets of smoke, and flashes, along straight edges. */
+    private static final RenderType SMOKE = RenderType.entityTranslucentEmissive(
             new ResourceLocation("voidcraft", "textures/effect/flak_fx.png"));
 
     private static final AccessibilityConfig SETTINGS = AccessibilityHolder.get();
@@ -81,10 +82,69 @@ class FlakCannonRendererTest {
                 "housing, two cheeks, mantlet and two parts per barrel");
         assertEquals(144, buffers.vertices(RenderType.lightning()), "three charge strips and three heated barrels");
         RenderType flash = RenderType.eyes(new ResourceLocation("voidcraft", "textures/effect/flak_fx_add.png"));
-        RenderType smoke = RenderType.entityTranslucent(
-                new ResourceLocation("voidcraft", "textures/effect/flak_fx.png"));
         assertEquals(384, buffers.vertices(flash), "muzzle flash from all three barrels");
-        assertEquals(72, buffers.vertices(smoke), "muzzle smoke from all three barrels");
+        assertEquals(36, buffers.vertices(SMOKE), "muzzle smoke from all three barrels, three sheets each, drawn once");
+    }
+
+    /**
+     * Minecraft keeps the block atlas's cutout layer in a buffer of its own and draws it once every block entity is
+     * in. Light drawn before that is painted over by the guns behind it, and where it writes depth it cuts a hole in
+     * the gun it lies on.
+     */
+    @Test
+    void theGunsAreDrawnBeforeAnyOfTheirLight() {
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            var buffers = new HeadlessBuffers(Map.of(SOLID, new BufferBuilder(1024)));
+            var poses = new PoseStack();
+            FlakCannonRenderer.openPass();
+            try (SpriteContents contents = MissingTextureAtlasSprite.create()) {
+                var sprite = new TestSprite(contents);
+                for (long cell = 1; cell <= 3; cell++) {
+                    poses.translate(3.0, 0.0, 0.0);
+                    FlakCannonRenderer.drawInPass(cell, new FlakTurretClientState.Mount(UP, grade),
+                            firing(grade, 60, 1.0, 1.0), poses, buffers, 0xF000F0, 0, FlakTurretLod.NEAR,
+                            id -> sprite);
+                }
+            }
+            buffers.endBatch(SOLID);
+            FlakCannonRenderer.closePass(buffers);
+            assertEquals(List.of(SOLID, RenderType.lightning(), SMOKE, FLASH), buffers.order,
+                    grade + ": each layer once for all three turrets, the brightest last");
+            Recording alone = drawn(grade, firing(grade, 60, 1.0, 1.0), FlakTurretLod.NEAR);
+            for (RenderType layer : buffers.order) {
+                assertEquals(3 * alone.of(layer).size(), buffers.vertices(layer), grade + " " + layer);
+            }
+        }
+    }
+
+    @Test
+    void lightIsDrawnWhereItsTurretStoodAndOnlyInItsOwnPass() {
+        ComponentGrade grade = ComponentGrade.STRATEGIC;
+        var mount = new FlakTurretClientState.Mount(UP, grade);
+        var pose = firing(grade, 60, 1.0, 1.0);
+        try (SpriteContents contents = MissingTextureAtlasSprite.create()) {
+            var sprite = new TestSprite(contents);
+            var poses = new PoseStack();
+            poses.translate(5.0, 6.0, 7.0);
+            var shadows = new Recording();
+            FlakCannonRenderer.drawInPass(1L, mount, pose, poses, shadows, 0xF000F0, 0, FlakTurretLod.NEAR,
+                    id -> sprite);
+            assertFalse(shadows.of(FLASH).isEmpty(), "outside the block entities' own pass it is drawn at once");
+
+            FlakCannonRenderer.openPass();
+            var solid = new Recording();
+            FlakCannonRenderer.drawInPass(1L, mount, pose, poses, solid, 0xF000F0, 0, FlakTurretLod.NEAR, id -> sprite);
+            assertEquals(Set.of(SOLID), solid.vertices.keySet(), "its light waits");
+            poses.translate(100.0, 0.0, 0.0);
+            var lit = new Recording();
+            FlakCannonRenderer.closePass(lit);
+            for (RenderType layer : List.of(RenderType.lightning(), SMOKE, FLASH)) {
+                assertEquals(shadows.of(layer), lit.of(layer), "the same light in the same place: " + layer);
+            }
+            var again = new Recording();
+            FlakCannonRenderer.closePass(again);
+            assertEquals(Map.of(), again.vertices, "nothing is left over for the next pass");
+        }
     }
 
     @Test
@@ -405,17 +465,29 @@ class FlakCannonRendererTest {
     private static final class HeadlessBuffers extends MultiBufferSource.BufferSource {
         private final Map<RenderType, Integer> vertices = new HashMap<>();
 
+        private final List<RenderType> order = new ArrayList<>();
+
         HeadlessBuffers() {
-            super(new BufferBuilder(1024), Map.of());
+            this(Map.of());
+        }
+
+        /** @param fixed the layers with a buffer of their own, which other layers do not push to the screen */
+        HeadlessBuffers(Map<RenderType, BufferBuilder> fixed) {
+            super(new BufferBuilder(1024), fixed);
         }
 
         @Override
         public void endBatch(RenderType type) {
-            if (lastState.filter(type::equals).isPresent() && startedBuffers.remove(builder)) {
-                BufferBuilder.RenderedBuffer rendered = builder.end();
+            BufferBuilder used = fixedBuffers.getOrDefault(type, builder);
+            boolean last = lastState.filter(type::equals).isPresent();
+            if ((last || used != builder) && startedBuffers.remove(used)) {
+                BufferBuilder.RenderedBuffer rendered = used.end();
                 vertices.merge(type, rendered.drawState().vertexCount(), Integer::sum);
+                order.add(type);
                 rendered.release();
-                lastState = Optional.empty();
+                if (last) {
+                    lastState = Optional.empty();
+                }
             }
         }
 
