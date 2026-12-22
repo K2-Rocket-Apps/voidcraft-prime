@@ -11,13 +11,20 @@ Later issues extend it with their own sections. **With the default settings coll
 D-18, wired 2026-12-12): every implemented gate, both dimensions and a default calibration. Before that date a stock jar
 had every gate off and no calibration, so ships flown into the ground or each other took nothing.
 
+> **Engine note (2026-12-22).** Everything on this page runs on Valkyrien Skies 2.4.11: it moves the ships, and
+> Voidcraft judges the damage from the motion it measures. The owner has approved replacing Valkyrien Skies with
+> Voidcraft's own ship engine, where ships are meant to crush into each other and the ground instead of bouncing.
+> That engine does not exist yet. Phase 1 is being built on other branches and changes no gameplay, and later phases
+> need the owner's go-ahead. The decision record arrives with Phase 1.
+
 ## CONTACT damage ingress (Issue #663)
 
 [ADR-0177](decisions/0177-contact-damage-ingress.md) defines the server path from a B2 crush slice into the damage
 engine. The caller offers the plan, current frame and per-layer defense dispositions in P7, commits the exact
 admission in P8 and settles the episode from that receipt. A stale cell, exhausted budget, nonresident section
-or protection denial leaves the whole patch pending with the caller. The live collision claim authority
-remains closed pending C3. B4 and C2 own the terrain and ship collision producers.
+or protection denial leaves the whole patch pending with the caller. The claim authority is C3's collision policy
+([`damage-protection.md`](damage-protection.md#collisions-answer-to-responsibility-issue-670)). The producers are
+B4's `GroundCrashDriver` and C2's `ShipCrashDriver`, both described below.
 
 ## Configuration (`CollisionConfig`, Issue #660)
 
@@ -46,10 +53,11 @@ Collisions: OFF; gates on: none; no calibration (conversion refuses); ./config/v
 ### Gates
 
 Nine independent gates. Each implemented gate (`CollisionGate.IMPLEMENTED`) is **on** by default
-(`CollisionConfig.DEFAULT_GATES`); a file turns one off with `gate.<key>=false`. Turning one
-on before then is refused by name (`gate shipTerrainDamage cannot be turned on: its behaviour (B4 #651) is not in
-this build`). `CollisionGate.IMPLEMENTED` is the single place an implementing issue records that its behaviour exists;
-it is empty today.
+(`CollisionConfig.DEFAULT_GATES`); a file turns one off with `gate.<key>=false`. Turning on a gate that is not
+implemented is refused by name (`gate terrainDeformation cannot be turned on: its behaviour (B9 #667) is not in
+this build`). `CollisionGate.IMPLEMENTED` is the single place an implementing issue records that its behaviour exists.
+It holds six of the nine: all but `terrainDeformation`, `shieldOnShield` and `collisionVfx`. The effects of E1 #683
+are built and drawn without their gate; `-Dvoidcraft.collisionVfx=off` turns them off.
 
 | Key | Behaviour | Implemented by |
 |---|---|---|
@@ -70,8 +78,9 @@ a collision issue asks.
 **D-18 (owner, 2026-11-14; ADR-0161 D3):** collision damage is on for survival and off in Fleet Battle. Until
 2026-12-12 no implementing issue had flipped its default, so the owner's Windows playtest of the release jar crashed
 ships into the ground and saw nothing; every implemented gate is now on by default. A match or scenario may **narrow** what the server allows and never widen it: `CollisionConfig.narrowedTo(set)`
-keeps only gates that are on and permitted, and `forFleetBattle()` is the empty narrowing. `MatchRuntime` has no
-collision consumer yet, so nothing is wired to it.
+keeps only gates that are on and permitted, and `forFleetBattle()` is the empty narrowing. **The Fleet Battle half is
+not wired:** nothing calls `forFleetBattle()`, so a match ship still takes crash damage from the ground, and from a
+ship of the other side unless the server runs with `-Dvoidcraft.match.ramming=off`.
 
 ### Caps
 
@@ -160,8 +169,9 @@ measured on the A6 range ([`verification/collision-feasibility/`](../verificatio
   `caps.max_impact_speed`'s 300 m/s ceiling above.
 * A2's witness (#645) is built from Voidcraft's own body states and swept geometry, with engine contacts as optional
   corroboration: ADR-0166 D2 is its schema and D3 its refusals. The owner answered D-02 with
-  this (2026-11-17), so A2 can start.
-* Damage-on-contact stays blocked while #599 is open (ADR-0166 D5).
+  this (2026-11-17), and A2 is built (next section).
+* ADR-0166 D5 blocked damage-on-contact while #599 was open. #599 closed on 2026-11-18
+  ([ADR-0167](decisions/0167-actuator-frames-expire-on-a-stalled-server.md)).
 
 ## Collision witnesses (Issue #645, A2)
 
@@ -195,8 +205,7 @@ inferring the active native backend from the configuration.
 
 The initial speed limits in ADR-0166 apply before any contact leaves the tracker. The maximum is 300 m/s at a
 three-cell axial wall or against another ship, and 30 m/s at a one-cell wall. The server may set a lower cap.
-The tracker makes no block, shield, force or network changes. The damage gate in ADR-0166 D5 remains in force
-while #599 is open.
+The tracker makes no block, shield, force or network changes.
 
 ### Work bounds
 
@@ -213,8 +222,8 @@ raw traces and local-query costs for the named hulls.
 
 `ContactMath` (module `voidcraft-model`, package `dev.voidcraft.model.collision`) is the pure, deterministic kernel
 later collision issues use to turn one contact patch into physics: point velocities, closing and slip speed, effective
-mass, the ideal normal impulse and a joule ledger. It reads no engine type, no world and no block, mutates nothing,
-holds no state, and nothing in the game calls it yet. It computes physics; it deals no damage.
+mass, the ideal normal impulse and a joule ledger. It reads no engine type, no world and no block, mutates nothing
+and holds no state. `ContactEpisodeBook` calls it for each witness it admits. It computes physics; it deals no damage.
 
 ### Inputs and conventions
 
@@ -275,7 +284,7 @@ measured identity `pre + external = post + observedDissipated` is exact by const
 `authorizedJoules` floors the authorization to whole `Joules` (toward less damage) and saturates at `Long.MAX_VALUE`
 with `saturated` set. `ContactWorkBudget` (from `ledger.budget()`) grants work to A and B all or nothing, only when
 the sum fits: the same joule cannot go to both ships. How the work divides between them is C2/C4's (plan section 5.3),
-not a mass ratio. Joules become EU only through `MechanicalToGameEnergy` (#660), which refuses until calibrated.
+not a mass ratio. Joules become EU only through `MechanicalToGameEnergy` (#660), which refuses without a calibration.
 
 **Simultaneous patches.** Each solve is one isolated patch. Two patches of the same bodies each report their own ideal
 energy, and their sum can approach twice what the bodies have (`ContactLedgerTest` shows it). Dividing one body's loss
@@ -397,9 +406,9 @@ type: `IMPACT` now, `SLIDE` reserved for C9 #676.
   leaves the run without a book, logged on `voidcraft/collision`.
 * At boot every reserved slice is reconciled through a `CommitProbe` (the damage side's durable record of the slice's
   cause, `collision:<episode>:<slice>`), and the probe is asked for causes at or above the saved `nextSlice` that the
-  ledger never saw; each is credited once and its sequence never reused. With no damage consumer yet it answers "not
-  committed", and the slice's work returns to pending. A damage consumer must make the cause durable no later than its
-  blocks (ADR-0169 D6). The match crash sweep's ships end their episodes at boot.
+  ledger never saw; each is credited once and its sequence never reused. The probe is C1's slice journal
+  (`ContactSliceJournal.probe`): a slice it never saw commit returns its work to pending. A damage consumer must make
+  the cause durable no later than its blocks (ADR-0169 D6). The match crash sweep's ships end their episodes at boot.
 * Ship epochs restart every boot, so a rehydrated episode compares epochs only after this boot has bound them.
 
 ### Bounds
@@ -439,7 +448,7 @@ cell, block or component of either hull. With `-Dvoidcraft.bridgeDiagnostics=tru
 * `scripts/collision-range-smoke.sh a4-ground a4-ships` (`COLLISION_REPEATS=1`): on a dedicated server with the real
   backend, a hull dropped on stone and rested 600 ticks, and a hull rammed into another at 10 m/s, each read back
   through `collision episodes` and judged PASS/FAIL: one pulse per impact, none from the rest, the ledger balances,
-  every joule `GATE_OFF`, the range's reset ends it, and no file is left.
+  every joule `GATE_OFF` (the case turns the damage gates off), the range's reset ends it, and no file is left.
 
 ## Authorized soft contact (Issue #664, B6)
 
@@ -641,7 +650,6 @@ ledger until the book closes the episode.
 ### Not yet covered
 
 - Contact through a polarized hull: gated off, #674. A raised shield gates it only while `kineticShields` is off.
-- Ship-against-ship damage: C1 and C2.
 - Terrain deformation: B9.
 - The issue's material matrix, three hull sizes, two-client and restart acceptance: these are tracked on #651
   itself.
@@ -719,8 +727,8 @@ lastRefusal=`, then each episode's split (`split <rule> retained= pressure= joul
 
 ## Scrapes and glancing blows (Issue #676, C9)
 
-With `gate.scrapeDamage=true`, a contact that keeps sliding does sliding work every step it slips, and that work wears
-the surface it slides over (`W_slide`, master plan §3.4).
+With `gate.scrapeDamage` on (the default), a contact that keeps sliding does sliding work every step it slips, and
+that work wears the surface it slides over (`W_slide`, master plan §3.4).
 
 - **The witness.** A hull resting on a full ground cell (or two hulls already overlapping flank to flank) meets no new
   cell as it slides, so the swept test sees only the standing overlap. `CollisionWitnessTracker` witnesses that as a
@@ -789,8 +797,7 @@ A committed collision is drawn on the struck hull, from authoritative outcomes o
   - The particles come out of the shared hull-spark budget (`HullImpactSparkBudget`, capped per tick by the
     graphics preset's `hullSparksPerTick`), so a burst of collisions costs no more than a burst of weapon hits.
   - The layout is seeded by the event, so two clients draw the same burst.
-  - A shield contact and an absorbed blow ask for nothing here. Their own presentations draw them when C5 and C7
-    send those kinds.
+  - A shield contact and an absorbed blow ask for nothing here, and nothing sends those kinds yet.
   - The first 64 effects of a session are logged on `voidcraft/collision` (`collision vfx CRUSH HEAVY ship=…
     at=(…) particles=…`), as evidence of where they were drawn.
 - **Kill switch.** `-Dvoidcraft.collisionVfx=off` draws nothing and changes nothing else.
@@ -814,18 +821,18 @@ A committed collision is drawn on the struck hull, from authoritative outcomes o
 
 ### Not yet covered
 
-- `BREACH` and `CONTACT_CUE` are defined but not yet emitted. `SHIELD_CONTACT` and `FIELD_ABSORB` wait for C5 and
-  C7.
+- Only `CRUSH` and `SCRAPE` are emitted. The other kinds are defined and unused, `SHIELD_CONTACT` among them: C5's
+  barrier is built but sends no cue. `FIELD_ABSORB` waits for C7.
 - Frame-time percentiles with effects on and off on an Endeavour and a Tempest crush.
 - The renderer matrix (vanilla, Sodium, Iris) needs a real GPU display, not this container's Xvfb.
 - A graphics-page switch: only the system property turns the effects off for now.
 
 ## Structural shock (Issue #679, D3)
 
-A hard impact shakes the machinery near it even where no block is crushed. With `gate.structuralShock=true` (and
-`gate.shipTerrainDamage`), the first slice of a ground crash reserves `caps.shock_permille` thousandths of the episode's
-pending work (default 20, ceiling 250) *before* the crush is planned, so crush plus shock never exceeds what the episode
-generated. `0` leaves the crash exactly as it is with the gate off.
+A hard impact shakes the machinery near it even where no block is crushed. With `gate.structuralShock` and
+`gate.shipTerrainDamage` on (the default), the first slice of a ground crash reserves `caps.shock_permille`
+thousandths of the episode's pending work (default 20, ceiling 250) *before* the crush is planned, so crush plus shock
+never exceeds what the episode generated. `0` leaves the crash exactly as it is with the gate off.
 
 Issue #682 (D6) adds the inertial dampers' ratings to the same file: `damper.standard_acceleration` and
 `damper.capital_acceleration` (m/s^2, refused below the 24 m/s^2 ordinary-flight floor), `damper.standard_pulse` and

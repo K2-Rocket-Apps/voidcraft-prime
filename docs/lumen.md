@@ -156,7 +156,7 @@ reached: transporter scans and pattern locks, inhibitor modes, EWAR modes, per-c
 barrages, answering one window request, and the drone tab's task assignment, fabrication and behaviour weights. Each
 needs a numbering Lumen can be shown first.
 
-The catalog is 71 tools, about 28,900 characters (`LumenCatalogBoundsTest` keeps it within two thirds of the
+The catalog is 72 tools, about 30,300 characters (`LumenCatalogBoundsTest` keeps it within two thirds of the
 client's 48,000-character cut, and within the cut with every tool offered as unavailable).
 
 ### The typed console
