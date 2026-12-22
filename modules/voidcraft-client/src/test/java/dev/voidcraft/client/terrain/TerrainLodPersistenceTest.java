@@ -6,6 +6,7 @@ import dev.voidcraft.client.terrain.TerrainLodMesh.Vertex;
 import dev.voidcraft.client.terrain.TerrainLodPlan.Tile;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,22 @@ class TerrainLodPersistenceTest {
         assertNull(store.read(tile, 1));
         assertTrue(store.write(tile, 2, mesh) > 0);
         assertEquals(vertices(mesh), vertices(store.read(tile, 2)));
+    }
+
+    @Test
+    void aSpeculativeReadDoesNotKeepAnUnusedRecordAheadOfDemandedTerrain() throws Exception {
+        TerrainMeshStore store = new TerrainMeshStore(directory);
+        Tile tile = new Tile(0, 0, 512, true);
+        TerrainLodMesh mesh = TerrainLodMesh.build(tile, (x, z) -> new Sample(65, 0x44aa33, Material.GRASS));
+        store.write(tile, 1, mesh);
+        Path record = directory.resolve("0_0_512_coverage.tile");
+        FileTime old = FileTime.fromMillis(1000);
+        Files.setLastModifiedTime(record, old);
+
+        assertNotNull(store.read(tile, 1, false));
+        assertEquals(old, Files.getLastModifiedTime(record));
+        assertNotNull(store.read(tile, 1, true));
+        assertTrue(Files.getLastModifiedTime(record).compareTo(old) > 0);
     }
 
     @Test

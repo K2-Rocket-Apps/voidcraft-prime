@@ -73,13 +73,11 @@ final class SavedTerrain {
         return result;
     }
 
-    Map<Tile, Long> changed(Map<Tile, Long> previous) {
+    Map<Tile, Long> changed(Map<Tile, Long> previous, Runnable checkpoint) {
         var regionsSeen = new java.util.HashMap<Long, Long>();
         var changed = new LinkedHashMap<Tile, Long>();
         for (var entry : previous.entrySet()) {
-            if (Thread.currentThread().isInterrupted()) {
-                throw new java.util.concurrent.CancellationException();
-            }
+            checkpoint.run();
             if (revision(entry.getKey(), regionsSeen) != entry.getValue()) {
                 changed.put(entry.getKey(), entry.getValue());
             }

@@ -21,12 +21,12 @@ class TerrainLodRegionRevisionTest {
         long adjacentBefore = source.revision(adjacent);
         long farBefore = source.revision(far);
         var expected = Map.of(adjacent, adjacentBefore, far, farBefore);
-        assertEquals(Map.of(), source.changed(expected));
+        assertEquals(Map.of(), source.changed(expected, () -> { }));
 
         Path region = world.resolve("region/r.0.0.mca");
         Files.createDirectories(region.getParent());
         Files.write(region, new byte[8192]);
-        assertEquals(Map.of(adjacent, adjacentBefore), source.changed(expected));
-        assertEquals(Map.of(), source.changed(Map.of(adjacent, source.revision(adjacent), far, farBefore)));
+        assertEquals(Map.of(adjacent, adjacentBefore), source.changed(expected, () -> { }));
+        assertEquals(Map.of(), source.changed(Map.of(adjacent, source.revision(adjacent), far, farBefore), () -> { }));
     }
 }

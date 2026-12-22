@@ -61,7 +61,13 @@ replace('        add("up", 20, () -> pressKey(client, "voidcraft.helm.up"));',
         if (settle > 0) {
             add("settle-terrain", settle * 20, () -> LOGGER.info("{} waiting for distant terrain", TAG));
         }
-        add("up", 20, () -> pressKey(client, "voidcraft.helm.up"));""")
+        if ("1".equals(System.getenv("TERRAIN_ROUTE"))) {
+            add("stationary", 120, () -> TerrainFlightProbe.stationary(client));
+        }
+        add("up", 20, () -> {
+            TerrainFlightProbe.takeoff();
+            pressKey(client, "voidcraft.helm.up");
+        });""")
 replace('        if (spaceTicks == 1 || spaceTicks == 300) {',
         '''        if (p.y < 130 && bridge.isPresent() && watchTicks % 100 == 0) {
             // The assembly can finish before a busy integrated server grants the console lease.

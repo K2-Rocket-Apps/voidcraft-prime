@@ -6,6 +6,8 @@ import dev.voidcraft.client.terrain.TerrainLodMesh;
 import dev.voidcraft.client.terrain.TerrainLodPlan.Tile;
 import dev.voidcraft.client.terrain.TerrainMeshStore;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +33,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 final class LocalTerrainSource implements Surface {
     private static final int MAX_COLUMNS = 16_384;
     private static final long WINDOW_NS = 50_000_000;
+    private static final ThreadMXBean THREAD_CLOCK = ManagementFactory.getThreadMXBean();
     private final IntegratedTerrainSnapshot inputs;
     private final long allowedNs;
     private final ResourceManager resources;
@@ -46,9 +49,10 @@ final class LocalTerrainSource implements Surface {
     private Long identity;
     private boolean diskAllowed = true;
     private boolean readsLive;
-    private final Map<Long, Sample> columns = new LinkedHashMap<>();
+    private final Map<Long, Sample> columns = new LinkedHashMap<>(256, 0.75f, true);
     private long windowEnds = System.nanoTime();
-    private long sampledNs;
+    private long cpuAtWindow;
+    private boolean speculative;
 
     LocalTerrainSource(IntegratedTerrainSnapshot inputs, int dutyPercent, ResourceManager resources) {
         this.inputs = inputs;
@@ -62,13 +66,17 @@ final class LocalTerrainSource implements Surface {
         return inputs.live();
     }
 
-    record MeshResult(TerrainLodMesh mesh, long savedRevision) { }
+    record MeshResult(TerrainLodMesh mesh, long savedRevision, long workNs) { }
 
     Map<Tile, Long> changedSavedRegions(Map<Tile, Long> previous) {
-        return saved.changed(previous);
+        speculative = false;
+        return saved.changed(previous, this::checkpoint);
     }
 
-    MeshResult mesh(Tile tile) {
+    MeshResult mesh(Tile tile, boolean ahead) {
+        speculative = ahead;
+        long began = System.nanoTime();
+        checkpoint();
         if (identity == null) {
             identity = fingerprint();
         }
@@ -77,22 +85,23 @@ final class LocalTerrainSource implements Surface {
         long savedRevision = saved.revision(tile);
         long revision = 31 * identity + savedRevision;
         if (diskAllowed && !liveInTile) {
-            TerrainLodMesh disk = store.read(tile, revision);
+            TerrainLodMesh disk = store.read(tile, revision, !speculative);
             if (disk != null) {
                 hits.incrementAndGet();
-                return new MeshResult(disk, savedRevision);
+                return new MeshResult(disk, savedRevision, System.nanoTime() - began);
             }
         }
         readsLive = false;
         saved.begin();
         TerrainLodMesh mesh = TerrainLodMesh.build(tile, this);
+        checkpoint();
         builds.incrementAndGet();
         if (diskAllowed && !readsLive && !liveInTile && saved.complete() && !Thread.currentThread().isInterrupted()
                 && inputs.live().sequence() == atStart
                 && saved.revision(tile) == savedRevision) {
-            written.addAndGet(store.write(tile, revision, mesh));
+            written.addAndGet(store.write(tile, revision, mesh, this::checkpoint));
         }
-        return new MeshResult(mesh, savedRevision);
+        return new MeshResult(mesh, savedRevision, System.nanoTime() - began);
     }
 
     void visible(float radius) {
@@ -110,6 +119,7 @@ final class LocalTerrainSource implements Surface {
         var crc = new CRC32();
         crc.update(inputs.fingerprint().getBytes(StandardCharsets.UTF_8));
         for (String file : new String[] {"textures/colormap/grass.png", "textures/colormap/foliage.png"}) {
+            checkpoint();
             var resource = resources.getResource(new ResourceLocation(file));
             if (resource.isPresent()) {
                 try (var stream = resource.get().open()) {
@@ -131,6 +141,7 @@ final class LocalTerrainSource implements Surface {
                 }
                 long remaining = 32L * 1024 * 1024;
                 for (Path path : entries) {
+                    checkpoint();
                     if (Files.isSymbolicLink(path)) {
                         diskAllowed = false;
                         break;
@@ -158,6 +169,7 @@ final class LocalTerrainSource implements Surface {
 
     @Override
     public Sample sample(int x, int z) {
+        checkpoint();
         var chunk = new ChunkPos(x >> 4, z >> 4);
         TerrainChunkSurface world = inputs.live().at(chunk);
         boolean edited = world != null;
@@ -179,20 +191,7 @@ final class LocalTerrainSource implements Surface {
         if (cached != null) {
             return cached;
         }
-        long now = System.nanoTime();
-        while (windowEnds - now > 0 && sampledNs >= allowedNs) {
-            if (Thread.currentThread().isInterrupted()) {
-                throw new CancellationException();
-            }
-            LockSupport.parkNanos(windowEnds - now);
-            now = System.nanoTime();
-        }
-        if (windowEnds - now <= 0) {
-            windowEnds = now + WINDOW_NS;
-            sampledNs = 0;
-        }
         Sample sampled = readColumn(x, z);
-        sampledNs += System.nanoTime() - now;
         if (columns.size() >= MAX_COLUMNS) {
             var oldest = columns.keySet().iterator();
             oldest.next();
@@ -200,6 +199,28 @@ final class LocalTerrainSource implements Surface {
         }
         columns.put(key, sampled);
         return sampled;
+    }
+
+    private void checkpoint() {
+        long limit = speculative ? allowedNs / 2 : allowedNs;
+        while (true) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new CancellationException();
+            }
+            long now = System.nanoTime();
+            long cpu = THREAD_CLOCK.isCurrentThreadCpuTimeSupported() ? THREAD_CLOCK.getCurrentThreadCpuTime() : -1;
+            if (cpu < 0) {
+                cpu = now;
+            }
+            if (now - windowEnds >= 0) {
+                windowEnds = now + WINDOW_NS;
+                cpuAtWindow = cpu;
+            }
+            if (cpu - cpuAtWindow < limit) {
+                return;
+            }
+            LockSupport.parkNanos(windowEnds - now);
+        }
     }
 
     int seaLevel() {

@@ -50,6 +50,18 @@ public record IntegratedTerrainSnapshot(NoiseBasedChunkGenerator generator, Leve
                 snapshot.live.capture(level);
             }
         });
+        ServerTickEvents.START_SERVER_TICK.register(server -> {
+            var snapshot = forServer(server);
+            if (snapshot != null) {
+                snapshot.live.tickStarted = System.nanoTime();
+            }
+        });
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            var snapshot = forServer(server);
+            if (snapshot != null && snapshot.live.tickStarted != 0) {
+                snapshot.live.recordTick(System.nanoTime() - snapshot.live.tickStarted);
+            }
+        });
     }
 
     public static void blockChanged(LevelChunk chunk, BlockPos pos) {
@@ -97,6 +109,9 @@ public record IntegratedTerrainSnapshot(NoiseBasedChunkGenerator generator, Leve
         private static final int MAX_CHUNKS = 512;
         private static final int MAX_DIRTY = 4096;
         private static final int MAX_CHANGES = 1024;
+        private static final long TICK_HEADROOM_NS = 40_000_000;
+        private static final long SURFACE_WINDOW_NS = 1_000_000;
+        private static final int MAX_DIRTY_CHECKS = 64;
         private final LinkedHashSet<ChunkPos> dirty = new LinkedHashSet<>();
         private final LinkedHashMap<ChunkPos, TerrainChunkSurface> snapshots = new LinkedHashMap<>();
         private final ArrayDeque<ChunkPos> history = new ArrayDeque<>();
@@ -104,6 +119,22 @@ public record IntegratedTerrainSnapshot(NoiseBasedChunkGenerator generator, Leve
         private int budgetTick = -1;
         private int captured;
         private volatile Interest interest;
+        private long tickStarted;
+        private int healthyTicks;
+        private volatile boolean prefetchAllowed = true;
+
+        private void recordTick(long elapsed) {
+            if (elapsed >= TICK_HEADROOM_NS) {
+                healthyTicks = 0;
+                prefetchAllowed = false;
+            } else if (!prefetchAllowed && ++healthyTicks >= 20) {
+                prefetchAllowed = true;
+            }
+        }
+
+        public boolean prefetchAllowed() {
+            return prefetchAllowed;
+        }
 
         public void interest(int x, int z, int radius) {
             interest = new Interest(x, z, radius);
@@ -176,15 +207,20 @@ public record IntegratedTerrainSnapshot(NoiseBasedChunkGenerator generator, Leve
                 return;
             }
             int tick = level.getServer().getTickCount();
-            for (var iterator = dirty.iterator(); iterator.hasNext();) {
+            int checks = Math.min(dirty.size(), MAX_DIRTY_CHECKS);
+            long deadline = System.nanoTime() + SURFACE_WINDOW_NS;
+            while (checks-- > 0 && !dirty.isEmpty() && System.nanoTime() - deadline < 0) {
+                var iterator = dirty.iterator();
                 ChunkPos pos = iterator.next();
+                iterator.remove();
                 if (!current.contains(pos)) {
+                    dirty.add(pos);
                     continue;
                 }
                 if (!takeBudget(tick)) {
+                    dirty.add(pos);
                     return;
                 }
-                iterator.remove();
                 LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
                 publish(pos, chunk == null ? null : TerrainChunkSurface.capture(chunk));
             }

@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.zip.GZIPInputStream;
@@ -19,6 +21,7 @@ public final class TerrainMeshStore {
     private static final long MAX_RECORD = 64 * 1024;
     private static final long MAX_BYTES = 64 * 1024 * 1024;
     private static final int MAX_FILES = 8192;
+    private static final long TOUCH_INTERVAL_MS = 60_000;
     private final Path directory;
     private int writes;
 
@@ -27,9 +30,14 @@ public final class TerrainMeshStore {
     }
 
     public TerrainLodMesh read(Tile tile, long revision) {
+        return read(tile, revision, true);
+    }
+
+    public TerrainLodMesh read(Tile tile, long revision, boolean inView) {
         Path path = path(tile);
         try {
-            if (Files.size(path) > MAX_RECORD) {
+            var attributes = Files.readAttributes(path, BasicFileAttributes.class);
+            if (!attributes.isRegularFile() || attributes.size() > MAX_RECORD) {
                 return null;
             }
             try (var file = Files.newInputStream(path);
@@ -41,7 +49,14 @@ public final class TerrainMeshStore {
                     return null;
                 }
                 TerrainLodMesh mesh = TerrainLodMesh.read(in, tile.blocks());
-                return in.read() == -1 ? mesh : null;
+                if (in.read() != -1) {
+                    return null;
+                }
+                long now = System.currentTimeMillis();
+                if (inView && now - attributes.lastModifiedTime().toMillis() >= TOUCH_INTERVAL_MS) {
+                    touch(path, now);
+                }
+                return mesh;
             }
         } catch (IOException | IllegalArgumentException unavailable) {
             return null;
@@ -49,12 +64,17 @@ public final class TerrainMeshStore {
     }
 
     public long write(Tile tile, long revision, TerrainLodMesh mesh) {
+        return write(tile, revision, mesh, () -> { });
+    }
+
+    public long write(Tile tile, long revision, TerrainLodMesh mesh, Runnable checkpoint) {
         Path temp = null;
         try {
             Files.createDirectories(directory);
-            if (writes++ % 64 == 0) {
-                prune();
+            if (writes % 64 == 0) {
+                prune(checkpoint);
             }
+            writes++;
             temp = Files.createTempFile(directory, "mesh-", ".tmp");
             try (var file = Files.newOutputStream(temp);
                     var zip = new GZIPOutputStream(file);
@@ -69,6 +89,10 @@ public final class TerrainMeshStore {
                 mesh.write(out);
             }
             long size = Files.size(temp);
+            if (size > MAX_RECORD) {
+                return 0;
+            }
+            checkpoint.run();
             Files.move(temp, path(tile), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             return size;
         } catch (IOException | IllegalArgumentException unavailable) {
@@ -84,11 +108,20 @@ public final class TerrainMeshStore {
         }
     }
 
-    private void prune() throws IOException {
+    private static void touch(Path path, long now) {
+        try {
+            Files.setLastModifiedTime(path, FileTime.fromMillis(now));
+        } catch (IOException unavailable) {
+            // Read-only caches remain usable.
+        }
+    }
+
+    private void prune(Runnable checkpoint) throws IOException {
         var records = new ArrayList<Record>();
         long bytes = 0;
         try (var paths = Files.newDirectoryStream(directory)) {
             for (Path path : paths) {
+                checkpoint.run();
                 String name = path.getFileName().toString();
                 if (name.startsWith("mesh-") && name.endsWith(".tmp")) {
                     Files.deleteIfExists(path);
@@ -105,6 +138,7 @@ public final class TerrainMeshStore {
         records.sort(Comparator.comparingLong(Record::written));
         int remaining = records.size();
         for (Record record : records) {
+            checkpoint.run();
             if (remaining < MAX_FILES - 64 && bytes < MAX_BYTES - 64 * MAX_RECORD) {
                 break;
             }

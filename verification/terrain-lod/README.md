@@ -60,3 +60,22 @@ restart checks that same block and height through the saved terrain path.
 The recordings use FFmpeg and are separate from the timed comparison. Cache counters record hits, generated
 meshes, compressed bytes written, saved chunks read, authoritative columns sampled, edited columns sampled,
 and the widest covered radius observed in the session.
+
+## Predictive flight replay
+
+Run the same witness in a detached Phase 2 checkout at `e2f426b0bf816d927f06e69ea74de659899ef716` and in the
+Phase 3 checkout. Copy `prepare-fixture.py` and `TerrainFlightProbe.java.txt` from Phase 3 into the baseline
+checkout's verification directory. Reuse one native fixture save and clear each copy's visual cache.
+
+```bash
+export TERRAIN_ROUTE=1 TERRAIN_RESTART_FROM=/absolute/path/to/fixture/save TERRAIN_RESET_CACHE=1
+verification/terrain-lod/flight.sh build/reports/predictive-8 8 128
+verification/terrain-lod/flight.sh build/reports/predictive-11 11 128
+TERRAIN_VIDEO=1 verification/terrain-lod/flight.sh build/reports/predictive-video 8 128
+```
+
+The route records a stationary run, a normal ascent, a high-altitude forward leg, a commanded reversal,
+and a descent using the real Helm console. The log includes observed hull speeds and altitude, frame intervals,
+and coverage radius. The 1% low divides the count of the slowest 1% of intervals by their combined duration.
+Terrain VBO bytes are reported separately from total process RSS. Mesa software rendering does not expose
+discrete VRAM usage. Run the capture separately from the timed recordings.

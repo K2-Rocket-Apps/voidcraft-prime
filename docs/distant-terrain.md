@@ -70,13 +70,38 @@ use two triangles. Terrain coverage expands in altitude bands up to the configur
 high flights preserve a wider view with coarser distant detail. The native overlap still draws behind opaque
 vanilla and ship depth. The terrain shader uses the installed Minecraft block atlas and biome tints.
 
+## Predictive streaming
+
+[Phase 3](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1000) samples the carrying ship's world position
+and velocity every 125 ms. An unmounted view estimates displacement from its camera positions. The trajectory
+accounts for acceleration and altitude and looks 0.65–3 seconds ahead according to observed coarse mesh service time.
+The advance is capped at 1,024 m. Up to 12 aligned coverage roots can qualify along that route. Stationary views
+and ordinary walking use the existing demand plan. Teleports, mount changes, long frame gaps, and level changes
+reset motion history. Turns cancel work outside both the current view and the updated route.
+
+The existing worker looks first for a compressed mesh, then uses the read-only Phase 2 source. It starts up to
+three queued jobs ahead, plus the running job, with at most two speculative jobs outstanding. Nearby demand
+coverage must be resident before prefetch can use a slot. While demand competes for the same worker, three demand
+submissions precede the next speculative submission. Cached forecast meshes are promoted when the current plan
+reaches them. The GPU cache evicts cold out-of-view meshes first and protects visible roots and refinements.
+Only the current view's existing coverage, fog, and quadtree selection control drawing.
+
+The existing duty setting now meters worker CPU across cache reads, saved terrain sampling, mesh assembly, and
+writes in 50 ms windows. Speculative work uses half that allowance. Checkpoints separate native calls. GPU
+uploads respect the configured count and stop starting additional uploads after a 2 ms frame allowance.
+A single in-flight native CPU or GPU call can exceed its allowance. The integrated server still captures at most
+two already-loaded edited surfaces per tick. The scan checks up to 64 dirty entries and stops starting
+captures after 1 ms. Speculation pauses after a tick spends 40 ms of its 50 ms target, and resumes after 20
+healthy ticks. No extra chunk tickets, simulation distance, or generator calls on the server thread are used.
+
 ## Limitations
 
 The terrain pass summarizes block columns rather than building complete distant block models. Overhangs,
 caves, thin structures, and individual block shapes can be simplified or missed between samples. The main
 singleplayer Overworld view is supported. Remote servers, other dimensions, unsupported generators,
-Fabulous, and active Iris shader packs keep their existing paths. Ship LOD, predictive streaming,
-multiplayer support, and adaptive performance are tracked in the epic.
+Fabulous, and active Iris shader packs keep their existing paths. Cold teleports and travel beyond the prediction
+and worker limits use the existing fog fallback as coarse tiles finish. Ship LOD, multiplayer terrain streaming,
+and adaptive performance are tracked in the epic.
 
 [LOD epic #997](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/997) ·
 [Persistent terrain #1001](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1001)
