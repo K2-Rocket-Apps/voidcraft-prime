@@ -24,6 +24,8 @@ import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Production catalog through the authoritative P7/P8 plan, including remnant and secondary. */
 class ProductionHullDamagePipelineTest {
@@ -142,6 +144,32 @@ class ProductionHullDamagePipelineTest {
         assertEquals(DamageBudget.forTier(fx.config.tier()).maxSinglePlan(), plan.mutationUnits());
         assertEquals(plan.mutationUnits(), plan.secondaryProposals().size());
         assertTrue(plan.truncated());
+    }
+
+    /** Water, lava or a fire standing in a hole is not armour: the shot goes on into her as if the cell were empty. */
+    @ParameterizedTest
+    @ValueSource(strings = {"water", "lava", "bubble_column", "fire", "soul_fire"})
+    void aShotLosesNothingToWhatRanIntoTheHole(String filling) {
+        DamagePlan open = throughTwoCellsOf(Optional.empty());
+        DamagePlan filled = throughTwoCellsOf(Optional.of(new BlockTypeId("minecraft", filling)));
+        assertEquals(1, open.mutations().size(), "through an empty hole the shot breaks the plate behind it");
+        assertEquals(open.energy(), filled.energy(), filling + " takes no energy");
+        assertEquals(open.mutations(), filled.mutations(), filling + " is not a block the shot destroyed");
+        assertEquals(open.integrityChanges(), filled.integrityChanges());
+    }
+
+    /** A shot along +X through two cells of a hole, then a hull plate it can only just break, then armour. */
+    private static DamagePlan throughTwoCellsOf(Optional<BlockTypeId> filling) {
+        Fixture fx = fixture();
+        filling.ifPresent(type -> {
+            fx.hull.put(new BlockCell(0, 0, 0), type);
+            fx.hull.put(new BlockCell(1, 0, 0), type);
+        });
+        fx.hull.put(new BlockCell(2, 0, 0), block("hull_plate"));
+        fx.hull.put(new BlockCell(3, 0, 0), block("belt_armor"));
+        int cost = ProductionMaterialCatalog.create().profileOf(block("hull_plate")).destroyCost();
+        return fx.commands.resolve(DamageOrigin.SERVER,
+                DamageFixture.ray(fx.handle, 1L, CENTRE, PLUS_X, cost)).orElseThrow();
     }
 
     private static BlockTypeId block(String name) {
