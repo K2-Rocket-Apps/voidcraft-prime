@@ -38,13 +38,13 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-Counts are for `develop` at `b13655a96` plus the ship engine decision: files from the tracked tree, commits from GitHub.
+Counts are for `develop` at `b13655a96` plus the ship engine decision and interface: files from the tracked tree, commits from GitHub.
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | **1,766** through `b13655a96` |
 | ADR Markdown files in `docs/decisions/` | **186**; some numbers are used twice |
-| Java files under `modules/` | **3,546 production** (`src/main`) and **1,725 test-source** (`src/test`) |
+| Java files under `modules/` | **3,568 production** (`src/main`) and **1,727 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
 | Top-level directories under `verification/` | **178** |
 | Tracked files under `scripts/` | **191** |
