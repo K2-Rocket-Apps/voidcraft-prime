@@ -1,6 +1,7 @@
 package dev.voidcraft.client.warp;
 
 import dev.voidcraft.model.audio.CombatCue;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -20,12 +21,16 @@ public final class WarpCueTimer {
     /** Half a client tick: a cue starts on the tick nearest its moment. */
     static final long HALF_TICK_NANOS = 25_000_000L;
 
+    private CombatCue waiting;
+    private long at;
+
     /**
      * @param cue a warp cue
      * @return how long after its record it starts, nanoseconds
      */
     static long delayNanos(CombatCue cue) {
-        return 0;
+        return cue == CombatCue.WARP_DROP_OUT
+                ? Math.round((WarpConductor.MUZZLE_SECONDS - DROP_OUT_THUMP_SECONDS) * 1e9) : 0;
     }
 
     /**
@@ -36,7 +41,10 @@ public final class WarpCueTimer {
      * @return the sound if it starts now; otherwise {@link #due} answers it when it does
      */
     public Optional<CombatCue> start(CombatCue cue, long now) {
-        return Optional.of(cue);
+        long delay = delayNanos(Objects.requireNonNull(cue, "cue"));
+        waiting = delay == 0 ? null : cue;
+        at = now + delay;
+        return delay == 0 ? Optional.of(cue) : Optional.empty();
     }
 
     /**
@@ -46,11 +54,16 @@ public final class WarpCueTimer {
      * @return the sound that was waiting, once, when its moment has come
      */
     public Optional<CombatCue> due(long now) {
-        return Optional.empty();
+        if (waiting == null || now < at - HALF_TICK_NANOS) {
+            return Optional.empty();
+        }
+        CombatCue cue = waiting;
+        waiting = null;
+        return Optional.of(cue);
     }
 
     /** Whatever is waiting is not played: its player has left her, or the server. */
     public void cancel() {
-        // Nothing waits yet.
+        waiting = null;
     }
 }

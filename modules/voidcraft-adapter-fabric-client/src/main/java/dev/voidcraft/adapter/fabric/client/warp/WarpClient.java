@@ -100,7 +100,7 @@ public final class WarpClient {
         // is not dragged by the jump as well (VsClientDragGuard).
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             // Client ticks go on behind the pause menu: this is how the clock sees a pause no frame was drawn in.
-            now();
+            WarpAudio.tick(now());
             if (client.player != null) {
                 VsClientDragGuard.guard(client.player).ifPresent(ship -> LOGGER.info(
                         "WARP-CLIENT drag guard: not dragged by ship {}'s teleport", ship));
@@ -143,7 +143,7 @@ public final class WarpClient {
                     progress.state(), progress.request(), progress.refusal(), progress.dropCause(),
                     progress.chargePermille(), progress.progressPermille(), progress.etaTicks(), report.ship());
         }
-        WarpAudio.onRecord(before, heard, report);
+        WarpAudio.onRecord(before, heard, report, now);
     }
 
     private static void forget() {

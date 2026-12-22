@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.client.audio.CombatCueProfile;
 import dev.voidcraft.client.audio.CuePlay;
+import dev.voidcraft.client.warp.WarpCueTimer;
 import dev.voidcraft.client.warp.WarpCues;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.warp.Warp;
@@ -22,6 +23,7 @@ import net.minecraft.util.RandomSource;
  */
 final class WarpAudio {
 
+    private static final WarpCueTimer TIMER = new WarpCueTimer();
     private static TransitHum hum;
 
     private WarpAudio() {
@@ -34,12 +36,13 @@ final class WarpAudio {
      * @param before the record the client held
      * @param heard the record its sound is a change from ({@code WarpVisuals.heard}), nearly always the same
      * @param after the record just received
+     * @param now {@link WarpClient#now}
      */
-    static void onRecord(Warp.CrewReport before, Warp.CrewReport heard, Warp.CrewReport after) {
+    static void onRecord(Warp.CrewReport before, Warp.CrewReport heard, Warp.CrewReport after, long now) {
         if (before.aboard() && (!after.aboard() || before.ship() != after.ship())) {
             leave();
         }
-        WarpCues.on(heard, after).ifPresent(cue -> CombatAudioClient.playToViewer(Optional.of(play(cue))));
+        WarpCues.on(heard, after).flatMap(cue -> TIMER.start(cue, now)).ifPresent(WarpAudio::sound);
         boolean wanted = WarpCues.transitHum(after.progress());
         if (wanted && (hum == null || hum.isStopped())) {
             hum = new TransitHum();
@@ -48,6 +51,19 @@ final class WarpAudio {
             hum.end();
             hum = null;
         }
+    }
+
+    /**
+     * Once a client tick: a sound that waits for its moment in the picture starts when that comes.
+     *
+     * @param now {@link WarpClient#now}
+     */
+    static void tick(long now) {
+        TIMER.due(now).ifPresent(WarpAudio::sound);
+    }
+
+    private static void sound(CombatCue cue) {
+        CombatAudioClient.playToViewer(Optional.of(play(cue)));
     }
 
     /** An observer's event: the jump or the drop-out, at the hull. */
@@ -62,11 +78,12 @@ final class WarpAudio {
 
     /** Turbulence: the field shook; the alarm sounds where the crew stand. */
     static void onShudder() {
-        CombatAudioClient.playToViewer(Optional.of(play(CombatCue.WARP_ABORT)));
+        sound(CombatCue.WARP_ABORT);
     }
 
     /** The player is off the ship: her hum and her one-shots are cut, not faded, because she is not round them. */
     private static void leave() {
+        TIMER.cancel();
         if (hum != null) {
             hum.cut();
             hum = null;
@@ -74,8 +91,9 @@ final class WarpAudio {
         WarpCues.CREW_ONE_SHOTS.forEach(CombatAudioClient::stopToViewer);
     }
 
-    /** Disconnect or join: the hum stops. */
+    /** Disconnect or join: the hum stops, and nothing is left waiting to sound. */
     static void reset() {
+        TIMER.cancel();
         if (hum != null) {
             hum.end();
             hum = null;
