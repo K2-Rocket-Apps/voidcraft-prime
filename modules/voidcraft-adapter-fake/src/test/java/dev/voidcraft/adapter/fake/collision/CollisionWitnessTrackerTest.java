@@ -66,6 +66,75 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void holdingUpAnIdleKeelDoesNotRescanTheWholeHullButSlidingWakesIt() {
+        geometry.floor = true;
+        offer(1, List.of(slideBody(1, 0, 0, 9.80665)));
+        offer(2, List.of(slideBody(2, 0, 0, 9.80665)));
+        run();
+        assertReason(Reason.TOUCHING);
+        assertTrue(tracker.latest().cellsRead() > 0);
+        offer(3, List.of(slideBody(3, 0, 0, 9.80665)));
+        run();
+        assertReason(Reason.TOUCHING);
+        assertEquals(0, tracker.latest().sweptTests());
+        assertEquals(0, tracker.latest().cellsRead());
+        offer(4, List.of(slideBody(4, 0, 10, 9.80665)));
+        run();
+        assertTrue(tracker.latest().cellsRead() > 0);
+        offer(5, List.of(slideBody(5, 0.5, 9.8, 9.80665)));
+        run();
+        assertTrue(tracker.latest().counts().containsKey(Reason.SLIDING));
+    }
+
+    @Test
+    void removingSupportInvalidatesTheQuietKeel() {
+        geometry.floor = true;
+        offer(1, List.of(slideBody(1, 0, 0, 9.80665)));
+        offer(2, List.of(slideBody(2, 0, 0, 9.80665)));
+        run();
+        assertReason(Reason.TOUCHING);
+        geometry.floor = false;
+        offer(3, List.of(slideBody(3, 0, 0, 9.80665)));
+        run();
+        assertFalse(tracker.latest().counts().containsKey(Reason.TOUCHING));
+    }
+
+    @Test
+    void broadIdleKeelNeedsOnlyOneVerifiedBearingButAFallStillLoadsTheFace() {
+        var hull = new java.util.HashMap<BlockCell, BlockTypeId>();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                hull.put(new BlockCell(x, 0, z), PLATE);
+            }
+        }
+        var handle = world.directory().resolve(world.addShip(frame(0), MASS, hull)).orElseThrow();
+        surfaces.demand(handle.ship(), new TickStamp(1));
+        surfaces.tick(new TickStamp(1));
+        geometry.broad = true;
+        geometry.rock = BlockRegion.between(new BlockCell(0, -1, 0), new BlockCell(15, -1, 15));
+        offer(1, List.of(vertical(handle, 1, 0.0001, 0)));
+        offer(2, List.of(vertical(handle, 2, 0.0001, 0)));
+        run();
+        assertReason(Reason.TOUCHING);
+        assertTrue(tracker.latest().sweptTests() <= 4, () -> "idle sweeps " + tracker.latest().sweptTests());
+
+        offer(3, List.of(vertical(handle, 3, 0.0001, -30)));
+        offer(4, List.of(vertical(handle, 4, 0.0001, 3)));
+        run();
+        assertTrue(tracker.latest().counts().containsKey(Reason.MEASURED));
+        assertTrue(tracker.latest().sweptTests() >= 256);
+    }
+
+    private CollisionStepRing.Body vertical(ShipHandle handle, long step, double y, double speed) {
+        var pose = new ShipFrame(SPACE, ModelPoint.ORIGIN, new WorldPoint(0, y, 0), Rotation.IDENTITY, 1);
+        var state = new ShipKinematics(handle, pose, MASS, INERTIA, new WorldVector(0, speed, 0),
+                WorldVector.ZERO, new TickStamp(1), step);
+        var sample = new CollisionWitness.Sample(state, ActuatorGeneration.INITIAL, 1, step, step);
+        return new CollisionStepRing.Body(sample, 1.0 / 60, false, false, false, false,
+                geometry.motionGeneration, Optional.of(new WorldVector(0, -9.80665, 0)));
+    }
+
+    @Test
     void collisionNeedsGeometryAndResponse() {
         offer(1, 0.8, 10);
         offer(2, 0.99, -0.2);
@@ -364,6 +433,8 @@ final class CollisionWitnessTrackerTest {
         private boolean resident = true;
         /** Issue #676 (C9): a floor of full cells at y = -1 under the hull, x from -4 to 4. */
         private boolean floor;
+        private boolean broad;
+        private BlockRegion rock;
         /** Issue #651: the floor's section reported as a region far larger than the per-tick query budget. */
         private boolean wideSection;
         private long motionGeneration = 1;
@@ -373,6 +444,7 @@ final class CollisionWitnessTrackerTest {
             if (!resident) {
                 return ShipResult.unavailable(FaultCode.REGION_NOT_RESIDENT);
             }
+            if (rock != null) { return ShipResult.of(List.of(rock)); }
             if (floor && wideSection) {
                 return ShipResult.of(List.of(BlockRegion.between(new BlockCell(-64, -64, -64),
                         new BlockCell(63, -1, 63))));
@@ -385,6 +457,7 @@ final class CollisionWitnessTrackerTest {
 
         @Override
         public Cell terrainCell(DimensionKey dimension, BlockCell cell) {
+            if (rock != null && rock.contains(cell)) { return new Cell(Shape.FULL_CELL, 1); }
             boolean ground = floor && cell.y() == -1 && cell.z() == 0 && Math.abs(cell.x()) <= 4;
             return new Cell(cell.equals(WALL) || ground ? Shape.FULL_CELL : Shape.EMPTY, 1);
         }
@@ -396,7 +469,7 @@ final class CollisionWitnessTrackerTest {
 
         @Override
         public Cell hullCell(ShipHandle handle, BlockCell cell) {
-            return new Cell(cell.equals(HULL) ? Shape.FULL_CELL : Shape.EMPTY, 2);
+            return new Cell(broad || cell.equals(HULL) ? Shape.FULL_CELL : Shape.EMPTY, 2);
         }
     }
 }

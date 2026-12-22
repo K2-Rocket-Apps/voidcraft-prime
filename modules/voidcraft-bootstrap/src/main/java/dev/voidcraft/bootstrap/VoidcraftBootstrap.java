@@ -483,6 +483,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation spaceRelocation;
     /** Issue #660: the one collision configuration every collision issue reads. Server-only, never replicated. */
     private volatile dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
+    private volatile dev.voidcraft.bootstrap.environment.EnvironmentHost environment;
+    private Path environmentConfigDirectory;
+    private final dev.voidcraft.model.damage.MaterialCatalog environmentMaterials =
+            dev.voidcraft.domain.damage.ProductionMaterialCatalog.create();
+
+    /** ADR-0180: the one readout the consoles, the Captain, Lumen and the bridge warnings share. */
+    private java.util.Optional<dev.voidcraft.model.environment.EnvironmentReadout> environmentReadout(
+            dev.voidcraft.model.ship.ShipKey ship) {
+        dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
+        return heating == null ? java.util.Optional.empty() : heating.readout(ship);
+    }
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
     private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
@@ -496,7 +507,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
      */
     static final java.util.List<String> PER_SHIP_STORES = java.util.List.of("components", "shields", "power",
             "power-alloc", "reactor", "damage", "atmosphere", "hazards", "combat-status", "emergency-cables",
-            "repair-tasks", "crew");
+            "repair-tasks", "crew", "environment");
 
     private volatile dev.voidcraft.bootstrap.match.MatchRuntime matchRuntime;
     /** Where {@code /voidcraftdev match guardprobe} acts on the running server (Issue #314); null before it starts. */
@@ -651,6 +662,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     void initialize(Path configDirectory) {
+        environmentConfigDirectory = configDirectory;
         serverConfig = ServerConfig.load(configDirectory, System::getProperty,
                 message -> LOGGER.info("Voidcraft server config: {}", message));
         serverConfig.logLevel().ifPresent(level -> {
@@ -736,6 +748,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         });
         dev.voidcraft.bootstrap.drone.SurvivalDroneBays.listen(() -> survivalDroneBays);
+        dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot.register();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
@@ -750,6 +763,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         });
         net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
+            dev.voidcraft.bootstrap.environment.EnvironmentHost exposed = environment;
+            if (exposed != null && !alive) {
+                exposed.forgetCrew(player.getUUID()); // a new body carries no dose
+            }
             dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
             if (match != null && match.hasParticipant(player.getUUID())) {
                 match.ledger().alive(ActorKeys.fromUuid(player.getUUID()), true,
@@ -1592,6 +1609,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 }
             });
         }
+        ships.lifecycle().addLifecycleListener(transition -> {
+            dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
+            if (heating != null && transition.to() == ShipLifecycleState.RETIRED) {
+                heating.retire(transition.after().ship());
+            }
+        });
         ships.lifecycle().addLifecycleListener(transition -> {
             dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime episodes = contactEpisodes;
             if (episodes != null && transition.to() == ShipLifecycleState.RETIRED) {
@@ -3040,7 +3063,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 reactors::last,
                 repairs::destroyedBlockCells,
                 ship -> interference.field().bandAgainstSuite(ship, ships.tick()),
-                tractors::heldStrain).withCombat(combatStatus::record),
+                tractors::heldStrain).withCombat(combatStatus::record).withEnvironment(this::environmentReadout),
                 () -> ships.tick().tick());
         BridgeAlertSystem bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         BridgeStatusSourceImpl bridgeStatus = new BridgeStatusSourceImpl(
@@ -3055,6 +3078,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 Optional.of(navigableContacts));
         bridgeStatus.attachEngagements(engageAll);
         bridgeStatus.attachEmergencyPower(power.emergency());
+        BridgeStationBridge.installEnvironmentViews(this::environmentReadout);
         // ADR-0147: the crew's own automation rules, pressed from server seats at the consoles their actions need and
         // yielding every console to anybody else; last in the chain, so every other automation is asked first.
         dev.voidcraft.bootstrap.automation.ShipAutomationReadings automationReadings =
@@ -3446,7 +3470,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.directory(), ships.blocks(), damageState,
                 ship -> repairs.destroyedBlockCells(ship).size(),
                 // ADR-0158: and her polarization, emitters, cloaking devices, breach fields and stealth field.
-                ShipSystemsWiring.defense(() -> hullFields));
+                ShipSystemsWiring.defense(() -> hullFields)).withEnvironment(ship -> environmentReadout(ship).map(
+                        readout -> new dev.voidcraft.contract.systems.SystemsEnvironment(
+                                java.util.Arrays.stream(readout.words()).boxed().toList())));
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
                 shields, hazards, repairs, shieldPower, allocation, shipSystems,
@@ -3624,6 +3650,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     "Voidcraft shield state in {} could not be loaded; the files were left in place",
                     shieldDirectory,
                     corruptOrUnsupported);
+        }
+        try {
+            Path configDirectory = environmentConfigDirectory == null
+                    ? server.getWorldPath(LevelResource.ROOT).resolve("config")
+                    : environmentConfigDirectory;
+            environment = dev.voidcraft.bootstrap.environment.EnvironmentHost.open(
+                    server.getWorldPath(LevelResource.ROOT),
+                    configDirectory,
+                    System.getProperty(dev.voidcraft.model.environment.EnvironmentSwitch.PROPERTY),
+                    serverConfig.arena());
+        } catch (RuntimeException failed) {
+            LOGGER.error("Voidcraft environmental engine did not start; ships will not heat", failed);
+            environment = null;
         }
         Path powerDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
@@ -4221,6 +4260,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 return applied.isAvailable() ? "up=" + up
                         : "refused=" + applied.fault().map(Object::toString).orElse("unknown");
             });
+            if (environment != null) {
+                devContext.useEnvironment(environment::report);
+            }
             DevCommandGatewayImpl devGateway =
                     new DevCommandGatewayImpl(devContext, new ScenarioControl(scenarios), hangars, spawns, clock);
             devGateway.attachCollision(collisionRange);
@@ -4449,6 +4491,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.hullfield.HullFieldSystem demandingFields = hullFields;
         for (var ship : active.ships().directory().activeShips()) {
             active.shieldDriver().declareDemand(ship, active.ships().tick());
+            dev.voidcraft.bootstrap.environment.EnvironmentHost demandingEnvironment = environment;
+            if (demandingEnvironment != null) {
+                // P3, before P5: a raised shield face reserves the watts its thermal block costs.
+                demandingEnvironment.reserve(ship, active.shields(), active.allocation(), active.registry());
+            }
             if (demandingFields != null) {
                 // P3, before P5: hull field emitters and cloaking devices reserve this tick's watts (ADR-0148).
                 demandingFields.declareDemand(ship, active.ships().tick());
@@ -4629,18 +4676,38 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         active.powerDriver().publishTopology();
         active.atmosphereDriver().publishTopology();
+        java.util.ArrayList<dev.voidcraft.domain.environment.EnvironmentRuntime.ShipPose> environmentPoses =
+                new java.util.ArrayList<>();
         for (var ship : active.ships().directory().activeShips()) {
             // P5, then the one consequence a committed allocation has for physical repair work:
             // a temporary cable that spends its overload budget is marked here and burns out in
             // P8 beside the expiring ones.
-            active.powerDriver().solvePower(ship, active.ships().tick())
-                    .ifPresent(allocation -> active.repairDriver().observePowerOverload(allocation));
+            java.util.Optional<dev.voidcraft.model.power.PowerAllocationView> environmentAllocation =
+                    active.powerDriver().solvePower(ship, active.ships().tick());
+            environmentAllocation.ifPresent(allocation -> active.repairDriver().observePowerOverload(allocation));
+            dev.voidcraft.bootstrap.environment.EnvironmentHost reactorHeat = environment;
+            if (reactorHeat != null) {
+                // P5, before the thermal step: last sample's hull heat, which the cooling loop rejects.
+                active.powerDriver().setExternalHeat(ship.ship(), reactorHeat.ambientHeat(ship.ship()));
+            }
             var thermal = active.powerDriver().solveThermal(ship, active.ships().tick());
             dev.voidcraft.bootstrap.presentation.EmissiveStateProjection glow = emissive;
             if (glow != null) {
                 glow.project(ship, thermal, active.powerDriver().published(ship.ship()));
             }
             active.shieldDriver().step(ship, active.ships().tick());
+            dev.voidcraft.bootstrap.environment.EnvironmentHost heatingPose = environment;
+            if (heatingPose != null) {
+                dev.voidcraft.bootstrap.planet.PlanetRuntime surfaces = planet;
+                heatingPose.surveyHull(
+                        ship, active.ships().blocks(), environmentMaterials, active.ships().tick().tick());
+                heatingPose.measure(ship, environmentAllocation, active.ships().state(),
+                                (dimension, height) -> surfaces == null ? java.util.Optional.empty()
+                                        : surfaces.bodyOfAir(dimension, height))
+                        .map(pose -> dev.voidcraft.bootstrap.environment.EnvironmentHost.cooled(
+                                pose, active.reactors().last(ship.ship())))
+                        .ifPresent(environmentPoses::add);
+            }
             dev.voidcraft.domain.hullfield.HullFieldSystem steppingFields = hullFields;
             if (steppingFields != null) {
                 // P6, after the shields: charge, heat, breach field timers and the stealth field, against the watts P5
@@ -4687,6 +4754,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // puts its projections into the belief of whoever can see this hull.
             active.ewar().solve(ship.ship(), active.ships().tick());
             active.decoyLaunchers().launch(ship.ship(), active.ships().tick());
+        }
+        dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
+        if (heating != null && spaceRuntime != null) {
+            heating.sample(
+                    environmentPoses,
+                    spaceRuntime.registry(),
+                    active.ships().tick().tick(),
+                    spaceRuntime.celestialTickNow(),
+                    dev.voidcraft.model.space.SectorLayout.standard());
+            heating.conduct(environmentPoses, active.ships().tick().tick(),
+                    ship -> active.atmosphereDriver().published(ship));
         }
         // P6, after P5 served the emitters and before the flight solve: every tractor link's spring,
         // reel, range, arc, strain and heat, and its two wrenches into the ledger P10 publishes.
@@ -4774,6 +4852,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         if (rams != null) {
             rams.resolve(active.ships().tick());
+        }
+        dev.voidcraft.bootstrap.environment.EnvironmentHost hullHeat = environment;
+        if (hullHeat != null) {
+            // P7, before the damage queue resolves: a damage-band hull takes one environmental ray.
+            for (var ship : active.ships().directory().activeShips()) {
+                hullHeat.submitHull(ship, active.ships().state(), active.damageDriver(), active.ships().tick());
+            }
         }
         active.damageDriver().resolve();
         active.damageDriver().commit();
@@ -4887,6 +4972,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
         for (var ship : active.ships().directory().activeShips()) {
             active.powerDriver().commitThermal(ship, active.ships().tick());
             active.shieldDriver().commit(ship, active.ships().tick());
+            dev.voidcraft.bootstrap.environment.EnvironmentHost striking = environment;
+            if (striking != null) {
+                // P8: a due thermal band takes health from sensors, computers, then life support.
+                striking.harm(ship, active.registry(), active.ships().tick());
+            }
+        }
+        dev.voidcraft.bootstrap.environment.EnvironmentHost radiating = environment;
+        if (radiating != null) {
+            long simulation = active.ships().tick().tick();
+            for (net.minecraft.server.level.ServerPlayer player : active.server().getPlayerList().getPlayers()) {
+                if (player.isSpectator()) {
+                    continue;
+                }
+                float amount = radiating.crewStrike(player.getUUID(), active.ships().shipCarrying(player), simulation);
+                if (amount > 0.0f) {
+                    player.hurt(player.damageSources().generic(), amount);
+                }
+            }
         }
         // P8, after the damage commit: tractor latches and breaks become state, a breaking link's ledger
         // entries are cleared before P10 can publish them, heat is written back, and alerts are raised.
@@ -5313,6 +5416,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 }
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft crew persistence did not flush during shutdown", failure);
+            }
+            try {
+                dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
+                if (heating != null) {
+                    heating.save();
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft environmental state did not flush during shutdown", failure);
             }
             try {
                 dev.voidcraft.persistence.automation.AutomationPersister automationSaves = automationPersister;

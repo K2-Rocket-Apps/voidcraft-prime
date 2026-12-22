@@ -215,6 +215,8 @@ class DamageValueTest {
         assertTrue(DamageKind.RAY.mayProposeSecondary());
         assertTrue(DamageKind.BLAST.mayProposeSecondary());
         assertFalse(DamageKind.SECONDARY_BLAST.mayProposeSecondary());
+        assertFalse(DamageKind.ENVIRONMENT.enumeratesVolume());
+        assertFalse(DamageKind.ENVIRONMENT.mayProposeSecondary());
     }
 
     @Test

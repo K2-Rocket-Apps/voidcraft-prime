@@ -389,9 +389,9 @@ Skies moves every ship and stays required.
   times with nothing lost or copied.
 
 These are goals, not results: ships crush into each other and into the ground instead of bouncing; stronger blocks cut
-into weaker ones; water stays out of a sealed hull; space has no weather; distant land is drawn by the terrain level of
-detail in open pull request [#1004](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/1004), while collisions only
-ever use real blocks; and one server holds 400 ships, about 40 of them awake at a time.
+into weaker ones; water stays out of a sealed hull; space has no weather; distant land is drawn by the distant
+terrain that is already in (`docs/distant-terrain.md`), while collisions only ever use real blocks; and one server holds
+400 ships, about 40 of them awake at a time.
 
 ## Cross-cutting gates
 

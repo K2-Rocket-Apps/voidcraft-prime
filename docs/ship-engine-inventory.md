@@ -7,7 +7,7 @@ Phase 8: the game still runs on VS, and those files are still what makes it work
 | List | What is in it | Rows |
 |---|---|---|
 | [`vs-patches.tsv`](ship-engine-inventory/vs-patches.tsv) | Every change VS 2.4.11 makes to Minecraft or to another mod | 342 |
-| [`voidcraft-mixins.tsv`](ship-engine-inventory/voidcraft-mixins.tsv) | Every change Voidcraft itself makes, and whether VS is the reason | 88 |
+| [`voidcraft-mixins.tsv`](ship-engine-inventory/voidcraft-mixins.tsv) | Every change Voidcraft itself makes, and whether VS is the reason | 92 |
 | [`collision-sources.tsv`](ship-engine-inventory/collision-sources.tsv) | Every crash source file on `develop` and on pull request #996, and the files that use them | 182 |
 
 The files are tab-separated, with one header line, and open in any spreadsheet. The totals on this page were counted
@@ -79,14 +79,14 @@ Five more mixin classes in VS's source are in neither list, so they never run an
 | Is VS the reason? | Mixins | Keep | Drop |
 |---|---|---|---|
 | Yes | 19 | 1 | 18 |
-| Partly | 16 | 16 | 0 |
-| No | 53 | 53 | 0 |
-| Total | 88 | 70 | 18 |
+| Partly | 18 | 18 | 0 |
+| No | 55 | 55 | 0 |
+| Total | 92 | 74 | 18 |
 
 - The 18 that go repair or watch VS: its packets and threads, what it sends about a ship, its player identity, its
   particle pass, its mounted camera, its assembler, its move between worlds, and the clean-up of a deleted ship's
   chunks.
-- The 16 "partly" ones keep their purpose and lose a VS half, such as how a cloaked ship's crew stay hidden.
+- The 18 "partly" ones keep their purpose and lose a VS half, such as how a cloaked ship's crew stay hidden.
 - One looks like a VS repair and is not. `ExplosionFinalizeMixin` keeps a match arena safe from blasts and is how a
   creeper or TNT reaches shields and hulls. Only the part that takes hull blocks out of Minecraft's list goes.
 - A `-` in the phase column means no phase has to build anything for that row.

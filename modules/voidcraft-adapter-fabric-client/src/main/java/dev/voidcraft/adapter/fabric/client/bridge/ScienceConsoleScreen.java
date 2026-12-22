@@ -479,5 +479,22 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        drawEnvironment(graphics);
+    }
+
+    /** ENV-F9: the sample her sensors can read, under the panel; nothing without a working array. */
+    private void drawEnvironment(GuiGraphics graphics) {
+        int[] words = new int[dev.voidcraft.model.environment.EnvironmentReadout.WORDS];
+        for (int i = 0; i < words.length; i++) {
+            words[i] = menu.status(BridgeStationBlockEntity.SCI_IDX_ENVIRONMENT + i);
+        }
+        int y = topPos + imageHeight + 16;
+        for (var line : dev.voidcraft.client.environment.EnvironmentConsoleLines.of(words)) {
+            String text = Component.translatable(line.key(), line.args().toArray()).getString();
+            int colour = line.severity() >= 3 ? 0xFFFF4040 : line.severity() >= 1 ? 0xFFFFB000 : 0xFF7FE6FF;
+            graphics.fill(leftPos, y - 2, leftPos + font.width(text) + 6, y + font.lineHeight + 1, 0xC0001020);
+            graphics.drawString(font, text, leftPos + 3, y, colour);
+            y += font.lineHeight + 3;
+        }
     }
 }
