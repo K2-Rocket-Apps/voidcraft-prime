@@ -3,6 +3,7 @@
 differently. Every log here is written by a small simulated ship in the words `inspect flight` uses on a server."""
 import contextlib
 import copy
+import functools
 import hashlib
 import importlib.util
 import io
@@ -34,7 +35,8 @@ class Ship:
     """One simulated ship: constant acceleration, a yaw rate she settles to, a tilt she holds, and a brake."""
 
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
-                 mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42):
+                 mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
+                 slip=0.0):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -44,7 +46,7 @@ class Ship:
         self.angle = [0.0, 0.0, 0.0]  # pitch, yaw, roll in radians
         self.w = [0.0, 0.0, 0.0]
         self.told = "stop"
-        self.engines = engines
+        self.engines, self.slip = engines, slip
 
     def advance(self, dt):
         if not self.engines:
@@ -70,6 +72,8 @@ class Ship:
                 if self.told in turn and turn[self.told][0] == axis:
                     wanted = math.radians(self.tilt) * turn[self.told][1]
                 self.w[axis] += (4.0 * (wanted - self.angle[axis]) - 4.0 * self.w[axis]) * dt
+                # A tilted ship is pushed sideways by her own lift, and in the air All Stop leaves her that way.
+                self.v[2 - axis] += self.slip * self.angle[axis] * dt
             self.angle[axis] += self.w[axis] * dt
             self.at[axis] += self.v[axis] * dt
         self.at[0] += self.drift * dt
@@ -142,15 +146,19 @@ def fly(*ships, run=1, steps_per_tick=3, every=2, skip=(), stop_after=None, hole
     return lines
 
 
-def recording(runs=2, jitter=0.002, **ship):
-    """A ship's recording from `runs` flights that differ by `jitter` of her acceleration, as real ones do."""
-    base = dict(ship)
-    flights = []
+@functools.lru_cache(maxsize=None)
+def _recorded(runs, jitter, ship):
+    base, flights = dict(ship), []
     for run in range(runs):
         for env in ("ATMOSPHERE", "SPACE"):
             each = dict(base, accel=base.get("accel", 4.0) * (1 + jitter * (run - (runs - 1) / 2)))
             flights += flight.read_log(fly(Ship(env=env, **each), run=run + 1))
-    return flight.recording("endeavour", flights)
+    return json.dumps(flight.recording("endeavour", flights))
+
+
+def recording(runs=2, jitter=0.002, **ship):
+    """A ship's recording from `runs` flights that differ by `jitter` of her acceleration, as real ones do."""
+    return json.loads(_recorded(runs, jitter, tuple(sorted(ship.items()))))
 
 
 def value(document, env, name):
@@ -202,6 +210,14 @@ class ReadingAServerLog(unittest.TestCase):
         self.assertAlmostEqual((4.0 * hold) ** 2 / (2 * 0.2), measured["forward.all_stop_distance"]["value"], delta=10)
         self.assertAlmostEqual(0.2, measured["forward.all_stop_deceleration"]["value"], delta=0.02)
 
+    def test_every_push_starts_from_a_standstill(self):
+        for env in flight.ENVIRONMENTS:
+            found, = flight.read_log(fly(Ship(env=env, brake=0.2, lift=20.0, slip=3.0)))
+            for push in flight.PUSHES:
+                first = found.legs[push][0]
+                self.assertLess(math.hypot(first.vx, first.vy, first.vz), 0.15, f"{push} in {env}")
+
+    @unittest.mock.patch.object(flight, "PATIENCE", 30.0)
     def test_a_ship_that_never_stops_is_not_given_a_time(self):
         found, = flight.read_log(fly(Ship(brake=0.02)))
         measured = flight.measure(found)
@@ -573,6 +589,7 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual(("SPACE", "ATMOSPHERE"), (endeavour.env, halcyon.env))
         self.assertEqual((COMMIT, MODULES), (endeavour.commit, endeavour.modules))
 
+    @unittest.mock.patch.object(flight, "PATIENCE", 30.0)
     def test_a_ship_that_never_stops_does_not_hold_the_others_for_ever(self):
         record = load("ship-flight-baseline")
         server = FakeServer([Ship(accel=1.0, brake=0.001)])
@@ -624,6 +641,32 @@ class TheRecorder(unittest.TestCase):
             with self.assertRaisesRegex(flight.BadRecording, "endeavour in space: 1 repeat, not at least 2"):
                 record.write(pathlib.Path(folder))
             self.assertEqual([], list(pathlib.Path(folder).glob("*.json")))
+
+    def test_a_flight_that_cannot_be_used_does_not_cost_the_others(self):
+        record = load("ship-flight-baseline")
+        flown = [*flight.read_log(fly(Ship("halcyon"))), *flight.read_log(fly(Ship(), steps_per_tick=2, every=3))]
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertRegex("\n".join(record.keep(pathlib.Path(folder), flown)),
+                             "^endeavour in space, run 1: 30.0 server ticks a second during hover, not 20$")
+            self.assertEqual(["halcyon-space-1.csv.gz"], [p.name for p in pathlib.Path(folder).glob("raw/*")])
+
+    def test_only_what_is_missing_is_flown_and_the_first_run_of_all_comes_first(self):
+        record = load("ship-flight-baseline")
+        ships, envs = ("endeavour", "halcyon", "strake"), ("ATMOSPHERE", "SPACE")
+        with tempfile.TemporaryDirectory() as folder:
+            out = pathlib.Path(folder)
+            self.assertEqual([
+                (1, [("endeavour", "ATMOSPHERE"), ("halcyon", "ATMOSPHERE"), ("endeavour", "SPACE"),
+                     ("halcyon", "SPACE")]),
+                (1, [("strake", "ATMOSPHERE"), ("strake", "SPACE")]),
+                (2, [("endeavour", "ATMOSPHERE"), ("halcyon", "ATMOSPHERE"), ("endeavour", "SPACE"),
+                     ("halcyon", "SPACE")]),
+                (2, [("strake", "ATMOSPHERE"), ("strake", "SPACE")])], record.missing(out, ships, envs, (1, 2), 2))
+            record.keep(out, flight.read_log(fly(Ship("halcyon", env="SPACE"))))
+            record.keep(out, flight.read_log(fly(Ship("endeavour", env="SPACE"))))
+            record.keep(out, flight.read_log(fly(Ship("endeavour", env="ATMOSPHERE"))))
+            self.assertEqual([(1, [("halcyon", "ATMOSPHERE"), ("strake", "ATMOSPHERE"), ("strake", "SPACE")])],
+                             record.missing(out, ships, envs, (1,), 2))
 
     def test_the_kept_samples_do_not_overwrite_another_run(self):
         record = load("ship-flight-baseline")
