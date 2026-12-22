@@ -117,7 +117,7 @@ class Subject:
         self.lifted, self.tumbling = True, None  # `tumbling`: the step since which she has turned too fast to be level
         self.ground = None  # how to let go of the chunks she was built over
         self.step = self.seen = None  # `seen`: when the log said she had reached that step
-        self.pose = None  # the last one, as a sample
+        self.pose = self.floor = None  # the last one, as a sample; the height she had standing on her pad
         self.ticks = []  # (server tick, physics step), oldest first
         self.velocities = collections.deque()  # (physics step, velocity), newest last
 
@@ -299,14 +299,15 @@ def poll(server, subjects, seconds, watch=None, until=None):
 def lift(server, subjects):
     """Take each ship well clear of her pad and wait until she is still, or find that she stays where she stands."""
     poll(server, subjects, 0.5)
-    ground = {subject.engine: subject.height for subject in subjects}
+    for subject in subjects:
+        subject.floor = subject.height if subject.floor is None else subject.floor
     order(server, subjects, "up")
     rising = list(subjects)
     since = time.monotonic()
     while rising and time.monotonic() - since < 2 * CLEAR:
         poll(server, rising, 0.2)
         for subject in list(rising):
-            gained = subject.height - ground[subject.engine]
+            gained = subject.height - subject.floor
             subject.lifted = gained >= CLEAR
             if subject.lifted or gained < 1.0 and time.monotonic() - since > HEAVY:
                 order(server, [subject], "estop")
@@ -319,6 +320,17 @@ def settle(server, subjects):
     """Wait until what each ship was told last changes her velocity no more, or for as long as PATIENCE."""
     poll(server, subjects, flight.STEADY[0])
     poll(server, subjects, flight.PATIENCE - flight.STEADY[0], until=Subject.settled)
+
+
+def take_up(server, subjects):
+    """Lift the ships that have sunk since they were lifted, so that no push is flown into the ground."""
+    low = [subject for subject in subjects
+           if subject.env == "ATMOSPHERE" and subject.lifted and subject.height < subject.floor + CLEAR / 2]
+    if low:
+        lift(server, low)
+        for subject in low:
+            if not subject.lifted:
+                raise Failed(f"{subject.name} sank to {subject.height:.0f} m and did not climb again")
 
 
 def set_level(server, subjects, push):
@@ -387,6 +399,7 @@ def fly(server, subjects, run, commit, modules):
         while waiting:
             flying = waiting[:most]
             began = time.monotonic()
+            take_up(server, flying)
             set_level(server, flying, group[0].name)
             since = server.mark()
             fly_group(server, flying, group)
