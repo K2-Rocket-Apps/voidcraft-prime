@@ -819,8 +819,9 @@ def cheek(grade):
 
 
 def lift_engine(grade):
-    """Supercapital: three thick turned vanes between two heavy cheeks. Strategic: a second layer of vanes across the
-    first, in a cage, with the lit throat showing between them."""
+    """Supercapital: three thick turned vanes between two heavy cheeks. Strategic: a second layer behind them, of upright
+    blades that run hot, in a cage. The fire lies just inside the face, so it shows between the vanes from every side
+    and lights them from behind."""
     build, c = Machine("lift_engine", grade), PALETTES[grade]
     plate, steel, bore = c.plate, c.steel, slab(c.dark, 8)
     walls, face = class_wall(vents), slab(steel, 18, 1, bolted=True)
@@ -839,29 +840,39 @@ def lift_engine(grade):
                              kit.rgb("#B87A10"))
         return art
 
-    vane = {"north": slab(plate, 26), "up": slab(shift(plate, 8)[:3], 10), "all": slab(shift(plate, -30)[:3], 10),
-            "side": slab(plate, 26)}
-    recess(build, (3, 3, 13, 13), 4, face, bore, glow, walls, back)
-    build.shine((3, 3, 4), (13, 13, 5), AMBER)
+    fireside = slab(tint(AMBER, solid(shift(plate, -30)), 0.45)[:3], 10)
+    vane = {"north": slab(plate, 26), "up": slab(shift(plate, 8)[:3], 10), "south": fireside, "down": fireside,
+            "all": slab(shift(plate, -30)[:3], 10), "side": slab(plate, 26)}
+
+    def hot(spot):
+        """A blade that stands in the fire: hottest at the middle of its length."""
+        art = Art(spot.width, spot.height, AMBER)
+        for y in range(art.height):
+            edge = min(y, art.height - 1 - y)
+            art.lamp(0, y, art.width, y + 1, AMBER_HOT if edge >= 4 else AMBER if edge >= 1 else kit.rgb("#B87A10"))
+        return art
+
+    recess(build, (3, 3, 13, 13), 1, face, bore, glow, walls, back)
+    build.shine((3, 3, 1), (13, 13, 2), AMBER)
     if grade == SC:
         for x in (1, 12):
             build.box((x, 1, -4), (x + 3, 15, 0), cheek(grade), "cheek")
         build.box((4, 13, -2), (12, 15, 0), slab(plate, 18), "brow")
         build.box((4, 1, -2), (12, 3, 0), slab(tint(c.mark, solid(steel), 0.86)[:3], 14), "belt")
-        for y in (4, 7.2, 10.4):
-            build.box((4, y, -2.5), (12, y + 1.2, -0.5), vane, "vane", skip=("east", "west"), cull="north",
-                      turn=("x", -22.5, (8, y + 0.6, -1.5)))
+        for y in (4.4, 7.5, 10.6):
+            build.box((4, y, -2.75), (12, y + 1, -1.25), vane, "vane", skip=("east", "west"), cull="north",
+                      turn=("x", -22.5, (8, y + 0.5, -2)))
         return build
     for x in (1, 13):
         build.box((x, 1, -5), (x + 2, 15, 0), cage_rail(grade), "rail")
     for y in (1, 13):
         build.box((3, y, -4), (13, y + 2, 0), slab(steel, 20), "crossbar")
-    for x in (4.9, 7.5, 10.1):
-        build.box((x, 3, -0.5), (x + 1, 13, 1), vane, "inner vane", skip=("up", "down"), cull="north",
-                  turn=("y", 22.5, (x + 0.5, 8, 0)))
-    for y in (3.8, 7.5, 11.2):
-        build.box((3, y, -4.75), (13, y + 1, -2.25), vane, "outer vane", skip=("east", "west"), cull="north",
-                  turn=("x", -22.5, (8, y + 0.5, -3.5)))
+    for x in (4.5, 7.5, 10.5):
+        build.box((x, 3, -1.75), (x + 1, 13, -0.25), hot, "hot blade", skip=("up", "down", "south"), cull="north",
+                  turn=("y", 22.5, (x + 0.5, 8, -1)))
+    for y in (4, 7.5, 11):
+        build.box((3, y, -3.5), (13, y + 1, -2), vane, "outer vane", skip=("east", "west"), cull="north",
+                  turn=("x", -22.5, (8, y + 0.5, -2.75)))
     return build
 
 

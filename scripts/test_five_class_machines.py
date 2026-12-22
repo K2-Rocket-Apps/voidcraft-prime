@@ -49,9 +49,9 @@ def lit(name, wanted, view=kit.VIEWS[0]):
     return sum(1 for p in seen if wanted(*p[:3])) / len(seen)
 
 
-def glow(name, wanted):
+def glow(name, wanted, view=kit.VIEWS[0]):
     """How much light of one colour family a model shows: its lit pixels, each counted by how bright it is."""
-    image = kit.render(kit.model_quads(kit.load_model(name)), kit.VIEWS[0], 64, samples=1)
+    image = kit.render(kit.model_quads(kit.load_model(name)), view, 64, samples=1)
     seen = [p for row in image for p in row if p[3]]
     return sum(kit.luminance(p) for p in seen if wanted(*p[:3])) / len(seen)
 
@@ -194,6 +194,12 @@ class StatesTest(unittest.TestCase):
                 share = 0.015
                 self.assertGreater(lit(f"{block}_active", cyan), lit(block, cyan) + share, block)
                 self.assertGreater(lit(f"{block}_damaged", red), lit(block, red) + share, block)
+
+    def test_a_lift_engine_s_fire_shows_between_its_vanes(self):
+        """From above and from below: a lift engine is mostly seen at an angle, from the ground under the ship."""
+        for grade in kit.GRADES:
+            for view in (kit.VIEWS[0], kit.View(20, -35, 0.56)):
+                self.assertGreater(glow(f"lift_engine_{grade}", amber, view), 0.012, (grade, view))
 
     def test_a_reactor_burns_amber(self):
         for grade in kit.GRADES:

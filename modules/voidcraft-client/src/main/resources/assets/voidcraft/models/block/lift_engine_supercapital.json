@@ -10,7 +10,7 @@
       "from": [
         0,
         0,
-        4
+        1
       ],
       "to": [
         16,
@@ -21,20 +21,20 @@
         "down": {
           "cullface": "down",
           "uv": [
-            4.25,
+            0,
             4,
-            8.25,
-            7
+            4,
+            7.75
           ],
           "texture": "#skin"
         },
         "up": {
           "cullface": "up",
           "uv": [
-            8.25,
             4,
-            12.25,
-            7
+            4,
+            8,
+            7.75
           ],
           "texture": "#skin"
         },
@@ -61,9 +61,9 @@
         "west": {
           "cullface": "west",
           "uv": [
-            11,
+            11.75,
             0,
-            14,
+            15.5,
             4
           ],
           "texture": "#skin"
@@ -73,7 +73,7 @@
           "uv": [
             8,
             0,
-            11,
+            11.75,
             4
           ],
           "texture": "#skin"
@@ -89,56 +89,56 @@
       "to": [
         16,
         3,
-        4
+        1
       ],
       "faces": {
         "down": {
           "cullface": "down",
           "uv": [
-            2.5,
-            7.5,
-            6.5,
-            8.5
+            2,
+            10.75,
+            6,
+            11
           ],
           "texture": "#skin"
         },
         "up": {
           "cullface": "north",
           "uv": [
-            6.5,
-            7.5,
-            10.5,
-            8.5
+            6,
+            10.75,
+            10,
+            11
           ],
           "texture": "#skin"
         },
         "north": {
           "cullface": "north",
           "uv": [
-            5.5,
-            10,
-            9.5,
-            10.75
+            1.75,
+            7.75,
+            5.75,
+            8.5
           ],
           "texture": "#skin"
         },
         "west": {
           "cullface": "west",
           "uv": [
-            14.5,
+            9.75,
+            7.75,
             10,
-            15.5,
-            10.75
+            8.5
           ],
           "texture": "#skin"
         },
         "east": {
           "cullface": "east",
           "uv": [
-            13.5,
+            9.75,
+            7.75,
             10,
-            14.5,
-            10.75
+            8.5
           ],
           "texture": "#skin"
         }
@@ -153,25 +153,25 @@
       "to": [
         16,
         16,
-        4
+        1
       ],
       "faces": {
         "down": {
           "cullface": "north",
           "uv": [
-            10.5,
-            7.5,
-            14.5,
-            8.5
+            10,
+            10.75,
+            14,
+            11
           ],
           "texture": "#skin"
         },
         "up": {
           "cullface": "up",
           "uv": [
-            0,
-            10,
-            4,
+            2,
+            10.75,
+            6,
             11
           ],
           "texture": "#skin"
@@ -179,30 +179,30 @@
         "north": {
           "cullface": "north",
           "uv": [
-            9.5,
-            10,
-            13.5,
-            10.75
+            5.75,
+            7.75,
+            9.75,
+            8.5
           ],
           "texture": "#skin"
         },
         "west": {
           "cullface": "west",
           "uv": [
-            1,
-            11,
-            2,
-            11.75
+            9.75,
+            7.75,
+            10,
+            8.5
           ],
           "texture": "#skin"
         },
         "east": {
           "cullface": "east",
           "uv": [
-            0,
-            11,
-            1,
-            11.75
+            9.75,
+            7.75,
+            10,
+            8.5
           ],
           "texture": "#skin"
         }
@@ -217,35 +217,35 @@
       "to": [
         3,
         13,
-        4
+        1
       ],
       "faces": {
         "north": {
           "cullface": "north",
           "uv": [
-            1,
-            7.5,
-            1.75,
-            10
+            14.25,
+            4,
+            15,
+            6.5
           ],
           "texture": "#skin"
         },
         "west": {
           "cullface": "west",
           "uv": [
-            13.25,
-            4,
-            14.25,
-            6.5
+            0,
+            7.75,
+            0.25,
+            10.25
           ],
           "texture": "#skin"
         },
         "east": {
           "cullface": "north",
           "uv": [
-            12.25,
+            15.75,
             4,
-            13.25,
+            16,
             6.5
           ],
           "texture": "#skin"
@@ -261,36 +261,36 @@
       "to": [
         16,
         13,
-        4
+        1
       ],
       "faces": {
         "north": {
           "cullface": "north",
           "uv": [
-            1.75,
-            7.5,
-            2.5,
-            10
+            15,
+            4,
+            15.75,
+            6.5
           ],
           "texture": "#skin"
         },
         "west": {
           "cullface": "north",
           "uv": [
-            0,
-            7.5,
-            1,
-            10
+            15.75,
+            4,
+            16,
+            6.5
           ],
           "texture": "#skin"
         },
         "east": {
           "cullface": "east",
           "uv": [
-            14.25,
-            4,
-            15.25,
-            6.5
+            0,
+            7.75,
+            0.25,
+            10.25
           ],
           "texture": "#skin"
         }
@@ -311,29 +311,29 @@
         "down": {
           "cullface": "north",
           "uv": [
-            4,
-            10,
-            4.75,
-            11
+            0.25,
+            7.75,
+            1,
+            8.75
           ],
           "texture": "#skin"
         },
         "up": {
           "cullface": "north",
           "uv": [
-            4.75,
-            10,
-            5.5,
-            11
+            1,
+            7.75,
+            1.75,
+            8.75
           ],
           "texture": "#skin"
         },
         "north": {
           "cullface": "north",
           "uv": [
-            2,
+            12,
             4,
-            2.75,
+            12.75,
             7.5
           ],
           "texture": "#skin"
@@ -341,9 +341,9 @@
         "south": {
           "cullface": "north",
           "uv": [
-            2.75,
+            12.75,
             4,
-            3.5,
+            13.5,
             7.5
           ],
           "texture": "#skin"
@@ -351,20 +351,20 @@
         "west": {
           "cullface": "north",
           "uv": [
-            15,
-            0,
-            16,
-            3.5
+            9,
+            4,
+            10,
+            7.5
           ],
           "texture": "#skin"
         },
         "east": {
           "cullface": "north",
           "uv": [
-            14,
-            0,
-            15,
-            3.5
+            8,
+            4,
+            9,
+            7.5
           ],
           "texture": "#skin"
         }
@@ -385,29 +385,29 @@
         "down": {
           "cullface": "north",
           "uv": [
-            4,
-            10,
-            4.75,
-            11
+            0.25,
+            7.75,
+            1,
+            8.75
           ],
           "texture": "#skin"
         },
         "up": {
           "cullface": "north",
           "uv": [
-            4.75,
-            10,
-            5.5,
-            11
+            1,
+            7.75,
+            1.75,
+            8.75
           ],
           "texture": "#skin"
         },
         "north": {
           "cullface": "north",
           "uv": [
-            2,
+            12,
             4,
-            2.75,
+            12.75,
             7.5
           ],
           "texture": "#skin"
@@ -415,9 +415,9 @@
         "south": {
           "cullface": "north",
           "uv": [
-            3.5,
+            13.5,
             4,
-            4.25,
+            14.25,
             7.5
           ],
           "texture": "#skin"
@@ -425,9 +425,9 @@
         "west": {
           "cullface": "north",
           "uv": [
-            1,
+            11,
             4,
-            2,
+            12,
             7.5
           ],
           "texture": "#skin"
@@ -435,9 +435,9 @@
         "east": {
           "cullface": "north",
           "uv": [
-            0,
+            10,
             4,
-            1,
+            11,
             7.5
           ],
           "texture": "#skin"
@@ -459,30 +459,30 @@
         "down": {
           "cullface": "north",
           "uv": [
-            2,
-            11,
-            4,
-            11.5
+            10,
+            7.75,
+            12,
+            8.25
           ],
           "texture": "#skin"
         },
         "up": {
           "cullface": "north",
           "uv": [
-            6,
-            11,
-            8,
-            11.5
+            14,
+            7.75,
+            16,
+            8.25
           ],
           "texture": "#skin"
         },
         "north": {
           "cullface": "north",
           "uv": [
-            4,
-            11,
-            6,
-            11.5
+            12,
+            7.75,
+            14,
+            8.25
           ],
           "texture": "#skin"
         }
@@ -503,30 +503,30 @@
         "down": {
           "cullface": "north",
           "uv": [
-            8,
-            11,
-            10,
-            11.5
+            0,
+            10.25,
+            2,
+            10.75
           ],
           "texture": "#skin"
         },
         "up": {
           "cullface": "north",
           "uv": [
-            12,
-            11,
-            14,
-            11.5
+            4,
+            10.25,
+            6,
+            10.75
           ],
           "texture": "#skin"
         },
         "north": {
           "cullface": "north",
           "uv": [
-            10,
-            11,
-            12,
-            11.5
+            2,
+            10.25,
+            4,
+            10.75
           ],
           "texture": "#skin"
         }
@@ -535,52 +535,52 @@
     {
       "from": [
         4,
-        4,
-        -2.5
+        4.4,
+        -2.75
       ],
       "to": [
         12,
-        5.2,
-        -0.5
+        5.4,
+        -1.25
       ],
       "faces": {
         "down": {
           "cullface": "north",
           "uv": [
-            14,
-            11,
-            16,
-            11.5
+            6,
+            10.25,
+            8,
+            10.625
           ],
           "texture": "#skin"
         },
         "up": {
           "cullface": "north",
           "uv": [
-            4,
-            11.75,
-            6,
-            12.25
+            8,
+            10.25,
+            10,
+            10.625
           ],
           "texture": "#skin"
         },
         "north": {
+          "cullface": "north",
+          "uv": [
+            14,
+            10.75,
+            16,
+            11
+          ],
+          "texture": "#skin"
+        },
+        "south": {
           "cullface": "north",
           "uv": [
             0,
-            11.75,
+            11.25,
             2,
-            12.05
-          ],
-          "texture": "#skin"
-        },
-        "south": {
-          "cullface": "north",
-          "uv": [
-            2,
-            11.75,
-            4,
-            12.05
+            11.5
           ],
           "texture": "#skin"
         }
@@ -588,8 +588,8 @@
       "rotation": {
         "origin": [
           8,
-          4.6,
-          -1.5
+          4.9,
+          -2
         ],
         "axis": "x",
         "angle": -22.5
@@ -598,22 +598,22 @@
     {
       "from": [
         4,
-        7.2,
-        -2.5
+        7.5,
+        -2.75
       ],
       "to": [
         12,
-        8.4,
-        -0.5
+        8.5,
+        -1.25
       ],
       "faces": {
         "down": {
           "cullface": "north",
           "uv": [
-            6,
-            11.75,
-            8,
-            12.25
+            10,
+            10.25,
+            12,
+            10.625
           ],
           "texture": "#skin"
         },
@@ -621,29 +621,29 @@
           "cullface": "north",
           "uv": [
             12,
-            11.75,
+            10.25,
             14,
-            12.25
+            10.625
           ],
           "texture": "#skin"
         },
         "north": {
           "cullface": "north",
           "uv": [
-            8,
-            11.75,
-            10,
-            12.05
+            2,
+            11.25,
+            4,
+            11.5
           ],
           "texture": "#skin"
         },
         "south": {
           "cullface": "north",
           "uv": [
-            10,
-            11.75,
-            12,
-            12.05
+            4,
+            11.25,
+            6,
+            11.5
           ],
           "texture": "#skin"
         }
@@ -651,8 +651,8 @@
       "rotation": {
         "origin": [
           8,
-          7.8,
-          -1.5
+          8,
+          -2
         ],
         "axis": "x",
         "angle": -22.5
@@ -661,52 +661,52 @@
     {
       "from": [
         4,
-        10.4,
-        -2.5
+        10.6,
+        -2.75
       ],
       "to": [
         12,
         11.6,
-        -0.5
+        -1.25
       ],
       "faces": {
         "down": {
           "cullface": "north",
           "uv": [
             14,
-            11.75,
+            10.25,
             16,
-            12.25
+            10.625
           ],
           "texture": "#skin"
         },
         "up": {
           "cullface": "north",
           "uv": [
-            4,
-            12.25,
-            6,
-            12.75
+            0,
+            10.75,
+            2,
+            11.125
           ],
           "texture": "#skin"
         },
         "north": {
           "cullface": "north",
           "uv": [
-            0,
-            12.25,
-            2,
-            12.55
+            6,
+            11.25,
+            8,
+            11.5
           ],
           "texture": "#skin"
         },
         "south": {
           "cullface": "north",
           "uv": [
-            2,
-            12.25,
-            4,
-            12.55
+            8,
+            11.25,
+            10,
+            11.5
           ],
           "texture": "#skin"
         }
@@ -714,8 +714,8 @@
       "rotation": {
         "origin": [
           8,
-          11,
-          -1.5
+          11.1,
+          -2
         ],
         "axis": "x",
         "angle": -22.5
