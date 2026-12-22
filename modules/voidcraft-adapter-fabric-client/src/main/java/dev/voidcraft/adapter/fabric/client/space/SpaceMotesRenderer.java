@@ -9,12 +9,15 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
+import dev.voidcraft.adapter.vs.client.space.HullBox;
 import dev.voidcraft.client.space.SpaceMotes;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -25,7 +28,8 @@ import org.joml.Vector3f;
  *
  * <p>Additive, depth-tested and never depth-writing, so a hull hides the motes behind it and the motes hide
  * nothing. The camera's velocity is its own frame-to-frame motion, smoothed; a jump (a teleport, a respawn)
- * is not motion and is ignored. Main render only, and off with {@code -Dvoidcraft.space.motes=off}.
+ * is not motion and is ignored. None is drawn inside a ship's box or under a roof of the world's own blocks, where
+ * drifting dust reads as snow. Main render only, and off with {@code -Dvoidcraft.space.motes=off}.
  */
 public final class SpaceMotesRenderer {
 
@@ -73,8 +77,15 @@ public final class SpaceMotesRenderer {
         lastPosition = position;
         lastNanos = nanos;
 
-        List<SpaceMotes.Mote> motes = SpaceMotes.around(position.x, position.y, position.z, velocityX, velocityY,
-                velocityZ, AccessibilityHolder.get().motionReduced());
+        ClientLevel level = context.world();
+        List<HullBox> hulls = HullBox.near(level, position, SpaceMotes.FAR_FADE_METRES + SpaceMotes.MAX_STREAK);
+        SpaceMotes.Indoors roofs = SpaceMotes.underRoofs(
+                (x, z) -> level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
+        List<SpaceMotes.Mote> motes = SpaceMotes.outdoors(
+                SpaceMotes.around(position.x, position.y, position.z, velocityX, velocityY, velocityZ,
+                        AccessibilityHolder.get().motionReduced()),
+                position.x, position.y, position.z, (ax, ay, az, bx, by, bz) -> roofs.covers(ax, ay, az, bx, by, bz)
+                        || hulls.stream().anyMatch(hull -> hull.crosses(ax, ay, az, bx, by, bz)));
         if (motes.isEmpty()) {
             return;
         }
