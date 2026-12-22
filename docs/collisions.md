@@ -873,8 +873,9 @@ Ship-against-ship rams carry no shock yet (`ShipCrashDriver` plans none); scrape
 `gate.crewEffects` lets an admitted crash pulse reach the players aboard the hull (ADR-0079 Amendment 5). The episode
 book queues one `CrewPulse` per hull per admitted impact (the hull's measured change of velocity and spin across the
 response, from A2's witness), and `CrewEffectsHook` drains it after P8, so a pulse that the gate, the dimension or damage
-protection refused reaches nobody. `CrewEffects` assesses each player once a pulse (`CrewPulseLedger`) and charges the
-serving damper (Issue #682) once a pulse a field; `CrewJolt` turns the felt change into a tier. The outcome is logged as
+protection refused reaches nobody. The mobs she carries are assessed after the players, standing or, when they
+ride something, seated. `CrewEffects` assesses each of them once a pulse (`CrewPulseLedger`) and charges the serving
+damper (Issue #682) once a pulse a field; `CrewJolt` turns the felt change into a tier. The outcome is logged as
 `crew <ship> <player> <tier> <posture> felt= absorbed= health= generator= episode= pulse= tick=` on
 `voidcraft/collision`, and `collision stats` prints a `crew effects #681:` line with the tier counts.
 

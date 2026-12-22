@@ -1,0 +1,143 @@
+package dev.voidcraft.adapter.vs;
+
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.function.Function;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3d;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+import org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider;
+
+/**
+ * ADR-0079 Amendment 6: what Valkyrien Skies does for the crew it carries, done for the crew an artificial gravity
+ * field holds. Its dragger is switched off for them ({@link VsEntityDragging#forget}), so it takes them for people who
+ * are aboard nothing: what they dropped, threw or left behind when they died stayed where it was while she flew on,
+ * and a player who logged out aboard came back to an empty place in the sky.
+ *
+ * <p>The composition root names the hook that knows who is held. Server thread only.
+ */
+public final class VsHeldCrew {
+
+    /** Valkyrien Skies' own four tags: it reads them back, under its own setting, when the player returns. */
+    private static final String SHIP = "LastShipId";
+    private static final String X = "RelativeShipX";
+    private static final String Y = "RelativeShipY";
+    private static final String Z = "RelativeShipZ";
+    /** Ours beside them: the point is their feet on her deck, whichever way up she is by the time they return. */
+    private static final String ON_DECK = "voidcraft:on_deck";
+    private static final double SAME_PLACE = 1e-3;
+
+    private static volatile Function<ServerPlayer, Optional<Long>> held = player -> Optional.empty();
+
+    private VsHeldCrew() {
+    }
+
+    /** @param holding the engine id of the ship whose field holds a player, the dying and the leaving included */
+    public static void heldBy(Function<ServerPlayer, Optional<Long>> holding) {
+        held = Objects.requireNonNull(holding, "holding");
+    }
+
+    /** Forgets the hook, once the server has stopped and every player is saved. */
+    public static void clear() {
+        held = player -> Optional.empty();
+    }
+
+    /** The engine id of the ship whose field holds an entity on this server. */
+    static Optional<Long> holding(Entity entity) {
+        return entity instanceof ServerPlayer player ? held.apply(player) : Optional.empty();
+    }
+
+    /**
+     * An item a held player dropped starts its life carried by her, as Valkyrien Skies starts one dropped by the crew
+     * it carries.
+     *
+     * @param crew who dropped it
+     * @param item the item, null when nothing was dropped
+     */
+    public static void dropped(Entity crew, Entity item) {
+        if (item instanceof IEntityDraggingInformationProvider provider) {
+            Ship ship = shipHolding(crew);
+            if (ship != null) {
+                provider.vs$dragImmediately(ship);
+            }
+        }
+    }
+
+    /**
+     * A projectile a held player let fly has her velocity at that point as well as its own.
+     *
+     * @param crew who shot or threw it, null when nobody did
+     * @param projectile the projectile, before its first tick
+     */
+    public static void launched(Entity crew, Entity projectile) {
+        Ship ship = crew == null ? null : shipHolding(crew);
+        if (ship == null) {
+            return;
+        }
+        Vector3d arm = new Vector3d(projectile.getX(), projectile.getY(), projectile.getZ())
+                .sub(ship.getTransform().getPositionInWorld());
+        Vector3d perTick = ship.getAngularVelocity().cross(arm, new Vector3d()).add(ship.getVelocity()).mul(0.05);
+        projectile.push(perTick.x, perTick.y, perTick.z);
+    }
+
+    /**
+     * Saves where on her deck a held player stands.
+     *
+     * @param player the player being saved
+     * @param tag their data
+     */
+    public static void save(ServerPlayer player, CompoundTag tag) {
+        Ship ship = shipHolding(player);
+        if (ship == null) {
+            return;
+        }
+        double eye = player.getEyeHeight();
+        // A held player hangs from their eye: the world point under it is not their feet unless she is level.
+        Vector3d feet = ship.getWorldToShip().transformPosition(
+                new Vector3d(player.getX(), player.getY() + eye, player.getZ())).sub(0, eye, 0);
+        tag.putLong(SHIP, ship.getId());
+        tag.putDouble(X, feet.x);
+        tag.putDouble(Y, feet.y);
+        tag.putDouble(Z, feet.z);
+        tag.putBoolean(ON_DECK, true);
+    }
+
+    /**
+     * After Valkyrien Skies has put a returning player at the point saved: turns it into the place of someone standing
+     * on her deck there. Does nothing when it left them where they were (its setting is off, or the ship is gone).
+     *
+     * @param player the player being loaded
+     * @param tag their data
+     */
+    public static void load(ServerPlayer player, CompoundTag tag) {
+        if (!tag.getBoolean(ON_DECK) || !tag.contains(SHIP)) {
+            return;
+        }
+        Ship ship = ValkyrienSkies.getShipById(player.level(), tag.getLong(SHIP));
+        if (ship == null) {
+            return;
+        }
+        Vector3d feet = new Vector3d(tag.getDouble(X), tag.getDouble(Y), tag.getDouble(Z));
+        Vector3d put = ship.getShipToWorld().transformPosition(feet, new Vector3d());
+        if (player.position().distanceToSqr(new Vec3(put.x, put.y, put.z)) > SAME_PLACE) {
+            return;
+        }
+        double eye = player.getEyeHeight();
+        Vector3d eyes = ship.getShipToWorld().transformPosition(feet.add(0, eye, 0));
+        player.setPos(eyes.x, eyes.y - eye, eyes.z);
+    }
+
+    /** The ship whose field holds an entity, null when none does or Valkyrien Skies already carries it. */
+    private static Ship shipHolding(Entity entity) {
+        Optional<Long> ship = holding(entity);
+        if (ship.isEmpty() || VsEntityDragging.carrier(entity).equals(OptionalLong.of(ship.get()))) {
+            return null;
+        }
+        return ValkyrienSkies.getShipById(entity.level(), ship.get());
+    }
+}

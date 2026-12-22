@@ -85,6 +85,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -119,6 +120,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.storage.LevelResource;
@@ -1144,6 +1146,33 @@ public final class VsShipAdapter {
         }
         VsShipRecord managed = byEngineId.get(mounted.getId());
         return managed == null ? Optional.empty() : Optional.of(managed.handle().ship());
+    }
+
+    /**
+     * The mobs a ship carries: those standing on her deck (or riding something that does) and those in her seats. A
+     * mob on the ground beside a landed hull, or in the air near her, is not one: nothing couples it to her.
+     *
+     * @param ship the ship
+     * @return the living mobs aboard, empty for a ship that is not active and loaded
+     */
+    public List<Mob> mobsAboard(ShipKey ship) {
+        VsShipRecord record = byKey.get(Objects.requireNonNull(ship, "ship"));
+        LoadedServerShip loaded = record == null || record.state() != ShipLifecycleState.ACTIVE ? null
+                : engineShipOf(record);
+        ServerLevel level = record == null ? null : levelOf(record.dimension());
+        if (loaded == null || level == null) {
+            return List.of();
+        }
+        var box = loaded.getWorldAABB();
+        return level.getEntitiesOfClass(Mob.class, new AABB(box.minX(), box.minY(), box.minZ(), box.maxX(),
+                box.maxY(), box.maxZ()).inflate(ABOARD_MARGIN_METRES), mob -> {
+                    if (!mob.isAlive()) {
+                        return false;
+                    }
+                    Ship seated = ValkyrienSkies.api().getShipMountedTo(mob);
+                    return seated != null ? seated.getId() == record.engineId()
+                            : VsEntityDragging.carrier(mob.getRootVehicle()).equals(OptionalLong.of(record.engineId()));
+                });
     }
 
     /**

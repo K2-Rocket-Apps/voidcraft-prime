@@ -3,14 +3,17 @@ package dev.voidcraft.adapter.fabric.gravity.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves;
+import dev.voidcraft.adapter.fabric.gravity.CrewTravel;
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -27,12 +30,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * deck through her current transform, ahead of the position their client sends, so the height the handler sees them
  * drop between the two is her motion, not a fall (Issue #513). ADR-0079 already clears a held player's fall distance
  * every tick.
+ *
+ * <p>And it measures hunger and travel statistics by what the player walked, not by what the ship flew
+ * ({@link CrewTravel}).
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerGravityMixin {
 
     @Shadow
     public ServerPlayer player;
+
+    @Unique
+    private final CrewTravel voidcraft$travel = new CrewTravel();
 
     @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
             at = @At("TAIL"))
@@ -52,5 +61,13 @@ public abstract class ServerGamePacketListenerGravityMixin {
             return;
         }
         check.call(moved, dx, dy, dz, onGround);
+    }
+
+    @WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayer;checkMovementStatistics(DDD)V"))
+    private void voidcraft$countOnlyTheirOwnSteps(ServerPlayer moved, double dx, double dy, double dz,
+            Operation<Void> check) {
+        Vec3 walked = voidcraft$travel.walked(moved, new Vec3(dx, dy, dz));
+        check.call(moved, walked.x, walked.y, walked.z);
     }
 }

@@ -729,9 +729,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 gravity.serverMoved(player);
             }
         });
+        // The crew her field holds walk her decks, and nothing else: her flight is neither hunger nor travel.
+        dev.voidcraft.adapter.fabric.gravity.CrewTravel.carriedBy(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            return gravity == null ? Optional.empty() : gravity.deckUnder(player);
+        });
         dev.voidcraft.bootstrap.drone.SurvivalDroneBays.listen(() -> survivalDroneBays);
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> dev.voidcraft.adapter.vs.VsHeldCrew.clear());
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
         ServerTickEvents.END_SERVER_TICK.register(this::endTick);
         net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
@@ -3353,6 +3359,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
                                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
+        // Kept until the server has stopped, not until the runtime has: the players are saved in between.
+        dev.voidcraft.adapter.vs.VsHeldCrew.heldBy(crewGravity::carrying);
         dev.voidcraft.domain.gravity.GravityPowerPort damperPower =
                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation);
         dampers = new dev.voidcraft.domain.gravity.DamperBook(registry, damperPower,
