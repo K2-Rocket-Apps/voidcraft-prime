@@ -4,12 +4,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.computer.ComputerCoreTypes;
+import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.environment.CrewDoseState;
 import dev.voidcraft.model.environment.EnvironmentProtection;
 import dev.voidcraft.model.environment.EnvironmentTuning;
 import dev.voidcraft.model.environment.ShipThermalState;
 import dev.voidcraft.model.environment.StellarExposure;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.persistence.environment.FileEnvironmentStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -72,6 +85,28 @@ class EnvironmentHostTest {
         assertEquals(taken, restarted.crewDose(ada).accumulatedNanoGray());
         restarted.forgetCrew(ada);
         assertEquals(0L, restarted.crewDose(ada).accumulatedNanoGray());
+    }
+
+    @Test
+    @DisplayName("heat that damages a component degrades it, so consoles see the damage")
+    void heatDegradesComponents() {
+        EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
+        FakeShipWorld world = FakeShipWorld.withOnePlateShip();
+        ShipHandle handle = world.directory().activeShips().iterator().next();
+        ComponentTypeCatalog types = new ComponentTypeCatalog();
+        ComputerCoreTypes.registerInto(types);
+        ComponentRegistry registry = new ComponentRegistry(types);
+        ComponentRecord core = registry.register(handle.ship(), ComputerCoreTypes.CORE,
+                new ComponentPlacement(new BlockCell(0, 9, 0), new ModelVector(0, 1, 0)),
+                new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL, Optional.empty(),
+                ComponentCause.FIXTURE, new TickStamp(1L)).orElseThrow();
+        host.runtime().book().restore(handle.ship(), ShipThermalState.atCelsius(120.0, 60.0), CrewDoseState.NONE, 0L);
+
+        assertEquals(0, host.harm(handle, registry, new TickStamp(10L)));
+        assertEquals(1, host.harm(handle, registry, new TickStamp(1_000L)));
+        ComponentRecord struck = registry.get(core.key()).orElseThrow();
+        assertEquals(98, struck.health().current());
+        assertEquals(ComponentOperatingState.DEGRADED, struck.operatingState());
     }
 
     @Test

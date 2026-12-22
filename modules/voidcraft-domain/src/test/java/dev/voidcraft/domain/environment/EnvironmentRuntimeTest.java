@@ -16,6 +16,8 @@ import dev.voidcraft.model.environment.EnvironmentTick;
 import dev.voidcraft.model.environment.EnvironmentTuning;
 import dev.voidcraft.model.environment.EnvironmentTuningParser;
 import dev.voidcraft.model.environment.ShipEnvironmentBook;
+import dev.voidcraft.model.environment.ShipThermalMath;
+import dev.voidcraft.model.environment.ShipThermalState;
 import dev.voidcraft.model.environment.StellarCatalog;
 import dev.voidcraft.model.environment.StellarExposure;
 import dev.voidcraft.model.environment.StellarFlux;
@@ -86,6 +88,22 @@ class EnvironmentRuntimeTest {
         EnvironmentRuntime off = new EnvironmentRuntime(
                 new ShipEnvironmentBook(), disabled, StellarCatalog.builtIn(), false);
         assertEquals(List.of(), off.tick(List.of(pose(ship)), registry, 20, LAYOUT));
+    }
+
+    @Test
+    @DisplayName("heat follows simulation time, so a slowed simulation heats slowly")
+    void heatFollowsSimulationTime() {
+        CelestialRegistry registry = sol();
+        WorldPoint star = registry.worldPositionOf(SOL, 0L, LAYOUT).orElseThrow();
+        ShipKey ship = new ShipKey(4);
+        EnvironmentRuntime runtime = new EnvironmentRuntime(
+                new ShipEnvironmentBook(), TUNING, StellarCatalog.builtIn(), false);
+        var pose = new EnvironmentRuntime.ShipPose(ship, star.x() + 50_000.0, star.y(), star.z(), true);
+        runtime.tick(List.of(pose), registry, 20L, 100_000L, LAYOUT);
+        runtime.tick(List.of(pose), registry, 40L, 200_000L, LAYOUT);
+        double solar = runtime.book().solarMultiples(ship);
+        var two = ShipThermalMath.advance(ShipThermalState.comfortable(TUNING), solar, 0, 2.0, TUNING);
+        assertEquals(two.hullCelsius(), runtime.book().state(ship, TUNING).hullCelsius(), 0.05);
     }
 
     private static EnvironmentRuntime.ShipPose pose(ShipKey ship) {
