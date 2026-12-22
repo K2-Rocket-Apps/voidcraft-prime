@@ -1,1 +1,173 @@
 file	develop_lines	pr996_lines	role	decision	reason
+modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/audio/CollisionAudioClient.java	365	439	crash	keep	Plays only what a server event names, so it does not care what moved the ship
+modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/audio/CollisionAudioProbe.java	84	84	crash	keep	Replays made-up events to hear the sounds; no physics
+modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/collision/CollisionEffectsClient.java	126	152	crash	keep	Draws sparks and dust at a ship-local point from a server event
+modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/collision/ContactInbox.java	-	77	crash	scrap	Buffers a private stream of bent hull shapes for one surveyed pair; change lists with versions replace it
+modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/collision/HullSections.java	-	68	crash	scrap	Rebuilds the hull sections of one surveyed pair; the engine reports changed sections itself
+modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/menu/AccessibilityPage.java	77	77	uses	keep	Only opens the crash sound settings
+modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/collision/CollisionEventNetworking.java	56	56	crash	keep	The channel for a crash event; its contents name no engine
+modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/collision/ContactShape.java	-	77	crash	scrap	Wire form of the bent shapes of one surveyed pair; change lists replace it
+modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/collision/DentOverlayNetworking.java	17	17	crash	rework	Sends the block-crack packet to a world block position, which a hull cell will no longer have
+modules/voidcraft-adapter-vs-client/src/main/java/dev/voidcraft/adapter/vs/client/VsClientDelivery.java	-	21	crash	scrap	Moves the old engine's client packets to the client thread
+modules/voidcraft-adapter-vs-client/src/main/java/dev/voidcraft/adapter/vs/client/camera/CameraCollisionGeometry.java	217	217	other	keep	Keeps the chase camera out of walls; pure geometry
+modules/voidcraft-adapter-vs-client/src/main/java/dev/voidcraft/adapter/vs/client/camera/VsChaseCameraCollision.java	51	57	other	rework	The same camera against ships; asks the new engine for ship blocks
+modules/voidcraft-adapter-vs-client/src/main/java/dev/voidcraft/adapter/vs/client/mixin/VsPacketClientThreadMixin.java	-	25	crash	scrap	Moves the old engine's client packets to the client thread
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/RangeDigest.java	-	72	crash	rework	Exact block digest between samples; useful for save checks, tied to the old range today
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/ShipWeather.java	-	25	crash	scrap	Guards the old engine's rain check against unloaded chunks
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/TerrainSectionBounds.java	-	46	crash	keep	Tight box of the ground that can reach a section, from the height map; no engine in it
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsAirSample.java	-	39	crash	scrap	Reads the old engine's drag for diagnostics
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsBlockCollisionShapes.java	20	20	other	scrap	Reads a hull block's shape through Valkyrien Skies
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsCollisionBodies.java	427	442	crash	scrap	The Valkyrien Skies half of the crash range
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsCollisionGeometry.java	239	381	crash	scrap	Reads hull shapes out of Valkyrien Skies chunks
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsCollisionSettings.java	42	42	crash	scrap	The Valkyrien Skies half of the crash range
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsContactDispatch.java	-	146	crash	scrap	Switches the old engine's own contacts off for one pair and takes over its force queue
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsContactFilters.java	-	393	crash	scrap	Switches the old engine's own contacts off for one pair and takes over its force queue
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsHullSurvey.java	-	64	crash	scrap	Copies two hulls out of Valkyrien Skies chunks before they touch
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsNativeContacts.java	105	105	crash	scrap	Records the old engine's own contact events
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsPairContact.java	-	141	crash	scrap	Runs the take-over solver for one prepared pair inside a Valkyrien Skies physics step
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsPairDriver.java	-	157	crash	scrap	Runs the take-over solver for one prepared pair inside a Valkyrien Skies physics step
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsShipAdapter.java	3639	3771	uses	scrap	The whole Valkyrien Skies adapter goes in Phase 8
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsSurvivor.java	-	54	crash	scrap	Corrects the old engine for blocks it still counts in a ship's mass
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ClassicCompression.java	-	252	crash	scrap	Copies how the old default backend integrates and stores a ship's spin
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ClassicInertia.java	-	105	crash	scrap	Copies how the old default backend integrates and stores a ship's spin
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ContactBuild.java	-	62	crash	scrap	Prepares the index for one surveyed pair on a worker
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ContactEdits.java	-	143	crash	scrap	Hands broken blocks from the take-over solver to the server; the engine's own block commit replaces it
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ContactFrames.java	-	173	crash	scrap	Hands bent shapes from the take-over solver to the sender
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ContactIndex.java	-	76	crash	scrap	Contact index inside the take-over solver
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ContactMaterial.java	-	136	crash	rework	Crush strength and slip strength per block; goes into the one material table
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ContactSolver.java	-	3029	crash	scrap	Solves one prepared pair, or one ship on soil, inside the old engine's integration steps; it cannot join three ships, ground, shields and docking in one solve, which Phase 2 needs
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/EditWindow.java	-	105	crash	scrap	Hands broken blocks from the take-over solver to the server; the engine's own block commit replaces it
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/Envelope.java	-	313	crash	scrap	Decides when a pair may be handed back to the old engine
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ForceWindow.java	-	140	crash	scrap	Collects the forces the old engine queued for a step
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/HostLoads.java	-	105	crash	scrap	Collects the forces the old engine queued for a step
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/Manifold.java	-	150	crash	scrap	Contact point records of the take-over solver
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ReceiptOrder.java	-	98	crash	scrap	Hands broken blocks from the take-over solver to the server; the engine's own block commit replaces it
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ShedMass.java	-	257	crash	rework	Keeps the motion energy broken blocks carry away; the new solver needs that sum, without the old engine's single inertia number
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ShipArchive.java	-	207	crash	scrap	Bookkeeping of the take-over solver for one pair
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ShipBuild.java	-	190	crash	scrap	Prepares the index for one surveyed pair on a worker
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/ShipContact.java	-	421	crash	scrap	Bookkeeping of the take-over solver for one pair
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/StepResult.java	-	11	crash	scrap	Bookkeeping of the take-over solver for one pair
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/Support.java	-	294	crash	scrap	Separate balance test for a ship at rest; the one contact rule has to hold a resting ship by itself
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/TerrainBuild.java	-	90	crash	scrap	Prepares the index for one surveyed pair on a worker
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/contact/TerrainCapture.java	-	139	crash	rework	Copies loaded ground near a falling ship on the server thread, within a budget, for another thread to read
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/mixin/ShipWeatherMixin.java	-	54	crash	scrap	Guards the old engine's rain check against unloaded chunks
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/mixin/VsContactQueueMixin.java	-	55	crash	scrap	Switches the old engine's own contacts off for one pair and takes over its force queue
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/VoidcraftBootstrap.java	5816	5845	uses	rework	Wires the old crash drivers in; wires the solver's results in instead
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/bugreport/BugRecorderService.java	300	300	uses	keep	Passes crash events to the recorder
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/CollisionConfigHolder.java	119	119	crash	keep	Reads the server's crash settings once and refuses a bad file
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/CollisionRange.java	419	468	crash	rework	The in-game crash range; Phase 3 needs one, driving the new engine
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/CollisionReportWriter.java	63	63	crash	keep	Writes range reports off the server thread
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/ContactEpisodeRuntime.java	408	422	crash	scrap	Loads, feeds and saves the contact episode book
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/CrewEffectsHook.java	193	193	crash	keep	Applies what a crash did to each player aboard; only where the jolt comes from changes
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/FabricTerrainFracture.java	-	92	crash	rework	Breaks a world block after asking claim protection; the solver's ground damage must go through it
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/SensedCollisionContacts.java	58	58	crash	keep	Collision warning from what the crew's sensors hold
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/SoftContactGrants.java	164	164	crash	rework	Only docking and bay launches through a shield still need to say so; the rest softened crashes the new rule softens by itself
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/WorldTerrainProbe.java	69	47	crash	keep	Looks for loaded ground ahead for the Helm's warning
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/presentation/CollisionEventProjection.java	124	124	crash	keep	Sends each crash event only to players who could have seen it
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/presentation/DentProjection.java	132	132	crash	rework	Sends cracks at world block positions; the new ship drawing has to place them on the hull
+modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionClientSettings.java	76	76	crash	keep	The player's crash sound and shake settings
+modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionEffectPlan.java	116	148	crash	keep	Turns one crash event into a bounded number of particles
+modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionScrapeLoops.java	178	178	crash	keep	Starts and always ends the grinding sound of a scrape
+modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionShake.java	104	104	crash	keep	Shakes the view from what the player felt
+modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionSoundPlan.java	222	256	crash	keep	Chooses the sound for one crash event
+modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionVoiceGate.java	141	144	crash	keep	Limits how many crash sounds play at once
+modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/DebrisPass.java	-	24	crash	keep	Predicts a near miss of a cosmetic fragment for its sound
+modules/voidcraft-contract/src/main/java/dev/voidcraft/contract/collision/CollisionEventProjection.java	67	70	crash	keep	The crash event as a client is told it
+modules/voidcraft-contract/src/main/java/dev/voidcraft/contract/collision/CollisionEventWire.java	158	161	crash	keep	Strict, bounded packet format that names no engine
+modules/voidcraft-contract/src/main/java/dev/voidcraft/contract/collision/CrewJoltWire.java	70	70	crash	keep	Strict, bounded packet format that names no engine
+modules/voidcraft-contract/src/main/java/dev/voidcraft/contract/collision/MalformedCollisionEventPayloadException.java	17	17	crash	keep	Refusal of a bad crash packet
+modules/voidcraft-diagnostics/src/main/java/dev/voidcraft/diagnostics/bugreport/CollisionBugTrace.java	53	53	crash	rework	Puts crash events in the Bug Recorder; today it reads the episode book
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionBodyPort.java	59	72	crash	rework	The range's way to launch and read ships; the new engine implements it
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionCommand.java	123	129	crash	keep	Range commands, test ground and launch angles; no engine in them
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionCueBook.java	132	192	crash	rework	The per-tick cap stays; the half that builds an event from the old damage plan is rewritten
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionFixtures.java	85	85	crash	keep	Range commands, test ground and launch angles; no engine in them
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionGeometryPort.java	32	50	crash	rework	Reads one block's shape; becomes a read of the frozen ship view
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionInspector.java	149	158	crash	scrap	Prints the episode book
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionLaunch.java	18	24	crash	keep	Range commands, test ground and launch angles; no engine in them
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionMaterialPort.java	40	40	crash	keep	Reads a block's type, hardness and shape for the material table
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionObservations.java	51	51	crash	rework	Bounded queue of recorded physics steps for the range
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionResponse.java	28	28	crash	scrap	Decides whether a contact was real from how the ship moved afterwards
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionStatistics.java	105	105	crash	rework	Keep the counters and tick times; count the new solver's contacts
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionStepRing.java	111	229	crash	scrap	Finds contacts after the step, from two poses; the new solver knows its contacts
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionSweep.java	334	400	crash	scrap	Finds contacts after the step, from two poses; the new solver knows its contacts
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionWarning.java	190	190	crash	keep	Helm's collision warning from sensed contacts and ground
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CollisionWitnessTracker.java	1305	2116	crash	scrap	Finds contacts after the step, from two poses; the new solver knows its contacts
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactAuthorizations.java	404	404	crash	scrap	A list of contacts excused from damage; under the one rule a gentle touch breaks nothing
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactCrushPlanner.java	582	610	crash	scrap	Works out crushed blocks a tick after the hit, apart from the push that slowed the ship
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactCrushTick.java	75	75	crash	scrap	Works out crushed blocks a tick after the hit, apart from the push that slowed the ship
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactCrushView.java	104	104	crash	scrap	Works out crushed blocks a tick after the hit, apart from the push that slowed the ship
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactDamagePlan.java	298	329	crash	rework	The all-or-nothing change to one hull that the commit phase takes; the solver fills it instead
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactEpisodeBook.java	1795	2145	crash	scrap	Energy ledger that shares out one hit's work after the event; the solver spends work as it does it
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactFootprint.java	131	239	crash	scrap	Works out crushed blocks a tick after the hit, apart from the push that slowed the ship
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactPatch.java	278	368	crash	scrap	Works out crushed blocks a tick after the hit, apart from the push that slowed the ship
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactPolarization.java	-	79	crash	rework	Polarized plating pays for part of a hit; becomes extra strength in the solver
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactResponsibility.java	53	53	crash	keep	Says who rammed whom, for claim and team protection
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactSliceCoordinator.java	427	465	crash	scrap	Commits one hit to two separately saved ships; one group's results are applied together
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactSliceJournal.java	256	331	crash	scrap	Commits one hit to two separately saved ships; one group's results are applied together
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ContactTiles.java	-	117	crash	scrap	Works out crushed blocks a tick after the hit, apart from the push that slowed the ship
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CoupledCrushFront.java	179	192	crash	scrap	Splits a finished amount of work between two hulls; the solver decides it block by block
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CrewEffects.java	127	127	crash	keep	What a change in the ship's motion does to each crew member after the dampers
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CrewJolt.java	222	222	crash	keep	What a change in the ship's motion does to each crew member after the dampers
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/CrewPulseLedger.java	50	50	crash	keep	What a change in the ship's motion does to each crew member after the dampers
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/DentPresenter.java	159	159	crash	keep	Walks stored block damage and picks a crack stage; reads no contact
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/GroundContactColumns.java	146	269	crash	scrap	Ship against ground after the event
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/GroundContactPolicy.java	164	164	crash	scrap	Ship against ground after the event
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/GroundCrashDriver.java	740	857	crash	scrap	Ship against ground after the event
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/HelmCollisionWatch.java	125	125	crash	keep	Helm's collision warning from sensed contacts and ground
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ImpactBudget.java	-	140	crash	scrap	Caps the damage by the motion the old engine actually took away
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ImpactReport.java	104	106	crash	keep	The words a Helm seat reads after a hit
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/KineticShieldBarrier.java	635	635	crash	rework	The drain, frequency and pass-through rules stay; the push becomes a shield contact in the solver
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/LocalSupport.java	120	120	crash	scrap	Guesses how well a block is backed; the solver loads the blocks behind it directly
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ShipContactColumns.java	151	198	crash	scrap	Ship against ship after the event
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/ShipCrashDriver.java	808	944	crash	scrap	Ship against ship after the event
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/SlideMeasure.java	65	67	crash	scrap	Measures a slide from two poses
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/StructuralFront.java	-	281	crash	scrap	Adds crush behind the surface to the old drivers; the solver does this in the same push
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/StructuralShock.java	255	255	crash	rework	How shock travels to nearby components stays; its strength comes from the solver
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/TerrainFracture.java	-	184	crash	scrap	Works out broken ground after the event
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/collision/YieldContact.java	-	152	crash	scrap	Adds crush behind the surface to the old drivers; the solver does this in the same push
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/damage/ContactDamageRequest.java	41	44	crash	rework	The request that carries a crash into the damage engine; loses its episode fields
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/damage/DamageEngine.java	1584	1629	uses	keep	Commits crash damage with weapon damage; the crash input changes
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/damage/DamagePipeline.java	1261	1262	uses	keep	Commits crash damage with weapon damage; the crash input changes
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/damage/MechanicalCellDamage.java	109	109	crash	rework	Maps lost strength to stored block condition and component health; the yield test moves to the solver
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/damage/MechanicalMaterialCatalog.java	142	142	crash	rework	Yield pressures, crush work and grip per block; the start of the one table, which must add weight
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/damage/SupportPartitions.java	-	335	crash	rework	Search for pieces cut loose, spread over ticks; Phase 2 searches only near the break
+modules/voidcraft-domain/src/main/java/dev/voidcraft/domain/drone/DroneCollision.java	102	102	other	keep	Not crash code: drone paths and block shapes for walking
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/block/BlockCollisionBox.java	19	19	other	keep	Not crash code: drone paths and block shapes for walking
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionCalibration.java	50	50	crash	keep	The one exchange rate from joules to game energy; a shield still pays for a hit with it
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionCaps.java	80	80	crash	rework	The episode caps go; caps counted in contacts replace them
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionConfig.java	116	118	crash	rework	The kill switch, dimensions and strict reading stay; the per-issue switches shrink
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionConfigFiles.java	57	57	crash	keep	Leaves crashes off when the file is bad and says where each value came from
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionConfigLoad.java	106	106	crash	keep	Leaves crashes off when the file is bad and says where each value came from
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionConfigParser.java	205	205	crash	rework	The kill switch, dimensions and strict reading stay; the per-issue switches shrink
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionCue.java	121	134	crash	keep	What one crash moment looks like: ship-local point, direction, strength and material
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionDimension.java	43	43	crash	keep	Names the dimensions crashes may be enabled in
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionGate.java	79	79	crash	rework	The kill switch, dimensions and strict reading stay; the per-issue switches shrink
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionLayerKind.java	11	11	crash	keep	The one exchange rate from joules to game energy; a shield still pays for a hit with it
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CollisionWitness.java	137	137	crash	scrap	Evidence of a contact taken from two poses
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/ContactAuthorization.java	115	115	crash	scrap	Record of a contact excused from damage
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/ContactBody.java	108	108	crash	rework	Speed of a point on a hull, effective weight and the ideal push between two solid bodies; the solver needs the first two, and its exact worked examples can check it
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/ContactEpisodeCodec.java	393	464	crash	scrap	Saved form of the energy ledger
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/ContactInput.java	78	78	crash	scrap	Inputs, results and energy cap of the old single-contact answer
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/ContactMath.java	526	526	crash	rework	Speed of a point on a hull, effective weight and the ideal push between two solid bodies; the solver needs the first two, and its exact worked examples can check it
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/ContactObservation.java	29	29	crash	scrap	Evidence of a contact taken from two poses
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/ContactSolution.java	51	51	crash	scrap	Inputs, results and energy cap of the old single-contact answer
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/ContactTrace.java	176	176	crash	scrap	Inputs, results and energy cap of the old single-contact answer
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/ContactWorkBudget.java	62	62	crash	scrap	Inputs, results and energy cap of the old single-contact answer
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/CrushProgress.java	-	49	crash	scrap	Saved progress of the old crush front
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/DeformationStage.java	35	35	crash	keep	Names dented and crushed from the one stored block condition
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/EpisodeId.java	57	57	crash	rework	Effects, sounds and crew jolts need one id for one crash; it stops being a ledger key
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/EpisodeReason.java	43	43	crash	scrap	Saved form of the energy ledger
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/EpisodeRecord.java	277	306	crash	scrap	Saved form of the energy ledger
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/EpisodeState.java	52	52	crash	scrap	Saved form of the energy ledger
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/Joules.java	20	20	crash	keep	The one exchange rate from joules to game energy; a shield still pays for a hit with it
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/MechanicalMaterialProfile.java	69	69	crash	rework	Yield pressures, crush work and grip per block; the start of the one table, which must add weight
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/MechanicalToGameEnergy.java	168	168	crash	keep	The one exchange rate from joules to game energy; a shield still pays for a hit with it
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/MechanicalWork.java	59	59	crash	scrap	Crushes one cell against a finished amount of work
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/ScrapeMath.java	158	158	crash	scrap	Shares out sliding work after the event; grip moves to the table
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/collision/WorkLedger.java	187	191	crash	scrap	Saved form of the energy ledger
+modules/voidcraft-model/src/main/java/dev/voidcraft/model/damage/SupportCut.java	-	41	crash	scrap	Saves an unfinished search for loose pieces; the engine splits a ship in the commit that cuts her
+modules/voidcraft-persistence/src/main/java/dev/voidcraft/persistence/collision/FileContactEpisodeStore.java	187	187	crash	scrap	Files for the episode book, the bent shapes and the two-ship commit
+modules/voidcraft-persistence/src/main/java/dev/voidcraft/persistence/collision/FileContactGeometry.java	-	86	crash	scrap	Files for the episode book, the bent shapes and the two-ship commit
+modules/voidcraft-persistence/src/main/java/dev/voidcraft/persistence/collision/FileContactSliceJournal.java	266	298	crash	scrap	Files for the episode book, the bent shapes and the two-ship commit
+modules/voidcraft-replication/src/main/java/dev/voidcraft/replication/bridge/HelmWarnings.java	24	24	uses	keep	Helm's warning and last-impact line
+modules/voidcraft-replication/src/main/java/dev/voidcraft/replication/bridge/RecentImpacts.java	68	78	uses	keep	Helm's warning and last-impact line
