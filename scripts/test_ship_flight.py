@@ -510,7 +510,7 @@ class FakeServer:
 
     def __init__(self, ships):
         self.ships, self.lines, self.coming, self.step, self.tick = ships, [], [], 1000, 5000
-        self.sent, self.asked, self.scenario = [], 0, None
+        self.sent, self.asked, self.scenario, self.laid = [], 0, None, 0
 
     def out(self, text):
         self.coming.append(f"[08:10:22] [Server thread/INFO] (Minecraft) {text}")
@@ -533,19 +533,21 @@ class FakeServer:
         if said[0] == "forceload":
             pass
         elif said[:3] == ["voidcraftdev", "ship", "spawn"]:
-            self.out(f"[SPAWN] Halcyon spawned as ship#1 at cell({said[4]}, {said[5]}, {said[6]}): 64 components")
+            self.out(f"[SPAWN] {said[3]} built: {self.laid} blocks, 64 components discovered")
+            self.out(f"[SPAWN] {said[3]} spawned as ship#1 at cell({said[4]}, {said[5]}, {said[6]}): 64 components")
         elif said[:3] == ["voidcraftdev", "scenario", "status"]:
             # Built on the third time of asking, as a real one takes its time.
             self.asked += 1
             state = "RUNNING" if self.asked > 2 else "SETUP"
             self.out(f"Scenario TOW (tow, run 1): {state}, 90 ticks (4.5 s)")
-            self.out("Ships: Tug=ship#11, Drone=ship#12, Corvette=ship#13")
+            self.out("Ships: USS Cosco=ship#1" if self.scenario == "sandbox"
+                     else "Ships: Tug=ship#11, Drone=ship#12, Corvette=ship#13")
         elif said[:3] == ["voidcraftdev", "scenario", "stop"]:
             self.scenario = None
             self.out("Cleanup complete: ships, pads, force-loads and the observer were returned.")
         elif said[:2] == ["voidcraftdev", "scenario"]:
             self.scenario = said[2]
-            self.out("Starting scenario TOW")
+            self.out(f"The USS Cosco is yours: {self.laid} blocks, 14 decks" if self.laid else "Starting scenario TOW")
         elif said[:3] == ["voidcraftdev", "ship", "copy"]:
             self.out(f"[SPAWN COPY] Copy of ship#{said[3]} spawned as ship#1 at cell(7000, -58, 4000): 40 components"
                      if self.scenario and self.asked > 2 else "nothing to copy")
@@ -554,8 +556,10 @@ class FakeServer:
         elif said[1] == "helm":
             self.ships[int(said[2]) - 1].told = said[3]
         elif said[1] == "lint":
+            blocks = self.ships[int(said[2]) - 1].blocks
             self.out("[FAIL] class.blocks: authored blocks expected 25,000 for ADR-0003 class; found"
-                     f" {self.ships[int(said[2]) - 1].blocks:,}")
+                     f" {blocks:,}" if blocks < 100_000 else "[WARN] class.blocks: authored blocks not published;"
+                     " ADR-0003 target 25,000 cannot be checked")
         else:
             for text in self.ships[int(said[3]) - 1].block(self.step, self.tick):
                 self.out(text)
@@ -606,6 +610,32 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual(("tow-corvette", 1), (subject.name, subject.number))
         orders = [sent for sent in server.sent if not re.search("forceload|status", sent)]
         self.assertEqual([TOW, "voidcraftdev ship copy 13", "voidcraftdev scenario stop"], orders)
+
+    def test_a_hull_too_large_to_count_is_recorded_with_the_blocks_her_builder_laid(self):
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("bastion", blocks=203_411)])
+        server.laid = 203_410
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+            subject = record.identify(server, record.spawn(server, "bastion", "SPACE", 0, 900))
+            record.fly(server, [subject], 1, COMMIT, MODULES)
+        flown, = flight.read_log(server.lines)
+        self.assertEqual((203_410, False), (flown.blocks, flown.counted))
+        with tempfile.TemporaryDirectory() as folder:
+            flight.write_raw(pathlib.Path(folder) / "raw", flown)
+            self.assertFalse(flight.read_raw(pathlib.Path(folder) / "raw").counted)
+        flown.run = 2
+        made = flight.recording("bastion", [*flight.read_log(server.lines), flown])
+        self.assertFalse(made["environments"]["space"]["blocks_counted"])
+        self.assertTrue(recording()["environments"]["space"]["blocks_counted"])
+
+    def test_a_scenarios_flagship_is_flown_where_she_stands(self):
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("cosco", blocks=1_180_264)])
+        server.laid = 1_180_000
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+            subject = record.identify(server, record.spawn(server, "cosco", "ATMOSPHERE", 0, 900))
+        self.assertEqual((1, 1_180_000, False), (subject.number, subject.blocks, subject.counted))
+        self.assertEqual([], [sent for sent in server.sent if "copy" in sent or "scenario stop" in sent])
 
     def test_every_ship_is_either_spawned_or_copied_out_of_a_scenario(self):
         record = load("ship-flight-baseline")
