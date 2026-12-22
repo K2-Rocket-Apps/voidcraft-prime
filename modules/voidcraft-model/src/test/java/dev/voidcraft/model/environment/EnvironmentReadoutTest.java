@@ -54,6 +54,25 @@ class EnvironmentReadoutTest {
     }
 
     @Test
+    @DisplayName("a flare is warned on the bridge and shown with its countdown")
+    void flareWarning() {
+        ShipEnvironmentBook book = new ShipEnvironmentBook();
+        ShipKey ship = new ShipKey(2);
+        var context = new ExposureContext(0.0, Optional.of(new FlareStatus(
+                new dev.voidcraft.model.celestial.CelestialKey("voidcraft", "sol"), FlareStatus.Stage.WARNING, 600L,
+                1_000, 1_000)), 250, 1.0, 0.0, 0.0, java.util.OptionalDouble.empty());
+        book.sample(ship, 20L, new StellarExposure(1.0, 1_000, Optional.empty(), 0.0, Optional.empty(), context),
+                EnvironmentProtection.NONE, tuning);
+        EnvironmentReadout readout = EnvironmentReadout.of(book.reading(ship).orElseThrow(), tuning);
+        assertEquals(Optional.of(EnvironmentReadout.Severity.CAUTION), readout.flareSeverity());
+        assertEquals(250, readout.shadowPermille());
+        int[] words = readout.words();
+        assertEquals(1, words[EnvironmentReadout.WORD_FLARE]);
+        assertEquals(30, words[EnvironmentReadout.WORD_FLARE_SECONDS]);
+        assertEquals(250, words[EnvironmentReadout.WORD_SHADOW_PERMILLE]);
+    }
+
+    @Test
     @DisplayName("warnings follow the bands, and radiation warns only while the crew is being irradiated")
     void warnings() {
         EnvironmentReadout hot = sample(50.0, EnvironmentProtection.NONE, Optional.empty());
