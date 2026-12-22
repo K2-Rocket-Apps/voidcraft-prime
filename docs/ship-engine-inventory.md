@@ -8,7 +8,7 @@ Phase 8: the game still runs on VS, and those files are still what makes it work
 |---|---|---|
 | [`vs-patches.tsv`](ship-engine-inventory/vs-patches.tsv) | Every change VS 2.4.11 makes to Minecraft or to another mod | 342 |
 | [`voidcraft-mixins.tsv`](ship-engine-inventory/voidcraft-mixins.tsv) | Every change Voidcraft itself makes, and whether VS is the reason | 88 |
-| [`collision-sources.tsv`](ship-engine-inventory/collision-sources.tsv) | Every crash source file on `develop` and on pull request #996, and the files that use them | 179 |
+| [`collision-sources.tsv`](ship-engine-inventory/collision-sources.tsv) | Every crash source file on `develop` and on pull request #996, and the files that use them | 182 |
 
 The files are tab-separated, with one header line, and open in any spreadsheet. The totals on this page were counted
 when the lists were made. Where the two differ, the lists are right.
