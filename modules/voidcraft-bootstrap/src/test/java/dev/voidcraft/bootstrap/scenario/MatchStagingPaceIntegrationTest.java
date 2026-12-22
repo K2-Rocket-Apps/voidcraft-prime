@@ -58,7 +58,7 @@ class MatchStagingPaceIntegrationTest {
         int ticks = 0;
         while (rig.runtime.state() == MatchState.STAGING) {
             String waitedFor = step();
-            for (ScenarioShip ship : rig.runtime.run().orElseThrow().context().ships()) {
+            for (ScenarioShip ship : ships()) {
                 read.reactors(ship.key()).values().forEach(core -> assertEquals(ReactorMode.RUNNING,
                         core.state().mode(), ship.name() + "'s core, waiting for " + waitedFor + ": " + core.state()));
             }
@@ -85,6 +85,38 @@ class MatchStagingPaceIntegrationTest {
         }
         assertEquals(22, asks, "ten times and once more, for each of the two");
         rig.until(MatchState.COUNTDOWN, MatchDefinition.STAGING_WATCHDOG_TICKS);
+    }
+
+    @Test
+    @DisplayName("a ship's shipyard is forced in a tick that neither finds her nor puts a block into her")
+    void aShipyardIsForcedInATickOfItsOwn() {
+        rig.start(OptionalInt.empty());
+        List<List<String>> forcedIn = new ArrayList<>();
+        while (rig.runtime.state() == MatchState.STAGING) {
+            int forced = rig.stage.forcedInBackground();
+            int ships = ships().size();
+            int blocks = blocks();
+            rig.harness.step(null);
+            if (rig.stage.forcedInBackground() > forced && !ships().isEmpty()) {
+                forcedIn.add(rig.runtime.run().orElseThrow().enteredLastTick());
+                assertEquals(ships, ships().size(), "ships, in the tick that forced " + forcedIn);
+                assertEquals(blocks, blocks(), "blocks, in the tick that forced " + forcedIn);
+            }
+            rig.runtime.recordWholeTick(QUICK);
+        }
+        assertEquals(MatchState.COUNTDOWN, rig.runtime.state(), rig.runtime.status().toString());
+        assertEquals(List.of(List.of("endeavour-a1-fit"), List.of("endeavour-b1-fit")), forcedIn);
+    }
+
+    private List<ScenarioShip> ships() {
+        return rig.runtime.run().orElseThrow().context().ships();
+    }
+
+    /** @return how many blocks all of the match's ships have */
+    private int blocks() {
+        return ships().stream().mapToInt(ship -> rig.harness.world.blocks()
+                .occupiedBlockCountOf(rig.harness.world.directory().resolve(ship.key()).orElseThrow())
+                .orElseThrow()).sum();
     }
 
     /** Runs a tick, and answers the step staging waits for after it. */
