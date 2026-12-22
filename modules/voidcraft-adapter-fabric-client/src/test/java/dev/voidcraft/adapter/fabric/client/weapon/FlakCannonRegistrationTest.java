@@ -8,13 +8,12 @@ import dev.voidcraft.adapter.fabric.weapon.FlakCannonBlock;
 import dev.voidcraft.adapter.fabric.weapon.WeaponMountBlock;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
 import dev.voidcraft.client.weapon.FlakTurretMotion;
-import dev.voidcraft.domain.component.GradedBlocks;
-import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.ComponentGrade;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.core.Direction;
@@ -77,8 +76,9 @@ class FlakCannonRegistrationTest {
     void everyRegisteredFlakCannonResolvesToItsClass() {
         Map<String, ComponentGrade> expected = new TreeMap<>();
         Map<String, ComponentGrade> resolved = new TreeMap<>();
-        for (ComponentGrade grade : WeaponTypes.FLAK_GRADES) {
-            expected.put(GradedBlocks.variant(WeaponTypes.FLAK_CANNON_BLOCK, grade).path(), grade);
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            expected.put(grade == ComponentGrade.STANDARD ? "flak_cannon"
+                    : "flak_cannon_" + grade.name().toLowerCase(Locale.ROOT), grade);
         }
         CANNONS.forEach((path, block) -> resolved.put(path, FlakCannonRenderer.gradeOf(block)));
         assertEquals(expected, resolved, "a cannon with no class here has no turret in the game");
