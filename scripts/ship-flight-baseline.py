@@ -112,6 +112,7 @@ class Subject:
     def __init__(self, name, env, number):
         self.name, self.env, self.number, self.engine = name, env, number, None
         self.blocks, self.counted = None, True
+        self.ground = None  # how to let go of the chunks she was built over
         self.step = self.seen = self.height = None  # `seen`: when the log said she had reached that step
         self.ticks = []  # (server tick, physics step), oldest first
         self.velocities = collections.deque()  # (physics step, velocity), newest last
@@ -138,15 +139,22 @@ class Subject:
 def spawn(server, name, env, index, timeout):
     prefix, x, y, z = PLACES[env]
     x += APART * index * (1 if x > 0 else -1)
-    server.send(f"{prefix}forceload add {x - 120} {z - 120} {x + 120} {z + 120}")
+    around = f"{x - 120} {z - 120} {x + 120} {z + 120}"
+    server.send(f"{prefix}forceload add {around}")
+    subject = build(server, name, env, prefix, f"{x} {y} {z}", timeout)
+    subject.ground = f"{prefix}forceload remove {around}"
+    return subject
+
+
+def build(server, name, env, prefix, at, timeout):
     since = server.mark()
     original = None
     if name in CASTS:
-        original = stage(server, name, f"{prefix}voidcraftdev scenario ", f"{x} {y} {z}", timeout)
+        original = stage(server, name, f"{prefix}voidcraftdev scenario ", at, timeout)
     if name == "cosco":
         return laid(server, Subject(name, env, int(original)), since)
     server.send(f"voidcraftdev ship copy {original}" if original else
-                f"{prefix}voidcraftdev ship spawn {name} {x} {y} {z}")
+                f"{prefix}voidcraftdev ship spawn {name} {at}")
     found = expect(server, r"spawned as ship#(\d+)|\[SPAWN[^]]*\].*(?:FAILED|refused|stopped)|cannot (?:spawn|copy)",
                    timeout, since, f"{name} was not built in {env}")
     if not found.group(1):
@@ -323,6 +331,9 @@ def wait_for_calm(server, subjects, seconds):
 
 def fly(server, subjects, run, commit, modules):
     lift(server, subjects)
+    for subject in subjects:
+        if subject.ground:  # nobody is near it any more, and ticking it is most of what the server does
+            server.send(subject.ground)
     since = server.mark()
     for subject in subjects:
         server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} env={subject.env} run={run}"
