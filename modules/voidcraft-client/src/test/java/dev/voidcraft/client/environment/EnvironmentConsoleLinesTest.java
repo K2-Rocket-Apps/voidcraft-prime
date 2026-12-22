@@ -36,6 +36,11 @@ class EnvironmentConsoleLinesTest {
         words[EnvironmentReadout.WORD_SHELTER_PERMILLE] = 1_000;
         assertEquals("voidcraft.environment.console.shelter",
                 EnvironmentConsoleLines.of(words).get(2).key());
+
+        words[EnvironmentReadout.WORD_HOTTEST_CELSIUS] = 74;
+        EnvironmentConsoleLines.Line room = EnvironmentConsoleLines.of(words).get(2);
+        assertEquals("voidcraft.environment.console.rooms", room.key());
+        assertEquals(List.of("74"), room.args());
     }
 
     @Test

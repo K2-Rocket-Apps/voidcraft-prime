@@ -60,7 +60,7 @@ On branch `cursor/environment-harm-e277`. A due warning, strain, or damage band 
 - [x] A dead component is skipped. Two strikes prefer a sensor and a computer over a thruster and life support.
 - [x] Strain is 1 hit point, acute is 4, notice is 0.
 - [x] Hull energy is submitted as `DamageKind.ENVIRONMENT` with ingress `ENVIRONMENT`, one ray per damage interval, default energy 30.
-- [x] Reactor ambient heat is an explicit `ReactorMath` term. Above the warm band the previous sample's hull degrees above warm enter `heatIn`, and the existing cooling loop rejects them.
+- [x] Reactor ambient heat is an explicit `ReactorMath` term. Above the warning line the previous sample's hull degrees over it enter `heatIn`, shared among the ship's reactors, and the existing cooling loop rejects them.
 - [ ] A live Endeavour losing a sensor under a warning band is ENV-6.
 
 ## ENV-4b and ENV-S — Fixes and sheltered zones

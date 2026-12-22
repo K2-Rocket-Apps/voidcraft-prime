@@ -22,6 +22,9 @@ public final class HullSurvey {
     private static final int PER_ARMOUR = 5;
     private static final int MOST = 900;
 
+    /** Answered for a cell that could not be read: its ray is dropped. */
+    public static final BlockTypeId UNREAD = new BlockTypeId("voidcraft", "unread");
+
     /** The most cells one survey reads. */
     public static final int MAX_READS = 6 * GRID * GRID * DEPTH;
 
@@ -60,8 +63,10 @@ public final class HullSurvey {
                         cell[axis] = side == 0 ? min[axis] + step : max[axis] - step;
                         Optional<BlockTypeId> block = solidAt.apply(new BlockCell(cell[0], cell[1], cell[2]));
                         if (block.isPresent()) {
-                            total += stops(catalog, block.get(), basePermille);
-                            rays++;
+                            if (!UNREAD.equals(block.get())) {
+                                total += stops(catalog, block.get(), basePermille);
+                                rays++;
+                            }
                             break;
                         }
                     }

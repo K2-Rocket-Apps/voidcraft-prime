@@ -44,6 +44,7 @@ public final class CompartmentHeat {
     }
 
     private final Map<Long, Double> celsius = new HashMap<>();
+    private double mean = Double.NaN;
 
     /**
      * Steps every room.
@@ -103,6 +104,19 @@ public final class CompartmentHeat {
         }
         celsius.clear();
         celsius.putAll(next);
+        double heated = 0.0;
+        long cells = 0;
+        for (Room room : kept) {
+            long volume = Math.max(1, room.volume());
+            heated += next.get(room.id()) * volume;
+            cells += volume;
+        }
+        mean = cells == 0 ? Double.NaN : heated / cells;
+    }
+
+    /** The volume-weighted temperature of the stepped rooms, which is the ship's interior; empty with no rooms. */
+    public OptionalDouble meanRoom() {
+        return Double.isNaN(mean) ? OptionalDouble.empty() : OptionalDouble.of(mean);
     }
 
     /**

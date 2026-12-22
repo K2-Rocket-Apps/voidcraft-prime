@@ -126,6 +126,7 @@ final class SystemReadTools {
                 .put("crewDoseNanoGray", r.doseNanoGray())
                 .put("hullCelsius", Math.round(r.hullCelsius()))
                 .put("interiorCelsius", Math.round(r.interiorCelsius()))
+                .put("hottestRoomCelsius", Math.round(r.hottestCelsius()))
                 .put("heatShieldPercent", r.thermalBlockPermille() / 10)
                 .put("radiationShieldPercent", r.radiationBlockPermille() / 10)
                 .put("heat", words(r.hullBand()))

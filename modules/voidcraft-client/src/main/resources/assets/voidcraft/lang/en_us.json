@@ -3694,6 +3694,7 @@
   "voidcraft.engineering.emergency.counts": "Starved: %s   Networks: %s   Auto ties: %s   Overrides: %s",
   "voidcraft.environment.console.outside": "SUN %sx   OUTSIDE %s nGy/s   CREW %s nGy/s",
   "voidcraft.environment.console.hull": "HULL %s C %s   INSIDE %s C   SHIELDS STOP %s%% HEAT %s%% RAD",
+  "voidcraft.environment.console.rooms": "HOTTEST ROOM %s C",
   "voidcraft.environment.console.shelter": "SHELTERED %s%%",
   "voidcraft.environment.console.flare_warning": "SOLAR FLARE IN %s s",
   "voidcraft.environment.console.flare_active": "SOLAR FLARE  %s s LEFT",

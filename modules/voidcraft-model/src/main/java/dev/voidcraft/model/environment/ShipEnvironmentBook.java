@@ -160,6 +160,31 @@ public final class ShipEnvironmentBook {
     }
 
     /**
+     * Writes the interior temperature the compartment step reached over the last sample's single figure.
+     *
+     * @param ship the ship, ignored when she holds no sample
+     * @param interiorCelsius the volume-weighted room temperature
+     * @param tuning thresholds, for the interior band
+     */
+    public void conducted(ShipKey ship, double interiorCelsius, EnvironmentTuning tuning) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tuning, "tuning");
+        Held found = held.get(ship);
+        if (found == null || found.sample().isEmpty()) {
+            return;
+        }
+        EnvironmentTick last = found.sample().get();
+        double interior = Math.min(tuning.maxCelsius(), Math.max(0.0, interiorCelsius));
+        ShipThermalState thermal = ShipThermalState.atCelsius(last.thermal().hullCelsius(), interior);
+        EnvironmentTick updated = new EnvironmentTick(
+                thermal, last.dose(), last.solarMultiples(), last.doseRateNanoGrayPerSecond(), last.shieldGameWatts(),
+                last.hullBand(), ThermalBand.of(thermal.interiorCelsius(), tuning), last.radiationBand(), last.harm());
+        held.put(ship, new Held(
+                thermal, found.dose(), found.sampledAt(), found.exposure(), found.protection(),
+                Optional.of(updated)));
+    }
+
+    /**
      * The last sample stored for a ship, including the exposure and the shield block that produced it.
      *
      * @param ship the ship

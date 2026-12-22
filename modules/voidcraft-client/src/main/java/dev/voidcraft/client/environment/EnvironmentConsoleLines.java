@@ -58,6 +58,11 @@ public final class EnvironmentConsoleLines {
                 Integer.toString(words[EnvironmentReadout.WORD_INTERIOR_CELSIUS]),
                 Integer.toString((words[EnvironmentReadout.WORD_THERMAL_BLOCK] + 5) / 10),
                 Integer.toString((words[EnvironmentReadout.WORD_RADIATION_BLOCK] + 5) / 10)), severity));
+        // Only said when some room is warmer than the ship's interior as a whole.
+        int hottest = words[EnvironmentReadout.WORD_HOTTEST_CELSIUS];
+        if (hottest > words[EnvironmentReadout.WORD_INTERIOR_CELSIUS]) {
+            lines.add(new Line("voidcraft.environment.console.rooms", List.of(Integer.toString(hottest)), severity));
+        }
         int sheltered = words[EnvironmentReadout.WORD_SHELTER_PERMILLE];
         if (sheltered > 0) {
             lines.add(new Line("voidcraft.environment.console.shelter",

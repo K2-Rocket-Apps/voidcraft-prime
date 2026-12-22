@@ -175,6 +175,10 @@ public final class ReactorThermalSystem
         Map<PowerNodeId, ReactorStatus> statuses = new LinkedHashMap<>();
         List<PowerNodeId> order = new ArrayList<>(states.keySet());
         order.sort(Comparator.comparingLong(PowerNodeId::value));
+        // The hull's heat is one load on the ship, shared among the reactors that are stepping.
+        int hullHeat = externalHeat.getOrDefault(ship.ship(), 0);
+        int sharing = (int) order.stream().filter(published.contributions()::containsKey).count();
+        int shared = 0;
         for (PowerNodeId node : order) {
             PowerNodeContribution contribution = published.contributions().get(node);
             if (contribution == null) {
@@ -191,7 +195,7 @@ public final class ReactorThermalSystem
                     contribution.declaredCapacity(),
                     utilized.getOrDefault(node, 0),
                     flushRequested,
-                    externalHeat.getOrDefault(ship.ship(), 0));
+                    hullHeat / sharing + (shared++ < hullHeat % sharing ? 1 : 0));
             states.put(node, result.next());
             if (!result.next().equals(before)) {
                 persistDirty.add(ship.ship());
@@ -878,7 +882,7 @@ public final class ReactorThermalSystem
     }
 
     /**
-     * Heat the hull delivers to every reactor on this ship on the next thermal step.
+     * Heat the hull delivers to this ship on the next thermal step, shared among her reactors.
      *
      * <p>The environmental engine sets this from the previous sample, because the thermal step
      * runs before this tick's sample. Zero clears it. The cooling loop rejects the heat the same

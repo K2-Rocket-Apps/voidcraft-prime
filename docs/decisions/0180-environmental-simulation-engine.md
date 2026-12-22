@@ -54,3 +54,9 @@ A hull above the warm band adds heat to `ReactorMath` as an explicit `heatIn` te
 16. **One sample carries them.** Flares scale a star; shadow scales its light by disc coverage; belts add an external particle rate; air sets the base temperature and re-entry adds heat. Planet data, flares, re-entry and cooling come from one data file with a world overlay.
 17. **Cooling is the reactor loop's spare capacity**, read without consuming coolant, so reactor conservation is unchanged. No radiator block was added.
 18. **Compartment temperatures are derived** on the published topology, bounded and unsaved. Harm still follows the hull temperature.
+
+## Amendment 6 — review of the finished engine
+
+19. **Reactors feel heat from the warning line, once per ship.** Amendment 4 charged every reactor the hull's degrees above the warm band (28 C). At Mercury's orbit an unshielded auxiliary reactor, which sheds 24 a tick, took 52 and scrammed within seconds, although that band is documented as slow system wear. The term is now the degrees above the warning line (75 C), shared among the ship's reactors.
+20. **Rooms are the interior.** Where compartments are published, their volume-weighted temperature is the ship's interior temperature; breached rooms settle to the uncooled hull. Harm still follows the hull (Amendment 5 #18).
+21. **Heat is not hostile fire.** An `ENVIRONMENT` hit does not hold back repair drones.

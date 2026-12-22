@@ -313,8 +313,9 @@ public final class EnvironmentHost {
     /**
      * Heat the previous sample's hull delivers to the reactors this tick.
      *
-     * <p>Zero at or below the warm band, and zero when this run has not sampled the ship.
-     * Above warm, the heat is the hull's degrees above warm, rounded.
+     * <p>Zero at or below the warning line, where heat first does harm, and zero when this run has not
+     * sampled the ship. Above it, the heat is the hull's degrees over the line, rounded. It is the ship's
+     * whole load: her reactors share it.
      *
      * @param ship the ship
      * @return the ambient heat, never negative
@@ -327,10 +328,10 @@ public final class EnvironmentHost {
         return runtime.book().reading(ship)
                 .map(reading -> {
                     double hull = reading.sample().thermal().hullCelsius();
-                    if (hull <= tuning.warmCelsius()) {
+                    if (hull <= tuning.warningCelsius()) {
                         return 0;
                     }
-                    return (int) Math.round(hull - tuning.warmCelsius());
+                    return (int) Math.round(hull - tuning.warningCelsius());
                 })
                 .orElse(0);
     }
@@ -629,9 +630,13 @@ public final class EnvironmentHost {
         }
         surveyedAt = tick;
         nextSurvey.put(key, tick + SURVEY_EVERY_TICKS);
-        hulls.put(key, HullSurvey.attenuation(extent.orElseThrow(), cell -> blocks.sample(ship, cell).value()
-                .map(BlockSample::type)
-                .filter(type -> !BlockTypeId.AIR.equals(type)), catalog, tuning.hullAttenuationPermille()));
+        hulls.put(key, HullSurvey.attenuation(extent.orElseThrow(), cell -> {
+            ShipResult<BlockSample> read = blocks.sample(ship, cell);
+            // A cell that cannot be read ends its ray, so what lies behind it is never taken for the skin.
+            return read.isAvailable()
+                    ? read.value().filter(BlockSample::solid).map(BlockSample::type)
+                    : Optional.of(HullSurvey.UNREAD);
+        }, catalog, tuning.hullAttenuationPermille()));
     }
 
     /**
@@ -691,6 +696,7 @@ public final class EnvironmentHost {
                     thermal.interiorCelsius(), runtime.behindHullCelsius(pose, thermal.hullCelsius()),
                     thermal.hullCelsius(), Math.max(0L, since) / 20.0,
                     tuning.interiorTimeConstantSeconds());
+            rooms.get(ship).meanRoom().ifPresent(interior -> runtime.book().conducted(ship, interior, tuning));
         }
     }
 

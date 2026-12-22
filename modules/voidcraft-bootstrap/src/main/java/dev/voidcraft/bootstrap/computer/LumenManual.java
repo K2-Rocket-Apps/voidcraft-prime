@@ -47,9 +47,13 @@ final class LumenManual {
                 + " powered shields block most of the heat and much of the radiation and cost watts; more raised"
                 + " faces block more. Past the warning line the hull loses sensors, computers and life support"
                 + " first; a strong or continuing dose hurts the crew, who heal away from the source. Sheltered"
-                + " zones such as the Cradle Field and match arenas cap sunlight at Earth level. Engineering, the"
-                + " Captain's display and ship_system_status environment show the same numbers; the HULL HEAT and"
-                + " RADIATION warnings can trigger automation rules.");
+                + " zones such as the Cradle Field and match arenas cap sunlight at Earth level. Solar flares are"
+                + " warned before they peak; radiation belts circle some planets; a planet's shadow blocks its star."
+                + " On a world the air sets the hull's temperature and fast flight in it heats the hull. Rooms warm"
+                + " through their walls and doors, and spare reactor cooling keeps them below the hull. A hull past"
+                + " the warning line also loads the reactors. Engineering, the Captain's display, Science with a"
+                + " working sensor array and ship_system_status environment show the same numbers; the HULL HEAT,"
+                + " RADIATION and SOLAR FLARE warnings can trigger automation rules.");
         TOPICS.put("shields", "Shields have six faces: forward, aft, port, starboard, dorsal, ventral. Each face"
                 + " has charge drawn from power; a hit drains the face it lands on and a face at zero collapses and"
                 + " lets damage through to the hull until it recharges. A face can be boosted (overcharged to 130%)"

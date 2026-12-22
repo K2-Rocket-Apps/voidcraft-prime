@@ -128,7 +128,7 @@ class EnvironmentHostTest {
     }
 
     @Test
-    @DisplayName("a hull above the warm band delivers its degrees above warm to the reactors")
+    @DisplayName("a hull above the warning line delivers its degrees over it to the reactors; a warm hull none")
     void ambientHeatFollowsTheHull() {
         EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
         ShipKey ship = new ShipKey(8);
@@ -138,8 +138,14 @@ class EnvironmentHostTest {
         host.runtime().book().restore(ship, ShipThermalState.atCelsius(120.0, 60.0), CrewDoseState.NONE, 20L);
         host.runtime().book().sample(ship, 40L, StellarExposure.NONE, EnvironmentProtection.NONE,
                 EnvironmentTuning.defaults());
-        int heat = host.ambientHeat(ship);
-        assertTrue(heat > 0, "hull still above warm after one cooling sample, heat " + heat);
+        double hull = host.runtime().book().state(ship, EnvironmentTuning.defaults()).hullCelsius();
+        assertEquals((int) Math.round(hull - EnvironmentTuning.defaults().warningCelsius()), host.ambientHeat(ship));
+
+        ShipKey warm = new ShipKey(9);
+        host.runtime().book().restore(warm, ShipThermalState.atCelsius(70.0, 60.0), CrewDoseState.NONE, 20L);
+        host.runtime().book().sample(warm, 40L, StellarExposure.NONE, EnvironmentProtection.NONE,
+                EnvironmentTuning.defaults());
+        assertEquals(0, host.ambientHeat(warm));
     }
 
     @Test
