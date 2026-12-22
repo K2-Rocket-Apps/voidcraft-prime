@@ -326,6 +326,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<ShipKey, Long> clientIds = new HashMap<>();
     /** Metres within which an observer is told of a warp event. */
     public static final double EVENT_RANGE = 16_000;
+    private static final double MILLISECONDS_PER_TICK = 50;
     /** Ticks between assessments of a crewed ship whose drive is at rest (ADR-0171 Amendment 5). */
     public static final int ASSESS_INTERVAL = 20;
     /** Issue #43, ADR-0171 D7: the hazards the server knows, jar and operator overlay. */
@@ -1206,6 +1207,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         // The bubble carries whoever is aboard as the move is made, where they stand now: not who stood where at
         // ENGAGE (Issue #43 review: a rider who walked aft in transit was put back on the bridge, one who stepped off
         // in the spin-up was carried into the corridor, and a restart or a rejoin left people behind).
+        standUpInBubble(handle.get());
         List<Rider> aboard = takeRoster(handle.get());
         rosters.put(move.ship(), aboard);
         LOGGER.info("WARP-ROSTER ship={} into={} riders={}", move.ship(), move.corridor() ? "corridor" : "lane",
@@ -1241,6 +1243,35 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             LOGGER.error("WARP-MOVE ship={} was refused by the engine: {}", move.ship(), refused.getMessage());
             releaseTickets(tickets);
             recovering.put(move.ship(), true);
+        }
+    }
+
+    /**
+     * Whoever in her bubble rides something that is not a ship's seat, a boat or a horse on her deck, is stood up from
+     * it before she is moved, as a planet crossing does. The move carries people and vehicles one by one, a rider
+     * cannot be placed while it rides, and a boat with a player in it is not an entity the bubble counts: apart, both
+     * go with her (ADR-0171 Amendment 7).
+     */
+    private void standUpInBubble(ShipHandle ship) {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
+        if (level == null || frame.isEmpty() || extent.isEmpty()) {
+            return;
+        }
+        WarpCrew.Bubble bubble = bubbleRound(ship.ship(), frame.get(), extent.get());
+        for (ServerPlayer player : level.players()) {
+            if (player.isPassenger() && WarpCrew.aboard(personOf(player), bubble)) {
+                standUp(ship.ship(), player);
+            }
+        }
+    }
+
+    /** Stands a player up from a loose vehicle. A ship's seat keeps them: it is part of its ship and goes with her. */
+    private void standUp(ShipKey ship, ServerPlayer player) {
+        if (player.isPassenger() && ships.shipMountedBy(player).isEmpty()) {
+            LOGGER.info("WARP-STOOD-UP ship={} rider={}", ship, player.getGameProfile().getName());
+            player.stopRiding();
         }
     }
 
@@ -1327,6 +1358,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             WorldPoint at = frame.toWorld(rider.local());
             if (rider.player()) {
                 ServerPlayer player = server.getPlayerList().getPlayer(rider.id());
+                if (player != null) {
+                    // Back in the boat while the engine moved her: neither would be placed.
+                    standUp(ship, player);
+                }
                 if (player != null && !player.isPassenger()) {
                     LOGGER.info("WARP-PLACE ship={} rider={} local={} at={} frame={} from=({}, {}, {})", ship,
                             rider.name(), rider.local(), at, frame.worldAnchor(), Math.round(player.getX()),
@@ -1434,16 +1469,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     kept.add(rider);
                     continue;
                 }
-                if (entity.level() != level || !entity.isAlive() || entity.isRemoved()) {
-                    // Died, or left the dimension: not overboard, and not this bubble's to carry any more.
+                Optional<ShipKey> seat = entity instanceof ServerPlayer player ? ships.shipMountedBy(player)
+                        : Optional.empty();
+                if (entity.level() != level || !entity.isAlive() || entity.isRemoved()
+                        || seat.filter(sat -> !sat.equals(ship)).isPresent()) {
+                    // Died, left the dimension, or took another ship's seat: not overboard, and not this bubble's to
+                    // carry any more.
                     outsideSince.remove(rider.id());
-                    LOGGER.info("WARP-LEFT ship={} rider={} alive={} dimension={}", ship, rider.name(),
-                            entity.isAlive(), entity.level().dimension().location());
+                    LOGGER.info("WARP-LEFT ship={} rider={} alive={} dimension={} seat={}", ship, rider.name(),
+                            entity.isAlive(), entity.level().dimension().location(),
+                            seat.map(ShipKey::toString).orElse("none"));
                     continue;
                 }
                 boolean outside = !WarpCrew.inside(extent.get(),
                         frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ())), 0);
-                if (!outside || entity.isPassenger()) {
+                // Her own seat holds a player wherever they read. A boat does not: whoever rides one off her is off her.
+                if (!outside || seat.isPresent() || !rider.player() && entity.isPassenger()) {
                     if (outsideSince.remove(rider.id()) == null && driftLogged.add(rider.id())) {
                         ModelPoint now = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
                                 entity.getZ()));
@@ -1507,10 +1548,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /** A player as the crew rule sees them this tick. */
-    private static WarpCrew.Person personOf(ServerPlayer player) {
+    private WarpCrew.Person personOf(ServerPlayer player) {
         net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
         return new WarpCrew.Person(player.getUUID(), new DimensionKey(level.getNamespace(), level.getPath()),
-                new WorldPoint(player.getX(), player.getY(), player.getZ()), player.isAlive());
+                new WorldPoint(player.getX(), player.getY(), player.getZ()), player.isAlive(),
+                ships.shipMountedBy(player), player.latency / MILLISECONDS_PER_TICK);
     }
 
     /** Exactly what her bubble would take if she moved now: who stands in it, and nobody on any other ground. */
@@ -1918,26 +1960,34 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public void onDisconnect(ServerPlayer player) {
         WarpCrew.Person person = personOf(player);
-        Optional<ShipKey> aboard = WarpCrew.shipOf(person, bubbles());
+        List<WarpCrew.Bubble> bubbles = bubbles();
+        Optional<WarpCrew.Bubble> aboard = WarpCrew.shipOf(person, bubbles)
+                .flatMap(ship -> bubbles.stream().filter(bubble -> bubble.ship().equals(ship)).findFirst());
         audience.forget(player.getUUID());
         carried.remove(player.getUUID());
-        if (aboard.isEmpty() || !records.containsKey(aboard.get())) {
+        if (aboard.isEmpty() || !records.containsKey(aboard.get().ship())) {
             return;
         }
-        // While she is being moved, her pose and where the player is read need not agree: where they stood as the move
-        // was made is where on her deck they are.
-        Optional<ModelPoint> stood = settling.containsKey(aboard.get())
-                ? rosters.getOrDefault(aboard.get(), List.of()).stream()
-                        .filter(rider -> rider.id().equals(player.getUUID())).map(Rider::local).findFirst()
-                : ships.directory().resolve(aboard.get()).value().flatMap(h -> ships.state().frameOf(h).value())
-                        .map(frame -> frame.toModel(person.at()));
+        ShipKey ship = aboard.get().ship();
+        // Around a move, her pose and where the player is read need not agree: where they stood as the move was made is
+        // then where on her deck they are.
+        Optional<ModelPoint> stood = WarpCrew.stoodAt(person, aboard.get(), aboard.get().riders()
+                .contains(player.getUUID()) ? carriedAt(ship, player.getUUID()) : Optional.empty());
         if (stood.isEmpty()) {
             return;
         }
         ModelPoint local = stood.get();
-        crewRecords.put(player.getUUID(), new WarpJournal.CrewRecord(player.getUUID(), aboard.get(), local.x(),
-                local.y(), local.z(), journalOf(aboard.get()).moveGeneration()));
+        crewRecords.put(player.getUUID(), new WarpJournal.CrewRecord(player.getUUID(), ship, local.x(), local.y(),
+                local.z(), journalOf(ship).moveGeneration()));
         dirty = true;
+    }
+
+    /** Where on her deck a player stood when her last move was made. */
+    private Optional<ModelPoint> carriedAt(ShipKey ship, UUID player) {
+        Watch watch = watches.get(ship);
+        return java.util.stream.Stream.concat(rosters.getOrDefault(ship, List.of()).stream(),
+                        watch == null ? java.util.stream.Stream.<Rider>empty() : watch.riders().stream())
+                .filter(rider -> rider.id().equals(player)).map(Rider::local).findFirst();
     }
 
     /**

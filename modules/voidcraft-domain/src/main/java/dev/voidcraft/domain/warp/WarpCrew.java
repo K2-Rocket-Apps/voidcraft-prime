@@ -16,9 +16,11 @@ import java.util.UUID;
 
 /**
  * Who is aboard a ship, for her warp drive: the one rule (ADR-0171 Amendment 7). A player is aboard when her bubble
- * would carry them if she moved now: alive, in her dimension, and either inside her bubble (her hull's block extent and
- * a margin) or one of the riders of a move that is still settling round them. Everything the runtime decides about her
- * crew asks this: whom she carries, who is told her drive's progress, whose words reach the bridge and who has left.
+ * would carry them if she moved now: alive, in her dimension, and either in one of her seats, or on their feet inside
+ * her bubble (her hull's block extent and a margin), or one of the riders of a move that is still settling round them.
+ * Someone in another ship's seat is aboard that ship and no other, because a bubble moves its own hull and never a
+ * second one parked in it. Everything the runtime decides about her crew asks this: whom she carries, who is told her
+ * drive's progress, whose words reach the bridge and who has left.
  *
  * <p>Pure: positions and poses in, an answer out.
  */
@@ -26,6 +28,8 @@ public final class WarpCrew {
 
     /** The bubble's margin round the hull's block extent, blocks; twice as much above her, for her top deck. */
     public static final int MARGIN = 4;
+    /** The longest round trip a player's position is allowed for, ticks: a dead connection is not allowed for. */
+    public static final double MAX_ROUND_TRIP_TICKS = 10;
 
     private WarpCrew() {
     }
@@ -124,6 +128,16 @@ public final class WarpCrew {
     }
 
     /**
+     * Whether a player's position reads inside a hull's bubble, allowing for how late it is read: by what her speed
+     * makes of {@link WarpHulls#LAG_TICKS}, and by as much again for each {@link WarpHulls#LAG_TICKS} of their round
+     * trip. A hull at rest has exactly her bubble.
+     */
+    private static boolean inside(Person person, Hull hull) {
+        double late = 1 + Math.max(0, Math.min(MAX_ROUND_TRIP_TICKS, person.roundTripTicks())) / WarpHulls.LAG_TICKS;
+        return inside(hull.extent(), hull.frame().toModel(person.at()), hull.slack() * late);
+    }
+
+    /**
      * @param person a player
      * @param bubble a ship's bubble
      * @return whether the player is aboard her
@@ -132,13 +146,18 @@ public final class WarpCrew {
         if (!person.alive() || !person.dimension().equals(bubble.dimension())) {
             return false;
         }
-        return bubble.riders().contains(person.id()) || bubble.hull()
-                .filter(hull -> inside(hull.extent(), hull.frame().toModel(person.at()), hull.slack())).isPresent();
+        if (person.seat().isPresent()) {
+            return person.seat().get().equals(bubble.ship());
+        }
+        return bubble.riders().contains(person.id())
+                || bubble.hull().filter(hull -> inside(person, hull)).isPresent();
     }
 
     /**
      * The one ship a player is aboard, when more than one ship's bubble holds them: first the ship whose move carried
-     * them, then a ship in warp, which is about to, then the smaller hull (a shuttle beside a carrier).
+     * them, then a ship in warp whose bubble is about to, then the hull they are nearest (a bubble reaches four metres
+     * past its hull, and farther at speed, so it often reaches onto the next ship), then the smaller hull (a shuttle
+     * inside a carrier's bay).
      *
      * @param person the player
      * @param bubbles every bubble they might be in
@@ -146,23 +165,59 @@ public final class WarpCrew {
      */
     public static Optional<ShipKey> shipOf(Person person, Collection<Bubble> bubbles) {
         return bubbles.stream().filter(bubble -> aboard(person, bubble))
-                .min(Comparator.<Bubble>comparingInt(bubble -> bubble.riders().contains(person.id()) ? 0
-                                : bubble.state().inWarp() ? 1 : 2)
+                .min(Comparator.<Bubble>comparingInt(bubble -> rank(person, bubble))
+                        .thenComparingDouble(bubble -> bubble.hull().map(hull -> distance(person, hull))
+                                .orElse(Double.MAX_VALUE))
                         .thenComparingLong(bubble -> bubble.hull().map(hull -> hull.extent().cellCount())
                                 .orElse(Long.MAX_VALUE))
                         .thenComparingLong(bubble -> bubble.ship().value()))
                 .map(Bubble::ship);
     }
 
+    /** 0 for the ship whose move carried them, 1 for one in warp whose bubble would take them now, 2 for the rest. */
+    private static int rank(Person person, Bubble bubble) {
+        if (bubble.riders().contains(person.id())) {
+            return 0;
+        }
+        return bubble.state().inWarp() && bubble.hull().filter(hull -> inside(hull.extent(),
+                hull.frame().toModel(person.at()), 0)).isPresent() ? 1 : 2;
+    }
+
+    /** How far outside a hull's block extent a player reads, metres of her frame: nothing inside it. */
+    private static double distance(Person person, Hull hull) {
+        ModelPoint local = hull.frame().toModel(person.at());
+        ModelPoint near = nearest(hull.extent(), local, 0, 0);
+        double x = local.x() - near.x();
+        double y = local.y() - near.y();
+        double z = local.z() - near.z();
+        return Math.sqrt(x * x + y * y + z * z);
+    }
+
+    /** The point of a hull's block extent, grown by a margin (and by more above it), that is nearest to a point. */
+    private static ModelPoint nearest(BlockRegion extent, ModelPoint local, double margin, double above) {
+        return new ModelPoint(
+                Math.max(extent.min().x() - margin, Math.min(extent.max().x() + 1 + margin, local.x())),
+                Math.max(extent.min().y() - margin, Math.min(extent.max().y() + 1 + above, local.y())),
+                Math.max(extent.min().z() - margin, Math.min(extent.max().z() + 1 + margin, local.z())));
+    }
+
     /**
-     * Where on a ship's deck a player who is aboard her stands, to put them back there later.
+     * Where on a ship's deck a player who is aboard her stands, to put them back there later. Where they are read is
+     * believed only when it is inside her bubble: a player her last move carried may still be read where she left from,
+     * thousands of kilometres away, and one on a ship at speed is read behind her.
      *
      * @param person a player aboard her
      * @param bubble her bubble
      * @param carriedAt where on her deck her last move had them, if it carried them
-     * @return the point in her model space, empty when nothing says where
+     * @return the point in her model space, always inside her bubble, empty when nothing says where
      */
     public static Optional<ModelPoint> stoodAt(Person person, Bubble bubble, Optional<ModelPoint> carriedAt) {
-        return bubble.hull().map(hull -> hull.frame().toModel(person.at())).or(() -> carriedAt);
+        Optional<Hull> hull = bubble.hull();
+        Optional<ModelPoint> read = hull.map(h -> h.frame().toModel(person.at()));
+        if (read.isPresent() && inside(hull.get().extent(), read.get(), 0)) {
+            return read;
+        }
+        return carriedAt.or(() -> read.filter(local -> inside(person, hull.get()))
+                .map(local -> nearest(hull.get().extent(), local, MARGIN, 2 * MARGIN)));
     }
 }
