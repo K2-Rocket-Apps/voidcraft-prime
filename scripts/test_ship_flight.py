@@ -698,6 +698,25 @@ class TheRecorder(unittest.TestCase):
             flight.write_raw(path, flown)
             self.assertEqual(("up",), flight.read_raw(path).again)
 
+    def test_the_ground_is_let_go_once_every_ship_is_clear_of_it(self):
+        # Live, ticking 256 empty chunks a ship was two thirds of the server's work, and made it fall behind.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("endeavour"), Ship("halcyon", engine=9, env="ATMOSPHERE", accel=7.0)])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            subjects = [record.spawn(server, name, env, index, 900)
+                        for index, (name, env) in enumerate((("endeavour", "SPACE"), ("halcyon", "ATMOSPHERE")))]
+            for number, subject in enumerate(subjects, 1):
+                subject.number = number
+                record.identify(server, subject)
+            record.fly(server, subjects, 1, COMMIT, MODULES)
+        loads = [sent for sent in server.sent if "forceload" in sent]
+        self.assertEqual([sent.replace(" add ", " remove ") for sent in loads[:2]], loads[2:])
+        self.assertEqual((True, False), ("in voidcraft:space" in loads[2], "in voidcraft:space" in loads[3]))
+        let_go = [server.sent.index(sent) for sent in loads[2:]]
+        self.assertGreater(min(let_go), server.sent.index("voidcraftdev helm 2 estop"))
+        self.assertLess(max(let_go), server.sent.index("say FLIGHTBASE LEG hover"))
+
     def test_a_scenarios_hull_is_copied_once_she_is_built_and_flown_after_the_scenario_is_gone(self):
         record = load("ship-flight-baseline")
         server = FakeServer([Ship("tow-corvette", blocks=98)])
