@@ -91,6 +91,8 @@ class EnvironmentEndeavourIntegrationTest {
         assertEquals(ThermalBand.WARNING, bare.hullBand(), bare.toString());
         assertTrue(bare.hullCelsius() > shielded.hullCelsius() + 10.0);
         assertTrue(damagedSensors(harness, ship) > 0, "prolonged warning heat costs a sensor");
+        assertTrue(bare.interiorCelsius() < bare.hullCelsius() - 5.0,
+                "her reactors' spare cooling keeps the interior below the hull: " + bare);
         assertTrue(harness.shipConditions.current(ship).levelOf(ShipAlertKind.HULL_HEAT).compareTo(AlertLevel.CAUTION)
                 >= 0, "the bridge warns: " + harness.shipConditions.current(ship).causes());
         // Two viewers, one snapshot: whoever asks in the same tick reads the same words.
