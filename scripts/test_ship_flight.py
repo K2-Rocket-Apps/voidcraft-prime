@@ -685,6 +685,11 @@ class FakeServer:
             # Built on the third time of asking, as a real one takes its time.
             self.asked += 1
             state = "RUNNING" if self.asked > 2 else "SETUP"
+            if self.scenario == "dogfight":  # the raider is listed before her blocks are in, and arrives later still
+                if self.asked == 6:
+                    self.out("[DOGFIGHT] Raider arrived 190 m off the Resolute's starboard beam")
+                self.out("Scenario DOGFIGHT (dogfight, run 1): RUNNING, 90 ticks (4.5 s)")
+                return self.out("Ships: Resolute=ship#11" + (", Raider=ship#12" if self.asked > 4 else ""))
             self.out(f"Scenario TOW (tow, run 1): {state}, 90 ticks (4.5 s)")
             self.out("Ships: USS Cosco=ship#1" if self.scenario == "sandbox"
                      else "Ships: Tug=ship#11, Drone=ship#12, Corvette=ship#13")
@@ -696,7 +701,7 @@ class FakeServer:
             self.out(f"The USS Cosco is yours: {self.laid} blocks, 14 decks" if self.laid else "Starting scenario TOW")
         elif said[:3] == ["voidcraftdev", "ship", "copy"]:
             self.out(f"[SPAWN COPY] Copy of ship#{said[3]} spawned as ship#1 at cell(7000, -58, 4000): 40 components"
-                     if self.scenario and self.asked > 2 else "nothing to copy")
+                     if self.scenario == "dogfight" or self.scenario and self.asked > 2 else "nothing to copy")
         elif said[0] == "say":
             self.out("[Server] " + command[4:])
             if said[2] == "LEG":
@@ -962,6 +967,17 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual(("tow-corvette", 1), (subject.name, subject.number))
         orders = [sent for sent in server.sent if not re.search("forceload|status", sent)]
         self.assertEqual([TOW, "voidcraftdev ship copy 13", "voidcraftdev scenario stop"], orders)
+
+    def test_a_hull_that_arrives_while_her_scenario_runs_is_copied_when_she_is_whole(self):
+        # Live: the dogfight ran for eight seconds before there was a raider, and was given up after one look.
+        record = load("ship-flight-baseline")
+        for name, asked, number in (("dogfight-resolute", 1, 11), ("dogfight-raider", 6, 12)):
+            server = FakeServer([Ship(name)])
+            with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                    unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+                record.spawn(server, name, "ATMOSPHERE", 0, 900)
+            before = server.sent[:server.sent.index(f"voidcraftdev ship copy {number}")]
+            self.assertEqual(asked, before.count("voidcraftdev scenario status"), name)
 
     def test_a_hull_too_large_to_count_is_recorded_with_the_blocks_her_builder_laid(self):
         record = load("ship-flight-baseline")
