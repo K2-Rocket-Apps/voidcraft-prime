@@ -1,0 +1,1029 @@
+package dev.voidcraft.bootstrap;
+
+import com.mojang.authlib.GameProfile;
+import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
+import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.collision.CrewEffectsHook;
+import dev.voidcraft.bootstrap.gravity.CrewGravityHook;
+import dev.voidcraft.bootstrap.planet.PlanetRuntime;
+import dev.voidcraft.domain.collision.ContactEpisodeBook;
+import dev.voidcraft.domain.collision.CrewJolt;
+import dev.voidcraft.model.collision.EpisodeId;
+import dev.voidcraft.model.damage.ContactSource;
+import dev.voidcraft.model.planet.PlanetFrames;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Queue;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Supplier;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.Connection;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.PacketSendListener;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundKeepAlivePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
+import net.minecraft.network.protocol.game.ServerboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ServerboundKeepAlivePacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.Minecart;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.ServerShip;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+import org.valkyrienskies.mod.common.util.EntityDraggingInformation;
+import org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider;
+import org.valkyrienskies.mod.mixinducks.feature.tickets.PlayerKnownShipsDuck;
+
+/**
+ * TEMPORARY evidence harness for the people and things aboard ships. It must never be committed into the mod source
+ * tree: {@code scripts/people-aboard-smoke.py} copies it in for one dedicated-server run and takes it out again.
+ *
+ * <p>Its players are real {@link ServerPlayer}s on in-memory connections: they join through the player list, answer
+ * keep-alives and teleports, and move only by sending the movement packets a client sends, from the place an
+ * ordinary client would think the ship is ({@value #LAG_TICKS} ticks ago). The production code decides everything.
+ */
+public final class PeopleAboardWitness implements ModInitializer {
+
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/people");
+    private static final int LAG_TICKS = 3;
+    private static final double SPRINT_PER_TICK = 0.28;
+
+    private MinecraftServer server;
+    private volatile long ticks;
+    private final List<Crew> crews = new ArrayList<>();
+    private VsShipAdapter ships;
+    private CrewGravityHook gravity;
+    private CrewEffectsHook crewEffects;
+    private PlanetRuntime planet;
+    private volatile Runnable eachTick = () -> { };
+
+    /** What to run, replaced by the script when it is asked for less. */
+    private static final String CASES = "14,10,19,17,12,15,9";
+
+    @Override
+    public void onInitialize() {
+        watchTicks();
+        ServerLifecycleEvents.SERVER_STARTED.register(started -> {
+            server = started;
+            Thread driver = new Thread(this::drive, "people-aboard");
+            driver.setDaemon(true);
+            driver.start();
+        });
+    }
+
+    /** The same hulls and tick counting for a client's own server ({@code CrewObstacleTour}). */
+    public static PeopleAboardWitness attach(MinecraftServer running) throws Exception {
+        PeopleAboardWitness rig = new PeopleAboardWitness();
+        rig.server = running;
+        rig.watchTicks();
+        rig.findSystems();
+        return rig;
+    }
+
+    private void watchTicks() {
+        ServerTickEvents.START_SERVER_TICK.register(running -> {
+            ticks++;
+            eachTick.run();
+            for (Crew crew : List.copyOf(crews)) {
+                crew.tick();
+            }
+        });
+        ServerTickEvents.END_SERVER_TICK.register(running -> eachTick.run());
+    }
+
+    private void findSystems() throws Exception {
+        Object bootstrap = FabricLoader.getInstance().getEntrypoints("main", ModInitializer.class).stream()
+                .filter(VoidcraftBootstrap.class::isInstance).findFirst().orElseThrow();
+        ships = (VsShipAdapter) read(bootstrap, "residencyAdapter");
+        gravity = (CrewGravityHook) read(bootstrap, "crewGravity");
+        crewEffects = (CrewEffectsHook) read(bootstrap, "crewEffects");
+        planet = (PlanetRuntime) read(bootstrap, "planet");
+    }
+
+    // ---- the run -----------------------------------------------------------------------------------------------
+
+    private void drive() {
+        try {
+            waitTicks(40);
+            findSystems();
+            Set<String> only = new HashSet<>(List.of(CASES.split(",")));
+            if (only.contains("14")) {
+                attempt("14", this::falls);
+            }
+            if (only.contains("10")) {
+                attempt("10", this::beds);
+            }
+            Hull plate = hull(0, false);
+            if (only.contains("19")) {
+                attempt("19", () -> building(plate, false));
+            }
+            if (only.contains("17")) {
+                attempt("17", () -> crash(plate));
+            }
+            if (only.contains("12") || only.contains("15") || only.contains("19")) {
+                Hull powered = hull(400, true);
+                if (only.contains("12")) {
+                    attempt("12", () -> hunger(powered));
+                }
+                if (only.contains("19")) {
+                    attempt("19", () -> building(powered, true));
+                }
+                if (only.contains("15")) {
+                    attempt("15", () -> leftBehind(powered));
+                }
+            }
+            if (only.contains("9")) {
+                attempt("9", () -> crossing(plate));
+            }
+        } catch (Throwable failed) {
+            LOG.error("PEOPLE run FAIL", failed);
+        } finally {
+            LOG.info("PEOPLE DONE");
+            server.halt(false);
+        }
+    }
+
+    private interface Case {
+        void run() throws Exception;
+    }
+
+    private void attempt(String item, Case body) {
+        LOG.info("PEOPLE {} BEGIN", item);
+        try {
+            body.run();
+        } catch (Throwable failed) {
+            LOG.error("PEOPLE {} harness FAIL {}", item, failed.toString(), failed);
+        }
+    }
+
+    private void judge(String item, String name, boolean passed, String detail, Object... values) {
+        LOG.info("PEOPLE {} {} {} {}", item, name, passed ? "PASS" : "FAIL",
+                String.format(Locale.ROOT, detail, values));
+    }
+
+    // ---- 14: gravity of the things that fall -------------------------------------------------------------------
+
+    private void falls() throws Exception {
+        Map<String, Map<String, Integer>> times = new LinkedHashMap<>();
+        for (String world : List.of("minecraft:overworld", "voidcraft:luna", "voidcraft:mars")) {
+            ServerLevel level = on(() -> level(world));
+            BlockPos at = new BlockPos(1000, 280, 1000);
+            load(level, at);
+            Map<String, Entity> falling = new LinkedHashMap<>();
+            on(() -> {
+                falling.put("item", new ItemEntity(level, at.getX(), at.getY(), at.getZ(),
+                        new ItemStack(Items.EMERALD), 0, 0, 0));
+                falling.put("arrow", new Arrow(level, at.getX() + 2, at.getY(), at.getZ()));
+                PrimedTnt tnt = new PrimedTnt(level, at.getX() + 4, at.getY(), at.getZ(), null);
+                tnt.setDeltaMovement(Vec3.ZERO);
+                tnt.setFuse(400);
+                falling.put("tnt", tnt);
+                falling.put("boat", new Boat(level, at.getX() + 7, at.getY(), at.getZ()));
+                falling.put("minecart", new Minecart(level, at.getX() + 10, at.getY(), at.getZ()));
+                Snowball snowball = new Snowball(level, at.getX() + 12, at.getY(), at.getZ());
+                falling.put("snowball", snowball);
+                ExperienceOrb orb = new ExperienceOrb(level, at.getX() - 12, at.getY(), at.getZ(), 1);
+                orb.setDeltaMovement(Vec3.ZERO);
+                falling.put("xp-orb", orb);
+                falling.values().forEach(level::addFreshEntity);
+                falling.put("falling-block", FallingBlockEntity.fall(level, at.offset(-4, 0, 0),
+                        Blocks.SAND.defaultBlockState()));
+                return null;
+            });
+            Map<String, Integer> took = new ConcurrentHashMap<>();
+            // Their own tick counts: a server catching up runs several ticks while this thread looks away.
+            eachTick = () -> falling.forEach((name, entity) -> {
+                if (entity.getY() <= at.getY() - 10) {
+                    took.putIfAbsent(name, entity.tickCount);
+                }
+            });
+            for (int waited = 0; waited < 300 && took.size() < falling.size(); waited++) {
+                waitTicks(1);
+            }
+            eachTick = () -> { };
+            on(() -> {
+                falling.values().forEach(Entity::discard);
+                return null;
+            });
+            times.put(world, took);
+        }
+        Map<String, Integer> earth = times.get("minecraft:overworld");
+        for (Map.Entry<String, Double> world : Map.of("voidcraft:luna", 1.7, "voidcraft:mars", 1.25).entrySet()) {
+            earth.forEach((kind, ticks) -> {
+                Integer there = times.get(world.getKey()).get(kind);
+                judge("14", kind + "@" + world.getKey(), there != null && there >= ticks * world.getValue(),
+                        "10 blocks took %s ticks, %d on Earth", there, ticks);
+            });
+        }
+        judge("14", "all-kinds-fell-on-earth", earth.size() == 8, "%s", earth);
+    }
+
+    // ---- 10: beds ----------------------------------------------------------------------------------------------
+
+    private void beds() throws Exception {
+        Crew sleeper = join("Sleeper");
+        for (String world : List.of("voidcraft:luna", "voidcraft:mars", "voidcraft:space", "minecraft:overworld")) {
+            ServerLevel level = on(() -> level(world));
+            BlockPos column = new BlockPos(1032, 0, 1032);
+            load(level, column);
+            BlockPos foot = on(() -> {
+                int y = world.endsWith("space") ? 200 : level.getHeight(Heightmap.Types.MOTION_BLOCKING,
+                        column.getX(), column.getZ());
+                BlockPos bed = column.atY(y + 1);
+                BlockState state = Blocks.WHITE_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.EAST);
+                level.setBlock(bed.east(), state.setValue(BedBlock.PART, BedPart.HEAD), Block.UPDATE_CLIENTS);
+                level.setBlock(bed, state.setValue(BedBlock.PART, BedPart.FOOT), Block.UPDATE_CLIENTS);
+                sleeper.player.teleportTo(level, bed.getX() + 0.5, bed.getY() + 0.6, bed.getZ() + 1.5, 0, 0);
+                return bed;
+            });
+            waitTicks(10);
+            on(() -> {
+                sleeper.said.clear();
+                sleeper.player.gameMode.useItemOn(sleeper.player, level, ItemStack.EMPTY, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(Vec3.atCenterOf(foot), Direction.UP, foot, false));
+                return null;
+            });
+            waitTicks(3);
+            on(() -> {
+                boolean standing = level.getBlockState(foot).getBlock() instanceof BedBlock;
+                boolean told = sleeper.said.stream().anyMatch(line -> line.contains(world.equals(
+                        "minecraft:overworld") ? "block.minecraft.bed" : "cannot_sleep"));
+                judge("10", "bed@" + world, told && standing && !sleeper.player.isSleeping(),
+                        "told=%s bed-still-there=%s sleeping=%s said=%s", told, standing,
+                        sleeper.player.isSleeping(), sleeper.said);
+                return null;
+            });
+        }
+        leave(sleeper);
+    }
+
+    // ---- 19: building into somebody ----------------------------------------------------------------------------
+
+    private void building(Hull hull, boolean held) throws Exception {
+        String which = held ? "held" : "loose";
+        // Rolled as well where a field holds them: they hang from their eye, not from the world's up.
+        Quaterniond turn = new Quaterniond().rotateY(Math.toRadians(30)).rotateZ(held ? Math.toRadians(30) : 0);
+        on(() -> hull.place(hull.home, turn, new Vector3d()));
+        waitTicks(5);
+        Crew builder = join("Builder");
+        Crew other = join("Other");
+        builder.board(hull, new Vector3d(-2.5, 1, -0.5), held);
+        other.board(hull, new Vector3d(2.5, 1, 1.5), held);
+        waitTicks(30);
+        if (held) {
+            on(() -> {
+                judge("19", "both-held", gravity.holding(builder.player.getUUID()).isPresent()
+                        && gravity.holding(other.player.getUUID()).isPresent(), "judged %s / %s",
+                        gravity.judged(builder.player.getUUID()), gravity.judged(other.player.getUUID()));
+                return null;
+            });
+        }
+        tryToBuild(hull, builder, which + "-into-the-other-player", new BlockPos(2, 1, 1), false);
+        tryToBuild(hull, builder, which + "-into-the-other-players-head", new BlockPos(2, 2, 1), false);
+        tryToBuild(hull, builder, which + "-beside-the-other-player", new BlockPos(2, 1, 3), true);
+        if (!held) {
+            Mob cow = on(() -> hull.spawn(EntityType.COW, new Vector3d(0.5, 1, 2.5)));
+            waitTicks(1);
+            on(() -> {
+                Vector3d there = hull.world(new Vector3d(0.5, 1, 2.5));
+                cow.setPos(there.x, there.y, there.z);
+                return null;
+            });
+            tryToBuild(hull, builder, which + "-into-a-cow", new BlockPos(0, 1, 2), false);
+            on(() -> {
+                cow.discard();
+                return null;
+            });
+        }
+        leave(builder);
+        leave(other);
+        on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d()));
+        waitTicks(5);
+    }
+
+    private void tryToBuild(Hull hull, Crew builder, String name, BlockPos cell, boolean allowed) throws Exception {
+        on(() -> {
+            ServerLevel level = hull.level();
+            BlockPos at = hull.cell(cell);
+            BlockPos onto = at.getY() > hull.centre.getY() + 1 ? at.east() : at.below();
+            boolean propped = level.getBlockState(onto).isAir();
+            if (propped) {
+                level.setBlock(onto, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+            }
+            ItemStack stack = new ItemStack(Items.STONE, 8);
+            builder.player.setGameMode(GameType.SURVIVAL);
+            builder.player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+            Direction face = onto.equals(at.below()) ? Direction.UP : Direction.WEST;
+            builder.player.gameMode.useItemOn(builder.player, level, stack, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(Vec3.atCenterOf(onto).relative(face, 0.5), face, onto, false));
+            boolean built = level.getBlockState(at).is(Blocks.STONE);
+            judge("19", name, built == allowed, "built=%s allowed=%s stack=%d", built, allowed, stack.getCount());
+            level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            if (propped) {
+                level.setBlock(onto, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            }
+            return null;
+        });
+        waitTicks(2);
+    }
+
+    // ---- 17: mobs in a crash -----------------------------------------------------------------------------------
+
+    private void crash(Hull hull) throws Exception {
+        Mob aboard = on(() -> hull.spawn(EntityType.COW, new Vector3d(0.5, 1.2, 0.5)));
+        Mob beside = on(() -> {
+            Vector3d away = hull.world(new Vector3d(40, 1, 0));
+            Mob cow = EntityType.COW.create(hull.level());
+            cow.setPos(away.x, away.y, away.z);
+            cow.setNoGravity(true);
+            hull.level().addFreshEntity(cow);
+            return cow;
+        });
+        for (int tick = 0; tick < 20; tick++) {
+            on(() -> {
+                aboard.setDeltaMovement(0, -0.2, 0);
+                aboard.setHealth(aboard.getMaxHealth());
+                beside.setHealth(beside.getMaxHealth());
+                return null;
+            });
+            waitTicks(1);
+        }
+        on(() -> {
+            EntityDraggingInformation carried = ((IEntityDraggingInformationProvider) aboard).getDraggingInformation();
+            LOG.info("PEOPLE 17 cow carried={} by {}", carried.isEntityBeingDraggedByAShip(),
+                    carried.getLastShipStoodOn());
+            ContactEpisodeBook book = (ContactEpisodeBook) read(crewEffects, "book");
+            @SuppressWarnings("unchecked")
+            Deque<ContactEpisodeBook.CrewPulse> pulses = (Deque<ContactEpisodeBook.CrewPulse>) read(book,
+                    "crewPulses");
+            ShipHandle handle = hull.handle();
+            ShipFrame frame = hull.frame();
+            BlockCell cell = new BlockCell(hull.centre.getX(), hull.centre.getY(), hull.centre.getZ());
+            pulses.addLast(new ContactEpisodeBook.CrewPulse(hull.key(), handle,
+                    new CrewJolt.Pulse(new EpisodeId(frame.dimension(), hull.key(), Optional.empty(), 900_000, 1, 1,
+                            cell), 1, new ModelVector(20, 0, 0), new ModelVector(0, 0, 0), frame.modelAnchor(), 0.05),
+                    ContactSource.terrain(frame.dimension(), cell)));
+            return null;
+        });
+        waitTicks(4);
+        on(() -> {
+            judge("17", "a-mob-aboard-is-knocked-down", aboard.hasEffect(MobEffects.WEAKNESS)
+                    && aboard.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "effects=%s health=%.1f/%.1f",
+                    aboard.getActiveEffects(), aboard.getHealth(), aboard.getMaxHealth());
+            judge("17", "a-mob-outside-feels-nothing", beside.getActiveEffects().isEmpty(), "effects=%s",
+                    beside.getActiveEffects());
+            LOG.info("PEOPLE 17 hook {}", crewEffects.describe());
+            aboard.discard();
+            beside.discard();
+            return null;
+        });
+    }
+
+    // ---- 12: hunger --------------------------------------------------------------------------------------------
+
+    private void hunger(Hull hull) throws Exception {
+        for (boolean held : List.of(true, false)) {
+            Map<Integer, Double> cost = new LinkedHashMap<>();
+            for (int speed : List.of(0, 100)) {
+                on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d()));
+                waitTicks(5);
+                Crew runner = join("Runner");
+                runner.board(hull, new Vector3d(0.5, 1, 0.5), held);
+                waitTicks(30);
+                on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d(speed, 0, 0)));
+                waitTicks(20);
+                double[] before = new double[1];
+                on(() -> {
+                    runner.player.setSprinting(true);
+                    runner.sprinting = true;
+                    runner.hunger = 0;
+                    LOG.info("PEOPLE 12 held-wanted={} holding={} ship speed {} m/s", held,
+                            gravity.holding(runner.player.getUUID()), hull.speed());
+                    before[0] = hull.speed();
+                    return null;
+                });
+                waitTicks(200);
+                on(() -> {
+                    cost.put(speed, runner.hunger);
+                    LOG.info("PEOPLE 12 held={} at {} m/s (measured {} to {}): exhaustion {}", held, speed,
+                            before[0], hull.speed(), runner.hunger);
+                    if (held) {
+                        judge("12", "still-held-at-" + speed, gravity.holding(runner.player.getUUID()).isPresent(),
+                                "%s", gravity.judged(runner.player.getUUID()));
+                    }
+                    return null;
+                });
+                leave(runner);
+            }
+            double still = cost.get(0);
+            double flying = cost.get(100);
+            judge("12", (held ? "held" : "loose") + "-sprint-costs-the-same", still > 3
+                    && Math.abs(flying - still) < 0.15 * still, "10 s of sprint: %.2f at rest, %.2f at 100 m/s",
+                    still, flying);
+        }
+        on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d()));
+        waitTicks(5);
+    }
+
+    // ---- 15: what the held crew drop, shoot and leave behind ------------------------------------------------------
+
+    private void leftBehind(Hull hull) throws Exception {
+        Crew sailor = join("Sailor");
+        sailor.board(hull, new Vector3d(0.5, 1, 0.5), true);
+        waitTicks(30);
+        on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d(100, 0, 0)));
+        waitTicks(20);
+        on(() -> {
+            judge("15", "held-at-speed", gravity.holding(sailor.player.getUUID()).isPresent() && hull.speed() > 80,
+                    "%s at %.1f m/s", gravity.judged(sailor.player.getUUID()), hull.speed());
+            return null;
+        });
+        ItemEntity dropped = on(() -> sailor.player.drop(new ItemStack(Items.DIAMOND), false, true));
+        AbstractArrow[] arrow = new AbstractArrow[1];
+        on(() -> {
+            ServerPlayer player = sailor.player;
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+            player.getInventory().setItem(5, new ItemStack(Items.ARROW, 4));
+            Set<Integer> before = new HashSet<>();
+            AABB near = player.getBoundingBox().inflate(16);
+            player.level().getEntitiesOfClass(AbstractArrow.class, near).forEach(old -> before.add(old.getId()));
+            player.getMainHandItem().releaseUsing(player.level(), player, 72_000 - 40);
+            arrow[0] = player.level().getEntitiesOfClass(AbstractArrow.class, near).stream()
+                    .filter(found -> !before.contains(found.getId())).findFirst().orElse(null);
+            if (arrow[0] == null) {
+                judge("15", "arrow", false, "no arrow left the bow");
+                return null;
+            }
+            Vector3d ship = new Vector3d(hull.ship().getVelocity()).mul(0.05);
+            Vec3 own = arrow[0].getDeltaMovement().subtract(ship.x, ship.y, ship.z);
+            judge("15", "an-arrow-leaves-at-its-own-speed-from-her", Math.abs(own.length() - 3) < 0.5,
+                    "%.2f blocks a tick relative to her, %.2f in the world, she makes %.2f", own.length(),
+                    arrow[0].getDeltaMovement().length(), ship.length());
+            return null;
+        });
+        waitTicks(20);
+        on(() -> {
+            double away = hull.local(dropped).distance(sailor.feet);
+            judge("15", "a-dropped-item-stays-aboard", away < 9, "%.1f blocks from who dropped it after a second",
+                    away);
+            return null;
+        });
+        Vector3d left = on(() -> {
+            Vector3d feet = new Vector3d(sailor.feet);
+            leaveNow(sailor);
+            return feet;
+        });
+        waitTicks(5);
+        on(() -> hull.place(new Vector3d(hull.home).add(5_000, 0, 0), new Quaterniond().rotateY(0.7).rotateZ(0.5),
+                new Vector3d()));
+        waitTicks(10);
+        Crew back = join("Sailor");
+        on(() -> {
+            Vector3d eyes = hull.ship().getWorldToShip().transformPosition(new Vector3d(back.player.getX(),
+                    back.player.getEyeY(), back.player.getZ()));
+            double off = eyes.sub(0, back.player.getEyeHeight(), 0).distance(hull.yard(new Vector3d(left)));
+            judge("15", "who-logged-out-aboard-comes-back-to-their-place", off < 0.5,
+                    "%.2f blocks from it, she flew 5 km and rolled meanwhile", off);
+            return null;
+        });
+        back.board(hull, new Vector3d(0.5, 1, 0.5), true);
+        waitTicks(30);
+        on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d(100, 0, 0)));
+        waitTicks(20);
+        on(() -> {
+            back.player.getInventory().clearContent();
+            back.player.getInventory().setItem(3, new ItemStack(Items.NETHER_STAR));
+            LOG.info("PEOPLE 15 dying: held={} at {} m/s", gravity.holding(back.player.getUUID()), hull.speed());
+            back.mortal = true;
+            back.player.kill();
+            return null;
+        });
+        waitTicks(20);
+        on(() -> {
+            List<ItemEntity> stars = new ArrayList<>();
+            for (Entity entity : hull.level().getAllEntities()) {
+                if (entity instanceof ItemEntity item && item.getItem().is(Items.NETHER_STAR)) {
+                    stars.add(item);
+                }
+            }
+            double away = stars.isEmpty() ? Double.NaN : hull.local(stars.get(0)).distance(back.feet);
+            judge("15", "what-the-dead-leave-stays-aboard", stars.size() == 1 && away < 12,
+                    "%d found, %.1f blocks from where they died after a second", stars.size(), away);
+            return null;
+        });
+        leave(back);
+        on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d()));
+    }
+
+    // ---- 9: a block changed during a crossing --------------------------------------------------------------------
+
+    private int pokes;
+
+    private void crossing(Hull hull) throws Exception {
+        command("voidcraftdev planet bind-earth");
+        waitTicks(20);
+        long key = on(() -> hull.key().value());
+        cross(hull, "down", "minecraft:overworld", List.of(
+                "voidcraftdev planet park " + key + " POS_Y 0 0 46600 0 -30 0 0 0.02 0",
+                "voidcraftdev planet approach " + key));
+        waitTicks(100);
+        cross(hull, "up", "voidcraft:space", List.of(
+                "voidcraftdev planet park " + key + " POS_Y 400 -300 46480 0 50 0"));
+    }
+
+    private void cross(Hull hull, String way, String destination, List<String> orders) throws Exception {
+        Set<String> seen = new java.util.LinkedHashSet<>();
+        eachTick = () -> {
+            String stage = stage();
+            if (stage != null && seen.add(stage)) {
+                // As weather or a neighbour's update would: one layer of snow on her deck.
+                BlockPos at = hull.cell(new BlockPos(pokes % 7 - 3, 1, pokes / 7 % 7 - 3));
+                pokes++;
+                ServerLevel level = hull.level();
+                boolean changed = level != null && level.setBlock(at, Blocks.SNOW.defaultBlockState(),
+                        Block.UPDATE_ALL);
+                LOG.info("PEOPLE 9 {} snow at stage {} in {}: changed={}", way, stage,
+                        level == null ? "none" : level.dimension().location(), changed);
+            }
+        };
+        try {
+            for (String order : orders) {
+                command(order);
+                waitTicks(20);
+            }
+            for (int waited = 0; waited < 2_400 && server.isRunning(); waited += 10) {
+                waitTicks(10);
+                if (!seen.isEmpty() && on(this::stage) == null) {
+                    break;
+                }
+            }
+            waitTicks(20);
+        } finally {
+            eachTick = () -> { };
+        }
+        String now = server.isRunning() ? on(() -> hull.level().dimension().location().toString()) : "stopped";
+        judge("9", "snow-at-every-stage-" + way, now.equals(destination) && seen.size() >= 3,
+                "she is in %s, stages %s, server running=%s", now, seen, server.isRunning());
+        if (server.isRunning()) {
+            on(() -> {
+                boolean changed = hull.level().setBlock(hull.cell(new BlockPos(0, 2, 0)),
+                        Blocks.SNOW_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
+                judge("9", "her-blocks-change-again-after-" + way, changed, "changed=%s", changed);
+                hull.level().setBlock(hull.cell(new BlockPos(0, 2, 0)), Blocks.AIR.defaultBlockState(),
+                        Block.UPDATE_ALL);
+                return null;
+            });
+        }
+    }
+
+    /** What the crossing in hand is doing; null when there is none. */
+    private String stage() {
+        try {
+            Object transfer = read(planet, "transfer");
+            if (transfer == null) {
+                return null;
+            }
+            Object journal = read(planet, "journal");
+            Object snapshot = call(journal, "snapshot");
+            Optional<?> active = (Optional<?>) call(snapshot, "active");
+            return active.isEmpty() ? "SURVEY" : call(active.get(), "stage").toString();
+        } catch (ReflectiveOperationException missing) {
+            throw new IllegalStateException(missing);
+        }
+    }
+
+    // ---- hulls -------------------------------------------------------------------------------------------------
+
+    /** A plate built by the developer command, with a wider deck and, when asked, a powered gravity generator. */
+    public Hull hull(int x, boolean powered) throws Exception {
+        Set<Long> before = on(this::shipIds);
+        ServerLevel space = on(() -> level("voidcraft:space"));
+        load(space, new BlockPos(x, 100, 0));
+        command("execute in voidcraft:space run voidcraftdev ship spawnfixture " + x + " 100 0");
+        long id = 0;
+        for (int waited = 0; waited < 600 && id == 0; waited += 10) {
+            waitTicks(10);
+            Set<Long> now = on(this::shipIds);
+            now.removeAll(before);
+            id = now.isEmpty() ? 0 : now.iterator().next();
+        }
+        if (id == 0) {
+            throw new IllegalStateException("no hull was assembled at " + x);
+        }
+        Hull hull = new Hull(id);
+        for (int waited = 0; waited < 600 && !on(hull::ready); waited += 10) {
+            waitTicks(10);
+        }
+        on(() -> {
+            hull.settle();
+            ServerLevel level = hull.level();
+            int half = powered ? 7 : 3;
+            for (int dx = -half; dx <= half; dx++) {
+                for (int dz = -half; dz <= half; dz++) {
+                    level.setBlock(hull.cell(new BlockPos(dx, 0, dz)), Blocks.IRON_BLOCK.defaultBlockState(),
+                            Block.UPDATE_ALL);
+                }
+            }
+            if (powered) {
+                level.setBlock(hull.cell(new BlockPos(-7, 1, -7)), voidcraft("reactor_core"), Block.UPDATE_ALL);
+                level.setBlock(hull.cell(new BlockPos(-6, 1, -7)), voidcraft("power_conduit"), Block.UPDATE_ALL);
+                level.setBlock(hull.cell(new BlockPos(-5, 1, -7)), voidcraft("gravity_generator"),
+                        Block.UPDATE_ALL);
+            }
+            return null;
+        });
+        waitTicks(100);
+        on(() -> {
+            hull.settle();
+            LOG.info("PEOPLE hull {} as ship#{} centre {} home {}", hull.engine, hull.key().value(), hull.centre,
+                    hull.home);
+            return null;
+        });
+        return hull;
+    }
+
+    /** One hull, and the ways to say where something on her is. */
+    public final class Hull {
+        public final long engine;
+        public BlockPos centre = BlockPos.ZERO;
+        public Vector3d home = new Vector3d();
+
+        Hull(long engine) {
+            this.engine = engine;
+        }
+
+        boolean ready() {
+            return ships.shipKeyForEngine(engine).flatMap(key -> ships.directory().resolve(key).value())
+                    .flatMap(handle -> ships.state().frameOf(handle).value()).isPresent();
+        }
+
+        public void settle() {
+            ShipFrame frame = frame();
+            if (centre.equals(BlockPos.ZERO)) {
+                centre = BlockPos.containing(frame.modelAnchor().x(), frame.modelAnchor().y(),
+                        frame.modelAnchor().z());
+            }
+            home = new Vector3d(frame.worldAnchor().x(), frame.worldAnchor().y(), frame.worldAnchor().z());
+        }
+
+        public ServerShip ship() {
+            return ValkyrienSkies.api().getServerShipWorld(server).getAllShips().getById(engine);
+        }
+
+        ShipKey key() {
+            return ships.shipKeyForEngine(engine).orElseThrow();
+        }
+
+        ShipHandle handle() {
+            return ships.directory().resolve(key()).orElseThrow();
+        }
+
+        ShipFrame frame() {
+            return ships.state().frameOf(handle()).orElseThrow();
+        }
+
+        public ServerLevel level() {
+            for (ServerLevel level : server.getAllLevels()) {
+                if (ValkyrienSkies.api().getDimensionId(level).equals(ship().getChunkClaimDimension())) {
+                    return level;
+                }
+            }
+            return null;
+        }
+
+        double speed() {
+            return ship().getVelocity().length();
+        }
+
+        /** A cell counted from the centre of her deck, in her shipyard. */
+        public BlockPos cell(BlockPos from) {
+            return centre.offset(from);
+        }
+
+        /** The world point of a point counted from the corner of her deck's centre block. */
+        public Vector3d world(Vector3d from) {
+            return ship().getShipToWorld().transformPosition(yard(from));
+        }
+
+        public Vector3d yard(Vector3d from) {
+            return new Vector3d(centre.getX(), centre.getY(), centre.getZ()).add(from);
+        }
+
+        /** An entity's place, counted from the corner of her deck's centre block, in her frame. */
+        Vector3d local(Entity entity) {
+            return ship().getWorldToShip().transformPosition(new Vector3d(entity.getX(), entity.getY(),
+                    entity.getZ())).sub(centre.getX(), centre.getY(), centre.getZ());
+        }
+
+        Mob spawn(EntityType<? extends Mob> type, Vector3d from) {
+            Mob mob = type.create(level());
+            Vector3d at = world(from);
+            mob.setPos(at.x, at.y, at.z);
+            mob.setNoAi(false);
+            level().addFreshEntity(mob);
+            return mob;
+        }
+
+        public Void place(Vector3d at, Quaterniond turn, Vector3d velocity) {
+            ShipFrame frame = frame();
+            ships.placeForFixture(handle(), new PlanetFrames.Motion(new ShipFrame(frame.dimension(),
+                    frame.modelAnchor(), new WorldPoint(at.x, at.y, at.z),
+                    new Rotation(turn.x, turn.y, turn.z, turn.w), frame.scale()),
+                    new WorldVector(velocity.x, velocity.y, velocity.z), new WorldVector(0, 0, 0)));
+            return null;
+        }
+    }
+
+    private Set<Long> shipIds() {
+        Set<Long> ids = new HashSet<>();
+        ValkyrienSkies.api().getServerShipWorld(server).getAllShips().forEach(ship -> ids.add(ship.getId()));
+        return ids;
+    }
+
+    // ---- players -----------------------------------------------------------------------------------------------
+
+    private final class Crew {
+        /** What the server sent them. Valkyrien Skies sends from its own thread too, so no channel is written to. */
+        private final Queue<Packet<?>> received = new ConcurrentLinkedQueue<>();
+        private final Connection connection = new Connection(PacketFlow.SERVERBOUND) {
+            @Override public void send(Packet<?> packet, PacketSendListener listener) {
+                received.add(packet);
+            }
+        };
+
+        {
+            // Opens the connection.
+            new EmbeddedChannel(connection);
+        }
+
+        private final List<String> said = new ArrayList<>();
+        private final Deque<Matrix4dc> seen = new ArrayDeque<>();
+        private ServerPlayer player;
+        private long moves;
+        private Hull hull;
+        private Vector3d feet = new Vector3d();
+        private boolean held;
+        private boolean sprinting;
+        private boolean mortal;
+        private double along = 1;
+        private double hunger;
+
+        void tick() {
+            Packet<?> sent;
+            while ((sent = received.poll()) != null) {
+                if (sent instanceof ClientboundPlayerPositionPacket moved) {
+                    moves++;
+                    player.connection.handleAcceptTeleportPacket(
+                            new ServerboundAcceptTeleportationPacket(moved.getId()));
+                } else if (sent instanceof ClientboundKeepAlivePacket alive) {
+                    player.connection.handleKeepAlive(new ServerboundKeepAlivePacket(alive.getId()));
+                } else if (sent instanceof ClientboundSystemChatPacket chat) {
+                    said.add(Component.Serializer.toJson(chat.content()));
+                }
+            }
+            connection.tick();
+            if (player.isDeadOrDying()) {
+                return;
+            }
+            if (!mortal) {
+                // Nobody here wears a suit, and this is not a test of the vacuum.
+                player.setHealth(player.getMaxHealth());
+                player.setAirSupply(player.getMaxAirSupply());
+            }
+            if (hull != null) {
+                walk();
+            }
+        }
+
+        private void walk() {
+            seen.addLast(new Matrix4d(hull.ship().getShipToWorld()));
+            while (seen.size() > LAG_TICKS + 1) {
+                seen.removeFirst();
+            }
+            if (sprinting) {
+                feet.x += along * SPRINT_PER_TICK;
+                if (Math.abs(feet.x) > 5) {
+                    along = -Math.signum(feet.x);
+                }
+            }
+            Vector3d yard = hull.yard(feet);
+            double eye = held ? player.getEyeHeight() : 0;
+            Vector3d at = seen.getFirst().transformPosition(new Vector3d(yard).add(0, eye, 0)).sub(0, eye, 0);
+            float before = player.getFoodData().getExhaustionLevel();
+            player.connection.handleMovePlayer(new ServerboundMovePlayerPacket.PosRot(at.x, at.y, at.z, 0, 0, true));
+            hunger += player.getFoodData().getExhaustionLevel() - before;
+            if (gravity.holding(player.getUUID()).isPresent()) {
+                gravity.pose(player, new CrewGravityPosePacket.Pose(hull.engine,
+                        new ModelPoint(yard.x, yard.y, yard.z), moves));
+            } else {
+                // What Valkyrien Skies' own ship-motion packet does with the client's place aboard.
+                EntityDraggingInformation carried =
+                        ((IEntityDraggingInformationProvider) player).getDraggingInformation();
+                carried.setLastShipStoodOn(hull.engine);
+                carried.setServerRelativePlayerPosition(new Vector3d(yard));
+                Vector3d now = hull.ship().getShipToWorld().transformPosition(new Vector3d(yard).add(0, eye, 0))
+                        .sub(0, eye, 0);
+                player.setPos(now.x, now.y, now.z);
+            }
+        }
+
+        /** Puts them on a deck; they stay on it, reporting their place every tick, until told otherwise. */
+        void board(Hull aboard, Vector3d at, boolean inField) throws Exception {
+            on(() -> {
+                Vector3d world = aboard.world(new Vector3d(at));
+                player.setGameMode(GameType.SURVIVAL);
+                player.teleportTo(aboard.level(), world.x, world.y, world.z, 0, 0);
+                if (inField) {
+                    ServerboundCustomPayloadPacket listens = new ServerboundCustomPayloadPacket(
+                            new ResourceLocation("minecraft", "register"), new FriendlyByteBuf(Unpooled.wrappedBuffer(
+                                    "voidcraft:crew_gravity".getBytes(StandardCharsets.US_ASCII))));
+                    player.connection.handleCustomPayload(listens);
+                }
+                // What a client says once it has loaded a ship: until then the server refuses its moves beside her.
+                ((PlayerKnownShipsDuck) player).vs_addKnownShip(aboard.engine);
+                feet = new Vector3d(at);
+                held = inField;
+                seen.clear();
+                hull = aboard;
+                return null;
+            });
+        }
+    }
+
+    private Crew join(String name) throws Exception {
+        Crew crew = on(() -> {
+            Crew joining = new Crew();
+            joining.player = new ServerPlayer(server, server.overworld(), new GameProfile(
+                    UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.US_ASCII)), name));
+            server.getPlayerList().placeNewPlayer(joining.connection, joining.player);
+            crews.add(joining);
+            return joining;
+        });
+        waitTicks(5);
+        return crew;
+    }
+
+    private void leave(Crew crew) throws Exception {
+        on(() -> {
+            leaveNow(crew);
+            return null;
+        });
+        waitTicks(3);
+    }
+
+    private void leaveNow(Crew crew) {
+        crews.remove(crew);
+        crew.connection.disconnect(Component.literal("done"));
+        crew.connection.handleDisconnection();
+    }
+
+    // ---- plumbing ----------------------------------------------------------------------------------------------
+
+    public <T> T on(Callable<T> work) throws Exception {
+        return server.submit((Supplier<T>) () -> {
+            try {
+                return work.call();
+            } catch (Exception failed) {
+                throw new IllegalStateException(failed);
+            }
+        }).get(120, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    public void waitTicks(long count) throws InterruptedException {
+        long until = ticks + count;
+        long idle = System.nanoTime();
+        long last = ticks;
+        while (ticks < until && server.isRunning()) {
+            Thread.sleep(5);
+            if (ticks != last) {
+                last = ticks;
+                idle = System.nanoTime();
+            } else if (System.nanoTime() - idle > 180_000_000_000L) {
+                throw new IllegalStateException("the server stood still for three minutes");
+            }
+        }
+    }
+
+    public void command(String line) throws Exception {
+        on(() -> {
+            LOG.info("PEOPLE > {}", line);
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withPermission(4), line);
+            return null;
+        });
+    }
+
+    private ServerLevel level(String id) {
+        ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, new ResourceLocation(id)));
+        if (level == null) {
+            throw new IllegalStateException("no such world " + id);
+        }
+        return level;
+    }
+
+    private void load(ServerLevel level, BlockPos at) throws Exception {
+        on(() -> {
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    level.setChunkForced((at.getX() >> 4) + dx, (at.getZ() >> 4) + dz, true);
+                }
+            }
+            return null;
+        });
+        for (int waited = 0; waited < 1_200 && !on(() -> level.isPositionEntityTicking(at)); waited += 5) {
+            waitTicks(5);
+        }
+    }
+
+    private static BlockState voidcraft(String name) {
+        return net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(new ResourceLocation("voidcraft", name))
+                .defaultBlockState();
+    }
+
+    private static Object read(Object owner, String field) throws ReflectiveOperationException {
+        for (Class<?> type = owner.getClass(); type != null; type = type.getSuperclass()) {
+            for (Field found : type.getDeclaredFields()) {
+                if (found.getName().equals(field)) {
+                    found.setAccessible(true);
+                    return found.get(owner);
+                }
+            }
+        }
+        throw new NoSuchFieldException(owner.getClass() + "." + field);
+    }
+
+    private static Object call(Object owner, String method) throws ReflectiveOperationException {
+        var found = owner.getClass().getMethod(method);
+        found.setAccessible(true);
+        return found.invoke(owner);
+    }
+}

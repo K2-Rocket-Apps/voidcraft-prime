@@ -1,0 +1,501 @@
+package dev.voidcraft.adapter.fabric.client.gravity;
+
+import dev.voidcraft.bootstrap.PeopleAboardWitness;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Intersectiond;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness: a real client whose player artificial gravity holds walks, with the movement keys, into
+ * a boulder, another ship and a boat in her cabin, and over honey, soul sand, slime and a cobweb. It must never be
+ * committed into the mod source tree: {@code scripts/people-aboard-smoke.py client} copies it in for one run.
+ *
+ * <p>It works against the code before and after the change: it reads where the player ended up, never how.
+ */
+public final class CrewObstacleTour {
+
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/people");
+    private static final String WORLD = "people-aboard";
+    /** Whether to end with the largest ship, replaced by the script. */
+    private static final boolean LARGEST_SHIP = false;
+    private static final double WALK = 0.2158;
+    private static final Pattern BRIDGE = Pattern.compile("(?<!battle )bridge at (-?\\d+(?:\\.\\d+)?) "
+            + "(-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?)");
+
+    private static boolean opened;
+    private static boolean driving;
+    private static volatile Vector3d bridge;
+    private static volatile Runnable eachTick = () -> { };
+    private static volatile long ticks;
+    private static PeopleAboardWitness rig;
+
+    private CrewObstacleTour() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(CrewObstacleTour::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            Matcher found = BRIDGE.matcher(message.getString());
+            if (found.find()) {
+                bridge = new Vector3d(Double.parseDouble(found.group(1)), Double.parseDouble(found.group(2)),
+                        Double.parseDouble(found.group(3)));
+            }
+        });
+    }
+
+    private static void tick(Minecraft client) {
+        ticks++;
+        client.options.pauseOnLostFocus = false;
+        if (!opened) {
+            if (client.screen instanceof AccessibilityOnboardingScreen) {
+                client.options.onboardAccessibility = false;
+                client.setScreen(new TitleScreen());
+            } else if (client.screen instanceof TitleScreen && ticks > 40) {
+                opened = true;
+                client.createWorldOpenFlows().createFreshLevel(WORLD,
+                        new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                                new GameRules(), WorldDataConfiguration.DEFAULT),
+                        new WorldOptions(16L, false, false),
+                        registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                                .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+            }
+            return;
+        }
+        if (client.player == null || client.level == null || client.getSingleplayerServer() == null) {
+            return;
+        }
+        if (!driving) {
+            driving = true;
+            Thread driver = new Thread(() -> drive(client), "crew-obstacles");
+            driver.setDaemon(true);
+            driver.start();
+        }
+        eachTick.run();
+    }
+
+    private static void drive(Minecraft client) {
+        try {
+            waitTicks(60);
+            MinecraftServer server = client.getSingleplayerServer();
+            rig = PeopleAboardWitness.attach(server);
+            command(client, "execute in voidcraft:space run tp @s 0 110 0");
+            waitTicks(40);
+            PeopleAboardWitness.Hull hull = rig.hull(0, true);
+            rig.on(() -> {
+                hull.ship().setStatic(true);
+                return hull.place(hull.home, new Quaterniond().rotateY(Math.toRadians(30))
+                        .rotateZ(Math.toRadians(10)), new Vector3d());
+            });
+            waitTicks(40);
+            attempt("boulder", () -> boulder(client, hull));
+            attempt("ship", () -> otherShip(client, hull));
+            attempt("boat", () -> boat(client, hull));
+            attempt("effects", () -> effects(client, hull));
+            attempt("cost", () -> {
+                put(client, hull, new Vector3d(0.5, 1, 0.5));
+                cost(client, "a small deck");
+            });
+            if (LARGEST_SHIP) {
+                attempt("largest", () -> largest(client));
+            }
+        } catch (Throwable failed) {
+            LOG.error("PEOPLE run FAIL", failed);
+        } finally {
+            LOG.info("PEOPLE DONE");
+            client.execute(client::stop);
+        }
+    }
+
+    private interface Case {
+        void run() throws Exception;
+    }
+
+    private static void attempt(String name, Case body) {
+        LOG.info("PEOPLE 16 {} BEGIN", name);
+        try {
+            body.run();
+        } catch (Throwable failed) {
+            LOG.error("PEOPLE 16 {} harness FAIL {}", name, failed.toString(), failed);
+        }
+    }
+
+    private static void judge(String name, boolean passed, String detail, Object... values) {
+        LOG.info("PEOPLE 16 {} {} {}", name, passed ? "PASS" : "FAIL", String.format(Locale.ROOT, detail, values));
+    }
+
+    // ---- things in the way ---------------------------------------------------------------------------------------
+
+    /** A box in a frame of its own, as the world has it. */
+    private record Solid(Matrix4d toWorld, AABB box) {
+    }
+
+    private static void boulder(Minecraft client, PeopleAboardWitness.Hull hull) throws Exception {
+        List<BlockPos> rock = new ArrayList<>();
+        rig.on(() -> {
+            Vector3d centre = hull.world(new Vector3d(0.5, 1.8, 3.5));
+            BlockPos middle = BlockPos.containing(centre.x, centre.y, centre.z);
+            for (BlockPos at : BlockPos.betweenClosed(middle.offset(-1, -1, -1), middle.offset(1, 1, 1))) {
+                rock.add(at.immutable());
+                hull.level().setBlock(at, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+            }
+            return null;
+        });
+        List<Solid> solids = rock.stream().map(at -> new Solid(new Matrix4d(), new AABB(at))).toList();
+        walkInto(client, hull, "a-boulder", solids);
+        rig.on(() -> {
+            rock.forEach(at -> hull.level().setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL));
+            return null;
+        });
+    }
+
+    private static void otherShip(Minecraft client, PeopleAboardWitness.Hull hull) throws Exception {
+        PeopleAboardWitness.Hull wall = rig.hull(200, false);
+        List<Solid> solids = new ArrayList<>();
+        rig.on(() -> {
+            wall.ship().setStatic(true);
+            Vector3d at = hull.world(new Vector3d(0.5, 1.8, 3.5));
+            // On her edge, across the deck, square to nothing.
+            wall.place(at, new Quaterniond().rotateY(Math.toRadians(50)).rotateX(Math.toRadians(90)),
+                    new Vector3d());
+            return null;
+        });
+        waitTicks(40);
+        rig.on(() -> {
+            Matrix4d toWorld = new Matrix4d(wall.ship().getShipToWorld());
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    solids.add(new Solid(toWorld, new AABB(wall.cell(new BlockPos(dx, 0, dz)))));
+                }
+            }
+            return null;
+        });
+        walkInto(client, hull, "another-ship", solids);
+        rig.on(() -> wall.place(new Vector3d(wall.home).add(0, 100, 0), new Quaterniond(), new Vector3d()));
+        waitTicks(20);
+    }
+
+    private static void boat(Minecraft client, PeopleAboardWitness.Hull hull) throws Exception {
+        Boat boat = rig.on(() -> {
+            Vector3d at = hull.world(new Vector3d(0.5, 1.6, 2.5));
+            Boat made = new Boat(hull.level(), at.x, at.y, at.z);
+            made.setNoGravity(true);
+            hull.level().addFreshEntity(made);
+            return made;
+        });
+        waitTicks(20);
+        List<Solid> solids = List.of(new Solid(new Matrix4d(), rig.on(boat::getBoundingBox)));
+        walkInto(client, hull, "a-boat", solids);
+        rig.on(() -> {
+            boat.discard();
+            return null;
+        });
+    }
+
+    /** Walks the length of the deck at them with the forward key held, and judges every tick of it. */
+    private static void walkInto(Minecraft client, PeopleAboardWitness.Hull hull, String name, List<Solid> solids)
+            throws Exception {
+        put(client, hull, new Vector3d(0.5, 1, -3.5));
+        Matrix4dc toShip = rig.on(() -> new Matrix4d(hull.ship().getWorldToShip()));
+        int[] seen = new int[3];
+        double[] far = new double[] {-9};
+        eachTick = () -> {
+            if (CrewGravityClient.status().isEmpty()) {
+                return;
+            }
+            seen[0]++;
+            Vector3d at = local(hull);
+            far[0] = Math.max(far[0], at.z);
+            AABB body = body(client.player, hull.yard(at));
+            seen[1] += solids.stream().anyMatch(solid -> inside(toShip, solid, body)) ? 1 : 0;
+            seen[2] += client.player.horizontalCollision ? 1 : 0;
+        };
+        hold(client, client.options.keyUp, 45);
+        eachTick = () -> { };
+        shot(client, name);
+        judge("walks-into-" + name, seen[0] > 30 && seen[1] == 0 && seen[2] > 0,
+                "%d held ticks, %d of them inside it, %d stopped by something, got to %.2f of the deck", seen[0],
+                seen[1], seen[2], far[0]);
+    }
+
+    /** Deeper than a tenth of a block, by a test that shares nothing with the code it judges. */
+    private static boolean inside(Matrix4dc toShip, Solid solid, AABB body) {
+        Matrix4d here = new Matrix4d(toShip).mul(solid.toWorld());
+        Vec3 centre = solid.box().getCenter();
+        AABB core = body.deflate(0.1);
+        Vec3 middle = core.getCenter();
+        return Intersectiond.testObOb(here.transformPosition(new Vector3d(centre.x, centre.y, centre.z)),
+                here.transformDirection(new Vector3d(1, 0, 0)), here.transformDirection(new Vector3d(0, 1, 0)),
+                here.transformDirection(new Vector3d(0, 0, 1)),
+                new Vector3d(solid.box().getXsize() / 2, solid.box().getYsize() / 2, solid.box().getZsize() / 2),
+                new Vector3d(middle.x, middle.y, middle.z), new Vector3d(1, 0, 0), new Vector3d(0, 1, 0),
+                new Vector3d(0, 0, 1),
+                new Vector3d(core.getXsize() / 2, core.getYsize() / 2, core.getZsize() / 2));
+    }
+
+    // ---- what her blocks do ----------------------------------------------------------------------------------------
+
+    private static void effects(Minecraft client, PeopleAboardWitness.Hull hull) throws Exception {
+        double iron = pace(client, hull);
+        judge("iron-is-walked-at-vanilla-pace", Math.abs(iron - WALK) < 0.02, "%.3f blocks a tick", iron);
+        lane(hull, 0, Blocks.SOUL_SAND.defaultBlockState());
+        slower(client, hull, "soul-sand", iron, 0.75);
+        lane(hull, 0, Blocks.HONEY_BLOCK.defaultBlockState());
+        slower(client, hull, "honey", iron, 0.75);
+        double low = leap(client, hull, true);
+        lane(hull, 0, Blocks.IRON_BLOCK.defaultBlockState());
+        double high = leap(client, hull, true);
+        judge("honey-holds-a-jump-down", high > 1.1 && low < 0.7 * high, "%.2f blocks from honey, %.2f from iron",
+                low, high);
+        lane(hull, 1, Blocks.COBWEB.defaultBlockState());
+        slower(client, hull, "a-cobweb", iron, 0.35);
+        lane(hull, 1, Blocks.AIR.defaultBlockState());
+        lane(hull, 0, Blocks.SLIME_BLOCK.defaultBlockState());
+        double bounce = leap(client, hull, false);
+        judge("slime-throws-them-back", bounce > 1, "%.2f blocks up again after a 4-block fall", bounce);
+        lane(hull, 0, Blocks.IRON_BLOCK.defaultBlockState());
+        double dead = leap(client, hull, false);
+        judge("iron-does-not", dead < 0.01, "%.2f blocks up again after a 4-block fall", dead);
+    }
+
+    private static void lane(PeopleAboardWitness.Hull hull, int layer, BlockState state) throws Exception {
+        rig.on(() -> {
+            for (int dz = -5; dz <= 7; dz++) {
+                for (int dx = 2; dx <= 4; dx++) {
+                    hull.level().setBlock(hull.cell(new BlockPos(dx, layer, dz)), state, Block.UPDATE_ALL);
+                }
+            }
+            return null;
+        });
+        waitTicks(10);
+    }
+
+    private static void slower(Minecraft client, PeopleAboardWitness.Hull hull, String name, double iron,
+            double most) throws Exception {
+        double pace = pace(client, hull);
+        judge(name + "-slows-them", pace < most * iron, "%.3f blocks a tick, %.3f on iron", pace, iron);
+    }
+
+    private static double pace(Minecraft client, PeopleAboardWitness.Hull hull) throws Exception {
+        put(client, hull, new Vector3d(3.5, 1, -4.5));
+        List<Double> along = new ArrayList<>();
+        eachTick = () -> along.add(local(hull).z);
+        hold(client, client.options.keyUp, 30);
+        eachTick = () -> { };
+        return along.size() < 26 ? Double.NaN : (along.get(24) - along.get(9)) / 15;
+    }
+
+    /** How high they get: by a jump from the lane, or thrown back after falling four blocks onto it. */
+    private static double leap(Minecraft client, PeopleAboardWitness.Hull hull, boolean jump) throws Exception {
+        put(client, hull, new Vector3d(3.5, jump ? 1 : 5, 0.5));
+        List<Double> heights = new ArrayList<>();
+        eachTick = () -> heights.add(local(hull).y);
+        if (jump) {
+            hold(client, client.options.keyJump, 3);
+            waitTicks(25);
+        } else {
+            client.submit(() -> field("velocity", Vector3d.class).set(0, 0, 0)).get();
+            waitTicks(60);
+        }
+        eachTick = () -> { };
+        double top = 0;
+        double least = heights.get(0);
+        for (double height : heights) {
+            least = Math.min(least, height);
+            top = Math.max(top, height - least);
+        }
+        return top;
+    }
+
+    // ---- what it costs ----------------------------------------------------------------------------------------------
+
+    private static void largest(Minecraft client) throws Exception {
+        command(client, "execute in minecraft:overworld run tp @s 0 -60 0");
+        waitTicks(60);
+        long started = System.nanoTime();
+        command(client, "voidcraftdev scenario sandbox ship cosco");
+        for (int waited = 0; waited < 20 * 60 * 25 && bridge == null; waited += 20) {
+            waitTicks(20);
+        }
+        if (bridge == null) {
+            judge("largest-ship", false, "the USS Cosco was not ready");
+            return;
+        }
+        LOG.info("PEOPLE 16 USS Cosco ready after {} s", TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started));
+        ground(client);
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", bridge.x, bridge.y, bridge.z));
+        waitTicks(100);
+        if (CrewGravityClient.status().isEmpty()) {
+            judge("largest-ship", false, "her gravity did not hold the player on the bridge");
+            return;
+        }
+        shot(client, "cosco-bridge");
+        cost(client, "the USS Cosco's bridge");
+        judge("largest-ship", true, "measured");
+    }
+
+    /** Times the client's whole step for one held player, replayed from the same place. */
+    private static void cost(Minecraft client, String where) throws Exception {
+        waitTicks(20);
+        client.submit(() -> {
+            try {
+                Method simulate = CrewGravityClient.class.getDeclaredMethod("simulate", LocalPlayer.class, Level.class,
+                        Vec3.class);
+                simulate.setAccessible(true);
+                Vector3d feet = field("feet", Vector3d.class);
+                Vector3d old = field("feetOld", Vector3d.class);
+                Vector3d velocity = field("velocity", Vector3d.class);
+                Vector3d feetWere = new Vector3d(feet);
+                Vector3d oldWere = new Vector3d(old);
+                Vector3d velocityWas = new Vector3d(velocity);
+                long[] nanos = new long[4_000];
+                for (int i = -4_000; i < nanos.length; i++) {
+                    feet.set(feetWere);
+                    velocity.set(velocityWas);
+                    long from = System.nanoTime();
+                    simulate.invoke(null, client.player, client.level, new Vec3(0, 0, 1));
+                    if (i >= 0) {
+                        nanos[i] = System.nanoTime() - from;
+                    }
+                }
+                feet.set(feetWere);
+                old.set(oldWere);
+                velocity.set(velocityWas);
+                Arrays.sort(nanos);
+                LOG.info("PEOPLE 16 COST on {}: one held player's step p50={} us p99={} us of a 50,000 us tick", where,
+                        micros(nanos[nanos.length / 2]), micros(nanos[nanos.length * 99 / 100]));
+            } catch (ReflectiveOperationException failed) {
+                throw new IllegalStateException(failed);
+            }
+        }).get();
+    }
+
+    private static String micros(long nanos) {
+        return String.format(Locale.ROOT, "%.1f", nanos / 1_000.0);
+    }
+
+    // ---- plumbing ----------------------------------------------------------------------------------------------
+
+    /** Puts them on the deck by the command an operator would use, and waits for her gravity to hold them. */
+    private static void put(Minecraft client, PeopleAboardWitness.Hull hull, Vector3d from) throws Exception {
+        ground(client);
+        Vector3d at = hull.yard(from);
+        command(client, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f 0 0", at.x, at.y + 0.01, at.z));
+        for (int waited = 0; waited < 200; waited += 5) {
+            waitTicks(5);
+            if (CrewGravityClient.status().isPresent() && waited >= 10) {
+                break;
+            }
+        }
+        if (CrewGravityClient.status().isEmpty()) {
+            throw new IllegalStateException("her gravity did not take the player at " + from);
+        }
+        client.submit(() -> {
+            // The same spot every time: the wait let them drop to the deck, or settle on it, by a tick or two.
+            field("feet", Vector3d.class).set(at.x, at.y + 0.01, at.z);
+            field("velocity", Vector3d.class).set(0, 0, 0);
+            set("yaw", 0.0);
+        }).get();
+        waitTicks(from.y > 1 ? 0 : 4);
+    }
+
+    private static void ground(Minecraft client) throws Exception {
+        client.submit(() -> {
+            client.player.getAbilities().flying = false;
+            client.player.onUpdateAbilities();
+        }).get();
+    }
+
+    private static Vector3d local(PeopleAboardWitness.Hull hull) {
+        return new Vector3d(field("feet", Vector3d.class)).sub(hull.centre.getX(), hull.centre.getY(),
+                hull.centre.getZ());
+    }
+
+    private static AABB body(LocalPlayer player, Vector3d feet) {
+        double half = player.getBbWidth() / 2;
+        return new AABB(feet.x - half, feet.y, feet.z - half, feet.x + half, feet.y + player.getBbHeight(),
+                feet.z + half);
+    }
+
+    private static void hold(Minecraft client, KeyMapping key, int forTicks) throws Exception {
+        client.execute(() -> key.setDown(true));
+        waitTicks(forTicks);
+        client.submit(() -> key.setDown(false)).get();
+    }
+
+    private static void shot(Minecraft client, String name) throws Exception {
+        client.submit(() -> Screenshot.grab(client.gameDirectory, "people-" + name + ".png",
+                client.getMainRenderTarget(), message -> { })).get();
+    }
+
+    private static void command(Minecraft client, String line) throws Exception {
+        LOG.info("PEOPLE > /{}", line);
+        client.submit(() -> client.player.connection.sendCommand(line)).get();
+    }
+
+    private static void waitTicks(int count) throws InterruptedException {
+        long until = ticks + count;
+        while (ticks < until) {
+            Thread.sleep(5);
+        }
+    }
+
+    private static <T> T field(String name, Class<T> type) {
+        try {
+            Field found = CrewGravityClient.class.getDeclaredField(name);
+            found.setAccessible(true);
+            return type.cast(found.get(null));
+        } catch (ReflectiveOperationException missing) {
+            throw new IllegalStateException(missing);
+        }
+    }
+
+    private static void set(String name, Object value) {
+        try {
+            Field found = CrewGravityClient.class.getDeclaredField(name);
+            found.setAccessible(true);
+            found.set(null, value);
+        } catch (ReflectiveOperationException missing) {
+            throw new IllegalStateException(missing);
+        }
+    }
+}
