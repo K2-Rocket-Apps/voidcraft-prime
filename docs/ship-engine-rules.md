@@ -21,6 +21,7 @@ Every number below is marked:
   ship-local cell can never be mistaken for a place in a world.
 - A hull adds no chunks, chunk tickets or border chunks, and nothing to any list Minecraft walks each tick. **Rule:** 0.
   **Measured** on VS: one Endeavour keeps 2,209 chunks tracked, 529 of them fully loaded, for a hull that fits in 16.
+  The real ground ahead of a moving ship is the world's, not hers, and is asked for in time (section 8).
 - Chests, consoles, redstone, hoppers and growing blocks aboard keep working through a level view of the ship. That view
   answers block reads and writes in ship-local cells, and distance and "who is near" in world position. Each block that
   needs a tick registers itself. A plain hull block costs nothing per tick.
@@ -34,6 +35,7 @@ Every number below is marked:
 |---|---|---|
 | Awake | Moving, fighting, crewed or touched | Full. **Target:** 0.1 ms or less for one more ship that touches nothing |
 | Resting | In memory, still, held up | None. **Target:** 0.005 ms or less for one more ship |
+| Coasting | In memory, in space, moving. Nothing pushes or touches her, and nobody is near | As a resting ship. She is not stepped: her place and turn come from a formula of time |
 | Stored | On disk. Id, name, place and size stay in memory | None |
 
 - "Still" is judged from the speed the step actually produced. It is never judged from predicted travel, because one
@@ -41,11 +43,13 @@ Every number below is marked:
 - A ship wakes for a force or helm command, a contact, a moving ship close by, damage, a block change, lost support, a
   player boarding or coming near, a weapon or tractor lock, or a request that names its reason. A resting ship whose
   ground is removed falls on the next physics step.
+- A coasting ship's path is tested against the others once a second, two seconds ahead. She wakes before anything could
+  touch her.
 - Voidcraft can read the state, hear it change, ask for a wake, and block rest and storage with a named reason, such as
   an overheating reactor or a course being flown. On waking, the engine says how many steps passed, so power, air,
   shields and heat can catch up.
-- In [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md)'s words, awake and resting are both `ACTIVE`,
-  and stored is `SUSPENDED`.
+- In [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md)'s words, awake, resting and coasting are all
+  `ACTIVE`, and stored is `SUSPENDED`.
 - **Time never retires a ship.** A stored ship keeps her id and her records until she is removed.
 - **When a ship's last block goes, she is removed:** the event is raised, her file is deleted, and her id is never used
   again.
@@ -54,8 +58,8 @@ Every number below is marked:
 
 ## 3. Groups and workers (E3)
 
-- Ships that touch, tow, hold or dock are one **group**. Two groups share no changeable data, so each can be solved on
-  its own core. A group is never split across cores halfway through a step.
+- Ships that touch, tow, hold or dock are one **group**. Ground never joins two ships into one group. Two groups share
+  no changeable data, so each can be solved on its own core. A group is never split across cores halfway through a step.
 - **Rule: the result is exactly the same on 1, 2, 4 and 8 threads**, to the last bit. That means:
   - ships, contacts, blocks and results are ordered by id and cell, never by which thread finished or by a hash map's
     order;
@@ -64,8 +68,8 @@ Every number below is marked:
   - Java's `StrictMath` is used wherever `Math` is allowed to differ between machines.
 - The number of workers is a setting with an upper limit, so cores are left for Minecraft and for Voidcraft's own
   workers.
-- One huge group must not hold up the others. A group whose contacts and blocks count to more than its share runs in
-  slow motion (section 8). Work never piles up.
+- One huge group must not hold up the others. A group whose counted work is over its share runs in slow motion
+  (section 8). Work never piles up.
 - **Late workers change the time, never the result.** If the workers have not finished when a tick opens, the server
   thread helps them and waits. The delay is counted and reported. Being late never starts slow motion, because that
   would let the clock change a result.
@@ -127,17 +131,40 @@ Every number below is marked:
 - One solver decides motion and damage in the same step. There is no second estimate of damage afterwards, and no damage
   that slowed nobody. The solver counts any damage it cannot tie to a push. The Phase 2 test allows at most 5% in any
   crash, and the figure is reported, not hidden.
-- Ship against ship, ground, wrecks, shields, landing gear, docking clamps and protected blocks are solved together in
-  one group. A protected block has unlimited strength: it stops things and does not break.
-- Strength, weight and grip for every block come from **one table**, used for motion and for damage.
-- A broken block takes its weight, and the motion it had, with it in that same step.
-- A gentle touch breaks nothing because the push never reaches the material's strength. There is no list of excused
+- **How hard a block pushes, for each square metre:** the larger of its static strength and its crush work divided by
+  one block. It pushes that hard until its crush work is used up. Hull plate: 4 MN over 1 m. (**Rule.** No other sum may
+  be used, also not for keels, landing feet or ground.)
+- Ship against ship, ground, wrecks, shields, landing gear, docking clamps and protected blocks are solved together, in
+  the group they belong to.
+- **One contact has one answer.** Whether a block breaks, holds, or holds unless its ship drove into the contact, is
+  settled at first touch and kept until the two part. Blocks, wear, shock, shields and people aboard all follow that
+  answer. A block that holds has unlimited strength: it stops things, throws nothing back and does not break. A ship
+  drove into it only with speed of her own, not with speed another ship gave her.
+- Strength, weight and grip for every block come from **one table**, used for motion and for damage. A block in the
+  ground may have another row than the same block in a hull.
+- A broken block takes its weight, and the motion it had, with it in that same step. Broken ground does too.
+- A gentle touch breaks nothing, and below a block's static strength it leaves no wear. There is no list of excused
   contacts.
-- **Work is limited by counting contacts and blocks, never by the clock.** A time limit gives a different result on a
-  slower machine, which breaks section 3.
-- **Slow motion:** a group whose step has more contacts and blocks to work on than its share spreads it over several
-  ticks. Only that count starts it, so every machine does the same. Inside that group time runs slowly and nothing is
-  skipped. Other groups run at full speed. Players in it see their ship slow down.
+- **Ground that is not loaded is neither solid nor empty.** A ship whose next step would touch it does not take that
+  step. She is held where her last finished step left her, keeps her speed, and goes on when the ground arrives. Nothing
+  pushes and nothing breaks. Ground that may not break, such as the world border, is marked before the step.
+- **Overlap that no motion caused** gives no push, no speed and no damage: a block placed, a door shut, a ship woken
+  inside stone, a block the server refused to break. Either side may move out of it. Only blocks that motion drives
+  deeper push and break.
+- **Work is limited by counting, never by the clock.** A time limit gives a different result on a slower machine, which
+  breaks section 3. Two things are counted:
+  - **solver work** (contacts, and blocks that come off or change): a fixed amount a tick for each group;
+  - **world blocks to be written:** one amount a tick for the region, shared out equally in id order.
+
+  Both are settings, and neither follows the machine's own core count. A step that has begun always finishes. One step
+  takes at most 2,000 blocks off in one group (**rule**, a starting number); the rest wait for the next steps.
+- **Slow motion:** a group with more counted work than its share spreads it over several ticks. Only those counts start
+  it, so every machine does the same. Inside that group time runs slowly and nothing is skipped. Other groups run at
+  full speed. Players in it see their ship slow down.
+- **A ship in a slowed crash has her own time:** one tick for every three steps she has finished. Everything that
+  belongs to her counts in it: shields, polarization, dampers, power, air, reactor heat, fire, the cooldowns of her
+  guns, repair and drones aboard. **On server time stay** people, their health and hunger, screens, the network, and
+  shots that arrive from outside.
 
 ## 9. Who may change the world
 
@@ -151,7 +178,8 @@ Every number below is marked:
 
 **A block that changed between sealing and applying is left out of the damage, and counted.** The motion already worked
 out is kept, because it has already happened. Nothing is undone, and the other blocks of that contact still break.
-Claims, protection and who is to blame are checked by the server before a cell breaks, and each cell breaks once.
+Claims, protection and who is to blame go in before the step, as the contact's one answer (section 8). The server still
+checks before a cell breaks. One it refuses goes back to the solver and is counted. Each cell breaks once.
 
 Packets may be built on workers. Anything that touches a player, a world or a file's final name does not run on one
 without saying so here.
@@ -221,8 +249,13 @@ being scanned again and again, and with background saves for shields and reactor
 | 48 | 137 ms | 18 ms | 118 ms | 7 |
 | 66 | 196 ms | 22 ms | 175 ms | 5 |
 
-The R710 has not been measured. **400 ships all awake is not a speed target for one server, but it must still survive:**
-the server may slow down, and no ship may be lost, stuck or thrown. Phase 6 tests that.
+**Measured** on the R710, also on VS, in an earlier test ([ADR-0109](decisions/0109-space-content-framework.md)): small
+ships of 299 blocks standing in space, nothing else in the world, the player far away. The whole tick took 8.7 ms with 1
+ship, 31.1 with 8 and 89.0 with 32 (middle values). With 32 the server ran at 11 ticks a second. The new engine has not
+run there.
+
+**400 ships all awake is not a speed target for one server, but it must still survive:** the server may slow down, and
+no ship may be lost, stuck or thrown. Phase 6 tests that.
 
 ## 12. When other work can build on it
 
@@ -233,15 +266,15 @@ the server may slow down, and no ship may be lost, stuck or thrown. Phase 6 test
 - a replay of 10,000 steps full of crashes that gives the same result on 1, 2, 4 and 8 threads;
 - one engine per world, so that nothing runs twice.
 
-**Missing at that point:** ships cannot be stored, split, join or change world yet, and the events for those are never
-raised. Code written then has to accept them, and cannot test them.
+**Missing at that point:** ships cannot be stored, coast, split, join or change world yet, and the events for those are
+never raised. Code written then has to accept them, and cannot test them.
 
 What that work asked for, and the phase that brings it. Nothing here may be designed out earlier.
 
 | | Need | Phase |
 |---|---|---|
 | E1 | Hulls are not chunks | 3 |
-| E2 | Awake and resting; stored | 3; 4 |
+| E2 | Awake and resting; stored; coasting | 3; 4; 5 |
 | E3 | Groups on workers, the same result on any number of threads | 2 in the lab, 3 on a server |
 | E4 | Frozen views | 3 |
 | E5 | Commands as messages; refused after a move between worlds | 3; 4 |

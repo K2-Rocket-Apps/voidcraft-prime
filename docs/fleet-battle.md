@@ -149,7 +149,7 @@ operator-run queue and a node a permissions mod can decide ([`server-operations.
 |---|---|
 | `/vcmatch start [1\|2] [seconds]` | Starts a match: ships a side (default 1) and a time limit in seconds (10 to 3,600; default 900). Refused while another match, or (with the developer suite on) a developer scenario or spawned ship, holds the server; those are refused while a match does. |
 | `/vcmatch abort` | Ends the match from any state. It always reaches `IDLE`: from `RESETTING` at once, from anything else through a reset. |
-| `/vcmatch status` | State and how long it has held, participants connected, each ship and her status, staging's current step, time left and any repair window, the result, and, when idle, the last match and what its reset could not give back. |
+| `/vcmatch status` | State and how long it has held, participants connected, each ship and her status, staging's current step, time left and any repair window, the result, and, when idle, the last match and what its reset could not give back. Once measured, the worst server tick of the last staging and of the ticks after the last reset. |
 | `/vcmatch history [n]` | Reads the most recent durable match summaries (default 5, range 1–100), under the same operator permission. Reports archive failures rather than hiding them. |
 
 The arena is fixed (see "The arena" above); `/vcmatch start` is refused while the crash sweep runs and while the arena
@@ -243,7 +243,8 @@ exception anywhere in the runtime's tick each **fail the match**: it is logged w
   and #294 re-run.
 - `scripts/match-loop-smoke.sh` is the live check: a dedicated server with no developer flag, two consecutive matches
   started at the console, each reaching `ENDED` and `IDLE`, with `forceload query` back to its baseline and no ship
-  active after each.
+  active after each, and no server tick of 1,000 ms or more while a match stages (but for the engine's own plate assembly)
+  or in the ticks after its reset, when the deleted ships' chunks unload.
 - `./gradlew build` also runs `MatchLedgerTest`, `MatchResultsLifecycleTest` (two humans and an AI actor against
   real committed damage, conservation, frozen publication and reset), public codec/layout tests and archive
   round-trip, retention, restart and bounded-flush tests.
