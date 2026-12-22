@@ -147,6 +147,7 @@ class Flight:
     levelled: tuple = ()  # the pushes and turns she was set upright and still for, because she no longer was
     lifted: bool = True  # the Helm's Up took her clear of her pad before the programme began
     again: tuple = ()  # the groups flown again, by their first leg, because the server fell behind; the last one counts
+    hit: str = ""  # what the log says she ran into, or lost blocks to before she was flown
 
     def __post_init__(self):
         self.boot = self.boot or f"{self.commit[:8]}-{self.run}"  # flights from before it was written down
@@ -188,6 +189,7 @@ POSE = re.compile(
     r"^9 pose: at \(" + ", ".join([NUMBER] * 3) + r"\) heading " + NUMBER + " pitch " + NUMBER + " roll " + NUMBER
     + r" deg \(up\.y " + NUMBER + r"\) \| v \(" + ", ".join([NUMBER] * 3) + r"\) m/s \| omega ship \(pitch "
     + NUMBER + ", yaw " + NUMBER + ", roll " + NUMBER + r"\) rad/s \| mass " + NUMBER + r" kg$")
+IMPACT = re.compile(r"^impact ship#(\d+) (.*) episode=.* cells=(\d+) ")
 ENGINE = re.compile(r"^6 physics consumed: engineShip=(\d+) .*physTick=(\d+) delta=([\d.]+)s$")
 
 
@@ -211,6 +213,7 @@ def read_log(lines, whole=True):
     :raises BadRecording: when a flight is cut short, or a line does not say what this module was written to read
     """
     flights, by_engine, ended, order = {}, {}, set(), []
+    by_number, broken = {}, {}  # by the server's number, which a hit is told by: the flights, and hulls no longer whole
     leg, flying, block = None, (), {}  # `flying`: the engine numbers of the ships the leg is for
     for line in lines:
         prefixed = PREFIX.match(line.rstrip("\n"))
@@ -229,6 +232,10 @@ def read_log(lines, whole=True):
                 if flown.env not in ENVIRONMENTS:
                     raise BadRecording(f"{name}: no such env as {flown.env}")
                 flights[key] = by_engine[int(engine.removeprefix("engine="))] = flown
+                number = re.search(r"number=(\d+)", rest)
+                if number:
+                    by_number[int(number.group(1))] = flown
+                    flown.hit = broken.get(int(number.group(1)), "")
                 order.append(key)
                 leg = None
             elif kind == "LEVELLED":
@@ -250,7 +257,15 @@ def read_log(lines, whole=True):
             else:
                 ended.update(key for key in order if key[0] == name)
             continue
-        if text.startswith("1 helm: "):
+        impact = text.startswith("impact ") and IMPACT.match(text)
+        if impact:
+            number, what, cells = int(impact.group(1)), impact.group(2), int(impact.group(3))
+            flown = by_number.get(number)
+            if not flown and cells:
+                broken.setdefault(number, f"before she was flown: {what}, {cells} blocks lost")
+            elif flown and (flown.ship, flown.env, flown.run) not in ended and (flown.lifted or flown.env == "SPACE"):
+                flown.hit = flown.hit or f"during {list(flown.legs)[-1] if flown.legs else 'the start'}: {what}"
+        elif text.startswith("1 helm: "):
             block = {}
         elif text.startswith("1a nav: "):
             env = re.search(r" env=(\w+)", text)
@@ -428,6 +443,8 @@ def measure(flight):
 
     :raises BadRecording: when the samples cannot carry the measurement
     """
+    if flight.hit:
+        raise BadRecording(f"{flight.what}: hit something {flight.hit}")
     legs, seconds = _legs(flight), {leg.name: leg.seconds for leg in PROGRAMME}
     found = {"mass": legs["hover"][-1][1].mass, "blocks": flight.blocks, "answers_helm": int(answers(flight))}
     if found["answers_helm"]:

@@ -38,7 +38,8 @@ PLACES = {"ATMOSPHERE": ("", 4000, -60, 4000), "SPACE": ("execute in voidcraft:s
 APART = 1500
 AGAIN = 900.0     # seconds a boot may spend on flying again what a busy server spoilt
 CALM = 3.0        # seconds a server that fell behind has to keep up before anything is flown on it again
-CLEAR = 60.0      # metres every ship is lifted off her pad, more than the programme lets her sink again
+CLEAR = 60.0      # metres every ship is lifted off her pad
+HIGH = 180.0      # metres a ship is lifted to once she has sunk: a Strake loses 85 m to one turn
 STANDING = 6      # spawned ships a server holds: ShipSpawnService.MAX_SPAWNED, and a copy counts
 HEAVY = 20.0      # seconds of Up after which a ship that has not risen a metre is taken not to lift off
 
@@ -119,6 +120,7 @@ class Subject:
         self.ground = None  # how to let go of the chunks she was built over
         self.step = self.seen = None  # `seen`: when the log said she had reached that step
         self.pose = self.floor = None  # the last one, as a sample; the height she had standing on her pad
+        self.clear = CLEAR  # how high over her pad she is flown
         self.ticks = []  # (server tick, physics step), oldest first
         self.velocities = collections.deque()  # (physics step, velocity), newest last
 
@@ -167,22 +169,32 @@ def build(server, name, env, prefix, at, timeout):
     original = None
     if name in CASTS:
         original = stage(server, name, f"{prefix}voidcraftdev scenario ", at, timeout)
-        cores, vertical = crew_settings(server, CASTS[name][1], original, since)
     if name == "cosco":
         return laid(server, Subject(name, env, int(original)), since)
-    server.send(f"voidcraftdev ship copy {original}" if original else
-                f"{prefix}voidcraftdev ship spawn {name} {at}")
-    found = expect(server, r"spawned as ship#(\d+)|\[SPAWN[^]]*\].*(?:FAILED|refused|stopped)|cannot (?:spawn|copy)"
-                   r"|the most this server holds|no ship is spawned beside it|is still being built",
-                   timeout, since, f"{name} was not built in {env}")
-    if not found.group(1):
-        raise Failed(f"{name} in {env}: {found.string}")
-    if original:
-        set_alike(server, int(found.group(1)), cores, vertical)
-        since = server.mark()
-        server.send("voidcraftdev scenario stop")
-        expect(server, r"Cleanup complete", 120, since, f"{name}'s scenario was not cleaned up")
-    return laid(server, Subject(name, env, int(found.group(1))), since)
+    gone, capped = True, []
+    try:
+        if original:
+            cores, vertical = crew_settings(server, CASTS[name][1], original, since)
+        server.send(f"voidcraftdev ship copy {original}" if original else
+                    f"{prefix}voidcraftdev ship spawn {name} {at}")
+        found = expect(server, r"spawned as ship#(\d+)|\[SPAWN[^]]*\].*(?:FAILED|refused|stopped)|cannot (?:spawn|copy)"
+                       r"|the most this server holds|no ship is spawned beside it|is still being built",
+                       timeout, since, f"{name} was not built in {env}")
+        if not found.group(1):
+            raise Failed(f"{name} in {env}: {found.string}")
+        number = int(found.group(1))
+        if original:
+            capped = set_alike(server, number, cores, vertical)
+    finally:
+        if original:  # at once, because the original may be flying at her copy
+            since = server.mark()
+            server.send("voidcraftdev scenario stop")
+            gone = server.wait(r"Cleanup complete", 120, since)
+    if not gone:
+        raise Failed(f"{name}'s scenario was not cleaned up")
+    if capped:
+        restart(server, number, capped)
+    return laid(server, Subject(name, env, number), since)
 
 
 def crew_settings(server, hull, number, since):
@@ -196,7 +208,8 @@ def crew_settings(server, hull, number, since):
 
 
 def set_alike(server, number, cores, vertical):
-    """Set a copy as the crew had set the original, before her cores overheat and shut down (#241)."""
+    """Set a copy as the crew had set the original, and return the warp cores that were capped (#241)."""
+    standard = []
     if cores:
         since = server.mark()
         server.send(f"voidcraftdev inspect component {number} voidcraft:power/generator")
@@ -209,10 +222,31 @@ def set_alike(server, number, cores, vertical):
         for core in standard:
             since = server.mark()
             server.send(f"voidcraftdev reactor settarget {number} {core} {cores[1]}")
-            expect(server, rf"setTarget component#{core} -> {cores[1]}W: ok, value=RUNNING", 60, since,
+            expect(server, rf"setTarget component#{core} -> {cores[1]}W: ok, ", 60, since,
                    f"warp core {core} of ship#{number} was not capped")
     if vertical != "FINE":  # every Helm's default
         server.send(f"voidcraftdev helm {number} vertical {vertical.lower()}")
+    return standard
+
+
+def restart(server, number, cores):
+    """Wait until every one of these warp cores runs, and restart those that overheated before they were capped."""
+    limit = time.monotonic() + 180
+    while True:
+        since = server.mark()
+        server.send(f"voidcraftdev inspect reactor {number}")
+        server.send(f"voidcraftdev inspect flight {number}")
+        expect(server, "1a nav: ", 60, since, f"no answer from ship#{number}")  # after the last core's line
+        modes = dict(found.groups() for found in (re.search(r"power-node#(\d+) mode=(\w+)", line)
+                                                  for line in server.lines[since:]) if found)
+        if all(modes.get(core) == "RUNNING" for core in cores):
+            return
+        if time.monotonic() > limit:
+            raise Failed(f"warp cores of ship#{number} that do not run again: {modes}")
+        for core in cores:
+            if modes.get(core) == "SCRAMMED":  # refused until it has cooled
+                server.send(f"voidcraftdev reactor restart {number} {core}")
+        time.sleep(2)
 
 
 def laid(server, subject, since):
@@ -339,11 +373,11 @@ def lift(server, subjects):
     order(server, subjects, "up")
     rising = list(subjects)
     since = time.monotonic()
-    while rising and time.monotonic() - since < 2 * CLEAR:
+    while rising and time.monotonic() - since < 2 * max(subject.clear for subject in subjects):
         poll(server, rising, 0.2)
         for subject in list(rising):
             gained = subject.height - subject.floor
-            subject.lifted = gained >= CLEAR
+            subject.lifted = gained >= subject.clear
             if subject.lifted or gained < 1.0 and time.monotonic() - since > HEAVY:
                 order(server, [subject], "estop")
                 rising.remove(subject)
@@ -360,8 +394,10 @@ def settle(server, subjects):
 def take_up(server, subjects):
     """Lift the ships that have sunk since they were lifted, so that no push is flown into the ground."""
     low = [subject for subject in subjects
-           if subject.env == "ATMOSPHERE" and subject.lifted and subject.height < subject.floor + CLEAR / 2]
+           if subject.env == "ATMOSPHERE" and subject.lifted and subject.height < subject.floor + 0.75 * subject.clear]
     if low:
+        for subject in low:
+            subject.clear = HIGH
         lift(server, low)
         for subject in low:
             if not subject.lifted:
@@ -426,7 +462,8 @@ def fly(server, subjects, run, commit, modules):
             server.send(subject.ground)
     since, boot = server.mark(), time.strftime("%Y%m%d-%H%M%S", time.gmtime())
     for subject in subjects:
-        server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} env={subject.env} run={run}"
+        server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} number={subject.number}"
+                    f" env={subject.env} run={run}"
                     f" blocks={subject.blocks} commit={commit} modules={modules} boot={boot}"
                     f"{'' if subject.counted else ' counted=no'}{'' if subject.lifted else ' lifted=no'}")
     expect(server, f"FLIGHTBASE SHIP {subjects[-1].name} ", 30, since, "the server did not name the ships")
