@@ -229,6 +229,18 @@ if [[ "${TERRAIN_ROUTE:-0}" == 1 ]]; then
         rg -q "TERRAIN FLIGHT LEG ${leg}" "${out}/flight.txt"
     done
 fi
+if [[ "${TERRAIN_STRESS:-0}" == 1 ]]; then
+    python3 - "${out}/flight.txt" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+match = re.search(r"TERRAIN FLIGHT RESULT .*eastSamples=(\d+) westSamples=(\d+) descentSpeed=([0-9.]+)",
+                  Path(sys.argv[1]).read_text())
+if not match or min(int(match[1]), int(match[2])) < 2 or float(match[3]) < 10:
+    raise SystemExit("The client did not observe two sustained high-speed legs and an actual descent")
+PY
+fi
 if [[ "${TERRAIN_LIFECYCLE:-0}" == 1 ]]; then
     rg -q 'TERRAIN CHECK teleport x=' "${out}/flight.txt"
     rg -q 'TERRAIN CHECK nether terrainReleased=true' "${out}/flight.txt"

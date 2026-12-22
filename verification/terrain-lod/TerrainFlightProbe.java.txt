@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
@@ -59,6 +60,9 @@ final class TerrainFlightProbe {
     private static double firstVz;
     private static double reverseSpeed;
     private static double highestY;
+    private static int sampledEast;
+    private static int sampledWest;
+    private static double descentSpeed;
     private static boolean stationary;
     private static double firstY;
     private static double lastY;
@@ -72,6 +76,9 @@ final class TerrainFlightProbe {
     private static final Field PASS = field("PASS");
     private static final Field GPU = field("gpuBytes");
     private static final Field PLAN = field("plan");
+    private static final Field VIEW = field("view");
+    private static final Field PENDING = field("pending");
+    private static final Field VISIBLE = field("visible");
     private static final Method COVERAGE = coverage();
 
     private TerrainFlightProbe() {
@@ -175,11 +182,12 @@ final class TerrainFlightProbe {
         LOG.info(String.format(Locale.ROOT,
                 "TERRAIN FLIGHT %s frames=%d fps=%.2f low1fps=%.2f p50ms=%.2f p95ms=%.2f p99ms=%.2f "
                 + "ramPeakMiB=%.1f vboPeakMiB=%.3f serverTPS=%.2f startY=%.1f endY=%.1f highestY=%.1f "
-                + "radiusMean=%.1f radiusMax=%.1f noCoverage=%d/%d peakSpeed=%.1f peakHorizontal=%.1f reverse=%.1f",
+                + "radiusMean=%.1f radiusMax=%.1f noCoverage=%d/%d peakSpeed=%.1f peakHorizontal=%.1f reverse=%.1f "
+                + "eastSamples=%d westSamples=%d descentSpeed=%.1f",
                 label, count, count / frameSeconds, tail / slowestSeconds, ms(0.50), ms(0.95), ms(0.99),
                 rssHighKiB / 1024.0, gpuHigh / 1048576.0, tps, firstY, lastY, highestY,
                 radiusSum / measuredFrames, largestRadius, noCoverage, measuredFrames,
-                peakSpeed, peakHorizontal, reverseSpeed));
+                peakSpeed, peakHorizontal, reverseSpeed, sampledEast, sampledWest, descentSpeed));
     }
 
     private static boolean nextLeg(Minecraft client, long now) {
@@ -232,20 +240,25 @@ final class TerrainFlightProbe {
 
     private static void measureMotion(Minecraft client) {
         var player = client.player;
-        VsClientShipTransforms.shipCarrying(player).flatMap(ship ->
-                VsClientShipTransforms.worldVelocityAt(client.level, ship, player.getX(), player.getY(),
-                        player.getZ())).ifPresent(velocity -> {
-                            double lateral = Math.hypot(velocity.x, velocity.z);
-                            peakSpeed = Math.max(peakSpeed, velocity.length());
-                            legSpeed = Math.max(legSpeed, velocity.length());
-                            peakHorizontal = Math.max(peakHorizontal, lateral);
-                            if (leg == 1 && lateral > 12) {
-                                firstVx = velocity.x / lateral;
-                                firstVz = velocity.z / lateral;
-                            } else if (leg == 2) {
-                                reverseSpeed = Math.max(reverseSpeed, -(firstVx * velocity.x + firstVz * velocity.z));
-                            }
-                        });
+        VsClientShipTransforms.shipCarrying(player).ifPresent(id -> {
+            var ship = ValkyrienSkies.getShipById(client.level, id);
+            if (ship == null) return;
+            var velocity = ship.getVelocity();
+            double lateral = Math.hypot(velocity.x(), velocity.z());
+            peakSpeed = Math.max(peakSpeed, velocity.length());
+            legSpeed = Math.max(legSpeed, velocity.length());
+            peakHorizontal = Math.max(peakHorizontal, lateral);
+            if (leg == 1 && velocity.x() >= 60) sampledEast++;
+            if (leg == 2 && velocity.x() <= -60) sampledWest++;
+            if (leg == 1 && lateral > 12) {
+                firstVx = velocity.x() / lateral;
+                firstVz = velocity.z() / lateral;
+            } else if (leg == 2) {
+                reverseSpeed = Math.max(reverseSpeed, -(firstVx * velocity.x() + firstVz * velocity.z()));
+            } else if (leg == 3) {
+                descentSpeed = Math.max(descentSpeed, -velocity.y());
+            }
+        });
     }
 
     private static void measureTerrain(Vec3 eye) {
@@ -256,7 +269,8 @@ final class TerrainFlightProbe {
             radiusSum += radius;
             largestRadius = Math.max(largestRadius, radius);
             measuredFrames++;
-            if (radius == 0) noCoverage++;
+            int overlap = (Minecraft.getInstance().options.getEffectiveRenderDistance() + 1) * 16;
+            if (radius <= overlap || ((java.util.List<?>) VISIBLE.get(pass)).isEmpty()) noCoverage++;
             rssHighKiB = Math.max(rssHighKiB, rssKiB());
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Could not measure terrain state", failure);
@@ -349,17 +363,19 @@ final class TerrainFlightProbe {
                 client.player.connection.sendCommand("tp @s 4096 1600 4096");
             }
             case 1 -> {
-                if (client.player.getX() < 4000 || client.player.getZ() < 4000 || !hasTerrainPlan()) return false;
+                if (client.player.getX() < 4000 || client.player.getZ() < 4000 || !coversDestination(client)) {
+                    return false;
+                }
                 LOG.info("TERRAIN CHECK teleport x={} z={}", client.player.getX(), client.player.getZ());
                 client.player.connection.sendCommand("execute in minecraft:the_nether run tp @s 100 100 100");
             }
             case 2 -> {
-                if (client.level.dimension() != Level.NETHER || hasTerrainPlan()) return false;
+                if (client.level.dimension() != Level.NETHER || !terrainReleased()) return false;
                 LOG.info("TERRAIN CHECK nether terrainReleased=true");
                 client.player.connection.sendCommand("execute in minecraft:overworld run tp @s 0 150 0");
             }
             default -> {
-                if (client.level.dimension() != Level.OVERWORLD || !hasTerrainPlan()) return false;
+                if (client.level.dimension() != Level.OVERWORLD || !coversDestination(client)) return false;
                 LOG.info("TERRAIN CHECK overworld terrainRestored=true");
                 return true;
             }
@@ -368,9 +384,30 @@ final class TerrainFlightProbe {
         return false;
     }
 
-    private static boolean hasTerrainPlan() {
+    private static boolean coversDestination(Minecraft client) {
         try {
-            return PLAN.get(PASS.get(null)) != null;
+            Object pass = PASS.get(null);
+            Object view = VIEW.get(pass);
+            Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
+            int overlap = (client.options.getEffectiveRenderDistance() + 1) * 16;
+            return view != null && component(view, "x") == client.player.chunkPosition().x
+                    && component(view, "z") == client.player.chunkPosition().z
+                    && GPU.getInt(pass) > 0 && (float) COVERAGE.invoke(pass, camera) > overlap;
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static int component(Object view, String name) throws ReflectiveOperationException {
+        Method accessor = view.getClass().getDeclaredMethod(name);
+        accessor.setAccessible(true);
+        return (int) accessor.invoke(view);
+    }
+
+    private static boolean terrainReleased() {
+        try {
+            Object pass = PASS.get(null);
+            return PLAN.get(pass) == null && GPU.getInt(pass) == 0 && ((Map<?, ?>) PENDING.get(pass)).isEmpty();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(failure);
         }

@@ -33,7 +33,6 @@ import net.minecraft.world.level.levelgen.Heightmap;
 final class LocalTerrainSource implements Surface {
     private static final int MAX_COLUMNS = 16_384;
     private static final long WINDOW_NS = 50_000_000;
-    private static final ThreadMXBean THREAD_CLOCK = ManagementFactory.getThreadMXBean();
     private final IntegratedTerrainSnapshot inputs;
     private final long allowedNs;
     private final ResourceManager resources;
@@ -208,7 +207,7 @@ final class LocalTerrainSource implements Surface {
                 throw new CancellationException();
             }
             long now = System.nanoTime();
-            long cpu = THREAD_CLOCK.isCurrentThreadCpuTimeSupported() ? THREAD_CLOCK.getCurrentThreadCpuTime() : -1;
+            long cpu = WorkerClock.nanos();
             if (cpu < 0) {
                 cpu = now;
             }
@@ -220,6 +219,14 @@ final class LocalTerrainSource implements Surface {
                 return;
             }
             LockSupport.parkNanos(windowEnds - now);
+        }
+    }
+
+    private static final class WorkerClock {
+        private static final ThreadMXBean CPU = ManagementFactory.getThreadMXBean();
+
+        private static long nanos() {
+            return CPU.isCurrentThreadCpuTimeSupported() ? CPU.getCurrentThreadCpuTime() : -1;
         }
     }
 
