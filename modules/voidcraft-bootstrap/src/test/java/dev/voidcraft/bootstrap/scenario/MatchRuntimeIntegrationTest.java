@@ -13,6 +13,7 @@ import dev.voidcraft.bootstrap.match.MatchResult;
 import dev.voidcraft.bootstrap.match.MatchRuntime;
 import dev.voidcraft.bootstrap.match.MatchSide;
 import dev.voidcraft.bootstrap.match.MatchState;
+import dev.voidcraft.bootstrap.match.ServerTickCost;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -127,14 +128,14 @@ class MatchRuntimeIntegrationTest {
         List<dev.voidcraft.model.match.MatchResults> records = new ArrayList<>();
         rig.runtime.resultsSink(records::add, count -> List.of());
         rig.start(OptionalInt.empty());
-        rig.runtime.recordWholeTick(1000);
+        rig.runtime.recordWholeTick(new ServerTickCost(1000, 0, 0));
         rig.until(MatchState.LIVE, 6_000);
 
         for (long nanos = 1; nanos <= 100; nanos++) {
-            rig.runtime.recordWholeTick(nanos);
+            rig.runtime.recordWholeTick(new ServerTickCost(nanos, 0, 0));
         }
         rig.runtime.abort("operator");
-        rig.runtime.recordWholeTick(2000);
+        rig.runtime.recordWholeTick(new ServerTickCost(2000, 0, 0));
         rig.until(MatchState.IDLE, 600);
 
         assertEquals(2, records.size(), "ended result and final archive");

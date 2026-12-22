@@ -4233,11 +4233,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
     }
 
-    /** When this server tick began, for the whole-tick time {@code space stats} reports; the server thread's alone. */
-    private long tickStartedNanos;
+    /** What each whole tick costs, for {@code space stats} and the match's tick lines; the server thread's alone. */
+    private final ServerTickMeter tickMeter = new ServerTickMeter();
 
     private void startTick(MinecraftServer server) {
-        tickStartedNanos = System.nanoTime();
+        tickMeter.start();
         collisionWorkNanos = 0;
         var match = matchRuntime;
         if (match != null) {
@@ -4523,7 +4523,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (spaceRelocation != null) { spaceRelocation.tick(); }
         } finally {
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
-            long wholeTick = tickStartedNanos == 0L ? -1L : System.nanoTime() - tickStartedNanos;
+            Optional<dev.voidcraft.bootstrap.match.ServerTickCost> tickCost = tickMeter.read();
+            long wholeTick = tickCost.map(dev.voidcraft.bootstrap.match.ServerTickCost::wallNanos).orElse(-1L);
             var collisionTimer = contactEpisodes;
             if (collisionTimer != null && wholeTick >= 0L) {
                 collisionTimer.recordTick(collisionWorkNanos, wholeTick);
@@ -4536,9 +4537,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 planetTicks.recordWholeTick(wholeTick);
             }
             dev.voidcraft.bootstrap.match.MatchRuntime matchTicks = matchRuntime;
-            if (matchTicks != null && wholeTick >= 0L) {
+            if (matchTicks != null) {
                 // Issue #313: every staging tick of the whole server is measured against its 1,000 ms budget.
-                matchTicks.recordWholeTick(wholeTick);
+                tickCost.ifPresent(matchTicks::recordWholeTick);
             }
             dev.voidcraft.bootstrap.bugreport.BugRecorderService recorder = bugRecorder;
             if (recorder != null) {

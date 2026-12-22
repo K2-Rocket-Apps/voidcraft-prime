@@ -1,7 +1,9 @@
 # ADR-0030: Ship shipyard-chunk residency keep-alive
 
 - **Status:** **Accepted** — `VsShipAdapter` renews a forced-chunk ticket every tick for every
-  loaded ship's own block-region bound, padded by nine chunks, in the ship's shipyard dimension.
+  loaded ship's own block-region bound, padded by nine chunks, in the ship's shipyard dimension. Since the
+  [fourth amendment](#fourth-amendment-issue-473-2026-12-22--a-region-is-taken-on-and-let-go-in-steps) a new ship
+  reaches that padding over a few ticks, and a gone ship's chunks are let go of in steps instead of lapsing together.
   Fixes `REGION_NOT_RESIDENT` at `WEAPON_PROJECTILE`, the one disclosed gap Issue #25 (PR #94) left
   open: live block destruction by a beam/spinal weapon is now proven against a real Valkyrien Skies
   ship, not merely resolved to `APPLIED` at the station command bus.
@@ -220,3 +222,84 @@ logged once per crossing (`Issue #513: ... look-ahead shortened`) and counted on
 `ShipPhysicsResidencyBudgetTest` holds the arithmetic, including the Cosco case. Whether a shortened look-ahead keeps
 the engine's terrain ready ahead of a capital hull at that speed is for a live capital run. No backpressure or flight
 degradation is applied when the chunks ahead are not ready.
+
+## Fourth amendment (Issue #473, 2026-12-22) — a region is taken on and let go in steps
+
+D1's ticket was all or nothing. A ship's whole region, margin and all, was ticketed in the tick she was first seen, and
+when she was gone her ticket lapsed whole 100 ticks later. Each could stall the server for more than a second.
+`scripts/match-loop-smoke.sh`, which gives every staging tick 1,000 ms, failed in 16 of 26 CI runs.
+
+What the engine does with a ticket, read from its code and then seen in a flight recording of the server thread:
+
+- A region ticket of radius `r` holds whole chunks out to `r` and partly made ones out to `r + 12`. One Endeavour's
+  region is 2,025 chunks as a bare plate and 2,209 once she is built. The dimension's distance manager makes a holder
+  for every new one, and asks for its generation, in the tick the ticket appears.
+- Chunks nobody holds are saved and dropped in whatever time a tick has left, until more than 2,000 are waiting. The
+  excess is then saved in that tick, however long it takes. Two Endeavours deleted together leave 4,418, so 2,418 were
+  saved in one tick.
+
+In the recording, the tick after a plate's assembly spent nearly all its samples in the first of these, and the tick 100
+ticks after a reset spent nearly all of its in the second. The numbers are in the table at the end.
+
+**Decision.** `ShipBlockResidency` decides which regions are held and how wide. The adapter tells it where every loaded
+ship is and gives it the engine's tickets to work with.
+
+1. **At once:** a ship's own chunks and two more on every side, on the tick she is seen or grows. The engine ticks
+   entities only from two chunks inside a region's edge, and a crew seat is an entity in the shipyard.
+2. **In steps:** the rest of D2's nine-chunk margin, a ring at a time, narrowest ship first, within 160 chunks a tick for
+   the whole server. One Endeavour has it all in under half a second.
+3. **Kept for a grace:** a gone ship's region stays whole for 100 ticks, which is how long her ticket used to outlive her,
+   so a ship that is back within five seconds has lost nothing.
+4. **Let go of in steps:** then a ring at a time, within 40 chunks a tick for the whole server, however many ships went
+   together. Two Endeavours take about 130 ticks. The engine saves chunks only until a tick is due to end, so in a tick
+   that starts late it saves none and they pile up. In those the budget is 4 chunks. The first version had no such rule,
+   and a second match that started while the first one's chunks were going filled the engine's queue to its 2,000. It is
+   4 and not 0 so that a server that is always late still lets them go.
+
+The 100-tick lifespan of the ticket type stays, now only as the backstop D1 wanted: if the reconciliation stops running,
+nothing is renewed and everything lapses.
+
+**What a reader sees.** While a new ship's margin is still growing, a read out in it answers `REGION_NOT_RESIDENT`, as a
+read beyond the margin always has. Every reader of `ShipBlockPort` was looked at for this:
+
+- Reads inside a ship's own extent, which are nearly all of them, are never affected. Discovery, compartments, hull
+  scans, copies, damage commits and the scenario and vessel builds are all of this kind, and the builds also retry.
+- Walks that leave the hull, which are what D2 sized the margin for, take an unread cell outside the ship's own extent as
+  open space ([ADR-0057](0057-first-playable-combat-scenario-and-its-live-rig.md) D4): weapon rays, occupancy, projectile
+  sweeps, flak and tractor lines. `CrossHullBeamIntegrationTest` holds that with nothing but the hull resident.
+- Reads a block or two outside the hull (repairs, breach fields, landing sites, crew standing on her) are inside the two
+  chunks held at once.
+
+A deleted match's shipyard files are purged once none of her chunks is loaded, so that comes a few seconds later.
+
+**What this does not change.**
+
+- A standing ship holds as many chunks as before. This is about when they come and go, not how many there are.
+- Her world footprint (second amendment) is still given back in the tick she goes. With the match arena's own chunks that
+  came to 1,350 at each reset measured here, one Endeavour a side. Many ships deleted in one tick could still pass 2,000.
+- The plate assembly itself is one engine call ([ADR-0122](0122-production-match-runtime.md)).
+
+`ShipBlockResidencyTest` runs the plan against a model of the engine's tickets: the first tick, the steps, ships that come
+or go together, a ship back within the grace or half way through the release, one deleted while her region still grows, a
+hull that grows or shrinks, a move to another world, and a neighbour.
+
+**Measured** with `scripts/match-loop-smoke.sh`, one Endeavour a side and two matches a run, on a shared four-core machine
+with a Java Flight Recording of the server and one line logged for every tick. The machine was busier in some runs than in
+others, which wall time shows, so the processor time of the server thread is given too.
+
+| Run | Machine load at the start | The tick after a plate's assembly, worst: wall / processor | Worst staging tick, match 1 / match 2 | Worst tick after the second reset: wall / processor | Most chunks waiting to be saved |
+|---|---|---|---|---|---|
+| Before, 1 | 12.7 | 1,765 / 314 ms | 1,765 / 1,975 ms | 1,098 / 934 ms | 2,000 |
+| Before, 2 | 8.7 | 627 / 295 ms | 627 / 572 ms | 1,117 / 1,000 ms | 2,000 |
+| Before, 3 | 4.3 | 407 / 282 ms | 512 / 492 ms | 1,202 / 1,024 ms | 2,000 |
+| After, 1 | 3.6 | 119 / 110 ms | 476 / 288 ms | 77 / 53 ms | 1,331 |
+| After, 2 | 2.8 | 158 / 151 ms | 456 / 262 ms | 76 / 52 ms | 1,339 |
+| Before, on two processors | 3.0 | 1,615 / 423 ms | 1,133 / 1,777 ms | 2,111 / 1,200 ms | 2,000 |
+| After, on two processors | 8.6 | 290 / 144 ms | 774 / 451 ms | 111 / 49 ms | 1,349 |
+
+"Staging tick" leaves out the ticks that assembled a plate. The runs on two processors stand in for a slow CI machine:
+the old code fails the smoke there as it did in CI, and the new code passes.
+
+On a quiet machine the first match's worst staging tick is only a little shorter than it was. What is left in it is mostly
+the first sight of a new hull's components, the block commits that build her, and garbage collection. A machine slow
+enough can still take those past 1,000 ms.
