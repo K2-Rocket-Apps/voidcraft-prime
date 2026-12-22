@@ -76,8 +76,9 @@ class VanillaFittingSealTest {
         if (block == Blocks.POWDER_SNOW || block == Blocks.HONEY_BLOCK || block == Blocks.MOVING_PISTON) {
             return false;
         }
-        // Their collision box is a slab from post to post; what is drawn, and what a player sees through, has gaps.
-        if (block instanceof FenceBlock || block instanceof FenceGateBlock || block == Blocks.IRON_BARS) {
+        // Their collision box is a slab from side to side; what is drawn, and what a player sees through, has gaps.
+        if (block instanceof FenceBlock || block instanceof FenceGateBlock || block == Blocks.IRON_BARS
+                || block == Blocks.LADDER) {
             return true;
         }
         for (BlockState state : block.getStateDefinition().getPossibleStates()) {

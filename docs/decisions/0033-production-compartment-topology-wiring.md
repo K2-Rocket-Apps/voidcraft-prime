@@ -49,12 +49,15 @@ otherwise.
 | `voidcraft:atmosphere_vent` | `VENT` | Authored, permanently conducting |
 | `voidcraft:pressure_door` | `DOOR_CLOSED` | Closed is the safe base state (D2) |
 | `voidcraft:blast_door` | `DOOR_CLOSED` + bulkhead grading | Same aperture, graded by the hull designer rather than by a command |
-| Torches, lanterns, levers, ladders, rails, bars, chains | `AIR` | They occupy a cell without filling it; classifying a torch solid would shrink a lit room's volume and add boundary faces for a torch |
-| Everything else, including **vanilla doors and trapdoors** | the sealing default | An unreadable door's safe reading is closed; a ship that wants a working airlock uses a pressure door |
+| Every vanilla block that no state of can close its cell: plants, torches, signs, banners, buttons, redstone dust, rails, ladders, bars, chains, fences, chests, pots, water, lava, fire and the like | `AIR` | They occupy a cell without filling it; classifying a torch solid would shrink a lit room's volume and add boundary faces for a torch. `VanillaFittingSealTest` holds the list against the blocks' real shapes |
+| Everything else, including **vanilla doors, trapdoors, stairs, slabs, panes and snow layers** | the sealing default | Whether these close depends on their state, which the sample does not carry. An unreadable door's safe reading is closed; a ship that wants a working airlock uses a pressure door |
 
 The catalog-wide default may not be a member state — a hull whose *unknown* blocks were all
 permeable would seal nothing at all — while a per-block permeable registration is allowed, because
 that is a deliberate statement about one block rather than a blanket one.
+
+A block of another mod is not on the list, so it seals whatever its shape is. So does every Voidcraft block that is not
+named above, small ones such as the consoles and the captain's chair included.
 
 ## Decision D2 — A door's position is component state, and the registry is its only mutation path
 
@@ -210,7 +213,7 @@ suite's existing permission-level-4 and off-by-default flag.
 |---|---|
 | Let the adapter decide seal behaviour from `BlockState` | ADR-0006 D5 and the adapter's own comment put that decision here; an adapter answering it would be deciding a gameplay question |
 | Read a vanilla door's open property through a widened `BlockSample` | Widening the Ship API for one consumer's convenience is what ADR-0006 exists to prevent; the aperture that needs mutable state is a Voidcraft block with a component |
-| Register a long list of vanilla blocks as non-sealing | The default already seals; the list is limited to fittings that visibly do not fill their cell, and everything else falls through |
+| Register a long list of vanilla blocks as non-sealing | Rejected at first, since the default seals and sixteen fittings were listed. **Reversed**: a sign, a flower or water standing in a hull hole held the room's air |
 | Poll the shared `BoundedInvalidationQueue` for `ATMOSPHERE_TOPOLOGY` | `poll` removes an obligation every other future consumer would also want; a typed observer on the damage engine takes nothing from anyone |
 | Mint a breach for every cell a plan empties | A destroyed fitting inside a room would leave a permanent non-member hole; the mirror's previous state gates minting and the dormancy review cleans up the rest |
 | Treat every damage-emptied cell as plain air | ADR-0032 D1: a breached room must keep its identity and vent through a connection with an area |
