@@ -3690,5 +3690,8 @@
   "voidcraft.engineering.emergency.combat": "COMBAT",
   "voidcraft.engineering.emergency.manual": "MANUAL",
   "voidcraft.engineering.emergency.status": "EMERGENCY GRID — %s / %s",
-  "voidcraft.engineering.emergency.counts": "Starved: %s   Networks: %s   Auto ties: %s   Overrides: %s"
+  "voidcraft.engineering.emergency.counts": "Starved: %s   Networks: %s   Auto ties: %s   Overrides: %s",
+  "voidcraft.environment.console.outside": "SUN %sx   OUTSIDE %s nGy/s   CREW %s nGy/s",
+  "voidcraft.environment.console.hull": "HULL %s C %s   INSIDE %s C   SHIELDS STOP %s%% HEAT %s%% RAD",
+  "voidcraft.environment.console.shelter": "SHELTERED %s%%"
 }

@@ -77,7 +77,8 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class BridgeStationBlockEntity extends BlockEntity implements MenuProvider {
 
     /** Engineering's status array size. */
-    public static final int ENGINEERING_STATUS_SIZE = 30;
+    public static final int ENGINEERING_STATUS_SIZE =
+            30 + dev.voidcraft.model.environment.EnvironmentReadout.WORDS;
     /** Science's status array size: which array it commands and whether it commands them all. */
     public static final int SCIENCE_STATUS_SIZE = 4;
     /**
@@ -159,6 +160,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int ENG_IDX_EMERGENCY_OVERRIDES = 27;
     public static final int ENG_IDX_EMERGENCY_NETWORKS = 28;
     public static final int ENG_IDX_EMERGENCY_CANDIDATES = 29;
+    /** ADR-0180: the environment words start here, after Engineering's own. */
+    public static final int ENG_IDX_ENVIRONMENT = 30;
 
     /** Which sensor array the Science console commands, 1-based, 0 with none. */
     public static final int SCI_IDX_SELECTED = 1;

@@ -14,7 +14,7 @@ import dev.voidcraft.model.environment.ShelterStatus;
 import dev.voidcraft.model.environment.ThermalBand;
 import dev.voidcraft.model.json.JsonValue;
 import dev.voidcraft.model.ship.ShipKey;
-import dev.voidcraft.model.station.ActorKey;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;

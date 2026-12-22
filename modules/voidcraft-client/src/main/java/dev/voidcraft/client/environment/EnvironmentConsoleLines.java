@@ -1,0 +1,68 @@
+package dev.voidcraft.client.environment;
+
+import dev.voidcraft.model.environment.EnvironmentReadout;
+import dev.voidcraft.model.environment.ThermalBand;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The environment lines the Engineering and Captain's consoles print from the server's words
+ * ({@link EnvironmentReadout#words}). Text, so they read with colour off; the severity only tints.
+ */
+public final class EnvironmentConsoleLines {
+
+    /**
+     * One translatable line.
+     *
+     * @param key the translation key
+     * @param args its arguments, already formatted
+     * @param severity 0 nominal, 1 caution, 2 warning, 3 critical
+     */
+    public record Line(String key, List<Object> args, int severity) {
+        public Line {
+            args = List.copyOf(args);
+        }
+    }
+
+    private EnvironmentConsoleLines() {
+    }
+
+    /**
+     * The lines for a readout.
+     *
+     * @param words the server's words, or a shorter or all-zero array for no sample
+     * @return the lines, empty when there is no sample
+     */
+    public static List<Line> of(int[] words) {
+        if (words == null || words.length < EnvironmentReadout.WORDS
+                || words[EnvironmentReadout.WORD_PRESENT] == 0) {
+            return List.of();
+        }
+        ThermalBand[] bands = ThermalBand.values();
+        ThermalBand band = bands[Math.max(0, Math.min(bands.length - 1, words[EnvironmentReadout.WORD_HULL_BAND]))];
+        int severity = switch (band) {
+            case NOMINAL, WARM -> 0;
+            case WARNING -> 1;
+            case STRAIN -> 2;
+            case DAMAGE -> 3;
+        };
+        List<Line> lines = new ArrayList<>(3);
+        lines.add(new Line("voidcraft.environment.console.outside", List.of(
+                String.format(Locale.ROOT, "%.1f", words[EnvironmentReadout.WORD_SOLAR_CENTI] / 100.0),
+                Integer.toString(words[EnvironmentReadout.WORD_EXTERNAL_RATE]),
+                Integer.toString(words[EnvironmentReadout.WORD_CREW_RATE])), severity));
+        lines.add(new Line("voidcraft.environment.console.hull", List.of(
+                Integer.toString(words[EnvironmentReadout.WORD_HULL_CELSIUS]),
+                band.name(),
+                Integer.toString(words[EnvironmentReadout.WORD_INTERIOR_CELSIUS]),
+                Integer.toString((words[EnvironmentReadout.WORD_THERMAL_BLOCK] + 5) / 10),
+                Integer.toString((words[EnvironmentReadout.WORD_RADIATION_BLOCK] + 5) / 10)), severity));
+        int sheltered = words[EnvironmentReadout.WORD_SHELTER_PERMILLE];
+        if (sheltered > 0) {
+            lines.add(new Line("voidcraft.environment.console.shelter",
+                    List.of(Integer.toString((sheltered + 5) / 10)), 0));
+        }
+        return List.copyOf(lines);
+    }
+}

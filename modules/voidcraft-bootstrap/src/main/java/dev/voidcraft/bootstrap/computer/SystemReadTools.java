@@ -17,6 +17,7 @@ import dev.voidcraft.model.computer.LumenToolKind;
 import dev.voidcraft.model.computer.LumenToolResult;
 import dev.voidcraft.model.computer.ToolSchema;
 import dev.voidcraft.model.drone.DroneConsoleReport;
+import dev.voidcraft.model.environment.EnvironmentReadout;
 import dev.voidcraft.model.hullfield.HullFieldReport;
 import dev.voidcraft.model.json.JsonValue;
 import dev.voidcraft.model.planet.PlanetTransition;
@@ -73,7 +74,8 @@ final class SystemReadTools {
                         + " heat, progress, ETA, confirmation, refusal, checklist. planet: the latest orbit transition."
                         + " defense: polarization, sections, emitters, cloak devices, breach fields, stealth,"
                         + " inhibitors. drones: each drone by number, bays, behaviour. automation: switches, systems,"
-                        + " the crew's rules, journal. fixtures: doors, airlocks and breakers by number.",
+                        + " the crew's rules, journal. fixtures: doors, airlocks and breakers by number. environment:"
+                        + " sunlight and radiation outside, hull heat, shield block and any shelter.",
                         Set.of(), true, ToolSchema.object().choice("system", "which", SYSTEMS, true).build(),
                         this::status),
                 tool("emergency_power_status", "Read the Engineering emergency controller: mode, recovery phase,"
@@ -90,7 +92,7 @@ final class SystemReadTools {
     }
 
     private static final List<String> SYSTEMS = List.of("warp", "planet", "defense", "drones", "automation",
-            "fixtures");
+            "fixtures", "environment");
 
     private LumenToolResult status(LumenCaller caller, JsonValue.Obj args) {
         ShipKey ship = ship(caller);
@@ -101,6 +103,8 @@ final class SystemReadTools {
             case "defense" -> BridgeStationBridge.defenseViews().flatMap(views -> views.apply(ship))
                     .map(SystemReadTools::defense);
             case "drones" -> DroneConsoleNetwork.report(ship).map(SystemReadTools::drones);
+            case "environment" -> BridgeStationBridge.environmentViews().flatMap(views -> views.apply(ship))
+                    .map(SystemReadTools::environment);
             case "automation" -> BridgeStationBridge.automationViews().map(views -> automation(views.apply(ship)));
             default -> Optional.of(fixtures(ComputerViews.fixtures(ship)));
         };
@@ -109,8 +113,33 @@ final class SystemReadTools {
             case "planet" -> "No planet transition has been asked for this ship since the server started.";
             case "defense" -> "This ship has no hull defense fitted.";
             case "drones" -> "This ship has no repair drones.";
+            case "environment" -> "The environmental engine has not sampled this ship, or is switched off.";
             default -> "The ship's automation is not running.";
         }).build()));
+    }
+
+    private static JsonValue.Obj environment(EnvironmentReadout r) {
+        JsonValue.ObjBuilder body = JsonValue.object()
+                .put("sunlight", hundredths(r.solarMultiples()))
+                .put("externalRadiationNanoGrayPerSecond", Math.round(r.externalNanoGrayPerSecond()))
+                .put("crewRadiationNanoGrayPerSecond", Math.round(r.crewNanoGrayPerSecond()))
+                .put("crewDoseNanoGray", r.doseNanoGray())
+                .put("hullCelsius", Math.round(r.hullCelsius()))
+                .put("interiorCelsius", Math.round(r.interiorCelsius()))
+                .put("heatShieldPercent", r.thermalBlockPermille() / 10)
+                .put("radiationShieldPercent", r.radiationBlockPermille() / 10)
+                .put("heat", words(r.hullBand()))
+                .put("radiation", words(r.radiationBand()));
+        r.shelter().ifPresent(shelter -> body.put("shelter", JsonValue.object()
+                .put("name", shelter.label())
+                .put("coveragePercent", shelter.coveragePermille() / 10)
+                .put("unshelteredSunlight", hundredths(shelter.unshelteredSolar()))
+                .build()));
+        return body.build();
+    }
+
+    private static double hundredths(double value) {
+        return Math.round(value * 100.0) / 100.0;
     }
 
     private LumenToolResult emergencyStatus(LumenCaller caller) {

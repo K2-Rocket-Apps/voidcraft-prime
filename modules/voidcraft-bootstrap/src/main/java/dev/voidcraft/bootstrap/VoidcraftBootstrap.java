@@ -479,6 +479,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.collision.CollisionConfigHolder collisionConfig;
     private volatile dev.voidcraft.bootstrap.environment.EnvironmentHost environment;
     private Path environmentConfigDirectory;
+
+    /** ADR-0180: the one readout the consoles, the Captain, Lumen and the bridge warnings share. */
+    private java.util.Optional<dev.voidcraft.model.environment.EnvironmentReadout> environmentReadout(
+            dev.voidcraft.model.ship.ShipKey ship) {
+        dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
+        return heating == null ? java.util.Optional.empty() : heating.readout(ship);
+    }
     private volatile ScenarioManager scenarioManager;
     private volatile dev.voidcraft.bootstrap.scenario.HangarService hangarService;
     private volatile dev.voidcraft.bootstrap.scenario.ShipSpawnService spawnService;
@@ -3042,10 +3049,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 reactors::last,
                 repairs::destroyedBlockCells,
                 ship -> interference.field().bandAgainstSuite(ship, ships.tick()),
-                tractors::heldStrain).withCombat(combatStatus::record).withEnvironment(ship -> {
-                    dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
-                    return heating == null ? java.util.Optional.empty() : heating.readout(ship);
-                }),
+                tractors::heldStrain).withCombat(combatStatus::record).withEnvironment(this::environmentReadout),
                 () -> ships.tick().tick());
         BridgeAlertSystem bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         BridgeStatusSourceImpl bridgeStatus = new BridgeStatusSourceImpl(
@@ -3060,6 +3064,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 Optional.of(navigableContacts));
         bridgeStatus.attachEngagements(engageAll);
         bridgeStatus.attachEmergencyPower(power.emergency());
+        BridgeStationBridge.installEnvironmentViews(this::environmentReadout);
         // ADR-0147: the crew's own automation rules, pressed from server seats at the consoles their actions need and
         // yielding every console to anybody else; last in the chain, so every other automation is asked first.
         dev.voidcraft.bootstrap.automation.ShipAutomationReadings automationReadings =
@@ -3449,7 +3454,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.directory(), ships.blocks(), damageState,
                 ship -> repairs.destroyedBlockCells(ship).size(),
                 // ADR-0158: and her polarization, emitters, cloaking devices, breach fields and stealth field.
-                ShipSystemsWiring.defense(() -> hullFields));
+                ShipSystemsWiring.defense(() -> hullFields)).withEnvironment(ship -> environmentReadout(ship).map(
+                        readout -> new dev.voidcraft.contract.systems.SystemsEnvironment(
+                                java.util.Arrays.stream(readout.words()).boxed().toList())));
         BridgeReadoutReplicationHook bridgeReadouts = new BridgeReadoutReplicationHook(
                 server, ships, stationProtocol, bridgeAlerts, helm, registry, reactors, stations,
                 shields, hazards, repairs, shieldPower, allocation, shipSystems,

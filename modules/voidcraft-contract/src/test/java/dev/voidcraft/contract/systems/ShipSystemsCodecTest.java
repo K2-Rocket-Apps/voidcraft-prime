@@ -96,14 +96,17 @@ class ShipSystemsCodecTest {
     @DisplayName("ADR-0158: an undefined defense flag and an unknown fault code are refused")
     void defenseUndefinedRefused() {
         byte[] encoded = codec.encode(ShipSystemsFixtures.defendedFrigate());
-        // The trailer ends: the stealth field's fault (1), then demand (4) and served (4).
-        int fault = encoded.length - 4 - 4 - 1;
+        // The trailer ends: the stealth field's fault (1), demand (4), served (4) and the environment flag (1).
+        int fault = encoded.length - 1 - 4 - 4 - 1;
         byte[] badFault = encoded.clone();
         badFault[fault] = (byte) (dev.voidcraft.model.hullfield.HullFieldFaultCode.values().length + 1);
         assertThrows(MalformedShipSystemsException.class, () -> codec.decode(badFault));
         byte[] badPresence = codec.encode(ShipSystemsFixtures.frigate());
-        badPresence[badPresence.length - 1] = 2;
+        badPresence[badPresence.length - 2] = 2;
         assertThrows(MalformedShipSystemsException.class, () -> codec.decode(badPresence));
+        byte[] badEnvironment = codec.encode(ShipSystemsFixtures.frigate());
+        badEnvironment[badEnvironment.length - 1] = 2;
+        assertThrows(MalformedShipSystemsException.class, () -> codec.decode(badEnvironment));
     }
 
     @Test
@@ -196,8 +199,8 @@ class ShipSystemsCodecTest {
         java.nio.ByteBuffer.wrap(encoded, 1, 4).putInt(Integer.MAX_VALUE);
         // The trailer after the breach cell: the damage count (1), the damaged-block total (4) and, from
         // codec version 2 (ADR-0068), the destroyed-block count (2) and, from version 3 (ADR-0158), the
-        // hull-defense flag (1).
-        int breachOffsetX = encoded.length - 1 - 2 - 4 - 1 - 6;
+        // hull-defense flag (1) and, from version 5 (ADR-0180), the environment flag (1).
+        int breachOffsetX = encoded.length - 1 - 1 - 2 - 4 - 1 - 6;
         encoded[breachOffsetX] = 0;
         encoded[breachOffsetX + 1] = 5;
         assertThrows(MalformedShipSystemsException.class, () -> codec.decode(encoded));

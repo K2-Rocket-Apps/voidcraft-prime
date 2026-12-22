@@ -42,6 +42,14 @@ final class LumenManual {
                 + " it. A destroyed conduit can split a network so part of the ship has no generation; repair it with"
                 + " a Conduit Splicer. The Helm's power pips (engines, shields, weapons) divide twelve pips between"
                 + " the three families.");
+        TOPICS.put("environment", "Stars heat and irradiate ships in space. Sunlight falls off with the inverse"
+                + " square: Earth orbit is warm and harmless, Mercury orbit warns, closer in damages. Raised,"
+                + " powered shields block most of the heat and much of the radiation and cost watts; more raised"
+                + " faces block more. Past the warning line the hull loses sensors, computers and life support"
+                + " first; a strong or continuing dose hurts the crew, who heal away from the source. Sheltered"
+                + " zones such as the Cradle Field and match arenas cap sunlight at Earth level. Engineering, the"
+                + " Captain's display and ship_system_status environment show the same numbers; the HULL HEAT and"
+                + " RADIATION warnings can trigger automation rules.");
         TOPICS.put("shields", "Shields have six faces: forward, aft, port, starboard, dorsal, ventral. Each face"
                 + " has charge drawn from power; a hit drains the face it lands on and a face at zero collapses and"
                 + " lets damage through to the hull until it recharges. A face can be boosted (overcharged to 130%)"
