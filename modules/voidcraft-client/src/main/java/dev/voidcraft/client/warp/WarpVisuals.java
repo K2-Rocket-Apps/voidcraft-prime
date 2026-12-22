@@ -45,6 +45,10 @@ public final class WarpVisuals {
     public static final long EXIT_NANOS = 2_200_000_000L;
     /** How long a charge or a spin-up that was stood down takes to go. */
     public static final long LET_GO_NANOS = 800_000_000L;
+    /** Records come every {@link CrewReport#RENEW_TICKS} ticks: what they count glides over a little more than that. */
+    static final long GLIDE_NANOS = 60L * CrewReport.RENEW_TICKS * 1_000_000L;
+    /** Someone who comes to a ship already in transit is shown the trip as it looks this long after the shot. */
+    static final double JOINED_SECONDS = 6;
     /** How long a flash takes to fade. */
     public static final long FLASH_NANOS = 700_000_000L;
 
@@ -55,6 +59,21 @@ public final class WarpVisuals {
     private long flashAt = Long.MIN_VALUE;
     private boolean flashRed;
     private long collapseAt = Long.MIN_VALUE;
+    /** The picture's own clocks: when it came up, when its stage began, and when it was last put up from nothing. */
+    private long pictureSince;
+    private long stageSince;
+    private long appearedAt;
+    /** Whether the transit was joined after the shot, so the shot is not shown. */
+    private boolean joined;
+    /** What the last record's charge and progress glide from. */
+    private double chargeFrom;
+    private double progressFrom;
+    /** A stage that is over and still running out: the exit, or a charge or a spin-up let go. */
+    private Ending ending;
+    /** The last record's picture before the one that said its player had left. */
+    private long stageBeforeLeaving;
+    private long pictureBeforeLeaving;
+    private boolean joinedBeforeLeaving;
     /** Whether the drive stood down while its player was aboard, so that is news to them. */
     private boolean stoodDown;
     /** The last record before the one that said its player had left, and when that one came. */
@@ -79,13 +98,26 @@ public final class WarpVisuals {
                 return false;
             }
             CrewReport last = report;
+            long stage = stageSince;
+            long picture = pictureSince;
+            boolean late = joined;
             invalidate();
             report = next;
             beforeLeaving = last;
             leftAt = now;
+            stageBeforeLeaving = stage;
+            pictureBeforeLeaving = picture;
+            joinedBeforeLeaving = late;
             return true;
         }
         boolean boarded = !report.aboard() || next.ship() != report.ship();
+        CrewReport left = beforeLeaving;
+        boolean straightBack = boarded && left.aboard() && left.ship() == next.ship() && now - leftAt <= RETURN_NANOS
+                && left.progress().request() == next.progress().request()
+                && left.progress().state() == next.progress().state();
+        long stage = stageBeforeLeaving;
+        long picture = pictureBeforeLeaving;
+        boolean late = joinedBeforeLeaving;
         if (boarded) {
             invalidate();
         } else if (next.progress().request() < current.request() && current.state() != State.IDLE) {
@@ -95,6 +127,13 @@ public final class WarpVisuals {
         accept(next.progress(), now);
         if (boarded) {
             stoodDown = false;
+            joined = next.progress().state() == State.TRANSIT;
+        }
+        if (straightBack) {
+            // Read off her for a tick on a slow connection: the picture goes on from where it would have been.
+            stageSince = stage;
+            pictureSince = picture;
+            joined = late;
         }
         return true;
     }
@@ -118,6 +157,7 @@ public final class WarpVisuals {
         State before = current.state();
         // A tunnel that ended because the server fell silent is off the screen: it has nothing left to collapse.
         boolean tunnelShown = before == State.TRANSIT && fresh(now);
+        follow(progress, tunnelShown, now);
         if (progress.state() != before || progress.request() != current.request()) {
             stateSince = now;
             stoodDown = progress.state() == State.IDLE;
@@ -149,6 +189,13 @@ public final class WarpVisuals {
         stoodDown = false;
         beforeLeaving = report;
         leftAt = 0;
+        pictureSince = 0;
+        stageSince = 0;
+        appearedAt = 0;
+        joined = false;
+        chargeFrom = 0;
+        progressFrom = 0;
+        ending = null;
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -169,11 +216,127 @@ public final class WarpVisuals {
     }
 
     /**
+     * A stage that is over and still running out, with what it had come to when it ended.
+     *
+     * @param stage the exit, or the charge or the spin-up that was let go
+     * @param at when it ended
+     * @param lasts how long it runs on, nanoseconds
+     * @param seconds how long the transit had lasted, or how far into its stage a let-go one was
+     * @param charge how full the field was
+     * @param progress how far along the trip she was
+     * @param fault whether she fell out of the warp rather than arriving or being told to stop
+     * @param last her last record in the stage: its request, its course and whether it was an emergency
+     */
+    private record Ending(Stage stage, long at, long lasts, double seconds, double charge, double progress,
+            boolean fault, Progress last) {
+    }
+
+    private static Stage stageOf(State state) {
+        return switch (state) {
+            case CHARGING, READY -> Stage.CHARGE;
+            case ENGAGING -> Stage.SPIN;
+            case TRANSIT -> Stage.TRANSIT;
+            default -> Stage.NONE;
+        };
+    }
+
+    /** Moves the picture on by one record, before that record becomes the current one. */
+    private void follow(Progress next, boolean tunnelShown, long now) {
+        Stage was = stageOf(current.state());
+        Stage is = stageOf(next.state());
+        boolean shown = was != Stage.NONE && fresh(now);
+        double charge = chargeLevel(now);
+        double progress = tripProgress(now);
+        if (is == Stage.TRANSIT) {
+            ending = null;
+        } else if (tunnelShown) {
+            DropCause cause = next.dropCause();
+            ending = new Ending(Stage.EXIT, now, EXIT_NANOS, liveSeconds(now), charge, progress,
+                    cause != DropCause.NONE && cause != DropCause.ABORTED, current);
+        } else if (is == Stage.NONE && shown) {
+            ending = new Ending(was, now, LET_GO_NANOS, liveSeconds(now), charge, progress, false, current);
+        }
+        if (is != Stage.NONE && !shown) {
+            appearedAt = now;
+            if (ending(now) == null) {
+                pictureSince = now;
+            }
+        }
+        if (is != was || next.request() != current.request()) {
+            stageSince = now;
+            joined = false;
+            charge = next.chargePermille() / 1000.0;
+            progress = next.progressPermille() / 1000.0;
+        }
+        chargeFrom = charge;
+        progressFrom = progress;
+    }
+
+    /** What is still running out at this moment, or null. */
+    private Ending ending(long now) {
+        return ending != null && now - ending.at() < ending.lasts() ? ending : null;
+    }
+
+    private double liveSeconds(long now) {
+        return Math.max(0, now - stageSince) / 1e9 + (joined ? JOINED_SECONDS : 0);
+    }
+
+    private double glide(double from, int permille, long now) {
+        double share = clamp((now - receivedAt) / (double) GLIDE_NANOS);
+        return from + (permille / 1000.0 - from) * share;
+    }
+
+    /**
      * @param now the clock
-     * @return what the crew see round them now. Not worked out yet.
+     * @return what the crew see round them now; a stage that is running out comes before whatever the drive does next
      */
     public Stage stage(long now) {
-        return Stage.NONE;
+        Ending over = ending(now);
+        return over != null ? over.stage() : fresh(now) ? stageOf(current.state()) : Stage.NONE;
+    }
+
+    /**
+     * Tells the conductor what there is to show.
+     *
+     * @param now the clock
+     * @param in what it is told, written over
+     * @return whether anything is shown; when false {@code in} is left as it was
+     */
+    boolean feed(long now, WarpConductor.Input in) {
+        Stage stage = stage(now);
+        if (stage == Stage.NONE) {
+            return false;
+        }
+        Ending over = ending(now);
+        boolean exit = stage == Stage.EXIT;
+        Progress about = over == null ? current : over.last();
+        in.stage = stage;
+        in.clock = Math.max(0, now - pictureSince) / 1e9;
+        in.t = over == null ? liveSeconds(now) : exit ? (now - over.at()) / 1e9 : over.seconds();
+        in.duration = exit ? over.seconds() : 0;
+        in.charge = over == null ? chargeLevel(now) : over.charge();
+        in.progress = over == null ? tripProgress(now) : over.progress();
+        in.turbulence = shudderAt == Long.MIN_VALUE || now < shudderAt || now - shudderAt >= SHUDDER_NANOS ? -1
+                : (now - shudderAt) / 1e9;
+        in.emergency = about.emergency();
+        in.fault = over != null && over.fault();
+        in.request = about.request();
+        double length = Math.hypot(about.headingX(), about.headingZ());
+        in.headingX = length < 0.5 ? 0 : about.headingX() / length;
+        in.headingZ = length < 0.5 ? 0 : about.headingZ() / length;
+        // Nobody comes in on an exit. One a charge follows close behind is let out before that charge comes up.
+        long since = ending == null ? appearedAt : Math.max(appearedAt, ending.at() + ending.lasts());
+        in.appeared = over == null ? Math.max(0, now - since) / 1e9 : Double.POSITIVE_INFINITY;
+        in.lettingGo = over == null || exit ? 0 : clamp((now - over.at()) / (double) over.lasts());
+        return true;
+    }
+
+    private double chargeLevel(long now) {
+        return glide(chargeFrom, current.chargePermille(), now);
+    }
+
+    private double tripProgress(long now) {
+        return glide(progressFrom, current.progressPermille(), now);
     }
 
     /**
