@@ -111,7 +111,7 @@ class Subject:
     def __init__(self, name, env, number):
         self.name, self.env, self.number, self.engine = name, env, number, None
         self.blocks, self.counted = None, True
-        self.step = self.height = None
+        self.step = self.seen = self.height = None  # `seen`: when the log said she had reached that step
         self.velocities = collections.deque()  # (physics step, velocity), newest last
 
     def settled(self):
@@ -119,6 +119,10 @@ class Subject:
         seconds, change = flight.STEADY
         before = [v for step, v in self.velocities if (self.step - step) * flight.STEP >= seconds]
         return bool(before) and math.dist(before[-1], self.velocities[-1][1]) < change
+
+    def flown(self, since):
+        """Seconds of her physics since a step, counting on for the moment since the log last spoke of her."""
+        return (self.step - since) * flight.STEP + min(time.monotonic() - self.seen, 0.2)
 
 
 def spawn(server, name, env, index, timeout):
@@ -177,20 +181,28 @@ def stage(server, name, start, at, timeout):
 
 
 class Watch:
-    """Keeps each ship's latest step, height and velocity from the log, whose lines arrive a few at a time."""
+    """Keeps each ship's latest step, height and velocity from the log, whose lines arrive a few at a time.
 
-    def __init__(self, server, subjects):
+    :param after: words the log says before the first step that counts, or None to count from now
+    """
+
+    def __init__(self, server, subjects, after=None):
         self.server, self.since, self.said = server, server.mark(), None
         self.subjects = {subject.engine: subject for subject in subjects}
+        self.started, self.after = {}, after  # engine: the first step that counts
 
     def update(self):
         end = self.server.mark()
         for line in self.server.lines[self.since:end]:
+            if self.after and line.endswith(self.after):
+                self.after = None
             found = re.search(r"6 physics consumed: engineShip=(\d+) .*physTick=(\d+)", line)
             if found:
                 self.said = self.subjects.get(int(found.group(1)))
                 if self.said:
-                    self.said.step = int(found.group(2))
+                    self.said.step, self.said.seen = int(found.group(2)), time.monotonic()
+                    if not self.after:
+                        self.started.setdefault(self.said.engine, self.said.step)
             found = re.search(r"pose: at \(\S+, (\S+), .*\| v \((\S+), (\S+), (\S+)\) m/s", line)
             if found and self.said:
                 self.said.height, *velocity = map(float, found.groups())
@@ -218,23 +230,24 @@ def identify(server, subject):
     return subject
 
 
-def poll(server, subjects, seconds, every=0.1, until=None):
-    """Sample every ship until each has flown this many seconds of her own physics, or done what is waited for."""
-    watch, started = Watch(server, subjects), {}
+def poll(server, subjects, seconds, watch=None, until=None):
+    """Sample every ship until each has flown this many seconds of her own physics, or done what is waited for.
+
+    :param watch: says when the seconds begin; now, without one
+    """
+    watch = watch or Watch(server, subjects)
     patience = 30 + 10 * seconds
     limit = time.monotonic() + patience
     while True:
         for subject in subjects:
             server.send(f"voidcraftdev inspect flight {subject.number}")
-        time.sleep(every)
-        watch.update()
-        for subject in subjects:
-            if subject.step is not None:
-                started.setdefault(subject.engine, subject.step)
-        if all(s.engine in started and (s.step - started[s.engine]) * flight.STEP >= seconds for s in subjects):
-            return
-        if until and all(until(s) for s in subjects):
-            return
+        for _ in range(5):
+            time.sleep(0.02)
+            watch.update()
+            if all(s.engine in watch.started for s in subjects) and (
+                    all(s.flown(watch.started[s.engine]) >= seconds for s in subjects)
+                    or until and all(map(until, subjects))):
+                return
         if time.monotonic() > limit:
             raise Failed(f"a leg of {seconds} s was not over after {patience} s")
 
@@ -268,13 +281,14 @@ def order(server, subjects, maneuver):
 
 def fly_group(server, subjects, group):
     for leg in group:
+        watch = Watch(server, subjects, after=f"FLIGHTBASE LEG {leg.name}")
         server.send(f"say FLIGHTBASE LEG {leg.name}")
         for subject in subjects:
             server.send(f"voidcraftdev inspect flight {subject.number}")
         for subject in subjects:
             order(server, [subject], flight.told(leg, subject.env))
         if leg.seconds:
-            poll(server, subjects, leg.seconds)
+            poll(server, subjects, leg.seconds, watch)
         else:
             settle(server, subjects)
 
