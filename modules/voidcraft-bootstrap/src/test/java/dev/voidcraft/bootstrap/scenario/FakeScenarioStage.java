@@ -196,6 +196,7 @@ final class FakeScenarioStage implements ScenarioStage {
      */
     void deletedByAnOperator(ShipKey ship) {
         ships.remove(ship);
+        heldStill.remove(ship);
         world.suspend(ship);
     }
 
@@ -437,8 +438,12 @@ final class FakeScenarioStage implements ScenarioStage {
             return false;
         }
         if (ships.remove(ship)) {
-            world.retire(ship);
+            heldStill.remove(ship);
             deleted++;
+        }
+        // As on a live server: deleting her here retires her at once, also when the engine had already lost her.
+        if (world.directory().stateOf(ship).isAvailable()) {
+            world.retire(ship);
         }
         return true;
     }

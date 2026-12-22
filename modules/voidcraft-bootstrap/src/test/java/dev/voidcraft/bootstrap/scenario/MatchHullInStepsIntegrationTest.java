@@ -370,6 +370,7 @@ class MatchHullInStepsIntegrationTest {
                 assertTrue(cause.contains(FIRST + " was lost while she was being built"), when + ": " + cause);
                 assertTrue(ticks <= 2, when + ": the match failed after " + ticks + " ticks");
                 rig.until(MatchState.IDLE, MatchDefinition.RESET_WATCHDOG_TICKS);
+                assertTrue(rig.runtime.lastProblems().isEmpty(), when + ": " + rig.runtime.lastProblems());
                 MatchRuntimeFaultTest.assertNothingLeft(rig);
             }
         }

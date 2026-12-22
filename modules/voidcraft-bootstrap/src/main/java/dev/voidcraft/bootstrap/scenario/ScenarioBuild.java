@@ -478,7 +478,7 @@ public final class ScenarioBuild {
                     ScenarioShip ship = ctx.ship(name);
                     Optional<ShipHandle> handle = handle(ctx, ship.key());
                     if (handle.isEmpty()) {
-                        return StepOutcome.CONTINUE;
+                        return awaitReturn(ctx, ship);
                     }
                     commits.value++;
                     OptionalInt perTick = hullBlocksPerTick(run);
@@ -520,22 +520,27 @@ public final class ScenarioBuild {
                     return code == FaultCode.REGION_NOT_RESIDENT ? StepOutcome.CONTINUE
                             : StepOutcome.fail(name + "'s blocks were refused: " + code);
                 },
-                run -> "its shipyard region never became resident after " + commits.value + " attempts"
-                        + (unfinished.value == null ? "" : ", with " + cursor.blocks + " of "
+                run -> unlessUnloaded(run, name, "its shipyard region never became resident after " + commits.value
+                        + " attempts") + (unfinished.value == null ? "" : ", with " + cursor.blocks + " of "
                                 + cursor.source.blockCount() + " blocks committed")).asStaging());
-        steps.add(ScenarioStep.await(phase, key + "-discovered",
-                "discovery to author " + name + "'s components and consoles",
-                400, run -> {
-                    if (!missing(run.context(), name, fitted).isEmpty()) {
-                        return false;
-                    }
+        steps.add(ScenarioStep.of(phase, key + "-discovered",
+                "discovery to author " + name + "'s components and consoles", 400,
+                run -> { },
+                run -> {
                     ScenarioShip ship = run.context().ship(name);
+                    if (handle(run.context(), ship.key()).isEmpty()) {
+                        return awaitReturn(run.context(), ship);
+                    }
+                    if (!missing(run.context(), name, fitted).isEmpty()) {
+                        return StepOutcome.CONTINUE;
+                    }
                     new ScenarioReadouts(run.context().systems()).frame(ship).ifPresent(ship::fitted);
                     keepOnlyHerExtent(run, name, shipyard);
                     letGoFinished(run.context(), unfinished);
-                    return true;
+                    return StepOutcome.DONE;
                 },
-                run -> "still missing " + missing(run.context(), name, fitted)).asStaging());
+                run -> unlessUnloaded(run, name, "still missing " + missing(run.context(), name, fitted)))
+                .asStaging());
         return steps;
     }
 
@@ -568,9 +573,10 @@ public final class ScenarioBuild {
                 },
                 run -> {
                     ScenarioContext ctx = run.context();
-                    Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
+                    ScenarioShip ship = ctx.ship(name);
+                    Optional<ShipHandle> handle = handle(ctx, ship.key());
                     if (handle.isEmpty()) {
-                        return StepOutcome.CONTINUE;
+                        return awaitReturn(ctx, ship);
                     }
                     var frame = ctx.systems().state().frameOf(handle.orElseThrow());
                     if (!frame.isAvailable()) {
@@ -883,9 +889,10 @@ public final class ScenarioBuild {
                 run -> cursor.startTick = run.context().now().tick(),
                 run -> {
                     ScenarioContext ctx = run.context();
-                    Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
+                    ScenarioShip ship = ctx.ship(name);
+                    Optional<ShipHandle> handle = handle(ctx, ship.key());
                     if (handle.isEmpty()) {
-                        return StepOutcome.CONTINUE;
+                        return awaitReturn(ctx, ship);
                     }
                     StepOutcome streamed = stream(run, name, handle.orElseThrow(), at.value, cursor,
                             tunedMutationsPerTick(run), false);
@@ -895,15 +902,19 @@ public final class ScenarioBuild {
                     return streamed;
                 },
                 run -> "committed " + cursor.blocks + " of " + (source.value == null ? "?" : source.value.blockCount())
-                        + " blocks; the next section's shipyard was never resident (" + cursor.stalls + " waits)",
+                        + " blocks; " + unlessUnloaded(run, name, "the next section's shipyard was never resident ("
+                                + cursor.stalls + " waits)"),
                 true));
         steps.add(new ScenarioStep(key + "-discovered", "discovery to author " + name + "'s components and consoles",
                 phase, STREAMED_STALL_TICKS,
                 run -> cursor.lastMissing = null,
                 run -> {
+                    ScenarioShip ship = run.context().ship(name);
+                    if (handle(run.context(), ship.key()).isEmpty()) {
+                        return awaitReturn(run.context(), ship);
+                    }
                     List<String> missing = missing(run.context(), name, fitted.apply(run));
                     if (missing.isEmpty()) {
-                        ScenarioShip ship = run.context().ship(name);
                         new ScenarioReadouts(run.context().systems()).frame(ship).ifPresent(ship::fitted);
                         // Every block is in and discovery has authored her: the next clean topology
                         // reconciles her whole, and every room she has gets its air at once.
@@ -917,7 +928,8 @@ public final class ScenarioBuild {
                     }
                     return StepOutcome.CONTINUE;
                 },
-                run -> "still missing " + missing(run.context(), name, fitted.apply(run)), true));
+                run -> unlessUnloaded(run, name, "still missing " + missing(run.context(), name, fitted.apply(run))),
+                true));
         return steps;
     }
 
@@ -1216,6 +1228,21 @@ public final class ScenarioBuild {
     private static Optional<ShipHandle> handle(ScenarioContext ctx, ShipKey ship) {
         var resolved = ctx.systems().directory().resolve(ship);
         return resolved.isAvailable() ? Optional.of(resolved.orElseThrow()) : Optional.empty();
+    }
+
+    /**
+     * What a step answers while the ship it is building is not in the loaded world. One that only unloaded comes back
+     * and is waited for. One the physics engine no longer has, as after {@code /vs delete}, never does, and the run
+     * fails at once. The directory holds both as suspended, for hours, so the engine is asked (Issue #473).
+     */
+    private static StepOutcome awaitReturn(ScenarioContext ctx, ScenarioShip ship) {
+        boolean lost = ship.ticket().filter(ticket -> ctx.stage().shipyardOf(ticket).isEmpty()).isPresent();
+        return lost ? StepOutcome.fail(ship.name() + " was lost while she was being built") : StepOutcome.CONTINUE;
+    }
+
+    /** Why a build step timed out: its ship is not loaded, or else what the step itself was waiting for. */
+    private static String unlessUnloaded(ScenarioRun run, String name, String otherwise) {
+        return handle(run.context(), run.context().ship(name).key()).isEmpty() ? name + " is not loaded" : otherwise;
     }
 
     /** A mutable cell a step's enter and poll share. */
