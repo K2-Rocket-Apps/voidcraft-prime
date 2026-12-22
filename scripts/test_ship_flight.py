@@ -38,7 +38,7 @@ class Ship:
 
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
-                 slip=0.0, creep=0.0, tumbles=(), sinks=0.0):
+                 slip=0.0, creep=0.0, tumbles=(), sinks=None):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -48,7 +48,7 @@ class Ship:
         self.angle = [0.0, 0.0, 0.0]  # pitch, yaw, roll in radians
         self.w = [0.0, 0.0, 0.0]
         self.told = "stop"
-        self.sinks = sinks  # m/s of height she loses while going ahead
+        self.sinks = sinks or {}  # order: m/s of height she loses while she follows it
         self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
         self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
         self.power, self.vertical = True, "FULL"
@@ -87,7 +87,7 @@ class Ship:
             self.angle[axis] += self.w[axis] * dt
             self.at[axis] += self.v[axis] * dt
         self.at[0] += self.drift * dt
-        self.at[1] -= self.sinks * dt if self.told == "forward" else 0.0
+        self.at[1] -= self.sinks.get(self.told, 0.0) * dt
 
     def block(self, step, tick):
         # Right-handed: pitch about +X drops the bow, a turn to port (+Y) lowers the compass heading.
@@ -353,6 +353,28 @@ class RefusingBadLogs(unittest.TestCase):
 
     def test_a_server_that_could_not_keep_up(self):
         self.refused("ticks a second", fly(Ship(), steps_per_tick=5))
+
+    def test_a_ship_that_hit_something(self):
+        # Live: a Strake came down on the ground after a turn, lost six blocks, and flew the rest of her pushes so.
+        hit = ("[08:10:22] [Server thread/INFO] (voidcraft/collision) impact ship#{} IMPACT: VENTRAL HULL 1.4 m/s"
+               " episode=ce-1-2 joules=28314000 cells={} tick=7155").format
+        lines = fly(Ship(), Ship("halcyon", engine=9))
+        lines = [re.sub(r"(SHIP \w+ engine=)(\d)", r"\g<1>\2 number=1\2", line) for line in lines]
+        during = next(at for at, line in enumerate(lines) if "LEG turns_rest" in line) + 1
+
+        def flown(at, *hits):
+            return flight.read_log(lines[:at] + list(hits) + lines[at:])
+        endeavour, halcyon = flown(during, hit(17, 0), hit(3, 5))
+        with self.assertRaisesRegex(flight.BadRecording, "endeavour in space, run 1: hit something during turns_rest"):
+            flight.measure(endeavour)
+        flight.measure(halcyon)
+        flight.measure(flown(0, hit(17, 0))[0])  # she was let down on her pad, and is whole
+        with self.assertRaisesRegex(flight.BadRecording, "hit something before she was flown"):
+            flight.measure(flown(0, hit(17, 1))[0])
+        flight.measure(flown(len(lines), hit(17, 1))[0])
+        lines = [line.replace("engine=7 ", "engine=7 number=17 ") for line in fly(Ship(env="ATMOSPHERE", lift=0.0))]
+        still, = flown(9, hit(17, 0))
+        self.assertEqual(0, flight.measure(still)["lifts_off"]["value"], "she stands on the ground")
 
     def test_the_wrong_units(self):
         lines = fly(Ship())
@@ -664,6 +686,8 @@ class FakeServer:
         self.ships, self.lines, self.coming, self.step, self.tick = ships, [], [], 1000, 5000
         self.sent, self.asked, self.scenario, self.laid = [], 0, None, 0
         self.space, self.unbuildable = False, None  # where the scenario was started, and one that always fails
+        self.hot, self.blocked = {}, 0  # core: its mode, once a copy's crew no longer caps it; restarts still refused
+        self.uncopied = False  # whether a copy comes out with a block less than she should
         self.standing, self.clock = 0, 0.0
         self.slow = {}  # leg: how many times she is flown on a server at a third of its speed
         self.busy, self.until = {}, 0.0  # leg: for how many seconds from it the server is that slow
@@ -726,6 +750,9 @@ class FakeServer:
             self.scenario = None
             self.out("Cleanup complete: ships, pads, force-loads and the observer were returned.")
         elif said[:2] == ["voidcraftdev", "scenario"]:
+            if self.scenario:
+                return self.out(f"refused: scenario {self.scenario} is RUNNING and holds the battlefield;"
+                                " /voidcraftdev scenario stop first")
             self.scenario, self.space, self.asked = said[2], space, 0
             self.tower = "Endeavour" if "tower=endeavour" in said else "Tug"
             self.out(f"The USS Cosco is yours: {self.laid} blocks, 14 decks" if self.laid else "Starting scenario TOW")
@@ -735,16 +762,33 @@ class FakeServer:
                 self.out(f"component#{core} voidcraft:power/generator {grade}health=ComponentHealth[current=100,"
                          f" maximum=100] state=OPERATIONAL rev=rev#1 at=({core},130,8) forward=(0.0,1.0,0.0)")
         elif said[:2] == ["voidcraftdev", "reactor"]:
-            if said[2:4] == ["settarget", "1"] and said[5] == "450":
-                self.hot.discard(int(said[4]))
-            self.out(f"setTarget component#{said[4]} -> {said[5]}W: ok, value=RUNNING")
-            self.ships[0].power = not self.hot
+            core = int(said[4])
+            if said[2] == "settarget":
+                self.hot[core] = "SCRAMMED" if self.hot[core] == "SCRAMMED" else "RUNNING"
+                self.out(f"setTarget component#{core} -> {said[5]}W: ok, value={self.hot[core]}")
+            elif self.hot[core] == "RUNNING" or self.blocked:
+                self.blocked -= 1
+                self.out(f"restart component#{core}: refused, RESTART_BLOCKED")
+            else:
+                self.hot[core] = "RESTARTING"
+                self.out(f"restart component#{core}: ok, value=RESTARTING")
+        elif said[:3] == ["voidcraftdev", "inspect", "reactor"]:
+            self.out(f"reactors={len(self.hot) + 1} worstAlarm=NOMINAL queuedTrips=0")
+            for core, mode in [(22, "RUNNING"), *self.hot.items()]:
+                self.out(f"power-node#{core} mode={mode} ceiling=450W requested=450W utilized=450W heat=0(+341/-341/-0)"
+                         " coolant=8000 coolingDamage=0‰ alarm=NOMINAL cause=NONE")
+                if mode == "RESTARTING":
+                    self.hot[core] = "RUNNING"
+            self.ships[0].power = "SCRAMMED" not in self.hot.values()
         elif said[:3] == ["voidcraftdev", "inspect", "flight"] and int(said[3]) > len(self.ships):
             self.out("1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 vertical="
                      f"{'FULL' if self.tower == 'Endeavour' and said[3] == '11' else 'FINE'} env=ATMOSPHERE")
         elif said[:3] == ["voidcraftdev", "ship", "copy"]:
-            if said[3] == "11" and self.scenario == "tow":  # her blocks are copied, and nothing her crew had set
-                self.hot, self.ships[0].power = {21, 23}, False
+            if self.uncopied:
+                return self.out("[SPAWN] FAILED at step copy-settle: Copy of ship#11 holds 2435 blocks but ship#11 held"
+                                " 2436 when she was scanned")
+            if said[3] == "11" and self.scenario == "tow":  # nothing her crew had set: one core is too hot by now
+                self.hot, self.blocked, self.ships[0].power = {21: "HOT", 23: "SCRAMMED"}, 2, False
             self.ships[0].vertical = "FINE"
             self.out(f"[SPAWN COPY] Copy of ship#{said[3]} spawned as ship#1 at cell(7000, -58, 4000): 40 components"
                      if self.scenario == "dogfight" or self.scenario and self.asked > 2 else "nothing to copy")
@@ -863,7 +907,7 @@ class TheRecorder(unittest.TestCase):
     def test_a_ship_that_has_sunk_is_taken_up_again_before_her_next_push(self):
         # Live: an Endeavour lost height each time she was flown again, until she was nine metres over the ground.
         record = load("ship-flight-baseline")
-        ship = Ship(env="ATMOSPHERE", sinks=3.5)
+        ship = Ship(env="ATMOSPHERE", sinks={"forward": 3.5})
         server = FakeServer([ship])
         server.slow = {"forward": 6}
         with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
@@ -876,6 +920,17 @@ class TheRecorder(unittest.TestCase):
         for group in flight.GROUPS:
             self.assertGreater(flown.legs[group[0].name][0].y - ground, 29.0, group[0].name)
         self.assertGreater(min(sample.y for samples in flown.legs.values() for sample in samples), ground)
+
+    def test_a_ship_that_sinks_flies_high_enough_not_to_reach_the_ground(self):
+        # Live: a Strake lost 41 m to one turn and 85 m to another, and came down on the ground after it.
+        record = load("ship-flight-baseline")
+        ship = Ship(env="ATMOSPHERE", lift=2.0, sinks={"pitchup": 8.0, "rollright": 17.0})
+        server, ground = FakeServer([ship]), ship.at[1]
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            record.fly(server, [record.identify(server, record.Subject("strake", "ATMOSPHERE", 1))], 1, COMMIT, MODULES)
+        flown, = flight.read_log(server.lines)
+        self.assertGreater(min(sample.y for samples in flown.legs.values() for sample in samples), ground + 10)
 
     def test_a_ship_waiting_for_her_turn_is_in_nobody_elses_leg(self):
         first, second = Ship(engine=7), Ship("strake", engine=9)
@@ -1062,11 +1117,26 @@ class TheRecorder(unittest.TestCase):
         with unittest.mock.patch.object(record.time, "sleep", server.sleep):
             subject = record.identify(server, record.spawn(server, "tow-endeavour", "SPACE", 0, 900))
             record.fly(server, [subject], 1, COMMIT, MODULES)
-        capped = [sent.split(maxsplit=1)[1] for sent in server.sent if sent.startswith("voidcraftdev reactor")]
-        self.assertEqual(["reactor settarget 1 21 450", "reactor settarget 1 23 450"], capped)
+        done = [sent.removeprefix("voidcraftdev ") for sent in server.sent
+                if re.search(" reactor [rs]|scenario stop", sent)]
+        # Nobody waits for a core to cool while the scenario goes on: live, the original flew into her copy meanwhile.
+        self.assertEqual(["reactor settarget 1 21 450", "reactor settarget 1 23 450", "scenario stop",
+                          *["reactor restart 1 23"] * 3], done)
         flown, = flight.read_log(server.lines)
         self.assertEqual("FULL", flown.helm["vertical"])
         self.assertEqual(4.0, round(flight.measure(flown)["forward.acceleration"]["value"], 2))
+
+    def test_a_scenario_is_stopped_whatever_goes_wrong_with_the_copy(self):
+        # Live, a scenario left running refused every one after it.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("tow-corvette")])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+            server.uncopied = True
+            with self.assertRaisesRegex(record.Failed, "holds 2435 blocks"):
+                record.spawn(server, "tow-corvette", "SPACE", 0, 900)
+            server.uncopied = False
+            record.spawn(server, "tow-corvette", "SPACE", 0, 900)
+        self.assertEqual(["cast", "stop"] * 2, re.findall("scenario (?:tow )?(cast|stop)", " ".join(server.sent)))
 
     def test_a_ship_that_cannot_be_built_does_not_cost_the_others_their_flight(self):
         # Live, one scenario that failed threw away the turn of five ships that already stood.
