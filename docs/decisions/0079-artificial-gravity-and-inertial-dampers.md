@@ -425,14 +425,16 @@ from ships, or in a world without them, unless it says so.
   her speed at their feet (`VsHeldCrew`). They had none: D7 forgets Valkyrien Skies' drag of a held player every tick,
   and that drag is what Valkyrien Skies reads to add a ship's speed to a drop.
 - **Where they log out.** For the same reason a held player's saved position was a world point she had left behind.
-  Their place on her deck is now saved with them and given back when they log in, if she is still in that world.
+  Their place on her deck is now saved with them and given back when they log in, if she is still in that world. It is
+  the feet the server last accepted in her frame, not a world position read through her pose: the two can be from
+  different moments of a tick, 1.7 m apart at 100 m/s.
 - **Hunger and travel statistics.** Vanilla measures each movement packet from the server's copy of the player, which
   has already been carried on with her, so ten seconds of sprint at 100 m/s cost several times the hunger. Aboard a
   ship, held or not, `CrewTravel` counts the step between two points of her frame. Riding statistics are unchanged.
 - **Building into somebody.** Vanilla compares a new block's box with everyone's. A ship's block is in the shipyard and
   the people are in the world, so the two never met, and Valkyrien Skies mended that only for whoever was building.
-  `VsShipObstruction` asks where the block really is, for everyone else and for mobs. Of a held player it asks in her
-  frame, because they stand along her up.
+  `VsShipObstruction` asks where the block really is, for everyone else and for mobs. Of a player aboard it asks where
+  they stand in her frame, for the same reason as at logout, and of a held one along her up.
 - **Limits.** The experience a held player drops on death starts without her speed. A player who logs out on a ship
   that then changes world is placed by their world position, as before.
 - **Checks.** `scripts/people-aboard-smoke.py server` and `client`.

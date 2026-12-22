@@ -1,7 +1,10 @@
 package dev.voidcraft.adapter.vs;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -43,14 +46,17 @@ public final class VsShipObstruction {
         if (ship == null) {
             return false;
         }
-        // Valkyrien Skies looks for a shipyard box's entities where that box is in the world.
-        for (Entity body : level.getEntities(except, bounds)) {
-            if (body.isRemoved() || !body.blocksBuilding
+        // Valkyrien Skies looks for a shipyard box's entities where that box is in the world, which is where a mob is.
+        // A player's world position can be hers of a moment ago, metres away at speed: every one is asked.
+        List<Entity> bodies = new ArrayList<>(level.getEntities(except, bounds, body -> !(body instanceof Player)));
+        bodies.addAll(level.players());
+        for (Entity body : bodies) {
+            if (body == except || body.isRemoved() || body.isSpectator() || !body.blocksBuilding
                     || except != null && body.isPassengerOfSameVehicle(except)) {
                 continue;
             }
             for (AABB box : shape.toAabbs()) {
-                if (inTheWay(level, ship, box, body)) {
+                if (inTheWay(ship, box, body)) {
                     return true;
                 }
             }
@@ -58,24 +64,25 @@ public final class VsShipObstruction {
         return false;
     }
 
-    private static boolean inTheWay(Level level, Ship ship, AABB box, Entity body) {
-        boolean upright = overlaps(ship.getShipToWorld(), box, body.getBoundingBox());
-        if (!(body instanceof Player)) {
-            return upright;
+    private static boolean inTheWay(Ship ship, AABB box, Entity body) {
+        if (body instanceof ServerPlayer player) {
+            Optional<VsHeldCrew.Hold> hold = VsHeldCrew.holding(player).filter(by -> by.ship() == ship.getId());
+            if (hold.isPresent()) {
+                return box.intersects(boxAt(body, VsHeldCrew.feet(hold.get(), ship, body)).deflate(ALLOWANCE));
+            }
+            Optional<Vector3d> stands = VsEntityDragging.footing(player).filter(on -> on.ship() == ship.getId())
+                    .flatMap(VsEntityDragging.Footing::feet);
+            return overlaps(ship.getShipToWorld(), box, stands.map(feet -> boxAt(body,
+                    ship.getShipToWorld().transformPosition(feet))).orElseGet(body::getBoundingBox));
         }
-        if (level.isClientSide()) {
-            // A client is not told whether a field holds somebody else: it refuses only when they are in the way
-            // whichever it is, and leaves the rest to the server.
-            return upright && box.intersects(onDeck(ship, body).deflate(ALLOWANCE));
-        }
-        return VsHeldCrew.holding(body).map(VsHeldCrew.Hold::ship).equals(Optional.of(ship.getId()))
-                ? box.intersects(onDeck(ship, body).deflate(ALLOWANCE)) : upright;
+        // A client is not told whether a field holds somebody else: it refuses only when they are in the way whichever
+        // it is, and leaves the rest to the server.
+        return overlaps(ship.getShipToWorld(), box, body.getBoundingBox())
+                && (!(body instanceof Player) || box.intersects(boxAt(body, VsHeldCrew.feet(
+                        new VsHeldCrew.Hold(ship.getId(), Optional.empty()), ship, body)).deflate(ALLOWANCE)));
     }
 
-    /** The box of somebody a field stands on her deck, in her frame: they hang from their eye (ADR-0079). */
-    private static AABB onDeck(Ship ship, Entity body) {
-        Vector3d feet = ship.getWorldToShip().transformPosition(new Vector3d(body.getX(), body.getEyeY(),
-                body.getZ())).sub(0, body.getEyeHeight(), 0);
+    private static AABB boxAt(Entity body, Vector3d feet) {
         return body.getDimensions(body.getPose()).makeBoundingBox(feet.x, feet.y, feet.z);
     }
 

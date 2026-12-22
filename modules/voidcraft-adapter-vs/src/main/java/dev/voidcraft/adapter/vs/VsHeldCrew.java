@@ -164,6 +164,7 @@ public final class VsHeldCrew {
      * @return their feet in her frame
      */
     static Vector3d feet(Hold hold, Matrix4dc worldToShip, Vector3dc eyes, double eyeHeight) {
-        return worldToShip.transformPosition(eyes, new Vector3d()).sub(0, eyeHeight, 0);
+        return hold.feet().map(Vector3d::new).orElseGet(() -> worldToShip.transformPosition(eyes, new Vector3d())
+                .sub(0, eyeHeight, 0));
     }
 }
