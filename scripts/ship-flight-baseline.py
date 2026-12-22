@@ -33,8 +33,30 @@ PLACES = {"ATMOSPHERE": ("", 4000, -60, 4000), "SPACE": ("execute in voidcraft:s
 APART = 1500
 CLEAR = 60.0      # metres every ship is lifted off her pad, more than the programme lets her sink again
 STILL = 0.05      # m/s
-SHIPS = ("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "halcyon", "strake", "drone", "bastion",
-         "horizon", "thessaly", "concordance", "aeternum", "tempest")
+
+# Hulls only a scenario builds: the scenario to stage, and what it calls her. Her blocks are copied with `ship copy`,
+# which gives an ordinary ship nobody else is flying, and the scenario is stopped.
+CASTS = {
+    "tow-tug": ("tow cast at {at}", "Tug"),
+    "tow-drone": ("tow cast at {at}", "Drone"),
+    "tow-corvette": ("tow cast at {at}", "Corvette"),
+    "tow-bastion": ("tow cast at {at}", "Bastion"),
+    "tow-endeavour": ("tow cast tower=endeavour at {at}", "Endeavour"),
+    "capture-corvette": ("capture cast at {at}", "Corvette"),
+    "capture-endeavour": ("capture cast at {at}", "Endeavour"),
+    "capture-strake": ("capture cast capturer=strake at {at}", "Strake"),
+    "dogfight-resolute": ("dogfight cast at {at}", "Resolute"),
+    "dogfight-raider": ("dogfight cast at {at}", "Raider"),
+    "fleet-corvette": ("fleet ship endeavour {at} 2", "Corvette 1"),
+    "fleet-torpedo-boat": ("fleet ship endeavour {at} 2", "Corvette 2"),
+    "shield-stress-gunboat": ("shield-stress {at}", "Hammer"),
+    "hangar-tender": ("hangar {at}", "Tender"),
+    "hangar-shuttle": ("hangar {at}", "Shuttle"),
+    "hangar-escape-pod": ("hangar {at}", "Escape Pod"),
+}
+CRAFT = {"Shuttle": "launch", "Escape Pod": "pod"}  # docked as blocks until the hangar builds them as ships
+SHIPS = ("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "halcyon", "strake", "drone", *CASTS,
+         "horizon", "bastion", "thessaly", "concordance", "aeternum", "tempest")
 
 
 class Server(planet_live.Server):
@@ -84,13 +106,44 @@ def spawn(server, name, env, index, timeout):
     prefix, x, y, z = PLACES[env]
     x += APART * index * (1 if x > 0 else -1)
     server.send(f"{prefix}forceload add {x - 120} {z - 120} {x + 120} {z + 120}")
+    original = stage(server, name, f"{prefix}voidcraftdev scenario ", f"{x} {y} {z}", timeout) if name in CASTS else None
     since = server.mark()
-    server.send(f"{prefix}voidcraftdev ship spawn {name} {x} {y} {z}")
-    found = expect(server, r"spawned as ship#(\d+)|\[SPAWN\].*(?:FAILED|refused|stopped)|cannot spawn", timeout, since,
-                   f"{name} was not built in {env}")
+    server.send(f"voidcraftdev ship copy {original}" if original else
+                f"{prefix}voidcraftdev ship spawn {name} {x} {y} {z}")
+    found = expect(server, r"spawned as ship#(\d+)|\[SPAWN[^]]*\].*(?:FAILED|refused|stopped)|cannot (?:spawn|copy)",
+                   timeout, since, f"{name} was not built in {env}")
     if not found.group(1):
         raise Failed(f"{name} in {env}: {found.string}")
+    if original:
+        since = server.mark()
+        server.send("voidcraftdev scenario stop")
+        expect(server, r"Cleanup complete", 120, since, f"{name}'s scenario was not cleaned up")
     return Subject(name, env, int(found.group(1)))
+
+
+def stage(server, name, start, at, timeout):
+    """Have a scenario build its ships, and say which ship number the wanted hull has."""
+    scenario, hull = CASTS[name]
+    server.send(start + scenario.format(at=at))
+    limit = time.monotonic() + timeout
+    while True:
+        time.sleep(1.0)
+        since = server.mark()
+        server.send("voidcraftdev scenario status")
+        said = expect(server, r"^.*\): ([A-Z]+), \d+ ticks|no scenario is running", 60, since, "no scenario status")
+        state = said.group(1)
+        if state in ("STAGED", "READY", "RUNNING"):
+            break
+        if state != "SETUP" or time.monotonic() > limit:
+            raise Failed(f"{name}'s scenario is not built: {said.string}")
+    if hull in CRAFT:
+        since = server.mark()
+        server.send("voidcraftdev hangar status")
+        bay = expect(server, rf"bay (\d+) '.*DOCKED.*{hull} docked", 60, since, f"no bay holds the {hull}").group(1)
+        server.send(f"voidcraftdev hangar {CRAFT[hull]} {bay}")
+        return expect(server, rf"{hull} launched from .*: ship#(\d+)", timeout, since, f"the {hull} was not launched"
+                      ).group(1)
+    return expect(server, rf"Ships: (?:.*, )?{hull}=ship#(\d+)", 60, since, f"no {hull} in {name}'s scenario").group(1)
 
 
 class Watch:
@@ -158,10 +211,16 @@ def lift(server, subjects):
     while rising and time.monotonic() - since < 40:
         poll(server, rising, 0.2)
         for subject in [s for s in rising if s.height - ground[s.engine] >= CLEAR]:
-            order(server, [subject], "stop")
+            order(server, [subject], "estop")
             rising.remove(subject)
-    order(server, rising, "stop")
-    poll(server, subjects, 60, until=lambda subject: subject.speed < STILL)
+    rest(server, subjects, "estop", 60)
+
+
+def rest(server, subjects, maneuver, patience):
+    """Wait until every ship is still, or for as long as this."""
+    order(server, subjects, maneuver)
+    poll(server, subjects, flight.PACED)
+    poll(server, subjects, patience - flight.PACED, until=lambda subject: subject.speed < STILL)
 
 
 def order(server, subjects, maneuver):
@@ -178,8 +237,11 @@ def fly(server, subjects, run, commit, modules):
         server.send(f"say FLIGHTBASE LEG {leg.name}")
         for subject in subjects:
             server.send(f"voidcraftdev inspect flight {subject.number}")
-        order(server, subjects, leg.maneuver)
-        poll(server, subjects, leg.seconds)
+        for subject in subjects:
+            order(server, [subject], flight.told(leg, subject.env))
+        poll(server, subjects, leg.seconds or flight.PACED)
+        if not leg.seconds:
+            poll(server, subjects, flight.PATIENCE - flight.PACED, until=lambda s: s.speed < flight.STOPPED)
     for subject in subjects:
         server.send(f"say FLIGHTBASE END {subject.name}")
     if not server.wait(f"FLIGHTBASE END {subjects[-1].name}", 30):

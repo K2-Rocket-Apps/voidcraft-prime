@@ -22,8 +22,10 @@ ENVIRONMENTS = {"ATMOSPHERE": "overworld", "SPACE": "space"}
 Leg = collections.namedtuple("Leg", "name maneuver seconds")
 
 # What every ship is told to do, in order. `maneuver` is the word `/voidcraftdev helm <ship>` takes. She starts still.
-# Turns come first: a ship still braking from a push turns with whatever engines the braking leaves. Then the pushes
-# she can take back, and last the long one, which some ships need minutes to stop from.
+# Turns come first: a ship still braking from a push turns with whatever engines the braking leaves. A leg of no
+# seconds lasts until every ship on the server is still, or PATIENCE, so that each push starts from a standstill: the
+# Endeavour sheds 0.2 m/s a second in space. `forward_rest` goes on with All Stop in space, where that brakes her. In
+# the air All Stop lets her coast for good, so there she is told Emergency Stop.
 PROGRAMME = (
     Leg("hover", "stop", 6),
     Leg("yaw_left", "yawleft", 6), Leg("yaw_left_stop", "stop", 5),
@@ -32,14 +34,16 @@ PROGRAMME = (
     Leg("pitch_down", "pitchdown", 5), Leg("pitch_down_stop", "stop", 5),
     Leg("roll_left", "rollleft", 5), Leg("roll_left_stop", "stop", 5),
     Leg("roll_right", "rollright", 5), Leg("roll_right_stop", "stop", 5),
-    Leg("port", "port", 4), Leg("port_halt", "estop", 8),
-    Leg("starboard", "starboard", 4), Leg("starboard_halt", "estop", 8),
-    Leg("reverse", "back", 4), Leg("reverse_halt", "estop", 8),
-    Leg("up", "up", 3), Leg("up_all_stop", "stop", 16),
-    Leg("down", "down", 3), Leg("down_all_stop", "stop", 10),
-    Leg("forward", "forward", 8), Leg("forward_all_stop", "stop", 20),
-    Leg("forward_again", "forward", 4), Leg("forward_emergency_stop", "estop", 10),
+    Leg("port", "port", 4), Leg("port_rest", "estop", 0),
+    Leg("starboard", "starboard", 4), Leg("starboard_rest", "estop", 0),
+    Leg("reverse", "back", 4), Leg("reverse_rest", "estop", 0),
+    Leg("up", "up", 3), Leg("up_all_stop", "stop", 16), Leg("up_rest", "estop", 0),
+    Leg("down", "down", 3), Leg("down_all_stop", "stop", 10), Leg("down_rest", "estop", 0),
+    Leg("forward", "forward", 8), Leg("forward_all_stop", "stop", 20), Leg("forward_rest", "rest", 0),
+    Leg("forward_again", "forward", 4), Leg("forward_emergency_stop", "estop", 20),
 )
+REST = {"SPACE": "stop", "ATMOSPHERE": "estop"}
+PATIENCE = 200.0     # seconds
 
 # Speeds are measured along the way she was told to go: (axis, sign) on her bow, port and the world's up.
 PUSHES = {"up": ("up", 1), "down": ("up", -1), "port": ("port", 1), "starboard": ("port", -1),
@@ -56,6 +60,7 @@ FIT = 2.5            # seconds of a push that are fitted, before air has much to
 SETTLED = 1.0        # seconds at the end of a turn that count as the rate or the angle she held
 STOPPED = 0.1        # m/s, below which she counts as stopped
 LONGEST_GAP = 0.5    # seconds without a sample that a leg may hold
+PACED = 2.0          # seconds, below which a leg is too short to tell how fast the server ticked
 TICKS_A_SECOND = (18.0, 22.0)  # the Helm decides once a server tick, so a slow server is a different pilot
 
 # What a sample cannot show, from the digits `inspect flight` prints and one physics step of time.
@@ -63,9 +68,9 @@ STEP = 1.0 / 60.0
 KINDS = {
     "acceleration": ("m/s^2", 0.001), "speed": ("m/s", 0.001), "time": ("s", STEP), "distance": ("m", 0.02),
     "rate": ("deg/s", math.degrees(1e-4)), "angle": ("deg", 0.01), "drift": ("m", 0.02), "mass": ("kg", 1.0),
-    "blocks": ("blocks", 0.0),
+    "blocks": ("blocks", 0.0), "answer": ("1 yes, 0 no", 0.0),
 }
-MEASURES = collections.OrderedDict(mass="mass", blocks="blocks")
+MEASURES = collections.OrderedDict(mass="mass", blocks="blocks", answers_helm="answer")
 for _push in PUSHES:
     MEASURES[_push + ".acceleration"] = "acceleration"
     MEASURES[_push + ".speed"] = "speed"
@@ -97,13 +102,18 @@ def unit_of(name):
     return KINDS[MEASURES[name]][0]
 
 
+def told(leg, env):
+    """The Helm's word for a leg in one environment."""
+    return REST[env] if leg.maneuver == "rest" else leg.maneuver
+
+
 def programme_digest():
-    text = ";".join(f"{leg.name},{leg.maneuver},{leg.seconds}" for leg in PROGRAMME)
-    text += f"|{ONSET},{FIT},{SETTLED},{STOPPED}"
+    text = ";".join(f"{leg.name},{told(leg, 'SPACE')},{told(leg, 'ATMOSPHERE')},{leg.seconds}" for leg in PROGRAMME)
+    text += f"|{ONSET},{FIT},{SETTLED},{STOPPED},{PATIENCE}"
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-Sample = collections.namedtuple("Sample", "step tick x y z heading pitch roll vx vy vz wx wy wz mass")
+Sample = collections.namedtuple("Sample", "step tick x y z heading pitch roll vx vy vz wx wy wz mass engines")
 
 
 @dataclasses.dataclass
@@ -198,6 +208,11 @@ def read_log(lines):
         elif text.startswith("2 demand: "):
             tick = re.search(r"\(tick (\d+)\)$", text)
             block["tick"] = tick and int(tick.group(1))
+        elif text.startswith("3 allocation: "):
+            engines = re.search(r" feasible=(\d+)", text)
+            block["engines"] = engines and int(engines.group(1))
+        elif text.startswith("2-5 propulsion: no solve"):
+            block["tick"] = block["engines"] = 0  # no engine for a solve to name a tick
         elif text.startswith("6 physics consumed: "):
             engine = ENGINE.match(text)
             if not engine:
@@ -221,7 +236,7 @@ def read_log(lines):
                 del values[6]  # up.y says nothing pitch and roll do not
                 if flight.helm is None:
                     flight.helm = block["helm"]
-                flight.legs[leg].append(Sample(block["step"], block["tick"], *values))
+                flight.legs[leg].append(Sample(block["step"], block["tick"], *values, block["engines"]))
             block = {}
     for key in order:
         if key not in ended:
@@ -231,6 +246,17 @@ def read_log(lines):
 
 
 # ------------------------------------------------------------------------------------------------- measuring a flight
+
+def answers(flight):
+    """Whether she has an engine the Helm can use, at any time in the flight."""
+    return any(sample.engines for samples in flight.legs.values() for sample in samples)
+
+
+def _pace(timed):
+    """Server ticks for each second of the ship's physics; nothing for a leg too short to tell."""
+    covered = timed[-1][0]
+    return (timed[-1][1].tick - timed[0][1].tick) / covered if covered >= PACED else None
+
 
 def _legs(flight):
     """Each leg as (seconds since its order, sample), with the next leg's first sample closing it."""
@@ -255,8 +281,8 @@ def _legs(flight):
         covered = timed[-1][0]
         if covered < leg.seconds - LONGEST_GAP:
             raise BadRecording(f"{flight.what}: {leg.name} has no sample for its last {leg.seconds - covered:.2f} s")
-        pace = (kept[-1].tick - kept[0].tick) / covered
-        if not TICKS_A_SECOND[0] <= pace <= TICKS_A_SECOND[1]:
+        pace = _pace(timed)
+        if answers(flight) and pace is not None and not TICKS_A_SECOND[0] <= pace <= TICKS_A_SECOND[1]:
             raise BadRecording(f"{flight.what}: {pace:.1f} server ticks a second during {leg.name}, not 20")
         whole[leg.name] = timed
     return whole
@@ -295,7 +321,10 @@ def _first(points, reached):
 
 
 def _stop(timed, seconds, along):
-    """How she sheds the speed a push gave her. A ship still moving when the leg ends has no time and no distance."""
+    """How she sheds the speed a push gave her. A ship that never stops while watched has no time and no distance.
+
+    :param seconds: when the speed she still has is read
+    """
     speeds = [(t, along(sample)) for t, sample in timed]
     found = {"deceleration": -_slope([(t, v) for t, v in speeds if ONSET <= t <= ONSET + FIT]),
              "speed_left": abs(_at(speeds, seconds))}
@@ -312,7 +341,9 @@ def measure(flight):
     :raises BadRecording: when the samples cannot carry the measurement
     """
     legs, seconds = _legs(flight), {leg.name: leg.seconds for leg in PROGRAMME}
-    found = {"mass": legs["hover"][-1][1].mass, "blocks": flight.blocks}
+    found = {"mass": legs["hover"][-1][1].mass, "blocks": flight.blocks, "answers_helm": int(answers(flight))}
+    if not found["answers_helm"]:
+        return {name: {"value": value, "unit": unit_of(name)} for name, value in found.items()}
     for name, (axis, sign) in PUSHES.items():
         along = _along(axis, sign, legs[name][0][1].heading)
         speeds = [(t, along(sample)) for t, sample in legs[name]]
@@ -322,6 +353,9 @@ def measure(flight):
             found[name + ".acceleration_at_end"] = _slope([(t, v) for t, v in speeds if t >= seconds[name] - 1.5])
     for name, push in STOPS.items():
         timed = legs[name.replace(".", "_")]
+        if name == "forward.all_stop" and flight.env == "SPACE":
+            after = timed[-1][0]
+            timed = timed + [(after + t, sample) for t, sample in legs["forward_rest"][1:]]
         for what, value in _stop(timed, seconds[name.replace(".", "_")],
                                  _along(*PUSHES[push], timed[0][1].heading)).items():
             found[f"{name}_{what}"] = value
@@ -399,8 +433,13 @@ def _summary(name, values, fleet_scatter):
 
 
 def ticks_a_second(flight):
-    """The slowest and the fastest leg, in server ticks for each second of the ship's physics; 20 is on time."""
-    paces = [(timed[-1][1].tick - timed[0][1].tick) / timed[-1][0] for timed in _legs(flight).values()]
+    """The slowest and the fastest leg, in server ticks for each second of the ship's physics; 20 is on time.
+
+    Nothing for a hull without engines, for which no solve names a tick.
+    """
+    if not answers(flight):
+        return None
+    paces = [pace for pace in map(_pace, _legs(flight).values()) if pace is not None]
     return [round(min(paces), 2), round(max(paces), 2)]
 
 
