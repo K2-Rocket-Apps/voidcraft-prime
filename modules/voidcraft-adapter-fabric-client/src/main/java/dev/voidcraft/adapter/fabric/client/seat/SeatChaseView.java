@@ -2,11 +2,11 @@ package dev.voidcraft.adapter.fabric.client.seat;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
+import dev.voidcraft.adapter.fabric.client.camera.CameraCollisionGeometry;
+import dev.voidcraft.adapter.fabric.client.camera.ChaseCameraCollision;
 import dev.voidcraft.adapter.fabric.client.seat.holo.SeatCameraFeed;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
-import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
-import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.helm.ChaseCamera;
 import dev.voidcraft.client.helm.ChaseCameraBoom;
 import dev.voidcraft.client.helm.FighterChaseCamera;
@@ -158,9 +158,9 @@ public final class SeatChaseView {
         if (!(state.getBlock() instanceof CommandSeatBlock)) {
             return Optional.empty();
         }
-        Optional<Long> ship = VsClientShipTransforms.shipCarrying(client.player);
-        Optional<Matrix4dc> transform = ship.flatMap(id -> VsClientShipTransforms.renderShipToWorld(client.level, id));
-        Optional<BlockRegion> extent = ship.flatMap(id -> VsClientShipTransforms.blockExtent(client.level, id));
+        Optional<Long> ship = ClientShips.engine().shipCarrying(client.player);
+        Optional<Matrix4dc> transform = ship.flatMap(id -> ClientShips.engine().renderShipToWorld(client.level, id));
+        Optional<BlockRegion> extent = ship.flatMap(id -> ClientShips.engine().blockExtent(client.level, id));
         if (transform.isEmpty() || extent.isEmpty()) {
             return Optional.empty();
         }
@@ -172,7 +172,7 @@ public final class SeatChaseView {
         Vector3d origin = transform.get().transformPosition(new Vector3d(chair.getX() + 0.5,
                 chair.getY() + 1.29, chair.getZ() + 0.5));
         double limit = client.options.getEffectiveRenderDistance() * 16.0 * 0.75;
-        double clear = VsChaseCameraCollision.clearFraction(client.level, eye, eye, radius);
+        double clear = ChaseCameraCollision.clearFraction(client.level, eye, eye, radius);
         if (!Double.isFinite(clear) || clear < 1 || eye.distanceToSqr(new Vec3(origin.x, origin.y, origin.z))
                 > limit * limit) {
             return Optional.empty();
@@ -185,12 +185,12 @@ public final class SeatChaseView {
         if (client.player == null || client.level == null) {
             return Optional.empty();
         }
-        Optional<Long> ship = VsClientShipTransforms.shipCarrying(client.player);
+        Optional<Long> ship = ClientShips.engine().shipCarrying(client.player);
         if (ship.isEmpty()) {
             return Optional.empty();
         }
-        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, ship.get());
-        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(client.level, ship.get());
+        Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(client.level, ship.get());
+        Optional<BlockRegion> extent = ClientShips.engine().blockExtent(client.level, ship.get());
         if (transform.isEmpty() || extent.isEmpty()) {
             return Optional.empty();
         }
@@ -217,7 +217,7 @@ public final class SeatChaseView {
             return Optional.empty(); // The hull cannot fit within this render-distance/zoom envelope.
         }
         Vec3 anchor = pivot.lerp(eye, outside);
-        double clear = VsChaseCameraCollision.clearFraction(client.level, anchor, eye, radius);
+        double clear = ChaseCameraCollision.clearFraction(client.level, anchor, eye, radius);
         if (!Double.isFinite(clear) || clear <= 0) {
             return Optional.empty();
         }

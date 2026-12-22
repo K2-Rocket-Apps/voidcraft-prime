@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.camera;
+package dev.voidcraft.adapter.fabric.client.camera;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.function.Function;

@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.camera;
+package dev.voidcraft.adapter.fabric.client.camera;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
