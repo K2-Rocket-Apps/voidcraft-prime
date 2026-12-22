@@ -53,6 +53,16 @@ class ShieldEnvironmentDemandTest {
         assertEquals(0, dark.watts());
     }
 
+    @Test
+    @DisplayName("a raised shield still protects under faint flux, billed at least one watt")
+    void faintFluxIsStillShielded() {
+        ShieldEnvironmentDemand.Demand demand = ShieldEnvironmentDemand.of(bank(), 0.2, TUNING);
+        assertEquals(1, demand.watts());
+        EnvironmentProtection full = ShieldEnvironmentDemand.achieved(
+                demand, Map.of(EMITTER, share(1, 1)), TUNING);
+        assertEquals(TUNING.shieldThermalPermille() / 6, full.thermalBlockPermille());
+    }
+
     private static ShieldBankSnapshot bank() {
         ShieldBankSnapshot base = ShieldBankSnapshot.charged(new ShipKey(3), 100.0);
         EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(ShieldRegion.class);

@@ -63,6 +63,21 @@ class ShipEnvironmentBookTest {
     }
 
     @Test
+    @DisplayName("a restored ship integrates one interval on her first sample, not the age of the world")
+    void restoredShipDoesNotIntegrateTheWorldAge() {
+        ShipEnvironmentBook book = new ShipEnvironmentBook();
+        ShipKey ship = new ShipKey(21);
+        book.restore(ship, ShipThermalState.atCelsius(30.0, 25.0), new CrewDoseState(100L), 0L);
+        StellarExposure close = new StellarExposure(99.0, 1_000, java.util.Optional.empty(), 0.0);
+        EnvironmentTick first = book.sample(ship, 5_000_000L, close, EnvironmentProtection.NONE, tuning);
+        ShipThermalState oneInterval = ShipThermalMath.advance(ShipThermalState.atCelsius(30.0, 25.0), 99.0, 0,
+                tuning.sampleIntervalTicks() / 20.0, tuning);
+        assertEquals(oneInterval.hullCelsius(), first.thermal().hullCelsius(), 0.001);
+        double rate = CrewDoseMath.rateNanoGrayPerSecond(99.0, 1_000, 0, tuning.hullAttenuationPermille(), tuning);
+        assertEquals(100L + Math.round(rate), first.dose().accumulatedNanoGray());
+    }
+
+    @Test
     @DisplayName("leaving the star sheds the stored heat")
     void sheds() {
         ShipEnvironmentBook book = new ShipEnvironmentBook();
