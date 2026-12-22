@@ -18,8 +18,8 @@ ADR-0001 and ADR-0002 made Valkyrien Skies (VS) the moving-structure and physics
 Voidcraft owns. That boundary held. Four things about what is behind it no longer fit the game the owner wants.
 
 1. **A VS ship is a pile of loaded Minecraft chunks.** One Endeavour, whose hull fits in 16 chunk columns, keeps 2,209
-   chunks tracked and 529 fully loaded. A dedicated server with 66 parked ships took 196 ms a step, 175 ms of it
-   Minecraft and VS, against a limit of 50 ms. The goal is about 400 ships.
+   chunks tracked and 529 fully loaded. A dedicated server running a test copy with 66 parked ships took 196 ms a step,
+   175 ms of it Minecraft and VS, against a limit of 50 ms. The goal is about 400 ships.
 2. **Crashes are worked out twice.** VS decides how two hulls bounce. Voidcraft then estimates, a tick later, what
    should have broken. ADR-0166 found that the default physics backend reports no contacts at all and that no backend
    reports how hard a contact pushed. So hulls bounce off each other first and break afterwards. Several open reports
@@ -105,13 +105,13 @@ and how much of the damage must have slowed a ship. They are the acceptance crit
 | 0003 | D3, the half of a tick kept for "Minecraft, Valkyrien Skies, other mods, I/O, and operating-system variance" | Amended: engine work on the server thread counts in Voidcraft's half. Each tier's total stays. The split between phases has no line for the engine and has to be made again before Phase 3 is measured. How much the engine gets of each tier is not decided | 3 |
 | 0003 | D5, VS's network traffic "is additional and is not budgeted here" | Amended: ship movement, hull blocks and engine events count in Voidcraft's network budget. Phase 3 reports them. An estimate for 40 flying ships is 59 KiB/s for one player, over the Fleet average of 48, so Phase 4 has to send far ships less often | 3, 4 |
 | 0004, 0128 | The VS licence sections | No longer apply once nothing depends on VS | 8 |
-| 0005 | The VS half: the VS version and backends in D1, D2, D4's rules 1 (no unload on the server), 4 and 5 (the connectivity graph and its events), 6 (check the backend) and 8 (VS ids are stable) | Superseded. The platforms in D1, the Fabric versions in D3, and D4's rules 2 (a client that loses sight of a ship has not seen her destroyed), 3 and 7 stay | 8 |
+| 0005 | The VS half: the VS version and backends in D1, D2, D4's rules 1 (no unload on the server), 5 (bursts of connectivity events), 6 (check the backend) and 8 (VS ids are stable) | Superseded. What stays: the platforms in D1, the Fabric versions in D3, and D4's rules 2 (a client that loses sight of a ship has not seen her destroyed), 3, 4 (topology comes from our own reading of the blocks) and 7 | 8 |
 | 0006 | D5, block reads go through loaded shipyard chunks; every write commits whole in P8 | Amended: reads come from ship sections. Voidcraft's own writes stay one whole plan in P8. The blocks a contact broke are applied when the tick opens, and a cell that changed meanwhile is left out and counted | 3 |
 | 0006 | D6, a claim is not proof of occupied blocks | Superseded: the engine answers which ship holds a cell | 3 |
 | 0006 | D7, one force per ship per tick | Carried over, with 0167's expiry and the one-time push of 0179 (kinetic shield) | 3 |
 | 0006 | "Valkyrien Skies inventory" | Superseded. D1 to D4, D8 and D9 stay | 8 |
 | 0007 | The whole live adapter, D1 to D6 | Superseded. Its shared contract tests are carried over and must pass on the engine | 8 |
-| 0008 | D5, nothing can trigger the split policy; the per-world map from ship key to VS id | Superseded: the engine splits ships and gives globally unique ids | 4 |
+| 0008 | D5, nothing can trigger the split policy; the per-world map from ship key to VS id | Superseded: the engine gives globally unique ids, and later splits ships | 3, 5 |
 | 0011 | D3, three backends; the VS cadence findings | Superseded. D1, D2 and D4 (units, torque, refusing bad input) stay | 8 |
 | 0020, 0032, 0033 | D7, D5 and the wiring that assume no split event | Amended: a split arrives as an event and those systems follow it | 5 |
 
@@ -123,11 +123,11 @@ and how much of the damage must have slowed a ship. They are the acceptance crit
 | 0025 | D7's VS transition adapter, D9's gravity through `vs_dimension_parameters` | Amended. One space dimension and its sectors stay | 6 |
 | 0026 | D2, finding a block's ship by shipyard position | Amended: the engine answers it. D5's named failures stay | 3 |
 | 0030 | All of it, keeping shipyard chunks loaded | Superseded: a hull has no chunks | 8 |
-| 0069 | D2's force-loading of the shipyard in slices and its limit of 6,144 chunks; the shipyard claim in D5 | Superseded: a hull has no chunks. D1, D2's budget of changes a tick and its no-progress watchdog, D3's section reads, D4, and D5's arena limits stay | 4 |
+| 0069 | D2's force-loading of the shipyard in slices; the shipyard claim in D5 | Superseded: a hull has no chunks. D1, D2's budget of changes a tick and its no-progress watchdog, D3's section reads, D4, and D5's arena limits stay | 4 |
 | 0080, 0085 (D1), 0145, 0146 (ship-data delta) | Repairs to VS's packets, particles, player identity and delta | Superseded with the thing they repair | 8 |
 | 0082 | D1, and the queue draining of Amendment 2 and D6: switching off VS's drag controller | Superseded with VS | 8 |
-| 0082 | D3 and Amendment 1: which hulls feel air and which coast | Carried over. The engine has its own air, checked against the flight recordings | 4 |
-| 0127 | The decision, the repair to VS's chunk list | Superseded with VS. Her combat correction (the Strake's tube and conduit) stays | 8 |
+| 0082 | D3 and Amendments 1 and 3: which hulls feel air and which coast | Carried over. The engine has its own air, checked against the flight recordings | 4 |
+| 0127 | The decision, the repair to VS's chunk list | Superseded with VS. The combat correction in the same record (the Strake's tube and conduit) stays | 8 |
 | 0097 | D1, hold a capital hull still while she is built | Carried over as an engine hold. D3 and D4's shipyard loading is superseded | 4 |
 | 0111 | D4 and D5, the assembler item, `/vs delete` and loaded chunks while building | Amended | 4 |
 | 0110 | D9, clamps and friction at release | Amended: the contact rule has to hold her | 4 |
@@ -237,8 +237,8 @@ The owner can change these at any time. They are recorded so that nobody mistake
   is not in this repository. The R710 has not been measured for this.
 - The clauses above were read in the records themselves. A record that mentions VS only in passing is not listed.
 - **Review:** two independent reviewers of the same model family, with different briefs: one read this record and the
-  rules against the earlier records, the other checked the lists and their tests against the code. They changed the
-  Phase 6 gate, the rules for late workers, applying results and lost pushes, about thirty rows above, 34 rows of the
-  lists (seven of them new), and what the list tests catch.
+  rules against the earlier records, the other checked the lists and their tests against the code. What they found
+  changed the Phase 6 gate, the rules for late workers, applying results and lost pushes, about thirty rows above, 34
+  rows of the lists (seven of them new), and what the list tests catch.
 - **No review from another model family was done.** This record changes ADR-0002 D1 to D3, and D8 asks for one there.
   The owner's rule in `AGENTS.md` does not require it.
