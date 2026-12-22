@@ -87,6 +87,23 @@ class ShieldEnvironmentDemandTest {
         assertTrue(demand.watts() <= 1_000_000, "watts " + demand.watts());
     }
 
+    @Test
+    @DisplayName("the faces turned toward the star do the blocking")
+    void directional() {
+        ShieldEnvironmentDemand.Demand forwardOnly = ShieldEnvironmentDemand.of(bank(), 10.0, TUNING);
+        Map<ComponentKey, PowerConsumerShare> served = Map.of(EMITTER, share(17, 17));
+        dev.voidcraft.model.space.ModelVector ahead = new dev.voidcraft.model.space.ModelVector(0, 0, 1);
+        dev.voidcraft.model.space.ModelVector behind = new dev.voidcraft.model.space.ModelVector(0, 0, -1);
+        assertEquals(TUNING.shieldThermalPermille(),
+                ShieldEnvironmentDemand.achieved(forwardOnly, served, TUNING, java.util.Optional.of(ahead))
+                        .thermalBlockPermille());
+        assertEquals(0, ShieldEnvironmentDemand.achieved(forwardOnly, served, TUNING, java.util.Optional.of(behind))
+                .thermalBlockPermille());
+        assertEquals(TUNING.shieldThermalPermille() / 6,
+                ShieldEnvironmentDemand.achieved(forwardOnly, served, TUNING, java.util.Optional.empty())
+                        .thermalBlockPermille(), "no star to face: every face counts alike");
+    }
+
     private static ShieldBankSnapshot withForward(List<ComponentKey> emitters) {
         ShieldBankSnapshot base = ShieldBankSnapshot.charged(new ShipKey(3), 100.0);
         EnumMap<ShieldRegion, ShieldRegionState> regions = new EnumMap<>(ShieldRegion.class);
