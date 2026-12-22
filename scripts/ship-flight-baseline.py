@@ -166,14 +166,13 @@ def spawn(server, name, env, index, timeout):
 
 def build(server, name, env, prefix, at, timeout):
     since = server.mark()
-    original = None
-    if name in CASTS:
-        original = stage(server, name, f"{prefix}voidcraftdev scenario ", at, timeout)
+    staging = f"{prefix}voidcraftdev scenario "
     if name == "cosco":
-        return laid(server, Subject(name, env, int(original)), since)
-    gone, capped = True, []
+        return laid(server, Subject(name, env, int(stage(server, name, staging, at, timeout))), since)
+    original, gone, capped = None, True, []
     try:
-        if original:
+        if name in CASTS:
+            original = stage(server, name, staging, at, timeout)
             cores, vertical = crew_settings(server, CASTS[name][1], original, since)
         server.send(f"voidcraftdev ship copy {original}" if original else
                     f"{prefix}voidcraftdev ship spawn {name} {at}")
@@ -186,7 +185,7 @@ def build(server, name, env, prefix, at, timeout):
         if original:
             capped = set_alike(server, number, cores, vertical)
     finally:
-        if original:  # at once, because the original may be flying at her copy
+        if name in CASTS:  # at once, because the original may be flying at her copy, and no other scenario could start
             since = server.mark()
             server.send("voidcraftdev scenario stop")
             gone = server.wait(r"Cleanup complete", 120, since)
@@ -259,6 +258,7 @@ def laid(server, subject, since):
 def stage(server, name, start, at, timeout):
     """Have a scenario build its ships, and say which ship number the wanted hull has."""
     scenario, hull = CASTS[name]
+    begun = server.mark()
     server.send(start + scenario.format(at=at))
     limit = time.monotonic() + timeout
     while True:
@@ -270,16 +270,33 @@ def stage(server, name, start, at, timeout):
         if state in ("STAGED", "READY", "RUNNING"):
             break
         if state != "SETUP" or time.monotonic() > limit:
-            server.send("voidcraftdev scenario stop")  # or no other scenario could start
             raise Failed(f"{name}'s scenario is not built: {said.string}")
     if hull in CRAFT:
-        since = server.mark()
-        server.send("voidcraftdev hangar status")
-        bay = expect(server, rf"bay (\d+) '.*DOCKED.*{hull} docked", 60, since, f"no bay holds the {hull}").group(1)
-        server.send(f"voidcraftdev hangar {CRAFT[hull]} {bay}")
-        return expect(server, rf"{hull} launched from .*: ship#(\d+)", timeout, since, f"the {hull} was not launched"
-                      ).group(1)
+        return launch(server, hull, begun)
     return expect(server, rf"Ships: (?:.*, )?{hull}=ship#(\d+)", 60, since, f"no {hull} in {name}'s scenario").group(1)
+
+
+def launch(server, hull, begun):
+    """Have the hangar build one of its craft as a ship, and say which number she has."""
+    hatch = hull == "Escape Pod" and expect(
+        server, r"/voidcraftdev door (\d+) <door> open for each of doors \[([\d, ]+)\]", 60, begun,
+        f"nothing says which doors keep the {hull} in")
+    for door in hatch.group(2).split(", ") if hatch else ():
+        server.send(f"voidcraftdev door {hatch.group(1)} {door} open")
+    since = server.mark()
+    server.send("voidcraftdev hangar status")
+    bay = expect(server, rf"bay (\d+) '.*DOCKED.*{hull} docked", 60, since, f"no bay holds the {hull}").group(1)
+    limit = time.monotonic() + 60
+    while True:
+        since = server.mark()
+        server.send(f"voidcraftdev hangar {CRAFT[hull]} {bay}")
+        said = expect(server, rf"{hull} launched from .*: ship#(\d+)|\) refused, (.*)", 120, since,
+                      f"the hangar did not say whether it launched the {hull}")
+        if said.group(1):
+            return said.group(1)
+        if time.monotonic() > limit:  # a hatch takes its time to open
+            raise Failed(f"the {hull} was not launched: {said.group(2)}")
+        time.sleep(1.0)
 
 
 class Watch:
