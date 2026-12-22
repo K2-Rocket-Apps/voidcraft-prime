@@ -23,6 +23,15 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.named("test", Test) {
+    // ShipEngineBindingTest reads the shipped sources and both boundary tests read the shipped rules. A system property
+    // is only a path to Gradle, so without these the task stays up to date when either one changes.
+    systemProperty "voidcraft.moduleSources", rootProject.file("modules").absolutePath
+    inputs.file(rootProject.file("verification/issue-2-architecture/rules/module-rules.txt"))
+            .withPropertyName("moduleRules")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(rootProject.fileTree("modules").matching { include "*/src/main/java/**" })
+            .withPropertyName("moduleSources")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty "voidcraft.moduleRules",
             rootProject.file("verification/issue-2-architecture/rules/module-rules.txt").absolutePath
 }
