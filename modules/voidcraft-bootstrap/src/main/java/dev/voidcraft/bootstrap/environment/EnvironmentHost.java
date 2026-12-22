@@ -630,13 +630,15 @@ public final class EnvironmentHost {
         }
         surveyedAt = tick;
         nextSurvey.put(key, tick + SURVEY_EVERY_TICKS);
-        hulls.put(key, HullSurvey.attenuation(extent.orElseThrow(), cell -> {
+        OptionalInt surveyed = HullSurvey.attenuation(extent.orElseThrow(), cell -> {
             ShipResult<BlockSample> read = blocks.sample(ship, cell);
             // A cell that cannot be read ends its ray, so what lies behind it is never taken for the skin.
             return read.isAvailable()
                     ? read.value().filter(BlockSample::solid).map(BlockSample::type)
                     : Optional.of(HullSurvey.UNREAD);
-        }, catalog, tuning.hullAttenuationPermille()));
+        }, catalog, tuning.hullAttenuationPermille());
+        // A survey that met nothing readable says nothing, so the last good one stands.
+        surveyed.ifPresent(permille -> hulls.put(key, surveyed));
     }
 
     /**
@@ -678,6 +680,11 @@ public final class EnvironmentHost {
             }
             Optional<CompartmentPublishedView> view = topology.apply(ship);
             if (view.isEmpty() || view.get().dirty() || !view.get().ownershipValid()) {
+                // While the layout is being rebuilt, the rooms last stepped still are the interior.
+                CompartmentHeat held = rooms.get(ship);
+                if (held != null) {
+                    held.meanRoom().ifPresent(interior -> runtime.book().conducted(ship, interior, tuning));
+                }
                 continue;
             }
             List<CompartmentHeat.Room> published = view.get().compartments().entrySet().stream()
