@@ -459,6 +459,38 @@ class WarpAudienceTest {
         assertEquals(State.TRANSIT, scene.toldNow(STAYS).get(0).progress().state(), "and the tunnel is back at once");
     }
 
+    /** Deleted by a command on her way: nothing is being moved and nothing is being recovered, and she is not there. */
+    @Test
+    void aShipThatIsDeletedInTheCorridorEndsItForEveryoneSheHeld() {
+        for (State state : List.of(State.TRANSIT, State.DROPPING_OUT, State.ARRIVING)) {
+            Scene scene = crewed(State.ENGAGING);
+            Ship ship = scene.ships.get(0);
+            scene.enter(ship);
+            scene.settle(ship, new WorldPoint(5_600_000, 128, 5_600_000), state);
+            scene.ticks(60);
+            assertEquals(state, scene.held.get(STAYS).progress().state());
+            ship.loaded = false;
+            scene.ticks(WarpHulls.MEMORY_TICKS + 2);
+            assertFalse(scene.held.get(STAYS).aboard(), "still told of " + state + " in a ship that is gone");
+            assertFalse(scene.held.get(LEAVES).aboard(), "still told of " + state + " in a ship that is gone");
+            assertEquals(List.of(), scene.ticks(200), "and nothing after that, " + state);
+        }
+    }
+
+    @Test
+    void aPoseMissedForAMomentInTransitDoesNotEndTheTunnel() {
+        Scene scene = crewed(State.ENGAGING);
+        Ship ship = scene.ships.get(0);
+        scene.enter(ship);
+        scene.settle(ship, new WorldPoint(5_600_000, 128, 5_600_000), State.TRANSIT);
+        scene.ticks(60);
+        ship.loaded = false;
+        List<Message> told = scene.ticks(WarpHulls.MEMORY_TICKS);
+        ship.loaded = true;
+        told.addAll(scene.ticks(60));
+        assertTrue(told.stream().allMatch(message -> message.report().aboard()), "nobody was told they left: " + told);
+    }
+
     @Test
     void aShipThatIsNoLongerLoadedWhileSheChargesEndsItToo() {
         Scene scene = crewed(State.CHARGING);
