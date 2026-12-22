@@ -8,7 +8,9 @@ import dev.voidcraft.domain.warp.WarpCrew.Bubble;
 import dev.voidcraft.domain.warp.WarpCrew.Hull;
 import dev.voidcraft.domain.warp.WarpCrew.Person;
 import dev.voidcraft.domain.warp.WarpOnlookers.Message;
+import dev.voidcraft.domain.warp.WarpOnlookers.Stage;
 import dev.voidcraft.domain.warp.WarpOnlookers.Waiting;
+import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
@@ -17,8 +19,11 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.Warp.DropCause;
 import dev.voidcraft.model.warp.Warp.EventKind;
+import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.Sighting;
 import dev.voidcraft.model.warp.Warp.State;
 import java.util.ArrayList;
@@ -324,5 +329,51 @@ class WarpOnlookersTest {
         assertEquals(List.of(EventKind.DEPART), kinds(scene.told(WATCHES, 3)));
         scene.stand(WATCHES, 1300 + 2 * WarpOnlookers.RANGE, 100, 1000);
         assertEquals(List.of(), scene.told(WATCHES, 3), "a shot ends by itself");
+    }
+
+    private static final WarpLeg LEG = new WarpLeg(new CelestialKey("voidcraft", "lane/a"), new CelestialKey(
+            "voidcraft", "sol"), new CelestialKey("voidcraft", "vael"), 42, 4e16, 0, "Sol", "Vael");
+
+    /** Her drive in {@code state} since tick 1,000, on a run of 400 ticks if she is on one. */
+    private static Optional<Stage> stage(State state, long clock, int charge, boolean leaving) {
+        return WarpOnlookers.stage(new WarpRecord(HERS, state, 1, 1000, Optional.of(LEG), 0, 100, 100, 0, true, 1000,
+                400, 0, DropCause.NONE, Refusal.NONE, 0, Optional.empty()), clock, charge, leaving);
+    }
+
+    @Test
+    void herDrivesStateIsWhatCanBeSeenOfIt() {
+        assertEquals(Optional.of(new Stage(EventKind.FORMING, 350)), stage(State.CHARGING, 1200, 350, false));
+        assertEquals(Optional.of(new Stage(EventKind.FORMING, 1000)), stage(State.READY, 9000, 1000, false),
+                "she may wait there as long as she likes");
+        assertEquals(Optional.of(new Stage(EventKind.SPINNING_UP, 25)), stage(State.ENGAGING, 1025, 1000, false));
+        assertEquals(Optional.empty(), stage(State.ENGAGING, 1062, 1000, true), "she has gone");
+        assertEquals(Optional.empty(), stage(State.TRANSIT, 1300, 0, false), "there is nobody there yet");
+        long opens = 1400 - WarpOnlookers.OPENING_TICKS;
+        assertEquals(Optional.empty(), stage(State.TRANSIT, opens - 1, 0, false));
+        assertEquals(Optional.of(new Stage(EventKind.OPENING, 0)), stage(State.TRANSIT, opens, 0, false));
+        assertEquals(Optional.of(new Stage(EventKind.OPENING, 45)), stage(State.TRANSIT, opens + 45, 0, false));
+        assertEquals(Optional.of(new Stage(EventKind.OPENING, WarpOnlookers.OPENING_TICKS + 7)),
+                stage(State.ARRIVING, 1007, 0, false), "the door is held until she is through it");
+        for (State state : List.of(State.VALIDATING, State.DROPPING_OUT, State.COOLDOWN, State.RECOVERING)) {
+            assertEquals(Optional.empty(), stage(state, 1010, 500, false), state.name());
+        }
+        assertEquals(Optional.of(new Stage(EventKind.FORMING, 1000)), stage(State.CHARGING, 1200, 4000, false));
+        assertEquals(Optional.of(new Stage(EventKind.SPINNING_UP, 1000)), stage(State.ENGAGING, 90_000, 0, false));
+    }
+
+    /** The engine anchors a hull at her centre of mass, which is seldom the middle of her box. */
+    @Test
+    void sheIsSeenRoundTheMiddleOfHerBox() {
+        BlockRegion extent = BlockRegion.between(new BlockCell(96, 60, 200), new BlockCell(103, 65, 239));
+        ShipFrame frame = new ShipFrame(SPACE, new ModelPoint(98, 61, 230), new WorldPoint(5_000_000, 128, -40),
+                Rotation.ofAxisAngle(0, 1, 0, Math.PI / 2), 1);
+        Sighting seen = WarpOnlookers.seen(frame, extent, new WorldVector(3, 0, -4));
+        assertEquals(List.of(4f, 3f, 20f), List.of(seen.halfBeam(), seen.halfHeight(), seen.halfLength()));
+        // Her middle is 2 to port, 2 up and 10 astern of the anchor; her bow points along world x.
+        assertEquals(5_000_000 - 10, seen.x(), 1e-6);
+        assertEquals(130, seen.y(), 1e-6);
+        assertEquals(-42, seen.z(), 1e-6);
+        assertEquals(frame.rotation(), seen.attitude());
+        assertEquals(List.of(3f, 0f, -4f), List.of(seen.velocityX(), seen.velocityY(), seen.velocityZ()));
     }
 }

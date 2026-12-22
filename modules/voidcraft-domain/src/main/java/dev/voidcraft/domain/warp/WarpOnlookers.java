@@ -3,7 +3,10 @@ package dev.voidcraft.domain.warp;
 import dev.voidcraft.domain.warp.WarpCrew.Bubble;
 import dev.voidcraft.domain.warp.WarpCrew.Person;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.EventKind;
 import dev.voidcraft.model.warp.Warp.Sighting;
@@ -39,6 +42,8 @@ public final class WarpOnlookers {
     public static final int RENEW_TICKS = 5;
     /** The most pictures one player is told of at once, the nearest: as many as a client keeps. */
     public static final int MAX_SHOWS = 8;
+    /** How long before she comes out her door opens, ticks. */
+    public static final int OPENING_TICKS = 60;
     /** How long after a shot someone who comes to see it is still told: as long as a client shows it. */
     public static final int DEPART_TICKS = 130;
     public static final int ARRIVE_TICKS = 160;
@@ -60,6 +65,33 @@ public final class WarpOnlookers {
                 throw new IllegalArgumentException(kind + " is no wait for a shot");
             }
         }
+    }
+
+    /** What of a drive can be seen from outside before her shot, and how far on it is, as {@link Warp.Event} says. */
+    public record Stage(EventKind kind, int moment) { }
+
+    /**
+     * @param record a ship's drive
+     * @param clock the warp clock the record's ticks are of
+     * @param chargePermille how full her field is
+     * @param leaving whether the engine is taking her into the corridor now: her shot has been told
+     * @return what someone outside sees of it now; empty when there is nothing to see
+     */
+    public static Optional<Stage> stage(WarpRecord record, long clock, int chargePermille, boolean leaving) {
+        return Optional.empty();
+    }
+
+    /**
+     * A hull as someone outside her sees her.
+     *
+     * @param frame how she lies, or will lie
+     * @param extent her blocks
+     * @param velocity how she moves, world metres a second
+     * @return her box round its own middle, wherever in it her frame is anchored
+     */
+    public static Sighting seen(ShipFrame frame, BlockRegion extent, WorldVector velocity) {
+        return new Sighting(frame.worldAnchor().x(), frame.worldAnchor().y(), frame.worldAnchor().z(), 1, 1, 1,
+                frame.rotation(), 0, 0, 0);
     }
 
     /** One event to send to one player. */
