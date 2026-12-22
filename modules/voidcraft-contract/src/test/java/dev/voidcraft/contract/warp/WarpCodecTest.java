@@ -111,8 +111,8 @@ class WarpCodecTest {
     @Test
     void anOverrideListThatNamesAPhysicalLimitOrIsTooLongIsRefused() {
         byte[] bytes = codec.encode(aboard(emergency()));
-        int count = bytes.length - V3_APPENDED - 1 - (int) Arrays.stream(Warp.Refusal.values()).filter(Warp.Refusal::overridable)
-                .count();
+        int count = bytes.length - V3_APPENDED - 1 - (int) Arrays.stream(Warp.Refusal.values())
+                .filter(Warp.Refusal::overridable).count();
         byte[] physical = bytes.clone();
         physical[count + 1] = (byte) Warp.Refusal.IN_GRAVITY_WELL.ordinal();
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(physical));

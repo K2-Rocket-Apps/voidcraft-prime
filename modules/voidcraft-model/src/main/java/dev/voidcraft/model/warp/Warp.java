@@ -302,8 +302,8 @@ public final class Warp {
      * @param ship the ship, by the engine's id, which is how a client names a ship it draws (never a {@code ShipKey});
      *     {@link #UNKNOWN_SHIP} for a record from before Amendment 7, which named none
      * @param aboard whether the player is aboard her
-     * @param progress her drive's progress; {@link Progress#idle()} when the player is not aboard, so that nothing about
-     *     her drive reaches someone who has left her
+     * @param progress her drive's progress; {@link Progress#idle()} when the player is not aboard, so that nothing
+     *     about her drive reaches someone who has left her
      */
     public record CrewReport(long ship, boolean aboard, Progress progress) {
 

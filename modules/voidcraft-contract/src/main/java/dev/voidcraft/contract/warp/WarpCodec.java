@@ -24,9 +24,10 @@ import java.util.Objects;
 
 /**
  * Issue #43, ADR-0171 D8: the versioned, strict wire forms of the warp drive's two records.
- * {@code voidcraft:warp_state} carries one ship's {@link CrewReport} to her own crew and nobody else; it names systems by
- * their charted names only, and carries no coordinate. {@code voidcraft:warp_event} carries a
- * {@link Warp.Event} to observers near it: what happened, where and which way, and nothing about the route or the ship.
+ * {@code voidcraft:warp_state} carries one ship's {@link CrewReport} to her own crew, and to someone who has just left
+ * her that they have; it names systems by their charted names only, and carries no coordinate.
+ * {@code voidcraft:warp_event} carries a {@link Warp.Event} to observers near it: what happened, where and which way,
+ * and nothing about the route or the ship.
  *
  * <p>ADR-0171 Amendment 5: the crew record is version 2, which appends the emergency override (whether it is
  * authorised, her coils and her working coils, what still blocks an emergency warp and what it overrides). Version 1
