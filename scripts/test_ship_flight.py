@@ -295,7 +295,7 @@ class RefusingBadLogs(unittest.TestCase):
 
     def test_the_wrong_units(self):
         lines = fly(Ship())
-        self.refused("unreadable pose", [line.replace(") m/s | omega", ") km/h | omega") for line in lines])
+        self.refused("not in m, m/s", [line.replace(") m/s | omega", ") km/h | omega") for line in lines])
         self.refused("unreadable pose", [line.replace(" rad/s |", " deg/s |") for line in lines])
         self.refused("unreadable pose", [line.replace(" kg", " t") for line in lines])
 
@@ -515,6 +515,7 @@ class FakeServer:
     def __init__(self, ships):
         self.ships, self.lines, self.coming, self.step, self.tick = ships, [], [], 1000, 5000
         self.sent, self.asked, self.scenario, self.laid = [], 0, None, 0
+        self.slow, self.steps = {}, 3  # leg: how many times she is flown on a server at a third of its speed
 
     def out(self, text):
         self.coming.append(f"[08:10:22] [Server thread/INFO] (Minecraft) {text}")
@@ -557,6 +558,9 @@ class FakeServer:
                      if self.scenario and self.asked > 2 else "nothing to copy")
         elif said[0] == "say":
             self.out("[Server] " + command[4:])
+            if said[2] == "LEG":
+                self.steps = 9 if self.slow.get(said[3], 0) else 3
+                self.slow[said[3]] = self.slow.get(said[3], 1) - 1
         elif said[1] == "helm":
             self.ships[int(said[2]) - 1].told = said[3]
         elif said[1] == "lint":
@@ -570,9 +574,9 @@ class FakeServer:
 
     def sleep(self, seconds):
         for _ in range(round(seconds * 20)):
-            self.step, self.tick = self.step + 3, self.tick + 1
+            self.step, self.tick = self.step + self.steps, self.tick + 1
             for ship in self.ships:
-                for _ in range(3):
+                for _ in range(self.steps):
                     ship.advance(STEP)
         self.arrive(late=1)
 
@@ -618,6 +622,36 @@ class TheRecorder(unittest.TestCase):
         with unittest.mock.patch.object(record.time, "sleep", server.sleep):
             record.fly(server, [record.identify(server, subject)], 1, COMMIT, MODULES)
         self.assertNotIn("forward.all_stop_time", flight.measure(*flight.read_log(server.lines)))
+
+    def flown_on(self, slow):
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship(accel=4.0)])
+        server.slow = dict(slow)
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+            subject = record.identify(server, record.Subject("endeavour", "SPACE", 1))
+            record.fly(server, [subject], 1, COMMIT, MODULES)
+        return server, *flight.read_log(server.lines)
+
+    def test_what_a_slow_server_spoilt_is_flown_again_from_a_standstill(self):
+        # Live: a build beside the server took it to a third of its speed in the middle of a ten-minute boot.
+        server, flown = self.flown_on({"forward_all_stop": 1, "yaw_left": 2})
+        self.assertEqual(("yaw_left", "yaw_left", "forward"), flown.again)
+        self.assertEqual(4.0, round(flight.measure(flown)["forward.acceleration"]["value"], 2))
+        self.assertLess(math.hypot(flown.legs["forward"][0].vx, flown.legs["forward"][0].vz), flight.STOPPED)
+        told = [sent.split()[3] for sent in server.sent if sent.startswith("voidcraftdev helm")]
+        self.assertEqual((3, 3), (told.count("yawleft"), told.count("forward")), "forward, again, and forward_again")
+        self.assertEqual((), self.flown_on({})[1].again)
+
+    def test_a_server_that_stays_slow_is_given_up(self):
+        with self.assertRaisesRegex(Exception, "port.*ticks a second"):
+            self.flown_on({"port": 99})
+
+    def test_what_was_flown_again_is_kept_with_the_samples(self):
+        _, flown = self.flown_on({"up": 1})
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "endeavour.csv.gz"
+            flight.write_raw(path, flown)
+            self.assertEqual(("up",), flight.read_raw(path).again)
 
     def test_a_scenarios_hull_is_copied_once_she_is_built_and_flown_after_the_scenario_is_gone(self):
         record = load("ship-flight-baseline")
