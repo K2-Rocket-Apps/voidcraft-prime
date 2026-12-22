@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.warp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.warp.WarpCrew.Hull;
@@ -12,6 +13,8 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.warp.Warp.State;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -54,5 +57,30 @@ class WarpHullsTest {
         hulls.observe(SHIP, 10, at(0), 0);
         hulls.forget(SHIP);
         assertTrue(hulls.observe(SHIP, 11, Optional.empty(), 0).isEmpty(), "a move leaves the old pose behind");
+    }
+
+    @Test
+    void aShipInWarpIsLostOnlyAfterFiveTicksInARowWithNoAnswer() {
+        for (State state : List.of(State.TRANSIT, State.DROPPING_OUT, State.ARRIVING)) {
+            WarpHulls hulls = new WarpHulls();
+            for (long now = 1; now <= 4; now++) {
+                assertFalse(hulls.lost(SHIP, now, state, false), state + " at " + now);
+            }
+            assertFalse(hulls.lost(SHIP, 5, state, true), "an answer starts the count again");
+            assertFalse(hulls.lost(SHIP, 6, state, false));
+            assertFalse(hulls.lost(SHIP, 5 + WarpHulls.MEMORY_TICKS, state, false));
+            assertTrue(hulls.lost(SHIP, 6 + WarpHulls.MEMORY_TICKS, state, false), state + " is lost");
+        }
+    }
+
+    /** Outside the corridor her crew are whoever stands in her, and nobody can stand in a ship with no pose. */
+    @Test
+    void aShipThatIsNotInTheCorridorIsNeverLost() {
+        for (State state : List.of(State.IDLE, State.CHARGING, State.READY, State.ENGAGING, State.QUARANTINED)) {
+            WarpHulls hulls = new WarpHulls();
+            for (long now = 1; now <= 100; now++) {
+                assertFalse(hulls.lost(SHIP, now, state, false), state + " at " + now);
+            }
+        }
     }
 }
