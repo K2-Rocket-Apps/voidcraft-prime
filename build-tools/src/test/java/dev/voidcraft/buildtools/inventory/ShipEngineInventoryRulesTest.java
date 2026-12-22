@@ -40,7 +40,8 @@ final class ShipEngineInventoryRulesTest {
     @Test
     void namesAMixinNobodyListed() throws IOException {
         write("modules/voidcraft-client/src/main/resources/voidcraft.client.mixins.json",
-                "{\"package\": \"dev.voidcraft.client\", \"client\": [\"CameraMixin\"], \"server\": [\"a.TickMixin\"]}");
+                "{\"package\": \"dev.voidcraft.client\", \"client\": [\"CameraMixin\"],"
+                        + " \"server\": [\"a.TickMixin\"]}");
 
         assertEquals(List.of("voidcraft-mixins.tsv: no row for dev.voidcraft.client.CameraMixin",
                 "voidcraft-mixins.tsv: no row for dev.voidcraft.client.a.TickMixin"),
