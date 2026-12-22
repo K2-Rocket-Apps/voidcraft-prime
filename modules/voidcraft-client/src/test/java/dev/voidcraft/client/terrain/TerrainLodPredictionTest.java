@@ -53,7 +53,8 @@ class TerrainLodPredictionTest {
             assertFalse(east.isEmpty());
             assertFalse(west.isEmpty());
             assertTrue(east.size() <= TerrainFlightPrediction.MAX_PREFETCH);
-            assertTrue(east.stream().allMatch(tile -> tile.coverage() && tile.x() > EYE.x() && !current.contains(tile)));
+            assertTrue(east.stream().allMatch(
+                    tile -> tile.coverage() && tile.x() > EYE.x() && !current.contains(tile)));
             assertTrue(west.stream().allMatch(tile -> tile.coverage() && tile.x() < EYE.x() && !east.contains(tile)));
         }
     }

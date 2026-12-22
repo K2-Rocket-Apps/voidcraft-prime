@@ -223,6 +223,17 @@ fi
 if [[ "${TERRAIN_REOPEN:-0}" == 1 && "${lod}" != 0 && "${TERRAIN_RESET_CACHE:-0}" != 1 ]]; then
     rg -q 'Terrain cache hits=[1-9][0-9]*' "${out}/cache.txt"
 fi
+if [[ "${TERRAIN_ROUTE:-0}" == 1 ]]; then
+    rg -q 'TERRAIN FLIGHT STATIONARY' "${out}/flight.txt"
+    for leg in forward reverse descend; do
+        rg -q "TERRAIN FLIGHT LEG ${leg}" "${out}/flight.txt"
+    done
+fi
+if [[ "${TERRAIN_LIFECYCLE:-0}" == 1 ]]; then
+    rg -q 'TERRAIN CHECK teleport x=' "${out}/flight.txt"
+    rg -q 'TERRAIN CHECK nether terrainReleased=true' "${out}/flight.txt"
+    rg -q 'TERRAIN CHECK overworld terrainRestored=true' "${out}/flight.txt"
+fi
 if [[ "${TERRAIN_VIDEO:-0}" == 1 ]]; then
     test -s "${out}/endeavour.mp4"
     for label in blindness reloaded disabled reenabled; do

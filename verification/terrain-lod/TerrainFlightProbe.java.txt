@@ -20,12 +20,14 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /** Measures the existing ascent fixture using actual rendered frames and integrated server ticks. */
 final class TerrainFlightProbe {
@@ -33,6 +35,8 @@ final class TerrainFlightProbe {
     private static final int WINDOW_SECONDS = 12;
     private static final boolean RECORDING = "1".equals(System.getenv("TERRAIN_VIDEO"));
     private static final boolean ROUTE = "1".equals(System.getenv("TERRAIN_ROUTE"));
+    private static final boolean STRESS = "1".equals(System.getenv("TERRAIN_STRESS"));
+    private static final boolean LIFECYCLE = "1".equals(System.getenv("TERRAIN_LIFECYCLE"));
     private static final int START_Y = Integer.parseInt(System.getenv().getOrDefault("TERRAIN_FLIGHT_Y", "780"));
     private static final AtomicLong SERVER_TICKS = new AtomicLong();
     private static final long[] TIMES = new long[20_000];
@@ -64,6 +68,7 @@ final class TerrainFlightProbe {
     private static int originalSimulation;
     private static int originalTerrain;
     private static CompletableFuture<Void> reload;
+    private static int lifecycle;
     private static final Field PASS = field("PASS");
     private static final Field GPU = field("gpuBytes");
     private static final Field PLAN = field("plan");
@@ -204,11 +209,25 @@ final class TerrainFlightProbe {
         }
         screen.keyPressed(key, 0, 0);
         screen.keyReleased(key, 0, 0);
+        if (STRESS && leg < 2) {
+            impulse(client, leg == 0 ? 180 : -180);
+        }
         LOG.info("TERRAIN FLIGHT LEG {} y={} peakLegSpeed={}", name, lastY, legSpeed);
         legSpeed = 0;
         leg++;
         legStarted = now;
         return false;
+    }
+
+    private static void impulse(Minecraft client, int east) {
+        long id = VsClientShipTransforms.shipCarrying(client.player).orElseThrow();
+        var transform = ValkyrienSkies.getShipById(client.level, id).getTransform();
+        var centre = transform.getPositionInWorld();
+        // This disposable stress run uses VS's own command to change velocity at the hull's current position.
+        client.player.connection.sendCommand(String.format(Locale.ROOT,
+                "vs teleport @v[id=%d] %.3f %.3f %.3f (0 0 0) (%d 0 0) (0 0 0)",
+                id, centre.x(), centre.y(), centre.z(), east));
+        LOG.info("TERRAIN FLIGHT IMPULSE east={} ship={}", east, id);
     }
 
     private static void measureMotion(Minecraft client) {
@@ -266,6 +285,9 @@ final class TerrainFlightProbe {
 
     /** The separate recorded run also exercises resource reload, status fog and a settings toggle. */
     static boolean finish(Minecraft client) {
+        if (LIFECYCLE && (!RECORDING || checks >= 225) && finished && client.player != null) {
+            return verifyLifecycle(client);
+        }
         if (!RECORDING || !finished || client.player == null) {
             return true;
         }
@@ -312,11 +334,46 @@ final class TerrainFlightProbe {
                         GraphicsSettingsHolder.get().terrainLod().chunks() == originalTerrain,
                         client.options.getEffectiveRenderDistance() == originalView,
                         client.options.simulationDistance().get() == originalSimulation);
-                return true;
+                return !LIFECYCLE;
             }
             default -> { }
         }
         return false;
+    }
+
+    private static boolean verifyLifecycle(Minecraft client) {
+        switch (lifecycle) {
+            case 0 -> {
+                client.player.closeContainer();
+                client.player.connection.sendCommand("gamemode spectator");
+                client.player.connection.sendCommand("tp @s 4096 1600 4096");
+            }
+            case 1 -> {
+                if (client.player.getX() < 4000 || client.player.getZ() < 4000 || !hasTerrainPlan()) return false;
+                LOG.info("TERRAIN CHECK teleport x={} z={}", client.player.getX(), client.player.getZ());
+                client.player.connection.sendCommand("execute in minecraft:the_nether run tp @s 100 100 100");
+            }
+            case 2 -> {
+                if (client.level.dimension() != Level.NETHER || hasTerrainPlan()) return false;
+                LOG.info("TERRAIN CHECK nether terrainReleased=true");
+                client.player.connection.sendCommand("execute in minecraft:overworld run tp @s 0 150 0");
+            }
+            default -> {
+                if (client.level.dimension() != Level.OVERWORLD || !hasTerrainPlan()) return false;
+                LOG.info("TERRAIN CHECK overworld terrainRestored=true");
+                return true;
+            }
+        }
+        lifecycle++;
+        return false;
+    }
+
+    private static boolean hasTerrainPlan() {
+        try {
+            return PLAN.get(PASS.get(null)) != null;
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 
     private static void shot(Minecraft client, String name) {

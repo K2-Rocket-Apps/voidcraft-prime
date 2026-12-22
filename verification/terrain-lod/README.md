@@ -79,3 +79,8 @@ and a descent using the real Helm console. The log includes observed hull speeds
 and coverage radius. The 1% low divides the count of the slowest 1% of intervals by their combined duration.
 Terrain VBO bytes are reported separately from total process RSS. Mesa software rendering does not expose
 discrete VRAM usage. Run the capture separately from the timed recordings.
+
+Set `TERRAIN_STRESS=1` alongside `TERRAIN_ROUTE=1` to use Valkyrien Skies' native command to launch and reverse
+the hull at its current position with a requested horizontal speed of 180 m/s. The witness records achieved
+speeds from the running game. Set `TERRAIN_LIFECYCLE=1` to follow the flight with a long-distance spectator
+teleport and a Nether round trip. The witness checks terrain state at each destination.
