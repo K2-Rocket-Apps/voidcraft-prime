@@ -149,26 +149,113 @@ class WarpLeavingTest {
 
     /** The record that ends it never arrives: the server stopped, or the message was not sent. */
     @Test
-    void withNoMoreRecordsEverythingEndsInTwoAndAHalfSeconds() {
+    void withNoMoreRecordsEverythingEndsInTenSeconds() {
         WarpVisuals v = new WarpVisuals();
         v.accept(on(70, 3, State.ENGAGING), 0);
         assertTrue(v.stretch(S, false) > 0);
-        assertEquals(0, v.stretch(5 * S / 2 + 1, false));
-        assertFalse(v.strip(5 * S / 2 + 1));
-        v.accept(on(70, 3, State.TRANSIT), 3 * S);
-        assertEquals(0, v.tunnel(3 * S + 5 * S / 2 + 1));
+        assertEquals(0, v.stretch(10 * S + 1, false));
+        assertFalse(v.strip(10 * S + 1));
+        v.accept(on(70, 3, State.TRANSIT), 11 * S);
+        assertTrue(v.hum(12 * S));
+        assertEquals(0, v.tunnel(21 * S + 1));
+        assertFalse(v.hum(21 * S + 1), "her hum ends with her tunnel");
     }
 
-    /** The longest tick on record round a warp (2.07 s), begun as a renewal fell due, takes nothing from her crew. */
+    /**
+     * Single ticks on record round a warp, in milliseconds: 4,674 with the owner aboard
+     * (verification/2026-11-23-lan-playtest/latest.log, right after WARP-DEPART), 4,745 and 2,876 in
+     * verification/warp-crew's own second run. No record is sent in one, and nobody has left her.
+     */
     @Test
-    void aStalledServerDoesNotEndItEarlyAndPicksItUpWhereItWas() {
+    void noStallOnRecordTakesAnythingFromHerCrew() {
+        for (long stall : new long[] {2_070, 2_876, 4_674, 4_745}) {
+            // A stall may begin just as a renewal falls due.
+            long silence = (stall + CrewReport.RENEW_TICKS * 50L) * S / 1000;
+            WarpVisuals v = new WarpVisuals();
+            v.accept(on(70, 3, State.ENGAGING), 0);
+            assertTrue(v.strip(silence), "the strip, through " + stall + " ms");
+            assertTrue(v.stretch(silence, false) > 0.7, "the spin-up, through " + stall + " ms");
+            v.accept(on(70, 3, State.TRANSIT), silence);
+            long open = silence + WarpVisuals.OPEN_NANOS;
+            for (long t = open; t <= silence + silence; t += S / 100) {
+                assertEquals(1, v.tunnel(t), "the tunnel, through " + stall + " ms");
+                assertTrue(v.hum(t), "the hum, through " + stall + " ms");
+            }
+        }
+    }
+
+    @Test
+    void aServerSilentForLongerIsPickedUpWhereItWas() {
         WarpVisuals v = new WarpVisuals();
         v.accept(on(70, 3, State.TRANSIT), 0);
-        assertEquals(1, v.tunnel(S * 232 / 100), "2.32 s without a record");
-        assertEquals(0, v.tunnel(4 * S));
-        v.accept(on(70, 3, State.TRANSIT), 5 * S);
-        assertEquals(1, v.tunnel(5 * S), "open, not opening again");
-        assertEquals(0, v.flash(5 * S, false), "and no second flash");
+        assertEquals(0, v.tunnel(11 * S));
+        v.accept(on(70, 3, State.TRANSIT), 12 * S);
+        assertEquals(1, v.tunnel(12 * S), "open, not opening again");
+        assertTrue(v.hum(12 * S), "and heard again");
+        assertEquals(0, v.flash(12 * S, false), "and no second flash");
+    }
+
+    /** The tunnel is long gone from the screen: it does not jump back to collapse. */
+    @Test
+    void aTunnelThatEndedInSilenceDoesNotComeBackToCollapse() {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(on(70, 3, State.TRANSIT), 0);
+        v.accept(on(70, 3, State.ARRIVING), 11 * S);
+        assertEquals(0, v.tunnel(11 * S));
+        assertEquals(0, v.exitShock(11 * S));
+        assertEquals(0, v.flash(11 * S, false));
+        assertTrue(v.strip(11 * S), "what she is doing now is still said");
+        WarpVisuals heard = new WarpVisuals();
+        heard.accept(on(70, 3, State.TRANSIT), 0);
+        heard.accept(on(70, 3, State.ARRIVING), 5 * S);
+        assertEquals(1, heard.tunnel(5 * S), "one still on the screen does");
+    }
+
+    /** Singleplayer: Escape stops the server, so nothing arrives until the menu is closed. */
+    @Test
+    void aMinuteInThePauseMenuEndsNothing() {
+        WarpVisuals v = new WarpVisuals();
+        WarpClock clock = new WarpClock();
+        v.accept(on(70, 3, State.TRANSIT), clock.read(0, false));
+        clock.read(4 * S, true);
+        assertEquals(1, v.tunnel(clock.read(30 * S, true)), "behind the menu");
+        long back = clock.read(64 * S, false);
+        assertEquals(1, v.tunnel(back), "the first frame after it closes, before the server's next record");
+        assertTrue(v.strip(back) && v.hum(back));
+        assertEquals(0, v.tunnel(clock.read(71 * S, false)), "and a silent server still ends it");
+    }
+
+    /** The server says QUARANTINED once and does not renew it, so the client's limit is all there is to read it by. */
+    @Test
+    void theStripThatSaysTheDriveIsHeldStaysLongEnoughToRead() {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(on(70, 3, State.QUARANTINED), 0);
+        assertTrue(v.strip(8 * S));
+        assertFalse(v.strip(11 * S));
+    }
+
+    /**
+     * On a slow connection a player can be read off her for a tick and back. The record ends and begins again; her drive
+     * did not start again, so its sound does not either.
+     */
+    @Test
+    void comingStraightBackDoesNotSoundTheSameStepAgain() {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(on(70, 3, State.CHARGING), 0);
+        v.accept(CrewReport.left(70), 5 * S);
+        long back = 5 * S + S / 10;
+        assertEquals(Optional.empty(), WarpCues.on(v.heard(back), on(70, 3, State.CHARGING)));
+        assertEquals(Optional.of(CombatCue.WARP_READY), WarpCues.on(v.heard(back), on(70, 3, State.READY)),
+                "a step she took meanwhile is news");
+        assertEquals(Optional.of(CombatCue.WARP_ARM), WarpCues.on(v.heard(back), on(70, 4, State.CHARGING)),
+                "and so is another warp");
+        assertEquals(Optional.of(CombatCue.WARP_ARM), WarpCues.on(v.heard(back), on(80, 3, State.CHARGING)),
+                "and another ship's");
+        assertEquals(Optional.of(CombatCue.WARP_ARM), WarpCues.on(v.heard(7 * S), on(70, 3, State.CHARGING)),
+                "someone who was away is told what she is doing");
+        v.invalidate();
+        assertEquals(Optional.of(CombatCue.WARP_ARM), WarpCues.on(v.heard(back), on(70, 3, State.CHARGING)),
+                "nothing is kept over a disconnect");
     }
 
     /** develop sounded the abort for a spin-up that ended: the ship they left has not aborted. */
@@ -200,10 +287,10 @@ class WarpLeavingTest {
         }
     }
 
-    /** The server's renewal and the client's limit are one decision: ten renewals, two and a half seconds. */
+    /** The server's renewal and the client's limit are one decision: forty renewals, ten seconds. */
     @Test
-    void theLimitIsTenOfTheServersRenewals() {
-        assertEquals(5 * S / 2, WarpVisuals.STALE_NANOS);
-        assertEquals(10, WarpVisuals.STALE_NANOS / (CrewReport.RENEW_TICKS * 50_000_000L));
+    void theLimitIsFortyOfTheServersRenewals() {
+        assertEquals(10 * S, WarpVisuals.STALE_NANOS);
+        assertEquals(40, WarpVisuals.STALE_NANOS / (CrewReport.RENEW_TICKS * 50_000_000L));
     }
 }

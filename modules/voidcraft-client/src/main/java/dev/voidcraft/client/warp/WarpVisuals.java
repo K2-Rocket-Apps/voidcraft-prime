@@ -131,6 +131,22 @@ public final class WarpVisuals {
         stoodDown = false;
     }
 
+    /**
+     * @param now the clock
+     * @return the report the next one's sound is a change from
+     */
+    public CrewReport heard(long now) {
+        return report;
+    }
+
+    /**
+     * @param now the clock
+     * @return whether the subspace hum sounds
+     */
+    public boolean hum(long now) {
+        return WarpCues.transitHum(current);
+    }
+
     /** @return the last record */
     public Progress current() {
         return current;
