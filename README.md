@@ -44,7 +44,7 @@ Counts are for `develop` at `b13655a96` plus the ship engine decision: files fro
 |---|---|
 | Commits on `develop` | **1,766** through `b13655a96` |
 | ADR Markdown files in `docs/decisions/` | **186**; some numbers are used twice |
-| Java files under `modules/` | **3,553 production** (`src/main`) and **1,733 test-source** (`src/test`) |
+| Java files under `modules/` | **3,571 production** (`src/main`) and **1,733 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
 | Top-level directories under `verification/` | **178** |
 | Tracked files under `scripts/` | **191** |
