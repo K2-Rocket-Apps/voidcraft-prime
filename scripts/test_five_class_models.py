@@ -367,9 +367,7 @@ class CommittedModelsTest(unittest.TestCase):
                     found = kit.problems(kit.load_model(name), occludes=kit.occludes(family), rules=("holes",))
                     if found:
                         holes.setdefault(family, f"{name}: {found[0]}")
-        # The pattern buffer has been open between its posts since it was first drawn. Whoever gives it a model of its
-        # own closes it and takes it out of this list; nothing may join it.
-        self.assertEqual({"pattern_buffer"}, set(holes), holes)
+        self.assertEqual({}, holes)
 
     def test_a_family_with_its_own_model_keeps_every_rule(self):
         broken = []

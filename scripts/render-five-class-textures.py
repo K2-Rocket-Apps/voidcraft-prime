@@ -84,6 +84,10 @@ FAMILIES = (
 # never overwrite them, and `--check` only makes sure the family's own files exist. Add a family's standard block id in
 # the same change that commits its own models, and delete any texture `--check` then reports as left over.
 OWN_MODELS = (
+    # scripts/render-five-class-machines.py
+    "reactor_core", "power_storage", "power_conduit", "main_engine", "thruster", "lift_engine", "warp_coil",
+    "life_support_unit", "gravity_generator", "search_array", "survey_array", "transporter_core",
+    "transporter_inhibitor", "pattern_buffer", "holo_projector",
     # scripts/render-five-class-weapons.py
     "beam_mount", "phaser_array", "pointdefense_mount", "launcher_mount", "nullstar_launcher", "spinal_mount",
     "launcher_magazine", "decoy_launcher", "jammer_array", "tractor_emitter", "shield_emitter", "hull_field_emitter",
