@@ -2093,7 +2093,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 && (bubbleCount(ship, true) > MAX_PLAYERS || bubbleCount(ship, false) > MAX_ENTITIES);
         ShipCombatStatus combat = sources.combatStatus().status(key);
         WarpFacts facts = new WarpFacts(config.enabled() || record.state().inWarp(), route, driveFacts, core,
-                navigationOk(key), sources.condition().current(key).level() == AlertLevel.CRITICAL,
+                navigationOk(key),
+                // ADR-0180: heat and radiation are why a ship flees, so they never hold her warp.
+                dev.voidcraft.model.condition.ShipCondition.levelIgnoringEnvironment(
+                        sources.condition().current(key).causes()) == AlertLevel.CRITICAL,
                 combat != ShipCombatStatus.OPERATIONAL, speed, inSpace, inWell,
                 sources.blockers().apply(key), sources.policyHold().test(key), destination, bubbleFull,
                 // ADR-0171 Amendment 5: an ordinary warp is refused out of the fight either way; an emergency warp

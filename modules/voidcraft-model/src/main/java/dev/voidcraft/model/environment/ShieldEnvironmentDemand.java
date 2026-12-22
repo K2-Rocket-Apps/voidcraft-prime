@@ -20,6 +20,9 @@ import java.util.Objects;
  */
 public final class ShieldEnvironmentDemand {
 
+    /** The most one ship's environmental block bills, so adding it to a load cannot overflow. */
+    public static final int MAXIMUM_WATTS = 1_000_000;
+
     private ShieldEnvironmentDemand() {
     }
 
@@ -51,23 +54,39 @@ public final class ShieldEnvironmentDemand {
      * @return the demand; watts are zero when no face is up or the flux rounds to no cost
      */
     public static Demand of(ShieldBankSnapshot bank, double solarMultiples, EnvironmentTuning tuning) {
+        return of(bank, solarMultiples, tuning, key -> true);
+    }
+
+    /**
+     * As {@link #of(ShieldBankSnapshot, double, EnvironmentTuning)}, billing only emitters the power solve will serve.
+     *
+     * @param bank the ship's shield bank
+     * @param solarMultiples the flux to hold off
+     * @param tuning the watt cost and block
+     * @param operational whether an emitter can take load: a destroyed or inoperative one cannot
+     * @return the demand
+     */
+    public static Demand of(ShieldBankSnapshot bank, double solarMultiples, EnvironmentTuning tuning,
+            java.util.function.Predicate<ComponentKey> operational) {
+        Objects.requireNonNull(operational, "operational");
         Objects.requireNonNull(bank, "bank");
         Objects.requireNonNull(tuning, "tuning");
         int faces = 0;
         List<ComponentKey> emitters = new ArrayList<>();
         for (ShieldRegionState region : bank.regionList()) {
-            if (!region.enabled() || region.collapsed() || region.charge() <= 0.0 || region.emitters().isEmpty()) {
+            List<ComponentKey> working = region.emitters().stream().filter(operational).toList();
+            if (!region.enabled() || region.collapsed() || region.charge() <= 0.0 || working.isEmpty()) {
                 continue;
             }
             faces++;
-            emitters.addAll(region.emitters());
+            emitters.addAll(working);
         }
         int watts = 0;
         if (faces > 0 && solarMultiples > 0.0 && tuning.shieldThermalPermille() > 0
                 && tuning.shieldWattsAtOneSolar() > 0) {
             // Faint flux still costs a watt: rounding it to nothing would switch the protection off.
-            watts = Math.max(1,
-                    ShipThermalMath.shieldGameWatts(solarMultiples, tuning.shieldThermalPermille(), tuning));
+            watts = Math.max(1, Math.min(MAXIMUM_WATTS,
+                    ShipThermalMath.shieldGameWatts(solarMultiples, tuning.shieldThermalPermille(), tuning)));
         }
         return new Demand(faces, emitters, watts);
     }

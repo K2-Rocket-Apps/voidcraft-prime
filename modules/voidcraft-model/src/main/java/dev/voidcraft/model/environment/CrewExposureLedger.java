@@ -33,11 +33,11 @@ public final class CrewExposureLedger {
         Body body = bodies.computeIfAbsent(who, key -> new Body());
         if (body.clocked) {
             long ticks = Math.max(0L, Math.min(tick - body.updatedAt, CrewRadiationHarm.INTERVAL_TICKS));
-            body.dose = CrewDoseMath.advance(body.dose, rateNanoGrayPerSecond, ticks / 20.0, tuning);
+            body.integrate(rateNanoGrayPerSecond, ticks / 20.0, tuning);
         }
         body.clocked = true;
         body.updatedAt = tick;
-        RadiationBand band = RadiationBand.of(rateNanoGrayPerSecond, body.dose.accumulatedNanoGray(), tuning);
+        RadiationBand band = RadiationBand.of(rateNanoGrayPerSecond, body.rounded().accumulatedNanoGray(), tuning);
         float amount = CrewRadiationHarm.amount(band, rateNanoGrayPerSecond, tuning);
         if (amount <= 0.0f) {
             body.nextHit = null;
@@ -61,7 +61,7 @@ public final class CrewExposureLedger {
      */
     public CrewDoseState dose(UUID who) {
         Body body = bodies.get(Objects.requireNonNull(who, "who"));
-        return body == null ? CrewDoseState.NONE : body.dose;
+        return body == null ? CrewDoseState.NONE : body.rounded();
     }
 
     /**
@@ -81,7 +81,7 @@ public final class CrewExposureLedger {
      */
     public void restore(UUID who, CrewDoseState dose) {
         Body body = new Body();
-        body.dose = Objects.requireNonNull(dose, "dose");
+        body.nanoGray = Objects.requireNonNull(dose, "dose").accumulatedNanoGray();
         bodies.put(Objects.requireNonNull(who, "who"), body);
     }
 
@@ -93,17 +93,36 @@ public final class CrewExposureLedger {
     public Map<UUID, CrewDoseState> doses() {
         Map<UUID, CrewDoseState> copy = new LinkedHashMap<>();
         for (Map.Entry<UUID, Body> entry : bodies.entrySet()) {
-            if (entry.getValue().dose.accumulatedNanoGray() > 0L) {
-                copy.put(entry.getKey(), entry.getValue().dose);
+            CrewDoseState dose = entry.getValue().rounded();
+            if (dose.accumulatedNanoGray() > 0L) {
+                copy.put(entry.getKey(), dose);
             }
         }
         return Map.copyOf(copy);
     }
 
     private static final class Body {
-        private CrewDoseState dose = CrewDoseState.NONE;
+        /** Kept fractional: rounding each tick would lose small rates and freeze small doses. */
+        private double nanoGray;
         private boolean clocked;
         private long updatedAt;
         private Long nextHit;
+
+        private void integrate(double rate, double seconds, EnvironmentTuning tuning) {
+            if (seconds <= 0.0) {
+                return;
+            }
+            if (rate < tuning.recoveryBelowNanoGrayPerSecond()) {
+                nanoGray *= Math.pow(0.5, seconds / tuning.doseRecoveryHalfLifeSeconds());
+            }
+            nanoGray += rate * seconds;
+            if (rate == 0.0 && nanoGray < 0.5) {
+                nanoGray = 0.0;
+            }
+        }
+
+        private CrewDoseState rounded() {
+            return new CrewDoseState(Math.round(Math.min(nanoGray, Long.MAX_VALUE)));
+        }
     }
 }

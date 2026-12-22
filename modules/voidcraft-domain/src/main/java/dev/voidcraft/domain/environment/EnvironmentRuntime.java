@@ -93,6 +93,7 @@ public final class EnvironmentRuntime {
             Objects.requireNonNull(pose, "pose");
             byShip.put(pose.ship(), pose);
         }
+        book.pauseAbsent(byShip.keySet());
         List<ShipKey> active = new ArrayList<>(byShip.keySet());
         List<EnvironmentTick> taken = new ArrayList<>();
         for (ShipKey ship : book.due(active, tick, tuning)) {

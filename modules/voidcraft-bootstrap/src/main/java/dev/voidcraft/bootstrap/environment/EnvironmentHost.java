@@ -183,7 +183,9 @@ public final class EnvironmentHost {
      * @param shields the ship's shield bank
      * @param allocation where the extra watts are reserved
      */
-    public void reserve(ShipHandle ship, ShieldSystem shields, PowerAllocationSystem allocation) {
+    public void reserve(
+            ShipHandle ship, ShieldSystem shields, PowerAllocationSystem allocation, ComponentRegistry registry) {
+        Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(shields, "shields");
         Objects.requireNonNull(allocation, "allocation");
@@ -196,7 +198,12 @@ public final class EnvironmentHost {
             return;
         }
         ShieldEnvironmentDemand.Demand demand = ShieldEnvironmentDemand.of(
-                bank.orElseThrow(), runtime.book().solarMultiples(ship.ship()), tuning);
+                bank.orElseThrow(), runtime.book().solarMultiples(ship.ship()), tuning,
+                key -> registry.get(key, ship.ship()).value()
+                        .map(record -> record.health().isIntact()
+                                && record.operatingState() != ComponentOperatingState.DESTROYED
+                                && record.operatingState() != ComponentOperatingState.INOPERATIVE)
+                        .orElse(false));
         if (demand.watts() <= 0 || demand.emitters().isEmpty()) {
             return;
         }
@@ -226,6 +233,26 @@ public final class EnvironmentHost {
     }
 
     /**
+     * A retired ship is forgotten, file and all, so nothing minted with her key later inherits her heat or dose.
+     *
+     * @param ship the ship
+     */
+    public void retire(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        runtime.book().forget(ship);
+        demands.remove(ship);
+        nextHarm.remove(ship);
+        if (persist) {
+            try {
+                store.delete(ship);
+            } catch (RuntimeException failed) {
+                LOGGER.error("Voidcraft could not delete the environmental file of retired ship {}", ship.value(),
+                        failed);
+            }
+        }
+    }
+
+    /**
      * Drops a reservation whose solve did not run, so it cannot be read on a later tick.
      *
      * @param ship the ship
@@ -251,6 +278,11 @@ public final class EnvironmentHost {
             return 0;
         }
         ShipKey key = ship.ship();
+        // A ship not sampled now (restored, absent, or space unavailable) is not struck for a stale temperature.
+        if (runtime.book().reading(key).isEmpty()) {
+            nextHarm.remove(key);
+            return 0;
+        }
         ThermalBand band = ThermalBand.of(runtime.book().state(key, tuning).hullCelsius(), tuning);
         ThermalHarm harm = ThermalHarm.forBand(band, tuning);
         if (!harm.active()) {

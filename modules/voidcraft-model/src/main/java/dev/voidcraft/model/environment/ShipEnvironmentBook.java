@@ -39,6 +39,23 @@ public final class ShipEnvironmentBook {
     }
 
     /**
+     * Stops the clock of every held ship that is not active this tick, so her return integrates one interval and not
+     * the whole absence, and she carries no current reading while gone.
+     *
+     * @param active the ships that exist this tick
+     */
+    public void pauseAbsent(java.util.Set<ShipKey> active) {
+        Objects.requireNonNull(active, "active");
+        for (Map.Entry<ShipKey, Held> entry : held.entrySet()) {
+            Held value = entry.getValue();
+            if (value.sample().isPresent() && !active.contains(entry.getKey())) {
+                entry.setValue(new Held(value.thermal(), value.dose(), value.sampledAt(), StellarExposure.NONE,
+                        EnvironmentProtection.NONE, Optional.empty()));
+            }
+        }
+    }
+
+    /**
      * Ships that should be integrated this tick, at most the budget, in key order from the cursor.
      *
      * @param active the ships that exist this tick; copied and sorted

@@ -1117,7 +1117,7 @@ final class ScenarioHarness {
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P4 shield.declareDemand", () -> shieldDriver.declareDemand(ship, tick));
             if (environment != null) {
-                environment.reserve(ship, shields, allocation);
+                environment.reserve(ship, shields, allocation, registry);
             }
             time("P4 hullFields.declareDemand", () -> hullFields.declareDemand(ship, tick));
             time("P4 transporters.declareDemand", () -> transporters.declareDemand(ship));

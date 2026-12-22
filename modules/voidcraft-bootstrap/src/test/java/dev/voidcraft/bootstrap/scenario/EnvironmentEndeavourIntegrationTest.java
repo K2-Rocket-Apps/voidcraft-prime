@@ -109,7 +109,8 @@ class EnvironmentEndeavourIntegrationTest {
         harness.runUntil(manager, 5_000, () -> false);
         EnvironmentReadout home = readout(harness, ship);
         assertTrue(home.hullCelsius() < 40.0, "cooled: " + home);
-        assertEquals(AlertLevel.NOMINAL, harness.shipConditions.current(ship).levelOf(ShipAlertKind.RADIATION_EXPOSURE));
+        assertEquals(AlertLevel.NOMINAL,
+                harness.shipConditions.current(ship).levelOf(ShipAlertKind.RADIATION_EXPOSURE));
         assertEquals(AlertLevel.NOMINAL, harness.shipConditions.current(ship).levelOf(ShipAlertKind.HULL_HEAT));
 
         // Restart: her temperatures and the crew's dose come back.

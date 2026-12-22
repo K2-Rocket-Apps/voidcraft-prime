@@ -275,6 +275,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         int[] out = new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE];
         putEmergency(ship, out);
         putEnvironment(ship, out);
+        out[BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         // A hull with no reactor still sits in the sun: her environment words travel alone.
         if (emergencyOff && out[BridgeStationBlockEntity.ENG_IDX_ENVIRONMENT] == 0) {
             return Optional.empty();

@@ -499,7 +499,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
      */
     static final java.util.List<String> PER_SHIP_STORES = java.util.List.of("components", "shields", "power",
             "power-alloc", "reactor", "damage", "atmosphere", "hazards", "combat-status", "emergency-cables",
-            "repair-tasks", "crew");
+            "repair-tasks", "crew", "environment");
 
     private volatile dev.voidcraft.bootstrap.match.MatchRuntime matchRuntime;
     /** Where {@code /voidcraftdev match guardprobe} acts on the running server (Issue #314); null before it starts. */
@@ -1600,6 +1600,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 }
             });
         }
+        ships.lifecycle().addLifecycleListener(transition -> {
+            dev.voidcraft.bootstrap.environment.EnvironmentHost heating = environment;
+            if (heating != null && transition.to() == ShipLifecycleState.RETIRED) {
+                heating.retire(transition.after().ship());
+            }
+        });
         ships.lifecycle().addLifecycleListener(transition -> {
             dev.voidcraft.bootstrap.collision.ContactEpisodeRuntime episodes = contactEpisodes;
             if (episodes != null && transition.to() == ShipLifecycleState.RETIRED) {
@@ -4478,7 +4484,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.environment.EnvironmentHost demandingEnvironment = environment;
             if (demandingEnvironment != null) {
                 // P3, before P5: a raised shield face reserves the watts its thermal block costs.
-                demandingEnvironment.reserve(ship, active.shields(), active.allocation());
+                demandingEnvironment.reserve(ship, active.shields(), active.allocation(), active.registry());
             }
             if (demandingFields != null) {
                 // P3, before P5: hull field emitters and cloaking devices reserve this tick's watts (ADR-0148).

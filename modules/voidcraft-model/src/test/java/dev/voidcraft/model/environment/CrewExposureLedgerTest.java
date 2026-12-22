@@ -55,7 +55,8 @@ class CrewExposureLedgerTest {
         for (int tick = 0; tick <= 2_000; tick++) {
             ledger.step(ADA, 12.0, tick, tuning);
         }
-        assertEquals(1_200.0, ledger.dose(ADA).accumulatedNanoGray(), 5.0);
+        // 100 s at 12 nGy/s, healing meanwhile: r * tau * (1 - e^(-t/tau)), tau = 1200 s / ln 2.
+        assertEquals(1_166.0, ledger.dose(ADA).accumulatedNanoGray(), 5.0);
         ledger.restore(BO, new CrewDoseState(1_000L));
         for (int tick = 0; tick <= 24_000; tick++) {
             ledger.step(BO, 0.0, tick, tuning);

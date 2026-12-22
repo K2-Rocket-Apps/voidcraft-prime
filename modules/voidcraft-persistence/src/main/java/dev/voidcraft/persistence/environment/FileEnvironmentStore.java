@@ -16,12 +16,14 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /**
@@ -40,6 +42,8 @@ public final class FileEnvironmentStore {
 
     private final Path directory;
     private final Replacement replacement;
+    /** What each file holds as this store last wrote it, so an unchanged ship costs no disk. */
+    private final Map<Path, byte[]> written = new ConcurrentHashMap<>();
 
     /**
      * @param directory created on the first save if it is missing
@@ -174,9 +178,7 @@ public final class FileEnvironmentStore {
     public void saveCrew(Map<UUID, CrewDoseState> doses) {
         Path file = directory.resolve(CREW_FILE);
         byte[] bytes = CrewDoseCodec.encode(doses);
-        synchronized (lock(file)) {
-            write(file, bytes);
-        }
+        writeChanged(file, bytes);
     }
 
     public Optional<EnvironmentStateCodec.Snapshot> load(ShipKey ship) {
@@ -203,8 +205,33 @@ public final class FileEnvironmentStore {
     public void save(ShipKey ship, ShipThermalState thermal, CrewDoseState dose) {
         Path file = file(Objects.requireNonNull(ship, "ship"));
         byte[] bytes = EnvironmentStateCodec.encode(ship, thermal, dose);
+        writeChanged(file, bytes);
+    }
+
+    /**
+     * Deletes a retired ship's file.
+     *
+     * @param ship the ship
+     */
+    public void delete(ShipKey ship) {
+        Path file = file(Objects.requireNonNull(ship, "ship"));
         synchronized (lock(file)) {
+            written.remove(file);
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException failed) {
+                throw new UncheckedIOException("failed to delete " + file, failed);
+            }
+        }
+    }
+
+    private void writeChanged(Path file, byte[] bytes) {
+        synchronized (lock(file)) {
+            if (Arrays.equals(bytes, written.get(file))) {
+                return;
+            }
             write(file, bytes);
+            written.put(file, bytes);
         }
     }
 

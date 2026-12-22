@@ -70,6 +70,20 @@ public record ShipCondition(
      * @param causes the causes
      * @return their level, nominal when there are none
      */
+    /**
+     * The level without ADR-0180's heat and radiation warnings, for gates that refuse on damage: a ship in the sun
+     * must be able to flee it.
+     *
+     * @param causes the ship's causes
+     * @return the worst level of everything else
+     */
+    public static AlertLevel levelIgnoringEnvironment(List<ShipAlertCondition> causes) {
+        return levelOf(causes.stream()
+                .filter(cause -> cause.kind() != ShipAlertKind.HULL_HEAT
+                        && cause.kind() != ShipAlertKind.RADIATION_EXPOSURE)
+                .toList());
+    }
+
     public static AlertLevel levelOf(List<ShipAlertCondition> causes) {
         AlertLevel worst = AlertLevel.NOMINAL;
         for (ShipAlertCondition cause : causes) {
