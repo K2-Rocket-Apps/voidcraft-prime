@@ -37,6 +37,19 @@ def stop(process):
     process.wait(60)
 
 
+def copy_set(source, target):
+    """Copies a terrain set, waiting for a client that is still closing: Windows refuses to replace a mapped file."""
+    deadline = time.monotonic() + 60
+    while True:
+        try:
+            shutil.copytree(source, target, dirs_exist_ok=True)
+            return
+        except shutil.Error:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(2)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--terrain", required=True, type=Path)
@@ -54,7 +67,7 @@ def main():
     shutil.rmtree(run / "screenshots", ignore_errors=True)
     sets = run / "config/voidcraft/terrain"
     for body in ("luna", "mars"):
-        shutil.copytree(args.terrain / body, sets / body, dirs_exist_ok=True)
+        copy_set(args.terrain / body, sets / body)
     (run / "options.txt").write_text(OPTIONS, encoding="utf-8")
     original = BOOTSTRAP.read_bytes()
     text = original.decode("utf-8")

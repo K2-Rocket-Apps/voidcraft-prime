@@ -45,11 +45,11 @@ Trimmed transcripts are in [`judged/`](judged/).
 
 | Run | Arrival to upper orbit | Holding Down to the ground | Result |
 |---|---|---|---|
-| `luna` | 6 s, automatic | 4 min 32 s | `LANDED body=luna y=71.4 groundTop=73` |
-| `mars` | 7 s, automatic | 5 min 42 s | `LANDED body=mars y=90.0 groundTop=88` |
+| `luna` | 9 s, automatic | 4 min 41 s | `LANDED body=luna y=96.1 groundTop=92` |
+| `mars` | 6 s, automatic | 5 min 23 s | `LANDED body=mars y=102.0 groundTop=99` |
 | `luna-cancel` | cancelled, then the key; 5 s from the key | 4 min 33 s | `LANDED body=luna y=53.0 groundTop=50` |
 
-`luna` and `mars` were flown before an independent review narrowed whom the console seats again (only whoever held it
-when the ship moved); `luna-cancel` was flown with that and the 50 km key in place.
+All three are the code after an independent review narrowed whom the console seats again (only whoever held it when
+the ship moved). `luna` and `mars` had also landed before that.
 
 Not covered: a dedicated server, two clients, Linux, the way back up to space, and the rest of Issue #870's criteria.
