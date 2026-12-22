@@ -7,9 +7,17 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.EventKind;
 import dev.voidcraft.model.warp.Warp.Sighting;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
@@ -57,11 +65,50 @@ public final class WarpOnlookers {
     /** One event to send to one player. */
     public record Message(UUID player, Warp.Event event) { }
 
+    /** One picture: the wait for a shot, or the shot that came of it. */
+    private static final class Show {
+        final ShipKey ship;
+        final long number;
+        EventKind kind;
+        Sighting seen;
+        boolean emergency;
+        /** The moment while she waits; the tick of the shot after it. */
+        int moment;
+        long shotAt;
+
+        Show(ShipKey ship, long number) {
+            this.ship = ship;
+            this.number = number;
+        }
+
+        Warp.Event event(long now) {
+            int at = kind.waiting() ? moment : (int) Math.max(0, Math.min(Warp.Event.MAX_MOMENT, now - shotAt));
+            return new Warp.Event(kind, number, seen, emergency, at);
+        }
+
+        boolean over(long now) {
+            return !kind.waiting() && now - shotAt >= (kind == EventKind.DEPART ? DEPART_TICKS : ARRIVE_TICKS);
+        }
+    }
+
+    /** What a player was last told of one picture, and when. */
+    private record Told(Show show, EventKind kind, Sighting seen, long at) { }
+
+    private final DimensionKey dimension;
+    private final LongSupplier numbers;
+    /** The pictures of ships about to go, and of those about to come. A ship is in one of them at most. */
+    private final Map<ShipKey, Show> going = new LinkedHashMap<>();
+    private final Map<ShipKey, Show> coming = new LinkedHashMap<>();
+    private final List<Show> shots = new ArrayList<>();
+    private final Map<UUID, Map<Long, Told>> told = new HashMap<>();
+
     /**
      * @param dimension the dimension ships warp in: nobody in another sees any of it
      * @param numbers where the pictures' numbers come from: they reach players, so they must say nothing
      */
     public WarpOnlookers(DimensionKey dimension, LongSupplier numbers) {
+        this.dimension = Objects.requireNonNull(dimension, "dimension");
+        this.numbers = Objects.requireNonNull(numbers, "numbers");
     }
 
     /**
@@ -75,6 +122,20 @@ public final class WarpOnlookers {
      * @param hidden whether her hull is hidden: nobody is ever told of this shot then
      */
     public void shot(long now, ShipKey ship, EventKind kind, Sighting seen, boolean emergency, boolean hidden) {
+        if (!kind.shot()) {
+            throw new IllegalArgumentException(kind + " is no shot");
+        }
+        Objects.requireNonNull(seen, "seen");
+        if (hidden) {
+            return;
+        }
+        Show waited = (kind.coming() ? coming : going).remove(ship);
+        Show show = waited == null ? new Show(ship, numbers.getAsLong()) : waited;
+        show.kind = kind;
+        show.seen = seen;
+        show.emergency = emergency;
+        show.shotAt = now;
+        shots.add(show);
     }
 
     /**
@@ -89,10 +150,109 @@ public final class WarpOnlookers {
      */
     public List<Message> tick(long now, Collection<Person> people, Collection<Bubble> bubbles,
             Collection<Waiting> waiting, Predicate<ShipKey> hidden) {
-        return List.of();
+        List<Show> on = new ArrayList<>();
+        follow(waiting, on);
+        shots.removeIf(show -> show.over(now));
+        on.addAll(shots);
+        if (on.isEmpty() && told.isEmpty()) {
+            return List.of();
+        }
+        Set<ShipKey> gone = new HashSet<>();
+        for (Show show : on) {
+            // Where a ship that left has been is no secret of hers now; where she waits, or came out, still is.
+            if (show.kind != EventKind.DEPART && hidden.test(show.ship)) {
+                gone.add(show.ship);
+            }
+        }
+        List<Message> messages = new ArrayList<>();
+        Set<UUID> online = new HashSet<>();
+        for (Person person : people) {
+            online.add(person.id());
+            one(now, person, bubbles, on, gone, messages);
+        }
+        told.keySet().retainAll(online);
+        return messages;
     }
 
-    /** A message could not be sent (the player's client is still joining): they have been told nothing. */
+    /** Takes over who waits now. One that waits no more and never went is over: nobody is told of it again. */
+    private void follow(Collection<Waiting> waiting, List<Show> on) {
+        Set<ShipKey> goes = new HashSet<>();
+        Set<ShipKey> comes = new HashSet<>();
+        for (Waiting ship : waiting) {
+            boolean arrives = ship.kind().coming();
+            (arrives ? comes : goes).add(ship.ship());
+            Show show = (arrives ? coming : going).computeIfAbsent(ship.ship(),
+                    key -> new Show(key, numbers.getAsLong()));
+            show.kind = ship.kind();
+            show.seen = ship.seen();
+            show.emergency = ship.emergency();
+            show.moment = ship.moment();
+        }
+        going.keySet().retainAll(goes);
+        coming.keySet().retainAll(comes);
+        on.addAll(going.values());
+        on.addAll(coming.values());
+    }
+
+    private void one(long now, Person person, Collection<Bubble> bubbles, List<Show> on, Set<ShipKey> gone,
+            List<Message> messages) {
+        Map<Long, Told> before = told.getOrDefault(person.id(), Map.of());
+        List<Show> seen = new ArrayList<>();
+        if (person.dimension().equals(dimension)) {
+            Optional<ShipKey> aboard = on.isEmpty() ? Optional.empty() : WarpCrew.shipOf(person, bubbles);
+            for (Show show : on) {
+                if (distance(person, show) <= RANGE && !gone.contains(show.ship)
+                        && aboard.filter(show.ship::equals).isEmpty()) {
+                    seen.add(show);
+                }
+            }
+        }
+        if (seen.size() > MAX_SHOWS) {
+            seen.sort(Comparator.<Show>comparingInt(show -> before.containsKey(show.number) ? 0 : 1)
+                    .thenComparingDouble(show -> distance(person, show)));
+            seen.subList(MAX_SHOWS, seen.size()).clear();
+        }
+        Map<Long, Told> after = new HashMap<>();
+        for (Show show : seen) {
+            Told last = before.get(show.number);
+            if (last == null || last.kind() != show.kind || show.kind.waiting() && now - last.at() >= RENEW_TICKS) {
+                last = new Told(show, show.kind, show.seen, now);
+                messages.add(new Message(person.id(), show.event(now)));
+            }
+            after.put(show.number, last);
+        }
+        for (Map.Entry<Long, Told> entry : before.entrySet()) {
+            Told last = entry.getValue();
+            // A shot ends by itself on the client's own clock, unless the ship that came by it has hidden herself.
+            if (!after.containsKey(entry.getKey()) && (last.kind().waiting()
+                    || last.kind().coming() && gone.contains(last.show().ship))) {
+                messages.add(new Message(person.id(),
+                        new Warp.Event(EventKind.OVER, entry.getKey(), last.seen(), false, 0)));
+            }
+        }
+        if (after.isEmpty()) {
+            told.remove(person.id());
+        } else {
+            told.put(person.id(), after);
+        }
+    }
+
+    private static double distance(Person person, Show show) {
+        double x = person.at().x() - show.seen.x();
+        double y = person.at().y() - show.seen.y();
+        double z = person.at().z() - show.seen.z();
+        return Math.sqrt(x * x + y * y + z * z);
+    }
+
+    /**
+     * A message could not be sent (the player's client is still joining): they have been told nothing.
+     *
+     * @param message what {@link #tick} answered
+     */
     public void unsent(Message message) {
+        Map<Long, Told> theirs = told.get(message.player());
+        if (theirs != null) {
+            theirs.remove(message.event().show());
+        }
     }
 }

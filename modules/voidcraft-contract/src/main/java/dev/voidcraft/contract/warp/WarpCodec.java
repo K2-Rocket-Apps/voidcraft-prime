@@ -1,5 +1,6 @@
 package dev.voidcraft.contract.warp;
 
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.Check;
 import dev.voidcraft.model.warp.Warp.CrewReport;
@@ -26,22 +27,25 @@ import java.util.Objects;
  * Issue #43, ADR-0171 D8: the versioned, strict wire forms of the warp drive's two records.
  * {@code voidcraft:warp_state} carries one ship's {@link CrewReport} to her own crew, and to someone who has just left
  * her that they have; it names systems by their charted names only, and carries no coordinate.
- * {@code voidcraft:warp_event} carries a {@link Warp.Event} to observers near it: what happened, where and which way,
- * and nothing about the route or the ship.
+ * {@code voidcraft:warp_event} carries a {@link Warp.Event} to observers near it: what is seen, where, how large the
+ * hull is and which way she points, and nothing about her route, her destination, her name or her id.
  *
  * <p>ADR-0171 Amendment 5: the crew record is version 2, which appends the emergency override (whether it is
  * authorised, her coils and her working coils, what still blocks an emergency warp and what it overrides). Version 1
- * records are still read, as a drive with no override and nothing to report about it; the event record is unchanged
- * and stays version 1.</p>
+ * records are still read, as a drive with no override and nothing to report about it.</p>
  *
  * <p>ADR-0171 Amendment 7: the crew record is version 3, which appends the ship it is about (by the engine's id, which
  * is how her crew's clients already know the hull they stand on) and whether the player is aboard her. A record to
  * someone who has left her carries that and nothing about her drive. Versions 1 and 2 are still read, as records to
  * someone aboard a ship they do not name.</p>
+ *
+ * <p>ADR-0171 Amendment 8: the event record is version 2: the hull's own box, attitude and velocity in place of a
+ * radius and a heading, which picture the event belongs to, and how far on that picture is. Version 1 is still read, as
+ * a ship of the usual proportions seen from the first moment.</p>
  */
 public final class WarpCodec {
 
-    /** The wire version the event record carries, and the crew record carried before ADR-0171 Amendment 5. */
+    /** The first wire version: the crew record's before ADR-0171 Amendment 5, the event record's before Amendment 8. */
     public static final int VERSION = 1;
     /** The wire version that appended the emergency override to the crew record (ADR-0171 Amendment 5). */
     public static final int STATE_V2 = 2;
@@ -54,8 +58,12 @@ public final class WarpCodec {
     public static final int MAX_STATE_V2_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES;
     /** The largest crew record: version 2's, then the ship and whether the player is aboard her. */
     public static final int MAX_STATE_BYTES = MAX_STATE_V2_BYTES + 8 + 1;
-    /** The event record: version, kind, three doubles, three floats. */
-    public static final int EVENT_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
+    /** The wire version the event record carries (ADR-0171 Amendment 8). */
+    public static final int EVENT_VERSION = 2;
+    /** The version 1 event record: version, kind, three doubles, three floats. */
+    public static final int EVENT_V1_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
+    /** The event record: version, kind, picture; place, box, attitude and velocity; the override and the moment. */
+    public static final int EVENT_BYTES = 1 + 1 + 8 + 3 * 8 + 3 * 4 + 4 * 8 + 3 * 4 + 1 + 2;
 
     /**
      * @param report a crew record
@@ -186,20 +194,27 @@ public final class WarpCodec {
      * @return its bytes
      */
     public byte[] encode(Warp.Event event) {
-        Objects.requireNonNull(event, "event");
+        Warp.Sighting ship = Objects.requireNonNull(event, "event").ship();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(EVENT_BYTES);
         try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeByte(VERSION);
+            out.writeByte(EVENT_VERSION);
             out.writeByte(event.kind().ordinal());
-            Warp.Sighting ship = event.ship();
-            var course = event.course();
+            out.writeLong(event.show());
             out.writeDouble(ship.x());
             out.writeDouble(ship.y());
             out.writeDouble(ship.z());
-            out.writeFloat(ship.radius());
-            double level = Math.hypot(course.x(), course.z());
-            out.writeFloat((float) (course.x() / level));
-            out.writeFloat((float) (course.z() / level));
+            out.writeFloat(ship.halfBeam());
+            out.writeFloat(ship.halfHeight());
+            out.writeFloat(ship.halfLength());
+            out.writeDouble(ship.attitude().x());
+            out.writeDouble(ship.attitude().y());
+            out.writeDouble(ship.attitude().z());
+            out.writeDouble(ship.attitude().w());
+            out.writeFloat(ship.velocityX());
+            out.writeFloat(ship.velocityY());
+            out.writeFloat(ship.velocityZ());
+            out.writeBoolean(event.emergency());
+            out.writeShort(event.moment());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -213,16 +228,25 @@ public final class WarpCodec {
      */
     public Warp.Event decodeEvent(byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
-        if (bytes.length != EVENT_BYTES) {
-            throw new IllegalArgumentException("a warp event is " + EVENT_BYTES + " bytes, got " + bytes.length);
-        }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (in.readUnsignedByte() != VERSION) {
+            int version = in.readUnsignedByte();
+            if (version != VERSION && version != EVENT_VERSION) {
                 throw new IllegalArgumentException("unsupported warp event version");
             }
+            int size = version == VERSION ? EVENT_V1_BYTES : EVENT_BYTES;
+            if (bytes.length != size) {
+                throw new IllegalArgumentException("a warp event is " + size + " bytes, got " + bytes.length);
+            }
             EventKind kind = of(EventKind.values(), in.readUnsignedByte());
-            return new Warp.Event(kind, in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(),
-                    in.readFloat(), in.readFloat());
+            if (version == VERSION) {
+                return new Warp.Event(kind, in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(),
+                        in.readFloat(), in.readFloat());
+            }
+            long show = in.readLong();
+            Warp.Sighting ship = new Warp.Sighting(in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(),
+                    in.readFloat(), in.readFloat(), new Rotation(in.readDouble(), in.readDouble(), in.readDouble(),
+                            in.readDouble()), in.readFloat(), in.readFloat(), in.readFloat());
+            return new Warp.Event(kind, show, ship, in.readBoolean(), in.readUnsignedShort());
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp event", truncated);
         }
