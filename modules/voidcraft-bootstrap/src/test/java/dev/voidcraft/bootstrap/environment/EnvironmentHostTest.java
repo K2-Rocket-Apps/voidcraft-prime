@@ -114,6 +114,20 @@ class EnvironmentHostTest {
     }
 
     @Test
+    @DisplayName("a damage band claims hull energy the damage pipeline can submit")
+    void damageBandClaimsHullEnergy() {
+        EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
+        FakeShipWorld world = FakeShipWorld.withOnePlateShip();
+        ShipHandle handle = world.directory().activeShips().iterator().next();
+        host.runtime().book().restore(handle.ship(), ShipThermalState.atCelsius(150.0, 60.0), CrewDoseState.NONE, 0L);
+        host.runtime().book().sample(handle.ship(), 20L, StellarExposure.NONE, EnvironmentProtection.NONE,
+                EnvironmentTuning.defaults());
+        assertEquals(0, host.claimHarm(handle, new TickStamp(10L)).hullEnergy());
+        assertEquals(30, host.claimHarm(handle, new TickStamp(1_000L)).hullEnergy());
+        assertEquals(30, EnvironmentTuning.defaults().hullEnergy());
+    }
+
+    @Test
     @DisplayName("the inspect line names the shelter and what the flux would be without it")
     void telemetryNamesTheShelter() {
         EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);

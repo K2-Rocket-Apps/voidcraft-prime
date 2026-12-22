@@ -156,7 +156,7 @@ public record EnvironmentTuning(
                 2,
                 4,
                 1,
-                4,
+                30,
                 100,
                 1_200.0,
                 true);

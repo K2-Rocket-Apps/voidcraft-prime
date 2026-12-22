@@ -40,3 +40,7 @@ Rejected: scaling Sol's flux down to fit the map (it would take Mercury's danger
 10. **Retirement forgets.** A retired ship leaves the book and her file is deleted; a ship merely absent keeps her temperatures, and her return integrates one interval. A ship with no current sample takes no harm.
 11. **Warnings never hold a warp.** HULL_HEAT and RADIATION_EXPOSURE do not count toward the warp drive's critical-damage refusal: they are why a ship flees.
 12. **The ship's dose is a dosimeter.** The console and Lumen show the ship's representative dose; each person's own dose decides what hurts them.
+
+## Amendment 3 — environmental hull damage
+
+Damage-band heat is a real damage kind, `ENVIRONMENT`, with its own ingress. The kind is appended so persisted ordinals stay valid. It walks a ray and proposes no secondary blast. The ingress skips the weapon shield boundary because the thermal model already applied the shield's block; asking again would let a raised bubble erase hull damage the heat had already earned. Polarization still applies. Default energy is 30 so ablative plate loses one integrity per interval. The ray is one walk per ship per damage interval, not a block scan.

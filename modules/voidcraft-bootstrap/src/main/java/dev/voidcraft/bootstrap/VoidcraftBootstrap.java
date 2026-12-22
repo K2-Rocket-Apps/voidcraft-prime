@@ -4828,6 +4828,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (rams != null) {
             rams.resolve(active.ships().tick());
         }
+        dev.voidcraft.bootstrap.environment.EnvironmentHost hullHeat = environment;
+        if (hullHeat != null) {
+            // P7, before the damage queue resolves: a damage-band hull takes one environmental ray.
+            for (var ship : active.ships().directory().activeShips()) {
+                hullHeat.submitHull(ship, active.ships().state(), active.damageDriver(), active.ships().tick());
+            }
+        }
         active.damageDriver().resolve();
         active.damageDriver().commit();
         if (crashes != null) {

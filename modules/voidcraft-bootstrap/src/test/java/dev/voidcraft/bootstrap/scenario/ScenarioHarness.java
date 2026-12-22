@@ -1178,6 +1178,11 @@ final class ScenarioHarness {
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P8 pointDefense.engage", () -> pointDefense.engage(ship, tick));
         }
+        if (environment != null) {
+            for (ShipHandle ship : world.directory().activeShips()) {
+                environment.submitHull(ship, world.state(), damageDriver, tick);
+            }
+        }
         time("P9 damage.resolve", () -> damageDriver.resolve());
         time("P9 damage.commit", () -> damageDriver.commit());
         time("P9 fireResults.endTick", () -> fireResults.endTick(tick));
