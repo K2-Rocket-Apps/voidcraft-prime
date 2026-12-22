@@ -357,10 +357,10 @@ match.
 ### Ship engine track
 
 A separate track that replaces Valkyrien Skies with Voidcraft's own ship engine (D-042,
-[ADR-0183](docs/decisions/0183-voidcraft-owns-its-ship-engine.md), #1048). Its ten phases are numbered on their own and are
-not Phases 1 to 10 above. The owner approved all ten on 2026-12-22. Phase 1 is in progress, and every later phase starts
-only when the one before it has passed its test. Nothing changes for players until Phase 8: until then Valkyrien Skies
-moves every ship and stays required.
+[ADR-0183](docs/decisions/0183-voidcraft-owns-its-ship-engine.md), #1048). Its ten phases are numbered on their own and
+are not Phases 1 to 10 above. The owner approved all ten on 2026-12-22. Phase 1 is in progress, and every later phase
+starts only when the one before it has passed its test. Players keep today's engine until Phase 8: until then Valkyrien
+Skies moves every ship and stays required.
 
 - [ ] **Phase 1: Clear the way** (in progress). Valkyrien Skies code moves behind the Ship API, every ship's flight is
   recorded, and the decision record and engine rules are written. Passes when the full test run is green and the game
@@ -371,16 +371,18 @@ moves every ship and stays required.
 - [ ] **Phase 3: First flight and crash** in the game without Valkyrien Skies. Passes when a crash flown by hand feels
   real, two players can walk, sit and work aboard, and 66 parked ships hold 20 ticks a second.
 - [ ] **Phase 4: Full engine.** Every ship and every crew action runs on the new engine. Passes when the same flight and
-  crew tests pass on both engines, with 100 ships loaded and Voidcraft inside its 25 ms of each tick.
+  crew tests pass on both engines, with 100 ships loaded, 40 of them awake, and Voidcraft inside its 25 ms of each tick.
 - [ ] **Phase 5: Crashes hit the whole ship.** They damage power, air, shields and crew, and a section that breaks off
   becomes a wreck. Passes when a crashed Endeavour has the right power, air and damage before and after a reload.
 - [ ] **Phase 6: The world and fleets.** Ground, water, weather, plants and mobs react to ships. Passes when a gentle
   landing breaks nothing, a sealed hull stays dry, one hole floods only the rooms joined to it, and 400 ships, 40 of
-  them awake, run for two hours at 20 ticks a second on the reference server.
+  them awake, run for two hours at 20 ticks a second on the reference server. With all 400 awake the server may slow
+  down, but no ship is lost, stuck or thrown, and fleet and capital crashes stay inside its time and network limits.
 - [ ] **Phase 7: Tuning.** Weights, thrust and ground strength are tuned with the owner. Passes when the owner accepts
   how each ship flies and hits.
 - [ ] **Phase 8: Remove Valkyrien Skies.** Worlds are converted, and Valkyrien Skies leaves the build, only when the
-  owner merges it. Passes when the game starts on a machine that never had it and converted worlds survive a full playtest.
+  owner merges it. Passes when the game starts on a machine that never had it and converted worlds survive a full
+  playtest.
 - [ ] **Phase 9: Earth to space with no loading screen.** Passes when two players fly to space and back in one unbroken
   view, and the ship keeps her speed and damage.
 - [ ] **Phase 10: Space across several servers.** Passes when two players on one ship cross between two servers 100
@@ -389,7 +391,7 @@ moves every ship and stays required.
 These are goals, not results: ships crush into each other and into the ground instead of bouncing; stronger blocks cut
 into weaker ones; water stays out of a sealed hull; space has no weather; distant land is drawn by the terrain level of
 detail in open pull request [#1004](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/1004), while collisions only
-ever use real blocks; and one server holds 400 ships with only a few dozen crashing at once.
+ever use real blocks; and one server holds 400 ships, about 40 of them awake at a time.
 
 ## Cross-cutting gates
 

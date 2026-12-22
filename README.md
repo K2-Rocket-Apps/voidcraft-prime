@@ -367,7 +367,7 @@ tracked in [#1048](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1048
 | 9. Earth to space | Flying from the ground to space with no loading screen | Not started |
 | 10. Many servers | Space spread over several servers | Not started |
 
-**Nothing changes for players until Phase 8.** Until then Valkyrien Skies stays in the build and stays required.
+**Players keep today's engine until Phase 8.** Until then Valkyrien Skies stays in the build and stays required.
 
 These are goals, not results:
 
@@ -375,7 +375,7 @@ These are goals, not results:
 - water stays out of a sealed hull, and there is no weather in space;
 - distant land is drawn by the terrain level of detail in open pull request
   [#1004](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/1004), while collisions only ever use real blocks;
-- one server holds 400 ships, with only a few dozen crashing at once.
+- one server holds 400 ships, about 40 of them awake at a time.
 
 ## Minecraft and Valkyrien Skies integration
 

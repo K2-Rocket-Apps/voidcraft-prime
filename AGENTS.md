@@ -162,9 +162,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`verification/issue-626-adaptive-viewscreens/README.md`](verification/issue-626-adaptive-viewscreens/README.md);
   the owner deferred real GPU qualification to a local laptop agent, so #626 remains open for it.
 
-- **Ship engine inventories** ([`docs/ship-engine-inventory.md`](docs/ship-engine-inventory.md), ADR-0183): every VS patch,
-  Voidcraft mixin and crash source has a row that says keep, rework, drop or scrap. `ShipEngineInventoryTest` and
-  `VsPatchInventoryTest` (part of `build`) fail when a new mixin or crash source has none; add the row in the same change.
+- **Ship engine inventories** ([`docs/ship-engine-inventory.md`](docs/ship-engine-inventory.md), ADR-0183): every VS
+  patch, Voidcraft mixin and crash source has a row that says keep, rework, drop or scrap. `ShipEngineInventoryTest` and
+  `VsPatchInventoryTest` (part of `build`) fail when a new mixin, or a source that uses the collision or contact types,
+  has none; add the row in the same change. A crash source that uses none of those types is not seen: add its row
+  yourself.
 
 - **Hull surface index** (#661/A8, [ADR-0164](docs/decisions/0164-hull-surface-index.md)): `HullSurfaceIndex` answers
   which cells of a demanded hull near a ship-local box are occupied and exterior, exact on every hull (Cosco included),

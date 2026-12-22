@@ -65,8 +65,9 @@ That is not the cost at these ship sizes, and if the reserve is not there every 
 budget below shrinks.
 
 [ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md) moves that ship work into Voidcraft's own engine. Its
-server-thread time then counts against Voidcraft's budget, and no number here changes. Targets for 400 ships are in
-[the engine rules](ship-engine-rules.md#11-server-time).
+server-thread time and its network traffic then count against Voidcraft's budgets. The totals here stay. The split
+between tick phases has no line for the engine yet and has to be made again. Targets for 400 ships are in
+[the engine rules](ship-engine-rules.md#11-server-time-and-network).
 
 ## Scale tiers
 
