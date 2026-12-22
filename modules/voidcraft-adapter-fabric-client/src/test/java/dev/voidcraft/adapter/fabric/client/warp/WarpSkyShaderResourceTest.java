@@ -17,6 +17,7 @@ import dev.voidcraft.client.warp.WindowLight;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
@@ -191,5 +192,18 @@ class WarpSkyShaderResourceTest {
         JsonObject blend = json("warp_room").getAsJsonObject("blend");
         assertEquals("1", blend.get("srcrgb").getAsString());
         assertEquals("0", blend.get("dstrgb").getAsString(), "it writes the picture back, lit");
+    }
+
+    /** The three places the game itself is touched: the light map, the view's tilt and the field of view. */
+    @Test
+    @DisplayName("the mixins that sink the rooms and move the view are packed with the client")
+    void hooks() throws IOException {
+        try (InputStream in = WarpSkyShaderResourceTest.class.getResourceAsStream("/voidcraft.client.mixins.json")) {
+            assertNotNull(in);
+            String mixins = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            for (String mixin : List.of("LightTextureWarpMixin", "GameRendererFlakKickMixin", "GameRendererFovMixin")) {
+                assertTrue(mixins.contains("\"" + mixin + "\""), mixin);
+            }
+        }
     }
 }
