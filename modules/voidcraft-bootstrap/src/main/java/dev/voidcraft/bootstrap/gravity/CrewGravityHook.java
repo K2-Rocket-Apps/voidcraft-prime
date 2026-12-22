@@ -2,9 +2,9 @@ package dev.voidcraft.bootstrap.gravity;
 
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
-import dev.voidcraft.adapter.vs.VsEntityDragging;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.gravity.CrewGravityService;
+import dev.voidcraft.bootstrap.engine.CrewCarry;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.gravity.PlayerInteractionPose;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -32,7 +32,7 @@ import org.slf4j.LoggerFactory;
  * Composition-root bridge from ADR-0079's artificial gravity to each player's client.
  *
  * <p>The rule is {@link CrewGravityService}'s. What this owns is what needs a server: which players
- * are online, which ship each is aboard ({@link VsShipAdapter#shipCarrying}), which engine id their
+ * are online, which ship each is aboard ({@link ReplicatedShips#shipCarrying}), which engine id their
  * client knows that ship by, and the one server-side effect of the field, which is that ship motion
  * never deals fall damage to anyone it holds.
  *
@@ -76,7 +76,8 @@ public final class CrewGravityHook {
     /** How often, in server ticks, one player's releases and refused reports are logged at INFO. */
     private static final int LOG_EVERY_TICKS = 20;
 
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
+    private final CrewCarry carry;
     private final CrewGravityService service;
     private final CrewGravityLedger ledger = new CrewGravityLedger();
     private final CrewHoldDecision decision = new CrewHoldDecision();
@@ -108,19 +109,21 @@ public final class CrewGravityHook {
     }
 
     /**
-     * @param ships the Valkyrien Skies adapter, for the aboard lookup and engine ids
+     * @param ships the ships, for the aboard lookup and engine ids
+     * @param carry how the engine carries a player with a moving hull, which this hook takes over while a field holds
      * @param service the gravity rule
      */
-    public CrewGravityHook(VsShipAdapter ships, CrewGravityService service) {
-        this(ships, service, !"off".equalsIgnoreCase(System.getProperty("voidcraft.gravity.pose", "on"))
+    public CrewGravityHook(ReplicatedShips ships, CrewCarry carry, CrewGravityService service) {
+        this(ships, carry, service, !"off".equalsIgnoreCase(System.getProperty("voidcraft.gravity.pose", "on"))
                 && !"false".equalsIgnoreCase(System.getProperty("voidcraft.gravity.pose", "on")));
     }
 
-    CrewGravityHook(VsShipAdapter ships, CrewGravityService service, boolean poses) {
+    CrewGravityHook(ReplicatedShips ships, CrewCarry carry, CrewGravityService service, boolean poses) {
         this.ships = Objects.requireNonNull(ships, "ships");
+        this.carry = Objects.requireNonNull(carry, "carry");
         this.service = Objects.requireNonNull(service, "service");
         this.poses = poses;
-        ships.setPlayerInteractionPoses(this::interactionPose);
+        carry.setPlayerInteractionPoses(this::interactionPose);
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() != ShipLifecycleState.ACTIVE) {
                 interactionPoses.forgetShip(transition.after().ship());
@@ -571,7 +574,7 @@ public final class CrewGravityHook {
             return;
         }
         service.positionAt(handle.get(), feet.get(), player.getEyeHeight()).ifPresent(at -> {
-            VsEntityDragging.forget(player);
+            carry.forgetCarrier(player);
             player.setPos(at.x(), at.y(), at.z());
             lastPlaced.put(player.getUUID(), new WorldPoint(player.getX(), player.getY(), player.getZ()));
         });

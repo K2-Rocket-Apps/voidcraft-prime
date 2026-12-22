@@ -1,8 +1,8 @@
 package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.transporter.TransporterCondition;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.fabric.transporter.TransporterMotion;
+import dev.voidcraft.bootstrap.engine.ProjectedShips;
 import dev.voidcraft.domain.transporter.TransportOperations.PartLook;
 import dev.voidcraft.domain.transporter.TransportOperations.PartMotion;
 import dev.voidcraft.domain.transporter.TransporterSystem.PartCondition;
@@ -45,7 +45,7 @@ public final class TransporterConditionProjection {
     public static final int RECONCILE_LOOKUPS = 8;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ProjectedShips ships;
     private final Map<ShipKey, Map<BlockCell, PartLook>> desired = new LinkedHashMap<>();
     private final Map<ShipKey, ArrayDeque<BlockCell>> pending = new LinkedHashMap<>();
     private final Map<ShipKey, List<BlockCell>> order = new LinkedHashMap<>();
@@ -55,7 +55,7 @@ public final class TransporterConditionProjection {
      * @param server the running server, for the shipyard level
      * @param ships frames, so a cell is addressed in the ship's own level
      */
-    public TransporterConditionProjection(MinecraftServer server, VsShipAdapter ships) {
+    public TransporterConditionProjection(MinecraftServer server, ProjectedShips ships) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
     }
@@ -165,7 +165,7 @@ public final class TransporterConditionProjection {
             return Write.UNCHANGED;
         }
         boolean[] applied = {false};
-        VsShipAdapter.runProjectedStateMutation(() -> applied[0] = level.setBlock(position, target,
+        ships.runProjectedStateMutation(() -> applied[0] = level.setBlock(position, target,
                 Block.UPDATE_CLIENTS));
         return applied[0] ? Write.WRITTEN : Write.FAILED;
     }

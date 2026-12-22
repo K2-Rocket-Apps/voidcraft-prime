@@ -24,8 +24,6 @@ import dev.voidcraft.adapter.fabric.sensor.SensorRegistrations;
 import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
 import dev.voidcraft.adapter.fabric.weapon.FabricWorldBlockImpact;
 import dev.voidcraft.adapter.fabric.weapon.WeaponRegistrations;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
-import dev.voidcraft.adapter.vs.VsTestShipFixture;
 import dev.voidcraft.application.atmosphere.AtmosphereTickDriver;
 import dev.voidcraft.application.component.ComponentTickDriver;
 import dev.voidcraft.application.damage.DamageTickDriver;
@@ -34,6 +32,13 @@ import dev.voidcraft.application.damage.TractorProtectionPolicies;
 import dev.voidcraft.application.damage.ExternalExplosionIngress;
 import dev.voidcraft.bootstrap.alert.HookFanout;
 import dev.voidcraft.bootstrap.alert.ShipAlertReplicationHook;
+import dev.voidcraft.bootstrap.engine.AssemblyWatch;
+import dev.voidcraft.bootstrap.engine.ShipApi;
+import dev.voidcraft.bootstrap.engine.ShipDiagnostics;
+import dev.voidcraft.bootstrap.engine.ShipEngine;
+import dev.voidcraft.bootstrap.engine.ShipEngines;
+import dev.voidcraft.bootstrap.engine.ShipPlates;
+import dev.voidcraft.bootstrap.engine.ShipWorld;
 import dev.voidcraft.domain.alert.ShipAlertConditions;
 import dev.voidcraft.domain.alert.ShipAlertFeed;
 import dev.voidcraft.domain.alert.ShipAlertSystem;
@@ -272,7 +277,6 @@ import dev.voidcraft.model.sensor.SuiteAssessment;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.adapter.fabric.VoidcraftBuildIdentity;
 import dev.voidcraft.adapter.fabric.match.ServerAdminCommands;
-import dev.voidcraft.adapter.vs.VsServerSettings;
 import dev.voidcraft.application.match.ServerAdminControl;
 import dev.voidcraft.bootstrap.config.ServerBootChecks;
 import dev.voidcraft.bootstrap.config.ServerConfig;
@@ -433,7 +437,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     /**
      * Enables the {@code /voidcraftdev} developer-only command suite. Off by default, exactly like
-     * {@code VsShipAdapter}'s {@code voidcraft.force.diagnostic} measurement gate: a server that
+     * the ship engine adapter's {@code voidcraft.force.diagnostic} measurement gate: a server that
      * never sets this never registers the command tree at all, so there is no way to reach it as an
      * ordinary player, or even see it exists, without an operator deliberately opting in.
      */
@@ -457,6 +461,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** How many admitted lock reads the bounded audit ring retains. */
     private static final int LOCK_INSPECTION_AUDIT_CAPACITY = 64;
 
+    /** The engine under every ship of this build. */
+    private final ShipEngine shipEngine = ShipEngines.selected();
     private ServerConfig serverConfig;
     private volatile ServerAdminControl adminControl;
 
@@ -506,9 +512,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
     /** Issue #682 (D6): every gravity generator's damper headroom; D5 puts collision pulses against it. */
     private volatile dev.voidcraft.domain.gravity.DamperBook dampers;
-    /** Issue #513's diagnostics: the server and adapter the gravity and residency lines read, while running. */
+    /** Issue #513's diagnostics: the server and ships the gravity and residency lines read, while running. */
     private volatile net.minecraft.server.MinecraftServer gravityServer;
-    private volatile VsShipAdapter residencyAdapter;
+    private volatile ShipWorld residencyShips;
     /** ADR-0136: the ship computer's server half for this run. */
     private volatile dev.voidcraft.bootstrap.computer.LumenRuntime lumen;
     /** Issue #139: committed reactor heat and conduit load, written onto the blocks that show them. */
@@ -640,7 +646,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        VsShipAdapter.registerAttachments();
+        shipEngine.registerAttachments();
         initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
     }
 
@@ -924,20 +930,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         net.minecraft.server.MinecraftServer running = gravityServer;
                         return gravity == null || running == null ? List.of() : gravity.describe(running);
                     }, () -> {
-                        VsShipAdapter adapter = residencyAdapter;
-                        return adapter == null ? List.of() : adapter.physicsResidencyReport();
+                        ShipDiagnostics engine = residencyShips;
+                        return engine == null ? List.of() : engine.physicsResidencyReport();
                     }, () -> {
                         dev.voidcraft.domain.gravity.DamperBook book = dampers;
-                        VsShipAdapter adapter = residencyAdapter;
+                        ShipApi ships = residencyShips;
                         net.minecraft.server.MinecraftServer running = gravityServer;
-                        if (book == null || adapter == null || running == null) {
+                        if (book == null || ships == null || running == null) {
                             return List.of();
                         }
                         // The simulation tick, the clock crew effects spend headroom on (timescale slows both).
-                        long tick = adapter.tick().tick();
+                        long tick = ships.tick().tick();
                         List<String> lines = new java.util.ArrayList<>();
                         lines.add("dampers #682: pulses=" + book.pulses() + " felt=" + book.saturated());
-                        for (var handle : adapter.directory().activeShips()) {
+                        for (var handle : ships.directory().activeShips()) {
                             for (var row : book.view(handle.ship(), tick)) {
                                 lines.add("  ship#" + handle.ship().value() + " " + row.line());
                             }
@@ -1069,7 +1075,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         LOGGER.info("Voidcraft build identity: {}", VoidcraftBuildIdentity.current());
         ServerLocations locations = new ServerLocations(server, serverConfig);
         if (server.isDedicatedServer()) {
-            ServerBootChecks.environment(VsServerSettings::active, Runtime.getRuntime().maxMemory(),
+            ServerBootChecks.environment(shipEngine::loadDistances, Runtime.getRuntime().maxMemory(),
                     serverConfig.definition(dev.voidcraft.bootstrap.match.MatchDefinition.MAX_SHIPS_PER_SIDE),
                     serverConfig.devCommands(),
                     serverConfig.profile() == ServerConfig.Profile.PRODUCTION).forEach(check -> {
@@ -1139,7 +1145,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new ThreadPoolJobExecutor(PowerTopologyBudgets.tierS().workers());
         powerScheduler.setExecutor(powerExecutor);
         registry.addListener(propulsion);
-        VsShipAdapter ships = VsShipAdapter.attachTo(server, serverConfig.worldResidency(), serverConfig.devCommands());
+        ShipWorld ships = shipEngine.attachTo(server, serverConfig.worldResidency(), serverConfig.devCommands());
         ships.lifecycle().addLifecycleListener(propulsion);
         ships.lifecycle().addLifecycleListener(helm);
         ships.lifecycle().addLifecycleListener(flight);
@@ -1327,14 +1333,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.blocks().addStructureListener(surfaceIndex);
         damage.addCommitObserver(surfaceIndex);
         hullSurfaces = surfaceIndex;
-        var collisionGeometry = new dev.voidcraft.adapter.vs.VsCollisionGeometry(ships);
         collisionWitnesses = new dev.voidcraft.domain.collision.CollisionWitnessTracker(
                 ships.collisionWitnessSteps(), surfaceIndex, ships.directory(), ships.state(), ships.blocks(),
-                collisionGeometry, propulsion::generationOf);
+                ships.collisionGeometry(), propulsion::generationOf);
         // The engine passes the target and witnessed counterpart to the collision claim policy
         // before sampling. The resident view adds structural and material validation.
-        damage.useContactView(ContactCrushView.resident(ships.directory(), surfaceIndex, collisionGeometry, registry,
-                (ship, cell) -> true), new MechanicalMaterialCatalog(discoveryCatalog));
+        damage.useContactView(ContactCrushView.resident(ships.directory(), surfaceIndex,
+                ships.collisionMaterials(), registry, (ship, cell) -> true),
+                new MechanicalMaterialCatalog(discoveryCatalog));
         damage.addCommitObserver(new DamageCommitObserver() {
             @Override
             public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
@@ -1364,7 +1370,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ships.tick().tick()).orElse(null);
         if (contactEpisodes != null) {
             // Issue #650 (B3): the inspector names a ground contact's surface from the world cell's own material.
-            contactEpisodes.useTerrainMaterial(collisionGeometry);
+            contactEpisodes.useTerrainMaterial(ships.collisionMaterials());
             // Issue #651 (B4): ground crashes become hull damage through the damage engine's contact ingress, only
             // while the shipTerrainDamage gate, the dimension and a calibration all allow it.
             dev.voidcraft.domain.damage.DamageEngine crushEngine = damage;
@@ -1441,7 +1447,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     };
             groundCrash = new dev.voidcraft.domain.collision.GroundCrashDriver(contactEpisodes.book(),
                     contactEpisodes.coordinator(), this::collisionConfig,
-                    new dev.voidcraft.domain.collision.GroundContactColumns(collisionGeometry), crushIngress);
+                    new dev.voidcraft.domain.collision.GroundContactColumns(ships.collisionMaterials()), crushIngress);
             if (serverConfig.devCommands() && "1".equals(System.getenv("COLLISION_RANGE_SMALL_SLICES"))) {
                 groundCrash.limitRangeSlice(2);
             }
@@ -1449,7 +1455,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // the shipShipDamage gate, the dimension and a calibration all allow it.
             shipCrash = new dev.voidcraft.domain.collision.ShipCrashDriver(contactEpisodes.book(),
                     contactEpisodes.coordinator(), this::collisionConfig,
-                    new dev.voidcraft.domain.collision.ShipContactColumns(collisionGeometry), crushIngress);
+                    new dev.voidcraft.domain.collision.ShipContactColumns(ships.collisionMaterials()), crushIngress);
             // Issue #672 (C5): a charged bubble holds an approaching hull off by its face's own charge, spent through
             // the shield system's own accounting, with a one-time impulse in each ship's actuator frame.
             ShieldPowerSystem barrierShields = shieldPower;
@@ -2012,8 +2018,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(ownership::onLifecycle);
         // Issue #670 (C3): a ram between two ships of one owner damages both; a stranger's ram does not damage hers.
         protection.useOwners(ship -> ownership.book().ownerOf(ship));
-        dev.voidcraft.adapter.vs.AssemblerAttribution.install(
-                new dev.voidcraft.adapter.vs.AssemblerAttribution.Watch() {
+        shipEngine.watchAssemblies(new AssemblyWatch() {
             @Override
             public java.util.Set<Long> engineIds() {
                 return ships.knownEngineIds();
@@ -2648,7 +2653,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // constructor-Optional hook, Tasks 8/9/11's own constructors were already committed and
         // reviewed without a hook parameter, so registration happens here via each system's own
         // addEffectHook, added by this task — see ProjectileBroadcastHook's own javadoc for why no
-        // ship-frame conversion (and therefore no VsShipAdapter dependency) is needed here.
+        // ship-frame conversion (and therefore no ship dependency) is needed here.
         ProjectileBroadcastHook projectileBroadcast = new ProjectileBroadcastHook(server);
         // Issue #161: a launch is also an alert on the hull it was aimed at.
         launchers.addEffectHook(HookFanout.projectiles(projectileBroadcast, shipAlertFeed));
@@ -3194,6 +3199,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // moves it makes go through the adapter's fenced native move only after its journal entry is on disk.
         try {
             warp = dev.voidcraft.bootstrap.warp.WarpRuntime.start(server, ships,
+                    new dev.voidcraft.bootstrap.presentation.WarpCoilProjection(server, ships),
                     new dev.voidcraft.bootstrap.warp.WarpRuntime.Sources(registry, allocation, reactors,
                             shipConditions, combatStatus, () -> {
                                 dev.voidcraft.bootstrap.navigation.NavigationRuntime running = navigation;
@@ -3304,8 +3310,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("voidcraft"),
                         new dev.voidcraft.bootstrap.vessel.VesselRuntime.ShipPorts(ships.directory(), ships.state(),
                                 ships.blocks()),
-                        new dev.voidcraft.adapter.vs.VsShipConstruction(server, VsTestShipFixture.attachedTo(server),
-                                ships),
+                        ships.construction(),
                         new dev.voidcraft.bootstrap.vessel.AtmosphereArrivalHold(atmosphereGas),
                         space.vesselBindings());
                 vessels = vesselRuntime;
@@ -3348,8 +3353,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         });
         gravityServer = server;
-        residencyAdapter = ships;
-        crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships,
+        residencyShips = ships;
+        crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships, ships,
                 new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
                                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
@@ -3863,7 +3868,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // the match runtime (Issue #313, ADR-0122) builds its ships with them; the developer scenarios, hangars and
         // ship spawns that also use them are still composed only behind the flag, below.
         damage.addCommitObserver(scenarioDamage);
-        VsTestShipFixture scenarioShips = VsTestShipFixture.attachedTo(server);
+        ShipPlates scenarioShips = ships.plates();
         ScenarioSystems scenarioSystems = new ScenarioSystems(
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,
                 shields, propulsion, projectileRegistry, knowledge, lockRegistry, repairs, shipAlerts,
@@ -4123,10 +4128,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     // system. It creates a ship the supported way and then stops: the ship reaches
                     // Voidcraft through `ships.reconcileLifecycle()` in startTick, on a later tick,
                     // exactly like one a player assembled by hand.
-                    VsTestShipFixture.attachedTo(server)::spawn,
+                    ships.plates()::spawn,
                     // The one link of the flight chain observed on the physics thread. A method
-                    // reference rather than the adapter itself, so the dev suite keeps naming no
-                    // Valkyrien Skies type.
+                    // reference rather than the ships themselves, so the dev suite holds nothing it
+                    // could change them through.
                     ships::lastFlightProbe,
                     power,
                     atmosphere,
@@ -4209,7 +4214,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 composedMatch.exclusiveWith(() -> scenarios.holding().or(spawns::holding));
             }
             collisionRange = new dev.voidcraft.bootstrap.collision.CollisionRange(
-                    new dev.voidcraft.adapter.vs.VsCollisionBodies(server, ships),
+                    ships.collisionRangeBodies(),
                     java.nio.file.Path.of("../build/reports/runtime/collision-range"), collisionWitnesses::latest);
             collisionRange.shieldControl((ship, up) -> {
                 var applied = shieldPower.setEnabled(dev.voidcraft.domain.shield.ShieldCommandOrigin.SERVER, ship, up);
@@ -4746,7 +4751,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Dimension-scoped, not ship-scoped, and once per tick: ProjectileRegistry's own javadoc is
         // explicit that a live projectile carries no owning ship's frame to key off, so every loaded
         // dimension is advanced exactly once regardless of how many ships are active in it. Mirrors
-        // VsShipAdapter.dimensionKeyOf's own server.getAllLevels() enumeration (the only existing
+        // the engine adapter's own server.getAllLevels() enumeration (the only existing
         // per-dimension iteration in this codebase) rather than inventing a second one.
         for (ServerLevel level : server.getAllLevels()) {
             active.projectiles().tick(dimensionKeyOf(level), active.ships().tick());
@@ -5065,7 +5070,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dampers = null;
             crewEffects = null;
             gravityServer = null;
-            residencyAdapter = null;
+            residencyShips = null;
             emissive = null;
             dents = null;
             collisionEvents = null;
@@ -5084,7 +5089,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
             dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost stoppingOwnership = survivalOwnership;
             survivalOwnership = null;
-            dev.voidcraft.adapter.vs.AssemblerAttribution.install(null);
+            shipEngine.watchAssemblies(null);
             dev.voidcraft.adapter.fabric.ownership.OwnedHullGuard.install(null);
             if (stoppingOwnership != null) {
                 try {
@@ -5367,7 +5372,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dampers = null;
             crewEffects = null;
             gravityServer = null;
-            residencyAdapter = null;
+            residencyShips = null;
             emissive = null;
             dents = null;
             collisionEvents = null;
@@ -5386,7 +5391,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
             dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost stoppingOwnership = survivalOwnership;
             survivalOwnership = null;
-            dev.voidcraft.adapter.vs.AssemblerAttribution.install(null);
+            shipEngine.watchAssemblies(null);
             dev.voidcraft.adapter.fabric.ownership.OwnedHullGuard.install(null);
             if (stoppingOwnership != null) {
                 try {
@@ -5496,7 +5501,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /**
      * A loaded level's dimension identity, translated to Voidcraft's own {@link DimensionKey}.
      *
-     * <p>Mirrors {@code VsShipAdapter.dimensionKeyOf}'s identical {@code ResourceLocation} read;
+     * <p>Mirrors the engine adapter's own identical {@code ResourceLocation} read;
      * that method is private to a different module and this one has no ship to look an engine
      * dimension id up against in the first place — {@link ProjectileSystem#tick} needs every loaded
      * dimension, not one ship's dimension, so it reads {@link ServerLevel#dimension()} directly.
@@ -5511,7 +5516,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * system her position is in; in a planet binding's surface world, inside one of its charts, that planet; anywhere
      * else, or not loaded, none. Read from the Ship API's frame, never from a client.
      */
-    private Optional<dev.voidcraft.domain.navigation.RouteOrigin> navigationOrigin(VsShipAdapter ships, ShipKey ship,
+    private Optional<dev.voidcraft.domain.navigation.RouteOrigin> navigationOrigin(ShipApi ships, ShipKey ship,
             long tick) {
         Optional<dev.voidcraft.model.ship.ShipHandle> handle = ships.directory().resolve(ship).value();
         if (handle.isEmpty()) {
@@ -5542,7 +5547,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         return Optional.empty();
     }
 
-    private static boolean openSpace(MinecraftServer server, VsShipAdapter ships, DimensionKey dimension,
+    private static boolean openSpace(MinecraftServer server, ShipApi ships, DimensionKey dimension,
             dev.voidcraft.model.space.WorldPoint at) {
         ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(
                 net.minecraft.core.registries.Registries.DIMENSION,
@@ -5560,7 +5565,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         return near.isAvailable() && near.orElseThrow().isEmpty();
     }
 
-    private static Optional<dev.voidcraft.model.space.BlockRegion> extentOf(VsShipAdapter ships, ShipKey ship) {
+    private static Optional<dev.voidcraft.model.space.BlockRegion> extentOf(ShipApi ships, ShipKey ship) {
         var handle = ships.directory().resolve(ship);
         if (!handle.isAvailable()) {
             return Optional.empty();
@@ -5571,7 +5576,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     /** Where each player the server counts aboard a ship stands, in her model space (ADR-0152 Amendment 9). */
     private java.util.List<dev.voidcraft.model.space.ModelPoint> crewAboard(MinecraftServer server,
-            dev.voidcraft.bootstrap.transporter.FabricTransportPassengers passengers, VsShipAdapter ships,
+            dev.voidcraft.bootstrap.transporter.FabricTransportPassengers passengers, ShipApi ships,
             ShipKey ship) {
         dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
         var handle = ships.directory().resolve(ship);
@@ -5698,7 +5703,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     private record RuntimeState(
             MinecraftServer server,
-            VsShipAdapter ships,
+            ShipWorld ships,
             ComponentRegistry registry,
             ShieldSystem shields,
             ShieldTickDriver shieldDriver,

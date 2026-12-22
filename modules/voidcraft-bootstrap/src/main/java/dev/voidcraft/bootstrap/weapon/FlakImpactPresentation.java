@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.weapon;
 
 import dev.voidcraft.adapter.fabric.weapon.FlakTurretBroadcast;
 import dev.voidcraft.adapter.fabric.weapon.FlakTurretPackets;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.damage.DamageOutcomeObserver;
 import dev.voidcraft.domain.projectile.FlakShotEvent;
 import dev.voidcraft.domain.projectile.ProjectileEffectHook;
@@ -87,7 +87,7 @@ public final class FlakImpactPresentation implements ProjectileEffectHook, Shiel
      * @param ships frames and VS ids
      * @return the presentation
      */
-    public static FlakImpactPresentation live(MinecraftServer server, VsShipAdapter ships) {
+    public static FlakImpactPresentation live(MinecraftServer server, ReplicatedShips ships) {
         Objects.requireNonNull(server, "server");
         Objects.requireNonNull(ships, "ships");
         return new FlakImpactPresentation(new Port() {

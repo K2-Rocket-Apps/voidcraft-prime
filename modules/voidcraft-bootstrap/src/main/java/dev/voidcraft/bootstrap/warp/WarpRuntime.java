@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.warp;
 
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ShipMoves;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -91,7 +91,7 @@ import org.slf4j.LoggerFactory;
  * left; P10 {@link #p10} saves what changed and advances the warp clock.
  *
  * <p>The hull is moved twice, both times within {@code voidcraft:space} by one fenced native call
- * ({@link VsShipAdapter#beginWarpMove}): into her subspace-corridor slot at ENGAGE, and to her lane point at drop-out.
+ * ({@link ShipMoves#beginWarpMove}): into her subspace-corridor slot at ENGAGE, and to her lane point at drop-out.
  * Each move is entered only once the journal entry naming it is acknowledged on disk, so a crash is resolved by
  * observing where the engine holds her ({@link WarpRecovery}), never by moving her a second time blindly.
  */
@@ -235,11 +235,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<ShipKey, Optional<Long>> recoveryLoads = new HashMap<>();
     /** Ticks recovery waits for a hull it has ticketed to load before it takes her for gone. */
     public static final int RECOVERY_LOAD_TICKS = 2_400;
-    private final VsShipAdapter ships;
+    private final ShipMoves ships;
     private final Sources sources;
     private final FileWarpStore store;
     private final WarpMachine machine = new WarpMachine(WarpTuning.standard());
-    private final ShipCrewCarrier crew = new ShipCrewCarrier();
+    private final ShipCrewCarrier crew;
     private final dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks;
     private WarpConfig config;
 
@@ -330,15 +330,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private boolean dirty;
     private String loadOutcome = "not loaded";
 
-    private WarpRuntime(MinecraftServer server, VsShipAdapter ships, Sources sources, FileWarpStore store,
+    private WarpRuntime(MinecraftServer server, ShipMoves ships,
+            dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks, Sources sources, FileWarpStore store,
             WarpConfig config, Path worldDirectory) {
         this.server = server;
         this.worldDirectory = worldDirectory;
         this.ships = ships;
+        this.crew = new ShipCrewCarrier(ships);
         this.sources = sources;
         this.store = store;
         this.config = config;
-        this.coilLooks = new dev.voidcraft.bootstrap.presentation.WarpCoilProjection(server, ships);
+        this.coilLooks = coilLooks;
     }
 
     /**
@@ -346,17 +348,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * observation before it acts again.
      *
      * @param server the server
-     * @param ships the engine adapter
+     * @param ships the ships, and the moves a warp makes with them
+     * @param coilLooks what writes the drive onto her coils
      * @param sources what the drive reads
      * @param worldDirectory the world's root directory
      * @param config the operator's switches
      * @return the runtime
      */
-    public static WarpRuntime start(MinecraftServer server, VsShipAdapter ships, Sources sources, Path worldDirectory,
+    public static WarpRuntime start(MinecraftServer server, ShipMoves ships,
+            dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks, Sources sources, Path worldDirectory,
             WarpConfig config) {
         FileWarpStore store = new FileWarpStore(worldDirectory.resolve("voidcraft").resolve("warp"));
         WarpRuntime runtime = new WarpRuntime(Objects.requireNonNull(server, "server"),
-                Objects.requireNonNull(ships, "ships"), Objects.requireNonNull(sources, "sources"), store,
+                Objects.requireNonNull(ships, "ships"), Objects.requireNonNull(coilLooks, "coilLooks"),
+                Objects.requireNonNull(sources, "sources"), store,
                 Objects.requireNonNull(config, "config"), Objects.requireNonNull(worldDirectory, "worldDirectory"));
         runtime.hazards = WarpHazardCatalog.load(worldDirectory.resolve("voidcraft"));
         FileWarpStore.Load load = store.load();
@@ -1210,7 +1215,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (Rider rider : aboard) {
             ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
             if (player != null && !player.isPassenger()) {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
             }
         }
         List<ChunkPos> tickets = List.of();
@@ -1477,7 +1482,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         WorldPoint at = point.get();
         if (entity instanceof ServerPlayer player) {
-            ShipCrewCarrier.release(player);
+            crew.release(player);
             player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
             player.setDeltaMovement(0, 0, 0);
             dev.voidcraft.adapter.fabric.warp.WarpChat.tell(player, String.format(Locale.ROOT,
@@ -1741,7 +1746,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             LOGGER.warn("WARP-RECOVER ship={} has no saved binding; she is loaded when a player comes near", ship);
             return Optional.empty();
         }
-        var saved = new dev.voidcraft.adapter.vs.VsSavedTransfer().inspect(worldDirectory, binding.get());
+        var saved = ships.savedTransfers().inspect(worldDirectory, binding.get());
         if (saved.ship().isEmpty()) {
             LOGGER.warn("WARP-RECOVER ship={} saved pose unreadable ({}: {}); she is loaded when a player comes near",
                     ship, saved.state(), saved.diagnostic());

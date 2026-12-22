@@ -12,7 +12,7 @@ import java.util.Objects;
 /**
  * The durable per-ship records Voidcraft keeps for a ship, read and removed by key (Issue #315, ADR-0124 D6): every
  * per-ship store writes one {@code ship-<key>.dat} under its own directory of {@code <world>/voidcraft/}, and prunes
- * it when the ship is retired. A ship the match deleted is retired at once ({@code VsShipAdapter.retireDeleted}), so
+ * it when the ship is retired. A ship the match deleted is retired at once ({@code ShipUpkeep.retireDeleted}), so
  * after a reset this finds none of hers; after a crash, when nothing retired her, the crash sweep removes what this
  * finds for each key the {@link MatchArenaLedger} lists that no live ship holds.
  */
