@@ -937,10 +937,14 @@ public final class FabricScenarioStage implements ScenarioStage {
 
     @Override
     public OptionalLong lastServerTickNanos() {
-        long[] times = server.tickTimes;
+        return lastCompletedTickNanos(server.tickTimes, server.getTickCount());
+    }
+
+    /** Reads the server's own ring of tick times. */
+    static OptionalLong lastCompletedTickNanos(long[] times, int tickCount) {
         return times == null || times.length == 0
                 ? OptionalLong.empty()
-                : OptionalLong.of(times[Math.floorMod(server.getTickCount(), times.length)]);
+                : OptionalLong.of(times[Math.floorMod(tickCount, times.length)]);
     }
 
     // -----------------------------------------------------------------

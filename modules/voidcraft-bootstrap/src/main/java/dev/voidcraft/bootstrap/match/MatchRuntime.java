@@ -1746,9 +1746,10 @@ public final class MatchRuntime implements MatchControl {
      * end in LIVE go into the match health distribution. A tick that began in STAGING also counts toward #313's
      * budget of 1,000 ms for every staging tick, and the worst is logged on the tick staging ends.
      *
-     * @param nanos the tick's wall time
+     * @param cost what the tick cost
      */
-    public void recordWholeTick(long nanos) {
+    public void recordWholeTick(ServerTickCost cost) {
+        long nanos = cost.wallNanos();
         Match current = match;
         if (current != null && current.state == MatchState.LIVE) {
             // Preserve every LIVE sample, including an operator-extended match, using one primitive per tick.
