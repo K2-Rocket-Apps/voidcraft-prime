@@ -59,8 +59,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * A suited player with their head under water, through the real {@link CrewLifeSupportHook} and the real suit items: the
- * suit's tank feeds them, where vanilla used to drown them with a full tank on their back.
+ * A suited player with their head under water, through the real {@link CrewLifeSupportHook} and the real suit items:
+ * the suit's tank feeds them, where vanilla used to drown them with a full tank on their back.
  *
  * <p>The player and the level are stand-ins that answer only what the hook asks: where the head is, what is worn. What
  * vanilla does with the air bar each tick is the mixin's half and is not here. The suit's items need the registries

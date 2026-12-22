@@ -10,9 +10,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Which players the server currently treats as weightless, and which are holding their breath in
- * vacuum (ADR-0107). The life-support hook decides both once a tick; the mixins that must agree
- * with it read them here.
+ * Which players the server currently treats as weightless, which are holding their breath in
+ * vacuum, and which are breathing their suit's tank (ADR-0107). The life-support hook decides all
+ * three once a tick; the mixins that must agree with it read them here.
  *
  * <p>Server game thread only, like the hook and every mixin target that reads it. Cleared when the
  * server stops, so an integrated server's next world starts empty.
@@ -21,6 +21,7 @@ public final class SpaceWeightless {
 
     private static final Set<UUID> WEIGHTLESS = new HashSet<>();
     private static final Set<UUID> IN_VACUUM = new HashSet<>();
+    private static final Set<UUID> ON_TANK = new HashSet<>();
     private static final Map<UUID, Vec3> IMPULSES = new HashMap<>();
 
     private SpaceWeightless() {
@@ -62,6 +63,27 @@ public final class SpaceWeightless {
     }
 
     /**
+     * @param player a player
+     * @return whether they are breathing their suit's tank, in vacuum or under water, so vanilla must not take
+     *     their breath
+     */
+    public static boolean isOnTank(ServerPlayer player) {
+        return ON_TANK.contains(player.getUUID());
+    }
+
+    /**
+     * @param player a player
+     * @param onTank whether they are breathing their suit's tank this tick, with air left in it
+     */
+    public static void recordTank(ServerPlayer player, boolean onTank) {
+        if (onTank) {
+            ON_TANK.add(player.getUUID());
+        } else {
+            ON_TANK.remove(player.getUUID());
+        }
+    }
+
+    /**
      * The server sent a weightless player a velocity — knockback, an explosion, a decompression
      * gust, a teleport — which the drift check must take as their new line rather than as a cheat.
      *
@@ -86,6 +108,7 @@ public final class SpaceWeightless {
     public static void forget(UUID player) {
         WEIGHTLESS.remove(player);
         IN_VACUUM.remove(player);
+        ON_TANK.remove(player);
         IMPULSES.remove(player);
     }
 
@@ -93,6 +116,7 @@ public final class SpaceWeightless {
     public static void clear() {
         WEIGHTLESS.clear();
         IN_VACUUM.clear();
+        ON_TANK.clear();
         IMPULSES.clear();
     }
 

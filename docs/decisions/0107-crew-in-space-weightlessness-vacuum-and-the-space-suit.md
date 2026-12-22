@@ -19,7 +19,8 @@
     the line, an unexplained change not adopted, contact resets, a stall waits).
   - Composition: `CrewAirTest` (a fake-adapter ship frame rotated 33° at 6,000 km: space only, door
     seams, unknown rooms, the compartment breathed from), `CompartmentRespirationTest` (the real gas
-    system: one person crosses the line at 20 minutes, two at 10, powered life support holds a room).
+    system: one person crosses the line at 20 minutes, two at 10, powered life support holds a room),
+    `SuitUnderWaterRegistrationTest` (the real hook and suit items, head under water).
   - `checkArchitectureSources`, `checkArchitectureBytecode`; `scripts/dedicated-server-smoke.sh` and
     `scripts/client-smoke.sh` apply every mixin at launch.
   - **Local join, 2026-10-05:** a real client joined a local dedicated server, so every join-time
@@ -140,6 +141,8 @@ grid — whose repair recipe drops every other tag — come out full. `VacuumExp
 |---|---|
 | Breathable air | No harm; a worn tank refills, empty to full in 15 s |
 | Vacuum, sealed, air left | One tick of air is breathed; no harm. A full tank is **5 minutes** |
+| Head under water in breathable air, sealed, air left | One tick of air is breathed, as in vacuum; the water does nothing |
+| Head under water otherwise | Minecraft's own breath and drowning. The tank is not breathed, and does not fill |
 | Vacuum otherwise — no suit, a missing piece, or an empty tank | After **half a second** of unbroken exposure, **8 damage (four hearts), then every second**: dead in two and a half seconds |
 
 The owner chose a tank that runs out over unlimited air, and a fast death over a drowning-style
@@ -152,11 +155,13 @@ joining apply (the owner's ruling). A review found the first revision's tags in
 `tags/damage_types/`, a folder 1.20.1 does not read, so armour had been softening vacuum all along.
 Creative and spectator players are exempt.
 
-**The HUD** is vanilla's air-bubble bar, showing the tank's fraction in vacuum. It is set only when
+**The HUD** is vanilla's air-bubble bar, showing the tank's fraction in vacuum and while a sealed suit is under water.
+It is set only when
 the shown value changes, and `LivingEntityAirSupplyMixin` holds vanilla's refill while in vacuum on
 the server and always in space on the client: reviews found the hook and vanilla changing it twice a
 tick (an entity-data packet every tick), and then a client refilling its own bar to full while
-vacuum killed its player.
+vacuum killed its player. The same mixin stops vanilla taking breath from a player who is breathing their tank, on
+both sides. When the tank runs out under water it lets go: the bar is already empty, so drowning starts at once.
 
 **The ledger.** `SuitTankLedger` holds the level server-side and writes it to the item once a
 second and at every transition, because a stack whose tag changes is re-sent. A review found that
@@ -229,8 +234,8 @@ harmless.
 - **The drift check is lenient inside a hull's volume** (being aboard counts as contact) and within
   its tolerance (1 m/s plus a quarter of the line's speed, two strikes before a rewind).
 - **Water and lava in zero-g** behave as vanilla, gravity and drag included.
-- **A sealed suit does not breathe underwater**: a flooded compartment drowns a suited player as
-  vanilla does.
+- **A sealed suit is breathed from under water, but not in lava.** Lava burns the wearer as vanilla does. The Respiration
+  enchantment on a suit's helmet does not make its tank last longer.
 - **No EVA thrust.** Control is contact only, by the owner's choice.
 - **The suit has no pressure-loss or puncture model**: damage to it is durability only.
 - **Ships are weightless in space, but nothing else is** (see the first gap): Valkyrien Skies reads

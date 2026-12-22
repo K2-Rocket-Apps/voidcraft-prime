@@ -29,9 +29,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,7 +54,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p><b>The tank</b> lives on the suit's chest item; {@link SuitTankLedger} holds its level here,
  * writes it to the item once a second and at every transition, and carries air not yet written as a
- * debt to the next suit worn, so moving or swapping suits can neither gain nor lose air.
+ * debt to the next suit worn, so moving or swapping suits can neither gain nor lose air. A sealed suit is breathed
+ * from it in vacuum and wherever vanilla would drown its wearer, so the water never reaches them until it is empty.
  *
  * <p><b>Zero-g.</b> A player in space whom no artificial gravity holds is weightless: recorded in
  * {@link SpaceWeightless} for the mixins (no vanilla gravity on the server's copy, no flight kick, no
@@ -185,8 +190,9 @@ public final class CrewLifeSupportHook {
                 boolean breathable = breath.reading.air() == CrewAir.Air.BREATHABLE
                         || (breath.reading.air() == CrewAir.Air.UNKNOWN && breath.unknownRun <= UNKNOWN_GRACE_TICKS);
                 SpaceWeightless.record(player, weightless, !breathable);
-                int refilled = breathe(player, breath, breathable);
-                if (breath.reading.room().isPresent()) {
+                boolean underWater = breathable && drowning(player);
+                int refilled = breathe(player, breath, breathable, underWater);
+                if (breath.reading.room().isPresent() && !underWater) {
                     // Breathing the room's air, and filling a tank from it, both take its oxygen.
                     owed.computeIfAbsent(breath.reading.ship().orElseThrow(), unused -> new HashMap<>())
                             .merge(breath.reading.room().get(), 1 + refilled, Integer::sum);
@@ -239,8 +245,15 @@ public final class CrewLifeSupportHook {
         SpaceWeightless.clear();
     }
 
+    /** Whether vanilla takes this player's breath this tick: {@code LivingEntity.baseTick}'s own conditions. */
+    private static boolean drowning(ServerPlayer player) {
+        return player.isEyeInFluid(FluidTags.WATER) && !MobEffectUtil.hasWaterBreathing(player)
+                && !player.level().getBlockState(BlockPos.containing(player.getX(), player.getEyeY(), player.getZ()))
+                        .is(Blocks.BUBBLE_COLUMN);
+    }
+
     /** @return how many ticks of air the tank took from the room this tick */
-    private int breathe(ServerPlayer player, Breath breath, boolean breathable) {
+    private int breathe(ServerPlayer player, Breath breath, boolean breathable, boolean underWater) {
         ItemStack chest = SpaceSuitRegistrations.wornTank(player).orElse(ItemStack.EMPTY);
         if (chest != breath.tankStack) {
             // A stack emptied by a move was copied away with its last written level; SuitTankLedger
@@ -255,14 +268,18 @@ public final class CrewLifeSupportHook {
         }
         boolean sealed = SpaceSuitRegistrations.isSealed(player);
         int before = breath.tank.tankTicks();
-        VacuumExposure.Step step = breath.tank.breathe(breathable, sealed);
+        VacuumExposure.Step step = underWater ? breath.tank.underWater(sealed)
+                : breath.tank.breathe(breathable, sealed);
         int refilled = breathable && before != VacuumExposure.NO_TANK ? Math.max(0, step.tankTicks() - before) : 0;
         writeTo(breath.tankStack, breath.tank.dueWrite());
-        int shown = breathable ? -1 : VacuumExposure.airSupply(
+        boolean onTank = sealed && breath.tank.tankTicks() > 0 && (underWater || !breathable);
+        SpaceWeightless.recordTank(player, onTank);
+        int shown = breathable && !onTank ? -1 : VacuumExposure.airSupply(
                 sealed ? breath.tank.tankTicks() : VacuumExposure.NO_TANK, player.getMaxAirSupply());
         if (shown >= 0 && shown != breath.shownAir) {
-            // Set only on change: the air-supply mixin holds vanilla's refill while in vacuum, so
-            // nothing else moves it and the bar costs an entity-data update only when it changes.
+            // Set only on change: the air-supply mixin holds vanilla's refill while in vacuum, and its drowning
+            // while on the tank, so nothing else moves it and the bar costs an entity-data update only when it
+            // changes.
             player.setAirSupply(shown);
         }
         breath.shownAir = shown;
