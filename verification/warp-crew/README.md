@@ -42,8 +42,9 @@ It compiles with the witness in, records Loom's launches with `verification/issu
 takes the witness out again and starts the three JVMs without Gradle (about 1.25 GB of heap for the server and 1 GB for
 each client). Run no other Gradle work in this checkout until it ends: the JVMs run from its build outputs.
 
-Runs, 2026-12-22, software rendering on a machine shared with other work. The fourth passed every check; the first three
-stopped before the end, because the script did not wait for something it depended on:
+Runs, 2026-12-22, software rendering on a machine shared with other work. The last two passed every check; the first three
+stopped before the end, because the script did not wait for something it depended on. The boat and the third warp were
+added after `run4`, with the fixes that followed its review:
 
 1. `run1`: the first warp passed: off while charging and off in the spin-up, the server told WarpLeave in the second it
    moved them, the client drew no stretch, tunnel, flash or strip, and it was sent the departure as seen from outside.
@@ -58,6 +59,14 @@ stopped before the end, because the script did not wait for something it depende
    player where the teleport put them.
 4. `run4`: ALL PASS, 25 checks. In transit the server told WarpLeave 2 s after it stepped out, which is the overboard
    grace, and its client drew no tunnel and no strip while WarpStay's stayed in the tunnel.
+5. `fixcheck`: ALL PASS, 38 checks. WarpLeave entered the second warp in a boat: the server stood it up
+   (`WARP-STOOD-UP`), her bubble took two players and the boat, and its client drew the tunnel. In the third, `/vs delete`
+   was followed within the second by `WARP-LOST` and `seen=GONE action=QUARANTINE`; both players and the boat were put
+   out on her lane (`WARP-STRANDED`), and both clients were told once and drew nothing more of the warp.
+
+Not run live: a player in another ship's seat inside her bubble, two ships close enough for their bubbles to overlap, a
+slow connection, a server stall longer than 2.7 s, and the pause menu (a dedicated server does not pause). Those are held
+by `WarpCrewTest`, `WarpAudienceTest`, `WarpLeavingTest` and `WarpClockTest` only.
 
 The logs and pictures are not committed. In `run2` WarpLeave was told it had left a second time, one tick after being
 teleported back aboard: the server had it at the old place for that tick. It was told it was aboard again within the
