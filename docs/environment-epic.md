@@ -1,8 +1,8 @@
 # Environmental engine phases
 
-GitHub issue creation from this environment was refused (`GraphQL: Resource not accessible by integration`). These are the issues to open against `develop` when a token can create them. Phase 1 is the stellar delivery. Phase 2 stays blocked on Phase 1 and is not implemented by pretending a source exists.
+Epic #1024. Issues: ENV-1 #1025, ENV-2 #1026, ENV-3 #1027, ENV-4 #1028, defect fixes #1029, sheltered zones #1030, ENV-5 #1031, ENV-6 #1032, ENV-F1 #1033 to ENV-F9 #1041. Phase 1 is the stellar delivery. Phase 2 builds on Phase 1 and is not implemented by pretending a source exists.
 
-Parent: `[Epic] Dynamic environmental simulation engine`. Related, not replaced: #909 (per-world player hazards and suit modules) and #997 (LOD; do not add a render pass here).
+Parent: `[Epic] Dynamic environmental simulation engine` (#1024). Related, not replaced: #909 (per-world player hazards and suit modules) and #997 (LOD; do not add a render pass here).
 
 ## ENV-1 — Stellar exposure law
 
@@ -62,6 +62,10 @@ On branch `cursor/environment-harm-e277`. A due warning, strain, or damage band 
 - [ ] Hull energy is not submitted. Ray, blast, and contact do not mean stellar heat, and a new damage kind is a wire change.
 - [ ] Reactor ambient heat was left alone. `ReactorMath` has no external input, and adding one would reopen its conservation tests.
 - [ ] A live Endeavour losing a sensor under a warning band is ENV-6.
+
+## ENV-4b and ENV-S — Fixes and sheltered zones
+
+Reviewing the stack found that a restored ship integrated the whole world age, old dose hurt forever, only one person aboard was harmed, heat ignored slow motion and struck parts stayed operational (#1029). Sheltered zones keep the Cradle, default arrivals and match arenas playable without weakening Sol (#1030, ADR-0180 Amendment 1).
 
 ## ENV-5 — Consoles and Lumen
 

@@ -24,3 +24,13 @@ Directional faces, planetary shadow, flares, radiation belts, re-entry, planetar
 ## Verification
 
 `StellarExposureTest` pins the solar constant, the inverse square, the four stellar profiles, Earth's packed orbit (warm, no harm), Mercury's packed orbit (warning unshielded, held with the default shield block), cooling back to comfort, dose with and without shields, Vael's radiation index, config refusal, and 64 ships across 200 one-second steps. That budget loop measured 6912 microseconds on OpenJDK 21.0.13 on 2026-12-17. Gradle could not configure because a republished Fabric jar no longer matches `gradle/verification-metadata.xml`; the tests were run with `javac --release 17` and JUnit Platform Console 1.11.4. No server MSPT, heap, or client frame time is claimed.
+
+## Amendment 1 — sheltered zones, per-person dose and simulation time
+
+Sol sits at the world origin and the default pack compresses 100000 to 1, so the Fleet Battle arena (about 57 km) and the Cradle with the default arrivals (about 150 km) receive about 700 and 99 solar constants. Under Decision 2 they cook every ship; the repair-drone smoke failed on exactly this.
+
+7. **Shelters screen; stars are unchanged.** A data-driven zone (jar plus world overlay, and one derived from the configured match arena) caps the flux reaching ships inside it, easing geometrically between its inner and outer radius. It is an `ExposureAttenuator`; planetary shadow and station screening are later attenuators on the same seam. Every sample records the zone, its coverage and the unscreened flux, so a crew can see why exposure changed. The hazard stays on by default everywhere else.
+8. **Each person keeps their own dose.** It accumulates while the transmitted rate is at or above a recovery threshold and halves every half-life below it. Strain and harm bands hurt only while still exposed; acute always hurts. Death clears it.
+9. **Heat follows simulation time.** Sampling, harm intervals and dose use the simulation tick, so slow motion slows them; the sky's clock only places stars. A restored ship resumes with one interval.
+
+Rejected: scaling Sol's flux down to fit the map (it would take Mercury's danger with it) and leaving harm off by default (the hazard is a core mechanic).

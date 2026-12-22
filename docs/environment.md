@@ -2,37 +2,71 @@
 
 The engine samples heat and ionizing radiation for a ship as one pair of temperatures and a dose rate. The first source is stars. Later sources (flares, belts, re-entry, planetary temperature, shadow) add to the same sample. ADR-0180 is the decision.
 
+**The full hazard is on by default**: heat, radiation, component damage and crew harm. Nothing needs configuring.
+
 ## What a crew feels
 
-Distances are the celestial registry's metres: world metres times the system's `metres_per_world_metre` (100000 in the default pack). Sol at Earth's packed orbit is one solar constant. The hull settles at comfort plus 9 °C per unblocked solar constant, over about 40 seconds. The interior follows the hull.
+Distances are the celestial registry's metres: world metres times the system's `metres_per_world_metre` (100000 in the default pack). Sol sits at the world origin. The hull settles at comfort plus 9 °C per unblocked solar constant, over about 40 seconds. The interior follows the hull.
 
-| Place | Unshielded hull | Raised shields (default 85% thermal block) |
-|---|---|---|
-| Earth orbit | about 29 °C, warm, no wear | about 21 °C |
-| Mercury orbit | about 80 °C, warning, slow system wear | under the warning line |
-| Inside about 0.27 AU of Sol | damage, including a small hull-energy intent | depends on how close; deep approaches still climb |
-| Free space, or after leaving | sheds back to 20 °C | sheds back to 20 °C |
+| Place | Distance from Sol, world | Unshielded hull | Raised shields (85% thermal block) |
+|---|---|---|---|
+| Earth orbit | about 1,496 km | about 29 °C, warm, no wear | about 21 °C |
+| Mercury orbit | about 579 km | about 80 °C, warning, slow system wear | under the warning line |
+| Inside about 0.27 AU | under about 410 km | damage | climbs on deep approaches |
+| Cradle Field, default arrivals, match arena | sheltered | as at Earth orbit | as at Earth orbit |
 
-Vael is brighter and more ionizing than Sol. Barnard is dim. Centauri is dim enough that Tessaly's packed orbit stays warm rather than damaging. Those luminosities are on the profiles. The falloff with distance is the physical inverse square.
+Outside the sheltered zones, space near Sol is as dangerous as the inverse square says. Leaving the Cradle's screen sunward or sideways means flying through real heat: raise shields first, and keep the stay short.
 
-Dose is in nanogray. The hull stops 40% for crew inside. Shields stop a further 70% of what remains when they are powered and raised. A close approach can be acute from the rate alone.
+Vael is brighter and more ionizing than Sol. Barnard is dim. Centauri is dim enough that Tessaly's packed orbit stays warm rather than damaging. The falloff with distance is the physical inverse square and is not scaled.
 
-None of this is tedious on a charted transit. It shows up when a ship loiters near a star or dives at one.
+## Dose and recovery
+
+Dose is in nanogray. The hull stops 40% for crew inside. Shields stop a further 70% of what remains when they are powered and raised. Every person keeps their own dose.
+
+- While the transmitted rate is at or above `recovery_below_nanogray_per_second` (100), the dose accumulates, and the strain, harm and acute bands hurt once a second (half a heart, one heart, two hearts). An acute rate hurts immediately.
+- Below that rate, the body heals: the dose halves every `dose_recovery_half_life_seconds` (1200) and an old dose no longer hurts.
+- Death gives a new body with no dose. Crew doses are saved in `<world>/voidcraft/environment/crew.dat`.
+
+## Sheltered zones
+
+A shelter caps the flux that reaches ships inside it. It never changes a star. It is full inside `inner_radius_m`, gone outside `outer_radius_m`, and eases smoothly between: at coverage `w` the flux is `solar^(1-w) × cap^w`, so half coverage halves the orders of magnitude. Where zones overlap, the lowest flux wins.
+
+The jar ships `data/voidcraft/environment/shelters.json`:
+
+| Id | Centre | Full to | Gone by | Cap |
+|---|---|---|---|---|
+| `voidcraft:cradle_field` | 150000, 128, 0 | 6 km | 30 km | 1 solar |
+| `voidcraft:match_arena` | the configured arena | across the play volume + 256 m | + 2 km | 1 solar |
+
+An operator overlay at `<world>/voidcraft/environment-shelters.json` uses the same schema. An entry with a jar id replaces it, `{"id": "...", "enabled": false}` removes it, and new ids add zones (`kind` is `field`, `station` or `shadow`). A file that will not parse is refused and the built-in zones stand. `shelters_enabled=false` turns every zone off.
+
+```json
+{"schema": 1, "shelters": [
+  {"id": "server:hub", "label": "Hub screen", "kind": "station", "centre": [9000, 128, 9000],
+   "inner_radius_m": 500, "outer_radius_m": 2000, "cap_solar": 1.0}
+]}
+```
+
+The inspect line names the zone, its coverage in permille and the flux without it: `shelter=voidcraft:cradle_field:1000 unsheltered=99.3`.
+
+A shelter is one `ExposureAttenuator`. Planetary shadow and station screening are further attenuators on the same seam.
 
 ## Config
 
 `config/voidcraft-environment.properties`, schema `version=1`. An unknown key or a newer version refuses the file and leaves the engine off. `-Dvoidcraft.environment=off` is the kill switch. Omitted keys use `EnvironmentTuning.defaults()`.
 
-The shield watts, block permille, dose rate, band temperatures, harm intervals and the per-tick ship budget are all keys in that file. See `EnvironmentTuningParser` for the names.
+The shield watts, block permille, dose rate, recovery, band temperatures, harm intervals, shelters and the per-tick ship budget are all keys in that file. See `EnvironmentTuningParser` for the names.
 
 ## What is wired
 
-The server tick samples active ships through `EnvironmentHost`. A ship in `voidcraft:space` takes stellar flux from `CelestialRegistry` at the overworld game time the sky uses. A ship in any other dimension is sampled at zero flux and sheds heat. The book is restored from `<world>/voidcraft/environment/ship-<key>.dat` at boot, written every 600 celestial ticks, and written again on shutdown. `-Dvoidcraft.environment=off` and a config file that will not parse leave those files untouched. `/voidcraftdev inspect environment <ship>` prints `EnvironmentReport` from the last sample, or from the restored temperatures when this boot has not sampled the ship yet.
+The server tick samples active ships through `EnvironmentHost`. Heat, dose and harm are paced by the simulation tick, so `/voidcraftdev timescale` slows them with everything else; stars are placed by the overworld game time the sky uses. A ship in `voidcraft:space` takes stellar flux, screened by any shelter. A ship in any other dimension is sampled at zero flux and sheds heat. The book is restored from `<world>/voidcraft/environment/ship-<key>.dat` at boot, written every 600 simulation ticks, and written again on shutdown; a restored ship resumes with one sample interval, not the time spent offline. `-Dvoidcraft.environment=off` and a config file that will not parse leave those files untouched. `/voidcraftdev inspect environment <ship>` prints `EnvironmentReport`.
 
-A raised, charged, uncollapsed shield face reserves its environmental watts on its first emitter in P3, before the allocation solve. The sample uses the block those watts bought: six faces at full served power are the tuning's thermal and radiation permille, one face is a sixth of that, and a starved emitter (served below demand) scales the block down. A collapsed face, an empty capacitor, a face with no emitter, or a reservation the power system refused blocks nothing and costs nothing. The watt cost uses the previous sample's solar multiples, so the first interval is free. A warning, strain, or damage hull takes health from sensors, then computers, then life support, on that band's interval, through `ComponentRegistry` with cause `DAMAGE`. The first time a band is seen, the interval waits. Strain, harm, and acute radiation hurt people standing on the ship once a second (half a heart, one heart, two hearts). Notice does not. Hull block energy is not sent: the damage kinds are ray, blast, and contact, and none of them means stellar heat. Reactor heat is left to the reactor's own ledger. Consoles and Lumen are not applied. GitHub issue creation was refused by the integration token (`Resource not accessible by integration`); the phase list lives in `docs/environment-epic.md` until an issue can be opened.
+A raised, charged, uncollapsed shield face reserves its environmental watts on its first emitter in P3, before the allocation solve, at least one watt under any flux. Six faces at full served power are the tuning's thermal and radiation permille, one face is a sixth, and a starved emitter scales the block down. The watt cost uses the previous sample's solar multiples, so the first interval is unprotected. A warning, strain, or damage hull takes health from sensors, then computers, then life support, on that band's interval, through `ComponentRegistry` with cause `DAMAGE`; a struck component is `DEGRADED`, and `DESTROYED` at zero. Hull block energy is not sent: the damage kinds are ray, blast, and contact, and none of them means stellar heat.
+
+Local rigs that build hulls beside Sol to measure flight, gravity or terrain (`space-hold-smoke.sh`, `crew-speed-smoke.sh`, `planet-surface-smoke.py`) run with the kill switch.
 
 ## Performance
 
-A sample is one analytic step per ship, not a block walk. `StellarExposureTest` integrates 64 ships for 200 one-second steps. On 2026-12-17, OpenJDK 21.0.13, that loop took 6912 microseconds and stayed under the test's half-second ceiling. There is no client render pass, so this change does not move client frame time. No server MSPT or heap number is claimed for the live tick yet.
+A sample is one analytic step per ship, not a block walk, plus one distance check per shelter. `StellarExposureTest` integrates 64 ships for 200 one-second steps. On 2026-12-17, OpenJDK 21.0.13, that loop took 6912 microseconds and stayed under the test's half-second ceiling. There is no client render pass, so this change does not move client frame time. No server MSPT or heap number is claimed for the live tick yet.
 
 The 31 Fabric module jars that failed dependency verification were republished with a new signature only. Every class byte matches the copy nested in the still-pinned `fabric-api-0.92.6+1.20.1` bundle. `gradle/verification-metadata.xml` now trusts the new digest as primary and keeps the previous digest. Verification was not disabled.
