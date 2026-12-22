@@ -706,6 +706,55 @@ class TheRecorder(unittest.TestCase):
                 record.keep(pathlib.Path(folder), flight.read_log(fly(Ship())))
 
 
+class TheReadmesTable(unittest.TestCase):
+    def row(self, made, env):
+        rows = load("ship-flight-baseline").table([made]).splitlines()
+        cells = [[cell.strip() for cell in row.strip("|").split("|")] for row in rows if row.startswith("|")]
+        return next(dict(zip(cells[0], row)) for row in cells[2:] if row[1] == env)
+
+    def test_it_says_what_the_recording_says(self):
+        row = self.row(recording(), "space")
+        self.assertEqual(("endeavour", "2,516", "2,436"), (row["ship"], row["mass t"], row["blocks"]))
+        self.assertEqual("4.00", row["forward m/s^2"])
+        self.assertEqual("8.00 / 8.00", row["up / down m/s^2"])
+        self.assertRegex(row["yaw deg/s (s to 90%)"], r"^14\.3 \(1\.\d\)$")
+        self.assertRegex(row["All Stop"], r"^1[56]\.\d s, 2\d\d m$")
+
+    def test_a_ship_that_does_not_stop_is_said_to_be_still_moving(self):
+        self.assertRegex(self.row(recording(), "overworld")["All Stop"], r"^still \d+\.\d m/s after 20 s$")
+
+    def test_a_hull_without_engines_and_one_nobody_could_count(self):
+        row = self.row(recording(engines=0), "space")
+        self.assertEqual("no engines", row["forward m/s^2"])
+        made = recording()
+        made["environments"]["space"]["blocks_counted"] = False
+        self.assertEqual("2,436 laid", self.row(made, "space")["blocks"])
+
+
+class TheCommittedBaseline(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.record = load("ship-flight-baseline")
+        cls.made = {path.stem: flight.load(path) for path in cls.record.OUT.glob("*.json")}
+
+    def test_every_ship_is_recorded_in_both_dimensions_or_says_why_not(self):
+        flown = {(ship, env) for ship, made in self.made.items() for env in made["environments"]}
+        wanted = {(ship, env) for ship in self.record.SHIPS for env in flight.ENVIRONMENTS.values()}
+        self.assertEqual(wanted - flown, set(self.record.GAPS))
+        self.assertEqual(set(), flown - wanted)
+
+    def test_every_number_follows_from_the_samples_kept_beside_it(self):
+        again = {made["ship"]: made for made in self.record.recordings(self.record.OUT)}
+        self.assertEqual(sorted(self.made), sorted(again))
+        for ship, made in again.items():
+            self.assertEqual(self.made[ship], json.loads(json.dumps(made)), ship)
+
+    def test_the_readme_shows_these_recordings(self):
+        readme = (self.record.OUT / "README.md").read_text(encoding="utf-8")
+        for line in self.record.table(self.record.recordings(self.record.OUT)).splitlines():
+            self.assertIn(line + "\n", readme)
+
+
 class TheCompareCommand(unittest.TestCase):
     def run_it(self, *documents):
         with tempfile.TemporaryDirectory() as folder:
