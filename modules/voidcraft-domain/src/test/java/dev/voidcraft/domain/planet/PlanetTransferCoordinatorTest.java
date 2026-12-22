@@ -321,6 +321,35 @@ class PlanetTransferCoordinatorTest {
         assertTrue(rig.coordinator.status(REQUEST.id()).contained());
     }
 
+    /** One snow layer between the count of her blocks and her fence: nothing has moved, so nothing is in doubt. */
+    @Test
+    void aHullThatChangedBeforeHerFenceIsPreparedAgainAndStillCrosses() {
+        Rig rig = new Rig();
+        rig.ports.refusedFences = 2;
+        rig.coordinator.submit(REQUEST);
+        rig.finish();
+        var status = rig.coordinator.status(REQUEST.id());
+        assertFalse(status.contained(), "a changed block must not close the world");
+        assertFalse(status.fatalWorld());
+        assertEquals(Outcome.DESTINATION, status.outcome().orElseThrow());
+        assertEquals(1, rig.ports.engineCalls);
+        assertEquals(3, rig.ports.fences, "prepared and asked for again after each refusal");
+    }
+
+    @Test
+    void aHullThatIsNeverStillIsCancelledWithoutClosingTheWorld() {
+        Rig rig = new Rig();
+        rig.ports.refusedFences = Integer.MAX_VALUE;
+        rig.coordinator.submit(REQUEST);
+        for (int i = 0; i < 1_300; i++) { rig.step(true); }
+        var status = rig.coordinator.status(REQUEST.id());
+        assertFalse(status.contained());
+        assertFalse(status.fatalWorld());
+        assertEquals(Outcome.CANCELLED, status.outcome().orElseThrow());
+        assertEquals(0, rig.ports.engineCalls);
+        assertEquals(Set.of(REQUEST.id()), rig.ports.released);
+    }
+
     @Test
     void oneOperationAndOneAuthoritativeThreadOwnTheCoordinator() throws Exception {
         Rig rig = new Rig();
@@ -593,10 +622,16 @@ class PlanetTransferCoordinatorTest {
             return new Preparation(preparePending ? Progress.PENDING : Progress.READY, Optional.of(FIXTURE), used,
                     Fault.NONE);
         }
+        int refusedFences;
         int fencePendingCalls;
         @Override public Fence fence(Manifest manifest, boolean recovery, TickStamp tick) {
             call("fence", TickPhase.P0_RECONCILE_LIFECYCLE);
             fences++;
+            if (refusedFences > 0) {
+                refusedFences--;
+                // What the ship adapter answers for a hull whose blocks no longer match her count.
+                return new Fence(manifest.request().id(), Progress.REFUSED, REQUEST.expected(), Fault.CONFLICT);
+            }
             if (fencePendingCalls > 0) {
                 fencePendingCalls--;
                 return new Fence(manifest.request().id(), Progress.PENDING, manifest.fenced(), Fault.NONE);

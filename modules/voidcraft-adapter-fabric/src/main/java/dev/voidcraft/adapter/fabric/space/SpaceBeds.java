@@ -1,7 +1,9 @@
 package dev.voidcraft.adapter.fabric.space;
 
+import java.util.Optional;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.block.BedBlock;
 
@@ -32,5 +34,10 @@ public final class SpaceBeds {
             }
             return InteractionResult.SUCCESS;
         });
+    }
+
+    /** What a bed answers in a world where nobody can sleep; empty where beds are vanilla's own business. */
+    static Optional<String> refusal(ResourceLocation dimension) {
+        return dimension.equals(SpaceDimension.ID) ? Optional.of("voidcraft.space.cannot_sleep") : Optional.empty();
     }
 }

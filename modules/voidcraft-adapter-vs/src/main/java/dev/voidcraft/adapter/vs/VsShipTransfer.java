@@ -45,6 +45,8 @@ final class VsShipTransfer implements ShipTransferPort {
         boolean indexesReady(ShipHandle handle);
         void move(VsShipRecord record, Motion destination);
         void release(VsShipRecord record);
+        /** Nothing but the transfer may change her blocks while this is on. Nobody asks for it yet. */
+        default void hold(VsShipRecord record, boolean still) { }
     }
 
     private final Host host;
