@@ -633,6 +633,7 @@ class DerivingTolerances(unittest.TestCase):
 
 
 TOW = "voidcraftdev scenario tow cast at 7000 -60 4000"
+TOW2 = "voidcraftdev scenario tow cast at 5500 -60 4000"
 
 
 class FakeServer:
@@ -644,6 +645,7 @@ class FakeServer:
     def __init__(self, ships):
         self.ships, self.lines, self.coming, self.step, self.tick = ships, [], [], 1000, 5000
         self.sent, self.asked, self.scenario, self.laid = [], 0, None, 0
+        self.space, self.unbuildable = False, None  # where the scenario was started, and one that always fails
         self.standing, self.clock = 0, 0.0
         self.slow = {}  # leg: how many times she is flown on a server at a third of its speed
         self.busy, self.until = {}, 0.0  # leg: for how many seconds from it the server is that slow
@@ -665,7 +667,7 @@ class FakeServer:
 
     def send(self, command):
         self.sent.append(command)
-        command = command.removeprefix("execute in voidcraft:space run ")
+        space, command = command.startswith("execute in"), command.removeprefix("execute in voidcraft:space run ")
         said = command.split()
         if said[:2] == ["voidcraftdev", "ship"] and said[2] in ("spawn", "copy"):
             self.standing += 1
@@ -686,11 +688,16 @@ class FakeServer:
             # Built on the third time of asking, as a real one takes its time.
             self.asked += 1
             state = "RUNNING" if self.asked > 2 else "SETUP"
-            if self.scenario == "dogfight":  # the raider is listed before her blocks are in, and arrives later still
-                if self.asked == 6:
-                    self.out("[DOGFIGHT] Raider arrived 190 m off the Resolute's starboard beam")
+            if self.scenario == self.unbuildable or self.scenario == "dogfight" and self.space and self.asked > 5:
+                return self.out(f"Scenario {self.scenario.upper()} ({self.scenario}, run 1): FAILED, 90 ticks (4.5 s)")
+            if self.scenario == "dogfight":  # the Resolute flies before there is a raider
                 self.out("Scenario DOGFIGHT (dogfight, run 1): RUNNING, 90 ticks (4.5 s)")
-                return self.out("Ships: Resolute=ship#11" + (", Raider=ship#12" if self.asked > 4 else ""))
+                if self.asked == 8:
+                    self.out("[DOGFIGHT] Raider arrived 190 m off the Resolute's starboard beam")
+                return self.out("Ships: Resolute=ship#11" + (", Raider=ship#12" if self.asked > 7 else ""))
+            if self.scenario == "damage-control":
+                self.out(f"Scenario DAMAGE CONTROL (damage-control, run 1): {state}, 90 ticks (4.5 s)")
+                return self.out("Ships: Resolute=ship#11" + (", Raider=ship#12" if self.asked > 1 else ""))
             self.out(f"Scenario TOW (tow, run 1): {state}, 90 ticks (4.5 s)")
             self.out("Ships: USS Cosco=ship#1" if self.scenario == "sandbox"
                      else "Ships: Tug=ship#11, Drone=ship#12, Corvette=ship#13")
@@ -698,7 +705,7 @@ class FakeServer:
             self.scenario = None
             self.out("Cleanup complete: ships, pads, force-loads and the observer were returned.")
         elif said[:2] == ["voidcraftdev", "scenario"]:
-            self.scenario = said[2]
+            self.scenario, self.space, self.asked = said[2], space, 0
             self.out(f"The USS Cosco is yours: {self.laid} blocks, 14 decks" if self.laid else "Starting scenario TOW")
         elif said[:3] == ["voidcraftdev", "ship", "copy"]:
             self.out(f"[SPAWN COPY] Copy of ship#{said[3]} spawned as ship#1 at cell(7000, -58, 4000): 40 components"
@@ -733,6 +740,20 @@ class FakeServer:
                 for _ in range(steps):
                     ship.advance(STEP)
         self.arrive(late=1)
+
+
+    def write_properties(self, fresh):
+        assert fresh
+
+    def start(self):
+        self.out('Done (3.0s)! For help, type "help"')
+
+    def stop(self):
+        self.arrive(late=0)
+        return 0
+
+    def alive(self):
+        return False
 
 
 def began(sent):
@@ -979,16 +1000,37 @@ class TheRecorder(unittest.TestCase):
         orders = [sent for sent in server.sent if not re.search("forceload|status", sent)]
         self.assertEqual([TOW, "voidcraftdev ship copy 13", "voidcraftdev scenario stop"], orders)
 
-    def test_a_hull_that_arrives_while_her_scenario_runs_is_copied_when_she_is_whole(self):
-        # Live: the dogfight ran for eight seconds before there was a raider, and was given up after one look.
+    def test_the_resolute_and_her_raider_are_copied_in_both_dimensions(self):
+        # Live, a dogfight has no raider until the Resolute has flown and come to rest. In space she never does.
         record = load("ship-flight-baseline")
-        for name, asked, number in (("dogfight-resolute", 1, 11), ("dogfight-raider", 6, 12)):
-            server = FakeServer([Ship(name)])
-            with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
-                    unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
-                record.spawn(server, name, "ATMOSPHERE", 0, 900)
-            before = server.sent[:server.sent.index(f"voidcraftdev ship copy {number}")]
-            self.assertEqual(asked, before.count("voidcraftdev scenario status"), name)
+        hulls = {"resolute": 11, "raider": 12}
+        fought = [name for name in record.SHIPS if name.split("-")[-1] in hulls]
+        self.assertEqual(2, len(fought))
+        for name in fought:
+            for env in record.PLACES:
+                server = FakeServer([Ship(name)])
+                with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                        unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+                    record.spawn(server, name, env, 0, 900)
+                self.assertIn(f"voidcraftdev ship copy {hulls[name.split('-')[-1]]}", server.sent, env)
+
+    def test_a_ship_that_cannot_be_built_does_not_cost_the_others_their_flight(self):
+        # Live, one scenario that failed threw away the turn of five ships that already stood.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("drone")])
+        server.unbuildable = "capture"
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(record, "Server", lambda *said, **more: server), \
+                unittest.mock.patch.object(record, "code", lambda: (COMMIT, MODULES)), \
+                unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            refused = record.boot([("capture-corvette", "ATMOSPHERE"), ("tow-corvette", "ATMOSPHERE")], 1, "3G",
+                                  pathlib.Path(folder) / "log")
+        flown, = flight.read_log(server.lines)
+        self.assertEqual("tow-corvette", flown.ship)
+        self.assertEqual(1, len(refused))
+        self.assertIn("capture-corvette's scenario is not built", refused[0])
+        self.assertLess(server.sent.index("voidcraftdev scenario stop"), server.sent.index(TOW2))
 
     def test_a_hull_too_large_to_count_is_recorded_with_the_blocks_her_builder_laid(self):
         record = load("ship-flight-baseline")
