@@ -3,8 +3,10 @@ package dev.voidcraft.adapter.vs;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -45,18 +47,33 @@ public final class VsHeldCrew {
     }
 
     private static volatile Function<ServerPlayer, Optional<Hold>> held = player -> Optional.empty();
+    private static volatile Consumer<MinecraftServer> placing = server -> { };
 
     private VsHeldCrew() {
     }
 
-    /** @param holding what holds a player, the dying and the leaving included */
-    public static void heldBy(Function<ServerPlayer, Optional<Hold>> holding) {
+    /**
+     * @param holding what holds a player, the dying and the leaving included
+     * @param placed puts the server's copy of every held player where their ship now has them
+     */
+    public static void heldBy(Function<ServerPlayer, Optional<Hold>> holding, Consumer<MinecraftServer> placed) {
         held = Objects.requireNonNull(holding, "holding");
+        placing = Objects.requireNonNull(placed, "placed");
+    }
+
+    /**
+     * Valkyrien Skies has moved its ships for this tick, and with them everybody it carries itself.
+     *
+     * @param server the server
+     */
+    public static void shipsMoved(MinecraftServer server) {
+        placing.accept(server);
     }
 
     /** Forgets the hook, once the server has stopped and every player is saved. */
     public static void clear() {
         held = player -> Optional.empty();
+        placing = server -> { };
     }
 
     /** What holds an entity on this server. */

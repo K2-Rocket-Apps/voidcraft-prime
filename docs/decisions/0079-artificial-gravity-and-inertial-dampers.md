@@ -426,8 +426,12 @@ from ships, or in a world without them, unless it says so.
   and that drag is what Valkyrien Skies reads to add a ship's speed to a drop.
 - **Where they log out.** For the same reason a held player's saved position was a world point she had left behind.
   Their place on her deck is now saved with them and given back when they log in, if she is still in that world. It is
-  the feet the server last accepted in her frame, not a world position read through her pose: the two can be from
-  different moments of a tick, 1.7 m apart at 100 m/s.
+  the feet the server last accepted in her frame, not a world position read through her pose, which can be from another
+  moment of the tick.
+- **Where the server has them.** Valkyrien Skies moves its ships at the end of the server's tick, after Fabric's
+  end-of-tick event for players (a development game shuffles that order). Held crew were placed in that event, so until
+  their client's next report the server had them a tick of flight behind her, 5 m at 100 m/s, and what they dropped or
+  shot started there. `MinecraftServerShipsMovedMixin` places them once more when she has moved.
 - **Hunger and travel statistics.** Vanilla measures each movement packet from the server's copy of the player, which
   has already been carried on with her, so ten seconds of sprint at 100 m/s cost several times the hunger. Aboard a
   ship, held or not, `CrewTravel` counts the step between two points of her frame. Riding statistics are unchanged.

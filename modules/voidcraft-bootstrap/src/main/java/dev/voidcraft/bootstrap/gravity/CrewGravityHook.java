@@ -200,6 +200,17 @@ public final class CrewGravityHook {
     }
 
     /**
+     * Valkyrien Skies has moved its ships for this tick. In the game players get, {@link #tick} runs before it does,
+     * so the server's copy of every held player was a tick of flight behind her until their client's next report: 5 m
+     * at 100 m/s. What they dropped or shot meanwhile started there.
+     *
+     * @param server the server
+     */
+    public void shipsMoved(MinecraftServer server) {
+        server.getPlayerList().getPlayers().forEach(this::placeFromReport);
+    }
+
+    /**
      * Which ship's field holds a player now (ADR-0170 Amendment 1 waits for it before letting an arrived hull go).
      *
      * @param player a player

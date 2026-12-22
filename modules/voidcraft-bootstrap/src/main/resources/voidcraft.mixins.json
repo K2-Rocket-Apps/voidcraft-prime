@@ -17,6 +17,7 @@
     "PlayerHeldCrewDropMixin",
     "ProjectileHeldCrewMixin",
     "ServerPlayerDeckPositionMixin",
+    "MinecraftServerShipsMovedMixin",
     "LevelShipObstructionMixin"
   ],
   "injectors": {
