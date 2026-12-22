@@ -1,0 +1,216 @@
+# ADR-0183: Voidcraft replaces Valkyrien Skies with its own ship engine
+
+- **Status:** Direction approved by the repository owner, 2026-12-22, together with Phase 1. Later phases start when the
+  phase before them passes its gate. The record itself still needs the independent review ADR-0002 D8 asks for.
+- **In force in the game:** **not before Phase 8.** Until then the released game needs Valkyrien Skies 2.4.11, and every
+  earlier record listed below still governs the running code. Only the module rules of Phase 1 apply now.
+- **Owning issue:** none is open yet. One must exist before Phase 2 starts, because this repository works from issues.
+- **Verification so far:** `ShipEngineInventoryTest` and `ShipEngineInventoryRulesTest` in `build-tools`, which every
+  `./gradlew build` runs. No engine code exists yet, so nothing here is evidence that the engine works.
+- **Read with:** [the engine rules](../ship-engine-rules.md), [the inventories](../ship-engine-inventory.md).
+
+## Context
+
+ADR-0001 and ADR-0002 made Valkyrien Skies (VS) the moving-structure and physics foundation, behind a Ship API that
+Voidcraft owns. That boundary held. Four things about what is behind it no longer fit the game the owner wants.
+
+1. **A VS ship is a pile of loaded Minecraft chunks.** One Endeavour, whose hull fits in 16 chunk columns, keeps 2,209
+   chunks tracked and 529 fully loaded. A dedicated server with 66 parked ships took 196 ms a step, 175 ms of it Minecraft
+   and VS, against a limit of 50 ms. The goal is about 400 ships.
+2. **Crashes are worked out twice.** VS decides how two hulls bounce. Voidcraft then estimates, a tick later, what should
+   have broken. ADR-0166 found that the default physics backend reports no contacts at all and that no backend reports how
+   hard a contact pushed. So hulls bounce off each other first and break afterwards. Several open reports describe what
+   that looks like: #995, #1006, #1008 and #1015.
+3. **A VS ship cannot be packed up.** It has no export or import, which is what blocks ADR-0105's move between servers. Its
+   one move between worlds holds the server thread for the whole ship, so ADR-0170 lets only 4,096 blocks cross to a planet.
+4. **We repair VS from outside.** Nineteen of Voidcraft's 88 mixins exist only because of it, and records 0080, 0082, 0085,
+   0127, 0145 and 0146 are repairs to one release of it.
+
+## Decision
+
+**D1. Voidcraft writes its own ship engine, and VS leaves the game.** The engine owns hull blocks, motion, contact,
+breaking, splitting, drawing hulls, walking on them, saving them and moving them between worlds and servers. It is written
+from this repository's own rules and tests. No VS code is copied into it.
+
+**D2. The Ship API stays the only door.** Gameplay code keeps talking to the ports in `voidcraft-domain` (`ShipDirectory`,
+`ShipStatePort`, `ShipPhysicsPort`, `ShipBlockPort` and the rest). ADR-0002's rule that only the VS modules may name a VS
+type becomes, after Phase 8, the rule that only the engine modules may name an engine internal.
+
+**D3. One contact rule decides motion and damage together.** A block pushes back only as hard as its material can. Past
+that it breaks. The one push both crushes the block and slows the ship. There is no separate damage estimate afterwards.
+
+**D4. The engine follows [the engine rules](../ship-engine-rules.md).** They settle what is hard to change later: hulls are
+not chunks, ships rest and can be stored, results are identical on any number of threads, other threads read frozen
+copies, commands are messages that expire, and changes arrive as lists.
+
+**D5. One engine per world, never both.** While both exist, a world runs on VS or on the new engine. The new engine stays
+switched off in released builds until Phase 8.
+
+**D6. Every VS patch and every crash file gets a decision before engine code is written.** The three lists under
+`docs/ship-engine-inventory/` hold them. The build fails when a Voidcraft mixin or a production collision source is in no
+list, so new work on the old engine cannot slip past.
+
+**D7. New crash features on the old engine stop.** Pull request #996 is paused and becomes a source of ideas and test
+cases. A crash fix that players need before Phase 8 can still go in on its own.
+
+**D8. Sodium and Iris are the only other mods supported.** VS's patches for Create and the rest are not replaced.
+
+## The ten phases
+
+Each phase has one gate. The next phase does not start until it passes. Phase 3 is the go or no-go point: if it fails, the
+work stops, VS stays, and the owner decides what happens next.
+
+| Phase | What it delivers | Gate |
+|---|---|---|
+| 1. Clean start | This record, the lists, only the VS modules know VS exists, recordings of how ships fly today | Full test run is green and the game plays the same |
+| 2. Crash lab | The contact solver, outside Minecraft | All 406 ship pairs at random angles: none passes through another without breaking what it hits, hulls drive in instead of bouncing, resting ships lie still, and 10,000 crash-filled steps give the same result on 1, 2, 4 and 8 threads |
+| 3. First flight without VS | Two Endeavours fly, crash and carry two players in a build without VS | The owner flies the crash and says it feels real, two players pass every aboard test, and 66 parked ships hold 20 ticks a second |
+| 4. Full engine | Every ship and every crew action, our own assembler and commands | The same flight and crew tests pass on both engines, and Voidcraft stays within 25 ms a tick with 100 ships loaded |
+| 5. Crashes hit the whole ship | Power, air, engines, shields, wrecks, crew and repair follow a crash at once | A crashed Endeavour has the right power, air and damage before and after a reload, and those systems' tests pass |
+| 6. The world and fleets | Ground, water, mobs and weather react to ships; many ships at once | Every row of the world table has a passing test, and 400 ships, 40 of them awake, hold 20 ticks a second for two hours on the R710 |
+| 7. Feel | Real weights, thrust and ground strength | The owner likes how each ship flies and hits |
+| 8. Remove VS | Worlds converted, both VS modules and the dependency deleted | The game starts on a machine that never had VS, and converted copies of the owner's worlds survive a full playtest |
+| 9. Earth to space, no loading screen | One unbroken view across worlds | Two players cross both ways with no freeze over a tenth of a second and the same speed and damage on both sides |
+| 10. Space across servers | A ship and crew move to a region on another server | Two players jump 100 times and nothing is lost or copied, even when a server is killed in the middle |
+
+The full Phase 2 gate also sets numbers for how deep hulls drive in, how fast they may part, how far blocks may overlap and
+how much of the damage must have slowed a ship. They belong in the Phase 2 issue as acceptance criteria.
+
+## Earlier records this changes
+
+"Superseded" means the clause stops applying at that phase. "Amended" means its intent stays and the VS half of it goes.
+"Carried over" means the engine has to keep the behaviour. A record not listed here is unchanged. Record numbers 0146,
+0169 and 0179 are each used by two files, so those are named.
+
+### Foundation, boundaries and threads
+
+| Record | Clause | Change | Phase |
+|---|---|---|---|
+| 0001 | VS, VS Core, Krunch and Kotlin rows, the VS repositories, public-API boundary, backends and native limits | Superseded. Minecraft, Fabric, Java, locks and checksums stay | 8 |
+| 0002 | D1, the two VS adapter modules and the `VS_*` rules | Superseded by engine modules under the same kind of rule. The VS modules are deleted | 8 |
+| 0002 | D2, P0 reads the ships VS has loaded | Amended: P0 reads the engine's ordered events. The order P0 to P10 stays | 3 |
+| 0002 | D3, the physics thread belongs to VS, one step behind, results dropped and repaired | Superseded: the engine owns its workers and publishes whole, consistent steps | 3 |
+| 0002 | D4, unloading is inferred because VS reports none | Amended: the engine reports every load, rest, store and removal | 3 |
+| 0002 | D7, the matrix rows that give motion, transforms, collision, mass and block access to VS | Superseded: the engine owns them | 8 |
+| 0003 | D3, the half of a tick left for "Minecraft, Valkyrien Skies and the rest" | Amended: engine work on the server thread counts in Voidcraft's half. No budget number changes | 3 |
+| 0004, 0128 | The VS licence sections | No longer apply once nothing depends on VS | 8 |
+| 0005 | D1 to D5: qualified VS target, three backends, lifecycle rules, no split event | Superseded | 8 |
+| 0006 | D5, block reads go through loaded shipyard chunks | Amended: reads come from ship sections. Writes stay one atomic plan in P8 | 3 |
+| 0006 | D6, a claim is not proof of occupied blocks | Superseded: the engine answers which ship holds a cell | 3 |
+| 0006 | D7, one force per ship per tick | Carried over, with 0167's expiry and the one-time push of 0179 (kinetic shield) | 3 |
+| 0006 | "Valkyrien Skies inventory" | Superseded. D1 to D4, D8 and D9 stay | 8 |
+| 0007 | The whole live adapter, D1 to D6 | Superseded. Its shared contract tests are carried over and must pass on the engine | 8 |
+| 0008 | D5, nothing can trigger the split policy; the per-world map from ship key to VS id | Superseded: the engine splits ships and gives globally unique ids | 4 |
+| 0011 | D3, three backends; the VS cadence findings | Superseded. D1, D2 and D4 (units, torque, refusing bad input) stay | 8 |
+| 0020, 0032, 0033 | D7, D5 and the wiring that assume no split event | Amended: a split arrives as an event and those systems follow it | 5 |
+
+### Ships in the world, creation and capital hulls
+
+| Record | Clause | Change | Phase |
+|---|---|---|---|
+| 0024 | D1, D2 and D4, ships are made with VS's assembler item | Superseded by our own assembler. D5, refuse rather than harm a world, stays | 4 |
+| 0025 | D7's VS transition adapter, D9's gravity through `vs_dimension_parameters` | Amended. One space dimension and its sectors stay | 6 |
+| 0026 | D2 and D5, finding a block's ship by shipyard position | Amended: the engine answers it | 3 |
+| 0030 | All of it, keeping shipyard chunks loaded | Superseded: a hull has no chunks | 8 |
+| 0069 | D2, D3 and D5, loading a hull's shipyard chunks in slices, reading her by chunk section, and the claim size | Superseded. A hull still arrives as a stream of sections (D1) | 4 |
+| 0080, 0082, 0085 (D1), 0127, 0145, 0146 (ship-data delta) | Repairs to VS's packets, drag, particles, chunk lists, player identity and delta | Superseded with the thing they repair | 8 |
+| 0097 | D1, hold a capital hull still while she is built | Carried over as an engine hold. D3 and D4's shipyard loading is superseded | 4 |
+| 0109 | D11, a tracked vessel is found through VS | Amended. D7's chunk tickets stay for blocks built in the world | 4 |
+| 0111 | D4 and D5, the assembler item, `/vs delete` and loaded chunks while building | Amended | 4 |
+| 0110 | D9, clamps and friction at release | Amended: the contact rule has to hold her | 4 |
+| 0113 | The reason that depends on where VS centres the shipyard | No longer applies. The height stays | 8 |
+| 0120 | D3, roster limits that come from VS bugs | Amended: measured again on the engine | 6 |
+| 0122 | D6, a reset that cannot be told about a disassembled ship | Amended: the engine reports it | 4 |
+| 0124 | D3's turn through `/vs teleport`, D4's residency of a ship outside, D7's purge of saved shipyards | Superseded. A verified clean reset is carried over | 4 |
+| 0160 | D1, owner is whoever used VS's assembler | Amended: the owner is whoever used ours | 4 |
+| 0162 | VS as a library input of the protected jar | Superseded | 8 |
+
+### Crew, drawing and systems that ride a ship
+
+| Record | Clause | Change | Phase |
+|---|---|---|---|
+| 0023, 0042, 0073 | VS ids and shipyard positions sent to clients | Amended: ship id and ship-local position | 4 |
+| 0058, 0089 | Test staging that names VS commands or costs | Amended | 4 |
+| 0059 | D3, hull motion is not slowed with the simulation | Superseded: the engine can run slowly on purpose | 4 |
+| 0060, 0065, 0083 | Passes hooked around VS's drawing | Amended: hull drawing is ours, and the pass order is settled again | 4 |
+| 0072, 0081 | Joints rejected because VS joints were unusable; weights used for tow limits | Amended. One frame per ship and D1 stay; the weights change with real ones | 5, 7 |
+| 0076 | The reason that VS cannot carry a ship inside a ship | No longer applies. A docked craft stays a shell of blocks in her carrier | 5 |
+| 0079 | The clauses about VS dragging players, and Amendment 1's checks around it | Amended. The crew standing on the deck at any angle is carried over | 3 |
+| 0107 | D1's notes on VS drag in space | Amended | 4 |
+| 0129 | D2, the seat entity in the shipyard; D5; Amendment 2's camera order | Amended: the seat is fixed to a ship-local cell | 3 |
+| 0146 (appearance tool) | D1, D4 and D5, looks stored in shipyard chunks | Amended: a hull's looks travel with her sections. World blocks do not change | 4 |
+| 0148 | D10 to D12, hiding ships through VS render events and Sodium internals | Amended: our own drawing asks whether a ship is hidden | 4 |
+| 0152, 0172 | Amendment 16's destination tickets; how a drone finds cargo by shipyard extent | Amended | 5 |
+
+### Contact and collision
+
+| Record | Clause | Change | Phase |
+|---|---|---|---|
+| 0161 | D1 to D6, the owner's answers | Carried over. D7's two-ship coordinator, Amendment 1 and D4's note that VS still stops the bodies are superseded | 5 |
+| 0164 | The hull surface index | Amended: built from ship sections and their versions | 3 |
+| 0166 | What VS reports about contacts | Kept as history. D1 to D6, the witness and the backend policy, are superseded | 8 |
+| 0167 | D1 to D5, frames expire on a stalled server | Carried over exactly. The VS mechanism goes | 3 |
+| 0169 (contact episodes) | D1 to D10 | Superseded: one solver, one group, one result. Applying work exactly once and all-or-nothing commits are carried over | 5 |
+| 0175 | The material profiles | Amended into one table of strength, weight and grip | 2 |
+| 0177 | Contact damage planned on the server | Amended: the plan comes from the solver. The commit rules stay | 5 |
+| 0178 | Protection and who is to blame | Carried over | 5 |
+| 0179 (collision mass feedback) | All of it: leave the VS solver's velocities alone, read the new weight a step later | Superseded: weight, balance and motion change with the broken blocks, in the same step | 5 |
+| 0179 (kinetic shield) | The law, the exemptions and the one-time push | Carried over. The shield becomes a contact inside the solver | 5 |
+
+Records 0180 to 0182 exist only on unmerged branches today. If pull request #996's 0181 and 0182 were merged, this record
+would supersede both.
+
+### Planets, warp and several servers
+
+| Record | Clause | Change | Phase |
+|---|---|---|---|
+| 0102, 0104 | Who owns what in a cluster, player handoff | Unchanged; Phase 10 follows them | 10 |
+| 0103 | Universe address and fences (proposed) | Used by the engine rules for region plus local position | 10 |
+| 0105 | Moving a ship between servers, blocked because VS cannot export one | Unblocked by the engine's ship package. Its rules stay | 10 |
+| 0163, 0170 | The VS move underneath a planet crossing; the limit of 4,096 blocks in 16 columns | Superseded. The records, stages and crash recovery are carried over | 6, 9 |
+| 0171 | D1, two VS moves through a corridor | Amended. The state machine and its orders stay | 6, 9 |
+| 0176 | D6, gravity through `vs_dimension_parameters` | Amended | 6 |
+
+## Choices the plan assumes
+
+The owner can change these at any time. They are recorded so that nobody mistakes them for measurements.
+
+- Broken-off sections become real wrecks in the first release. Snapping a ship in half goes in only if a rule is found under
+  which ships at rest never break.
+- A crash too big for its share of a tick runs in slow motion until it is done.
+- Strakes and bigger ships do not cross to planets before Phase 9. Capital ships land on rock and pads, not on soil.
+- A crash can kill crew once the dampers are overwhelmed. Armour weighs more than glass from Phase 7.
+- A holed ship floods and sinks. Sealed rooms stay dry.
+- The 400 ships are Endeavour size or smaller with up to four capitals, and about 40 are in use at once.
+
+## Consequences
+
+- Voidcraft takes on a large piece of work that VS does today: storage, contact, networking, drawing and walking on hulls.
+  The biggest unknown is drawing a moving ship and walking on it, which is why Phase 3 comes before the large build.
+- Two engines exist side by side from Phase 3 to Phase 8. Every flight and crew test has to run on both.
+- Worlds have to be converted once, in Phase 8, from copies. The last version with VS has to stay available to go back to.
+- Issues and records written against VS stay true for the released game until Phase 8, so they are not closed by this one.
+- Work already in progress may meet this one: terrain LOD (#1004) touches drawing, and #1016 makes parked ships cheaper on
+  VS. Each is decided on its own.
+
+## Rejected options
+
+- **Keep VS and keep repairing it.** The chunk cost is how VS stores a ship. It cannot be tuned away from outside, and a
+  patch per symptom is what led to six repair records.
+- **Fork VS.** It brings the shipyard, the closed physics library and patches for mods we do not support, and it leaves the
+  crash worked out twice.
+- **Keep VS for flight and take over only crashes**, which is what pull request #996 does. Its solver has to imitate one
+  backend's step, handles one prepared pair or one ship on soil at a time, and hands the ships back afterwards. The chunk
+  cost stays.
+- **Use another physics library.** Libraries of rigid bodies separate shapes. They have no notion of a contact that is only
+  as strong as the block behind it, and the game would again compare two answers.
+- **Switch in one step.** Without a small first flight, the riskiest part would be found out last.
+
+## What was checked, and what was not
+
+- The VS jar's patch counts were read from the pinned 2.4.11 jar. See [the inventories](../ship-engine-inventory.md).
+- The chunk and step times come from one 4-core cloud machine with no players, mostly one run for each count. Their raw data
+  is not in this repository. The R710 has not been measured for this.
+- The clauses above were read in the records themselves. A record that mentions VS only in passing is not listed.
+- **Review:** no independent review has been done yet. This line has to be replaced with who reviewed it and what they found
+  before the status can say accepted.
