@@ -139,6 +139,9 @@ class WarpAudienceTest {
         }
 
         List<Message> tick() {
+            // As WarpRuntime.noticeLost: she is recovered from where she is found, if she is.
+            ships.forEach(ship -> ship.recovering |= hulls.lost(ship.key, now, ship.state,
+                    ship.moving || ship.loaded));
             List<Bubble> bubbles = ships.stream().map(ship -> ship.bubble(hulls, now)).toList();
             List<Message> told = audience.tick(now++, people.values(), bubbles, key -> ships.stream()
                     .filter(ship -> ship.key.equals(key)).findFirst()

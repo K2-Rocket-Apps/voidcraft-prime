@@ -253,6 +253,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<ShipKey, PendingMove> pendingMoves = new LinkedHashMap<>();
     private final Map<ShipKey, Settling> settling = new LinkedHashMap<>();
     private final Map<ShipKey, Boolean> recovering = new LinkedHashMap<>();
+    /** The engine's id of each ship this run lost in transit, so it can be asked whether it still has her at all. */
+    private final Map<ShipKey, Long> lostIds = new HashMap<>();
     private final Map<UUID, ShipKey> placeOnJoin = new LinkedHashMap<>();
     private final List<Overboard> overboard = new ArrayList<>();
     private final Map<ShipKey, WarpFacts> lastFacts = new HashMap<>();
@@ -1127,6 +1129,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param tick the tick
      */
     public void p8(TickStamp tick) {
+        noticeLost();
         recover();
         for (Map.Entry<ShipKey, WarpEffect.MoveToLanePoint> retry : List.copyOf(laneRetry.entrySet())) {
             Optional<ShipHandle> handle = ships.directory().resolve(retry.getKey()).value();
@@ -1195,6 +1198,30 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         checkBubbles();
         placeRejoined();
         crew.settle(server);
+    }
+
+    /**
+     * A ship in transit, or being taken out of it, whom the engine no longer has active and is not moving (deleted by a
+     * command, or by her last block) is recovered as after a crash, from where she is found. Until she is, nobody is
+     * aboard her: her riders are told so in this tick (ADR-0171 Amendment 7).
+     */
+    private void noticeLost() {
+        for (WarpRecord record : List.copyOf(records.values())) {
+            ShipKey ship = record.ship();
+            if (!record.state().inWarp() || recovering.containsKey(ship)) {
+                continue;
+            }
+            boolean answered = settling.containsKey(ship) || pendingMoves.containsKey(ship)
+                    || ships.directory().resolve(ship).value().flatMap(h -> ships.state().frameOf(h).value())
+                            .isPresent();
+            if (hulls.lost(ship, server.getTickCount(), record.state(), answered)) {
+                ships.engineIdFor(ship).or(() -> Optional.ofNullable(clientIds.get(ship)))
+                        .ifPresent(id -> lostIds.put(ship, id));
+                recovering.put(ship, true);
+                LOGGER.warn("WARP-LOST ship={} state={} engine_ship={}: the engine has no pose for her", ship,
+                        record.state(), lostIds.get(ship));
+            }
+        }
     }
 
     private void enter(PendingMove move) {
@@ -1519,9 +1546,56 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private void fallOut(ShipKey ship, WarpRecord record, Rider rider, Entity entity, ServerLevel level) {
         int reached = WarpMachine.reachedAt(record, clock);
         WarpLeg leg = record.leg().orElseThrow();
-        Optional<WorldPoint> point = lanePoint(ship, leg, Math.min(999, reached), false);
+        Optional<WorldPoint> point = putOnLane(ship, leg, reached, entity, level);
         if (point.isEmpty()) {
             return;
+        }
+        WorldPoint at = point.get();
+        overboard.add(new Overboard(ship, rider.name(), leg.lane(), leg.from(), reached, at, clock));
+        // Issue #43: MAN OVERBOARD, for everyone still aboard, and the star map marks where.
+        sources.overboardAlert().accept(ship);
+        tellCrew(ship, String.format(Locale.ROOT, "MAN OVERBOARD: %s fell out of the bubble %d%%"
+                + " of the way from %s to %s. Their position is marked on the star map.", rider.name(), reached / 10,
+                leg.fromName(), leg.toName()));
+        if (overboard.size() > 256) {
+            overboard.remove(0);
+        }
+        LOGGER.info("WARP-OVERBOARD ship={} rider={} reached={} at={}", ship, rider.name(), reached, at);
+    }
+
+    /**
+     * Whom a ship that no longer exists had with her: they are at rest in a corridor nothing else ever enters, so they
+     * are put out on her lane as if they had fallen from her bubble. She has no crew left to tell.
+     */
+    private void leaveOnLane(ShipKey ship, WarpRecord record) {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level == null || record.leg().isEmpty()) {
+            return;
+        }
+        int reached = record.state() == State.TRANSIT ? WarpMachine.reachedAt(record, clock)
+                : record.reachedPermille();
+        for (Rider rider : rosters.getOrDefault(ship, List.of())) {
+            Entity entity = rider.player() ? server.getPlayerList().getPlayer(rider.id())
+                    : level.getEntity(rider.id());
+            // A rider goes with what it rides, but her own seats went with her.
+            boolean held = entity instanceof ServerPlayer player
+                    ? ships.shipMountedBy(player).filter(seat -> !seat.equals(ship)).isPresent()
+                    : entity != null && entity.isPassenger();
+            if (entity == null || held || entity.level() != level || !entity.isAlive()
+                    || entity.getX() < CORRIDOR_X - AT_TARGET_METRES
+                    || entity.getZ() < CORRIDOR_Z - AT_TARGET_METRES) {
+                continue;
+            }
+            putOnLane(ship, record.leg().get(), reached, entity, level).ifPresent(at -> LOGGER.info(
+                    "WARP-STRANDED ship={} rider={} reached={} at={}", ship, rider.name(), reached, at));
+        }
+    }
+
+    /** Puts someone out of the corridor at a point of her lane, at rest, and tells them where they are. */
+    private Optional<WorldPoint> putOnLane(ShipKey ship, WarpLeg leg, int reached, Entity entity, ServerLevel level) {
+        Optional<WorldPoint> point = lanePoint(ship, leg, Math.min(999, reached), false);
+        if (point.isEmpty()) {
+            return point;
         }
         WorldPoint at = point.get();
         if (entity instanceof ServerPlayer player) {
@@ -1535,16 +1609,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             entity.teleportTo(at.x(), at.y(), at.z());
             entity.setDeltaMovement(0, 0, 0);
         }
-        overboard.add(new Overboard(ship, rider.name(), leg.lane(), leg.from(), reached, at, clock));
-        // Issue #43: MAN OVERBOARD, for everyone still aboard, and the star map marks where.
-        sources.overboardAlert().accept(ship);
-        tellCrew(ship, String.format(Locale.ROOT, "MAN OVERBOARD: %s fell out of the bubble %d%%"
-                + " of the way from %s to %s. Their position is marked on the star map.", rider.name(), reached / 10,
-                leg.fromName(), leg.toName()));
-        if (overboard.size() > 256) {
-            overboard.remove(0);
-        }
-        LOGGER.info("WARP-OVERBOARD ship={} rider={} reached={} at={}", ship, rider.name(), reached, at);
+        return point;
     }
 
     /** A player as the crew rule sees them this tick. */
@@ -1739,6 +1804,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             // The tickets that loaded her stay until her warp ends (a resumed transit or a placement needs her
             // loaded until she is moved); every ending releases them.
             recoveryLoads.remove(ship);
+            lostIds.remove(ship);
             LOGGER.info("WARP-RECOVER ship={} state={} stage={} seen={} action={}: {}", ship, record.state(),
                     journal.stage(), seen, decision.action(), decision.reason());
             Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
@@ -1801,6 +1867,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                             Optional.empty(), journal.moveGeneration()));
                 }
                 case QUARANTINE -> {
+                    if (seen == WarpRecovery.Seen.GONE) {
+                        leaveOnLane(ship, record);
+                    }
                     cleanUp(ship);
                     records.put(ship, settled(record, State.QUARANTINED, decision.cause()));
                 }
@@ -1925,6 +1994,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private WarpRecovery.Seen observe(ShipKey ship, WarpJournal journal) {
         Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
         if (handle.isEmpty()) {
+            Long lostId = lostIds.get(ship);
+            if (lostId != null && !ships.knownEngineIds().contains(lostId)) {
+                return WarpRecovery.Seen.GONE;
+            }
             if (ships.transfers().handleOf(ship).isPresent()) {
                 return WarpRecovery.Seen.UNKNOWN;
             }

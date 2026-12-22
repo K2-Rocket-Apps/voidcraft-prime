@@ -2,6 +2,7 @@ package dev.voidcraft.domain.warp;
 
 import dev.voidcraft.domain.warp.WarpCrew.Hull;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.Warp.State;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -17,7 +18,8 @@ import java.util.Optional;
  * larger while she flies and for {@link #LAG_TICKS} after she stops: exactly her bubble at rest, and so for the last
  * two and three quarter seconds of a spin-up, which holds her still.
  * <li>Her pose may go unpublished for a tick or two while the engine is busy. The last one stands for
- * {@link #MEMORY_TICKS}; after that she is not there and nobody is aboard her.
+ * {@link #MEMORY_TICKS}; after that she is not there and nobody is aboard her. A ship in transit holds her crew
+ * whatever their positions read, so for her {@link #lost} says when that ends.
  * </ul>
  *
  * <p>Not thread safe; the server thread owns it.
@@ -35,6 +37,8 @@ public final class WarpHulls {
     private record Seen(Hull hull, long at, double flying, long flyingAt) { }
 
     private final Map<ShipKey, Seen> seen = new HashMap<>();
+    /** The tick each ship in transit was first not answered for, while she still is not. */
+    private final Map<ShipKey, Long> missing = new HashMap<>();
 
     /**
      * @param ship a ship
@@ -58,6 +62,25 @@ public final class WarpHulls {
         Hull hull = new Hull(published.get().frame(), published.get().extent(), flying);
         seen.put(ship, new Seen(hull, now, flying, flyingAt));
         return Optional.of(hull);
+    }
+
+    /**
+     * Whether a ship in the corridor, or being taken out of it, is not there any more: deleted, or no longer active.
+     * Her riders are hers by her roster and not by where they stand, so without this they would be told of her tunnel
+     * for as long as they stay online. Asked once a tick; where she is has then to be observed again, as after a crash.
+     *
+     * @param ship a ship
+     * @param now the server tick
+     * @param state where her drive is
+     * @param answered whether the engine has her pose, or is moving her
+     * @return true once she has not been answered for longer than {@link #MEMORY_TICKS}
+     */
+    public boolean lost(ShipKey ship, long now, State state, boolean answered) {
+        if (answered || state != State.TRANSIT && state != State.DROPPING_OUT && state != State.ARRIVING) {
+            missing.remove(ship);
+            return false;
+        }
+        return now - missing.computeIfAbsent(ship, ignored -> now) >= MEMORY_TICKS;
     }
 
     /**
