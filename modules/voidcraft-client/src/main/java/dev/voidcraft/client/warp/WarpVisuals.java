@@ -37,6 +37,14 @@ public final class WarpVisuals {
     public static final long OPEN_NANOS = 400_000_000L;
     /** How long the streaks take to collapse back into stars at drop-out. */
     public static final long COLLAPSE_NANOS = 1_200_000_000L;
+    /**
+     * How long the way out of a warp is on screen, from the tunnel's last record: the bore has gone by after a second
+     * and a half, and the last broken block a little later ({@link WarpConductor}). Once begun it runs to its end,
+     * whatever the server says next or does not say, unless its player leaves her.
+     */
+    public static final long EXIT_NANOS = 2_200_000_000L;
+    /** How long a charge or a spin-up that was stood down takes to go. */
+    public static final long LET_GO_NANOS = 800_000_000L;
     /** How long a flash takes to fade. */
     public static final long FLASH_NANOS = 700_000_000L;
 
@@ -141,6 +149,31 @@ public final class WarpVisuals {
         stoodDown = false;
         beforeLeaving = report;
         leftAt = 0;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // What the conductor is fed (WarpConductor): the same records and the same clock, as a stage and its seconds.
+
+    /** The stages of what the crew see round them. */
+    public enum Stage {
+        /** Nothing is shown. */
+        NONE,
+        /** The walls are placed as the field fills. */
+        CHARGE,
+        /** The three seconds before the shot. */
+        SPIN,
+        /** The shot and the trip. */
+        TRANSIT,
+        /** The way out. */
+        EXIT
+    }
+
+    /**
+     * @param now the clock
+     * @return what the crew see round them now. Not worked out yet.
+     */
+    public Stage stage(long now) {
+        return Stage.NONE;
     }
 
     /**
