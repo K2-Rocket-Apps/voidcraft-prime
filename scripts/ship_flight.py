@@ -261,8 +261,9 @@ def read_log(lines, whole=True):
             tick = re.search(r"\(tick (\d+)\)$", text)
             block["tick"] = tick and int(tick.group(1))
         elif text.startswith("3 allocation: "):
-            engines = re.search(r" feasible=(\d+)", text)
-            block["engines"] = engines and int(engines.group(1))
+            engines = re.search(r" feasible=(\d+) excluded=(\d+)", text)
+            if engines:  # less than none when she has engines and can use none of them
+                block["engines"] = int(engines.group(1)) or -int(engines.group(2))
         elif text.startswith("2-5 propulsion: no solve"):
             block["tick"] = block["engines"] = 0  # no engine for a solve to name a tick
         elif text.startswith("6 physics consumed: "):
@@ -298,8 +299,14 @@ def read_log(lines, whole=True):
 # ------------------------------------------------------------------------------------------------- measuring a flight
 
 def answers(flight):
-    """Whether she has an engine the Helm can use, at any time in the flight."""
-    return any(sample.engines for samples in flight.legs.values() for sample in samples)
+    """Whether she has an engine the Helm can use, at any time in the flight.
+
+    :raises BadRecording: when she has engines and none of them ever worked, which says nothing of how she flies
+    """
+    engines = [sample.engines for samples in flight.legs.values() for sample in samples]
+    if engines and max(engines) <= 0 and min(engines) < 0:
+        raise BadRecording(f"{flight.what}: {-min(engines)} engines and never power for one")
+    return any(engine > 0 for engine in engines)
 
 
 def _pace(timed):

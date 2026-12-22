@@ -167,6 +167,7 @@ def build(server, name, env, prefix, at, timeout):
     original = None
     if name in CASTS:
         original = stage(server, name, f"{prefix}voidcraftdev scenario ", at, timeout)
+        cores, vertical = crew_settings(server, CASTS[name][1], original, since)
     if name == "cosco":
         return laid(server, Subject(name, env, int(original)), since)
     server.send(f"voidcraftdev ship copy {original}" if original else
@@ -177,10 +178,41 @@ def build(server, name, env, prefix, at, timeout):
     if not found.group(1):
         raise Failed(f"{name} in {env}: {found.string}")
     if original:
+        set_alike(server, int(found.group(1)), cores, vertical)
         since = server.mark()
         server.send("voidcraftdev scenario stop")
         expect(server, r"Cleanup complete", 120, since, f"{name}'s scenario was not cleaned up")
     return laid(server, Subject(name, env, int(found.group(1))), since)
+
+
+def crew_settings(server, hull, number, since):
+    """What a scenario's crew set on a hull, which is not in her blocks: how many warp cores have what cap, and how Up
+    and Down fly."""
+    cores = server.wait(rf"\] {hull}: engineer set (\d+) warp cores to their coolable line \((\d+) W", 2, since)
+    since = server.mark()
+    server.send(f"voidcraftdev inspect flight {number}")
+    return cores and cores.groups(), expect(server, r"1a nav: .* vertical=(\w+)", 60, since,
+                                            f"nothing says how the {hull} flies Up").group(1)
+
+
+def set_alike(server, number, cores, vertical):
+    """Set a copy as the crew had set the original, before her cores overheat and shut down (#241)."""
+    if cores:
+        since = server.mark()
+        server.send(f"voidcraftdev inspect component {number} voidcraft:power/generator")
+        server.send(f"voidcraftdev inspect flight {number}")
+        expect(server, "1a nav: ", 60, since, f"no answer from ship#{number}")  # after the last component's line
+        standard = [found.group(1) for found in (re.search(
+            r"component#(\d+) voidcraft:power/generator (?!class=)", line) for line in server.lines[since:]) if found]
+        if len(standard) != int(cores[0]):
+            raise Failed(f"the copy has {len(standard)} standard warp cores, and the engineer capped {cores[0]}")
+        for core in standard:
+            since = server.mark()
+            server.send(f"voidcraftdev reactor settarget {number} {core} {cores[1]}")
+            expect(server, rf"setTarget component#{core} -> {cores[1]}W: ok, value=RUNNING", 60, since,
+                   f"warp core {core} of ship#{number} was not capped")
+    if vertical != "FINE":  # every Helm's default
+        server.send(f"voidcraftdev helm {number} vertical {vertical.lower()}")
 
 
 def laid(server, subject, since):
