@@ -77,6 +77,30 @@ class EnvironmentSourcesTest {
         assertEquals(0, sample(90_000, 0, 0, 0, worlds).context().shadowPermille(), "in front of it");
     }
 
+    @Test
+    @DisplayName("a flare on a faint distant star is not this ship's flare")
+    void distantFlareIsNotOurs() {
+        var flaring = new dev.voidcraft.model.environment.FlareStatus(
+                SOL, FlareStatus.Stage.ACTIVE, 100L, 1_500, 4_000);
+        var far = new StellarExposure.StarSight(SOL, 696_000_000L, 1.0e9, 0, 0, 100_000L, 1.5, 4.0,
+                Optional.of(flaring));
+        var near = new StellarExposure.StarSight(new CelestialKey("voidcraft", "centauri"), 600_000_000L,
+                50_000, 0, 0, 100_000L);
+        StellarExposure sample = StellarExposure.sample(0, 0, 0, java.util.List.of(far, near),
+                StellarCatalog.builtIn());
+        assertEquals(Optional.empty(), sample.context().flare());
+    }
+
+    @Test
+    @DisplayName("the shadow is how much of the star is covered, flare or no flare")
+    void shadowDuringAFlare() {
+        EnvironmentWorlds worlds = worlds(Map.of(PLANET, BELTED),
+                Map.of(SOL, new SolarFlare(SOL, 10_000, 9_000, 400, 600, 1_500, 4_000)));
+        int quiet = sample(110_000, 1_045, 0, 100, worlds).context().shadowPermille();
+        assertEquals(500, quiet, 15);
+        assertEquals(quiet, sample(110_000, 1_045, 0, 1_300, worlds).context().shadowPermille());
+    }
+
     static StellarExposure sample(double x, double y, double z, long tick, EnvironmentWorlds worlds) {
         return StellarField.exposure(x, y, z, registry(), tick, LAYOUT, StellarCatalog.builtIn(), worlds);
     }

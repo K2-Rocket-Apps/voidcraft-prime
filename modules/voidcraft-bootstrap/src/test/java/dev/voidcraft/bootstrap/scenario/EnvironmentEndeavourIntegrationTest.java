@@ -90,6 +90,7 @@ class EnvironmentEndeavourIntegrationTest {
         assertEquals(0, bare.thermalBlockPermille());
         assertEquals(ThermalBand.WARNING, bare.hullBand(), bare.toString());
         assertTrue(bare.hottestCelsius() > 40.0, "her rooms have warmed through the hull: " + bare);
+        assertTrue(bare.hottestCelsius() < bare.hullCelsius() - 5.0, "and the cooling loops cool them too: " + bare);
         assertTrue(bare.hullCelsius() > shielded.hullCelsius() + 10.0);
         assertTrue(damagedSensors(harness, ship) > 0, "prolonged warning heat costs a sensor");
         assertTrue(bare.interiorCelsius() < bare.hullCelsius() - 5.0,

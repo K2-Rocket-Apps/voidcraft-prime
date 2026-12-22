@@ -35,6 +35,8 @@ class HullSurveyTest {
                 ? ARMOR : PLATE), catalog, 400).orElseThrow();
         assertTrue(mixed > 400 && mixed < 720, "mixed " + mixed);
         assertEquals(OptionalInt.empty(), HullSurvey.attenuation(HULL, cell -> Optional.empty(), catalog, 400));
+        assertEquals(OptionalInt.of(950), HullSurvey.attenuation(HULL, cell -> Optional.of(ARMOR), catalog, 950),
+                "armour never stops less than the configured hull");
 
         AtomicInteger reads = new AtomicInteger();
         BlockRegion huge = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(999, 999, 999));

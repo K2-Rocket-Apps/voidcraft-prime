@@ -38,6 +38,10 @@ class EnvironmentHullStrikeTest {
         assertEquals(EnvironmentHullStrike.TRAVEL_CELLS, request.maxTravelCells());
         assertEquals(0, request.blastRadiusCells());
         assertEquals(100.0 - EnvironmentHullStrike.OFFSET_METRES, request.impact().x(), 0.0);
+        DamageRequest sunward = EnvironmentHullStrike.request(ship, 3L, frame, 30, 10L,
+                Optional.of(new dev.voidcraft.model.space.WorldVector(0.0, 0.0, 1.0)));
+        assertEquals(-20.0 + EnvironmentHullStrike.OFFSET_METRES, sunward.impact().z(), 0.0);
+        assertEquals(-1.0, sunward.incoming().orElseThrow().z(), 0.0);
         assertTrue(request.incoming().orElseThrow().x() > 0.0);
         assertThrows(IllegalArgumentException.class, () -> new DamageRequest(
                 ship, 3L, WorldPoint.ORIGIN, WorldPoint.ORIGIN, Optional.empty(), 30, 10,

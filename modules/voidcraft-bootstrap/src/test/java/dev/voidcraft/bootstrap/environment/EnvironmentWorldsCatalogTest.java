@@ -32,6 +32,24 @@ class EnvironmentWorldsCatalogTest {
     }
 
     @Test
+    @DisplayName("Earth's belt is clear of the approach and orbits ships sit in, and below Luna")
+    void beltIsClearOfWhereShipsSit() {
+        EnvironmentWorlds.Belt belt = EnvironmentWorldsCatalog.load(directory).planets().get(EARTH).belt()
+                .orElseThrow();
+        long metres = 100_000L;
+        // charts.json: Earth's arrival radius is 200,000 m; Luna is 264,400 m out and 1,000 m across.
+        assertTrue(belt.innerMetres() > 205_000L * metres, "inner " + belt.innerMetres());
+        assertTrue(belt.outerMetres() < 262_000L * metres, "outer " + belt.outerMetres());
+    }
+
+    @Test
+    @DisplayName("a re-entry threshold that would overflow the heat is refused")
+    void silllyThresholdRefused() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new EnvironmentWorlds.Reentry(1.0e-300, 8.0));
+    }
+
+    @Test
     @DisplayName("an overlay replaces or removes entries; a broken overlay leaves the jar's")
     void overlay() throws Exception {
         Path file = directory.resolve(EnvironmentWorldsCatalog.OPERATOR_WORLDS);
