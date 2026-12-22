@@ -133,7 +133,7 @@ Dedicated server terrain needs server-owned visual disclosure. The existing terr
 reader that can sample by seed and inspect local region files. A separate remote source needs bounded, revisioned
 surface messages with server-approved coordinates, dimension and publication epochs. Its saved-column access must
 exclude shipyard backing regions and other restricted data. The server should authorize each player before admitting
-work and again before sending it. Ship postcards must also be fenced by visible hull incarnation and revoked as
+work and again before sending it. Ship proxies must also be fenced by visible hull incarnation and revoked as
 soon as disclosure ends. Track these integration and two-client qualification requirements in #1002 and #1053.
 
 [LOD epic #997](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/997) ·
@@ -143,3 +143,13 @@ soon as disclosure ends. Track these integration and two-client qualification re
 
 [`verification/terrain-lod/`](../verification/terrain-lod/) runs the existing Endeavour flight fixture with a
 seeded normal Overworld, a fixed observation interval, vanilla distance and LOD distance controls.
+
+On Linux with Mesa software rendering, the 11-chunk cold ascent averaged 4.81 FPS on merged Phase 3 and
+4.84 FPS on the adaptive build. P95 frame time increased from 318 to 369 ms and mean terrain radius fell
+from 2,043 to 1,687 m. The copied-cache replay recorded 31 mesh hits, 6.41 FPS, 214 ms p95, and a mean radius
+of 1,810 m. The same build with fixed budgets averaged 4.35 FPS, 378 ms p95, and a mean radius of 2,046 m.
+The control with the terrain pass disabled averaged 9.14 FPS. Each result is one ascent.
+
+The separate 8-chunk recording used a 512-chunk setting and showed terrain through Y 5,098 with a measured
+flight radius of up to 3,605 m. These measurements use the integrated server and software rendering. Reference
+GPU and Windows qualification remain open. [PR #1054](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/1054)
