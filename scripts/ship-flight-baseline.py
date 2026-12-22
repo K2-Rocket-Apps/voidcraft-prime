@@ -39,6 +39,7 @@ APART = 1500
 AGAIN = 900.0     # seconds a boot may spend on flying again what a busy server spoilt
 CALM = 3.0        # seconds a server that fell behind has to keep up before anything is flown on it again
 CLEAR = 60.0      # metres every ship is lifted off her pad, more than the programme lets her sink again
+STANDING = 6      # spawned ships a server holds: ShipSpawnService.MAX_SPAWNED, and a copy counts
 HEAVY = 20.0      # seconds of Up after which a ship that has not risen a metre is taken not to lift off
 
 # Hulls only a scenario builds: the scenario to stage, and what it calls her. Her blocks are copied with `ship copy`,
@@ -159,7 +160,8 @@ def build(server, name, env, prefix, at, timeout):
         return laid(server, Subject(name, env, int(original)), since)
     server.send(f"voidcraftdev ship copy {original}" if original else
                 f"{prefix}voidcraftdev ship spawn {name} {at}")
-    found = expect(server, r"spawned as ship#(\d+)|\[SPAWN[^]]*\].*(?:FAILED|refused|stopped)|cannot (?:spawn|copy)",
+    found = expect(server, r"spawned as ship#(\d+)|\[SPAWN[^]]*\].*(?:FAILED|refused|stopped)|cannot (?:spawn|copy)"
+                   r"|the most this server holds|no ship is spawned beside it|is still being built",
                    timeout, since, f"{name} was not built in {env}")
     if not found.group(1):
         raise Failed(f"{name} in {env}: {found.string}")
@@ -419,7 +421,10 @@ def missing(out, ships, envs, runs, together):
         wanted = {ship: [env for env in envs if not raw_path(out, ship, env, run).exists()] for ship in ships}
         left = [ship for ship in ships if wanted[ship]]
         for n in range(0, len(left), together):
-            boots.append((run, [(ship, env) for env in envs for ship in left[n:n + together] if env in wanted[ship]]))
+            flights = [[(ship, env) for ship in left[n:n + together] if env in wanted[ship]] for env in envs]
+            if sum(map(len, flights)) <= STANDING:
+                flights = [sum(flights, [])]
+            boots += [(run, each) for each in flights if each]
     return boots
 
 
@@ -510,7 +515,8 @@ def main():
     parser.add_argument("--ships", nargs="+", default=SHIPS)
     parser.add_argument("--runs", nargs="+", type=int, default=[1, 2])
     parser.add_argument("--envs", nargs="+", default=list(PLACES), choices=PLACES)
-    parser.add_argument("--together", type=int, default=3, choices=range(1, 7), help="ships on one server")
+    parser.add_argument("--together", type=int, default=3, choices=range(1, 7), help="ships on one server, a dimension"
+                        " at a time where both would be more than it holds")
     parser.add_argument("--boots", type=int, default=0, help="stop after this many servers; 0 records everything")
     parser.add_argument("--heap", default="3G")
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
@@ -527,7 +533,9 @@ def main():
         refused = []
         for run, wanted in boots[:options.boots or None]:
             names = "-".join(dict.fromkeys(ship for ship, _ in wanted))
-            log, started = options.logs / f"{names}-{run}.log", time.time()
+            where = {flight.ENVIRONMENTS[env] for _, env in wanted}
+            log = options.logs / "-".join([names, *(where if len(where) == 1 else ()), f"{run}.log"])
+            started = time.time()
             boot(wanted, run, options.heap, log)
             refused += keep(options.out, flight.read_log(log.read_text(encoding="utf-8").splitlines()))
             print(f"run {run} of {names}: {len(wanted)} flights, {time.time() - started:.0f} s", flush=True)
