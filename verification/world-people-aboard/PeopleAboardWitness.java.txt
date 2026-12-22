@@ -395,8 +395,10 @@ public final class PeopleAboardWitness implements ModInitializer {
             });
             waitTicks(1 + tried % 3);
         }
-        judge("19", which + "-into-the-other-player-at-speed", built[0] == 0, "built %d of 10 times at %.0f m/s; "
-                + "the server's copy of them was up to %.2f blocks from their place", built[0], hull.speed(), worst[0]);
+        judge("19", which + "-into-the-other-player-at-speed", built[0] == 0, "built %d of 10 times at %.0f m/s",
+                built[0], hull.speed());
+        judge("19", which + "-copy-on-the-server-is-where-they-stand", worst[0] < 0.5,
+                "up to %.2f blocks from their place on her at %.0f m/s", worst[0], hull.speed());
         judge("19", which + "-beside-the-other-player-at-speed", built[1] == 10, "built %d of 10 times", built[1]);
         on(() -> hull.place(hull.home, turn, new Vector3d()));
         waitTicks(20);
@@ -545,7 +547,12 @@ public final class PeopleAboardWitness implements ModInitializer {
                     "%s at %.1f m/s", gravity.judged(sailor.player.getUUID()), hull.speed());
             return null;
         });
-        ItemEntity dropped = on(() -> sailor.player.drop(new ItemStack(Items.DIAMOND), false, true));
+        ItemEntity dropped = on(() -> {
+            ItemEntity item = sailor.player.drop(new ItemStack(Items.DIAMOND), false, true);
+            double away = hull.local(item).distance(sailor.feet);
+            judge("15", "a-dropped-item-starts-in-their-hands", away < 2.5, "%.1f blocks from their feet", away);
+            return item;
+        });
         AbstractArrow[] arrow = new AbstractArrow[1];
         Vector3d bow = new Vector3d();
         on(() -> {
@@ -563,6 +570,8 @@ public final class PeopleAboardWitness implements ModInitializer {
                 return null;
             }
             bow.set(hull.local(arrow[0]));
+            judge("15", "an-arrow-starts-at-the-bow", bow.distance(sailor.feet) < 2.5,
+                    "%.1f blocks from the feet of who shot it", bow.distance(sailor.feet));
             return null;
         });
         waitTicks(5);

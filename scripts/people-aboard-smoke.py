@@ -107,6 +107,10 @@ def main() -> int:
         WITNESS.write_text(witness, encoding="utf-8")
         RUN.mkdir(parents=True, exist_ok=True)
         environment = dict(os.environ)
+        # A development game shuffles its mods, so whose end of tick comes first changes from run to run. Use the
+        # order players get.
+        environment["JAVA_TOOL_OPTIONS"] = (environment.get("JAVA_TOOL_OPTIONS", "")
+                                            + " -Dfabric.debug.disableModShuffle=true").strip()
         if server:
             main_entry = '"dev.voidcraft.bootstrap.VoidcraftBootstrap"'
             MOD_JSON.write_text(replace_once(MOD_JSON.read_text(encoding="utf-8"), main_entry,
