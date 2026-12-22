@@ -62,6 +62,12 @@ final class VsClientShipEngine implements ClientShipEngine {
     }
 
     @Override
+    public Optional<Motion> carryingMotion(Entity entity) {
+        return VsClientShipTransforms.carryingMotion(entity).map(motion ->
+                new Motion(motion.shipId(), motion.position(), motion.velocity()));
+    }
+
+    @Override
     public Optional<Touch> touching(Level level, AABB box) {
         return VsClientShipContact.touching(level, box).map(touch ->
                 new Touch(touch.shipId(), touch.velocityX(), touch.velocityY(), touch.velocityZ()));

@@ -15,6 +15,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
  * What the client asks of whichever engine moves and draws ships: where they are, who is aboard, what they touch, and
@@ -97,6 +98,24 @@ public interface ClientShipEngine {
      * @return the ship, empty when it is aboard none
      */
     Optional<Long> shipCarrying(Entity entity);
+
+    /**
+     * How the ship an entity is aboard moves through the world: what the view ahead of her is planned from.
+     *
+     * @param entity the entity
+     * @return the ship and her motion this client tick, empty when it is aboard none or she is not loaded
+     */
+    Optional<Motion> carryingMotion(Entity entity);
+
+    /**
+     * How one ship moves.
+     *
+     * @param shipId the ship
+     * @param position her centre of mass, metres in the world
+     * @param velocity metres per second, her turning left out
+     */
+    record Motion(long shipId, Vector3dc position, Vector3dc velocity) {
+    }
 
     /**
      * The first ship whose blocks a box in the world touches (ADR-0107's weightless contact probe).
