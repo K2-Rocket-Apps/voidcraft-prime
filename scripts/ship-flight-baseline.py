@@ -65,6 +65,7 @@ CASTS = {
     "hangar-escape-pod": ("hangar {at}", "Escape Pod"),
     "cosco": ("sandbox ship cosco {at}", "USS Cosco"),
 }
+ARRIVES = {"dogfight-raider": "Raider arrived"}  # built while her scenario runs, and named before her blocks are in
 CRAFT = {"Shuttle": "launch", "Escape Pod": "pod"}  # docked as blocks until the hangar builds them as ships
 # What could not be recorded: (ship, overworld or space) and why.
 GAPS = {}
@@ -191,6 +192,7 @@ def laid(server, subject, since):
 def stage(server, name, start, at, timeout):
     """Have a scenario build its ships, and say which ship number the wanted hull has."""
     scenario, hull = CASTS[name]
+    begun = server.mark()
     server.send(start + scenario.format(at=at))
     limit = time.monotonic() + timeout
     while True:
@@ -199,9 +201,10 @@ def stage(server, name, start, at, timeout):
         server.send("voidcraftdev scenario status")
         said = expect(server, r"^.*\): ([A-Z]+), \d+ ticks|no scenario is running", 60, since, "no scenario status")
         state = said.group(1)
-        if state in ("STAGED", "READY", "RUNNING"):
+        built = state in ("STAGED", "READY", "RUNNING")
+        if built and (name not in ARRIVES or any(ARRIVES[name] in line for line in server.lines[begun:])):
             break
-        if state != "SETUP" or time.monotonic() > limit:
+        if not built and state != "SETUP" or time.monotonic() > limit:
             raise Failed(f"{name}'s scenario is not built: {said.string}")
     if hull in CRAFT:
         since = server.mark()
