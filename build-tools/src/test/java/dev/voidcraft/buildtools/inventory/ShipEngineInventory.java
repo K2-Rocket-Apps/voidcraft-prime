@@ -1,6 +1,7 @@
 package dev.voidcraft.buildtools.inventory;
 
 import dev.voidcraft.buildtools.smoke.Json;
+import dev.voidcraft.verification.issue2.boundary.SourceUnit;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -23,18 +25,22 @@ import java.util.stream.Stream;
 final class ShipEngineInventory {
 
     private static final String FOLDER = "docs/ship-engine-inventory/";
+    /** A kept mixin of ours needs a phase only when the change of engine touches it. */
     private static final Table MIXINS = new Table("voidcraft-mixins.tsv",
             List.of("mixin", "side", "target", "because_of_vs", "decision", "phase", "reason"),
-            List.of("keep", "drop"));
+            List.of("keep", "drop"), Map.of("because_of_vs", List.of("yes", "partly", "no")),
+            List.of("-", "3", "4", "6"));
+    /** A kept Valkyrien Skies patch always needs a phase: that is when our own version of it has to work. */
     private static final Table PATCHES = new Table("vs-patches.tsv",
-            List.of("mixin", "side", "target", "decision", "phase", "reason"), List.of("keep", "drop"));
+            List.of("mixin", "side", "target", "decision", "phase", "reason"),
+            List.of("keep", "drop"), Map.of("side", List.of("both", "client")), List.of("3", "4", "6"));
     private static final Table SOURCES = new Table("collision-sources.tsv",
             List.of("file", "develop_lines", "pr996_lines", "role", "decision", "reason"),
-            List.of("keep", "rework", "scrap"));
+            List.of("keep", "rework", "scrap"), Map.of("role", List.of("crash", "uses", "other")), List.of());
 
-    /** A source outside the collision packages belongs in the list as soon as it uses one of their types. */
-    private static final Pattern COLLISION_IMPORT =
-            Pattern.compile("^import (static )?dev\\.voidcraft\\.[\\w.]*\\bcollision\\.", Pattern.MULTILINE);
+    /** A source outside the crash packages belongs in the list as soon as it uses one of their types. */
+    private static final Pattern CRASH_TYPE =
+            Pattern.compile("dev\\.voidcraft\\.(?:(?:.*\\.)?collision|adapter\\.vs\\.contact)(?:\\..*)?");
 
     private ShipEngineInventory() {
     }
@@ -44,11 +50,16 @@ final class ShipEngineInventory {
         List<String> problems = new ArrayList<>();
         var mixins = MIXINS.read(repository, problems);
         if (mixins != null) {
-            Set<String> configured = configuredMixins(repository);
-            missing(MIXINS, configured, mixins, problems);
-            for (String listed : mixins.keySet()) {
-                if (!configured.contains(listed)) {
-                    problems.add(MIXINS.name + ": " + listed + " is in no mixin config");
+            Map<String, String> configured = configuredMixins(repository);
+            missing(MIXINS, configured.keySet(), mixins, problems);
+            for (var row : mixins.entrySet()) {
+                String applied = configured.get(row.getKey());
+                String listed = row.getValue().get(1);
+                if (applied == null) {
+                    problems.add(MIXINS.name + ": " + row.getKey() + " is in no mixin config");
+                } else if (!applied.equals(listed)) {
+                    problems.add(MIXINS.name + ": " + row.getKey() + " is listed as '" + listed
+                            + "', but its config applies it as '" + applied + "'");
                 }
             }
         }
@@ -58,8 +69,12 @@ final class ShipEngineInventory {
             for (var row : sources.entrySet()) {
                 // "-" marks a file only the crash pull request has, so this tree is right not to have it.
                 boolean expected = !row.getValue().get(1).equals("-");
-                if (expected && !Files.isRegularFile(repository.resolve(row.getKey()))) {
+                boolean present = Files.isRegularFile(repository.resolve(row.getKey()));
+                if (expected && !present) {
                     problems.add(SOURCES.name + ": " + row.getKey() + " is not in the tree");
+                } else if (present && !expected) {
+                    problems.add(SOURCES.name + ": " + row.getKey()
+                            + " is in the tree, so its develop_lines cannot be '-'");
                 }
             }
         }
@@ -76,17 +91,20 @@ final class ShipEngineInventory {
         }
     }
 
-    private static Set<String> configuredMixins(Path repository) throws IOException {
-        Set<String> names = new TreeSet<>();
+    /** Every mixin our configs name, with the side its config applies it on. */
+    private static Map<String, String> configuredMixins(Path repository) throws IOException {
+        Map<String, String> sides = new TreeMap<>();
         for (String path : files(repository, "src/main/resources", ".mixins.json")) {
             Map<String, Object> config = Json.parseObject(Files.readString(repository.resolve(path)));
-            for (String side : List.of("mixins", "client", "server")) {
-                if (config.get(side) instanceof List<?> listed) {
-                    listed.forEach(name -> names.add(config.get("package") + "." + name));
+            for (String list : List.of("mixins", "client", "server")) {
+                String side = list.equals("mixins") ? "both" : list;
+                if (config.get(list) instanceof List<?> listed) {
+                    listed.forEach(name -> sides.merge(config.get("package") + "." + name, side,
+                            (one, other) -> one.equals(other) ? one : "both"));
                 }
             }
         }
-        return names;
+        return sides;
     }
 
     private static Set<String> collisionSources(Path repository) throws IOException {
@@ -94,11 +112,18 @@ final class ShipEngineInventory {
         for (String path : files(repository, "src/main/java", ".java")) {
             String name = path.substring(path.lastIndexOf('/') + 1);
             if (path.contains("/collision/") || path.contains("/adapter/vs/contact/") || name.contains("Collision")
-                    || COLLISION_IMPORT.matcher(Files.readString(repository.resolve(path))).find()) {
+                    || usesACrashType(repository.resolve(path), path)) {
                 found.add(path);
             }
         }
         return found;
+    }
+
+    /** By import or by its full name in the code. A comment or a string that only mentions the type does not count. */
+    private static boolean usesACrashType(Path file, String path) throws IOException {
+        return SourceUnit.read(file, path, Set.of("dev")).references().stream()
+                .anyMatch(reference -> reference.origin() != SourceUnit.Origin.STRING_LITERAL
+                        && CRASH_TYPE.matcher(reference.symbol()).matches());
     }
 
     /** Files below {@code modules/<module>/<root>}, as {@code /}-separated paths on every operating system. */
@@ -115,8 +140,14 @@ final class ShipEngineInventory {
         return found;
     }
 
-    /** One tab-separated list: a header line, then one row per item whose first column names it. */
-    private record Table(String name, List<String> columns, List<String> decisions) {
+    /**
+     * One tab-separated list: a header line, then one row per item whose first column names it.
+     *
+     * @param words the only words a column may hold, for the columns that have such a set
+     * @param keptPhases the phases a kept row may name; a dropped row always says "-"
+     */
+    private record Table(String name, List<String> columns, List<String> decisions, Map<String, List<String>> words,
+                         List<String> keptPhases) {
 
         /** The rows by name, or null when the header is wrong and no row can be trusted. */
         Map<String, List<String>> read(Path repository, List<String> problems) throws IOException {
@@ -137,6 +168,10 @@ final class ShipEngineInventory {
                 if (!decisions.contains(decision)) {
                     problems.add(where + " decides '" + decision + "', which is none of " + decisions);
                 }
+                words.forEach((column, allowed) -> refuse(where, column, row, allowed, problems));
+                if (columns.contains("phase")) {
+                    refuse(where, "phase", row, decision.equals("drop") ? List.of("-") : keptPhases, problems);
+                }
                 if (row.get(columns.indexOf("reason")).isBlank()) {
                     problems.add(where + " gives no reason");
                 }
@@ -145,6 +180,14 @@ final class ShipEngineInventory {
                 }
             }
             return rows;
+        }
+
+        private void refuse(String where, String column, List<String> row, List<String> allowed,
+                            List<String> problems) {
+            String word = row.get(columns.indexOf(column));
+            if (!allowed.contains(word)) {
+                problems.add(where + " has " + column + " '" + word + "', which is none of " + allowed);
+            }
         }
     }
 }

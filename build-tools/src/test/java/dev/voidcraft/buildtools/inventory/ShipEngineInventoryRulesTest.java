@@ -152,16 +152,16 @@ final class ShipEngineInventoryRulesTest {
     void refusesASideTheMixinConfigDoesNotGive() throws IOException {
         mixinRows(MIXIN_ROW.replace("\tboth\t", "\tclient\t"));
 
-        assertEquals(List.of("voidcraft-mixins.tsv: dev.voidcraft.mixin.ShipMixin is listed as 'client', but its config "
-                + "applies it as 'both'"), ShipEngineInventory.problems(repository));
+        assertEquals(List.of("voidcraft-mixins.tsv: dev.voidcraft.mixin.ShipMixin is listed as 'client', "
+                + "but its config applies it as 'both'"), ShipEngineInventory.problems(repository));
     }
 
     @Test
     void refusesARowThatSaysAFileInTheTreeIsNotHere() throws IOException {
         collisionRows(SOLVER_ROW.replace("\t10\t-\t", "\t-\t10\t"));
 
-        assertEquals(List.of("collision-sources.tsv: " + SOLVER + " is in the tree, so its develop_lines cannot be '-'"),
-                ShipEngineInventory.problems(repository));
+        assertEquals(List.of("collision-sources.tsv: " + SOLVER
+                + " is in the tree, so its develop_lines cannot be '-'"), ShipEngineInventory.problems(repository));
     }
 
     @Test

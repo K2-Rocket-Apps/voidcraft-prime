@@ -1,4 +1,5 @@
 file	develop_lines	pr996_lines	role	decision	reason
+modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java	301	301	uses	keep	Only starts the crash sparks and sounds
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/audio/CollisionAudioClient.java	365	439	crash	keep	Plays only what a server event names, so it does not care what moved the ship
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/audio/CollisionAudioProbe.java	84	84	crash	keep	Replays made-up events to hear the sounds; no physics
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/collision/CollisionEffectsClient.java	126	152	crash	keep	Draws sparks and dust at a ship-local point from a server event
@@ -16,7 +17,7 @@ modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/RangeDigest.
 modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/ShipWeather.java	-	25	crash	scrap	Guards the old engine's rain check against unloaded chunks
 modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/TerrainSectionBounds.java	-	46	crash	keep	Tight box of the ground that can reach a section, from the height map; no engine in it
 modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsAirSample.java	-	39	crash	scrap	Reads the old engine's drag for diagnostics
-modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsBlockCollisionShapes.java	20	20	other	scrap	Reads a hull block's shape through Valkyrien Skies
+modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsBlockCollisionShapes.java	20	20	other	rework	Reads any block's shape through Minecraft alone; it only has to move out of the VS module
 modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsCollisionBodies.java	427	442	crash	scrap	The Valkyrien Skies half of the crash range
 modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsCollisionGeometry.java	239	381	crash	scrap	Reads hull shapes out of Valkyrien Skies chunks
 modules/voidcraft-adapter-vs/src/main/java/dev/voidcraft/adapter/vs/VsCollisionSettings.java	42	42	crash	scrap	The Valkyrien Skies half of the crash range
@@ -63,8 +64,14 @@ modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/Fabr
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/SensedCollisionContacts.java	58	58	crash	keep	Collision warning from what the crew's sensors hold
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/SoftContactGrants.java	164	164	crash	rework	Only docking and bay launches through a shield still need to say so; the rest softened crashes the new rule softens by itself
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/WorldTerrainProbe.java	69	47	crash	keep	Looks for loaded ground ahead for the Helm's warning
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/devcommand/DevCommandGatewayImpl.java	852	852	uses	rework	Carries the crash commands; the ones that read old contact episodes go with them
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/match/MatchRuntime.java	2257	2257	uses	keep	Only its calls that excuse ships set down for a match go; a gentle touch breaks nothing now
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/planet/PlanetRuntime.java	2740	2740	uses	keep	Only its call that excuses a ship arriving in another world goes
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/presentation/CollisionEventProjection.java	124	124	crash	keep	Sends each crash event only to players who could have seen it
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/presentation/DentProjection.java	132	132	crash	rework	Sends cracks at world block positions; the new ship drawing has to place them on the hull
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/scenario/DrydockClamp.java	169	169	uses	keep	Only its call that excuses a ship let go from her clamps goes
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/scenario/HangarService.java	1682	1682	uses	keep	Still says when a craft is launched or recovered through its carrier's shield
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/warp/WarpRuntime.java	2442	2442	uses	keep	Only its calls that excuse a ship arriving from warp go
 modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionClientSettings.java	76	76	crash	keep	The player's crash sound and shake settings
 modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionEffectPlan.java	116	148	crash	keep	Turns one crash event into a bounded number of particles
 modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionScrapeLoops.java	178	178	crash	keep	Starts and always ends the grinding sound of a scrape
