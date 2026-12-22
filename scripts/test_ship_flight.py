@@ -10,6 +10,7 @@ import io
 import json
 import math
 import pathlib
+import random
 import re
 import sys
 import tempfile
@@ -168,6 +169,16 @@ def _recorded(runs, jitter, ship):
 def recording(runs=2, jitter=0.002, **ship):
     """A ship's recording from `runs` flights that differ by `jitter` of her acceleration, as real ones do."""
     return json.loads(_recorded(runs, jitter, tuple(sorted(ship.items()))))
+
+
+def fleet(made, ships=24):
+    """`ships` recordings with the values of one, each flown on servers of her own, that share their scatter."""
+    ships = [copy.deepcopy(made) for _ in range(ships)]
+    for n, each in enumerate(ships):
+        for here in each["environments"].values():
+            here["boots"] = [f"{n}-{boot}" for boot in here["boots"]]
+    flight.pool_tolerances(ships)
+    return ships
 
 
 def value(document, env, name):
@@ -443,7 +454,7 @@ class MakingARecording(unittest.TestCase):
 class ComparingTwoRecordings(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.base = recording()
+        cls.base = fleet(recording())[0]
 
     def differences(self, other, base=None):
         return {(d.environment, d.name): d for d in flight.compare(base or self.base, other)}
@@ -511,11 +522,16 @@ class ComparingTwoRecordings(unittest.TestCase):
 
     def test_something_the_baseline_does_not_have(self):
         other = copy.deepcopy(self.base)
-        self.assertRegex(str(self.differences(self.base, recording(coast=True))
+        self.assertRegex(str(self.differences(self.base, fleet(recording(coast=True))[0])
                              [("space", "forward.all_stop_time")]), "not in the baseline")
         other["ship"] = "strake"
         with self.assertRaisesRegex(flight.BadRecording, "strake"):
             flight.compare(self.base, other)
+
+    def test_a_baseline_that_would_let_anything_pass_is_refused(self):
+        # Two flights of one ship are a single estimate of the scatter, and leave room for twenty thousand of it.
+        with self.assertRaisesRegex(flight.BadRecording, "too few"):
+            flight.compare(recording(), recording(accel=3.0))
 
     def test_a_ship_flown_on_other_helm_settings_is_not_comparable(self):
         other = copy.deepcopy(self.base)
@@ -549,6 +565,46 @@ class DerivingTolerances(unittest.TestCase):
         fleet = [recording(jitter=0.01, accel=a) for a in (2.0, 4.0, 8.0)] + [lucky]
         flight.pool_tolerances(fleet)
         self.assertGreater(self.tolerance(lucky), 2 * alone)
+
+    def test_the_factor_is_students(self):
+        # From the printed tables: two sided, by the degrees of freedom the spread rests on.
+        for chance, freedom, factor in ((0.05, 1, 12.706), (0.05, 10, 2.228), (0.01, 5, 4.032), (0.001, 30, 3.646)):
+            self.assertAlmostEqual(factor, flight.students_t(chance, freedom), delta=0.0006)
+
+    def test_ships_flown_on_one_server_are_not_repeats_of_their_own(self):
+        # Live: whatever made one boot's turns peak 1 % lower did it to every ship on that server alike.
+        def freedom(ships):
+            flight.pool_tolerances(ships)
+            return ships[0]["environments"]["space"]["measurements"]["yaw_left.rate"]["fleet_freedom"]
+        together = [recording(), recording(accel=5.0), recording(accel=6.0)]
+        self.assertEqual(1, freedom(together))
+        for here in together[2]["environments"].values():
+            here["boots"] = ["another", "server"]
+        self.assertEqual(2, freedom(together))
+        self.assertEqual(24, freedom(fleet(recording())))
+
+    def test_honest_repeats_do_not_differ_however_few_servers_they_were_flown_on(self):
+        chance, names = random.Random(1), ("forward.acceleration", "forward.speed", "pitch_up.rate", "roll_left.rate")
+
+        def flown(ships, batch):
+            """Two more boots of three ships whose every number is off by a hundredth, by the same for each ship."""
+            off = [{name: chance.gauss(1.0, 0.01) for name in names} for _ in range(2)]
+            for each in ships:
+                here = each["environments"]["space"]
+                here["boots"] = [f"{batch}-{run}" for run in range(2)]
+                here["measurements"] = {name: dict(here["measurements"][name], values=[
+                    value(self.plain, "space", name) * boot[name] for boot in off]) for name in names}
+        self.plain, alarms = recording(), 0
+        for _ in range(200):
+            base, other = ([copy.deepcopy(self.plain) for _ in range(6)] for _ in range(2))
+            for ships in (base, other):
+                for each in ships:
+                    del each["environments"]["overworld"]
+                for batch in range(2):
+                    flown(ships[3 * batch:3 * batch + 3], batch)
+                flight.pool_tolerances(ships)
+            alarms += sum(len(flight.compare(*pair)) for pair in zip(base, other))
+        self.assertEqual(0, alarms, "of 4,800 comparisons of ships that did not change")
 
     def test_a_block_count_and_a_unit_have_no_tolerance(self):
         self.assertEqual(0, self.tolerance(recording(), "blocks"))
@@ -663,6 +719,8 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual((2436, 691), (endeavour.blocks, halcyon.blocks))
         self.assertEqual(("SPACE", "ATMOSPHERE"), (endeavour.env, halcyon.env))
         self.assertEqual((COMMIT, MODULES), (endeavour.commit, endeavour.modules))
+        self.assertRegex(endeavour.boot, r"^\d{8}-\d{6}$")
+        self.assertEqual(endeavour.boot, halcyon.boot)
 
     def test_every_push_lasts_as_long_as_it_says(self):
         # Live, a push of 4 s took 3.7 s one time and 4.3 s another, and the distance to stop from it a sixth more.
@@ -973,7 +1031,7 @@ class TheCompareCommand(unittest.TestCase):
             return code, out.getvalue()
 
     def test_it_says_match_or_lists_what_differs(self):
-        base = recording()
+        base = fleet(recording())[0]
         code, said = self.run_it(base, recording(accel=4.002))
         self.assertEqual(0, code, said)
         self.assertRegex(said, r"(?m)^MATCH endeavour")
@@ -982,6 +1040,13 @@ class TheCompareCommand(unittest.TestCase):
         self.assertRegex(said, r"(?m)^DIFFERS endeavour")
         self.assertRegex(said, r"space +forward\.acceleration .*4\.0.*3\.0.* m/s\^2")
         self.assertNotIn("MATCH", said)
+
+    def test_it_says_what_it_could_not_tell(self):
+        made = recording()
+        made["environments"]["space"]["measurements"]["up.speed"]["values"] = [2.0, 60.0]
+        code, said = self.run_it(fleet(made)[0], recording())
+        self.assertEqual(0, code, said)
+        self.assertRegex(said, r"(?m)^MATCH endeavour: \d+ measurements, 1 too scattered to tell: space up\.speed$")
 
     def test_what_it_cannot_read_is_not_a_match(self):
         text = json.dumps(recording())
