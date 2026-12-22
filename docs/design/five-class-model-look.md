@@ -86,6 +86,7 @@ model for these two classes. If it lands first, their blockstates need that stat
 get one, because the flat generator cannot recolour a mesh. Its meshes also stop at the block's edge, so ours stay element models.
 
 **Making one.** Write `scripts/render-five-class-<group>.py`: build with `casing` (a block with a front) or `pod` (one that never
-turns), add the working part with `box`, `sided` and `around`, collect `family_files`, and end with `run`. Add the family to
+turns), add the working part with `box`, `sided` and `around`, collect `family_files`, and end with `run`. The flak turret is
+`Model(..., moving=True)`, previewed with `posed`; its inventory picture is `family_files(..., item=...)`. Add the family to
 `OWN_MODELS` in `scripts/render-five-class-textures.py` and `git rm` the flat textures its `--check` then lists. Preview
 with `model_sheet`; `python3 scripts/five_class_models.py sheet DIR` draws all five classes side by side.

@@ -196,7 +196,7 @@ def _resolved_textures(name, seen=()):
     return textures
 
 
-def _variant_name(block, name, grade):
+def variant_name(block, name, grade):
     """`warp_coil_idle` -> `warp_coil_strategic_idle`; `beam_mount` -> `beam_mount_strategic`."""
     if name == block:
         return f"{block}_{grade}"
@@ -222,20 +222,20 @@ def _variant_model(files, block, name, grade, derived_textures):
         # A family's own parent is derived too, so its elements carry the variant; a shared template keeps
         # its geometry and simply has every texture it binds overridden above.
         if parent_name == block or parent_name.startswith(block + "_"):
-            variant_parent = _variant_name(block, parent_name, grade)
+            variant_parent = variant_name(block, parent_name, grade)
             _add_model(files, block, parent_name, grade, derived_textures)
             model["parent"] = f"voidcraft:block/{variant_parent}"
     return model
 
 
 def _add_model(files, block, name, grade, derived_textures):
-    files[MODELS / f"{_variant_name(block, name, grade)}.json"] = _encoded(
+    files[MODELS / f"{variant_name(block, name, grade)}.json"] = _encoded(
         _variant_model(files, block, name, grade, derived_textures))
 
 
 def _rewrite_refs(text, block, grade, names):
     for name in sorted(names, key=len, reverse=True):
-        text = text.replace(f'"voidcraft:block/{name}"', f'"voidcraft:block/{_variant_name(block, name, grade)}"')
+        text = text.replace(f'"voidcraft:block/{name}"', f'"voidcraft:block/{variant_name(block, name, grade)}"')
     return text
 
 
@@ -287,7 +287,7 @@ def _variant_files(block, grade, derived):
         parent_name = parent.split("/", 1)[1]
         if parent_name not in state_models:
             _add_model(files, block, parent_name, grade, derived_textures=derived)
-        item["parent"] = f"voidcraft:block/{_variant_name(block, parent_name, grade)}"
+        item["parent"] = f"voidcraft:block/{variant_name(block, parent_name, grade)}"
     files[ITEMS / f"{variant}.json"] = _encoded(item)
     return files
 

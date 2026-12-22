@@ -5,6 +5,7 @@
 
 import copy
 import itertools
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -289,12 +290,39 @@ class FamilyFilesTest(unittest.TestCase):
         for family in generator.FAMILIES:
             for grade in kit.GRADES:
                 models = [kit.pod(name, grade, budget=100) for name in kit.state_models(family, grade)]
-                files = kit.family_files(family, grade, models)
                 block = kit.block_name(family, grade)
+                icon = kit.Model(block, grade, budget=6, moving=True, texture=f"{block}_item")
+                icon.box((0, 0, 0), (16, 16, 16), flat)
+                files = kit.family_files(family, grade, models, item=icon if family == "flak_cannon" else None)
                 needed = {kit.STATES / f"{block}.json", kit.MODELS / f"{block}.json", kit.ITEMS / f"{block}.json"}
                 self.assertLessEqual(needed | {kit.MODELS / f"{model.name}.json" for model in models}, set(files))
                 self.assertEqual((kit.STATES / f"{block}.json").read_bytes(), files[kit.STATES / f"{block}.json"],
                                  "the block keeps its states")
+
+    def test_the_inventory_shows_the_same_state_as_before(self):
+        generator = kit.load_script("render-five-class-textures.py")
+        flat_files = generator.outputs(own_models=())
+        for family in set(generator.FAMILIES) - {"flak_cannon"}:
+            for grade in kit.GRADES:
+                models = [kit.pod(name, grade, budget=100) for name in kit.state_models(family, grade)]
+                item = kit.ITEMS / f"{kit.block_name(family, grade)}.json"
+                self.assertEqual(json.loads(flat_files[item]),
+                                 json.loads(kit.family_files(family, grade, models)[item]), family)
+
+    def test_the_flak_cannon_s_inventory_picture_is_a_model_with_its_turret(self):
+        base = kit.Model("flak_cannon_strategic", kit.STRATEGIC, family="flak_cannon")
+        base.box((0, 0, 8), (16, 16, 16), flat)
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            kit.family_files("flak_cannon", kit.STRATEGIC, [base])
+        icon = kit.Model("flak_cannon_strategic", kit.STRATEGIC, budget=6, moving=True,
+                         texture="flak_cannon_item_strategic")
+        icon.box((0, 0, 0), (16, 16, 16), flat)
+        files = kit.family_files("flak_cannon", kit.STRATEGIC, [base], item=icon)
+        written = json.loads(files[kit.ITEMS / "flak_cannon_strategic.json"])
+        self.assertEqual(1, len(written["elements"]))
+        self.assertEqual(json.loads((kit.ITEMS / "flak_cannon.json").read_text(encoding="utf-8"))["display"],
+                         written["display"], "it sits in the hand and the slot as the standard cannon does")
+        self.assertIn(kit.TEXTURES / "flak_cannon_item_strategic.png", files)
 
     def test_a_state_without_a_model_is_named(self):
         with self.assertRaisesRegex(ValueError, "transporter_core_strategic_active"):

@@ -751,8 +751,10 @@ def family_files(family, grade, models, item=None):
     """Every file one family needs in one class, by path.
 
     @param models the family's `Model`s: one for every name the block's blockstate shows (see `state_models`)
-    @param item the name of the model the inventory shows; the block's own by default
-    The blockstate is the standard block's with the class's model names, so a class can never have other states.
+    @param item a moving `Model` for the inventory, only for a family whose inventory picture is a model of its own (the
+        flak cannon, which shows its turret there); its texture needs a name the block's model does not use
+    The blockstate and the inventory picture are the standard block's with the class's model names, so a class can never
+    have other states or show another one of them.
     """
     block = block_name(family, grade)
     drawn, wanted = {model.name for model in models}, set(state_models(family, grade))
@@ -763,9 +765,18 @@ def family_files(family, grade, models, item=None):
         files.update(model.files())
     if block not in drawn:
         files[MODELS / f"{block}.json"] = encoded({"parent": f"voidcraft:block/{sorted(wanted)[0]}"})
-    files[ITEMS / f"{block}.json"] = encoded({"parent": f"voidcraft:block/{item or block}"})
-    states = load_script("render-five-class-textures.py").variant_blockstate(family, grade)
-    files[STATES / f"{block}.json"] = states.encode("utf-8")
+    flat = load_script("render-five-class-textures.py")
+    files[STATES / f"{block}.json"] = flat.variant_blockstate(family, grade).encode("utf-8")
+    standard = _json(ITEMS / f"{family}.json")
+    if ("elements" in standard) != (item is not None):
+        needed = "a model of its own: pass one as `item`" if item is None else "one of its block models: pass no `item`"
+        raise ValueError(f"{block}: its inventory picture is {needed}")
+    if item:
+        files.update({path: data for path, data in item.files().items() if path.parent == TEXTURES})
+        files[ITEMS / f"{block}.json"] = encoded({**item.json(), "display": standard["display"]})
+    else:
+        files[ITEMS / f"{block}.json"] = encoded({"parent": "voidcraft:block/" + flat.variant_name(
+            family, standard["parent"].split("/", 1)[1], grade)})
     return files
 
 
