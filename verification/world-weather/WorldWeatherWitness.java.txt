@@ -1,0 +1,221 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for the world weather check. It is never part of the mod: it lives in
+ * {@code verification/world-weather/} as a {@code .java.txt}, and {@code scripts/world-weather-smoke.sh} copies it in for
+ * a run and removes it afterwards. It keeps the player flying, and joins the server again after a restart.
+ *
+ * <p>Control file lines are {@code <sequence> <verb> [args...]}, run once each, in order:
+ *
+ * <pre>
+ *   aim yaw pitch   turn the camera
+ *   shot name       save screenshots/name.png, as F2 would
+ *   motion tag      compare two frames a second apart: the fraction of pixels that changed is rain or snow falling
+ *   lit tag level   the fraction of pixels brighter than level, over the frame and in the square at its centre
+ *   rain-start      forget the highest rain level, thunder level and particle count seen so far
+ *   rain tag        log them, and the levels now
+ *   sky tag         log the world's own cloud height and whether it has a sunrise colour
+ * </pre>
+ */
+public final class WorldWeatherWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/world-weather-witness");
+    private static final String TAG = "WX-WITNESS";
+    private static final int MOTION_TICKS = 20;
+
+    private static long highestExecuted;
+    private static boolean joined;
+    private static int sinceTry;
+    private static float maxRain;
+    private static float maxThunder;
+    private static int maxParticles;
+    private static NativeImage before;
+    private static int motionWait;
+    private static String motionLine;
+
+    private WorldWeatherWitness() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(WorldWeatherWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            joined = false;
+            rejoin(client);
+            return;
+        }
+        if (!joined) {
+            joined = true;
+            client.options.hideGui = true;
+            LOGGER.info("{} JOINED name={} dimension={}", TAG, client.player.getGameProfile().getName(),
+                    client.level.dimension().location());
+        }
+        if (client.player.getAbilities().mayfly && !client.player.getAbilities().flying) {
+            client.player.getAbilities().flying = true;
+            client.player.onUpdateAbilities();
+        }
+        maxRain = Math.max(maxRain, client.level.getRainLevel(1));
+        maxThunder = Math.max(maxThunder, client.level.getThunderLevel(1));
+        maxParticles = Math.max(maxParticles, Integer.parseInt(client.particleEngine.countParticles()));
+        if (before != null) {
+            if (++motionWait >= MOTION_TICKS) {
+                finishMotion(client);
+            }
+            return;
+        }
+        try {
+            Path control = client.gameDirectory.toPath().resolve("wx-control.txt");
+            if (Files.isRegularFile(control)) {
+                for (String line : Files.readAllLines(control, StandardCharsets.UTF_8)) {
+                    if (!line.isBlank() && !run(client, line.trim())) {
+                        return;
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            // A half-written file is read again on the next tick.
+        }
+    }
+
+    /** @return false when the rest of the file must wait for this line to finish */
+    private static boolean run(Minecraft client, String line) {
+        String[] parts = line.split("\\s+");
+        long sequence = Long.parseLong(parts[0]);
+        if (sequence <= highestExecuted) {
+            return true;
+        }
+        highestExecuted = sequence;
+        if ("motion".equals(parts[1])) {
+            before = Screenshot.takeScreenshot(client.getMainRenderTarget());
+            motionWait = 0;
+            motionLine = sequence + " MOTION " + parts[2];
+            return false;
+        }
+        String result;
+        try {
+            result = execute(client, parts);
+        } catch (RuntimeException failed) {
+            result = "FAILED " + failed;
+        }
+        LOGGER.info("{} {} {}", TAG, sequence, result);
+        return true;
+    }
+
+    private static String execute(Minecraft client, String[] parts) {
+        switch (parts[1]) {
+            case "aim":
+                client.player.setYRot(Float.parseFloat(parts[2]));
+                client.player.setXRot(Float.parseFloat(parts[3]));
+                return "aimed";
+            case "shot":
+                Screenshot.grab(client.gameDirectory, parts[2] + ".png", client.getMainRenderTarget(), message -> { });
+                return "SHOT " + parts[2];
+            case "lit":
+                return lit(client, parts[2], Double.parseDouble(parts[3]));
+            case "rain-start":
+                maxRain = 0;
+                maxThunder = 0;
+                maxParticles = 0;
+                return "counting";
+            case "rain":
+                return String.format(Locale.ROOT, "RAIN %s dimension=%s maxRain=%.3f maxThunder=%.3f rainNow=%.3f "
+                        + "thunderNow=%.3f maxParticles=%d", parts[2], client.level.dimension().location(), maxRain,
+                        maxThunder, client.level.getRainLevel(1), client.level.getThunderLevel(1), maxParticles);
+            case "sky": {
+                boolean sunrise = false;
+                for (float time = 0; time < 1; time += 0.01f) {
+                    sunrise |= client.level.effects().getSunriseColor(time, 0) != null;
+                }
+                return String.format(Locale.ROOT, "SKY %s dimension=%s clouds=%s sunrise=%s", parts[2],
+                        client.level.dimension().location(), client.level.effects().getCloudHeight(), sunrise);
+            }
+            default:
+                return "UNKNOWN " + String.join(" ", Arrays.asList(parts));
+        }
+    }
+
+    private static void finishMotion(Minecraft client) {
+        NativeImage after = Screenshot.takeScreenshot(client.getMainRenderTarget());
+        try {
+            long changed = 0;
+            for (int y = 0; y < after.getHeight(); y++) {
+                for (int x = 0; x < after.getWidth(); x++) {
+                    int a = before.getPixelRGBA(x, y);
+                    int b = after.getPixelRGBA(x, y);
+                    if (Math.abs((a & 0xFF) - (b & 0xFF)) > 6 || Math.abs((a >> 8 & 0xFF) - (b >> 8 & 0xFF)) > 6
+                            || Math.abs((a >> 16 & 0xFF) - (b >> 16 & 0xFF)) > 6) {
+                        changed++;
+                    }
+                }
+            }
+            LOGGER.info(String.format(Locale.ROOT, "%s %s y=%.1f rain=%.2f changed=%.6f", TAG, motionLine,
+                    client.player.getEyeY(), client.level.getRainLevel(1),
+                    changed / (double) (after.getWidth() * after.getHeight())));
+        } finally {
+            after.close();
+            before.close();
+            before = null;
+        }
+    }
+
+    private static String lit(Minecraft client, String tag, double level) {
+        NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
+        try {
+            int half = Math.round(image.getHeight() * 0.15f);
+            long all = 0;
+            long centre = 0;
+            for (int y = 0; y < image.getHeight(); y++) {
+                for (int x = 0; x < image.getWidth(); x++) {
+                    int p = image.getPixelRGBA(x, y);
+                    if (0.2126 * (p & 0xFF) + 0.7152 * (p >> 8 & 0xFF) + 0.0722 * (p >> 16 & 0xFF) > level) {
+                        all++;
+                        if (Math.abs(x - image.getWidth() / 2) < half && Math.abs(y - image.getHeight() / 2) < half) {
+                            centre++;
+                        }
+                    }
+                }
+            }
+            return String.format(Locale.ROOT, "LIT %s pixels=%d frame=%.6f centre=%.6f", tag, all,
+                    all / (double) (image.getWidth() * image.getHeight()), centre / (4.0 * half * half));
+        } finally {
+            image.close();
+        }
+    }
+
+    private static void rejoin(Minecraft client) {
+        if (!(client.screen instanceof DisconnectedScreen) || ++sinceTry < 100) {
+            return;
+        }
+        sinceTry = 0;
+        try {
+            List<String> server = Files.readAllLines(client.gameDirectory.toPath().resolve("wx-server.txt"));
+            ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(server.get(0).trim()),
+                    new ServerData("weather", server.get(0).trim(), false), false);
+        } catch (IOException missing) {
+            LOGGER.info("{} no server to join again: {}", TAG, missing.toString());
+        }
+    }
+}

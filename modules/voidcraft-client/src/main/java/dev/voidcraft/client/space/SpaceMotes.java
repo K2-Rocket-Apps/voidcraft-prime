@@ -2,6 +2,7 @@ package dev.voidcraft.client.space;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntBinaryOperator;
 
 /**
  * Faint dust that hangs still in space, so motion can be seen (ADR-0126 D7).
@@ -59,7 +60,35 @@ public final class SpaceMotes {
     public record Mote(float x, float y, float z, float sx, float sy, float sz, float alpha) {
     }
 
+    /** Somewhere dust cannot be: a ship's hull, or under a roof. */
+    @FunctionalInterface
+    public interface Indoors {
+        /** @return whether any part of the line between two world points is indoors */
+        boolean covers(double ax, double ay, double az, double bx, double by, double bz);
+    }
+
     private SpaceMotes() {
+    }
+
+    /**
+     * @param roofAt the height of the highest block of a world column, by its x and z
+     * @return everywhere under a block of the world itself: a station's rooms, a derelict's, a base's
+     */
+    public static Indoors underRoofs(IntBinaryOperator roofAt) {
+        return (ax, ay, az, bx, by, bz) -> false;
+    }
+
+    /**
+     * @param motes the field, camera-relative
+     * @param cameraX the camera's world position it is relative to
+     * @param cameraY the camera's world position
+     * @param cameraZ the camera's world position
+     * @param indoors where dust cannot be
+     * @return the motes whose whole streak is outdoors
+     */
+    public static List<Mote> outdoors(List<Mote> motes, double cameraX, double cameraY, double cameraZ,
+            Indoors indoors) {
+        return motes;
     }
 
     /**

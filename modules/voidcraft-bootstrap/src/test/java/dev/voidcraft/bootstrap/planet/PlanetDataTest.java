@@ -50,6 +50,16 @@ class PlanetDataTest {
     }
 
     @Test
+    void eachSurfaceHasASkyOfItsOwn() throws Exception {
+        // "minecraft:overworld" brings Earth's clouds and sunrise with it. The client registers each surface's own
+        // effects under the surface's own id (PlanetSurfaceEffects), and reads an id nobody registered as Earth's.
+        for (PlanetProfile p : PlanetProfiles.all()) {
+            JsonObject type = json(DATA.resolve("voidcraft/dimension_type/" + p.id() + ".json"));
+            assertEquals("voidcraft:" + p.id(), type.get("effects").getAsString());
+        }
+    }
+
+    @Test
     void everyProfileIsDrawnInSpaceAtItsProfilesDrawnHalfExtent() throws Exception {
         // ADR-0176 D1: a ship over a point in space lands on that point. Mars is drawn at its surface size; Luna is
         // drawn smaller and mapped onto her full surface (D5a, option 1).
