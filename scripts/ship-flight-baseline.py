@@ -36,6 +36,7 @@ WORLD = "ship-flight-baseline"
 # (dimension prefix, base x, base y, base z); ships stand in a row along x and all fly south, so none meets another.
 PLACES = {"ATMOSPHERE": ("", 4000, -60, 4000), "SPACE": ("execute in voidcraft:space run ", -6000, 100, -6000)}
 APART = 1500
+TRIES = 4         # at each push or turn, while something else slows the server
 CLEAR = 60.0      # metres every ship is lifted off her pad, more than the programme lets her sink again
 
 # Hulls only a scenario builds: the scenario to stage, and what it calls her. Her blocks are copied with `ship copy`,
@@ -264,13 +265,8 @@ def order(server, subjects, maneuver):
         server.send(f"voidcraftdev helm {subject.number} {maneuver}")
 
 
-def fly(server, subjects, run, commit, modules):
-    lift(server, subjects)
-    for subject in subjects:
-        server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} env={subject.env} run={run}"
-                    f" blocks={subject.blocks} commit={commit} modules={modules}"
-                    f"{'' if subject.counted else ' counted=no'}")
-    for leg in flight.PROGRAMME:
+def fly_group(server, subjects, group):
+    for leg in group:
         server.send(f"say FLIGHTBASE LEG {leg.name}")
         for subject in subjects:
             server.send(f"voidcraftdev inspect flight {subject.number}")
@@ -280,6 +276,30 @@ def fly(server, subjects, run, commit, modules):
             poll(server, subjects, leg.seconds)
         else:
             settle(server, subjects)
+
+
+def fly(server, subjects, run, commit, modules):
+    lift(server, subjects)
+    since = server.mark()
+    for subject in subjects:
+        server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} env={subject.env} run={run}"
+                    f" blocks={subject.blocks} commit={commit} modules={modules}"
+                    f"{'' if subject.counted else ' counted=no'}")
+    expect(server, f"FLIGHTBASE SHIP {subjects[-1].name} ", 30, since, "the server did not name the ships")
+    named = [line for line in server.lines[since:] if "FLIGHTBASE SHIP" in line]
+    for group in flight.GROUPS:
+        for tried in range(TRIES):
+            if tried:
+                order(server, subjects, "estop")
+                settle(server, subjects)
+            since = server.mark()
+            fly_group(server, subjects, group)
+            flown = flight.read_log(named + server.lines[since:], whole=False)
+            spoilt = [bad for bad in (flight.spoilt(found, group) for found in flown) if bad]
+            if not spoilt:
+                break
+        else:
+            raise Failed(f"flown {TRIES} times and never on a server that kept up: {spoilt[0]}")
     for subject in subjects:
         server.send(f"say FLIGHTBASE END {subject.name}")
     if not server.wait(f"FLIGHTBASE END {subjects[-1].name}", 30):
@@ -355,7 +375,7 @@ def recordings(out):
         flown.setdefault(found.ship, []).append((path, found))
     made = [flight.recording(ship, [found for _, found in flights], [
         {"raw": str(path.relative_to(out)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-         "ticks_a_second": flight.ticks_a_second(found)} for path, found in flights])
+         "ticks_a_second": flight.ticks_a_second(found), "flown_again": list(found.again)} for path, found in flights])
         for ship, flights in flown.items()]
     flight.pool_tolerances(made)
     return [flight.check(each) for each in made]

@@ -42,6 +42,13 @@ PROGRAMME = (
     Leg("forward", "forward", 8), Leg("forward_all_stop", "stop", 20), Leg("forward_rest", "rest", 0),
     Leg("forward_again", "forward", 4), Leg("forward_emergency_stop", "estop", 20),
 )
+# What is flown again as a whole when the server spoilt some of it: a push or turn with how she is stopped from it.
+GROUPS = []
+for _leg in PROGRAMME:
+    if _leg.name.endswith(("_stop", "_rest")):
+        GROUPS[-1].append(_leg)
+    else:
+        GROUPS.append([_leg])
 REST = {"SPACE": "stop", "ATMOSPHERE": "estop"}
 PATIENCE = 200.0     # seconds
 STEADY = (2.0, 0.02)  # she has settled when her velocity changed by less than this many m/s over this many seconds
@@ -130,6 +137,7 @@ class Flight:
     legs: dict
     helm: dict = None
     counted: bool = True  # her blocks were counted on the server, and are not only what her builder says it laid
+    again: tuple = ()  # the groups flown again, by their first leg, because the server fell behind; the last one counts
 
     @property
     def what(self):
@@ -137,7 +145,8 @@ class Flight:
 
     def header(self):
         return (f"ship={self.ship} env={self.env} run={self.run} blocks={self.blocks} commit={self.commit}"
-                f" modules={self.modules}{'' if self.counted else ' counted=no'}" + "".join(
+                f" modules={self.modules}{'' if self.counted else ' counted=no'}"
+                f"{' again=' + ','.join(self.again) if self.again else ''}" + "".join(
                     f" helm.{name}={value.replace(' ', '_')}" for name, value in (self.helm or {}).items()))
 
 
@@ -146,7 +155,8 @@ def _from_header(text):
     try:
         helm = {name[5:]: value.replace("_", " ") for name, value in said.items() if name.startswith("helm.")}
         return Flight(said["ship"], said["env"], int(said["run"]), int(said["blocks"]), said["commit"],
-                      said["modules"], {}, helm or None, said.get("counted") != "no")
+                      said["modules"], {}, helm or None, said.get("counted") != "no",
+                      tuple(said["again"].split(",")) if "again" in said else ())
     except (KeyError, ValueError) as bad:
         raise BadRecording(f"not a flight's header, {bad}: {text}") from bad
 
@@ -166,9 +176,10 @@ POSE = re.compile(
 ENGINE = re.compile(r"^6 physics consumed: engineShip=(\d+) .*physTick=(\d+) delta=([\d.]+)s$")
 
 
-def read_log(lines):
-    """Every flight in a server log, in the order the ships were named.
+def read_log(lines, whole=True):
+    """Every flight in a server log, in the order the ships were named. Of a leg flown again only the last try is kept.
 
+    :param whole: whether each flight must have reached its end
     :raises BadRecording: when a flight is cut short, or a line does not say what this module was written to read
     """
     flights, by_engine, ended, order = {}, {}, set(), []
@@ -196,6 +207,8 @@ def read_log(lines):
                 leg = name
                 for key in order:
                     if key not in ended:
+                        if leg in flights[key].legs and any(leg == group[0].name for group in GROUPS):
+                            flights[key].again += (leg,)
                         flights[key].legs[leg] = []
             else:
                 ended.update(key for key in order if key[0] == name)
@@ -241,7 +254,7 @@ def read_log(lines):
                 flight.legs[leg].append(Sample(block["step"], block["tick"], *values, block["engines"]))
             block = {}
     for key in order:
-        if key not in ended:
+        if whole and key not in ended:
             last = list(flights[key].legs)[-1:] or ["nothing"]
             raise BadRecording(f"{flights[key].what}: the log is cut short, it ends after {last[0]}")
     return [flights[key] for key in order]
@@ -260,13 +273,13 @@ def _pace(timed):
     return (timed[-1][1].tick - timed[0][1].tick) / covered if covered >= PACED else None
 
 
-def _legs(flight):
-    """Each leg as (seconds since its order, sample), with the next leg's first sample closing it."""
-    missing = [leg.name for leg in PROGRAMME if leg.name not in flight.legs]
-    if missing:
-        raise BadRecording(f"{flight.what}: never flown: {', '.join(missing)}")
-    whole = {}
-    for leg, after in zip(PROGRAMME, PROGRAMME[1:] + (None,)):
+def _group(flight, group):
+    """The legs of one group as (seconds since the order, sample), with the next leg's first sample closing each.
+
+    :raises BadRecording: when the samples have a hole, or the server did not keep up
+    """
+    timed = {}
+    for leg, after in zip(group, group[1:] + [None]):
         samples = flight.legs[leg.name] + (flight.legs[after.name][:1] if after else [])
         if len(samples) < 2:
             raise BadRecording(f"{flight.what}: no sample for {leg.name}")
@@ -276,17 +289,35 @@ def _legs(flight):
                 raise BadRecording(f"{flight.what}: time runs backwards during {leg.name}")
             if sample.step > kept[-1].step:
                 kept.append(sample)
-        timed = [((sample.step - kept[0].step) * STEP, sample) for sample in kept]
-        gap = max((b[0] - a[0] for a, b in zip(timed, timed[1:])), default=0.0)
+        timed[leg.name] = [((sample.step - kept[0].step) * STEP, sample) for sample in kept]
+        gap = max((b[0] - a[0] for a, b in zip(timed[leg.name], timed[leg.name][1:])), default=0.0)
         if gap > LONGEST_GAP:
             raise BadRecording(f"{flight.what}: {leg.name} has no sample for {gap:.2f} s")
-        covered = timed[-1][0]
+        covered = timed[leg.name][-1][0]
         if covered < leg.seconds - LONGEST_GAP:
             raise BadRecording(f"{flight.what}: {leg.name} has no sample for its last {leg.seconds - covered:.2f} s")
-        pace = _pace(timed)
+        pace = _pace(timed[leg.name])
         if answers(flight) and pace is not None and not TICKS_A_SECOND[0] <= pace <= TICKS_A_SECOND[1]:
             raise BadRecording(f"{flight.what}: {pace:.1f} server ticks a second during {leg.name}, not 20")
-        whole[leg.name] = timed
+    return timed
+
+
+def spoilt(flight, group):
+    """What the server spoilt of a group just flown, or None. It never looks at how the ship flew."""
+    try:
+        _group(flight, group)
+    except BadRecording as bad:
+        return str(bad)
+    return None
+
+
+def _legs(flight):
+    missing = [leg.name for leg in PROGRAMME if leg.name not in flight.legs]
+    if missing:
+        raise BadRecording(f"{flight.what}: never flown: {', '.join(missing)}")
+    whole = {}
+    for group in GROUPS:
+        whole.update(_group(flight, group))
     return whole
 
 

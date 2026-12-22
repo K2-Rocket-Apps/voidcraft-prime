@@ -51,15 +51,16 @@ class Ship:
     def advance(self, dt):
         if not self.engines:
             return
-        push = {"forward": (2, 1), "back": (2, -1), "port": (0, 1), "starboard": (0, -1), "up": (1, 1),
-                "down": (1, -1)}
+        bow, port = ((math.sin(self.angle[1]), 0, math.cos(self.angle[1])),
+                     (math.cos(self.angle[1]), 0, -math.sin(self.angle[1])))
+        way, sign = {"forward": (bow, 1), "back": (bow, -1), "port": (port, 1), "starboard": (port, -1),
+                     "up": ((0, 1, 0), 1), "down": ((0, 1, 0), -1)}.get(self.told, ((0, 0, 0), 0))
         turn = {"yawleft": (1, 1), "yawright": (1, -1), "pitchup": (0, -1), "pitchdown": (0, 1),
                 "rollleft": (2, -1), "rollright": (2, 1)}
         for axis in range(3):
             wanted = 0.0
-            if self.told in push and push[self.told][0] == axis:
-                strength = self.lift if axis == 1 else self.accel
-                self.v[axis] += strength * push[self.told][1] * dt
+            if way[axis]:
+                self.v[axis] += (self.lift if axis == 1 else self.accel) * way[axis] * sign * dt
             elif not (self.coast and axis != 1 and self.told == "stop"):
                 # Emergency Stop brakes on every axis with all she has; All Stop is gentler.
                 change = self.brake * (3.0 if self.told == "estop" else 1.0) * dt
@@ -559,8 +560,8 @@ class FakeServer:
         elif said[0] == "say":
             self.out("[Server] " + command[4:])
             if said[2] == "LEG":
-                self.steps = 9 if self.slow.get(said[3], 0) else 3
-                self.slow[said[3]] = self.slow.get(said[3], 1) - 1
+                self.steps = 9 if self.slow.get(said[3], 0) > 0 else 3
+                self.slow[said[3]] = self.slow.get(said[3], 0) - 1
         elif said[1] == "helm":
             self.ships[int(said[2]) - 1].told = said[3]
         elif said[1] == "lint":
@@ -643,7 +644,7 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual((), self.flown_on({})[1].again)
 
     def test_a_server_that_stays_slow_is_given_up(self):
-        with self.assertRaisesRegex(Exception, "port.*ticks a second"):
+        with self.assertRaisesRegex(Exception, "never on a server that kept up.*ticks a second during port"):
             self.flown_on({"port": 99})
 
     def test_what_was_flown_again_is_kept_with_the_samples(self):
