@@ -145,6 +145,53 @@ class ShipBlockResidencyTest {
     }
 
     @Test
+    @DisplayName("ships whose middles move together keep the margin they had: 24 of them each lose a chunk of hull")
+    void shipsWhoseMiddlesMoveTogetherKeepTheirMargin() {
+        Ship[] ships = IntStream.range(0, 24).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
+        ticks(400, ships);
+        Ship[] moved = IntStream.range(0, 24).mapToObj(i -> new Ship("space", i * 1_000 + 1, 0, ENDEAVOUR))
+                .toArray(Ship[]::new);
+        int reach = ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS;
+        for (int i = 0; i < 400; i++) {
+            tick(moved);
+            for (Ship ship : moved) {
+                // All of her margin but the column that is new to it.
+                for (int x = ship.x() - reach; x < ship.x() + reach; x++) {
+                    assertTrue(engine.wholeAt(ship.level(), x, reach), "tick " + i + ", chunk " + x);
+                }
+            }
+        }
+        for (Ship ship : moved) {
+            assertEquals(reach, engine.widest(ship));
+        }
+    }
+
+    @Test
+    @DisplayName("the budgets are what they say on average: 160 chunks a tick taken on, 40 let go of")
+    void theBudgetsAreSpentInFull() {
+        Ship[] ships = IntStream.range(0, 10).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
+        tick(ships);
+        int narrow = engine.held().size();
+        int growing = 1;
+        while (IntStream.range(0, 10).anyMatch(n -> engine.widest(ships[n])
+                < ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS)) {
+            tick(ships);
+            growing++;
+        }
+        int wide = engine.held().size();
+        assertTrue(growing <= (wide - narrow) / ShipBlockResidency.GROW_CHUNKS_PER_TICK + 3,
+                (wide - narrow) + " chunks taken on in " + growing + " ticks");
+        ticks(ShipBlockResidency.GRACE_TICKS);
+        int releasing = 0;
+        while (!engine.held().isEmpty()) {
+            tick();
+            releasing++;
+        }
+        assertTrue(releasing <= wide / ShipBlockResidency.RELEASE_CHUNKS_PER_TICK + 3,
+                wide + " chunks let go of in " + releasing + " ticks");
+    }
+
+    @Test
     @DisplayName("ships deleted together leave in steps the engine can always keep up with")
     void shipsDeletedTogetherLeaveInSteps() {
         Ship[] ships = IntStream.range(0, 8).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
@@ -409,6 +456,12 @@ class ShipBlockResidencyTest {
 
         Set<Chunk> held() {
             return held;
+        }
+
+        /** Whether some ticket makes this chunk whole. */
+        private boolean wholeAt(String level, int x, int z) {
+            return created.keySet().stream().anyMatch(ticket -> ticket.level().equals(level)
+                    && Math.max(Math.abs(ticket.centre().x - x), Math.abs(ticket.centre().z - z)) <= ticket.radius());
         }
 
         /** Whether one ticket makes every chunk within a radius of a ship's centre whole. */
