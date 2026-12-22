@@ -532,6 +532,7 @@ class FakeServer:
         self.sent, self.asked, self.scenario, self.laid = [], 0, None, 0
         self.clock = 0.0
         self.slow, self.steps = {}, 3  # leg: how many times she is flown on a server at a third of its speed
+        self.busy, self.until = {}, 0.0  # leg: for how many seconds from it the server is that slow
 
     def out(self, text):
         self.coming.append(f"[08:10:22] [Server thread/INFO] (Minecraft) {text}")
@@ -577,6 +578,7 @@ class FakeServer:
             if said[2] == "LEG":
                 self.steps = 9 if self.slow.get(said[3], 0) > 0 else 3
                 self.slow[said[3]] = self.slow.get(said[3], 0) - 1
+                self.until = max(self.until, self.clock + self.busy.pop(said[3], 0.0))
         elif said[1] == "helm":
             self.ships[int(said[2]) - 1].told = said[3]
         elif said[1] == "lint":
@@ -591,10 +593,11 @@ class FakeServer:
     def sleep(self, seconds):
         ticks = int(self.clock * 20 + 1e-6)
         self.clock += seconds
+        steps = 9 if self.clock < self.until else self.steps
         for _ in range(int(self.clock * 20 + 1e-6) - ticks):
-            self.step, self.tick = self.step + self.steps, self.tick + 1
+            self.step, self.tick = self.step + steps, self.tick + 1
             for ship in self.ships:
-                for _ in range(self.steps):
+                for _ in range(steps):
                     ship.advance(STEP)
         self.arrive(late=1)
 
@@ -656,11 +659,12 @@ class TheRecorder(unittest.TestCase):
             record.fly(server, [record.identify(server, subject)], 1, COMMIT, MODULES)
         self.assertNotIn("forward.all_stop_time", flight.measure(*flight.read_log(server.lines)))
 
-    def flown_on(self, slow):
+    def flown_on(self, slow, busy=()):
         record = load("ship-flight-baseline")
         server = FakeServer([Ship(accel=4.0)])
-        server.slow = dict(slow)
-        with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+        server.slow, server.busy = dict(slow), dict(busy)
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
             subject = record.identify(server, record.Subject("endeavour", "SPACE", 1))
             record.fly(server, [subject], 1, COMMIT, MODULES)
         return server, *flight.read_log(server.lines)
@@ -674,6 +678,14 @@ class TheRecorder(unittest.TestCase):
         told = [sent.split()[3] for sent in server.sent if sent.startswith("voidcraftdev helm")]
         self.assertEqual((3, 3), (told.count("yawleft"), told.count("forward")), "forward, again, and forward_again")
         self.assertEqual((), self.flown_on({})[1].again)
+
+    def test_a_push_is_flown_again_for_as_long_as_the_boot_has_time_for_it(self):
+        # Live, four tries at a push of 4 s were not enough beside a build, and the whole boot was thrown away.
+        self.assertEqual(("port",) * 7, self.flown_on({"port": 7})[1].again)
+
+    def test_the_server_is_let_catch_up_before_anything_is_flown_again(self):
+        # Live, a server that had fallen behind then ran its ticks too fast, and spoilt the next try as well.
+        self.assertEqual(("port",), self.flown_on({}, {"port": 60.0})[1].again)
 
     def test_a_server_that_stays_slow_is_given_up(self):
         with self.assertRaisesRegex(Exception, "never on a server that kept up.*ticks a second during port"):
