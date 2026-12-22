@@ -9,9 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.warp.WarpOutsideConductor.Card;
 import dev.voidcraft.client.warp.WarpOutsideConductor.Frame;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.EventKind;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -208,5 +210,247 @@ class WarpOutsideConductorTest {
         Card card = first.cards[0];
         assertSame(first, outside.frame(0, S, PLAIN));
         assertSame(card, first.cards[0]);
+    }
+
+    /** The hulls' real boxes, half beam, half height and half length: see docs/halcyon.md and her sisters'. */
+    private static final float[][] HULLS = {
+            {7.5f, 2.5f, 11.5f}, {20.5f, 7.5f, 50}, {43, 46, 150}, {66, 45, 128}, {133, 90, 261.5f},
+            // A needle, a tower and a plate, for whatever a player builds.
+            {3, 3, 120}, {5, 60, 5}, {80, 2, 10}};
+
+    private static Warp.Event told(long show, EventKind kind, int moment, double x) {
+        return told(show, kind, moment, x, 0, Rotation.IDENTITY);
+    }
+
+    private static Warp.Event told(long show, EventKind kind, int moment, double x, float speed, Rotation attitude) {
+        return new Warp.Event(kind, show, new Warp.Sighting(x, 70, -30, 43, 46, 150, attitude, speed, 0, 0), false,
+                moment);
+    }
+
+    private static Frame only(WarpOutsideConductor outside, long now) {
+        assertEquals(1, outside.count(now), "one ship, one picture");
+        return outside.frame(0, now, PLAIN);
+    }
+
+    private static double brightest(Frame f) {
+        double most = 0;
+        for (int i = 0; i < f.cardCount; i++) {
+            most = Math.max(most, Math.max(f.cards[i].amounts[0], f.cards[i].kind == Card.DOOR
+                    ? f.cards[i].amounts[1] : 0));
+        }
+        return most;
+    }
+
+    @Test
+    void theCageFitsEveryHullFromTheSmallestToTheLargest() {
+        for (float[] half : HULLS) {
+            String hull = Arrays.toString(half);
+            WarpOutsideConductor outside = new WarpOutsideConductor();
+            outside.add(new Warp.Event(EventKind.FORMING, 1, new Warp.Sighting(0, 0, 0, half[0], half[1], half[2],
+                    Rotation.IDENTITY, 0, 0, 0), false, 900), 0);
+            Frame f = only(outside, S);
+            // The shader's own numbers: its collars stand 7.5 blocks of .215 of her half beam off the axis.
+            double block = f.size[0] * .215 * f.scale;
+            assertTrue(block * 7.5 >= 1.2 * Math.max(half[0], half[1]), hull + ": the cage is clear of her sides");
+            assertTrue(block * 7.5 <= 1.75 * Math.max(half[0], Math.max(half[1], half[2] / 6)), hull + ": and close");
+            assertTrue(f.size[2] * f.scale >= half[2] * .999, hull + ": and as long as she is");
+            assertTrue(f.size[2] / f.size[0] >= 1.59 && f.size[2] / f.size[0] <= 6.01, hull
+                    + ": its collars are neither one lump nor lost in space");
+            assertTrue(f.size[1] * f.scale >= half[1] * .999, hull + ": the light round her covers her");
+            Frame gone = new Frame();
+            System.arraycopy(f.size, 0, gone.size, 0, 3);
+            WarpOutsideConductor.conduct(false, .02, false, false, false, false, gone);
+            double tail = 0;
+            for (int i = 0; i < gone.cardCount; i++) {
+                tail = gone.cards[i].kind == Card.BEAM ? Math.min(tail, gone.cards[i].from[2]) : tail;
+            }
+            assertEquals(-1.1, tail / f.size[2], .06, hull + ": the shot starts at her stern");
+        }
+    }
+
+    @Test
+    void theCageIsBuiltAsFarAsHerFieldIsFull() {
+        WarpOutsideConductor outside = new WarpOutsideConductor();
+        assertTrue(outside.add(told(7, EventKind.FORMING, 0, 10), 0));
+        assertEquals(-10.5, only(outside, 0).seconds, 1e-4);
+        double before = 0;
+        for (int tick = 1; tick <= 40; tick++) {
+            long now = tick * S / 20;
+            if (tick % 5 == 0) {
+                assertTrue(outside.add(told(7, EventKind.FORMING, tick * 25, 10), now));
+            }
+            for (long within = 0; within < S / 20; within += FRAME) {
+                double built = only(outside, now + within).built;
+                assertTrue(built >= before - 1e-6, "it never comes undone");
+                assertTrue(built - before < .04, "nor grows by jerks: " + (built - before) + " at " + tick);
+                before = built;
+            }
+        }
+        Frame f = only(outside, 3 * S);
+        assertEquals(-3, f.seconds, 1e-4, "all of it is there");
+        assertEquals(0, f.locked, 0, "and it waits for the order");
+        outside.add(told(7, EventKind.FORMING, 1000, 10), 4 * S);
+        assertEquals(-3, only(outside, 5 * S).seconds, 1e-4);
+    }
+
+    @Test
+    void theSpinUpRunsIntoTheShotAsOnePicture() {
+        WarpOutsideConductor outside = new WarpOutsideConductor();
+        outside.add(told(7, EventKind.FORMING, 1000, 10), 0);
+        for (int moment = 0; moment < 60; moment += 5) {
+            outside.add(told(7, EventKind.SPINNING_UP, moment, 10), S + moment * S / 20);
+            assertEquals(-3 + moment / 20.0 + .1, only(outside, S + moment * S / 20 + S / 10).seconds, .02);
+        }
+        // The engine takes her a few ticks later than the clock says: the picture holds its breath.
+        Frame held = only(outside, 4 * S + S / 4);
+        assertTrue(held.seconds < 0 && held.seconds > -.1, "held at " + held.seconds);
+        assertTrue(outside.add(told(7, EventKind.DEPART, 0, 10), 4 * S + S / 4));
+        assertEquals(0, only(outside, 4 * S + S / 4).seconds, 1e-6);
+        assertEquals(.5, only(outside, 4 * S + 3 * S / 4).seconds, 1e-6);
+        assertEquals(1, only(outside, 4 * S + 3 * S / 4).fade, 0);
+        assertEquals(0, outside.count(4 * S + S / 4 + WarpOutsideConductor.DEPART_NANOS));
+    }
+
+    @Test
+    void theDoorOpensBeforeSheComesAndSheComesThroughIt() {
+        WarpOutsideConductor outside = new WarpOutsideConductor();
+        outside.add(told(9, EventKind.OPENING, 0, 10), 0);
+        assertEquals(-3, only(outside, 0).seconds, 1e-6);
+        assertEquals(1, only(outside, 0).arriving, 0);
+        Frame f = only(outside, 2 * S);
+        assertEquals(-1, f.seconds, 1e-4);
+        assertTrue(f.cardCount > 0, "there is a door");
+        // Later than the clock says: the light does not come in without her.
+        outside.add(told(9, EventKind.OPENING, 65, 10), 13 * S / 4);
+        f = only(outside, 7 * S / 2);
+        assertTrue(f.seconds <= -.1 && f.seconds > -.3, "held at " + f.seconds);
+        outside.add(told(9, EventKind.ARRIVE, 0, 10), 15 * S / 4);
+        assertEquals(.25, only(outside, 4 * S).seconds, 1e-6);
+        outside.add(told(9, EventKind.DROP_OUT, 0, 10), 5 * S);
+        assertEquals(1, only(outside, 5 * S).distress, 0, "thrown out through the door she was to come by");
+    }
+
+    @Test
+    void whoeverComesHalfwaySeesItFromWhereItIs() {
+        WarpOutsideConductor outside = new WarpOutsideConductor();
+        outside.add(told(7, EventKind.DEPART, 40, 10), S);
+        assertEquals(2, only(outside, S).seconds, 1e-6);
+        assertEquals(0, outside.count(S + WarpOutsideConductor.DEPART_NANOS - 2 * S), "and it ends when it ends");
+        outside.add(told(8, EventKind.FORMING, 600, 10), 20 * S);
+        assertEquals(.6 * 1.03, only(outside, 20 * S).built, 1e-4);
+        assertTrue(only(outside, 20 * S).fade < .05, "a cage that was there before does not burst in");
+        assertEquals(1, only(outside, 21 * S).fade, 1e-6);
+        outside.clear();
+        outside.add(told(8, EventKind.SPINNING_UP, 30, 10), 30 * S);
+        assertEquals(-1.5, only(outside, 30 * S).seconds, 1e-6);
+    }
+
+    @Test
+    void aPictureTheServerEndsGoesAndSoDoesOneItForgets() {
+        for (boolean silent : new boolean[] {false, true}) {
+            for (EventKind kind : List.of(EventKind.FORMING, EventKind.SPINNING_UP, EventKind.OPENING)) {
+                WarpOutsideConductor outside = new WarpOutsideConductor();
+                outside.add(told(7, kind, 40, 10), 0);
+                long over = S;
+                Frame f = only(outside, over);
+                assertEquals(1, f.fade, 1e-6);
+                double light = brightest(f);
+                double door = f.door[2];
+                assertTrue(light > 0 || kind == EventKind.FORMING);
+                if (silent) {
+                    over = (long) (WarpOutsideConductor.SILENCE_SECONDS * 1e9);
+                    light = brightest(only(outside, over));
+                    door = only(outside, over).door[2];
+                } else {
+                    assertFalse(outside.add(told(6, EventKind.OVER, 0, 10), over), "an end of nothing shown");
+                    assertTrue(outside.add(told(7, EventKind.OVER, 0, 10), over));
+                }
+                long gone = over + (long) (WarpOutsideConductor.GONE_SECONDS * 1e9);
+                f = only(outside, (over + gone) / 2);
+                assertEquals(.5, f.fade, .1, kind + " fades");
+                assertTrue(brightest(f) <= light * .6 + 1e-9, kind + ": its light too");
+                assertTrue(f.door[2] <= door * .6 + 1e-9);
+                assertTrue(f.glow < 1.3);
+                assertEquals(0, outside.count(gone + 1));
+            }
+        }
+        // She goes on without it: a picture that has ended is not brought back by a late word.
+        WarpOutsideConductor outside = new WarpOutsideConductor();
+        outside.add(told(7, EventKind.FORMING, 1000, 10), 0);
+        outside.add(told(7, EventKind.OVER, 0, 10), S);
+        outside.add(told(7, EventKind.OVER, 0, 10), S + S / 2);
+        assertEquals(0, outside.count(S + (long) (WarpOutsideConductor.GONE_SECONDS * 1e9) + 1));
+        // A ship that hides herself after she came takes her picture with her.
+        outside.add(told(9, EventKind.ARRIVE, 0, 10), 10 * S);
+        outside.add(told(9, EventKind.OVER, 0, 10), 11 * S);
+        assertEquals(0, outside.count(12 * S));
+    }
+
+    @Test
+    void theCageGoesWithAShipThatFliesAndTurns() {
+        WarpOutsideConductor outside = new WarpOutsideConductor();
+        double turn = Math.toRadians(4);
+        double place = 0;
+        double[] bow = null;
+        // 40 m/s and 16 degrees a second, told every quarter of a second.
+        for (long now = 0; now < 4 * S; now += FRAME) {
+            if (now % (S / 4) < FRAME) {
+                long step = now / (S / 4);
+                outside.add(told(7, EventKind.FORMING, 500, 10 + 40 * now / 1e9, 40,
+                        Rotation.ofAxisAngle(0, 1, 0, turn * step)), now);
+            }
+            Frame f = only(outside, now);
+            assertEquals(10 + 40 * now / 1e9, f.x, .5, "it is where she is");
+            assertEquals(70, f.y, 1e-9);
+            double[] points = {f.headingX, f.headingZ};
+            if (now > 0) {
+                assertTrue(f.x >= place && f.x - place < 2, "and does not jump");
+                assertTrue(points[0] * bow[0] + points[1] * bow[1] > Math.cos(Math.toRadians(2)), "nor jerk round");
+            }
+            place = f.x;
+            bow = points;
+        }
+        Frame f = only(outside, 4 * S);
+        double angle = 2 * Math.atan2(f.attitude[1], f.attitude[3]);
+        assertEquals(turn * 15, angle, turn * 1.1);
+        assertEquals(1, f.attitude[1] * f.attitude[1] + f.attitude[3] * f.attitude[3], 1e-5);
+        assertEquals(Math.sin(angle), f.headingX, 1e-5);
+        // The shot stays where she left, however fast she was.
+        outside.add(told(7, EventKind.DEPART, 0, 170, 40, Rotation.IDENTITY), 4 * S);
+        assertEquals(170, only(outside, 9 * S).x, 1e-3);
+        // A ship that is suddenly somewhere else does not drag her cage through the sky.
+        outside.add(told(8, EventKind.FORMING, 500, 0), 20 * S);
+        outside.add(told(8, EventKind.FORMING, 500, 90_000), 21 * S);
+        assertEquals(90_000, only(outside, 21 * S).x, 1e-3);
+    }
+
+    @Test
+    void twoShipsAtOnceDoNotDisturbEachOther() {
+        WarpOutsideConductor outside = new WarpOutsideConductor();
+        outside.add(told(7, EventKind.FORMING, 1000, 10), 0);
+        outside.add(told(8, EventKind.DEPART, 0, 500), S / 2);
+        outside.add(told(7, EventKind.SPINNING_UP, 0, 10), S);
+        assertEquals(2, outside.count(S));
+        Frame first = outside.frame(0, S, PLAIN);
+        Frame second = outside.frame(1, S, PLAIN);
+        assertEquals(10, first.x, 1e-9);
+        assertEquals(-3, first.seconds, 1e-3);
+        assertEquals(500, second.x, 1e-9);
+        assertEquals(.5, second.seconds, 1e-6);
+        outside.add(told(8, EventKind.OVER, 0, 500), S);
+        outside.add(told(7, EventKind.DEPART, 0, 10), 4 * S);
+        assertEquals(1, outside.count(4 * S));
+        assertEquals(10, outside.frame(0, 4 * S, PLAIN).x, 1e-9);
+    }
+
+    /** The emergency override goes off in the emergency's own colours, with crooked blocks. */
+    @Test
+    void anEmergencyDepartureLooksLikeOne() {
+        WarpOutsideConductor outside = new WarpOutsideConductor();
+        Warp.Event event = told(7, EventKind.FORMING, 300, 10);
+        outside.add(new Warp.Event(event.kind(), 7, event.ship(), true, 300), 0);
+        assertEquals(1, only(outside, S).distress, 0);
+        outside.add(new Warp.Event(EventKind.DEPART, 7, event.ship(), true, 0), S);
+        assertEquals(1, only(outside, S).distress, 0);
     }
 }

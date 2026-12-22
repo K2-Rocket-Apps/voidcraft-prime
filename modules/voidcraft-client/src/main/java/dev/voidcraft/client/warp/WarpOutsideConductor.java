@@ -40,6 +40,9 @@ public final class WarpOutsideConductor {
     private static final double HALF_LENGTH = 150;
     private static final double RADIUS = Math.sqrt(
             HALF_BEAM * HALF_BEAM + HALF_HEIGHT * HALF_HEIGHT + HALF_LENGTH * HALF_LENGTH);
+    /** Seconds a picture takes to go when the server ends it, and how long it waits for the next word from there. */
+    static final double GONE_SECONDS = .6;
+    static final double SILENCE_SECONDS = 2;
     /** Seconds the last blocks take to go at the end, and to come up when no flash covers their coming. */
     private static final double FADE_SECONDS = 1;
     private static final double COME_UP_SECONDS = .3;
@@ -81,6 +84,8 @@ public final class WarpOutsideConductor {
         /** Her course in the world's horizontal plane, unit length. */
         public double headingX;
         public double headingZ;
+        /** How the ship's frame lies in the world: a unit quaternion, x, y, z and w. */
+        public final float[] attitude = {0, 0, 0, 1};
         /** Metres to one unit of the ship's frame. */
         public float scale;
         /** {@code uT}: seconds since the shot. */
