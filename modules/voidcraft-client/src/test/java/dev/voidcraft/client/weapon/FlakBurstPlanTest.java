@@ -192,4 +192,18 @@ class FlakBurstPlanTest {
         assertTrue(FlakShellLook.of(ComponentGrade.SUPERCAPITAL).sideJets()
                 && FlakShellLook.of(ComponentGrade.STRATEGIC).sideJets(), "both have a muzzle brake");
     }
+
+    @Test
+    void theBigClassesMuzzleFlameKeepsItsOwnColour() {
+        // The flame is three crossed sheets of light added together, so a pale one is a plain white blot.
+        Set<Integer> flames = new HashSet<>();
+        for (ComponentGrade grade : new ComponentGrade[] {ComponentGrade.SUPERCAPITAL, ComponentGrade.STRATEGIC}) {
+            int flame = FlakShellLook.of(grade).colours().flame();
+            int weakest = Math.min(flame >> 16 & 0xFF, Math.min(flame >> 8 & 0xFF, flame & 0xFF));
+            int strongest = Math.max(flame >> 16 & 0xFF, Math.max(flame >> 8 & 0xFF, flame & 0xFF));
+            assertTrue(3 * weakest <= 0x80, grade + "'s flame adds up to white: " + Integer.toHexString(flame));
+            assertTrue(3 * strongest >= 0xFF, grade + "'s flame is bright: " + Integer.toHexString(flame));
+            assertTrue(flames.add(flame));
+        }
+    }
 }

@@ -56,14 +56,14 @@ public record FlakShellLook(ComponentGrade grade, double bodyLength, double body
             0.65, 0xFFE49A, 0xFF8A30, 3, 26.0, 12.0, 5, false, 16, 2.4, POWDER);
     private static final FlakShellLook CAPITAL = new FlakShellLook(ComponentGrade.CAPITAL, 0.95, 0.19, 14.0, 0.16,
             0.95, 0xFFD480, 0xFF5E1C, 4, 38.0, 17.0, 6, true, 24, 3.6, POWDER);
-    /** ADR-0174: a heavier shell whose driver burns violet at the edges: the class's own colour round a hot flame. */
+    /** ADR-0174: a heavier shell on a violet flame: deep, since three sheets of it add up, round a small hot core. */
     private static final FlakShellLook SUPERCAPITAL = new FlakShellLook(ComponentGrade.SUPERCAPITAL, 1.2, 0.24, 18.0,
             0.2, 1.25, 0xFFE2C4, 0xB45CFF, 5, 48.0, 21.0, 7, true, 30, 4.6,
-            new FlashColours(0xFFFFFF, 0xFFF0E0, 0xFFDCA0, 0xE0A0FF, 0xFFA04C, 0xA860FF));
-    /** ADR-0174: the biggest shell on a ship: the longest tracer, cooling to the class's cyan. */
+            new FlashColours(0xFFF4E4, 0xFFF0E0, 0x7424C0, 0xE0A0FF, 0xFFA04C, 0xA860FF));
+    /** ADR-0174: the biggest shell on a ship: the longest tracer and flame, both the class's cyan. */
     private static final FlakShellLook STRATEGIC = new FlakShellLook(ComponentGrade.STRATEGIC, 1.55, 0.31, 24.0,
             0.26, 1.65, 0xF2FFFF, 0x38C8FF, 6, 60.0, 26.0, 8, true, 38, 6.0,
-            new FlashColours(0xFFFFFF, 0xF4FFFF, 0xFFE8B8, 0x90ECFF, 0xFFB458, 0x3CB8F0));
+            new FlashColours(0xF4FFFF, 0xF4FFFF, 0x1C78A8, 0x90ECFF, 0xFFB458, 0x3CB8F0));
 
     public FlakShellLook {
         Objects.requireNonNull(grade, "grade");
