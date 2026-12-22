@@ -628,7 +628,7 @@ class FakeServer:
     def __init__(self, ships):
         self.ships, self.lines, self.coming, self.step, self.tick = ships, [], [], 1000, 5000
         self.sent, self.asked, self.scenario, self.laid = [], 0, None, 0
-        self.clock = 0.0
+        self.standing, self.clock = 0, 0.0
         self.slow, self.steps = {}, 3  # leg: how many times she is flown on a server at a third of its speed
         self.busy, self.until = {}, 0.0  # leg: for how many seconds from it the server is that slow
 
@@ -650,6 +650,11 @@ class FakeServer:
         self.sent.append(command)
         command = command.removeprefix("execute in voidcraft:space run ")
         said = command.split()
+        if said[:2] == ["voidcraftdev", "ship"] and said[2] in ("spawn", "copy"):
+            self.standing += 1
+            if self.standing > 6:
+                return self.out("6 spawned ships already stand, the most this server holds; /voidcraftdev ship despawn"
+                                " <number|all> takes one away")
         if said[0] == "forceload":
             pass
         elif said[:3] == ["voidcraftdev", "ship", "spawn"]:
@@ -937,13 +942,27 @@ class TheRecorder(unittest.TestCase):
             self.assertEqual([(1, [("halcyon", "ATMOSPHERE"), ("strake", "ATMOSPHERE"), ("strake", "SPACE")])],
                              record.missing(out, ships, envs, (1,), 2))
 
+    def test_no_server_is_asked_for_more_ships_than_it_holds(self):
+        # Live: a seventh spawn is refused, and the recorder waited fifteen minutes for the ship.
+        record = load("ship-flight-baseline")
+        ships = ("drone", "tow-tug", "tow-corvette", "halcyon")
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual([(1, [(ship, env) for ship in ships]) for env in ("ATMOSPHERE", "SPACE")],
+                             record.missing(pathlib.Path(folder), ships, ("ATMOSPHERE", "SPACE"), (1,), 4))
+        server = FakeServer([Ship()])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+            for n in range(6):
+                record.spawn(server, "endeavour", "SPACE", n, 900)
+            with self.assertRaisesRegex(record.Failed, "the most this server holds"):
+                record.spawn(server, "endeavour", "SPACE", 6, 900)
+
     def test_six_small_hulls_fly_on_one_server(self):
         record = load("ship-flight-baseline")
         ships = ("drone", "tow-tug", "tow-corvette", "fleet-corvette", "hangar-shuttle", "hangar-escape-pod")
         booted = []
 
         def boot(wanted, run, heap, log):
-            booted.append((run, len(wanted), heap))
+            booted.append((run, len(wanted), heap, log.name.split("pod-")[1]))
             log.write_text("\n".join(line for name, env in wanted for line in fly(Ship(name, env=env), run=run)))
 
         with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(record, "boot", boot), \
@@ -952,7 +971,7 @@ class TheRecorder(unittest.TestCase):
                     "--out", folder, "--logs", folder]):
             self.assertEqual(0, record.main())
             self.assertEqual(6, len(list(pathlib.Path(folder, "raw").iterdir())))
-        self.assertEqual([(1, 6, "4G")], booted)
+        self.assertEqual([(1, 6, "4G", "space-1.log")], booted)
         self.assertIn("6 flights left", said.getvalue())
 
     def test_the_kept_samples_do_not_overwrite_another_run(self):
