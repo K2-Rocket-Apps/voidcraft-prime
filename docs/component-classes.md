@@ -228,3 +228,10 @@ model, and the turret as one mesh a class in `assets/voidcraft/turret/`, which `
 (house, cradle, each barrel, tracking dish) so that it traverses, elevates and recoils. The item shows the same turret.
 `--preview DIR` pictures them beside the three smaller classes, at rest, aimed up, recoiling and hot
 (`checkFiveClassFlak`, `testFiveClassFlak`). Those three keep the boxes the renderer builds itself.
+
+The machines of those two classes (reactor core, power storage and conduit, the three engines, warp coil, life support,
+gravity generator, search and survey arrays, transporter core, inhibitor and pattern buffer, holographic projector) are
+drawn by `python3 scripts/render-five-class-machines.py` in the same way (`checkFiveClassMachines`,
+`testFiveClassMachines`). A model that shows a state (a coil's charge, a conduit's load, a transporter machine's
+condition) is one shape with a texture for each state. A nozzle that stands out of its block has its reach in
+`ThrusterFlameMaterial`, so its flame starts at its mouth; the test compares the two.
