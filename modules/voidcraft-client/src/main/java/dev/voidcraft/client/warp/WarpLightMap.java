@@ -4,7 +4,9 @@ package dev.voidcraft.client.warp;
  * The game's 16 by 16 light map as a warp leaves it (Boreshot): how dark her rooms' own light is, texel by texel.
  *
  * <p>Where a pass of its own paints the bore's light into her rooms ({@link WindowLight}), her walls are drawn darker,
- * so that the pass is what lights them.
+ * so that the pass is what lights them. The pass can only do that once it has worked out where the light gets to, a
+ * second or more after a player joins her or turns their graphics up: until then her walls keep the light the map
+ * carries for those without the pass, and then go over to the other in {@link #FADE_TICKS}.
  *
  * <p>Asked for each texel as the game writes the map, once a tick; it makes no object. Not thread safe.
  */
@@ -25,7 +27,7 @@ public final class WarpLightMap {
      * @param ready whether it knows where the light gets to
      */
     public void tick(boolean wanted, boolean ready) {
-        ticks = wanted ? FADE_TICKS : 0;
+        ticks = wanted && ready ? Math.min(FADE_TICKS, ticks + 1) : 0;
     }
 
     /**
