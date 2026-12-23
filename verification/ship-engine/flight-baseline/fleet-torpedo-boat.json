@@ -1,0 +1,124 @@
+{
+ "format": "voidcraft.ship-flight/1",
+ "ship": "fleet-torpedo-boat",
+ "commit": "ef27fac67618d937b1f1930d6616fe988cd52bef",
+ "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
+ "programme": "8fc237bc36b3539a",
+ "flights": [
+  {
+   "raw": "raw/fleet-torpedo-boat-overworld-1.csv.gz",
+   "sha256": "7e6f37fec0e58dc4ef37e73fcb56746e9ce0b01de604cf04d70a55c6dc3a207d",
+   "ticks_a_second": null,
+   "flown_again": [],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/fleet-torpedo-boat-space-1.csv.gz",
+   "sha256": "f08f2ceec92ff5d40b89f75ca7b234fffe3eed660830d22b722e358121a39bef",
+   "ticks_a_second": null,
+   "flown_again": [
+    "hover",
+    "up"
+   ],
+   "set_level_for": []
+  }
+ ],
+ "environments": {
+  "overworld": {
+   "helm": {
+    "lever": "100.0%",
+    "power": "E4 S4 W4",
+    "vertical": "FINE",
+    "climbLimit": "10.0m/s"
+   },
+   "boots": [
+    "20261222-202258"
+   ],
+   "blocks_counted": true,
+   "measurements": {
+    "mass": {
+     "unit": "kg",
+     "values": [
+      520350.0
+     ],
+     "mean": 520350.0,
+     "spread": 0.0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 1.0
+    },
+    "blocks": {
+     "unit": "blocks",
+     "values": [
+      425
+     ],
+     "mean": 425.0,
+     "spread": 0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 0.0
+    },
+    "answers_helm": {
+     "unit": "1 yes, 0 no",
+     "values": [
+      0
+     ],
+     "mean": 0.0,
+     "spread": 0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 0.0
+    }
+   },
+   "unrepeatable": {}
+  },
+  "space": {
+   "helm": {
+    "lever": "100.0%",
+    "power": "E4 S4 W4",
+    "vertical": "FINE",
+    "climbLimit": "10.0m/s"
+   },
+   "boots": [
+    "20261222-220624"
+   ],
+   "blocks_counted": true,
+   "measurements": {
+    "mass": {
+     "unit": "kg",
+     "values": [
+      520350.0
+     ],
+     "mean": 520350.0,
+     "spread": 0.0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 1.0
+    },
+    "blocks": {
+     "unit": "blocks",
+     "values": [
+      425
+     ],
+     "mean": 425.0,
+     "spread": 0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 0.0
+    },
+    "answers_helm": {
+     "unit": "1 yes, 0 no",
+     "values": [
+      0
+     ],
+     "mean": 0.0,
+     "spread": 0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 0.0
+    }
+   },
+   "unrepeatable": {}
+  }
+ }
+}

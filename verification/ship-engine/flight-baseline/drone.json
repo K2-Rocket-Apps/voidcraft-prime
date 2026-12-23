@@ -1,0 +1,231 @@
+{
+ "format": "voidcraft.ship-flight/1",
+ "ship": "drone",
+ "commit": "0b25cb0090a66e3b86642a5d7a074aaed35ec1fd",
+ "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
+ "programme": "8fc237bc36b3539a",
+ "flights": [
+  {
+   "raw": "raw/drone-overworld-1.csv.gz",
+   "sha256": "18fb2e402f8a9ade0bebf06458adec50a11053e88ee1033c21f1c6d6717f8841",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward"
+   ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-overworld-2.csv.gz",
+   "sha256": "3d0e18f3a30beefd550eab6c1abe29d05f654c8f6474407a27b137e2512e393b",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward"
+   ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-overworld-3.csv.gz",
+   "sha256": "d253a9e3c864f91bcd3c07b10670711f2c75194b8644241e32c42f1a87e31a42",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward"
+   ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-overworld-4.csv.gz",
+   "sha256": "81b8e7b53e7cc2760836cab5e4722480fcf947e7c26a9fe61b25b38354ce65e4",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward",
+    "forward"
+   ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-overworld-5.csv.gz",
+   "sha256": "178a03aa2a6b6eaaad985dc47a8f84ad20011319e9cc29e5b577faf4f38f5ad7",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward"
+   ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-space-1.csv.gz",
+   "sha256": "f773c3ae8c9b83e9a3765f4135f4de664c3c7b2113a9efb788a6d22e9e601ca7",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward"
+   ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-space-2.csv.gz",
+   "sha256": "1a98bc8bedccddf1f2fbcb63971cee32afbaf22834dd0f3ac8200ed09d6b2875",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward"
+   ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-space-3.csv.gz",
+   "sha256": "42d78dfebd50931935e69f4462f006216baf61b19fa58a1bf5633a3ecce410e8",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward"
+   ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-space-4.csv.gz",
+   "sha256": "8669e5123b219d78f0f9d7eb120133dff9dde5d60a56503e0891f8b507cc8581",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward",
+    "forward"
+   ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-space-5.csv.gz",
+   "sha256": "f06a578f17493b69a743a1e6067861fe2453ed3230dad511437396c189d8cb2b",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward"
+   ],
+   "set_level_for": []
+  }
+ ],
+ "environments": {
+  "overworld": {
+   "helm": {
+    "lever": "100.0%",
+    "power": "E4 S4 W4",
+    "vertical": "FINE",
+    "climbLimit": "10.0m/s"
+   },
+   "boots": [
+    "54ee88af-1",
+    "aa18e664-2",
+    "0b25cb00-3",
+    "0b25cb00-4",
+    "0b25cb00-5"
+   ],
+   "blocks_counted": true,
+   "measurements": {
+    "mass": {
+     "unit": "kg",
+     "values": [
+      1462450.0,
+      1462450.0,
+      1462450.0,
+      1462450.0,
+      1462450.0
+     ],
+     "mean": 1462450.0,
+     "spread": 0.0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 1.0
+    },
+    "blocks": {
+     "unit": "blocks",
+     "values": [
+      966,
+      966,
+      966,
+      966,
+      966
+     ],
+     "mean": 966.0,
+     "spread": 0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 0.0
+    },
+    "answers_helm": {
+     "unit": "1 yes, 0 no",
+     "values": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "mean": 0.0,
+     "spread": 0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 0.0
+    }
+   },
+   "unrepeatable": {}
+  },
+  "space": {
+   "helm": {
+    "lever": "100.0%",
+    "power": "E4 S4 W4",
+    "vertical": "FINE",
+    "climbLimit": "10.0m/s"
+   },
+   "boots": [
+    "54ee88af-1",
+    "aa18e664-2",
+    "0b25cb00-3",
+    "0b25cb00-4",
+    "0b25cb00-5"
+   ],
+   "blocks_counted": true,
+   "measurements": {
+    "mass": {
+     "unit": "kg",
+     "values": [
+      1462450.0,
+      1462450.0,
+      1462450.0,
+      1462450.0,
+      1462450.0
+     ],
+     "mean": 1462450.0,
+     "spread": 0.0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 1.0
+    },
+    "blocks": {
+     "unit": "blocks",
+     "values": [
+      966,
+      966,
+      966,
+      966,
+      966
+     ],
+     "mean": 966.0,
+     "spread": 0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 0.0
+    },
+    "answers_helm": {
+     "unit": "1 yes, 0 no",
+     "values": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "mean": 0.0,
+     "spread": 0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 5,
+     "tolerance": 0.0
+    }
+   },
+   "unrepeatable": {}
+  }
+ }
+}
