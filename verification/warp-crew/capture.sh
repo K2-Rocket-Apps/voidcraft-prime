@@ -268,8 +268,10 @@ drive() {
 
 echo "==> booting the server" >&2
 set +e
+# Sol is 40 km off: with its heat and radiation on, the run would be about a burning hull (ADR-0180).
 # shellcheck disable=SC2086
-drive | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true ${props} 2>&1 | tee -a "${log_file}"
+drive | ./gradlew runServer -Dvoidcraft.environment=off --no-daemon --console=plain \
+    -Dvoidcraft.devCommands=true ${props} 2>&1 | tee -a "${log_file}"
 status="${PIPESTATUS[1]}"
 set -e
 stop_client

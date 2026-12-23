@@ -62,7 +62,8 @@ def prepare():
         bootstrap.write_bytes(data.replace(needle, needle + b"\n        SpaceVisualsWitness.register();", 1))
         command = ["./gradlew", "runServer", "runClient", "--no-daemon", "--console=plain", "-I",
                    str(root / "verification/issue-791-warp-hull/launch.init.gradle"),
-                   f"-Dvoidcraft.warpHullReport={report}", "-Dvoidcraft.devCommands=true"]
+                   f"-Dvoidcraft.warpHullReport={report}", "-Dvoidcraft.devCommands=true",
+                   "-Dvoidcraft.environment=off"]  # Sol is 40 km off and burns hull and crew (ADR-0180)
         if options.skip_assets:
             command += ["-x", "downloadAssets"]
         with (report / "prepare.log").open("w", encoding="utf-8") as log:
