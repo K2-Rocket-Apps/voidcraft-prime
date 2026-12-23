@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -42,6 +43,7 @@ import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 
 /**
  * What {@code ChunkMapUnloadPaceMixin} takes for granted about the game's {@code ChunkMap.processUnloads}, and what
@@ -77,6 +79,26 @@ class ChunkMapUnloadPaceContractTest {
                 && size.name.equals("size") && ((FieldInsnNode) size.getPrevious()).name.equals("unloadQueue"));
     }
 
+    @Test
+    @DisplayName("toDrop is only ever used as a LongSet, so another kind of set may take its place")
+    void nothingReliesOnTheKindOfSet() throws IOException {
+        int uses = 0;
+        for (String name : List.of("ChunkMap", "ChunkMap$DistanceManager")) {
+            for (MethodNode method : read(name).methods) {
+                for (AbstractInsnNode each : method.instructions) {
+                    if (each instanceof FieldInsnNode field && field.name.equals("toDrop")) {
+                        assertEquals("Lit/unimi/dsi/fastutil/longs/LongSet;", field.desc);
+                        uses++;
+                    }
+                    assertFalse(each instanceof TypeInsnNode cast && cast.getOpcode() == Opcodes.CHECKCAST
+                            && cast.desc.equals("it/unimi/dsi/fastutil/longs/LongOpenHashSet"), name + "." + method.name);
+                }
+            }
+        }
+        // It is made, a ticket is put on a chunk or its last one taken off, two questions, and three uses in unloading.
+        assertEquals(7, uses);
+    }
+
     @InTheGame
     @DisplayName("2,000 chunks that are still being made do not keep the finished ones behind them from being saved")
     void chunksStillBeingMadeTakeNoRoom() throws Exception {
@@ -100,6 +122,23 @@ class ChunkMapUnloadPaceContractTest {
         beingMade.forEach(each -> each.complete(null));
         chunks.tick(IN_TIME);
         assertEquals(0, chunks.left(), "and they are saved once they are made");
+    }
+
+    @InTheGame
+    @DisplayName("chunks are taken up in the order they were let go of")
+    void firstComeFirstServed() throws Exception {
+        Chunks chunks = new Chunks();
+        for (int i = 0; i < 12_000; i++) {
+            chunks.letGoOf(i, finished());
+        }
+        for (int tick = 0; tick < 100; tick++) {
+            chunks.tick(LATE);
+            int waiting = chunks.toDrop().size();
+            for (int i = 0; i < 12_000 - waiting; i++) {
+                assertFalse(chunks.toDrop().contains(at(i)),
+                        "tick " + tick + ": chunk " + i + " still waits, and one that came later does not");
+            }
+        }
     }
 
     @InTheGame
@@ -220,13 +259,17 @@ class ChunkMapUnloadPaceContractTest {
     }
 
     private static MethodNode processUnloads() throws IOException {
+        return read("ChunkMap").methods.stream().filter(method -> method.name.equals("processUnloads")).findFirst()
+                .orElseThrow();
+    }
+
+    private static ClassNode read(String name) throws IOException {
         try (var input = ChunkMapUnloadPaceContractTest.class.getResourceAsStream(
-                "/net/minecraft/server/level/ChunkMap.class")) {
+                "/net/minecraft/server/level/" + name + ".class")) {
             assertNotNull(input);
             var type = new ClassNode();
             new ClassReader(input).accept(type, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-            return type.methods.stream().filter(method -> method.name.equals("processUnloads")).findFirst()
-                    .orElseThrow();
+            return type;
         }
     }
 }
