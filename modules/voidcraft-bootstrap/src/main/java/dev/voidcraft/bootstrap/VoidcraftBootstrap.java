@@ -3388,7 +3388,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
                                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
         // Kept until the server has stopped, not until the runtime has: the players are saved in between.
-        dev.voidcraft.adapter.vs.VsHeldCrew.heldBy(crewGravity::carrying, crewGravity::shipsMoved);
+        dev.voidcraft.adapter.vs.VsHeldCrew.heldBy(crewGravity::carrying, crewGravity::shipsMoved,
+                crewGravity::returned);
         dev.voidcraft.domain.gravity.GravityPowerPort damperPower =
                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation);
         dampers = new dev.voidcraft.domain.gravity.DamperBook(registry, damperPower,

@@ -87,6 +87,7 @@ public final class CrewGravityHook {
     private final CrewGravityLedger ledger = new CrewGravityLedger();
     private final CrewHoldDecision decision = new CrewHoldDecision();
     private final CrewInteractionPoses interactionPoses = new CrewInteractionPoses();
+    private final CrewReturns returns;
     private final boolean poses;
     /**
      * Players let go by the field because they sat in a command seat, which holds them now. Their "weightless" is
@@ -128,6 +129,7 @@ public final class CrewGravityHook {
         this.ships = Objects.requireNonNull(ships, "ships");
         this.service = Objects.requireNonNull(service, "service");
         this.poses = poses;
+        returns = new CrewReturns(service, this::activeHandle);
         ships.setPlayerInteractionPoses(this::interactionPose);
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() != ShipLifecycleState.ACTIVE) {
@@ -169,6 +171,14 @@ public final class CrewGravityHook {
                     activeHandle(outcome.holding().get()).ifPresent(handle -> evaluated.feet()
                             .ifPresent(feet -> interactionPoses.seed(id, handle, feet, ticks)));
                 }
+                if (before.isEmpty() && outcome.holding().isPresent() && returns.of(id).isPresent()
+                        && CrewGravityPacket.reaches(player)) {
+                    // Their client can listen now, and still has them where she was when they were loaded. The move
+                    // comes back through serverMoved, which names their feet on her along with it.
+                    placeFromReport(player);
+                    player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(),
+                            player.getXRot());
+                }
                 ledger.evaluated(id, outcome.holding(), wire(player));
                 if (!ledger.held(id)) {
                     interactionPoses.forget(id);
@@ -184,13 +194,14 @@ public final class CrewGravityHook {
                 }
             }
             placeFromReport(player);
-            if (ledger.settled(id)) {
+            if (ledger.settled(id) || returns.of(id).isPresent()) {
                 player.resetFallDistance();
             }
         }
         ledger.retain(online);
         owedRelease.retainAll(online);
         decision.retain(online);
+        returns.retain(online);
         reports.keySet().retainAll(online);
         lastPlaced.keySet().retainAll(online);
         interactionPoses.retain(online);
@@ -209,6 +220,20 @@ public final class CrewGravityHook {
      */
     public void shipsMoved(MinecraftServer server) {
         server.getPlayerList().getPlayers().forEach(this::placeFromReport);
+    }
+
+    /**
+     * A player was loaded aboard a ship whose field held them when they left. Their client cannot be told so for a
+     * second or more: until it says where they stand on her, they are kept there.
+     *
+     * @param player the player
+     * @param ship the ship's engine id
+     * @param feet where their feet are, in her frame
+     */
+    public void returned(ServerPlayer player, long ship, Vector3d feet) {
+        if (poses) {
+            returns.returned(player.getUUID(), ship, new ModelPoint(feet.x, feet.y, feet.z), ticks);
+        }
     }
 
     /**
@@ -232,6 +257,8 @@ public final class CrewGravityHook {
     public Optional<VsHeldCrew.Hold> carrying(ServerPlayer player) {
         return ledger.told(player.getUUID()).map(ship -> new VsHeldCrew.Hold(ship, lastFeet(player, ship)
                 .map(feet -> new Vector3d(feet.x(), feet.y(), feet.z()))))
+                .or(() -> returns.of(player.getUUID()).map(place -> new VsHeldCrew.Hold(place.ship(), Optional.of(
+                        new Vector3d(place.feet().x(), place.feet().y(), place.feet().z())))))
                 .or(() -> Optional.ofNullable(leaving.get(player.getUUID())));
     }
 
@@ -324,6 +351,7 @@ public final class CrewGravityHook {
         }
         accepted++;
         reports.put(id, new Report(pose.shipId(), pose.feet(), ticks));
+        returns.ended(id);
         placeFromReport(player);
     }
 
@@ -340,7 +368,12 @@ public final class CrewGravityHook {
         reports.remove(player.getUUID());
         interactionPoses.forget(player.getUUID());
         moves.merge(player.getUUID(), 1L, Long::sum);
-        Optional<Long> told = ledger.told(player.getUUID());
+        Optional<CrewReturns.Place> returning = returns.of(player.getUUID());
+        if (returning.isPresent() && returning.get().since() == ticks) {
+            // The join itself, naming the place they were loaded at.
+            return;
+        }
+        Optional<Long> told = ledger.told(player.getUUID()).or(() -> returning.map(CrewReturns.Place::ship));
         if (!poses || told.isEmpty()) {
             return;
         }
@@ -362,6 +395,7 @@ public final class CrewGravityHook {
     private void correctionFailed(ServerPlayer player) {
         // The correction discarded the anchor. Force an actual reacquisition on frame recovery, even if the
         // engine ship ID stays the same, so its new trusted feet also go to the client through placedAt.
+        returns.ended(player.getUUID());
         decision.forget(player.getUUID());
         ledger.correctionFailed(player.getUUID(), wire(player));
     }
@@ -385,11 +419,17 @@ public final class CrewGravityHook {
         Optional<Long> engineId = ships.engineIdFor(ship);
         if (engineId.isEmpty()) {
             // The next evaluation tells them whatever holds them where they now are.
+            returns.ended(player.getUUID());
             return;
         }
         ShipResult<ShipHandle> handle = ships.directory().resolve(ship);
         boolean heldThere = mayBeHeld(player) && handle.isAvailable()
                 && service.heldAt(handle.orElseThrow(), feet);
+        if (heldThere) {
+            returns.moved(player.getUUID(), engineId.get(), feet);
+        } else {
+            returns.ended(player.getUUID());
+        }
         if (poses && heldThere) {
             activeHandle(engineId.get()).ifPresent(active ->
                     interactionPoses.seed(player.getUUID(), active, feet, ticks));
@@ -408,6 +448,7 @@ public final class CrewGravityHook {
         ledger.forget(player.getUUID());
         owedRelease.remove(player.getUUID());
         decision.forget(player.getUUID());
+        returns.ended(player.getUUID());
         reports.remove(player.getUUID());
         interactionPoses.forget(player.getUUID());
         moves.remove(player.getUUID());
@@ -427,13 +468,14 @@ public final class CrewGravityHook {
 
     /**
      * Whether this server has told a player's client a field holds them (Issue #513: the movement handler's fall check
-     * is skipped for them, since the server places them on her deck ahead of the position their client sends).
+     * is skipped for them, since the server places them on her deck ahead of the position their client sends), or will
+     * tell it once it can listen.
      *
      * @param player the player
-     * @return whether their client holds them in a ship's frame
+     * @return whether their client holds them in a ship's frame, or is about to
      */
     public boolean held(ServerPlayer player) {
-        return poses && ledger.held(player.getUUID());
+        return poses && (ledger.held(player.getUUID()) || returns.of(player.getUUID()).isPresent());
     }
 
     /**
@@ -452,7 +494,7 @@ public final class CrewGravityHook {
             String source = report != null && ticks - report.tick() <= POSE_FRESH_TICKS
                     ? String.format(Locale.ROOT, "report age=%dt feet=(%.2f, %.2f, %.2f)", ticks - report.tick(),
                             report.feet().x(), report.feet().y(), report.feet().z())
-                    : "world position";
+                    : returns.of(id).isPresent() ? "where they logged out" : "world position";
             lines.add(String.format(Locale.ROOT, "  %s: held=%s settled=%s from %s; judged %s; last release: %s",
                     player.getGameProfile().getName(), ledger.told(id).map(String::valueOf).orElse("no"),
                     ledger.settled(id), source, lastJudged.getOrDefault(id, "not yet"),
@@ -522,6 +564,7 @@ public final class CrewGravityHook {
 
     private Evaluated evaluate(ServerPlayer player) {
         if (!mayBeHeld(player)) {
+            returns.ended(player.getUUID());
             return new Evaluated(CrewHoldDecision.Evaluation.none(CrewHoldDecision.Release.PLAYER_STATE),
                     Optional.empty(), "player");
         }
@@ -535,6 +578,11 @@ public final class CrewGravityHook {
             CrewGravityService.Verdict verdict = service.judgeAt(handle.get(), report.get().feet());
             return new Evaluated(CrewHoldDecision.Evaluation.judged(report.get().ship(), verdict),
                     Optional.of(report.get().feet()), "report");
+        }
+        Optional<CrewReturns.Place> returning = returns.of(player.getUUID());
+        Optional<CrewHoldDecision.Evaluation> joining = returns.judge(player.getUUID(), ticks);
+        if (joining.isPresent()) {
+            return new Evaluated(joining.get(), returning.map(CrewReturns.Place::feet), "where they logged out");
         }
         Optional<Long> heldShip = poses ? ledger.told(player.getUUID()) : Optional.empty();
         if (heldShip.isPresent()) {
@@ -605,11 +653,15 @@ public final class CrewGravityHook {
             return;
         }
         Optional<Report> report = freshReport(player);
+        Optional<CrewReturns.Place> returning = returns.of(player.getUUID());
         Optional<ShipHandle> handle;
         Optional<ModelPoint> feet;
         if (report.isPresent()) {
             handle = activeHandle(report.get().ship());
             feet = Optional.of(report.get().feet());
+        } else if (returning.isPresent()) {
+            handle = activeHere(player, returning.get().ship());
+            feet = Optional.of(returning.get().feet());
         } else {
             // The owner's 2026-11-22 ascent: no fresh report (the client's frame hitched, or its reports are behind
             // a catch-up) while the field still holds them. Valkyrien Skies' dragging is switched off for a held
@@ -630,11 +682,7 @@ public final class CrewGravityHook {
             if (!hitch) {
                 return;
             }
-            net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
-            handle = held.flatMap(this::activeHandle).filter(active -> ships.state().frameOf(active).value()
-                    .map(frame -> frame.dimension().namespace().equals(level.getNamespace())
-                            && frame.dimension().path().equals(level.getPath()))
-                    .orElse(false));
+            handle = activeHere(player, held.get());
             feet = handle.flatMap(active -> interactionPoses.anchor(player.getUUID(), active));
         }
         if (handle.isEmpty() || feet.isEmpty()) {
@@ -645,6 +693,20 @@ public final class CrewGravityHook {
             player.setPos(at.x(), at.y(), at.z());
             lastPlaced.put(player.getUUID(), new WorldPoint(player.getX(), player.getY(), player.getZ()));
         });
+        if (returning.isPresent() && ledger.held(player.getUUID())) {
+            // Their client is on its way after her and sends no movement yet, which is what the chunks it needs
+            // follow otherwise.
+            player.serverLevel().getChunkSource().move(player);
+        }
+    }
+
+    /** A ship, while she is active in the dimension a player is in. */
+    private Optional<ShipHandle> activeHere(ServerPlayer player, long engineId) {
+        net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
+        return activeHandle(engineId).filter(active -> ships.state().frameOf(active).value()
+                .map(frame -> frame.dimension().namespace().equals(level.getNamespace())
+                        && frame.dimension().path().equals(level.getPath()))
+                .orElse(false));
     }
 
     /**

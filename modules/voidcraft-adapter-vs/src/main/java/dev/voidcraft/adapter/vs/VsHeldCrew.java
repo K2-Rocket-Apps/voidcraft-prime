@@ -46,8 +46,21 @@ public final class VsHeldCrew {
     public record Hold(long ship, Optional<Vector3d> feet) {
     }
 
+    /** Told of a player loaded where a field held them. */
+    @FunctionalInterface
+    public interface Returning {
+
+        /**
+         * @param player the player, being loaded
+         * @param ship the engine id of the ship they are aboard
+         * @param feet their feet in her frame
+         */
+        void aboard(ServerPlayer player, long ship, Vector3d feet);
+    }
+
     private static volatile Function<ServerPlayer, Optional<Hold>> held = player -> Optional.empty();
     private static volatile Consumer<MinecraftServer> placing = server -> { };
+    private static volatile Returning returning = (player, ship, feet) -> { };
 
     private VsHeldCrew() {
     }
@@ -55,10 +68,13 @@ public final class VsHeldCrew {
     /**
      * @param holding what holds a player, the dying and the leaving included
      * @param placed puts the server's copy of every held player where their ship now has them
+     * @param returned keeps a player loaded aboard a ship where they are on her until their client is ready
      */
-    public static void heldBy(Function<ServerPlayer, Optional<Hold>> holding, Consumer<MinecraftServer> placed) {
+    public static void heldBy(Function<ServerPlayer, Optional<Hold>> holding, Consumer<MinecraftServer> placed,
+            Returning returned) {
         held = Objects.requireNonNull(holding, "holding");
         placing = Objects.requireNonNull(placed, "placed");
+        returning = Objects.requireNonNull(returned, "returned");
     }
 
     /**
@@ -74,6 +90,7 @@ public final class VsHeldCrew {
     public static void clear() {
         held = player -> Optional.empty();
         placing = server -> { };
+        returning = (player, ship, feet) -> { };
     }
 
     /** What holds an entity on this server. */
@@ -154,8 +171,9 @@ public final class VsHeldCrew {
             return;
         }
         double eye = player.getEyeHeight();
-        Vector3d eyes = ship.getShipToWorld().transformPosition(feet.add(0, eye, 0));
+        Vector3d eyes = ship.getShipToWorld().transformPosition(new Vector3d(feet).add(0, eye, 0));
         player.setPos(eyes.x, eyes.y - eye, eyes.z);
+        returning.aboard(player, ship.getId(), feet);
     }
 
     /** The ship whose field holds an entity, null when none does or Valkyrien Skies already carries it. */
