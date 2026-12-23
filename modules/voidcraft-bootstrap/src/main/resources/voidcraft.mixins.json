@@ -12,8 +12,7 @@
     "VsShipDeltaFanOutMixin",
     "AssemblerAttributionMixin",
     "VsTransferReloadMixin",
-    "ServerPlayerHeldUseReachMixin",
-    "ChunkMapUnloadPaceMixin"
+    "ServerPlayerHeldUseReachMixin"
   ],
   "injectors": {
     "defaultRequire": 1
