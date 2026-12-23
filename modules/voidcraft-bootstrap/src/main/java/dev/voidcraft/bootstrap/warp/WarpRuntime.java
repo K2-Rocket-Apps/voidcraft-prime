@@ -2280,8 +2280,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             // ADR-0181: outside the capture line, on the body's own predicted track, so it sweeps over her. The line
             // is a turning cube whose corners stand sqrt(3) times its inscribed radius from the centre: beyond them
             // she cannot drop out already inside it, whichever way the body has turned (found by review).
-            distance = Math.max(distance, capture.getAsDouble() * Math.sqrt(3)
-                    + Math.max(CAPTURE_LEAD_METRES, CAPTURE_LEAD_SECONDS * speed));
+            distance = captureDropDistance(distance, capture.getAsDouble(), speed);
             if (speed > 1e-3) {
                 long ahead = Math.round(distance / speed * 20);
                 Optional<WorldPoint> onTrack = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + ahead);
@@ -2292,6 +2291,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         return Optional.of(systemArrival(now.get(), later.orElse(now.get()),
                 startOf(ship, leg).orElse(now.get()), distance));
+    }
+
+    /**
+     * How far ahead of a body an in-system jump drops out when its orbit can be entered (ADR-0181 D6): beyond the
+     * corners of its turning capture cube ({@code sqrt(3)} times the inscribed capture radius), then a lead of the
+     * body's own travel, so she is never already inside the line and has time to arm and fence before it reaches her;
+     * never nearer than the chart's arrival distance.
+     *
+     * @param chartDistance the chart's arrival distance, metres
+     * @param captureRadius the body's inscribed capture radius in space, metres
+     * @param bodySpeed the body's speed now, m/s
+     * @return the distance ahead of the body's centre, metres
+     */
+    static double captureDropDistance(double chartDistance, double captureRadius, double bodySpeed) {
+        return Math.max(chartDistance, captureRadius * Math.sqrt(3)
+                + Math.max(CAPTURE_LEAD_METRES, CAPTURE_LEAD_SECONDS * bodySpeed));
     }
 
     /**

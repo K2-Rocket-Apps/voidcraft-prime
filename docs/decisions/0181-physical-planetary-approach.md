@@ -54,11 +54,14 @@ frame, and the hull is moved only by her own thrust until the handoff.
   cruise and `v t − v²/2a` after. The aim point at a tick lies on her ray from the body's centre, inside the capture
   cube's own surface along that ray at that tick's orientation (`surfaceRange`: the inscribed radius times the
   capture height over her Chebyshev norm, between 1 and √3 times the inscribed radius) by `AIM_SHARE` 15% of the
-  inscribed radius or `AIM_DEPTH_METRES` 2 km, whichever is less, at the dimension's usable height. The earliest tick
-  at which it is within reach is found by Lipschitz stepping: the gap shrinks no faster than the body's speed bound
-  (`SpaceSkyService.centreSpeedBound`, the sum of the circular orbit speeds along the parent chain), plus her cruise,
-  plus the spinning surface's sweep along a fixed ray (at most `3 H ω`, since `H/‖u‖∞` changes by `H |du| / ‖u‖∞²` and
-  `‖u‖∞ ≥ 1/√3`), so the scan never steps over a window. It is capped at `MAX_EVALUATIONS` (4,096) and in practice
+  inscribed radius or `AIM_DEPTH_METRES` 2 km, whichever is less, at her own height when the sphere reaches it there
+  (else the band's height nearest the centre), so no climb or descent sits off her bow. The earliest tick at which it
+  is within reach is found by Lipschitz stepping: the gap shrinks no faster than the body's speed bound
+  (`SpaceSkyService.centreSpeedBound`, the sum of the circular orbit speeds along the parent chain) times `1 + √3`
+  (the surface along her ray also moves as the centre crosses it), plus her cruise, plus the spinning surface's sweep
+  (at most `3 H ω`, since `H/‖u‖∞` changes by `H |du| / ‖u‖∞²` and `‖u‖∞ ≥ 1/√3`), so the scan never steps over a
+  window. The earliest reachable crossing has no slack at all, so of the crossings in the 30 s after it the one asking
+  the smallest share of her reach is the one flown (`SLACK_WINDOW_TICKS`, 30 more evaluations at most). It is capped at `MAX_EVALUATIONS` (4,096) and in practice
   uses a few hundred over a whole `HORIZON_TICKS` (6,000 ticks, five minutes).
 - **Why the cube, not its sphere (found live).** The first live runs aimed at 85% of the inscribed sphere. At Earth
   that is 29 km inside a line 191 km out, and a passing cube sweeps up to about √2 times that radius sideways, so a hull
@@ -193,4 +196,11 @@ a change to `captureAssisted`'s policy only, and this record should be amended.
   capture volume, `NO_THRUST` and `UNREACHABLE` are named, `ticksToCapture` equals a brute-force search, a point-mass
   closed loop at at most 2 m/s² and the cruise crosses the line, and the evaluations stay bounded.
 - `PlanetProductionTest`, `PlanetTransformsTest`, `HelmAutopilotTest` (INTERCEPT), `PlanetTransitionCodecTest`.
-- Live runs: `verification/planet-intercept/` (to be recorded with the pull request).
+- `AutopilotGuidanceTest`: a pass is reached in time on weak reverse thrust where a stop is late, and keeps its
+  thrust inside the main engines' cone. `HelmAutopilotTest`: a slipped crossing resumes under the live token.
+  `WarpSystemJumpTest`: the warp drop-out lies beyond the cube's corners. `EndeavourAutopilotTest`: the capability
+  counts her mains at rest. `DevStationCommandsTest`: a developer Helm seat offers its course to the keeper.
+- Live, with two real clients (`verification/planet-intercept/`, 2026-12-23, Linux): Earth, Luna and Mars each 24/24.
+  The Endeavour was set at rest outside each line and flew 1.8 to 5.4 km on her own engines (peak 28 to 35 m/s) while
+  the body came 74 to 199 km to her, and was handed over once, inside the line, with her crew and their inventory. The
+  refusals scored 10/10: no engines, the Sun's heat taking her generation, and her engines destroyed mid-approach.

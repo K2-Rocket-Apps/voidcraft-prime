@@ -106,9 +106,18 @@ def judge_body(body: str, rig: list[str], server: list[str], clients: dict[str, 
     check(len(space) >= 3 and worst <= CREW_ENVELOPE, f"{body}: no instantaneous relocation in space",
           f"{len(space)} samples, fastest {worst:.1f} m/s between them")
 
-    # Power: her network was read before, during and after.
-    powers = [l for l in lines if l.startswith(f"POWER {body}")]
-    check(len(powers) >= 2, f"{body}: power was read during the approach", f"{len(powers)} reads")
+    # Power: her network served her engines all through the approach. Voidcraft's power model charges an operational
+    # actuator a fixed draw (Issue #271) whether or not it fires, so the burn does not change the figure; what is
+    # asserted is that generation and the allocation to her consumers held from the request to the crossing.
+    start = next((i for i, l in enumerate(server) if f"INTERCEPTRIG {body}-request" in l), None)
+    stop = next((i for i, l in enumerate(server) if start is not None and i > start
+                 and re.search(r"DESCEND ended|PLANET-INTERCEPT .* ended", l)), len(server))
+    nets = [m for l in server[start or 0:stop] if (m := re.search(r"power-net#\d+:.*gen=(\d+):.*alloc=g(\d+)/c(\d+)/", l))]
+    served = [m for m in nets if int(m.group(1)) > 0 and int(m.group(3)) > 0]
+    check(start is not None and len(nets) >= 2 and len(served) == len(nets),
+          f"{body}: her engines were served by her power network throughout the approach",
+          f"{len(served)}/{len(nets)} reads with generation and consumers served"
+          + (f", e.g. gen={nets[0].group(1)} W, {nets[0].group(3)} W of {nets[0].group(2)} W allocated" if nets else ""))
 
     # The crossing: made by the capture boundary, not by a timer, and only once.
     end_line = next((l for l in lines if l.startswith(f"END {body}-approach")), "")
