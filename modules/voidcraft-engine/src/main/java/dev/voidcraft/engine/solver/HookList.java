@@ -1,0 +1,159 @@
+package dev.voidcraft.engine.solver;
+
+import dev.voidcraft.model.space.BlockCell;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+
+/**
+ * The hooks of a contact, in the order they came. Two big hulls have thousands, and thousands of blocks go in one step,
+ * so the hooks of one block are found without a look at all the others.
+ */
+final class HookList implements Iterable<Hook> {
+
+    private final Set<Hook> all = new LinkedHashSet<>();
+    /** The hooks of each block of the first and of the second body, or null when they have to be sorted again. */
+    private ByBlock firsts;
+    private ByBlock seconds;
+
+    /** Hooks by one of their blocks, those of the same block in the order they came. */
+    static final class ByBlock {
+
+        private final boolean first;
+        private final Map<Long, List<Hook>> hooks = new HashMap<>();
+
+        ByBlock(boolean first, Iterable<Hook> of) {
+            this.first = first;
+            of.forEach(this::add);
+        }
+
+        private static long key(BlockCell cell) {
+            return (cell.x() & 0x1FFFFFL) << 42 | (cell.z() & 0x1FFFFFL) << 21 | cell.y() & 0x1FFFFFL;
+        }
+
+        List<Hook> of(BlockCell cell) {
+            return cell == null ? List.of() : hooks.getOrDefault(key(cell), List.of());
+        }
+
+        void add(Hook hook) {
+            BlockCell cell = hook.of(first);
+            if (cell != null) {
+                List<Hook> same = hooks.computeIfAbsent(key(cell), missing -> new ArrayList<>(2));
+                int at = same.size();
+                while (at > 0 && same.get(at - 1).order > hook.order) {
+                    at--;
+                }
+                same.add(at, hook);
+            }
+        }
+
+        void remove(Hook hook) {
+            BlockCell cell = hook.of(first);
+            if (cell != null) {
+                hooks.getOrDefault(key(cell), List.of()).remove(hook);
+            }
+        }
+
+        List<Hook> take(BlockCell cell) {
+            List<Hook> taken = hooks.remove(key(cell));
+            return taken == null ? List.of() : taken;
+        }
+    }
+
+    /** Gives hooks the numbers of their order. */
+    static void number(Iterable<Hook> hooks) {
+        int order = 0;
+        for (Hook hook : hooks) {
+            hook.order = order++;
+        }
+    }
+
+    int size() {
+        return all.size();
+    }
+
+    boolean isEmpty() {
+        return all.isEmpty();
+    }
+
+    Stream<Hook> stream() {
+        return all.stream();
+    }
+
+    @Override
+    public Iterator<Hook> iterator() {
+        return all.iterator();
+    }
+
+    void add(Hook hook) {
+        all.add(hook);
+        changed();
+    }
+
+    void clear() {
+        all.clear();
+        changed();
+    }
+
+    /** The test may change the hooks it looks at. */
+    void removeIf(Predicate<Hook> test) {
+        all.removeIf(test);
+        changed();
+    }
+
+    /** Call it after the blocks of a hook were changed from outside. */
+    void changed() {
+        firsts = null;
+        seconds = null;
+    }
+
+    void remove(Hook hook) {
+        if (all.remove(hook) && firsts != null) {
+            firsts.remove(hook);
+            seconds.remove(hook);
+        }
+    }
+
+    /**
+     * A block is gone. Its hooks go to another block each, or have none on that side any more.
+     *
+     * @param first whether it was a block of the first body
+     * @param next  the block a hook goes to, or null
+     */
+    void lost(boolean first, BlockCell cell, Function<Hook, BlockCell> next) {
+        if (all.isEmpty()) {
+            return;
+        }
+        if (firsts == null) {
+            number(all);
+            firsts = new ByBlock(true, all);
+            seconds = new ByBlock(false, all);
+        }
+        ByBlock mine = first ? firsts : seconds;
+        for (Hook hook : mine.take(cell)) {
+            hook.of(first, next.apply(hook));
+            boolean known = hook.first == null && hook.second == null;
+            if (hook.holds()) {
+                for (Hook other : mine.of(hook.of(first))) {
+                    if (hook.of(!first).equals(other.of(!first))) {
+                        other.depth = Math.max(other.depth, hook.depth);
+                        known = true;
+                    }
+                }
+            }
+            if (known) {
+                all.remove(hook);
+                (first ? seconds : firsts).remove(hook);
+            } else {
+                mine.add(hook);
+            }
+        }
+    }
+}

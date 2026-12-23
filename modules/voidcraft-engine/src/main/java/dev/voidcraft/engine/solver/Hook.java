@@ -23,6 +23,8 @@ final class Hook {
     double depth;
     /** Joules it has taken so far. */
     double taken;
+    /** Its place among the others while {@link HookList} looks for hooks. It is not remembered. */
+    int order;
 
     Hook copy() {
         Hook copy = new Hook();

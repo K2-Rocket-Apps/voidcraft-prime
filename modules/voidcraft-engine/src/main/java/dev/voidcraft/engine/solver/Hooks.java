@@ -258,15 +258,15 @@ final class Hooks {
             for (Hook hook : pair.contact.hooks) {
                 known.put(new Blocks(hook.of(true), hook.of(false)), hook);
             }
-            List<Hook> free = null;
+            Free free = null;
             for (Map.Entry<Blocks, Worn> wear : wears.entrySet()) {
                 Blocks blocks = wear.getKey();
                 Hook hook = known.get(blocks);
                 if (hook == null) {
                     if (free == null) {
-                        free = free(pair, patches);
+                        free = new Free(pair, patches);
                     }
-                    hook = take(free, blocks);
+                    hook = free.take(blocks);
                     if (hook == null) {
                         hook = new Hook();
                         pair.contact.hooks.add(hook);
@@ -276,34 +276,51 @@ final class Hooks {
                 }
                 drive(hook, wear.getValue());
             }
+            pair.contact.hooks.changed();
         });
         worn.clear();
     }
 
     /** The hooks of two bodies whose two blocks are not pressed together any more. */
-    private static List<Hook> free(Touching pair, List<Patches.Patch> patches) {
-        Set<Blocks> pressed = new HashSet<>();
-        for (Patches.Patch patch : patches) {
-            if (patch.pair == pair) {
-                pressed.add(blocks(patch));
-            }
-        }
-        List<Hook> free = new ArrayList<>(pair.contact.hooks);
-        free.removeIf(hook -> pressed.contains(new Blocks(hook.of(true), hook.of(false))));
-        return free;
-    }
+    private static final class Free {
 
-    /** Takes the deepest of the free hooks one of two blocks has, or gives null. */
-    private static Hook take(List<Hook> free, Blocks blocks) {
-        Hook best = null;
-        for (Hook hook : free) {
-            if ((blocks.first().equals(hook.first) || blocks.second().equals(hook.second))
-                    && (best == null || hook.depth > best.depth)) {
-                best = hook;
+        private final HookList.ByBlock firsts;
+        private final HookList.ByBlock seconds;
+
+        Free(Touching pair, List<Patches.Patch> patches) {
+            Set<Blocks> pressed = new HashSet<>();
+            for (Patches.Patch patch : patches) {
+                if (patch.pair == pair) {
+                    pressed.add(blocks(patch));
+                }
             }
+            HookList.number(pair.contact.hooks);
+            List<Hook> free = pair.contact.hooks.stream().filter(hook -> !pressed.contains(
+                    new Blocks(hook.of(true), hook.of(false)))).toList();
+            firsts = new HookList.ByBlock(true, free);
+            seconds = new HookList.ByBlock(false, free);
         }
-        free.remove(best);
-        return best;
+
+        /** Takes the deepest of the hooks one of two blocks has, the first of equal ones, or gives null. */
+        Hook take(Blocks blocks) {
+            Hook best = deepest(firsts.of(blocks.first()), null);
+            best = deepest(seconds.of(blocks.second()), best);
+            if (best != null) {
+                firsts.remove(best);
+                seconds.remove(best);
+            }
+            return best;
+        }
+
+        private static Hook deepest(List<Hook> hooks, Hook before) {
+            Hook best = before;
+            for (Hook hook : hooks) {
+                if (best == null || hook.depth > best.depth || hook.depth == best.depth && hook.order < best.order) {
+                    best = hook;
+                }
+            }
+            return best;
+        }
     }
 
     /** Hooks two blocks where they lie now. */
@@ -339,30 +356,8 @@ final class Hooks {
     static void lost(List<Touching> pairs, Mover owner, BlockCell cell) {
         for (Touching pair : pairs) {
             if (pair.contact != null && !pair.contact.hooks.isEmpty() && (pair.one == owner || pair.other == owner)) {
-                lost(pair, owner, cell);
-            }
-        }
-    }
-
-    private static void lost(Touching pair, Mover owner, BlockCell cell) {
-        boolean first = owner == pair.first();
-        List<Hook> hooks = pair.contact.hooks;
-        for (int at = 0; at < hooks.size(); at++) {
-            Hook hook = hooks.get(at);
-            if (cell.equals(hook.of(first))) {
-                BlockCell next = behind(owner, cell, driver(pair, hook), hook.way);
-                hook.of(first, next);
-                boolean known = hook.first == null && hook.second == null;
-                for (Hook other : hooks) {
-                    if (other != hook && hook.holds() && hook.first.equals(other.first)
-                            && hook.second.equals(other.second)) {
-                        other.depth = Math.max(other.depth, hook.depth);
-                        known = true;
-                    }
-                }
-                if (known) {
-                    hooks.remove(at--);
-                }
+                pair.contact.hooks.lost(owner == pair.first(), cell, hook ->
+                        behind(owner, cell, driver(pair, hook), hook.way));
             }
         }
     }

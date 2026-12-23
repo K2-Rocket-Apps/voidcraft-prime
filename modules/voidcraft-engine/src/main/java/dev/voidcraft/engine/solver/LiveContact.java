@@ -27,7 +27,7 @@ final class LiveContact {
     double firstGave;
     double secondGave;
     /** The places where the two are hooked in each other, the oldest first. */
-    final List<Hook> hooks = new ArrayList<>();
+    final HookList hooks = new HookList();
     /**
      * How many wrecks the crash has made that this contact belongs to, and how many steps it has broken nothing. Every
      * contact of a group says the same.
