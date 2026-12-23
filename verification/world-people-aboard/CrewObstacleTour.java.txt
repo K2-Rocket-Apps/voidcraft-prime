@@ -120,7 +120,8 @@ public final class CrewObstacleTour {
             waitTicks(60);
             MinecraftServer server = client.getSingleplayerServer();
             rig = PeopleAboardWitness.attach(server);
-            command(client, "execute in voidcraft:space run tp @s 0 110 0");
+            command(client, "execute in voidcraft:space run tp @s " + PeopleAboardWitness.EAST + " 110 "
+                    + PeopleAboardWitness.SOUTH);
             waitTicks(40);
             PeopleAboardWitness.Hull hull = rig.hull(0, true);
             rig.on(() -> {
@@ -370,8 +371,14 @@ public final class CrewObstacleTour {
             return;
         }
         LOG.info("PEOPLE 16 USS Cosco ready after {} s", TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started));
-        ground(client);
-        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", bridge.x, bridge.y, bridge.z));
+        for (int go = 0; go < 4 && CrewGravityClient.status().isEmpty(); go++) {
+            ground(client);
+            command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", bridge.x, bridge.y, bridge.z));
+            // Her blocks reach this client a few at a time.
+            for (int waited = 0; waited < 600 && CrewGravityClient.status().isEmpty(); waited += 10) {
+                waitTicks(10);
+            }
+        }
         waitTicks(100);
         if (CrewGravityClient.status().isEmpty()) {
             judge("largest-ship", false, "her gravity did not hold the player on the bridge");

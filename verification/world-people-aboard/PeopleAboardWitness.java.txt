@@ -117,6 +117,9 @@ public final class PeopleAboardWitness implements ModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/people");
     private static final int LAG_TICKS = 3;
     private static final double SPRINT_PER_TICK = 0.28;
+    /** Where the hulls are built: the Cradle's sheltered zone, clear of its rocks. Sol, at the origin, cooks a hull. */
+    public static final int EAST = 150_000;
+    public static final int SOUTH = 4_200;
 
     private MinecraftServer server;
     private volatile long ticks;
@@ -732,8 +735,8 @@ public final class PeopleAboardWitness implements ModInitializer {
     public Hull hull(int x, boolean powered) throws Exception {
         Set<Long> before = on(this::shipIds);
         ServerLevel space = on(() -> level("voidcraft:space"));
-        load(space, new BlockPos(x, 100, 0));
-        command("execute in voidcraft:space run voidcraftdev ship spawnfixture " + x + " 100 0");
+        load(space, new BlockPos(EAST + x, 100, SOUTH));
+        command("execute in voidcraft:space run voidcraftdev ship spawnfixture " + (EAST + x) + " 100 " + SOUTH);
         long id = 0;
         for (int waited = 0; waited < 600 && id == 0; waited += 10) {
             waitTicks(10);
