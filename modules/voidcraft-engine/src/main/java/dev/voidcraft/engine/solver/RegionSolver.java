@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMass;
 import dev.voidcraft.engine.body.BodyMotion;
@@ -11,7 +12,9 @@ import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.ContactGroup;
 import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.event.WakeCause;
 import dev.voidcraft.engine.ground.GroundSource;
+import dev.voidcraft.engine.ground.GroundState;
 import dev.voidcraft.engine.ground.GroundWork;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.rule.BreakRules;
@@ -19,10 +22,12 @@ import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -45,6 +50,7 @@ public final class RegionSolver {
     final ContactBook book = new ContactBook();
     private final Marks marks = new Marks();
     private final Map<BlockCell, GroundCells.Damage> ground = new HashMap<>();
+    private final Stands stands = new Stands();
 
     public RegionSolver(RegionConfig config, MaterialTable table, GroundSource source) {
         this.materials = new Materials(table);
@@ -55,13 +61,16 @@ public final class RegionSolver {
     /**
      * What one step starts from, besides what is remembered.
      *
-     * @param outside what pushes on each body besides contacts
-     * @param changed bodies the caller added or gave blocks since the last step
-     * @param taken   blocks the caller took out of each body since the last step
-     * @param lastId  the highest number a body ever had; pieces that break off take the numbers after it
+     * @param outside  what pushes on each body besides contacts
+     * @param changed  bodies the caller added or gave blocks since the last step
+     * @param taken    blocks the caller took out of each body since the last step
+     * @param woken    bodies at rest that have to wake, and why
+     * @param restless bodies that may not go to rest in this step
+     * @param lastId   the highest number a body ever had; pieces that break off take the numbers after it
      */
     public record Input(long step, Collection<EngineBody> bodies, Map<BodyId, Outside> outside, Set<BodyId> changed,
-            Map<BodyId, Set<BlockCell>> taken, long lastId, BreakRules rules) {
+            Map<BodyId, Set<BlockCell>> taken, Map<BodyId, WakeCause> woken, Set<BodyId> restless, long lastId,
+            BreakRules rules) {
     }
 
     /**
@@ -78,10 +87,29 @@ public final class RegionSolver {
             Map<BodyId, List<OutsideTotal>> outside, Map<BodyId, List<ContactSpeedChange>> fromContacts) {
     }
 
+    /** The bodies that lie against a body. */
+    public List<BodyId> beside(BodyId body) {
+        return book.beside(body.value()).stream().map(BodyId::new).toList();
+    }
+
+    /** Forgets what crashes did to these cells of the ground. Returns the bodies that touch one of them. */
+    public List<BodyId> groundChanged(Collection<BlockCell> cells) {
+        for (BlockCell cell : cells) {
+            GroundCells.Damage damage = ground.get(cell);
+            GroundState now = source.state(cell.x(), cell.y(), cell.z());
+            // That a crash broke a cell is still true when the hole is there for everybody to see.
+            if (damage != null && !(damage.gone() && now == GroundState.EMPTY)) {
+                ground.remove(cell);
+            }
+        }
+        return stands.on(cells);
+    }
+
     /** Forgets a body the caller took out. */
     public void forget(BodyId body) {
         book.forget(body.value());
         marks.forget(body.value());
+        stands.forget(body);
     }
 
     /** What is in a cell of a body, now that nothing moves. */
@@ -106,7 +134,11 @@ public final class RegionSolver {
     /** One body before the step. */
     private static final class Start {
 
-        final EngineBody body;
+        EngineBody body;
+        /** Why it woke in this step, or null. */
+        WakeCause woke;
+        /** Whether nothing works on it in this step: it is fixed, or it rests and nothing woke it. */
+        boolean idle;
         final Outside outside;
         final boolean changed;
         final Set<BlockCell> taken;
@@ -118,6 +150,8 @@ public final class RegionSolver {
         boolean solved;
         /** Where it is when nothing touches it. */
         EngineBody alone;
+        /** Whether it went to rest in this step without touching anything. */
+        boolean rests;
 
         Start(EngineBody body, Input input, int rank, GroundCells ground) {
             this.body = body;
@@ -130,10 +164,23 @@ public final class RegionSolver {
             this.nearGround = !body.fixed() && reach.near(ground);
             // Somebody has to look whether she still hangs together.
             this.solved = !taken.isEmpty();
+            this.idle = body.fixed() || body.activity() == Activity.RESTING;
+        }
+
+        void wake(WakeCause cause) {
+            woke = cause;
+            idle = false;
+            body = body.fork();
+            body.activity(Activity.AWAKE);
         }
 
         Mover mover(EngineBody on) {
             return new Mover(on, rank, outside, changed);
+        }
+
+        /** The body where it is now, as one that began the step where this one did. */
+        Mover moved(EngineBody on) {
+            return new Mover(on, rank, outside, changed, body.motion());
         }
     }
 
@@ -146,14 +193,15 @@ public final class RegionSolver {
         for (EngineBody body : ranked) {
             starts.add(new Start(body, input, starts.size(), cells));
         }
+        wake(starts, input.woken(), cells);
         for (int a = 0; a < starts.size(); a++) {
             Start one = starts.get(a);
-            if (one.nearGround && touches(one, null, cells)) {
+            if (one.nearGround && !one.idle && touches(one, null, cells)) {
                 one.solved = true;
             }
             for (int b = a + 1; b < starts.size(); b++) {
                 Start other = starts.get(b);
-                if (!(one.body.fixed() && other.body.fixed()) && one.group != other.group
+                if (!(one.idle && other.idle) && one.group != other.group
                         && (one.reach.meets(other.reach) || book.hooked(one.body.id(), other.body.id()))
                         && touches(one, other, cells)) {
                     join(starts, one, other);
@@ -166,14 +214,58 @@ public final class RegionSolver {
         while (again) {
             for (Start start : starts) {
                 if (start.solved && !done.containsKey(start.group)) {
-                    done.put(start.group, solve(input.step(), giving, starts, start.group));
+                    done.put(start.group, solve(input, giving, starts, start.group));
                 } else if (!start.solved && start.alone == null) {
-                    start.alone = alone(start);
+                    start.alone = start.idle ? start.body : alone(start, input);
                 }
             }
             again = joinWhatMet(starts, done);
         }
         return outcome(input, starts, done);
+    }
+
+    /**
+     * Wakes the bodies the caller wants awake, and those that somebody who moves runs into, each with all that lies
+     * against it.
+     */
+    private void wake(List<Start> starts, Map<BodyId, WakeCause> woken, GroundCells cells) {
+        Deque<Start> awake = new ArrayDeque<>();
+        for (Start start : starts) {
+            WakeCause cause = woken.get(start.body.id());
+            if (cause != null) {
+                wake(starts, start, cause, awake);
+            }
+        }
+        starts.stream().filter(start -> !start.idle && start.woke == null).forEach(awake::add);
+        while (!awake.isEmpty()) {
+            Start one = awake.poll();
+            for (Start other : starts) {
+                if (other.idle && !other.body.fixed() && one.reach.meets(other.reach) && touches(one, other, cells)) {
+                    wake(starts, other, WakeCause.CONTACT, awake);
+                }
+            }
+        }
+    }
+
+    private void wake(List<Start> starts, Start first, WakeCause cause, Deque<Start> awake) {
+        Deque<Start> pile = new ArrayDeque<>(List.of(first));
+        while (!pile.isEmpty()) {
+            Start one = pile.poll();
+            if (one.woke != null || one.body.fixed()) {
+                continue;
+            }
+            one.wake(one == first ? cause : WakeCause.CONTACT);
+            awake.add(one);
+            List<Long> beside = book.beside(one.body.id().value());
+            starts.stream().filter(start -> start.idle && beside.contains(start.body.id().value())).forEach(pile::add);
+        }
+    }
+
+    /** Wakes a body that somebody was thrown into, and joins it with all that lies against it. */
+    private void wakePile(List<Start> starts, Start first) {
+        Deque<Start> pile = new ArrayDeque<>();
+        wake(starts, first, WakeCause.CONTACT, pile);
+        pile.forEach(one -> join(starts, first, one));
     }
 
     private static void join(List<Start> starts, Start one, Start other) {
@@ -224,7 +316,7 @@ public final class RegionSolver {
         return any[0];
     }
 
-    private GroupStep solve(long step, Giving giving, List<Start> starts, int group) {
+    private GroupStep solve(Input input, Giving giving, List<Start> starts, int group) {
         List<Mover> movers = new ArrayList<>();
         boolean nearGround = false;
         for (Start start : starts) {
@@ -236,7 +328,7 @@ public final class RegionSolver {
                 nearGround |= start.nearGround;
             }
         }
-        GroupStep one = new GroupStep(step, config, giving, book, marks.of(numbers(movers)), movers,
+        GroupStep one = new GroupStep(input, config, giving, book, marks.of(numbers(movers)), movers,
                 nearGround ? new GroundCells(source, materials.table, ground) : null);
         one.run();
         return one;
@@ -249,10 +341,7 @@ public final class RegionSolver {
     }
 
     /** A body that touches nothing. */
-    private static EngineBody alone(Start start) {
-        if (start.body.fixed()) {
-            return start.body;
-        }
+    private static EngineBody alone(Start start, Input input) {
         EngineBody body = start.body.fork();
         FreeMotion motion = new FreeMotion(body.motion(), body.mass(), RegionConfig.STEP, start.outside, true);
         if (!body.given().isEmpty()) {
@@ -265,6 +354,12 @@ public final class RegionSolver {
             body.given(given.parts());
         }
         body.motion(motion.finish());
+        if (!start.outside.supports()) {
+            body.restless();
+        } else if (Rest.calm(start.moved(body), !input.restless().contains(body.id()))) {
+            start.rests = true;
+            body.rest();
+        }
         return body;
     }
 
@@ -288,11 +383,16 @@ public final class RegionSolver {
         for (Start one : starts) {
             for (Start other : starts) {
                 if (one.rank < other.rank && one.group != other.group && (one.solved || other.solved)
-                        && !(one.body.fixed() && other.body.fixed()) && ends.containsKey(one)
+                        && !(one.idle && other.idle) && ends.containsKey(one)
                         && ends.containsKey(other) && near(ends.get(one), ends.get(other))
                         && inEachOther(ends.get(one), ends.get(other))) {
                     done.remove(one.group);
                     done.remove(other.group);
+                    for (Start start : List.of(one, other)) {
+                        if (start.idle && !start.body.fixed()) {
+                            wakePile(starts, start);
+                        }
+                    }
                     join(starts, one, other);
                     any = true;
                 }
@@ -312,7 +412,7 @@ public final class RegionSolver {
         for (Start start : starts) {
             if (!start.solved) {
                 bodies.put(start.body.id(), start.alone);
-                if (!start.body.fixed()) {
+                if (!start.idle) {
                     OutsideSum sum = new OutsideSum();
                     new FreeMotion(start.body.motion(), start.body.mass(), RegionConfig.STEP, start.outside, true)
                             .report(sum);
@@ -325,7 +425,20 @@ public final class RegionSolver {
             bodies.put(piece.body.id(), piece.body);
             changes.add(piece.told(input.step()));
         }
-        book.age();
+        Set<Long> idle = new HashSet<>();
+        for (Start start : starts) {
+            BodyId id = start.body.id();
+            if (start.woke != null) {
+                changes.add(new Change.Woke(input.step(), id, start.woke));
+            }
+            if (start.idle) {
+                idle.add(id.value());
+            }
+            if (start.rests) {
+                changes.add(new Change.CameToRest(input.step(), id));
+            }
+        }
+        book.age(idle);
         Map<BlockCell, GroundCells.Damage> groundNow = new HashMap<>();
         for (GroupStep group : done.values()) {
             changes.addAll(group.told());
@@ -337,6 +450,9 @@ public final class RegionSolver {
                     forget(id);
                 } else {
                     bodies.put(id, mover.body);
+                    if (group.rests && !mover.still) {
+                        changes.add(new Change.CameToRest(input.step(), id));
+                    }
                 }
                 outside.put(id, mover.outsideSum.list());
                 fromContacts.put(id, told(mover));
@@ -351,6 +467,13 @@ public final class RegionSolver {
             group.groundChanges().forEach((cell, damage) -> groundNow.merge(cell, damage, RegionSolver::worse));
         }
         ground.putAll(groundNow);
+        GroundCells cells = new GroundCells(source, materials.table, ground);
+        for (Start start : starts) {
+            if (!start.idle && bodies.containsKey(start.body.id())) {
+                stands.step(input.step(), start.body.id(), start.solved
+                        ? done.get(start.group).mover(start.rank).stoodOn : Set.of(), cells, changes);
+            }
+        }
         changes.sort(IN_ORDER);
         List<ContactGroup> groups = new ArrayList<>();
         for (GroupStep group : done.values()) {
@@ -414,7 +537,9 @@ public final class RegionSolver {
     private static int kind(Change change) {
         return change instanceof Change.CellDamaged ? 0 : change instanceof Change.CellLost ? 1
                 : change instanceof Change.GroundDamaged ? 2 : change instanceof Change.GroundLost ? 3
-                : change instanceof Change.Removed ? 4 : change instanceof Change.Split ? 5 : 6;
+                : change instanceof Change.Removed ? 4 : change instanceof Change.Split ? 5
+                : change instanceof Change.Woke ? 6 : change instanceof Change.CameToRest ? 7
+                : change instanceof Change.OnGround ? 8 : change instanceof Change.OffGround ? 9 : 10;
     }
 
     private static BodyId body(Change change) {
@@ -430,6 +555,14 @@ public final class RegionSolver {
             return split.parent();
         } else if (change instanceof Change.Debris debris) {
             return debris.parent();
+        } else if (change instanceof Change.Woke woke) {
+            return woke.body();
+        } else if (change instanceof Change.CameToRest rests) {
+            return rests.body();
+        } else if (change instanceof Change.OnGround on) {
+            return on.body();
+        } else if (change instanceof Change.OffGround off) {
+            return off.body();
         }
         return ((Change.Removed) change).body();
     }
@@ -447,6 +580,10 @@ public final class RegionSolver {
             return first(split.cells());
         } else if (change instanceof Change.Debris debris) {
             return first(debris.cells());
+        } else if (change instanceof Change.OnGround on) {
+            return on.cell();
+        } else if (change instanceof Change.OffGround off) {
+            return off.cell();
         }
         return new BlockCell(0, 0, 0);
     }

@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * One step of the bodies that touch each other. It works on forks of the bodies and on copies of everything that is
@@ -48,10 +49,13 @@ final class GroupStep {
     /** From this wear on a block that has to make room counts as crushed and not as torn off. */
     private static final double NEARLY = 0.9;
     private static final int MOST_PARTS = 4096;
+    /** A push that is nearer to straight up or down than 45 degrees has more than this share along that way. */
+    static final double STEEP = Math.sqrt(0.5);
     /** After so many looks at a pile in which two bodies were put back, all of them are. */
     private static final int PUT_BACK = 4;
 
     private final long step;
+    private final Set<BodyId> restless;
     private final RegionConfig config;
     private final Materials materials;
     private final Giving giving;
@@ -67,10 +71,14 @@ final class GroupStep {
     private List<Change> changes;
     /** The pieces that broke off and are bodies now. */
     private Breakup breakup;
+    /** Whether all of it went to rest at the end of the step. */
+    boolean rests;
 
-    GroupStep(long step, RegionConfig config, Giving giving, ContactBook book, Marks marks, List<Mover> movers,
+    GroupStep(RegionSolver.Input input, RegionConfig config, Giving giving, ContactBook book, Marks marks,
+            List<Mover> movers,
             GroundCells ground) {
-        this.step = step;
+        this.step = input.step();
+        this.restless = input.restless();
         this.config = config;
         this.materials = giving.materials;
         this.giving = giving;
@@ -140,6 +148,7 @@ final class GroupStep {
         endMarks();
         changes = changes();
         breakUp();
+        rest();
         report(motionBefore, momentumBefore);
     }
 
@@ -157,6 +166,28 @@ final class GroupStep {
         for (Touching pair : pairs) {
             if (pair.contact != null) {
                 pair.contact.crash(made + breakup.pieces.size(), calm);
+            }
+        }
+    }
+
+    /**
+     * Puts the whole group to rest when it lies on something and none of it has moved for a while. One that lies on
+     * another cannot sleep while that one is awake. What little motion is left becomes heat.
+     */
+    private void rest() {
+        boolean borne = pairs.stream().anyMatch(pair -> pair.contact != null && (pair.one.still || pair.other.still));
+        rests = breakup.pieces.isEmpty();
+        for (Mover mover : movers) {
+            if (!mover.still && !mover.gone) {
+                rests &= Rest.calm(mover, !restless.contains(mover.body.id()))
+                        && (borne || mover.outside.supports());
+            }
+        }
+        for (Mover mover : movers) {
+            if (rests && !mover.still && !mover.gone) {
+                notes.spend(EnergyLine.HEAT, mover.body.energy());
+                notes.away = notes.away.plus(mover.body.momentum());
+                mover.body.rest();
             }
         }
     }
@@ -542,6 +573,11 @@ final class GroupStep {
         double push = solve.push[patch.number];
         if (!(push > 0.0)) {
             return;
+        }
+        if (giver.owner.ground != null && solve.normal[at + 1] < -STEEP) {
+            patch.holder.stoodOn.add(new BlockCell(giver.x, giver.y, giver.z));
+        } else if (patch.holder.ground != null && solve.normal[at + 1] > STEEP) {
+            giver.owner.stoodOn.add(new BlockCell(patch.holderX, patch.holderY, patch.holderZ));
         }
         Notes.Spot spot = notes.spot(patch.pair, giver.owner, giver.x, giver.y, giver.z);
         double[] apart = solve.apart(patch.number, patch.holder.before, giver.owner.before);

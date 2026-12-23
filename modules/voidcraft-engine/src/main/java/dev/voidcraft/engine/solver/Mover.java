@@ -11,10 +11,12 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -48,6 +50,8 @@ final class Mover {
     /** Speed and spin it would have at the end without contacts and without drag. */
     final double[] drift = new double[6];
     FreeMotion free;
+    /** Where it was at the start of the step; null for the ground. */
+    final BodyMotion started;
     /** Where it was when the blocks last had room, and where the contacts are looked for now. */
     private BodyMotion roomy;
     private BodyMotion looked;
@@ -59,6 +63,8 @@ final class Mover {
     EngineBody was;
     /** Whether the caller added it or changed its cells since the last step. */
     final boolean changed;
+    /** The ground cells that bore it up in this step. */
+    final Set<BlockCell> stoodOn = new HashSet<>();
     private final List<Loose> loose = new ArrayList<>();
     private final List<Push> pushes = new ArrayList<>();
 
@@ -70,6 +76,10 @@ final class Mover {
     final SortedMap<Long, WorldVector[]> fromContacts = new TreeMap<>();
 
     Mover(EngineBody body, int rank, Outside outside, boolean changed) {
+        this(body, rank, outside, changed, body.motion());
+    }
+
+    Mover(EngineBody body, int rank, Outside outside, boolean changed, BodyMotion started) {
         this.body = body;
         this.ground = null;
         this.cells = body;
@@ -77,6 +87,7 @@ final class Mover {
         this.still = body.fixed();
         this.outside = outside;
         this.changed = changed;
+        this.started = started;
         this.baseX = body.low(0) - 64;
         this.baseY = body.low(1) - 64;
         this.baseZ = body.low(2) - 64;
@@ -92,6 +103,7 @@ final class Mover {
         this.still = true;
         this.outside = Outside.NONE;
         this.changed = false;
+        this.started = null;
         this.baseX = 0;
         this.baseY = 0;
         this.baseZ = 0;
@@ -129,6 +141,22 @@ final class Mover {
         centre[0] = pivot[0] + r[0] * cx + r[1] * cy + r[2] * cz;
         centre[1] = pivot[1] + r[3] * cx + r[4] * cy + r[5] * cz;
         centre[2] = pivot[2] + r[6] * cx + r[7] * cy + r[8] * cz;
+    }
+
+    /** How far any point of the body can have moved since it lay like this, in metres. */
+    double movedSince(BodyMotion then) {
+        BodyMotion now = body.motion();
+        double far = 0.0;
+        double[] centre = {body.mass().centre().x(), body.mass().centre().y(), body.mass().centre().z()};
+        for (int axis = 0; axis < 3; axis++) {
+            double most = Math.max(centre[axis] - body.low(axis), body.end(axis) - centre[axis]);
+            far += most * most;
+        }
+        Rotation back = then.rotation();
+        Rotation turned = Vec.times(now.rotation(), new Rotation(-back.x(), -back.y(), -back.z(), back.w()));
+        double half = Math.sqrt(turned.x() * turned.x() + turned.y() * turned.y() + turned.z() * turned.z());
+        return now.toRegion(body.mass().centre()).minus(then.toRegion(body.mass().centre())).length()
+                + 2.0 * Math.asin(Math.min(1.0, half)) * Math.sqrt(far);
     }
 
     /** Its blocks have room where they were looked for last. */

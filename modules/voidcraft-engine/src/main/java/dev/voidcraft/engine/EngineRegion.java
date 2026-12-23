@@ -11,6 +11,7 @@ import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.contact.PlaneSums;
 import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.event.WakeCause;
 import dev.voidcraft.engine.force.DragTable;
 import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.force.OutsideForce;
@@ -23,6 +24,7 @@ import dev.voidcraft.engine.solver.RegionSolver;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -61,6 +63,12 @@ public final class EngineRegion {
     private final SortedMap<BodyId, EngineBody> bodies = new TreeMap<>();
     private final Map<BodyId, HeldFrame> frames = new TreeMap<>();
     private final List<Change> between = new ArrayList<>();
+    /** What the engines of each body did in the last step. She may not go to rest in a step in which that changed. */
+    private final Map<BodyId, OutsideLoad> engines = new HashMap<>();
+    /** What pushed on each body that rests when she went to rest. When that changes she wakes. */
+    private final Map<BodyId, List<OutsideLoad>> restsUnder = new HashMap<>();
+    /** Bodies that rested and have to wake in the next step. */
+    private final Map<BodyId, WakeCause> woken = new HashMap<>();
     private long step;
     private long goneTwice;
     private long givenBack;
@@ -118,8 +126,12 @@ public final class EngineRegion {
         body(id);
         bodies.remove(id);
         frames.remove(id);
+        engines.remove(id);
+        restsUnder.remove(id);
+        woken.remove(id);
         changed.remove(id);
         taken.remove(id);
+        solver.beside(id).forEach(other -> wake(body(other), WakeCause.SUPPORT_LOST));
         solver.forget(id);
         between.add(new Change.Removed(step + 1, id));
         publish();
@@ -131,7 +143,7 @@ public final class EngineRegion {
         if (!body.place(cell, table.number(block, Place.HULL))) {
             return false;
         }
-        body.activity(Activity.AWAKE);
+        wake(body, WakeCause.CHANGED);
         changed.add(id);
         between.add(new Change.CellPlaced(step + 1, id, cell, block));
         publish();
@@ -154,7 +166,7 @@ public final class EngineRegion {
         }
         body.remove(cell);
         taken.computeIfAbsent(id, missing -> new HashSet<>()).add(cell);
-        body.activity(Activity.AWAKE);
+        wake(body, WakeCause.CHANGED);
         between.add(new Change.CellLost(step + 1, id, cell, table.row(material).block(), LossCause.TAKEN,
                 Optional.empty(), Optional.empty()));
         publish();
@@ -187,14 +199,24 @@ public final class EngineRegion {
     public void loads(BodyId id, List<CarriedLoad> loads) {
         EngineBody body = body(id);
         body.loads(loads);
-        body.activity(Activity.AWAKE);
+        wake(body, WakeCause.CHANGED);
         publish();
     }
 
     /** Wakes a body and all that lies against it. The reason is for whoever reads the code or a log. */
     public void wake(BodyId id, String reason) {
-        body(id);
+        EngineBody body = body(id);
         Objects.requireNonNull(reason, "reason");
+        wake(body, WakeCause.ASKED);
+        publish();
+    }
+
+    /** She is awake from now on. The step tells it, and wakes what lies against her as well. */
+    private void wake(EngineBody body, WakeCause cause) {
+        if (body.activity() == Activity.RESTING) {
+            woken.putIfAbsent(body.id(), cause);
+        }
+        body.activity(Activity.AWAKE);
     }
 
     /**
@@ -202,7 +224,8 @@ public final class EngineRegion {
      * crash did to them before is forgotten, and whoever lay on one of them wakes.
      */
     public void groundChanged(Collection<BlockCell> cells) {
-        Objects.requireNonNull(cells, "cells");
+        solver.groundChanged(cells).forEach(id -> wake(body(id), WakeCause.SUPPORT_LOST));
+        publish();
     }
 
     /** Sets how worn a cell is, 0 to 1. This moves none of its faces. */
@@ -242,23 +265,66 @@ public final class EngineRegion {
         }
         step++;
         Map<BodyId, Outside> pushes = new HashMap<>();
+        Set<BodyId> restless = new HashSet<>(input.keepAwake().keySet());
         for (EngineBody body : bodies.values()) {
-            pushes.put(body.id(), outside(body));
+            Outside outside = outside(body);
+            pushes.put(body.id(), outside);
+            boolean asked = input.keepAwake().containsKey(body.id());
+            if (body.activity() == Activity.RESTING && (asked || !same(outside, restsUnder.get(body.id())))) {
+                wake(body, asked ? WakeCause.ASKED : WakeCause.FORCE);
+            }
+            OutsideLoad now = engines(outside);
+            if (!now.equals(Objects.requireNonNullElse(engines.put(body.id(), now), OutsideLoad.NONE))) {
+                restless.add(body.id());
+            }
         }
         RegionSolver.Outcome outcome = solver.step(new RegionSolver.Input(step, bodies.values(), pushes, changed,
-                taken, lastId, input.rules()));
+                taken, woken, restless, lastId, input.rules()));
         changed.clear();
+        woken.clear();
         taken.clear();
         bodies.clear();
         bodies.putAll(outcome.bodies());
         lastId = Math.max(lastId, bodies.isEmpty() ? 0 : bodies.lastKey().value());
         frames.keySet().retainAll(bodies.keySet());
+        engines.keySet().retainAll(bodies.keySet());
         bodies.values().forEach(EngineBody::stepFinished);
+        rested();
         between.addAll(outcome.changes());
         List<Change> changes = List.copyOf(between);
         between.clear();
         publish(outcome);
         return new StepResult(view, changes, outcome.groups(), List.of());
+    }
+
+    /** Writes down what pushes on the bodies that went to rest now, and forgets it for those that woke. */
+    private void rested() {
+        restsUnder.keySet().removeIf(id -> !bodies.containsKey(id) || bodies.get(id).activity() != Activity.RESTING);
+        for (EngineBody body : bodies.values()) {
+            if (body.activity() == Activity.RESTING && !restsUnder.containsKey(body.id())) {
+                List<OutsideLoad> loads = new ArrayList<>(List.of(engines.get(body.id())));
+                nature(body).forEach(load -> loads.add(load.load()));
+                restsUnder.put(body.id(), loads);
+            }
+        }
+    }
+
+    /** Whether nothing pushes on a body that rests but what did when she went to rest. */
+    private static boolean same(Outside outside, List<OutsideLoad> then) {
+        List<OutsideLoad> now = new ArrayList<>(List.of(engines(outside)));
+        outside.loads().stream().filter(load -> !load.own()).forEach(load -> now.add(load.load()));
+        return outside.kicks().stream().allMatch(kick -> nothing(kick.push()) && nothing(kick.twist()))
+                && now.equals(then);
+    }
+
+    /** The steady push of her own engines. */
+    private static OutsideLoad engines(Outside outside) {
+        return outside.loads().stream().filter(load -> load.own() && !(nothing(load.load().push())
+                && nothing(load.load().turning()))).map(Outside.Load::load).findFirst().orElse(OutsideLoad.NONE);
+    }
+
+    private static boolean nothing(WorldVector push) {
+        return push.x() == 0.0 && push.y() == 0.0 && push.z() == 0.0;
     }
 
     /** One server tick: as many steps as the config says. */
@@ -280,16 +346,21 @@ public final class EngineRegion {
         HeldFrame held = frames.get(body.id());
         if (held != null && held.stepsLeft() > 0) {
             ForceFrame frame = held.frame();
-            loads.add(new Outside.Load(ENGINES, new OutsideLoad(frame.force(), frame.turning(), DragTable.NONE), true));
+            loads.add(new Outside.Load(ENGINES, new OutsideLoad(frame.force(), frame.turning(), DragTable.NONE), true,
+                    false));
             if (held.stepsLeft() == config.forceFrameSteps()) {
                 kicks.add(new Outside.Kick(ENGINES + ", at once", frame.push(), frame.twist()));
             }
             frames.put(body.id(), new HeldFrame(frame, held.stepsLeft() - 1));
         }
-        for (OutsideForce force : outside) {
-            loads.add(new Outside.Load(force.name(), force.on(body.motion(), body.mass()), false));
-        }
+        loads.addAll(nature(body));
         return new Outside(kicks, loads);
+    }
+
+    /** What gravity, air, water and the like do to a body. */
+    private List<Outside.Load> nature(EngineBody body) {
+        return outside.stream().map(force -> new Outside.Load(force.name(), force.on(body.motion(), body.mass()),
+                false, force.supports())).toList();
     }
 
     private EngineBody body(BodyId id) {

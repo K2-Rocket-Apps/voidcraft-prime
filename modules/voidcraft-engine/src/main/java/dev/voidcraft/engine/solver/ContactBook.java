@@ -2,9 +2,13 @@ package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.contact.ContactId;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** The contacts of a region that have not ended, and how many contacts each two bodies have had. */
 final class ContactBook {
@@ -60,9 +64,26 @@ final class ContactBook {
         counts.put(two, contact.id.number());
     }
 
-    /** Ends the contacts of bodies that have been apart for some steps. */
-    void age() {
-        live.values().forEach(contact -> contact.quiet++);
+    /** The bodies that touch a body, or did a moment ago. The ground is not among them. */
+    List<Long> beside(long body) {
+        List<Long> beside = new ArrayList<>();
+        for (Two two : live.keySet()) {
+            if (two.has(body) && two.second() != 0) {
+                beside.add(two.first() == body ? two.second() : two.first());
+            }
+        }
+        Collections.sort(beside);
+        return beside;
+    }
+
+    /**
+     * Ends the contacts of bodies that have been apart for some steps.
+     *
+     * @param idle bodies nothing worked on in this step; what lies between two of them stays as it is
+     */
+    void age(Set<Long> idle) {
+        live.forEach((two, contact) -> contact.quiet += idle.contains(two.first())
+                && (two.second() == 0 || idle.contains(two.second())) ? 0 : 1);
         live.values().removeIf(contact -> contact.quiet > LiveContact.APART);
     }
 

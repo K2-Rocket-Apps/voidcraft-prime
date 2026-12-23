@@ -142,6 +142,33 @@ into a wall counts for the one who set her spinning.
 
 The speeds are those of the region. A region that flies along with two ships would give another answer about who drove.
 
+## Lying still
+
+A body goes to rest (`Activity.RESTING`) when it lies on something solid and no corner of it has come further than 1 mm
+in one second (`Rest`). The way it came is counted, not its speed, so a tall ship that slowly tips over is never put to
+sleep half way. What touches goes to rest as one group in one step, or not at all. The little motion that is left is
+heat in the ledger. A resting body has no speed, forgets who gave her any, and is not worked on: no group, no change, no
+ledger, whatever number of ships are parked.
+
+Water can bear a ship too. An `OutsideForce` that says so (`supports()`) counts as something to lie on. Water never lies
+quite still, so there it is 5 cm in two seconds.
+
+She wakes with everything that lies against her, and says why (`Change.Woke`):
+
+| Cause | When |
+|---|---|
+| `CONTACT` | somebody runs into her, or into what lies against her |
+| `FORCE` | her engines push otherwise than when she went to rest, or give a push at once; or weight, air or water do |
+| `CHANGED` | a block or a load of hers came or went |
+| `SUPPORT_LOST` | the body she lay against was taken out, or `EngineRegion.groundChanged` names a cell under her |
+| `ASKED` | the caller asked, once (`EngineRegion.wake`) or for as long as he likes (`StepInput.keepAwake`) |
+
+Engines that push steadily do not keep her awake, and a body that only flies past wakes nobody.
+
+**What she stands on.** A ground cell bears a body when it pushes her within 45 degrees of straight up. `Change.OnGround`
+tells it once for each cell, and `Change.OffGround` once, when she has been off it for a quarter of a second or when the
+cell is gone. A wall beside her is not told.
+
 ## Overlap that no motion caused
 
 A block that appears inside another (a ship is spawned, a door closes, ground loads late) is marked at the start of the
@@ -227,6 +254,9 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | Hooks of a contact: the two blocks, the place and its way, where it went deepest, its size, how far it was driven in, what it has taken | `LiveContact.hooks`, written by `HookMemory` | plain, and in the axes of the two ships |
 | Wrecks the crash of a contact has made, and steps in which it broke nothing | `LiveContact` | plain |
 | How many contacts two bodies have had | `ContactBook` | plain |
+| Steps in which a body has not moved, and how far it crept in them | `EngineBody` | plain |
+| Whether a body rests, and what pushed it when it went to rest | `EngineBody`, `EngineRegion` | plain, directions |
+| The ground cells a body stands on, and steps since it last touched each | `Stands` | cells of the ground |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |
 | Wear and depth of ground cells | `RegionSolver` | cells of the ground |

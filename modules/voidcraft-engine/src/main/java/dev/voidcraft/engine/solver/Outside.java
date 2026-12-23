@@ -21,6 +21,11 @@ public record Outside(List<Kick> kicks, List<Load> loads) {
         loads = List.copyOf(loads);
     }
 
+    /** Whether one of them can bear a body up while it lies still, as water does. */
+    boolean supports() {
+        return loads.stream().anyMatch(load -> load.supports() && !load.load().push().equals(WorldVector.ZERO));
+    }
+
     /**
      * A push and a twist that come all at once.
      *
@@ -39,9 +44,10 @@ public record Outside(List<Kick> kicks, List<Load> loads) {
     /**
      * What one outside force does.
      *
-     * @param own whether it is the body's own doing: her engines are, gravity and air are not
+     * @param own      whether it is the body's own doing: her engines are, gravity and air are not
+     * @param supports whether a body may lie still on it, as a ship does on water
      */
-    public record Load(String name, OutsideLoad load, boolean own) {
+    public record Load(String name, OutsideLoad load, boolean own, boolean supports) {
 
         public Load {
             Objects.requireNonNull(name, "name");

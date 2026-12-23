@@ -48,6 +48,9 @@ public final class EngineBody implements CellGrid {
     private SortedMap<BodyId, GivenSpeed> given = new TreeMap<>();
     private BodyMotion motion;
     private Activity activity = Activity.AWAKE;
+    /** For how many steps in a row she has hardly moved, and how far her farthest corner came in them, in metres. */
+    private int calmSteps;
+    private double crept;
     private long finishedSteps;
     private int cellCount;
     /** Weight; weight times twice the place of the centre (x, y, z); and the six products of those doubled places. */
@@ -99,6 +102,8 @@ public final class EngineBody implements CellGrid {
         this.given = from.given;
         this.motion = from.motion;
         this.activity = from.activity;
+        this.calmSteps = from.calmSteps;
+        this.crept = from.crept;
         this.finishedSteps = from.finishedSteps;
         this.cellCount = from.cellCount;
         this.sums = from.sums.clone();
@@ -161,6 +166,37 @@ public final class EngineBody implements CellGrid {
 
     public void activity(Activity next) {
         this.activity = next;
+        restless();
+    }
+
+    /** For how many steps in a row she has hardly moved. */
+    public int calmSteps() {
+        return calmSteps;
+    }
+
+    /** She may not go to rest before she has lain still for the whole time once more. */
+    public void restless() {
+        calmSteps = 0;
+        crept = 0.0;
+    }
+
+    /**
+     * Counts a step in which her farthest corner moved so far. Once it has come further than the most in all, she has
+     * not been still, and the count starts again.
+     */
+    public void moved(double metres, double most) {
+        calmSteps++;
+        crept += metres;
+        if (crept > most) {
+            restless();
+        }
+    }
+
+    /** She lies still from now on, and nothing works on her until something wakes her. */
+    public void rest() {
+        motion = BodyMotion.still(motion.pivot(), motion.rotation());
+        given = new TreeMap<>();
+        activity = Activity.RESTING;
     }
 
     /** How many steps this body has finished. In slow motion bodies differ in this. */

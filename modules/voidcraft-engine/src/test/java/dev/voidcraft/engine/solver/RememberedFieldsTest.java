@@ -32,7 +32,8 @@ class RememberedFieldsTest {
     @Test
     void theSolverRemembersWhatTheListSays() {
         // Handed over at the start: materials, source and config. Remembered: the rest.
-        keeps(RegionSolver.class, "materials", "source", "config", "book", "marks", "ground");
+        keeps(RegionSolver.class, "materials", "source", "config", "book", "marks", "ground", "stands");
+        keeps(Stands.class, "under");
         keeps(ContactBook.class, "live", "counts");
         keeps(LiveContact.class, "id", "answer", "quiet", "firstGave", "secondGave", "hooks", "wrecks", "calm");
         // Seen is empty at the end of a step.
@@ -43,7 +44,7 @@ class RememberedFieldsTest {
     void aBodyRemembersWhatTheListSays() {
         // The grid holds material, wear and depth of each cell. Planes, cellCount, sums and mass follow from it.
         keeps(EngineBody.class, "id", "kind", "table", "owner", "grid", "gridX", "gridY", "gridZ", "sizeX", "sizeY",
-                "sizeZ", "planes", "loads", "given", "motion", "activity", "finishedSteps", "cellCount", "sums",
-                "mass");
+                "sizeZ", "planes", "loads", "given", "motion", "activity", "calmSteps", "crept", "finishedSteps",
+                "cellCount", "sums", "mass");
     }
 }

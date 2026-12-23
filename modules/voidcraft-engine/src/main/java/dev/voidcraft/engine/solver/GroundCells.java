@@ -109,6 +109,12 @@ final class GroundCells implements CellGrid {
         }
     }
 
+    /** Whether a cell is solid now. */
+    boolean there(BlockCell cell) {
+        need(cell.x(), cell.y(), cell.z(), cell.x(), cell.y(), cell.z());
+        return solid(cell.x(), cell.y(), cell.z());
+    }
+
     private Damage damage(BlockCell cell) {
         Damage now = changed.get(cell);
         return now != null ? now : kept.get(cell);
