@@ -310,14 +310,16 @@ public final class WarpOutsideConductor {
     }
 
     /**
-     * What a client writes in its own log of an event.
+     * What a client writes in its own log of an event: not where it is, which would give away a ship the player may
+     * only have seen the light of.
      *
      * @param event the event
-     * @param diagnostics whether the player asked for diagnostics
+     * @param diagnostics whether this client runs with diagnostics, whose log says where as well
      * @return the line
      */
     public static String note(Warp.Event event, boolean diagnostics) {
-        return String.format(Locale.ROOT, "event=%s at=(%.1f, %.1f, %.1f) radius=%.1f", event.kind(), event.x(),
+        String line = "event=" + event.kind();
+        return !diagnostics ? line : line + String.format(Locale.ROOT, " at=(%.1f, %.1f, %.1f) radius=%.1f", event.x(),
                 event.y(), event.z(), event.radius());
     }
 
