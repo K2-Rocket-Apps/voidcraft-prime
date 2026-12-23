@@ -1,5 +1,6 @@
 package dev.voidcraft.engine.lab;
 
+import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.RegionView;
 import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.body.BodyId;
@@ -21,6 +22,7 @@ import dev.voidcraft.engine.ground.GroundWork;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -59,13 +61,48 @@ final class HandMadeRun {
 
     /** Half a block apart, "a" at this speed. */
     HandMadeRun(double speed) {
-        LabBody a = LabBody.ship("a", LabHull.box("a", PLATE, 5, 5, 5), at(-5.5, speed));
-        LabBody b = LabBody.ship("b", LabHull.box("b", PLATE, 5, 5, 5), at(0, 0));
-        Scene scene = Scene.inSpace("by hand", TABLE, List.of(a, b), List.of(new Meeting("a", Optional.of("b"), AHEAD)),
-                100);
+        this(Scene.inSpace("by hand", TABLE, List.of(
+                LabBody.ship("a", LabHull.box("a", PLATE, 5, 5, 5), at(-5.5, speed)),
+                LabBody.ship("b", LabHull.box("b", PLATE, 5, 5, 5), at(0, 0))),
+                List.of(new Meeting("a", Optional.of("b"), AHEAD)), 100));
+    }
+
+    /** Box "a" alone, half a block over flat rock, falling at this speed. */
+    static HandMadeRun overRock(double speed) {
+        LabGround rock = LabGround.rock(TABLE);
+        LabBody a = LabBody.ship("a", LabHull.box("a", PLATE, 5, 5, 5), over(0.5, 0, -speed));
+        return new HandMadeRun(new Scene("by hand", TABLE, RegionConfig.STANDARD, List.of(a),
+                List.of(new Meeting("a", Optional.empty(), new WorldVector(0, -1, 0))), rock, rock.top(), List.of(),
+                100));
+    }
+
+    private HandMadeRun(Scene scene) {
         judge = new CrashJudge(scene);
-        bodies.put(A, new EngineBody(BodyStart.hull(A, a.hull().with(TABLE), a.motion()), TABLE));
-        bodies.put(B, new EngineBody(BodyStart.hull(B, b.hull().with(TABLE), b.motion()), TABLE));
+        long id = 1;
+        for (LabBody body : scene.bodies()) {
+            BodyStart start = BodyStart.hull(new BodyId(id++), body.hull().with(TABLE), body.motion());
+            bodies.put(start.id(), new EngineBody(start, TABLE));
+        }
+    }
+
+    /** The box turned by so much about x, with its lowest edge this far over the rock and its middle rising. */
+    private static BodyMotion over(double lowest, double degrees, double rising) {
+        Rotation turn = Turn.about(1, 0, 0, degrees);
+        double angle = Math.toRadians(degrees);
+        double middle = lowest + 2.5 * (Math.cos(angle) + Math.sin(angle));
+        WorldVector arm = turn.rotate(new ModelVector(2.5, 2.5, 2.5));
+        return new BodyMotion(new WorldPoint(0, middle, 0).plus(arm.scaled(-1)), turn, new WorldVector(0, rising, 0),
+                WorldVector.ZERO);
+    }
+
+    /** Puts box "a" over the rock. The speed it lost has gone into heat and into the ground. */
+    HandMadeRun rock(double lowest, double degrees, double rising) {
+        EngineBody a = bodies.get(A);
+        double before = a.energy();
+        WorldVector momentum = a.momentum();
+        a.motion(over(lowest, degrees, rising));
+        away = away.plus(momentum.minus(a.momentum()));
+        return spend(EnergyLine.HEAT, before - a.energy()).step();
     }
 
     private static BodyMotion at(double z, double speed) {
@@ -99,12 +136,20 @@ final class HandMadeRun {
     HandMadeRun pushIn(BodyId id, int z, CellDepth depth) {
         for (int y = 0; y < 5; y++) {
             for (int x = 0; x < 5; x++) {
-                BlockCell cell = new BlockCell(x, y, z);
-                bodies.get(id).damage(cell, depth.blocks(), depth);
-                change(new Change.CellDamaged(step + 1, id, cell, depth.blocks(), depth));
+                dent(id, new BlockCell(x, y, z), depth);
             }
         }
         return this;
+    }
+
+    /** Pushes one block of box "a" in, and says so. */
+    HandMadeRun dent(BlockCell cell, CellDepth depth) {
+        return dent(A, cell, depth);
+    }
+
+    private HandMadeRun dent(BodyId id, BlockCell cell, CellDepth depth) {
+        bodies.get(id).damage(cell, depth.blocks(), depth);
+        return change(new Change.CellDamaged(step + 1, id, cell, depth.blocks(), depth));
     }
 
     HandMadeRun mark(BodyId id, int z) {
@@ -156,7 +201,7 @@ final class HandMadeRun {
             views.put(body.id(), body.view(List.of(), outside.getOrDefault(body.id(), List.of())));
         }
         WorldVector none = WorldVector.ZERO;
-        ContactGroup group = new ContactGroup(List.of(A, B), new StepLedger(0, 0, 0, spent, 0, none, none, none, away),
+        ContactGroup group = new ContactGroup(List.copyOf(bodies.keySet()), new StepLedger(0, 0, 0, spent, 0, none, none, none, away),
                 List.of(), PatchSum.NONE, List.of(), marked, GroundWork.NONE);
         judge.step(new StepResult(new RegionView(step, views), changes, List.of(group), List.of()));
         changes.clear();

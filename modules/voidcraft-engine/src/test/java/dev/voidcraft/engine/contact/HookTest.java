@@ -277,7 +277,8 @@ class HookTest {
                     for (ContactGroup group : result.groups()) {
                         double before = group.ledger().motionBefore();
                         assertTrue(group.ledger().motionAfter() <= before + 0.1 * SMALL * stake, "seed " + seed
-                                + " step " + result.step() + ": " + before + " J became " + group.ledger().motionAfter());
+                                + " step " + result.step() + ": " + before + " J became "
+                                + group.ledger().motionAfter());
                     }
                 }
                 ends[order] = new BodyMotion[] {motion(region, order == 0 ? ONE : TWO),

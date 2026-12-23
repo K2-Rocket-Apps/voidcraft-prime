@@ -52,6 +52,63 @@ class CrashJudgeTest {
         assertEquals(List.of(Fault.Kind.BOUNCED), faults(HandMadeRun.fair(40)));
     }
 
+    /** She hits the rock flat at 60 m/s and stops there. */
+    private static HandMadeRun onRock() {
+        return HandMadeRun.overRock(60).rock(-0.05, 0, 0);
+    }
+
+    /** Her middle rises at a tenth of the speed she hit with, and all the time she lies on one edge. */
+    private static HandMadeRun rolled() {
+        return onRock().rock(-0.01, 10, 6).rock(-0.01, 20, 6).rock(-0.01, 30, 6).rock(-0.01, 40, 6);
+    }
+
+    @Test
+    void rollingOverAnEdgeOnTheGroundIsNoBounce() {
+        HandMadeRun run = rolled().rock(-0.01, 60, -6).rock(-0.01, 90, 0);
+        assertEquals(List.of(), faults(run));
+        assertEquals(0, run.judge.finish().meeting().separationShare(), 1e-9);
+        assertEquals(60, run.judge.finish().meeting().closingSpeed(), 1e-9);
+    }
+
+    @Test
+    void leavingTheGroundIsABounce() {
+        assertEquals(List.of(), faults(onRock().rock(0.05, 0, 2.9).rock(0.1, 0, 2.9)));
+        HandMadeRun run = onRock().rock(0.05, 0, 3.6).rock(0.1, 0, 3.6);
+        assertEquals(List.of(Fault.Kind.BOUNCED), faults(run));
+        assertEquals(0.06, run.judge.finish().meeting().separationShare(), 1e-9);
+    }
+
+    @Test
+    void leavingTheGroundTwoStepsAfterARollIsABounce() {
+        HandMadeRun run = rolled().rock(0.05, 42, 2.9).rock(0.1, 42, 3.6);
+        assertEquals(List.of(Fault.Kind.BOUNCED), faults(run));
+        assertEquals(0.06, run.judge.finish().meeting().separationShare(), 1e-9);
+    }
+
+    /** What counts is how fast she came down the last time, not how fast she fell at first. */
+    @Test
+    void aSecondFallIsMeasuredByItsOwnSpeed() {
+        HandMadeRun hop = onRock().rock(0.05, 0, 2).rock(0.05, 0, -2).rock(-0.01, 0, 0);
+        assertEquals(List.of(), faults(hop.rock(0.05, 0, 0.08)));
+        assertEquals(List.of(Fault.Kind.BOUNCED), faults(hop.rock(0.1, 0, 0.12)));
+        assertEquals(0.06, hop.judge.finish().meeting().separationShare(), 1e-9);
+    }
+
+    /** A dent is told in whole quarters, so of the last quarter nobody knows how much is still there. */
+    @Test
+    void aDentedShipHasLeftWhenTheLastQuarterIsClearOfTheGround() {
+        for (double lowest : new double[] {-0.3, -0.2}) {
+            HandMadeRun run = onRock();
+            for (int x = 0; x < 5; x++) {
+                for (int z = 0; z < 5; z++) {
+                    run.dent(new BlockCell(x, 0, z), CellDepth.of(BlockFacing.DOWN, 2));
+                }
+            }
+            run.rock(-0.4, 0, 0).rock(lowest, 0, 3.6);
+            assertEquals(lowest > -0.25, run.judge.finish().has(Fault.Kind.BOUNCED), () -> run.judge.finish().text());
+        }
+    }
+
     @Test
     void goingThroughStepByStepIsRefused() {
         HandMadeRun run = new HandMadeRun(60);
