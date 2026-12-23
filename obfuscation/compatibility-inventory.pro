@@ -101,6 +101,7 @@
 -keep class dev.voidcraft.adapter.vs.client.mixin.RaycastRenderBoundsMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin { *; }  # voidcraft.vs.client.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.AbstractArrowShotPathMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.AssemblerAttributionMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelShipObstructionMixin { *; }  # voidcraft.mixins.json
@@ -108,6 +109,7 @@
 -keep class dev.voidcraft.adapter.vs.mixin.MinecraftServerShipsMovedMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.PlayerHeldCrewDropMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ProjectileHeldCrewMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.ProjectileUtilShotPathMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerLevelCrossingHoldMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerPlayerDeckPositionMixin { *; }  # voidcraft.mixins.json

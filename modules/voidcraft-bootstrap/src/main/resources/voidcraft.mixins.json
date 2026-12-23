@@ -16,6 +16,8 @@
     "ServerLevelCrossingHoldMixin",
     "PlayerHeldCrewDropMixin",
     "ProjectileHeldCrewMixin",
+    "AbstractArrowShotPathMixin",
+    "ProjectileUtilShotPathMixin",
     "ServerPlayerDeckPositionMixin",
     "MinecraftServerShipsMovedMixin",
     "LevelShipObstructionMixin"
