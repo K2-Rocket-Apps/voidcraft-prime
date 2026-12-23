@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.fabric.client.mixin;
+package dev.voidcraft.adapter.fabric.gravity.mixin;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;

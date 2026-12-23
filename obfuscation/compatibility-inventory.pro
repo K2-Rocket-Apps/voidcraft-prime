@@ -21,7 +21,6 @@
 -keep class dev.voidcraft.adapter.fabric.client.mixin.ClientPacketListenerBugRecorderMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.ClientPacketListenerGravityMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.ClientPacketListenerTransitionMixin { *; }  # voidcraft.client.mixins.json
--keep class dev.voidcraft.adapter.fabric.client.mixin.EntityDeckFrameAccessor { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.EntityGravityPickingMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.EntityRenderDispatcherDissolveMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.EntityRenderDispatcherTransportMixin { *; }  # voidcraft.client.mixins.json
@@ -71,6 +70,7 @@
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.AbstractMinecartPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.BoatPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.DriftingEntityPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.EntityDeckFrameAccessor { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.FallingEntityPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.LivingEntityPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.LlamaSpitPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json

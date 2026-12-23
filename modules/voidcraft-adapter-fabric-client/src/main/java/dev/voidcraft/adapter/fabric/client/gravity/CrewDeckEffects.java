@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.gravity;
 
-import dev.voidcraft.adapter.fabric.client.mixin.EntityDeckFrameAccessor;
+import dev.voidcraft.adapter.fabric.gravity.DeckFrame;
+import dev.voidcraft.adapter.fabric.gravity.mixin.EntityDeckFrameAccessor;
 import java.util.Optional;
 import java.util.function.Supplier;
 import net.minecraft.client.player.LocalPlayer;
@@ -86,31 +87,6 @@ final class CrewDeckEffects {
     }
 
     private <T> T onDeck(LocalPlayer player, AABB box, Vec3 velocity, boolean grounded, Supplier<T> asked) {
-        EntityDeckFrameAccessor frame = (EntityDeckFrameAccessor) player;
-        Vec3 position = player.position();
-        BlockPos block = player.blockPosition();
-        AABB world = player.getBoundingBox();
-        Vec3 motion = player.getDeltaMovement();
-        boolean ground = player.onGround();
-        Optional<BlockPos> support = player.mainSupportingBlockPos;
-        Vec3 feet = new Vec3((box.minX + box.maxX) / 2, box.minY, (box.minZ + box.maxZ) / 2);
-        try {
-            frame.voidcraft$position(feet);
-            frame.voidcraft$blockPosition(BlockPos.containing(feet));
-            frame.voidcraft$box(box);
-            frame.voidcraft$feetBlock(null);
-            player.setDeltaMovement(velocity);
-            player.setOnGround(grounded);
-            player.mainSupportingBlockPos = supporting;
-            return asked.get();
-        } finally {
-            frame.voidcraft$position(position);
-            frame.voidcraft$blockPosition(block);
-            frame.voidcraft$box(world);
-            frame.voidcraft$feetBlock(null);
-            player.setDeltaMovement(motion);
-            player.setOnGround(ground);
-            player.mainSupportingBlockPos = support;
-        }
+        return DeckFrame.ask(player, new DeckFrame.Stance(box, velocity, grounded, supporting), asked);
     }
 }
