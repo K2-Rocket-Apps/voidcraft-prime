@@ -31,6 +31,7 @@ import org.slf4j.LoggerFactory;
  *   shot name       save screenshots/name.png, as F2 would
  *   motion tag      compare two frames a second apart: the fraction of pixels that changed is rain or snow falling
  *   lit tag level   the fraction of pixels brighter than level, over the frame and in the square at its centre
+ *   specks tag by   the pixels brighter than the frame's middle brightness by more than this: dust before a plain wall
  *   rain-start      forget the highest rain level, thunder level and particle count seen so far
  *   rain tag        log them, and the levels now
  *   sky tag         log the world's own cloud height and whether it has a sunrise colour
@@ -135,6 +136,8 @@ public final class WorldWeatherWitness {
                 return "SHOT " + parts[2];
             case "lit":
                 return lit(client, parts[2], Double.parseDouble(parts[3]));
+            case "specks":
+                return specks(client, parts[2], Double.parseDouble(parts[3]));
             case "rain-start":
                 maxRain = 0;
                 maxThunder = 0;
@@ -189,8 +192,7 @@ public final class WorldWeatherWitness {
             long centre = 0;
             for (int y = 0; y < image.getHeight(); y++) {
                 for (int x = 0; x < image.getWidth(); x++) {
-                    int p = image.getPixelRGBA(x, y);
-                    if (0.2126 * (p & 0xFF) + 0.7152 * (p >> 8 & 0xFF) + 0.0722 * (p >> 16 & 0xFF) > level) {
+                    if (luma(image.getPixelRGBA(x, y)) > level) {
                         all++;
                         if (Math.abs(x - image.getWidth() / 2) < half && Math.abs(y - image.getHeight() / 2) < half) {
                             centre++;
@@ -203,6 +205,27 @@ public final class WorldWeatherWitness {
         } finally {
             image.close();
         }
+    }
+
+    private static String specks(Minecraft client, String tag, double by) {
+        NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
+        try {
+            double[] light = new double[image.getWidth() * image.getHeight()];
+            for (int i = 0; i < light.length; i++) {
+                light[i] = luma(image.getPixelRGBA(i % image.getWidth(), i / image.getWidth()));
+            }
+            Arrays.sort(light);
+            double middle = light[light.length / 2];
+            long count = Arrays.stream(light).filter(value -> value > middle + by).count();
+            return String.format(Locale.ROOT, "SPECKS %s pixels=%d middle=%.1f brightest=%.1f", tag, count, middle,
+                    light[light.length - 1]);
+        } finally {
+            image.close();
+        }
+    }
+
+    private static double luma(int pixel) {
+        return 0.2126 * (pixel & 0xFF) + 0.7152 * (pixel >> 8 & 0xFF) + 0.0722 * (pixel >> 16 & 0xFF);
     }
 
     private static void rejoin(Minecraft client) {

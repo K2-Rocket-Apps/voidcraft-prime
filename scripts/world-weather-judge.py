@@ -79,6 +79,11 @@ for world in ("luna", "mars"):
     moon = number(witness("LIT", f"{world}-midnight"), "centre")
     check(moon is not None and moon < 0.01, f"Earth's moon is not overhead at midnight on {world} (lit part {moon})")
 
+suns = [number(witness("LIT", f"{world}-sun"), "pixels") for world in ("luna", "mars")]
+size = (suns[1] / suns[0]) ** 0.5 if None not in suns and suns[0] > 0 else None
+check(size is not None and abs(size - 1 / 1.524) < 0.03,
+      f"the Sun over Mars is two thirds as wide as over Luna ({size and round(size, 3)}; lit pixels {suns})")
+
 print("## Rain and snow by height over Earth")
 for y in (250, 300):
     moved = number(witness("MOTION", f"climb-{y}"), "changed")
@@ -114,8 +119,12 @@ for tag, where in (("space-roof", "world blocks at y 500 in space"), ("luna-roof
     check(settled == 0, f"no snow on {where} ({settled} layers)")
 
 print("## Dust in rooms")
+# Dust at rest is faint. This is what shows that the rooms' zeros below are no dust, and not dust too faint to count.
+pixels = number(witness("SPECKS", "open-space"), "pixels")
+check(pixels is not None and 20 <= pixels <= 2000,
+      f"motes are drawn in open space, before a black wall (lit pixels {pixels})")
 for tag, what in (("hull-room", "a ship's room"), ("block-room", "a room of world blocks")):
-    pixels = [number(witness("LIT", f"{tag}-{yaw}"), "pixels") for yaw in (0, 90, 180, 270)]
+    pixels = [number(witness("SPECKS", f"{tag}-{yaw}"), "pixels") for yaw in (0, 90, 180, 270)]
     check(None not in pixels and sum(pixels) == 0, f"no mote is drawn in {what} in space (lit pixels {pixels})")
 
 timeouts = re.findall(r"WX TIMEOUT .*", servers)

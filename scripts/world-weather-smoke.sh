@@ -6,12 +6,13 @@
 #
 #   first boot, started in clear weather
 #     leak     Earth's weather is turned on and off while the client is on Luna, in the Nether, in space and on Earth
-#     sky      Luna's and Mars's clouds, sunrise colours and moon
+#     sky      Luna's and Mars's clouds, sunrise colours and moon, and the Sun's size over each
 #     climb    rain over Earth photographed at y 250, 300, 350, 400, 450, 500 and 5,000: the fraction of pixels that
 #              move between two frames of a still sky is the snow or rain being drawn
 #     ship     a real ship held still in snow at y 200 gathers snow on her deck, and at y 700 gathers none; at y 450
 #              in rain nothing splashes on her
-#     dust     no space mote is drawn in a black room, once in a ship and once in world blocks
+#     dust     no space mote is drawn in a black room, once in a ship and once in world blocks; the control is a black
+#              wall seen from open space, where the same measure has to find them
 #   second boot, started while it rains on Earth
 #     snow     a ship and a roof of world blocks at y 500 in space (above y 400, where the_void is cold enough for snow),
 #              and a roof on Luna and one on Mars, gather no snow; the server says none of the three worlds is raining
@@ -274,6 +275,11 @@ first_boot() {
     for world in luna mars; do
         stand "voidcraft:${world}" 200 380 200 15
         witness sky "${world}"
+        witness aim 0 -90
+        sleep 2
+        # The Sun's square alone: brighter than this on Luna's black sky, and on Mars's tan one.
+        case "${world}" in luna) witness lit luna-sun 100 ;; mars) witness lit mars-sun 230 ;; esac
+        witness shot "${world}-sun"
         witness aim 0 15
         sleep 2
         witness shot "${world}-noon"
@@ -335,6 +341,13 @@ first_boot() {
     # The room's middle in the world: her anchor moved when the room changed her centre of mass.
     stand voidcraft:space "${wx}.5" "$((wy + 1))" "${wz}.5" 8
     dust hull-room
+    stand voidcraft:space 2400 499 2400 8
+    echo "execute in voidcraft:space run fill 2368 482 2420 2432 518 2420 black_concrete"
+    sleep 5
+    witness aim 0 0
+    sleep 2
+    witness specks open-space 6
+    witness shot open-space
     stand voidcraft:space 2200 500 2200 8
     echo "execute in voidcraft:space run fill 2190 490 2190 2210 510 2210 black_concrete hollow"
     sleep 5
@@ -353,7 +366,7 @@ dust() {
     for yaw in 0 90 180 270; do
         witness aim "${yaw}" 0
         sleep 2
-        witness lit "$1-${yaw}" 30
+        witness specks "$1-${yaw}" 6
     done
     witness shot "$1"
 }
