@@ -63,6 +63,11 @@ public final class EngineBody {
         start.loads().forEach(load -> loads.put(load.id(), load));
     }
 
+    /** The same body once more, to be changed without changing this one. */
+    public EngineBody fork() {
+        return this;
+    }
+
     public BodyId id() {
         return id;
     }

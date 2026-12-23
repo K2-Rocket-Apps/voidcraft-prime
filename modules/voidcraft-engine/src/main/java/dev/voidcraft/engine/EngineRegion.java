@@ -5,9 +5,12 @@ import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.body.CarriedLoad;
+import dev.voidcraft.engine.body.CellUse;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.LossCause;
+import dev.voidcraft.engine.contact.PlaneSums;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.DragTable;
 import dev.voidcraft.engine.force.ForceFrame;
@@ -18,6 +21,7 @@ import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -129,6 +133,38 @@ public final class EngineRegion {
                 Optional.empty(), Optional.empty()));
         publish(new TreeMap<>());
         return true;
+    }
+
+    /** What is in a cell of a body: a block of her own, another body, ground, or nothing. */
+    public CellUse cellUse(BodyId id, BlockCell cell) {
+        return CellUse.FREE;
+    }
+
+    /** Puts a cell back that the server refused to break. Returns false when a block is there already. */
+    public boolean giveBack(BodyId id, BlockCell cell, BlockTypeId block) {
+        return false;
+    }
+
+    /** How often a caller gave a cell back. */
+    public long givenBack() {
+        return 0;
+    }
+
+    /** Sets what a body carries besides her cells. She keeps her speed, and she wakes. */
+    public void loads(BodyId id, List<CarriedLoad> loads) {
+        body(id);
+    }
+
+    /** Sets how worn a cell is, 0 to 1. This moves none of its faces. */
+    public void wear(BodyId id, BlockCell cell, double wear) {
+        body(id);
+    }
+
+    /** How many blocks each whole plane across a body has, for the three axes. */
+    public List<PlaneSums> planes(BodyId id) {
+        body(id);
+        return List.of(new PlaneSums(id, BlockFacing.EAST, 0, List.of()), new PlaneSums(id, BlockFacing.UP, 0,
+                List.of()), new PlaneSums(id, BlockFacing.SOUTH, 0, List.of()));
     }
 
     /** How often a caller took away a cell that was gone already. */

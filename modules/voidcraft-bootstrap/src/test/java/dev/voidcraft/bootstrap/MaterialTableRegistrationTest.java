@@ -52,7 +52,8 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("registry")
 class MaterialTableRegistrationTest {
 
-    private static final List<String> WEIGHT_FILES = List.of("voidcraft_five_class.json", "voidcraft_breach_field.json");
+    private static final List<String> WEIGHT_FILES = List.of("voidcraft_five_class.json",
+            "voidcraft_breach_field.json");
     private static final double UNBREAKABLE = 1e12;
 
     private final MaterialTable today = MaterialTables.named(MaterialTables.TODAY);

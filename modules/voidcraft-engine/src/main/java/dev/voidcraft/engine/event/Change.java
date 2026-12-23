@@ -16,8 +16,8 @@ import java.util.Optional;
  * by body and then by cell, so that every reader sees the same story.
  */
 public sealed interface Change permits Change.Added, Change.Removed, Change.CellPlaced, Change.CellDamaged,
-        Change.CellLost, Change.GroundLost, Change.Split, Change.Joined, Change.Woke, Change.CameToRest,
-        Change.OnGround, Change.OffGround {
+        Change.CellLost, Change.GroundDamaged, Change.GroundLost, Change.Split, Change.Joined, Change.Woke,
+        Change.CameToRest, Change.OnGround, Change.OffGround {
 
     /** The step it happened in. */
     long step();
@@ -46,6 +46,10 @@ public sealed interface Change permits Change.Added, Change.Removed, Change.Cell
      */
     record CellLost(long step, BodyId body, BlockCell cell, BlockTypeId block, LossCause cause,
             Optional<ContactId> contact, Optional<ContactAnswer> answer) implements Change {
+    }
+
+    /** A cell of the ground is still there but worn or pushed in, by this body. */
+    record GroundDamaged(long step, BodyId by, BlockCell cell, double wear, CellDepth depth) implements Change {
     }
 
     /** A cell of the ground is gone. */
