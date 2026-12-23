@@ -140,7 +140,12 @@ ahead of her, the cage draws in, goes dark for a moment, and she is fired throug
 square fronts go out from where she was, and her blocks fly off and cool. An arrival is told three seconds ahead: the
 square opens where she will come out, the shot comes through it, and she is there. The shot lights up the hulls near it,
 going and coming. An emergency is red, and its blocks are crooked. Come near halfway, or step off her, and you see it
-from where it has got to.
+from where it has got to. A shot within a few hundred metres shakes the view a little.
+
+Everyone within those 16 km is told where she charges, whatever their sensors hold: a warp cannot be prepared in secret
+except under a cloak or camouflage. A player's own log says what was seen and not where; `-Dvoidcraft.bridgeDiagnostics=true`
+adds the place. A crew member who dies on her deck is not shown the cage they lie inside, only the shot, once she has
+gone from under them.
 
 If the warp is aborted, or she is deleted, the blocks fade. A cloaked or camouflaged ship is never shown, and one that
 hides while her cage stands takes it with her. The accessibility settings change it as they change the inside: **reduced

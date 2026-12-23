@@ -456,10 +456,12 @@ the shot comes out of it, and she is there. The numbers are the approved prototy
 `verification/warp-visuals/prototype/index.html`), and `WarpOutsideConductorTest` holds the game to them.
 
 - **The server tells what can be seen, and to whom (`WarpOnlookers`).** Everyone in her dimension within 16 km who is
-  not aboard her (Amendment 7's rule), at most eight ships each, the nearest. `voidcraft:warp_event` is version 2. In
-  place of a point, a radius and a heading it carries her box, how she lies and how she moves, a number for the picture,
-  whether it is an emergency, and how far on it is; and it has four new kinds: `FORMING` (with how full her field is),
-  `SPINNING_UP`, `OPENING` (three seconds before she comes out) and `OVER`. A wait is told again every five ticks. So
+  not aboard her (Amendment 7's rule, but asked of the dead as of the living: her drive carries only the living, yet
+  whoever died on her deck looks out from inside her cage until they respawn, and is told nothing while she is there),
+  at most eight ships each, the nearest. `voidcraft:warp_event` is version 2. In place of a point, a radius and a
+  heading it carries her box, how she lies and how she moves, a number for the picture, whether it is an emergency, and
+  how far on it is; and it has four new kinds: `FORMING` (with how full her field is), `SPINNING_UP`, `OPENING` (three
+  seconds before she comes out) and `OVER`. A wait is told again every five ticks. So
   someone who logs in, comes near or steps off her halfway sees the picture from where it has got to. The number is
   random and means nothing; no event names a ship. Version 1 is still read.
 - **A hidden ship is never shown.** Nobody is told of a cloaked or camouflaged ship's cage, shot, door or arrival. If
@@ -488,7 +490,11 @@ the shot comes out of it, and she is there. The numbers are the approved prototy
   after a shot that is the one in the corridor, millions of blocks off, where a depth buffer tells nothing apart. So
   the far plane is believed up to 8,192 m and no further.
 - **A shot near by shakes the view**, a third of a degree at the most, less with distance, through the same hook as
-  weapon shocks. Not with reduced motion or reduced shake.
+  weapon shocks. Not with reduced motion or reduced shake. The hook (`GameRendererFlakKickMixin`) used to stand on the
+  last line of `GameRenderer.bobHurt`, which the game reaches only for a player who is being hurt: nobody else ever
+  felt this shake, nor the crew's (Amendment 8), nor a flak cannon's kick, nor a crash (Issue #684). It now runs on
+  every way out of that method, once a frame, and `ViewShakeHookTest` holds it to the game's own code. So those two
+  older shakes are felt for the first time too.
 - **The settings.** Reduced motion: no shot, no bar and no fronts; she and her cage fade into the light and out of it.
   Reduced flash: no flash and no glare, and the light comes up slowly. Colour-safe: blue and yellow, and an emergency
   keeps its broken, crooked blocks. With an Iris shader pack the blocks and the light are plain coloured faces
@@ -506,6 +512,15 @@ the shot comes out of it, and she is there. The numbers are the approved prototy
 Lumen has no tool for this: it is only a picture, and no console shows or controls it. `-Dvoidcraft.warp.visuals=off`
 turns it off; `-Dvoidcraft.warp.sky=plain` draws the shader-pack version without a pack.
 
+**Open, for the owner: a charged ship gives her place away.** From the moment her field begins to fill until she goes,
+however long she waits, everyone within 16 km who is not aboard is sent her exact place, box and motion four times a
+second, whatever their sensors hold. That is five times as far as a survey array reaches (3,200 m, and 4,800 m for a
+capital one) and more than a hundred times as far as the engine sends her hull. It follows from the rule above: a cage
+cannot be drawn without saying where it is, and a changed client can read what is drawn. Only a cloak or camouflage
+hides it. It could be cut without touching the shot, for example by telling of the wait only as far as sensors reach.
+Until that is decided the rule stands. The client's own log no longer helps: it names the event and not the place,
+unless it runs with `-Dvoidcraft.bridgeDiagnostics=true`.
+
 What still falls short, plainly.
 
 - Valkyrien Skies sends a ship to a client only within `shipLoadDistance` (128 m unless the operator raises it). Farther
@@ -518,6 +533,13 @@ What still falls short, plainly.
 - The shot's light on hulls throws no shadows. A planet does not hide a ship behind it: planets are drawn as sky.
 - A shader pack draws its own clouds across space, in front of a warp too, and only Complementary Reimagined was tried.
 - Nobody has measured it on a graphics card yet.
+
+**Corrected 2026-12-23.** The same two checkers, outside: no shot shook the view of a player who was not being hurt;
+whoever died on her deck was shown her cage and door from outside; and the client's log wrote down where a ship charged.
+Each is as said above now, with a test that failed first (`ViewShakeHookTest`, `WarpOnlookersTest`,
+`WarpOutsideConductorTest`). Three rules that held but had no test have one: a hull longer than an event can say is told
+as the longest it can, a hull is known by its beam as well as its height and length, and the blocks are drawn with an
+alpha of 0 unless a shader pack is on, so that the sun does not light them twice.
 
 ## Consequences
 
@@ -541,8 +563,12 @@ What still falls short, plainly.
   `WarpStripPlaceTest`, `ExteriorPictureTest`, `CrewHoldDecisionTest`, `CrewGravityTest`,
   `GravityGeneratorPowerIntegrationTest`, `WarpSkyShaderResourceTest` and `WarpRoomPassTest`.
 - Unit, Amendment 9: `WarpOnlookersTest`, `WarpCodecTest`, `WarpOutsideConductorTest`, `OutsideCubesTest`,
-  `OutsideViewTest`, `OutsidePlainTest`, `ShotAwayHullsTest` and `WarpOutsideShaderResourceTest`. Live:
-  `verification/warp-visuals/outside.py`.
+  `OutsideViewTest`, `OutsidePlainTest`, `FarFirstTest`, `ShotAwayHullsTest`, `ViewShakeHookTest` and
+  `WarpOutsideShaderResourceTest`. Live: `verification/warp-visuals/outside.py`.
+  Run of 2026-12-23 with a client that logs as a player's does (`--as-played`): seen by a player's own eyes 112 m off,
+  the shot of a departure and that of an arrival turn the view by up to 0.38 degrees, a player who was never hurt; with
+  reduced shake and with reduced motion by nothing. A crew member who died as she spun up was told nothing from outside
+  for the three seconds until she went. None of the six events in the client's log says where.
 - Live: `verification/issue-43-warp/live/warp_live.py` (a dedicated server, the Endeavour, Sol to Alpha Centauri) and
   `verification/warp-visuals/capture.sh` (a real client under Xvfb; `WARP_VISUALS_UI=1` gives every order through the
   panels' keys).

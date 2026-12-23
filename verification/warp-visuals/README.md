@@ -28,6 +28,10 @@ python3 verification/warp-visuals/sheets.py build/reports/warp-visuals/poses <fo
 and arrivals from outside the ship (ADR-0171 Amendment 9): an Endeavour, the Bastion and the Halcyon from several
 distances, two ships at once, one with a planet beside her, from inside the cage, and one whose watcher logs in halfway.
 It cloaks a Strake whose field is full and fails if she can still go to warp or if anybody is told of her after that.
+Its steps `dead` and `eyes` need no camera: a crew member dies on the Endeavour's deck as she spins up and is
+photographed behind the death screen; and a departure and an arrival are seen through the player's own eyes, where it
+reads from the projection the game drew with how far the shot turned the view, and that reduced shake and reduced motion
+keep it still.
 Then it starts the client again with Fabulous graphics and, with `--mods <folder of jars>`, with Sodium and Iris and
 under the shader pack whose zip lies beside the jars (without a zip, under one that changes nothing).
 `WarpOutsideWitness.java.txt` is its camera: it holds the clock of the outside view at exact moments and takes each in
@@ -49,6 +53,10 @@ against. `captures/` is `capture.sh`'s last full run, made small, and the contac
   the settings, an emergency, and other places to stand; under Complementary Reimagined (its first six pictures), with
   Sodium and with Fabulous graphics; and the shot's light on a ship parked beside it. The pictures after the shot are
   taken with the clock held, all but `outside-arrival-halcyon-as-it-happened.jpg`, where a late hull is seen as it was.
+- `outside-shakes-the-view.jpg`: a departure by the player's own eyes. Below, a corner of a planet eight times as large
+  at six moments after the shot: without settings it moves by up to 5 pixels, with reduced shake it stands still.
+- `outside-dead-crew.jpg`: what a crew member sees who died on her deck as she spun up: her bridge, and once she has
+  gone from under them, the shot.
 - `15` to `31`: the star map and the warp panels, from an earlier run with `WARP_VISUALS_UI=1`.
 
 ## What the pictures do not show

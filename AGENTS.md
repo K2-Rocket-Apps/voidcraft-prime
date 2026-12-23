@@ -1099,7 +1099,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - **A warp seen from outside** (ADR-0171 Amendment 9): `WarpOnlookers` says who is told what, and never of a hidden ship;
   `WarpOutsideConductor` makes every number and `WarpOutsideRenderer` draws it from one static buffer.
   `python3 verification/warp-visuals/outside.py <name>` is its real-client check with pictures at held moments (`--mods
-  <folder>` for Sodium and Iris jars); run nothing else under Gradle meanwhile.
+  <folder>` for Sodium and Iris jars); run nothing else under Gradle meanwhile. Its camera is a marker, for which the
+  game takes another way through the hurt view than for a player: whatever turns a player's view is judged in its step
+  `eyes`, through the player's own eyes. `--as-played` leaves the client's diagnostics off.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
