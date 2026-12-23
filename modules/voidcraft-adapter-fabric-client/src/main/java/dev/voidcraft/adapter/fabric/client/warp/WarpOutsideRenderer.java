@@ -286,6 +286,7 @@ public final class WarpOutsideRenderer {
         } finally {
             VertexBuffer.unbind();
             RenderSystem.colorMask(true, true, true, true);
+            RenderSystem.setShaderColor(1, 1, 1, 1);
             RenderSystem.depthMask(true);
             RenderSystem.enableDepthTest();
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
@@ -422,7 +423,10 @@ public final class WarpOutsideRenderer {
             RenderSystem.depthMask(pass == 0);
             if (pass == 0) {
                 RenderSystem.disableBlend();
+                RenderSystem.setShaderColor(1, 1, 1, OutsidePlain.blockAlpha(SpaceVisualSettings.shaderPackActive()));
             } else {
+                RenderSystem.setShaderColor(1, 1, 1, 1);
+                RenderSystem.colorMask(true, true, true, false);
                 RenderSystem.enableBlend();
                 RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
             }

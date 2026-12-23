@@ -22,9 +22,12 @@ public final class OutsidePlain {
     /** What the night adds to the shot's light on the glass. */
     private static final double[] SKY = {.55, .62, .80};
 
-    /** What the picture's alpha becomes where a block of this is drawn. */
+    /**
+     * What the picture's alpha becomes where a block of this is drawn: 0 tells the space sunlight pass that it is lit
+     * already, as {@code warp_cubes} does. A shader pack turns that pass off, and may throw away what has no alpha.
+     */
     public static float blockAlpha(boolean shaderPack) {
-        return 1;
+        return shaderPack ? 1 : 0;
     }
 
     /** How many squares of light one front has: two fronts, the door, the shot and the glares keep within 240 faces. */
