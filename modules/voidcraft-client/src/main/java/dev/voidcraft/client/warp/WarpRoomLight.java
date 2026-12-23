@@ -57,9 +57,10 @@ public final class WarpRoomLight {
      * @param block the lamp light it is for, 0 to 15
      * @param sky the sky light it is for, 0 to 15
      * @param frame what the conductor says
+     * @param painted whether the bore's light is drawn into her rooms by a pass of its own
      * @return the colour to use; the very same number when the warp has no hold
      */
-    public static int texel(int colour, int block, int sky, WarpConductor.Frame frame) {
+    public static int texel(int colour, int block, int sky, WarpConductor.Frame frame, boolean painted) {
         float hold = sky >= BRIGHT_ROWS ? 0 : hold(frame);
         if (hold <= 0) {
             return colour;

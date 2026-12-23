@@ -231,7 +231,7 @@ public final class WarpClient {
         if (block == 0 && sky == 0) {
             lightFrame = frame();
         }
-        return WarpRoomLight.texel(colour, block, sky, lightFrame);
+        return WarpRoomLight.texel(colour, block, sky, lightFrame, true);
     }
 
     /**

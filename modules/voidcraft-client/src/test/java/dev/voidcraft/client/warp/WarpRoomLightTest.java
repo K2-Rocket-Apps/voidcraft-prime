@@ -37,7 +37,8 @@ class WarpRoomLightTest {
             for (int block = 0; block < 16; block++) {
                 for (int sky = 0; sky < 16; sky++) {
                     int colour = 0xFF000000 | block * 0x101010 + sky * 0x030507;
-                    assertEquals(colour, WarpRoomLight.texel(colour, block, sky, frame));
+                    assertEquals(colour, WarpRoomLight.texel(colour, block, sky, frame, true));
+                    assertEquals(colour, WarpRoomLight.texel(colour, block, sky, frame, false));
                 }
             }
         }
@@ -48,22 +49,46 @@ class WarpRoomLightTest {
     @DisplayName("in transit the room sinks, least under a lamp, and what is always bright stays bright")
     void sinks() {
         WarpConductor.Frame frame = at(WarpVisuals.Stage.TRANSIT, 12);
-        int dark = green(WarpRoomLight.texel(GREY, 0, 0, frame));
-        int lamp = green(WarpRoomLight.texel(GREY, 15, 0, frame));
+        int dark = green(WarpRoomLight.texel(GREY, 0, 0, frame, true));
+        int lamp = green(WarpRoomLight.texel(GREY, 15, 0, frame, true));
         assertTrue(dark < 0x60 && dark > 0x20, "dim, not black: " + dark);
         assertTrue(lamp > dark + 8 && lamp < 0x80, "a lamp still counts: " + lamp);
-        assertEquals(GREY, WarpRoomLight.texel(GREY, 15, 15, frame), "full brightness: screens, items in a menu");
-        assertEquals(0xFF, WarpRoomLight.texel(GREY, 0, 0, frame) >>> 24);
+        assertEquals(GREY, WarpRoomLight.texel(GREY, 15, 15, frame, true), "full brightness: screens, items in a menu");
+        assertEquals(0xFF, WarpRoomLight.texel(GREY, 0, 0, frame, true) >>> 24);
     }
 
     @Test
     @DisplayName("in transit an unlit wall is as dark as the approved picture's, so the bore is what lights the room")
     void asDarkAsThePicture() {
         WarpConductor.Frame frame = at(WarpVisuals.Stage.TRANSIT, 12);
-        assertTrue(green(WarpRoomLight.texel(GREY, 0, 0, frame)) < 0x2C, "unlit");
-        assertTrue(green(WarpRoomLight.texel(GREY, 15, 0, frame)) < 0x3A, "under a lamp");
+        assertTrue(green(WarpRoomLight.texel(GREY, 0, 0, frame, true)) < 0x2C, "unlit");
+        assertTrue(green(WarpRoomLight.texel(GREY, 15, 0, frame, true)) < 0x3A, "under a lamp");
         assertEquals(1, WarpRoomLight.left(at(WarpVisuals.Stage.NONE, 0), 0), "and with no warp it is all there");
         assertEquals(.28, WarpRoomLight.left(frame, 0), .02);
+    }
+
+    @Test
+    @DisplayName("where no pass paints the bore's light (Fast graphics), the light map carries a little of its colour")
+    void unpainted() {
+        WarpConductor.Frame frame = at(WarpVisuals.Stage.TRANSIT, 12);
+        for (int block = 0; block < 16; block++) {
+            int painted = WarpRoomLight.texel(GREY, block, 0, frame, true);
+            int plain = WarpRoomLight.texel(GREY, block, 0, frame, false);
+            assertTrue(green(plain) >= green(painted) + 8, "lamp " + block + " lit: " + green(plain));
+            assertTrue(green(plain) < 0x60, "lamp " + block + " still a dark room: " + green(plain));
+        }
+        float[] light = frame.roomAhead;
+        assertTrue(light[0] > light[2], "the light ahead is warm at this moment");
+        int walls = WarpRoomLight.texel(GREY, 15, 0, frame, false);
+        assertTrue((walls & 255) > (walls >> 16 & 255), "and so is the room");
+        WarpConductor.Frame hush = at(WarpVisuals.Stage.SPIN, 2.62);
+        assertEquals(green(WarpRoomLight.texel(GREY, 15, 0, hush, true)),
+                green(WarpRoomLight.texel(GREY, 15, 0, hush, false)), 12, "in the hush there is no light to carry");
+        WarpConductor.Frame shot = at(WarpVisuals.Stage.TRANSIT, .02);
+        int flash = WarpRoomLight.texel(GREY, 0, 0, shot, false);
+        assertTrue(green(flash) > green(WarpRoomLight.texel(GREY, 0, 0, frame, false)), "the shot lights it more");
+        assertTrue(green(flash) <= 0x80 && (flash & 255) <= 0x80, "and never past the game's own light");
+        assertEquals(GREY, WarpRoomLight.texel(GREY, 15, 15, frame, false), "screens keep their brightness");
     }
 
     @Test
