@@ -2,6 +2,8 @@ package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 
 /** The box of space a body sweeps in some time, and how fast its points move. */
 final class Reach {
@@ -58,6 +60,19 @@ final class Reach {
             }
             System.arraycopy(size(start, 0) >= size(end, 0) ? start : end, 0, reach.speed, 0, 3);
             System.arraycopy(size(start, 3) >= size(end, 3) ? start : end, 3, reach.speed, 3, 3);
+        }
+        return reach;
+    }
+
+    /** What a ball sweeps on its way. */
+    static Reach ball(WorldPoint middle, double radius, WorldVector way) {
+        Reach reach = new Reach();
+        double[] at = {middle.x(), middle.y(), middle.z()};
+        double[] far = {way.x(), way.y(), way.z()};
+        for (int axis = 0; axis < 3; axis++) {
+            reach.centre[axis] = at[axis];
+            reach.low[axis] = at[axis] + Math.min(0.0, far[axis]) - radius;
+            reach.high[axis] = at[axis] + Math.max(0.0, far[axis]) + radius;
         }
         return reach;
     }

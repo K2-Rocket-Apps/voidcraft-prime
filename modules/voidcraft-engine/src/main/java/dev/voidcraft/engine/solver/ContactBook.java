@@ -69,6 +69,12 @@ final class ContactBook {
         counts.put(two, contact.id.number());
     }
 
+    /** Whether nothing but hooks holds a body: it touches nothing else, the ground included, nor did a moment ago. */
+    boolean onlyHooked(long body) {
+        return live.entrySet().stream().allMatch(entry -> !entry.getKey().has(body)
+                || entry.getKey().second() != 0 && entry.getValue().hooked());
+    }
+
     /** The bodies that touch a body, or did a moment ago. The ground is not among them. */
     List<Long> beside(long body) {
         List<Long> beside = new ArrayList<>();

@@ -206,6 +206,29 @@ Engines that push steadily do not keep her awake, and a body that only flies pas
 tells it once for each cell, and `Change.OffGround` once, when she has been off it for a quarter of a second or when the
 cell is gone. A wall beside her is not told.
 
+## Coasting
+
+In space a wreck never comes to rest, so there it coasts instead (`Activity.COASTING`). It is not stepped: its place
+follows from where it began to coast, its speed and the time (`Coasts`), and it keeps turning about the axis it had.
+There is no group, no change and no ledger for it, and it costs what a body at rest costs. The way it began is kept, so
+nothing adds up over hours.
+
+A body begins to coast when all of this holds:
+
+- the caller says nobody is near (`StepInput.nobodyNear`) and does not keep it awake;
+- nothing pushes it, and no drag would: no engines, no weight, no air;
+- it touches nothing and has no marked overlap, and its crash is over (two seconds without a change, nothing owed);
+- its way is clear for the next two seconds: no body and no ground is on it, as everybody moves now.
+
+It wakes when one of the first three ends (`ASKED`, `FORCE`, `CHANGED`), and with `CONTACT` before anything can touch
+it. A body that is awake is tested against it in every step, as against a body at rest, so it finds the wreck where the
+wreck is however late it swerves. For ground and bodies that are not stepped either, its way is looked at again once a
+second, and at once when somebody comes to rest, when a body is added or changed, and when the ground is changed.
+
+**Hooked bodies.** Two hulls whose hooks hold never come apart. When no block of them moves faster than 1 cm/s against
+the rest, they coast as one body round their common centre, and wake together. Hooks that still tear are not over: two
+small hulls that turned fast tore for up to eight minutes before they parted, and were stepped all that time.
+
 ## Overlap that no motion caused
 
 A block that appears inside another (a ship is spawned, a door closes, ground loads late) is marked at the start of the
@@ -296,6 +319,7 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | How many contacts two bodies have had | `ContactBook` | plain |
 | Steps in which a body has not moved, and how far it crept in them | `EngineBody` | plain |
 | Whether a body rests, and what pushed it when it went to rest | `EngineBody`, `EngineRegion` | plain, directions |
+| Where a body began to coast and how it moved then, the middle it turns round and its speed, the steps since, and the steps to the next look | `EngineBody.coast` | point, turn, directions, plain |
 | The ground cells a body stands on, and steps since it last touched each | `Stands` | cells of the ground |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |

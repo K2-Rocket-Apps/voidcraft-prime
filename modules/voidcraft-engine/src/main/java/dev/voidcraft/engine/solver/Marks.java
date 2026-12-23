@@ -94,6 +94,10 @@ final class Marks {
         driven.removeIf(pair -> pair.one() == body || pair.other() == body);
     }
 
+    boolean about(long body) {
+        return marks.keySet().stream().anyMatch(mark -> mark.owner() == body || mark.against() == body);
+    }
+
     boolean between(Mover one, Mover other) {
         for (Mark mark : marks.keySet()) {
             if (mark.owner() == one.number() && mark.against() == other.number()

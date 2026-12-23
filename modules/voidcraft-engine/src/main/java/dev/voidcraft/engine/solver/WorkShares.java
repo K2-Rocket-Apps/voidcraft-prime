@@ -115,7 +115,8 @@ final class WorkShares {
         for (Account account : accounts.values()) {
             account.owed = Math.max(0, account.owed - share);
         }
-        accounts.values().removeIf(account -> account.owed == 0 && account.toWrite == 0 && account.calm > OVER);
+        accounts.entrySet().removeIf(entry -> over(entry.getValue())
+                && together.stream().noneMatch(two -> two.has(entry.getKey())));
         return List.copyOf(used.values());
     }
 
@@ -223,6 +224,16 @@ final class WorkShares {
     /** Two bodies belong to one crash from now on. */
     void join(BodyId one, BodyId other) {
         together.add(new ContactBook.Two(Math.min(one.value(), other.value()), Math.max(one.value(), other.value())));
+    }
+
+    /** Whether the crash of these bodies is over, nothing is owed for them, and nobody else belongs to it. */
+    boolean over(Set<Long> bodies) {
+        return bodies.stream().allMatch(body -> !accounts.containsKey(body) || over(accounts.get(body)))
+                && together.stream().allMatch(two -> bodies.contains(two.first()) == bodies.contains(two.second()));
+    }
+
+    private static boolean over(Account account) {
+        return account.owed == 0 && account.toWrite == 0 && account.calm > OVER;
     }
 
     /** Forgets a body that is gone. What belonged to one crash through it still does. */

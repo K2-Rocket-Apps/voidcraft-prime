@@ -9,6 +9,7 @@ import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -48,6 +49,8 @@ public final class EngineBody implements CellGrid {
     private SortedMap<BodyId, GivenSpeed> given = new TreeMap<>();
     private BodyMotion motion;
     private Activity activity = Activity.AWAKE;
+    /** How she coasts, or null while she does not. */
+    private Coast coast;
     /** For how many steps in a row she has hardly moved, and how far her farthest corner came in them, in metres. */
     private int calmSteps;
     private double crept;
@@ -103,6 +106,7 @@ public final class EngineBody implements CellGrid {
         this.given = from.given;
         this.motion = from.motion;
         this.activity = from.activity;
+        this.coast = from.coast;
         this.calmSteps = from.calmSteps;
         this.crept = from.crept;
         this.finishedSteps = from.finishedSteps;
@@ -167,9 +171,28 @@ public final class EngineBody implements CellGrid {
         return activity;
     }
 
+    /** Wakes her, or puts back how she was saved. */
     public void activity(Activity next) {
         this.activity = next;
+        this.coast = null;
         restless();
+    }
+
+    /** How she coasts, when she does. */
+    public Optional<Coast> coast() {
+        return Optional.ofNullable(coast);
+    }
+
+    /** She flies on by a formula from now on, until something wakes her. */
+    public void coast(Coast how) {
+        activity(Activity.COASTING);
+        coast = how;
+    }
+
+    /** Whoever coasts has come so far, and what comes next is known by the caller. */
+    public void coasted(BodyMotion now, Coast next) {
+        motion = now;
+        coast = next;
     }
 
     /** For how many steps in a row she has hardly moved. */

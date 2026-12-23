@@ -8,6 +8,7 @@ import dev.voidcraft.engine.body.BodyMass;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.CellMask;
 import dev.voidcraft.engine.body.CellUse;
+import dev.voidcraft.engine.body.Coast;
 import dev.voidcraft.engine.body.ContactSpeedChange;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.OutsideTotal;
@@ -82,12 +83,13 @@ public final class RegionSolver {
      * @param taken    blocks the caller took out of each body since the last step
      * @param woken    bodies at rest that have to wake, and why
      * @param restless bodies that may not go to rest in this step
+     * @param alone    bodies that may coast: nobody is near, and nobody wants them awake
      * @param lastId   the highest number a body ever had; pieces that break off take the numbers after it
      * @param limited  whether the step is part of a tick, in which each crash may do only so much
      */
     public record Input(long step, Collection<EngineBody> bodies, Map<BodyId, Outside> outside, Set<BodyId> changed,
-            Map<BodyId, Set<BlockCell>> taken, Map<BodyId, WakeCause> woken, Set<BodyId> restless, long lastId,
-            BreakRules rules, boolean limited) {
+            Map<BodyId, Set<BlockCell>> taken, Map<BodyId, WakeCause> woken, Set<BodyId> restless, Set<BodyId> alone,
+            long lastId, BreakRules rules, boolean limited) {
     }
 
     /**
@@ -113,7 +115,8 @@ public final class RegionSolver {
     }
 
     /** Forgets what crashes did to these cells of the ground. Returns the bodies that touch one of them. */
-    public List<BodyId> groundChanged(Collection<BlockCell> cells) {
+    public List<BodyId> groundChanged(Collection<BlockCell> cells, Collection<EngineBody> bodies) {
+        Coasts.lookNow(bodies);
         for (BlockCell cell : cells) {
             GroundCells.Damage damage = ground.get(cell);
             GroundState now = source.state(cell.x(), cell.y(), cell.z());
@@ -161,8 +164,12 @@ public final class RegionSolver {
         EngineBody body;
         /** Why it woke in this step, or null. */
         WakeCause woke;
-        /** Whether nothing works on it in this step: it is fixed, or it rests and nothing woke it. */
+        /** Whether nothing works on it in this step: it is fixed, or it rests or coasts and nothing woke it. */
         boolean idle;
+        /** Whether it begins to coast in this step. */
+        boolean begins;
+        /** The way it may go in the next seconds, once somebody asked for it. */
+        private Coasts.Way way;
         final Outside outside;
         final boolean changed;
         final Set<BlockCell> taken;
@@ -199,14 +206,46 @@ public final class RegionSolver {
             this.nearGround = !body.fixed() && reach.near(ground);
             // Somebody has to look whether she still hangs together.
             this.solved = !taken.isEmpty();
-            this.idle = body.fixed() || body.activity() == Activity.RESTING;
+            this.idle = body.fixed() || body.activity() != Activity.AWAKE;
         }
 
         void wake(WakeCause cause) {
-            woke = cause;
             idle = false;
+            if (begins) {
+                // Nobody was told that it coasts, so nobody is told that it woke.
+                begins = false;
+                body = origin;
+                return;
+            }
+            woke = cause;
             body = body.fork();
             body.activity(Activity.AWAKE);
+        }
+
+        /** It flies on by a formula from here. */
+        void coast(Coast how) {
+            begins = true;
+            idle = true;
+            body = body.fork();
+            body.motion(how.from());
+            body.coast(how);
+        }
+
+        boolean coasts() {
+            return idle && body.activity() == Activity.COASTING;
+        }
+
+        Coasts.Way way() {
+            if (way == null) {
+                way = new Coasts.Way(body, outside, null);
+            }
+            return way;
+        }
+
+        /** The body after some seconds of this step, when nothing touches it. */
+        BodyMotion at(double seconds) {
+            return body.fixed() || seconds == 0.0 ? body.motion()
+                    : new FreeMotion(body.motion(), body.mass(), seconds, outside, true).finish();
         }
 
         Mover mover(EngineBody on) {
@@ -241,7 +280,9 @@ public final class RegionSolver {
         for (EngineBody body : ranked) {
             starts.add(new Start(body, input, starts.size(), cells));
         }
-        wake(starts, input.woken(), cells);
+        wakeAsked(starts, input.woken());
+        coast(starts, input, cells);
+        wakeTouched(starts, cells);
         for (int a = 0; a < starts.size(); a++) {
             Start one = starts.get(a);
             if (one.nearGround && !one.idle && touches(one, null, cells)) {
@@ -354,19 +395,20 @@ public final class RegionSolver {
         return again;
     }
 
-    /**
-     * Wakes the bodies the caller wants awake, and those that somebody who moves runs into, each with all that lies
-     * against it.
-     */
-    private void wake(List<Start> starts, Map<BodyId, WakeCause> woken, GroundCells cells) {
-        Deque<Start> awake = new ArrayDeque<>();
+    /** Wakes the bodies the caller wants awake, each with all that lies against it. */
+    private void wakeAsked(List<Start> starts, Map<BodyId, WakeCause> woken) {
         for (Start start : starts) {
             WakeCause cause = woken.get(start.body.id());
             if (cause != null) {
-                wake(starts, start, cause, awake);
+                wake(starts, start, cause, new ArrayDeque<>());
             }
         }
-        starts.stream().filter(start -> !start.idle && start.woke == null).forEach(awake::add);
+    }
+
+    /** Wakes the bodies that somebody who moves runs into, each with all that lies against it. */
+    private void wakeTouched(List<Start> starts, GroundCells cells) {
+        Deque<Start> awake = new ArrayDeque<>();
+        starts.stream().filter(start -> !start.idle).forEach(awake::add);
         while (!awake.isEmpty()) {
             Start one = awake.poll();
             for (Start other : starts) {
@@ -377,11 +419,94 @@ public final class RegionSolver {
         }
     }
 
+    /** Wakes the bodies that coast and may touch something soon, and lets those coast that may. */
+    private void coast(List<Start> starts, Input input, GroundCells cells) {
+        boolean lookAll = !input.changed().isEmpty() || !input.taken().isEmpty();
+        for (Start start : starts) {
+            if (start.coasts() && (lookAll || start.body.coast().orElseThrow().untilLook() == 0)
+                    && !clear(start, hookedTo(start, starts), starts, cells, true)) {
+                wake(starts, start, WakeCause.CONTACT, new ArrayDeque<>());
+            }
+        }
+        for (Start start : starts) {
+            if (!mayCoast(start, input)) {
+                continue;
+            }
+            List<Start> all = hookedTo(start, starts);
+            if (all.get(0) != start || !all.stream().allMatch(one -> mayCoast(one, input))
+                    || !shares.over(new HashSet<>(all.stream().map(one -> one.body.id().value()).toList()))) {
+                continue;
+            }
+            Optional<List<Coast>> coasts = Coasts.together(all.stream().map(one -> one.body).toList());
+            // Looking at every place on the way costs more than a step, so it is done once a second at most.
+            boolean thorough = start.body.finishedSteps() % Coasts.LOOK == 0;
+            for (int at = 0; coasts.isPresent() && at < all.size(); at++) {
+                all.get(at).way = new Coasts.Way(all.get(at).body, all.get(at).outside, coasts.get().get(at));
+            }
+            if (coasts.isPresent() && all.stream().allMatch(one -> clear(one, all, starts, cells, thorough))) {
+                for (int at = 0; at < all.size(); at++) {
+                    all.get(at).coast(coasts.get().get(at));
+                }
+            }
+        }
+    }
+
+    private boolean mayCoast(Start start, Input input) {
+        long number = start.body.id().value();
+        return !start.idle && start.woke == null && !start.solved && !start.changed && start.due == 1.0
+                && input.alone().contains(start.body.id()) && !start.outside.pushes()
+                && book.onlyHooked(number) && !marks.about(number);
+    }
+
+    /** A body and all that hang on it by hooks, directly or through others, in the order of their ranks. */
+    private List<Start> hookedTo(Start first, List<Start> starts) {
+        Set<Long> all = new HashSet<>(Set.of(first.body.id().value()));
+        Deque<Long> more = new ArrayDeque<>(all);
+        while (!more.isEmpty()) {
+            book.beside(more.poll()).stream().filter(all::add).forEach(more::add);
+        }
+        return starts.stream().filter(start -> all.contains(start.body.id().value())).toList();
+    }
+
+    /**
+     * Whether a body touches nothing in the next seconds but those it hangs on, as far as anybody can know.
+     *
+     * @param all whether to look at every place on its way when balls and boxes do not settle it
+     */
+    private static boolean clear(Start one, List<Start> mates, List<Start> starts, GroundCells cells, boolean all) {
+        if (one.way().near(cells) && !(all && misses(one, null, cells))) {
+            return false;
+        }
+        for (Start other : starts) {
+            if (!mates.contains(other) && !one.way().clearOf(other.way()) && !(all && misses(one, other, cells))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean misses(Start one, Start other, GroundCells cells) {
+        Mover a = one.mover(one.body);
+        Mover b = other == null ? new Mover(cells, 0) : other.mover(other.body);
+        int places = one.way().places(other == null ? null : other.way());
+        for (int place = 0; place <= places; place++) {
+            double seconds = Coasts.AHEAD * place / Math.max(1, places);
+            a.look(one.way().at(seconds));
+            if (other != null) {
+                b.look(other.way().at(seconds));
+            }
+            if (inEachOther(a, b)) {
+                return false;
+            }
+        }
+        return places >= 0;
+    }
+
     private void wake(List<Start> starts, Start first, WakeCause cause, Deque<Start> awake) {
         Deque<Start> pile = new ArrayDeque<>(List.of(first));
         while (!pile.isEmpty()) {
             Start one = pile.poll();
-            if (one.woke != null || one.body.fixed()) {
+            if (one.woke != null || one.body.fixed() || one != first && !one.idle) {
                 continue;
             }
             one.wake(one == first ? cause : WakeCause.CONTACT);
@@ -424,20 +549,15 @@ public final class RegionSolver {
         int parts = (int) Math.min(4096, Math.ceil(Reach.travel(a, b, step, true) / GroupStep.TRAVEL));
         for (int part = 0; part <= Math.max(1, parts); part++) {
             double seconds = step * part / Math.max(1, parts);
-            a.look(at(one, seconds));
+            a.look(one.at(seconds));
             if (other != null) {
-                b.look(at(other, seconds));
+                b.look(other.at(seconds));
             }
             if (inEachOther(a, b)) {
                 return true;
             }
         }
         return false;
-    }
-
-    private static BodyMotion at(Start start, double seconds) {
-        return start.body.fixed() || seconds == 0.0 ? start.body.motion()
-                : new FreeMotion(start.body.motion(), start.body.mass(), seconds, start.outside, true).finish();
     }
 
     private static boolean inEachOther(Mover one, Mover other) {
@@ -523,7 +643,7 @@ public final class RegionSolver {
             Mover end = start.held ? start.mover(start.origin)
                     : start.solved ? done.get(start.group).mover(start.rank) : start.mover(start.alone);
             if (!end.gone) {
-                end.look(end.body.motion());
+                end.look(start.coasts() ? start.at(RegionConfig.STEP) : end.body.motion());
                 ends.put(start, end);
             }
         }
@@ -533,7 +653,7 @@ public final class RegionSolver {
                 if (one.rank < other.rank && one.group != other.group && (one.solved || other.solved || one.held
                         || other.held) && !(one.held && other.held) && !(one.idle && other.idle)
                         && ends.containsKey(one)
-                        && ends.containsKey(other) && near(ends.get(one), ends.get(other))
+                        && ends.containsKey(other) && around(one, ends.get(one)).meets(around(other, ends.get(other)))
                         && inEachOther(ends.get(one), ends.get(other))) {
                     done.remove(one.group);
                     done.remove(other.group);
@@ -550,8 +670,9 @@ public final class RegionSolver {
         return any;
     }
 
-    private static boolean near(Mover one, Mover other) {
-        return Reach.of(one.body, Outside.NONE, 0.0, false).meets(Reach.of(other.body, Outside.NONE, 0.0, false));
+    /** A box round a body at the end of the step. */
+    private static Reach around(Start start, Mover end) {
+        return start.coasts() ? start.reach : Reach.of(end.body, Outside.NONE, 0.0, false);
     }
 
     private Outcome outcome(Input input, List<Start> starts, Map<Integer, GroupStep> done) {
@@ -580,6 +701,9 @@ public final class RegionSolver {
                 continue;
             }
             left.put(start.body.id(), start.due - start.share);
+            if (start.coasts()) {
+                Coasts.step(start.body);
+            }
             if (!start.solved) {
                 bodies.put(start.body.id(), start.alone);
                 if (!start.idle && start.share > 0.0) {
@@ -648,6 +772,9 @@ public final class RegionSolver {
                 stands.step(input.step(), body, touched, cells, changes);
             }
         });
+        if (changes.stream().anyMatch(change -> change instanceof Change.CameToRest)) {
+            Coasts.lookNow(bodies.values());
+        }
         changes.sort(IN_ORDER);
         count(starts, done, bodies, left, input.limited());
         List<ContactGroup> groups = new ArrayList<>();

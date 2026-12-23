@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.force.OutsideLoad;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
 import java.util.Objects;
@@ -19,6 +20,21 @@ public record Outside(List<Kick> kicks, List<Load> loads) {
     public Outside {
         kicks = List.copyOf(kicks);
         loads = List.copyOf(loads);
+    }
+
+    /** Whether anything pushes, or would if the body moved otherwise. */
+    public boolean pushes() {
+        return kicks.stream().anyMatch(kick -> any(kick.push()) || any(kick.twist()))
+                || loads.stream().map(Load::load).anyMatch(load -> any(load.push()) || any(load.turning())
+                || any(load.drag().straight()) || any(load.drag().turning()));
+    }
+
+    private static boolean any(WorldVector push) {
+        return push.x() != 0.0 || push.y() != 0.0 || push.z() != 0.0;
+    }
+
+    private static boolean any(ModelVector drag) {
+        return drag.x() != 0.0 || drag.y() != 0.0 || drag.z() != 0.0;
     }
 
     /** Whether one of them can bear a body up while it lies still, as water does. */

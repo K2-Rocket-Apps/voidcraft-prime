@@ -219,7 +219,7 @@ public final class EngineRegion {
 
     /** She is awake from now on. The step tells it, and wakes what lies against her as well. */
     private void wake(EngineBody body, WakeCause cause) {
-        if (body.activity() == Activity.RESTING) {
+        if (body.activity() != Activity.AWAKE) {
             woken.putIfAbsent(body.id(), cause);
         }
         body.activity(Activity.AWAKE);
@@ -230,7 +230,7 @@ public final class EngineRegion {
      * crash did to them before is forgotten, and whoever lay on one of them wakes.
      */
     public void groundChanged(Collection<BlockCell> cells) {
-        solver.groundChanged(cells).forEach(id -> wake(body(id), WakeCause.SUPPORT_LOST));
+        solver.groundChanged(cells, bodies.values()).forEach(id -> wake(body(id), WakeCause.SUPPORT_LOST));
         publish();
     }
 
@@ -290,12 +290,17 @@ public final class EngineRegion {
         Map<BodyId, OutsideLoad> enginesNow = new HashMap<>();
         Map<BodyId, Outside> pushes = new HashMap<>();
         Set<BodyId> restless = new HashSet<>(input.keepAwake().keySet());
+        Set<BodyId> alone = new HashSet<>(input.nobodyNear());
+        alone.removeAll(restless);
         for (EngineBody body : bodies.values()) {
             Outside outside = outside(body);
             pushes.put(body.id(), outside);
             boolean asked = input.keepAwake().containsKey(body.id());
             if (body.activity() == Activity.RESTING && (asked || !same(outside, restsUnder.get(body.id())))) {
                 wake(body, asked ? WakeCause.ASKED : WakeCause.FORCE);
+            }
+            if (body.activity() == Activity.COASTING && (!alone.contains(body.id()) || outside.pushes())) {
+                wake(body, alone.contains(body.id()) ? WakeCause.FORCE : WakeCause.ASKED);
             }
             OutsideLoad now = engines(outside);
             enginesNow.put(body.id(), now);
@@ -304,7 +309,7 @@ public final class EngineRegion {
             }
         }
         RegionSolver.Outcome outcome = solver.step(new RegionSolver.Input(step + 1, bodies.values(), pushes, changed,
-                taken, woken, restless, lastId, input.rules(), limited));
+                taken, woken, restless, alone, lastId, input.rules(), limited));
         waiting.clear();
         waiting.addAll(bodies.keySet());
         waiting.removeAll(outcome.left().keySet());
