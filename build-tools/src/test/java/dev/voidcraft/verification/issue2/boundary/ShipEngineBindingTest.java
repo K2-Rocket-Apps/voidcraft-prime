@@ -240,6 +240,8 @@ final class ShipEngineBindingTest {
     void theResourcesTheEngineNeedsTodayAreAllowedByName(@TempDir Path work) throws IOException {
         assertEquals(List.of(), codesForResource(work.resolve("mixins"), RESOURCES + "voidcraft.mixins.json",
                 "{\"package\": \"dev.voidcraft.adapter.vs.mixin\", \"mixins\": [\"LevelBlockChangeMixin\"]}\n"));
+        assertEquals(List.of(), codesForResource(work.resolve("pace"), RESOURCES + "voidcraft.unload-pace.mixins.json",
+                "{\"package\": \"dev.voidcraft.adapter.vs.mixin\", \"mixins\": [\"ChunkMapUnloadPaceMixin\"]}\n"));
         assertEquals(List.of(), codesForResource(work.resolve("metadata"), RESOURCES + "fabric.mod.json",
                 "{\"depends\": {\"valkyrienskies\": \"*\"}}\n"));
         assertEquals(List.of(), codesForResource(work.resolve("mass"),
