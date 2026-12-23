@@ -645,7 +645,7 @@ def write(out, scatter=None):
     return [each["ship"] for each in made]
 
 
-COLUMNS = ("ship", "where", "mass t", "blocks", "forward m/s^2", "reverse m/s^2", "port / starboard m/s^2",
+COLUMNS = ("ship", "where", "flights", "mass t", "blocks", "forward m/s^2", "reverse m/s^2", "port / starboard m/s^2",
            "up / down m/s^2", "m/s after 8 s", "yaw deg/s (s to 90%)", "pitch deg/s (s to 90%)",
            "roll deg/s (s to 90%)", "hover drift m", "All Stop", "Emergency Stop")
 
@@ -672,7 +672,8 @@ def table(made):
                     return f"still {mean[way + '_speed_left']:.1f} m/s after {seconds[way.replace('.', '_')]} s"
                 return "-"
 
-            row = [each["ship"] + ("" if flight.keeps_level(here) else " (1)"), env, f"{mean['mass'] / 1000:,.0f}",
+            row = [each["ship"] + ("" if flight.keeps_level(here) else " (1)"), env, f"{len(here['boots'])}",
+                   f"{mean['mass'] / 1000:,.0f}",
                    f"{mean['blocks']:,.0f}" + ("" if here["blocks_counted"] else " laid")]
             if "hover.drift" in mean:
                 row += [said("forward.acceleration") if "forward.acceleration" in mean else "tumbles",
@@ -681,7 +682,7 @@ def table(made):
                         turn("yaw_left"), turn("pitch_up"), turn("roll_left"), said("hover.drift"),
                         stop("forward.all_stop"), stop("forward.emergency_stop")]
             else:
-                row += ["does not lift off" if mean["answers_helm"] else "no engines"] + ["-"] * (len(COLUMNS) - 5)
+                row += ["does not lift off" if mean["answers_helm"] else "no engines"] + ["-"] * (len(COLUMNS) - 6)
             rows.append("| " + " | ".join(row) + " |")
     return "\n".join(rows)
 
