@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class ChunkUnloadPaceTest {
 
     /** At the 0.4 to 1 ms a chunk takes to save, this many are 13 to 32 ms. */
-    private static final int MOST_SAVED_IN_A_LATE_TICK = 32;
+    static final int MOST_SAVED_IN_A_LATE_TICK = 32;
 
     /** How long a match lasts from its first ship to its reset, in the run that stalled. */
     private static final int MATCH_TICKS = 740;
@@ -137,7 +137,7 @@ class ChunkUnloadPaceTest {
     }
 
     /** The game's rule for a tick, {@code ChunkMap.processUnloads}, with {@link ChunkUnloadPace} asked where it is. */
-    private static final class Unloads {
+    static final class Unloads {
         /** Chunks nobody holds that are not queued yet; the game's own set of them has the same name. */
         private int toDrop;
         /** The queue of saves, each true while its chunk still waits for it. Oldest first. */
@@ -162,8 +162,16 @@ class ChunkUnloadPaceTest {
             chunks -= count;
         }
 
+        int queued() {
+            return saves.size();
+        }
+
+        int saved() {
+            return saved;
+        }
+
         /** @param time how many chunks there is time to save this tick, none if it started late */
-        private void tick(int lost, int time) {
+        void tick(int lost, int time) {
             toDrop += lost;
             int takenBack = ChunkUnloadPace.forChunksTakenBack(saves.size(), chunks);
             for (int i = 0; ChunkUnloadPace.room(chunks + takenBack) > 0 && toDrop > 0
