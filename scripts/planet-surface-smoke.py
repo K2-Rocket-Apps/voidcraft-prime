@@ -95,7 +95,8 @@ def main() -> int:
     args = parser.parse_args()
     REPORT.mkdir(parents=True, exist_ok=True)
     summary: dict = {"landmarks": [], "ship": {}, "binds": []}
-    server = Server(WORLD, REPORT / "server.log", free_port())
+    # The Endeavour is spawned at 0 0 0 in space, inside Sol; this rig judges terrain and landing, not heat (ADR-0180).
+    server = Server(WORLD, REPORT / "server.log", free_port(), extra_jvm=["-Dvoidcraft.environment=off"])
     server.write_properties(fresh=True)
     target = RUN / WORLD / "voidcraft" / "terrain"
     target.mkdir(parents=True, exist_ok=True)

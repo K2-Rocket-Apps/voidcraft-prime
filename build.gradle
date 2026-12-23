@@ -640,3 +640,12 @@ tasks.register("testCheckCiVerification", Exec) {
             "-p", "test_check_ci_verification.py", "-v"
 }
 tasks.named("check") { dependsOn tasks.named("testCheckCiVerification") }
+
+// The cloud session hook fires for every subagent; without its lock a dozen full builds ran at once.
+tasks.register("testSessionStartHook", Exec) {
+    group = "verification"
+    description = "Checks that .claude/hooks/session-start.sh runs at most one Gradle build at a time."
+    commandLine "python3", "-m", "unittest", "discover", "-s", "scripts", \
+            "-p", "test_session_start_hook.py", "-v"
+}
+tasks.named("check") { dependsOn tasks.named("testSessionStartHook") }

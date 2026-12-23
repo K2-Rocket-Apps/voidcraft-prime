@@ -15,11 +15,16 @@ import java.util.Objects;
 
 /** Selected mode, last named choice, and immutable profile, stored locally in schema version 1. */
 public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed, GraphicsProfile profile,
-        boolean legacyShieldEffects) {
+        boolean legacyShieldEffects, TerrainLodSettings terrainLod) {
     /** Source-compatible constructor for callers that use the new default plasma visual mode. */
     public GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed, GraphicsProfile profile) {
         this(selected, lastNamed, profile, false);
     }
+    public GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed, GraphicsProfile profile,
+            boolean legacyShieldEffects) {
+        this(selected, lastNamed, profile, legacyShieldEffects, TerrainLodSettings.defaults());
+    }
+
     private static final int VERSION = 1;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -27,6 +32,7 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
         Objects.requireNonNull(selected);
         Objects.requireNonNull(lastNamed);
         Objects.requireNonNull(profile);
+        Objects.requireNonNull(terrainLod);
         if (lastNamed == GraphicsPreset.CUSTOM || (selected != GraphicsPreset.CUSTOM
                 && (selected != lastNamed || !profile.equals(selected.profile())))) {
             throw new IllegalArgumentException("inconsistent preset");
@@ -43,34 +49,41 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
     }
 
     public GraphicsSettings asCustom() {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile, legacyShieldEffects);
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile, legacyShieldEffects, terrainLod);
     }
 
     public GraphicsSettings withMotes(boolean value) {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withMotes(value), legacyShieldEffects);
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed,
+                profile.withMotes(value), legacyShieldEffects, terrainLod);
     }
 
     public GraphicsSettings withViewscreenCap(int width, int height) {
         return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed,
-                profile.withViewscreenCap(width, height), legacyShieldEffects);
+                profile.withViewscreenCap(width, height), legacyShieldEffects, terrainLod);
     }
 
     public GraphicsSettings withTargets(GraphicsTargets value) {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withTargets(value), legacyShieldEffects);
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed,
+                profile.withTargets(value), legacyShieldEffects, terrainLod);
     }
 
     public GraphicsSettings withWorkSharePercent(int value) {
         return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed,
-                profile.withWorkSharePercent(value), legacyShieldEffects);
+                profile.withWorkSharePercent(value), legacyShieldEffects, terrainLod);
     }
 
     public GraphicsSettings withSunlight(boolean value) {
-        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed, profile.withSunlight(value), legacyShieldEffects);
+        return new GraphicsSettings(GraphicsPreset.CUSTOM, lastNamed,
+                profile.withSunlight(value), legacyShieldEffects, terrainLod);
     }
 
     /** Local-only visual preference, independent of the graphics quality preset or server simulation. */
     public GraphicsSettings withLegacyShieldEffects(boolean legacy) {
-        return new GraphicsSettings(selected, lastNamed, profile, legacy);
+        return new GraphicsSettings(selected, lastNamed, profile, legacy, terrainLod);
+    }
+
+    public GraphicsSettings withTerrainLod(TerrainLodSettings settings) {
+        return new GraphicsSettings(selected, lastNamed, profile, legacyShieldEffects, settings);
     }
 
     public static GraphicsSettings load(Path path) {
@@ -96,9 +109,24 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
                     integer(p, "viewscreenHeight"), bool(p, "motes"),
                     bool(p, "sunlight"), integer(p, "workSharePercent"), targets);
             return new GraphicsSettings(selected, last, profile,
-                    root.has("legacyShieldEffects") && bool(root, "legacyShieldEffects"));
+                    root.has("legacyShieldEffects") && bool(root, "legacyShieldEffects"), readTerrainLod(root));
         } catch (IOException | RuntimeException badFile) {
             return defaults();
+        }
+    }
+
+    private static TerrainLodSettings readTerrainLod(JsonObject root) {
+        if (!root.has("terrainLod")) {
+            return TerrainLodSettings.defaults();
+        }
+        try {
+            JsonObject lod = root.getAsJsonObject("terrainLod");
+            return new TerrainLodSettings(integer(lod, "chunks"), integer(lod, "gpuMiB"),
+                    integer(lod, "uploadsPerFrame"), integer(lod, "pendingMeshes"), integer(lod, "drawsPerFrame"),
+                    lod.has("samplingDutyPercent") ? integer(lod, "samplingDutyPercent")
+                            : TerrainLodSettings.DEFAULT_SAMPLING_DUTY);
+        } catch (RuntimeException malformed) {
+            return TerrainLodSettings.defaults();
         }
     }
 
@@ -152,6 +180,14 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
         root.addProperty("selected", selected.id());
         root.addProperty("lastNamed", lastNamed.id());
         root.addProperty("legacyShieldEffects", legacyShieldEffects);
+        JsonObject terrain = new JsonObject();
+        terrain.addProperty("chunks", terrainLod.chunks());
+        terrain.addProperty("gpuMiB", terrainLod.gpuMiB());
+        terrain.addProperty("uploadsPerFrame", terrainLod.uploadsPerFrame());
+        terrain.addProperty("pendingMeshes", terrainLod.pendingMeshes());
+        terrain.addProperty("drawsPerFrame", terrainLod.drawsPerFrame());
+        terrain.addProperty("samplingDutyPercent", terrainLod.samplingDutyPercent());
+        root.add("terrainLod", terrain);
         root.add("profile", GSON.toJsonTree(profile));
         Path absolute = path.toAbsolutePath();
         Files.createDirectories(absolute.getParent());
