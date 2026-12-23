@@ -72,13 +72,18 @@ final class CrewHoldDecision {
         }
 
         /**
-         * Somebody no field holds yet, near more than one ship.
+         * Somebody no field holds yet, near more than one ship: the smallest whose field holds them has them, so a
+         * parked shuttle without a generator does not hide the deck they stand on. A smaller one that cannot be read
+         * yet is waited for.
          *
          * @param tightestFirst what each ship around them answers, the smallest ship first
          * @return the answer to act on, empty when no ship is around them
          */
         static Optional<Evaluation> nearShips(List<Evaluation> tightestFirst) {
-            return tightestFirst.stream().findFirst();
+            return tightestFirst.stream()
+                    .filter(one -> one.verdict().filter(verdict -> verdict.held() || verdict.transientUnknown())
+                            .isPresent())
+                    .findFirst().or(() -> tightestFirst.stream().findFirst());
         }
 
         static Evaluation none(Release why) {
