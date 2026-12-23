@@ -282,7 +282,11 @@ def launch(server, hull, begun):
         server, r"/voidcraftdev door (\d+) <door> open for each of doors \[([\d, ]+)\]", 60, begun,
         f"nothing says which doors keep the {hull} in")
     for door in hatch.group(2).split(", ") if hatch else ():
+        since = server.mark()
         server.send(f"voidcraftdev door {hatch.group(1)} {door} open")
+        # One seat gives these orders, and the next one would throw out this one if it had not been carried out.
+        expect(server, rf"request_door for component#{door} on ship#{hatch.group(1)} was APPLIED", 60, since,
+               f"door {door} was not opened")
     since = server.mark()
     server.send("voidcraftdev hangar status")
     bay = expect(server, rf"bay (\d+) '.*DOCKED.*{hull} docked", 60, since, f"no bay holds the {hull}").group(1)

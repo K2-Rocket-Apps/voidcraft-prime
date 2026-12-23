@@ -706,8 +706,8 @@ class FakeServer:
         return len(self.lines)
 
     def door(self, outcome):
-        self.out(f"voidcraftdev station command: voidcraft:atmosphere.request_door for component#{self.asking} on ship#11"
-                 f" was {outcome}")
+        self.out(f"voidcraftdev station command: voidcraft:atmosphere.request_door for component#{self.asking} on"
+                 f" ship#11 was {outcome}")
         self.asking = None
 
     def wait(self, pattern, timeout, since=0):
@@ -776,8 +776,8 @@ class FakeServer:
         elif said[:2] == ["voidcraftdev", "door"]:
             assert said[2] == "11" and said[3] in ("163", "165") and said[4] == "open", command
             if self.asking:  # one seat gives every such order, and is opened again for each
-                self.door("REJECTED, LIFECYCLE_INVALIDATED by the station command pipeline on tick 278 (the developer seat"
-                          " was reopened)")
+                self.door("REJECTED, LIFECYCLE_INVALIDATED by the station command pipeline on tick 278 (the developer"
+                          " seat was reopened)")
             self.asking = said[3]
         elif said[:3] == ["voidcraftdev", "hangar", "status"]:
             self.out("  bay 3 'Shuttle Bay' on ship#11: DOCKED - Exterior door: none, the bay is open; Shuttle docked -"
