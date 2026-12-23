@@ -511,7 +511,8 @@ What still falls short, plainly.
   Amendment 7's `WarpAudienceTest`, `WarpCrewTest`, `WarpHullsTest` and `WarpLeavingTest`, and Amendment 8's
   `WarpConductorTest`, `BoreViewTest`, `WarpSkyLookTest`, `BorePlainTest`, `WindowLightTest`, `WarpRoomLightTest`,
   `AcrossTheJumpTest`, `FarPlaneTest`, `ViewscreenLifecycleIntegrationTest`, `ShipCrewCarrierTest`,
-  `WarpStripPlaceTest`, `WarpSkyShaderResourceTest` and `WarpRoomPassTest`.
+  `WarpStripPlaceTest`, `ExteriorPictureTest`, `CrewHoldDecisionTest`, `CrewGravityTest`,
+  `GravityGeneratorPowerIntegrationTest`, `WarpSkyShaderResourceTest` and `WarpRoomPassTest`.
 - Unit, Amendment 9: `WarpOnlookersTest`, `WarpCodecTest`, `WarpOutsideConductorTest`, `OutsideCubesTest`,
   `OutsideViewTest`, `OutsidePlainTest`, `ShotAwayHullsTest` and `WarpOutsideShaderResourceTest`. Live:
   `verification/warp-visuals/outside.py`.
@@ -520,4 +521,5 @@ What still falls short, plainly.
   panels' keys).
 - Not yet run live for Amendment 5: the emergency override needs a run of the first of the two live checks above.
 - Amendment 8's look is judged from `verification/warp-visuals/capture.sh`'s pictures beside the prototype's: see
-  `verification/warp-visuals/README.md`.
+  `verification/warp-visuals/README.md`. The same run counts, frame by frame over the jump and the drop-out, how often
+  the pilot's eyes were off her deck, turned, or before a blank viewscreen: none of 128 and none of 136.

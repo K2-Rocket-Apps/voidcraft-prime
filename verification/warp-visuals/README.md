@@ -34,11 +34,23 @@ holds the clock of the outside view at exact moments and takes each in the setti
 outside view drew, and a picture with nothing in it fails the step. The evidence goes to
 `build/reports/warp-outside/<name>/`; whether the pictures are any good is judged by looking at them.
 
+## What lies here
+
 `prototype/index.html` is the approved prototype; open it in a browser. `boreshot/` holds the numbers the Java is tested
-against. `captures/` holds contact sheets of the last full run, and its stills of the real warp.
+against. `captures/` is `capture.sh`'s last full run, made small:
+
+- `boreshot-*.jpg`: the contact sheets of the poses. `boreshot-pack.jpg` was taken with Sodium 0.5.13, Iris 1.7.6 and
+  Complementary Reimagined r5.9.3 (its Potato profile), `boreshot-put-back.jpg` before any warp and after the last.
+- `01` to `09` and `10-sol-to-centauri.mp4`: the real warp from her bridge; `11` to `14` the way home, seen by somebody
+  left outside. Those stills are taken by the server's clock and this client is slow: in `13` she has not gone yet, and
+  the film has all of it.
+- `checks.txt`: what the run said of itself.
+- `15` to `31`: the star map and the warp panels, from an earlier run with `WARP_VISUALS_UI=1`.
 
 ## What the pictures do not show
 
 The client draws on Mesa's software rasteriser. No frame time or frame rate here means anything, and none is recorded.
 `WARP_VISUALS_MODS=<folder of jars>` runs it with Sodium and Iris; with a shader pack's zip beside the jars, the poses
-called `pack.*` are taken with that pack switched on, and all the others without it.
+called `pack.*` are taken with that pack switched on, and all the others without it. A viewscreen draws a new picture a
+few times a second and the camera does not wait for it: in the `bridge` column of `boreshot-pack.jpg` the screen is one
+moment behind in the last three rows.

@@ -239,7 +239,8 @@ Voidcraft's own.
   A turbolift's arrival already did this. Without it, the client re-boarded from the world point through its lagging
   transform.
 - **D9. Unknown is not empty.** `CrewGravityService` answers a `Verdict`. A frame or deck that cannot be read is
-  `FRAME_UNAVAILABLE` or `DECK_UNREADABLE`, and a hold already in place is kept through ten such evaluations in a row
+  `FRAME_UNAVAILABLE` or `DECK_UNREADABLE` (and, since ADR-0171 Amendment 8, `FIELD_UNKNOWN`: her power is not
+  worked out yet after a load or a move), and a hold already in place is kept through ten such evaluations in a row
   (about a second, `CrewHoldDecision`). After that it is released as `UNREADABLE`. `NO_FIELD`, `NO_DECK`, a ship no
   longer active (`SHIP_GONE`), and a spectating, riding, sleeping or gliding player (`PLAYER_STATE`) release at once.
   On the client, a ship transform missing for up to ten ticks is waited out with the player held where they stand.
