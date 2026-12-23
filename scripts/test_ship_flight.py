@@ -39,7 +39,7 @@ class Ship:
 
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
-                 slip=0.0, creep=0.0, tumbles=(), sinks=None):
+                 slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=()):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -51,6 +51,7 @@ class Ship:
         self.told = "stop"
         self.sinks = sinks or {}  # order: m/s of height she loses while she follows it
         self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
+        self.falls, self.rocking = falls, None  # orders after which she rocks and falls until told Up; for how long now
         self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
         self.power, self.vertical = True, "FULL"
 
@@ -89,6 +90,10 @@ class Ship:
             self.at[axis] += self.v[axis] * dt
         self.at[0] += self.drift * dt
         self.at[1] -= self.sinks.get(self.told, 0.0) * dt
+        if self.told in self.falls or self.rocking and self.told != "up":
+            self.rocking = (self.rocking or 0.0) + dt
+            self.angle[2] = math.radians(20.0 + 15.0 * math.sin(self.rocking))
+            self.v[1] = -15.0 - 5.0 * math.sin(self.rocking)
 
     def block(self, step, tick):
         # Right-handed: pitch about +X drops the bow, a turn to port (+Y) lowers the compass heading.
@@ -803,7 +808,7 @@ class FakeServer:
             ship, = (ship for ship in self.ships if said[2] == f"@v[id={ship.engine}]")
             assert command.endswith(" (0 0 0) (0 0 0) (0 0 0)"), command  # upright, still and not turning
             ship.at, ship.v = [float(value) for value in said[3:6]], [0.0] * 3
-            ship.angle, ship.w, ship.tumbling = [0.0] * 3, [0.0] * 3, False
+            ship.angle, ship.w, ship.tumbling, ship.rocking = [0.0] * 3, [0.0] * 3, False, None
         elif said[0] == "forceload":
             pass
         elif said[:3] == ["voidcraftdev", "ship", "spawn"]:
@@ -1054,6 +1059,45 @@ class TheRecorder(unittest.TestCase):
         begun = {leg: round(flown.legs[leg][0].y - ground) for leg in ("pitch_down", "roll_right")}
         lowest = round(min(sample.y for sample in flown.legs["roll_right_stop"]) - ground)
         self.assertEqual((True, True), (begun["pitch_down"] > 100, lowest > 30), (begun, lowest))
+
+    def test_a_ship_that_never_stops_falling_is_caught(self):
+        # Live: whatever height a Strake had, Emergency Stop never levelled her after her last turn. She rocked, and
+        # fell 295 m in 28 s.
+        record = load("ship-flight-baseline")
+        ship = Ship("strake", env="ATMOSPHERE", lift=2.0, sinks={"pitchup": 7.0}, falls=("rollright",))
+        server, ground = FakeServer([ship, Ship("halcyon", engine=9, creep=0.3)]), ship.at[1]
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            subjects = [record.identify(server, record.Subject(name, env, number))
+                        for number, (name, env) in enumerate((("strake", "ATMOSPHERE"), ("halcyon", "SPACE")), 1)]
+            record.fly(server, subjects, 1, COMMIT, MODULES)
+        strake, halcyon = flight.read_log(server.lines)
+        lowest = min(sample.y for samples in strake.legs.values() for sample in samples) - ground
+        self.assertGreater(lowest, 20.0)
+        self.assertIn("turns_rest", strake.levelled)
+        self.assertEqual((0, 1), tuple(flight.measure(each)["keeps_level"]["value"] for each in (strake, halcyon)))
+
+    def test_a_ship_that_was_caught_is_out_of_the_leg_and_the_others_are_not(self):
+        ships = Ship(env="ATMOSPHERE"), Ship("strake", engine=9, env="ATMOSPHERE")
+        said = ["[Server] FLIGHTBASE LEG turns_rest engines=7,9"]
+        for n in range(4):
+            said += [text for ship in ships for text in ship.block(1000 + n, 5000 + n)]
+            if n == 1:
+                said.append("[Server] FLIGHTBASE CAUGHT strake engine=9 turns_rest")
+        named = [line for ship in ships for line in fly(ship) if "FLIGHTBASE SHIP" in line]
+        one, other = flight.read_log(
+            named + [f"[08:10:22] [Server thread/INFO] (Minecraft) {text}" for text in said], whole=False)
+        self.assertEqual((4, 2), (len(one.legs["turns_rest"]), len(other.legs["turns_rest"])))
+        self.assertEqual(((), ("turns_rest",)), (one.levelled, other.levelled))
+
+    def test_a_ship_that_came_down_as_low_as_her_pad_is_not_measured(self):
+        # Live: a Strake struck the ground at 13 m/s, and the server said nothing of it.
+        flown, = flight.read_log(fly(Ship(env="ATMOSPHERE")))
+        flight.measure(flown)
+        low = flown.legs["turns_rest"][-1]
+        flown.legs["turns_rest"][-1] = low._replace(y=flown.legs["hover"][0].y - 61.0)
+        with self.assertRaisesRegex(flight.BadRecording, "turns_rest.*61 m"):
+            flight.measure(flown)
 
     def test_a_ship_waiting_for_her_turn_is_in_nobody_elses_leg(self):
         first, second = Ship(engine=7), Ship("strake", engine=9)
