@@ -45,7 +45,9 @@ void main() {
     float bev = smoothstep(w + px, max(w - px, 0.0), d1) * min(1.0, w * 1.4 / px) * smoothstep(1.0, 4.0, mn / px);
     vec3 alb = mix(vec3(0.020, 0.025, 0.036), vec3(0.046, 0.043, 0.056), vId.x);
     float sun = max(dot(n, uSunD), 0.0);
-    vec3 c = alb * (sun * uSunC * vec3(1.0, 0.94, 0.84) * 1.5 + vec3(0.05, 0.07, 0.12))
+    // The game's star can stand right behind the viewer, where the prototype's never does: a whole face takes less of
+    // its light than there, and mirrors little of it, or a hundred faces turned the same way go grey like stone.
+    vec3 c = alb * (sun * uSunC * vec3(1.0, 0.94, 0.84) + vec3(0.05, 0.07, 0.12))
             + bev * (sun * 0.09 * uSunC + 0.004) * vec3(1.0, 0.96, 0.9);
     // The light on the axis.
     vec3 ax = vec3(0.0, 0.0, vP.z) - vP;
@@ -64,7 +66,7 @@ void main() {
     c += (alb * 3.4 * mix(f2, uColC, 0.45) + bev * 0.16 * f2) * uDoor.z * max(dot(n, dl), 0.0) * df;
     vec3 R = reflect(-V, n);
     c += f2 * uDoor.z * pow(max(dot(R, dl), 0.0), 14.0) * df * 0.7
-            + uSunC * vec3(1.0, 0.94, 0.84) * pow(max(dot(R, uSunD), 0.0), 40.0) * 0.16;
+            + uSunC * vec3(1.0, 0.94, 0.84) * pow(max(dot(R, uSunD), 0.0), 40.0) * (0.02 + 0.14 * bev);
     c += uColS * pow(1.0 - max(dot(n, V), 0.0), 4.0) * 0.3;
     c += uColC * vLamp * uGlow * (0.20 + bev * 0.9 + 1.2 * run) * (0.35 + 0.65 * max(dot(n, ax), 0.0));
     // Struck, then cooling: white, gold, ember, black. A small piece holds a glow on the side that was hit, a large one

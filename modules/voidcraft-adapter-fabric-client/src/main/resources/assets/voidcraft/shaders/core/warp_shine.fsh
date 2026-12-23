@@ -61,7 +61,8 @@ void main() {
     vec3 light = uLight * strength * max(dot(n, away / max(far, 0.001)) * 0.8 + 0.2, 0.0);
     vec3 shown = texture(Sampler0, vQ).rgb;
     vec3 paint = pow(shown, vec3(2.2));
-    vec3 c = paint * (0.35 + light);
+    // A hull in the shade shows almost black: a little of the light comes back from it whatever its paint.
+    vec3 c = paint * 0.35 + (paint + 0.035) * light;
     vec3 lit = pow(clamp(c / (1.0 + c * 0.55), 0.0, 1.0), vec3(1.0 / 2.2));
     float most = max(light.r, max(light.g, light.b));
     fragColor = vec4(max(lit - shown, 0.0), most / (most + 0.35));
