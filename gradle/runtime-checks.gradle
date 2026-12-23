@@ -66,6 +66,14 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if ("off".equalsIgnoreCase(System.getProperty("voidcraft.viewscreen.pass", ""))) {
             it.jvmArgs("-Dvoidcraft.viewscreen.pass=off")
         }
+        // ADR-0171 D9 and Amendment 8: `off` turns every warp visual, or the bore and all it does to her rooms and the
+        // view, off; `voidcraft.warp.sky=plain` draws the version made for shader packs.
+        for (String part : ["visuals", "tunnel", "sky"]) {
+            String warpValue = System.getProperty("voidcraft.warp." + part, "").trim()
+            if (warpValue.equalsIgnoreCase("off") || warpValue.equalsIgnoreCase("plain")) {
+                it.jvmArgs("-Dvoidcraft.warp." + part + "=" + warpValue)
+            }
+        }
         // ADR-0126: each space visual layer can be turned off by name, so a before-and-after picture and a
         // frame-time comparison can be taken from one build.
         for (String layer : ["cubeBodies", "backdrop", "sunlight", "motes"]) {

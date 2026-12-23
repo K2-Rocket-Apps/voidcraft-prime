@@ -1,0 +1,448 @@
+package dev.voidcraft.adapter.fabric.client.warp;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.warp.WarpConductor;
+import dev.voidcraft.client.warp.WarpVisuals;
+import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.Warp.DropCause;
+import dev.voidcraft.model.warp.Warp.Refusal;
+import dev.voidcraft.model.warp.Warp.State;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.GraphicsStatus;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.lwjgl.opengl.GL11;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for the warp's inside view (ADR-0171 Amendment 8). It is never part of the mod: it lives
+ * in {@code verification/warp-visuals/} as a {@code .java.txt}, and {@code capture.sh} copies it in for a run and
+ * removes it afterwards.
+ *
+ * <p>It photographs one exact moment of the warp at a time. The clock the display is drawn by is held at that moment,
+ * the records a server would have sent up to it are made up here, and everything after them is the mod's own: the
+ * conductor, the sky pass, the room light and the view. The camera is a stand this client alone knows of, put where the
+ * programme says in the ship's own cells, so no player has to be turned.
+ *
+ * <p>Control file lines are {@code <sequence> <verb> [args...]}, run once each, in order; the next waits for the last:
+ *
+ * <pre>
+ *   anchor ship x y z             her plate's centre cell stood at this world cell when she was spawned
+ *   camera ship x y z yaw pitch   the eye in her cells from the anchor; yaw 0 looks ahead, 90 to starboard
+ *   camera world x y z yaw pitch  the eye in the world, Minecraft's own angles
+ *   camera player                 the player's own view again
+ *   pose stage t [key=value...]   hold charge, spin, jump, transit, turbulence or exit at t seconds
+ *                                 (charge=, progress=, duration=, emergency=1)
+ *   pose none                     the player is not aboard a warping ship; the clock is still held
+ *   live                          let the clock and the server's records go on
+ *   access [motion] [flash] [colour] [shake]   which reductions are on; none of them when nothing is named
+ *   graphics fast|fancy
+ *   pack on|off                   Iris's shaders, with the pack its configuration names
+ *   shot name                     once the light has been worked out and two of the game's ticks have gone by
+ *   command words...              a command typed by the player, with no slash
+ *   lightmap tag                  log the light map's own 256 numbers as a sum and a hash
+ *   reload                        read the resource packs again, shaders and all, as F3+T does
+ * </pre>
+ */
+public final class BoreshotWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/boreshot-witness");
+    private static final String TAG = "BORESHOT-WITNESS";
+    private static final long S = 1_000_000_000L;
+    private static final Map<Long, Vector3d> ANCHORS = new HashMap<>();
+    /** The number this client knows a ship by, by the server's number for her. */
+    private static final Map<Long, Long> KNOWN_AS = new HashMap<>();
+
+    private static final List<String> LINES = new ArrayList<>();
+    private static long done;
+    private static long read = Long.MIN_VALUE;
+    private static boolean held;
+    private static long at = 1_000 * S;
+    private static String[] posed;
+    private static ArmorStand camera;
+    private static String[] standing;
+    private static int ticksSince;
+    private static int framesSince;
+    private static long aboard = 1;
+    /** The warp's number, from which the bore's blocks are drawn: this one gives the prototype's own pattern. */
+    private static final long REQUEST = 2455;
+    private static CompletableFuture<Void> reloading;
+
+    private BoreshotWitness() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        LOGGER.info("{} harness installed", TAG);
+        ClientTickEvents.END_CLIENT_TICK.register(BoreshotWitness::tick);
+        WorldRenderEvents.START.register(context -> stand(Minecraft.getInstance()));
+        WorldRenderEvents.END.register(context -> {
+            framesSince++;
+            int error = GL11.glGetError();
+            if (error != 0) {
+                LOGGER.info("{} GLERROR {} at {}", TAG, error, posed == null ? "live" : String.join(" ", posed));
+            }
+        });
+    }
+
+    /** What {@code WarpClient.now()} answers while the harness is in: the held moment, or 0 to go on by itself. */
+    static long clock() {
+        return held ? at : 0;
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return;
+        }
+        ticksSince++;
+        readControlFile(client);
+        if (posed != null && WarpClient.visuals().report().ship() != aboard
+                || posed != null && WarpClient.visuals().current().request() != REQUEST) {
+            // The server's own record came in between: the moment is made again.
+            pose(posed);
+        }
+        while (!LINES.isEmpty()) {
+            String[] parts = LINES.get(0).split("\\s+");
+            long sequence = Long.parseLong(parts[0]);
+            if (sequence > done) {
+                String result;
+                try {
+                    result = execute(client, parts);
+                } catch (RuntimeException | ReflectiveOperationException failed) {
+                    result = "FAILED " + failed;
+                }
+                if (result == null) {
+                    return;
+                }
+                LOGGER.info("{} {} {} -> {}", TAG, sequence,
+                        String.join(" ", Arrays.copyOfRange(parts, 1, parts.length)), result);
+                done = sequence;
+            }
+            LINES.remove(0);
+        }
+    }
+
+    private static void readControlFile(Minecraft client) {
+        Path file = client.gameDirectory.toPath().resolve("boreshot-witness-control.txt");
+        try {
+            if (!Files.isRegularFile(file)) {
+                return;
+            }
+            long fingerprint = Files.getLastModifiedTime(file).toMillis() * 31 + Files.size(file);
+            if (fingerprint == read) {
+                return;
+            }
+            read = fingerprint;
+            LINES.clear();
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                if (line.matches("\\d+ \\S.*")) {
+                    LINES.add(line.trim());
+                }
+            }
+        } catch (IOException ignored) {
+            // A half-written file is read again on the next tick.
+        }
+    }
+
+    /** @return what to log, or null to be asked again next tick */
+    private static String execute(Minecraft client, String[] parts) throws ReflectiveOperationException {
+        switch (parts[1]) {
+            case "anchor": {
+                List<Long> there = VsClientShipTransforms.shipsNear(client.level, Double.parseDouble(parts[3]),
+                        Double.parseDouble(parts[4]), Double.parseDouble(parts[5]), 1);
+                Matrix4dc hull = there.isEmpty() ? null
+                        : VsClientShipTransforms.tickShipToWorld(client.level, there.get(0)).orElse(null);
+                if (hull == null) {
+                    return null;
+                }
+                long ship = there.get(0);
+                KNOWN_AS.put(Long.parseLong(parts[2]), ship);
+                Vector3d cell = hull.invert(new org.joml.Matrix4d()).transformPosition(new Vector3d(
+                        Double.parseDouble(parts[3]) + .5, Double.parseDouble(parts[4]) + .5,
+                        Double.parseDouble(parts[5]) + .5));
+                cell.floor();
+                ANCHORS.put(ship, cell);
+                return String.format(Locale.ROOT, "known here as %d, her plate is at (%.0f,%.0f,%.0f)", ship, cell.x,
+                        cell.y, cell.z);
+            }
+            case "camera":
+                since();
+                if ("player".equals(parts[2])) {
+                    standing = null;
+                    client.setCameraEntity(client.player);
+                    client.gameRenderer.setRenderHand(true);
+                    client.options.hideGui = false;
+                    return "the player's";
+                }
+                standing = parts;
+                stand(client);
+                // The light at the windows is worked out afresh round a new place, a few floors a tick.
+                ticksSince = -40;
+                return "stood";
+            case "pose":
+                since();
+                posed = Arrays.copyOfRange(parts, 2, parts.length);
+                return pose(posed);
+            case "live":
+                posed = null;
+                held = false;
+                WarpClient.visuals().invalidate();
+                return "going on";
+            case "access": {
+                List<String> on = Arrays.asList(parts);
+                since();
+                AccessibilityHolder.set(new AccessibilityConfig(on.contains("motion"), on.contains("flash"),
+                        on.contains("shake"), 1, on.contains("colour"), true));
+                return AccessibilityHolder.get().toString();
+            }
+            case "graphics":
+                since();
+                client.options.graphicsMode().set("fast".equals(parts[2]) ? GraphicsStatus.FAST : GraphicsStatus.FANCY);
+                return "graphics " + parts[2];
+            case "pack": {
+                // By Iris's own published way in; the harness is compiled without Iris.
+                Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+                Object iris = api.getMethod("getInstance").invoke(null);
+                Object config = api.getMethod("getConfig").invoke(iris);
+                Class.forName("net.irisshaders.iris.api.v0.IrisApiConfig")
+                        .getMethod("setShadersEnabledAndApply", boolean.class).invoke(config, "on".equals(parts[2]));
+                since();
+                ticksSince = -40;
+                return "shader pack in use: " + api.getMethod("isShaderPackInUse").invoke(iris);
+            }
+            case "shot": {
+                // The light map is written once a tick and the room's light is worked out over several.
+                if (ticksSince < 24 || framesSince < 3) {
+                    return null;
+                }
+                WarpConductor.Frame f = WarpClient.frame();
+                String name = parts[2] + ".png";
+                Screenshot.grab(client.gameDirectory, name, client.getMainRenderTarget(),
+                        message -> LOGGER.info("{} SHOT {} {}", TAG, name, message.getString()));
+                NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
+                double[] mean = new double[3];
+                int lit = 0;
+                int count = 0;
+                for (int y = 0; y < image.getHeight(); y += 3) {
+                    for (int x = 0; x < image.getWidth(); x += 3) {
+                        int abgr = image.getPixelRGBA(x, y);
+                        int r = abgr & 255;
+                        int g = abgr >> 8 & 255;
+                        int b = abgr >> 16 & 255;
+                        mean[0] += r;
+                        mean[1] += g;
+                        mean[2] += b;
+                        lit += Math.max(r, Math.max(g, b)) > 24 ? 1 : 0;
+                        count++;
+                    }
+                }
+                image.close();
+                return String.format(Locale.ROOT, "FRAME %s stage=%s alpha=%.3f deep=%.3f room=%.3f mean=(%.1f,%.1f,"
+                        + "%.1f) lit=%.3f", parts[2], f.stage, f.alpha, f.deep, f.room, mean[0] / count,
+                        mean[1] / count, mean[2] / count, lit / (double) count);
+            }
+            case "command":
+                client.player.connection.sendCommand(String.join(" ", Arrays.copyOfRange(parts, 2, parts.length)));
+                return "sent";
+            case "lightmap": {
+                if (ticksSince < 24) {
+                    return null;
+                }
+                // The game lets its lamps flicker, warp or no warp: they are held still for the comparison.
+                Field flicker = LightTexture.class.getDeclaredField("blockLightRedFlicker");
+                flicker.setAccessible(true);
+                flicker.setFloat(client.gameRenderer.lightTexture(), 0);
+                Field due = LightTexture.class.getDeclaredField("updateLightTexture");
+                due.setAccessible(true);
+                due.setBoolean(client.gameRenderer.lightTexture(), true);
+                client.gameRenderer.lightTexture().updateLightTexture(1);
+                Field field = LightTexture.class.getDeclaredField("lightPixels");
+                field.setAccessible(true);
+                NativeImage pixels = (NativeImage) field.get(client.gameRenderer.lightTexture());
+                long sum = 0;
+                int[] all = new int[256];
+                for (int i = 0; i < 256; i++) {
+                    int abgr = pixels.getPixelRGBA(i % 16, i / 16);
+                    all[i] = abgr;
+                    sum += (abgr & 255) + (abgr >> 8 & 255) + (abgr >> 16 & 255);
+                }
+                return "LIGHTMAP " + parts[2] + " sum=" + sum + " hash=" + Arrays.hashCode(all);
+            }
+            case "reload":
+                if (reloading == null) {
+                    reloading = client.reloadResourcePacks();
+                }
+                if (!reloading.isDone()) {
+                    return null;
+                }
+                reloading = null;
+                since();
+                ticksSince = -40;
+                return "read again";
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    private static void since() {
+        ticksSince = Math.min(ticksSince, 0);
+        framesSince = 0;
+    }
+
+    private static void stand(Minecraft client) {
+        if (standing == null || client.level == null) {
+            return;
+        }
+        if (camera == null || camera.level() != client.level) {
+            camera = new ArmorStand(EntityType.ARMOR_STAND, client.level);
+            camera.setInvisible(true);
+            camera.setNoGravity(true);
+        }
+        Vector3d eye = new Vector3d(Double.parseDouble(standing[3]), Double.parseDouble(standing[4]),
+                Double.parseDouble(standing[5]));
+        float yaw = Float.parseFloat(standing[6]);
+        float pitch = Float.parseFloat(standing[7]);
+        if (!"world".equals(standing[2])) {
+            long ship = KNOWN_AS.getOrDefault(Long.parseLong(standing[2]), 0L);
+            Matrix4dc hull = VsClientShipTransforms.renderShipToWorld(client.level, ship).orElse(null);
+            Vector3d anchor = ANCHORS.get(ship);
+            if (hull == null || anchor == null) {
+                return;
+            }
+            aboard = ship;
+            hull.transformPosition(eye.add(anchor));
+            // Ahead is her +z, up her +y and starboard her -x.
+            double y = Math.toRadians(yaw);
+            double p = Math.toRadians(pitch);
+            Vector3d look = hull.transformDirection(new Vector3d(-Math.sin(y) * Math.cos(p), Math.sin(p),
+                    Math.cos(y) * Math.cos(p)));
+            yaw = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
+            pitch = (float) -Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, look.y / look.length()))));
+        }
+        double feet = eye.y - camera.getEyeHeight();
+        camera.moveTo(eye.x, feet, eye.z, yaw, pitch);
+        camera.setYHeadRot(yaw);
+        camera.yHeadRotO = yaw;
+        camera.xo = camera.xOld = eye.x;
+        camera.yo = camera.yOld = feet;
+        camera.zo = camera.zOld = eye.z;
+        camera.yRotO = yaw;
+        camera.xRotO = pitch;
+        if (client.getCameraEntity() != camera) {
+            client.setCameraEntity(camera);
+            client.gameRenderer.setRenderHand(false);
+            // The HUD and the game's own dark edges lie over what is to be judged; the real warp is taken with them.
+            client.options.hideGui = true;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // One moment of a warp, by the records that lead up to it
+
+    private static String pose(String[] words) {
+        Map<String, String> more = new HashMap<>();
+        for (String word : words) {
+            int split = word.indexOf('=');
+            if (split > 0) {
+                more.put(word.substring(0, split), word.substring(split + 1));
+            }
+        }
+        held = true;
+        at += 60 * S;
+        WarpVisuals visuals = WarpClient.visuals();
+        visuals.invalidate();
+        if ("none".equals(words[0])) {
+            visuals.accept(new Warp.CrewReport(aboard, true, progress(State.IDLE, 0, 0, false, DropCause.NONE)), at);
+            WarpClient.frame();
+            return "no warp";
+        }
+        double t = Double.parseDouble(words[1]);
+        boolean emergency = "1".equals(more.get("emergency"));
+        double trip = Double.parseDouble(more.getOrDefault("duration", "33"));
+        double charge = Double.parseDouble(more.getOrDefault("charge", "1"));
+        switch (words[0]) {
+            case "charge" -> play(State.CHARGING, t, 0, charge, 0, 0, emergency);
+            case "spin" -> {
+                play(State.CHARGING, 14, 0, 1, 0, 0, emergency);
+                play(State.ENGAGING, t, 1, 1, 0, 0, emergency);
+            }
+            case "jump", "transit", "turbulence" -> {
+                play(State.CHARGING, 14, 0, 1, 0, 0, emergency);
+                play(State.ENGAGING, 3, 1, 1, 0, 0, emergency);
+                double before = "turbulence".equals(words[0]) ? 12 : 0;
+                double end = Double.parseDouble(more.getOrDefault("progress",
+                        String.valueOf(Math.min(1, (before + t) / trip))));
+                play(State.TRANSIT, before > 0 ? before : t, 1, 1, 0, end, emergency);
+                if (before > 0) {
+                    visuals.shudder(at);
+                    play(State.TRANSIT, t, 1, 1, end, end, emergency);
+                }
+            }
+            case "exit" -> {
+                play(State.CHARGING, 14, 0, 1, 0, 0, emergency);
+                play(State.ENGAGING, 3, 1, 1, 0, 0, emergency);
+                play(State.TRANSIT, trip, 1, 1, 0, 1, emergency);
+                play(emergency ? State.DROPPING_OUT : State.ARRIVING, t, 1, 1, 1, 1, emergency);
+            }
+            default -> {
+                return "UNKNOWN STAGE";
+            }
+        }
+        WarpConductor.Frame f = WarpClient.frame();
+        return String.format(Locale.ROOT, "%s alpha=%.3f row=%s", f.stage, f.alpha, f.row);
+    }
+
+    /** One state for so long, its record renewed four times a second as the server does, seen at sixty frames. */
+    private static void play(State state, double seconds, double charge0, double charge1, double way0, double way1,
+            boolean emergency) {
+        long from = at;
+        long to = at + Math.round(seconds * S);
+        long next = from;
+        while (true) {
+            if (at >= next) {
+                double share = seconds <= 0 ? 1 : Math.min(1, (at - from + .3 * S) / (seconds * S));
+                WarpClient.visuals().accept(new Warp.CrewReport(aboard, true, progress(state,
+                        charge0 + (charge1 - charge0) * share, way0 + (way1 - way0) * share, emergency,
+                        state == State.DROPPING_OUT ? DropCause.POWER_LOST : DropCause.NONE)), at);
+                next += S / 4;
+            }
+            WarpClient.frame();
+            if (at >= to) {
+                return;
+            }
+            at = Math.min(to, at + S / 60);
+        }
+    }
+
+    private static Warp.Progress progress(State state, double charge, double way, boolean emergency, DropCause cause) {
+        // Her course is the way she points, as it is when a crew's own order has turned her on to it.
+        Matrix4dc hull = VsClientShipTransforms.renderShipToWorld(Minecraft.getInstance().level, aboard).orElse(null);
+        Vector3d bow = hull == null ? new Vector3d(0, 0, 1) : hull.transformDirection(new Vector3d(0, 0, 1));
+        double level = Math.hypot(bow.x, bow.z);
+        return new Warp.Progress(REQUEST, state, Refusal.NONE, cause, "Sol", "Alpha Centauri",
+                (int) Math.round(charge * 1000), 300, (int) Math.round(way * 1000), 200, true, (float) (bow.x / level),
+                (float) (bow.z / level), List.of(), emergency, 4, emergency ? 3 : 4, Refusal.NONE, List.of());
+    }
+}

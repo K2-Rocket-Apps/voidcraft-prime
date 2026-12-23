@@ -1,15 +1,31 @@
 #!/usr/bin/env bash
-# Issue #43, ADR-0171 D9: the warp drive seen from a real client. A dedicated server and one real development client
-# under Xvfb; the client's player stands on the Endeavour's bridge while she charges, spins up, flies the tunnel and
-# drops out at Alpha Centauri, then watches her from outside as she warps back to Sol. Stills are taken by Minecraft's
-# own screenshot path (the space-visuals witness, copied in for the run and removed after); the transit is filmed off
-# the Xvfb display with ffmpeg.
+# Issue #43, ADR-0171 D9 and Amendment 8: the warp drive seen from a real client. A dedicated server and one real
+# development client under Xvfb, in two parts.
+#
+# The poses (WARP_VISUALS_POSES): exact moments of every stage, held still by BoreshotWitness and photographed from the
+# Halcyon's cockpit ahead and to the side, from the Endeavour's bridge at her main viewscreen and at her windows, and
+# from outside on her hull; in normal, emergency, reduced motion, reduced flash, colour-safe and Fast (poses.py). The
+# records up to each moment are made up by the witness; the conductor, the sky pass, the room light and the view are
+# the mod's own. Every picture goes to build/reports/, and sheets.py puts them on contact sheets for the evidence.
+#
+# The warp (WARP_VISUALS_LIVE): the client's player stands on the Endeavour's bridge while she charges, spins up, flies
+# the bore and drops out at Alpha Centauri, then watches her from outside as she warps back to Sol, every record the
+# server's own. Stills are taken by Minecraft's own screenshot path (the space-visuals witness, copied in for the run
+# and removed after); the transit is filmed off the Xvfb display with ffmpeg.
 #
 # What it does NOT show: the client runs on Mesa's software rasteriser, so nothing here is a frame time, and how good
-# the pictures are is judged by looking at them. The script fails only a frame that is blank or a stage that did not
-# happen (it reads the server's own WARP- lines and the client's WARP-CLIENT lines).
+# the pictures are is judged by looking at them. The script fails a frame that is blank, a stage that did not happen
+# (it reads the server's own WARP- lines and the client's WARP-CLIENT lines), an OpenGL error, and a light map that is
+# not the very same after the warp as before it.
 #
 # Usage: verification/warp-visuals/capture.sh
+#   WARP_VISUALS_POSES    a pattern for the poses' names (default: all; "off" for none)
+#   WARP_VISUALS_LIVE     0 to leave the real warp out (default 1)
+#   WARP_VISUALS_SIZE     the client's window (default 1280x720, the prototype's)
+#   WARP_VISUALS_MODS     a folder of mod jars to play with (Sodium, Iris), and maybe one shader pack (.zip), which is
+#                         switched on for the poses called pack.* alone (default none)
+#   WARP_VISUALS_HOLD     seconds to stay open after the poses for lines written into the client's
+#                         boreshot-witness-control.txt by hand; ends early when boreshot-done is put beside it (default 0)
 #   WARP_VISUALS_PROPS    extra -D properties for both JVMs (e.g. "-Dvoidcraft.warp.tunnel=off")
 #   WARP_VISUALS_TAG      a suffix for the evidence directory
 #   WARP_VISUALS_DISPLAY  the Xvfb display (default :82)
@@ -30,6 +46,15 @@ control_file="${client_dir}/visuals-witness-control.txt"
 player="WarpWitness"
 display_number="${WARP_VISUALS_DISPLAY:-:82}"
 film="${WARP_VISUALS_FILM:-1}"
+poses="${WARP_VISUALS_POSES:-.}"
+live="${WARP_VISUALS_LIVE:-1}"
+size="${WARP_VISUALS_SIZE:-1280x720}"
+hold="${WARP_VISUALS_HOLD:-0}"
+boreshot_source="verification/warp-visuals/BoreshotWitness.java.txt"
+warp_package="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/warp"
+boreshot_destination="${warp_package}/BoreshotWitness.java"
+warp_client="${warp_package}/WarpClient.java"
+boreshot_control="${client_dir}/boreshot-witness-control.txt"
 witness_source="verification/space-visuals/SpaceVisualsWitness.java.txt"
 witness_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/SpaceVisualsWitness.java"
 client_bootstrap="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java"
@@ -46,13 +71,23 @@ printf 'enabled=true\nseconds_per_light_year=%s\narrival_standoff_metres=120000\
     > "${run_dir}/config/voidcraft-warp.properties"
 : > "${client_log}"
 : > "${control_file}"
+: > "${boreshot_control}"
 : > "${log_file}"
 : > "${summary_file}"
-printf 'gamma:1.0\ntutorialStep:none\n' > "${client_dir}/options.txt"
+printf 'tutorialStep:none\npauseOnLostFocus:false\n' > "${client_dir}/options.txt"
+rm -f "${client_dir}/config/voidcraft-accessibility.json"
+rm -rf "${client_dir}/mods" "${client_dir}/shaderpacks" "${client_dir}/config/iris.properties"
+pack=""
+if [ -n "${WARP_VISUALS_MODS:-}" ]; then
+    mkdir -p "${client_dir}/mods" "${client_dir}/shaderpacks" "${client_dir}/config"
+    cp "${WARP_VISUALS_MODS}"/*.jar "${client_dir}/mods/"
+    pack="$(cd "${WARP_VISUALS_MODS}" && ls ./*.zip 2>/dev/null | head -1 || true)"
+    [ -z "${pack}" ] || cp "${WARP_VISUALS_MODS}/${pack}" "${client_dir}/shaderpacks/"
+    printf 'enableShaders=false\nshaderPack=%s\n' "${pack#./}" > "${client_dir}/config/iris.properties"
+fi
 
 backup_dir="$(mktemp -d)"
 script_started="$(date +%s)"
-clients_before=" $( (pgrep -f -- '-Dfabric.dli.env=client' || true) | tr '\n' ' ')"
 started_by_us() {
     local age
     age="$(ps -o etimes= -p "$1" | tr -d ' ')"
@@ -62,7 +97,8 @@ stop_client() {
     local pid parent
     [ -n "${client_group:-}" ] && kill -TERM "-${client_group}" 2>/dev/null
     for pid in $(pgrep -f -- '-Dfabric.dli.env=client' || true); do
-        case "${clients_before}" in *" ${pid} "*) continue ;; esac
+        # Only this run's own client: another harness may have one open beside it.
+        case "$(readlink "/proc/${pid}/cwd" 2>/dev/null)/" in "${repository_root}"/*) ;; *) continue ;; esac
         started_by_us "${pid}" || continue
         parent="$(ps -o ppid= -p "${pid}" | tr -d ' ')"
         kill -TERM "${pid}" 2>/dev/null
@@ -76,26 +112,32 @@ restore() {
     stop_client
     [ -n "${film_pid:-}" ] && kill -INT "${film_pid}" 2>/dev/null
     [ -n "${xvfb_pid:-}" ] && kill "${xvfb_pid}" 2>/dev/null
-    rm -f "${witness_destination}"
+    rm -f "${witness_destination}" "${boreshot_destination}"
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
+    [ -f "${backup_dir}/warp-client" ] && cp "${backup_dir}/warp-client" "${warp_client}"
     rm -rf "${backup_dir}"
 }
 trap restore EXIT
 
-if [ -e "${witness_destination}" ] || grep -q "SpaceVisualsWitness.register()" "${client_bootstrap}"; then
+if [ -e "${witness_destination}" ] || [ -e "${boreshot_destination}" ] || grep -q "SpaceVisualsWitness.register()" "${client_bootstrap}"; then
     echo "FAIL: a previous space-visuals witness is still installed; restore it first" >&2
     exit 2
 fi
 cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
+cp "${warp_client}" "${backup_dir}/warp-client"
 cp "${witness_source}" "${witness_destination}"
-python3 -I - "${client_bootstrap}" <<'PY'
+cp "${boreshot_source}" "${boreshot_destination}"
+python3 -I - "${client_bootstrap}" "${warp_client}" <<'PY'
 import sys
-path = sys.argv[1]
-text = open(path, encoding="utf-8").read()
-needle = "public void onInitializeClient() {"
-if text.count(needle) != 1:
-    raise SystemExit("client bootstrap initializer signature was not unique")
-open(path, "w", encoding="utf-8").write(text.replace(needle, needle + "\n        SpaceVisualsWitness.register();", 1))
+def put(path, needle, more):
+    text = open(path, encoding="utf-8").read()
+    if text.count(needle) != 1:
+        raise SystemExit(f"{needle!r} was not unique in {path}")
+    open(path, "w", encoding="utf-8").write(text.replace(needle, needle + more, 1))
+put(sys.argv[1], "public void onInitializeClient() {", "\n        SpaceVisualsWitness.register();"
+    "\n        dev.voidcraft.adapter.fabric.client.warp.BoreshotWitness.register();")
+put(sys.argv[2], "public static long now() {",
+    "\n        if (BoreshotWitness.clock() != 0) {\n            return BoreshotWitness.clock();\n        }")
 PY
 
 server_port="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
@@ -134,6 +176,13 @@ witness() {
     wait_for "${client_log}" "VISUALS-WITNESS ${sequence} " 90
 }
 
+boreshot_sequence=0
+boreshot() {
+    boreshot_sequence=$((boreshot_sequence + 1))
+    printf '%s %s\n' "${boreshot_sequence}" "$*" >> "${boreshot_control}"
+    wait_for "${client_log}" "BORESHOT-WITNESS ${boreshot_sequence} " 90
+}
+
 shot() {
     local name="$1"
     witness shot "${name}" || true
@@ -149,7 +198,7 @@ spawn_cell() {
 
 start_film() {
     [ "${film}" = "1" ] || return 0
-    ffmpeg -loglevel error -y -f x11grab -framerate 20 -video_size 1600x900 -i "${display_number}" \
+    ffmpeg -loglevel error -y -f x11grab -framerate 20 -video_size "${size}" -i "${display_number}" \
         -c:v libx264 -preset veryfast -pix_fmt yuv420p "${evidence_dir}/$1.mp4" > "${report_dir}/ffmpeg-$1.log" 2>&1 &
     film_pid=$!
 }
@@ -159,6 +208,38 @@ stop_film() {
     kill -INT "${film_pid}" 2>/dev/null
     wait "${film_pid}" 2>/dev/null || true
     film_pid=""
+}
+
+# The poses, all of them written at once; the witness takes them one by one.
+take_poses() {
+    local last halcyon hx hy hz
+    [ "${poses}" != "off" ] || return 0
+    echo "==> the poses: ${poses}" >&2
+    echo "execute in voidcraft:space run voidcraftdev ship spawn halcyon 720 64 40000"
+    for _ in $(seq 1 120); do
+        [ "$(grep -cE "spawned as ship#[0-9]+ at cell" "${log_file}")" -ge 2 ] && break
+        sleep 2
+    done
+    halcyon="$(grep -oE "spawned as ship#[0-9]+" "${log_file}" | tail -1 | grep -oE '[0-9]+$')"
+    read -r hx hy hz <<< "$(spawn_cell)"
+    # Over her bridge, near enough for her main viewscreen to draw, and for the client to be sent both ships whole.
+    echo "gamemode spectator ${player}"
+    echo "execute in voidcraft:space run tp ${player} ${cx}.5 $((cy + 27)) $((cz + 10)).5"
+    sleep 15
+    python3 -I verification/warp-visuals/poses.py 1 "${ship}" "${cx}" "${cy}" "${cz}" "${halcyon}" "${hx}" "${hy}" \
+        "${hz}" "${poses}" ${pack:+pack} > "${boreshot_control}"
+    last="$(tail -1 "${boreshot_control}" | cut -d' ' -f1)"
+    boreshot_sequence="${last}"
+    wait_for "${client_log}" "BORESHOT-WITNESS ${last} " 5400 || echo "==> the poses did not finish" >&2
+    for _ in $(seq 1 "${hold}"); do
+        [ -e "${client_dir}/boreshot-done" ] && break
+        sleep 1
+    done
+    [ "${hold}" = 0 ] || boreshot_sequence="$(tail -1 "${boreshot_control}" | cut -d' ' -f1)"
+    # From here the records and the clock are the game's own again, whatever was typed by hand.
+    boreshot camera player || true
+    boreshot live || true
+    echo "gamemode creative ${player}"
 }
 
 wait_ready() {
@@ -304,18 +385,20 @@ drive() {
     read -r cx cy cz <<< "$(spawn_cell)"
 
     echo "==> starting the client on ${display_number}" >&2
-    Xvfb "${display_number}" -screen 0 1600x900x24 -nolisten tcp > "${report_dir}/xvfb.log" 2>&1 &
+    Xvfb "${display_number}" -screen 0 "${size}x24" -nolisten tcp > "${report_dir}/xvfb.log" 2>&1 &
     xvfb_pid=$!
     sleep 2
     # shellcheck disable=SC2086
     DISPLAY="${display_number}" setsid ./gradlew runClient --no-daemon --console=plain ${props} \
-        --args="--gameDir ${repository_root}/${client_dir} --width 1600 --height 900 --username ${player} --quickPlayMultiplayer 127.0.0.1:${server_port}" \
+        --args="--gameDir ${repository_root}/${client_dir} --width ${size%x*} --height ${size#*x} --username ${player} --quickPlayMultiplayer 127.0.0.1:${server_port}" \
         > "${client_log}" 2>&1 < /dev/null &
     client_group="$(ps -o pgid= -p $! | tr -d ' ')"
     wait_for "${client_log}" 'VISUALS-WITNESS JOINED' 900 || { echo "stop"; return 0; }
     echo "op ${player}"
     echo "gamemode creative ${player}"
     sleep 2
+    take_poses
+    [ "${live}" = "1" ] || { echo "stop"; return 0; }
     # On her bridge, facing her bow (+z), behind the Helm and in front of the Captain's chair.
     echo "execute in voidcraft:space run tp ${player} ${cx}.5 $((cy + 2)) $((cz + 10)).5 0 0"
     sleep 12
@@ -324,6 +407,7 @@ drive() {
     sleep 2
     shot 01-bridge-at-sol
     witness hidegui off || true
+    boreshot anchor "${ship}" "${cx}" "${cy}" "${cz}" || true
 
     echo "voidcraftdev residency"
     echo "voidcraftdev space activity"
@@ -345,44 +429,47 @@ drive() {
         sleep 1.6
     fi
     witness hidegui on || true
-    shot 04-spin-up-stretch
+    # Aboard, the player's own view keeps to the ship's frame and a harness cannot turn it, so from here the witness's
+    # own camera looks; the records are the server's and the clock is the client's.
+    boreshot camera "${ship}" 0.5 4.0 10.8 0 0 || true
+    witness warp spin-up || true
+    shot 04-spin-up
     wait_for "${log_file}" "WARP-DEPART ship=ship#${ship}" 60 || true
     witness report transit-0 || true
     sleep 2
     witness report transit-2 || true
-    # A hazard, fired now: turbulence (the tunnel shudders red and the alarm sounds).
+    # A hazard, fired now: turbulence (a wave runs down the bore and the alarm sounds).
     echo "voidcraftdev warp ${ship} hazard turbulence 150000"
     sleep 0.4
     shot 07a-turbulence
-    if [ "${WARP_VISUALS_YAWS:-0}" = "1" ]; then
-        for yaw in -135 -45 45 135; do
-            witness aim "${yaw}" 2 || true
-            sleep 0.8
-            shot "yaw${yaw}"
-        done
-    fi
-    # Down the lane: Sol at (0, 0), Alpha Centauri at (5e6, -5e6), so the bow points at yaw -135 degrees.
-    witness aim -135 2 || true
-    sleep 2
-    shot 05-tunnel-bow
-    witness aim -105 8 || true
     sleep 1
-    shot 06-tunnel-port
+    witness warp transit || true
+    shot 05-transit-viewscreen
+    boreshot camera "${ship}" 3.4 3.7 11.2 68 4 || true
+    shot 06-transit-bridge-side
+    boreshot camera "${ship}" 5.5 13.5 -14 -8 4 || true
+    shot 07b-transit-on-her-hull
+    boreshot camera "${ship}" 26 24 -52 -24 -14 || true
+    shot 07c-transit-behind-her
+    boreshot camera player || true
     witness hidegui off || true
-    witness aim -135 2 || true
-    sleep 1
-    shot 07-tunnel-hud
+    shot 07-transit-hud
     witness report transit-late || true
     witness hidegui on || true
+    boreshot camera "${ship}" 5.5 13.5 -14 -8 4 || true
     wait_for "${log_file}" "WARP-ARRIVE ship=ship#${ship}" 120 || true
     # Who holds the space level's chunks after an arrival (Issue #43's post-arrival stalls).
     echo "voidcraftdev residency"
     echo "voidcraftdev space activity"
     echo "execute in voidcraft:space run forceload query"
     sleep 0.3
+    witness warp drop-out || true
     shot 08-drop-out
     sleep 3
+    witness warp arrived || true
+    boreshot camera "${ship}" 0.5 4.0 10.8 0 0 || true
     shot 09-arrived-centauri
+    boreshot camera player || true
     stop_film
 
     echo "==> watching her warp home from outside" >&2
@@ -438,29 +525,5 @@ stop_film
 stop_client
 printf 'SERVER_EXIT=%s\n' "${status}" >> "${summary_file}"
 
-python3 -I - "${client_log}" "${log_file}" "${client_dir}" "${evidence_dir}" "${summary_file}" <<'PY'
-import os, re, shutil, sys
-client_log, server_log, client_dir, evidence, summary = sys.argv[1:6]
-client = open(client_log, encoding="utf-8", errors="replace").read()
-server = open(server_log, encoding="utf-8", errors="replace").read()
-lines, failed = [], 0
-def check(name, ok, detail=""):
-    global failed
-    failed += 0 if ok else 1
-    lines.append(f"{'PASS' if ok else 'FAIL'} {name}{': ' + detail if detail else ''}")
-for stage in ("WARP-ENGAGE", "WARP-DEPART", "WARP-ARRIVE"):
-    check(f"server: {stage}", stage in server)
-for state in ("CHARGING", "READY", "ENGAGING", "TRANSIT", "ARRIVING"):
-    check(f"client told {state}", f"WARP-CLIENT state={state}" in client)
-check("client saw the departure from outside", "WARP-CLIENT event=DEPART" in client)
-for match in re.finditer(r"VISUALS-WITNESS PIXELS (\S+) .*?litFraction=([0-9.]+) meanRgb=([0-9.,]+)", client):
-    name, lit, rgb = match.group(1), float(match.group(2)), match.group(3)
-    check(f"frame {name} is not blank", lit > 0.0005, f"lit {lit:.4f}, mean rgb {rgb}")
-shots = os.path.join(client_dir, "screenshots")
-for name in sorted(os.listdir(shots)) if os.path.isdir(shots) else []:
-    shutil.copy(os.path.join(shots, name), os.path.join(evidence, name))
-    lines.append(f"SHOT {name}")
-open(summary, "a").write("\n".join(lines) + "\n")
-print("\n".join(lines))
-sys.exit(1 if failed else 0)
-PY
+python3 -I verification/warp-visuals/judge.py "${report_dir}" "${client_dir}/screenshots" "${evidence_dir}" \
+    "${boreshot_control}" "${poses}" "${live}"
