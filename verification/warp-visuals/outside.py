@@ -1,0 +1,445 @@
+#!/usr/bin/env python3
+"""ADR-0171 Amendment 9, live: a warp seen from outside, photographed from a real client.
+
+One dedicated server and one real development client under Xvfb. Real ships go to warp and come out of it on the
+server's own orders; WarpWatcher floats beside them, off their decks, and WarpOutsideWitness keeps the client's own
+frames from the cameras in a shot list: "live" ones as the picture runs, "held" ones at an exact time after the shot
+with the outside view's clock (nothing else) stopped for them. The renderer here is Mesa's software one, so nothing in
+this is a frame time, and whether the pictures are any good is judged by looking at them.
+
+A ship is built on a pad that stays behind when she goes, so the first warp of each is let go by and she is photographed
+from her second on, in open space.
+
+Steps (--steps, a comma list; the default is all but the last, and one that fails does not stop the others):
+  endeavour  five warps between Sol and Alpha Centauri: emergency departure, departure, arrival held, arrival live
+  bastion    the same without the emergency for a 190 m hull; a Halcyon parked beside her is photographed as she goes
+  halcyon    the same for a 23 m hull; she has no coils of her own, so two are set under her with /setblock
+  pair       the Endeavour and the Halcyon go at once
+  planet     the Endeavour leaves from beside a planet
+  rejoin     the client is closed and started again beside a ship that is ready to go
+  short      a few pictures of the Endeavour going and coming, for a run with --mods, and with --pack: that turns on a
+             shader pack of one pass that changes nothing, for the drawing that is used under one
+
+Usage: python3 verification/warp-visuals/outside.py <name> [--steps ...] [--display :84]
+                                                    [--mods <directory of jars>] [--pack]
+
+Evidence is written to build/reports/warp-outside/<name>/. The witness is copied into the client's sources for the
+compile and removed before anything is launched; run nothing else under Gradle in this checkout until "Launching" is
+printed.
+"""
+import argparse
+from contextlib import ExitStack
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import subprocess
+import time
+
+here = Path(__file__).resolve().parent
+root = here.parents[1]
+STEPS = ("endeavour", "bastion", "halcyon", "pair", "planet", "rejoin", "short")
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("name", help="new directory name under build/reports/warp-outside")
+parser.add_argument("--steps", default=",".join(STEPS[:-1]))
+parser.add_argument("--display", default=":84")
+parser.add_argument("--size", default="1280x720")
+parser.add_argument("--mods", type=Path, help="jars to put in the client's mods folder, such as Sodium and Iris")
+parser.add_argument("--pack", action="store_true", help="play under a shader pack; Iris has to be among --mods")
+options = parser.parse_args()
+if Path(options.name).name != options.name or options.name in ("", ".", ".."):
+    parser.error("name must be a directory name")
+steps = options.steps.split(",")
+if set(steps) - set(STEPS):
+    parser.error("steps are " + ", ".join(STEPS))
+report = root / "build/reports/warp-outside" / options.name
+report.mkdir(parents=True)
+server_log, client_log = report / "server.log", report / "client.log"
+game = report / "client"
+WATCHER = "WarpWatcher"
+SOL, CENTAURI = "voidcraft:sol", "voidcraft:centauri"
+started, notes, ships = [], [], {}
+server = client = client_launch = port = None
+
+# The prototype's photographers (src/main.js), whose frame is left-handed: x is turned round for the game's. In units
+# of the ship's frame: half her beam is 43, and +z is her bow.
+CAMERAS = """
+camera depart 205,-40,-262 -42,16,120 54
+camera arrive -182,-40,268 32,10,-30 54
+camera front -190,-44,400 10,10,20 52
+camera near 105,34,-150 0,0,60 70
+camera cage 60,22,-70 10,8,140 70
+camera side 700,60,200 0,0,200 70
+camera far 3000,900,-2500 0,0,300 40
+"""
+
+
+def held(camera, times, variant="plain"):
+    return "".join(f"held {t} {camera} {variant}\n" for t in times)
+
+
+DEPARTURE = ("live depart plain\nlive depart plain\nlive near plain\nlive cage plain\n"
+             + held("depart", (.03, .10, .22, .40, .80, 1.7, 3.1)) + held("near", (.10, .8)) + held("cage", (.06, .5))
+             + held("side", (.10,)) + held("far", (.12,)) + held("depart", (.5,), "motion")
+             + held("depart", (.35,), "flash") + held("depart", (.10,), "safe") + held("depart", (.10, .8), "fast")
+             + held("depart", (.10, .8), "faces"))
+ARRIVAL = ("live arrive plain\n"
+           + held("arrive", (.04, .12, .25, .45, .80, 1.6, 3.2)) + held("front", (.12, .8)) + held("side", (.12,))
+           + held("far", (.12,)) + held("arrive", (.5,), "motion") + held("arrive", (.35,), "flash")
+           + held("arrive", (.12,), "safe") + held("arrive", (.12, .8), "fast") + held("arrive", (.12, .8), "faces"))
+
+
+def prepare():
+    """Compiles with the witness in and records Loom's launches (issue-791-warp-hull/launch.init.gradle)."""
+    ui = root / "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+    with ExitStack() as restore:
+        witness = ui / "WarpOutsideWitness.java"
+        with witness.open("x", encoding="utf-8") as source:
+            restore.callback(witness.unlink)
+            source.write((here / "WarpOutsideWitness.java.txt").read_text("utf-8"))
+        for path, needle, put in (
+                (ui / "VoidcraftClientBootstrap.java", b"public void onInitializeClient() {",
+                 b"public void onInitializeClient() {\n        WarpOutsideWitness.register();"),
+                (ui / "warp/WarpClient.java",
+                 b"return CLOCK.read(System.nanoTime(), Minecraft.getInstance().isPaused());",
+                 b"return dev.voidcraft.adapter.fabric.client.WarpOutsideWitness.clock(CLOCK.read(System.nanoTime(),"
+                 b"\n                Minecraft.getInstance().isPaused()));")):
+            data = path.read_bytes()
+            if data.count(needle) != 1:
+                raise RuntimeError(f"{path.name} no longer has one {needle.decode()}")
+            restore.callback(path.write_bytes, data)
+            path.write_bytes(data.replace(needle, put, 1))
+        command = ["./gradlew", "runServer", "runClient", "--no-daemon", "--console=plain", "-I",
+                   str(root / "verification/issue-791-warp-hull/launch.init.gradle"),
+                   f"-Dvoidcraft.warpHullReport={report}", "-Dvoidcraft.devCommands=true",
+                   "-Dvoidcraft.bridgeDiagnostics=true"]
+        with (report / "prepare.log").open("w", encoding="utf-8") as log:
+            subprocess.run(command, cwd=root, check=True, stdout=log, stderr=subprocess.STDOUT)
+    return [json.loads((report / (task + ".json")).read_text()) for task in ("runServer", "runClient")]
+
+
+def size(path):
+    return path.stat().st_size if path.exists() else 0
+
+
+def wait(path, pattern, timeout=45, since=0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if path.exists():
+            with path.open("rb") as stream:
+                stream.seek(since)
+                found = re.search(pattern, stream.read().decode("utf-8", errors="replace"))
+            if found:
+                return found
+        for name, process in (("server", server), ("client", client)):
+            if process is not None and process.poll() is not None:
+                raise RuntimeError(f"the {name} exited with {process.returncode}; expected {pattern}")
+        time.sleep(0.1)
+    raise RuntimeError(f"{path.name} never showed {pattern}")
+
+
+def launch(data, arguments, cwd, log, heap, **popen):
+    command = [a for a in data["args"] if not a.startswith("-Xmx")]
+    command[1:1] = [f"-Xmx{heap}", "-XX:ActiveProcessorCount=2"]
+    with log.open("a") as stream:
+        process = subprocess.Popen(command + arguments, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, text=True,
+                                   **popen)
+    started.append(process)
+    return process
+
+
+def start_server(data):
+    global server, port
+    world = report / "server"
+    (world / "config").mkdir(parents=True)
+    # She stops where she comes out, so that nothing has to be flown to be photographed.
+    (world / "config/voidcraft-warp.properties").write_text(
+        "enabled=true\nseconds_per_light_year=1\narrival_standoff_metres=120000\narrival_speed=0\n")
+    (world / "eula.txt").write_text("eula=true\n")
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    (world / "server.properties").write_text(
+        f"server-ip=127.0.0.1\nserver-port={port}\nlevel-type=minecraft\\:flat\ngenerate-structures=false\n"
+        "spawn-npcs=false\nspawn-animals=false\nspawn-monsters=false\nview-distance=8\nsimulation-distance=4\n"
+        "online-mode=false\nsync-chunk-writes=false\nenable-status=false\nallow-flight=true\nmax-tick-time=-1\n")
+    server = launch(data, [], world, server_log, "2500m", stdin=subprocess.PIPE)
+    wait(server_log, "For help, type", 600)
+
+
+def start_client():
+    global client
+    if not game.exists():
+        game.mkdir()
+        (game / "options.txt").write_text("renderDistance:8\nsimulationDistance:4\nmaxFps:60\ngamma:0.5\n"
+                                          "tutorialStep:none\nfovEffectScale:0.0\nbobView:false\n"
+                                          "soundCategory_master:0.0\n")
+        if options.mods:
+            shutil.copytree(options.mods, game / "mods", ignore=lambda _, names: [n for n in names
+                                                                                 if not n.endswith(".jar")])
+        if options.pack:
+            pack = game / "shaderpacks/nothing/shaders"
+            pack.mkdir(parents=True)
+            head = "#version 120\nvarying vec2 at;\n"
+            (pack / "final.vsh").write_text(
+                head + "void main() {\n    gl_Position = ftransform();\n    at = gl_MultiTexCoord0.xy;\n}\n")
+            (pack / "final.fsh").write_text(
+                head + "uniform sampler2D colortex0;\nvoid main() {\n    gl_FragColor = texture2D(colortex0, at);\n}\n")
+            (game / "config").mkdir(exist_ok=True)
+            (game / "config/iris.properties").write_text("enableShaders=true\nshaderPack=nothing\n")
+        screen = subprocess.Popen(["Xvfb", options.display, "-screen", "0", options.size + "x24", "-nolisten", "tcp"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        started.append(screen)
+        time.sleep(2)
+    since = size(server_log)
+    width, height = options.size.split("x")
+    client = launch(client_launch, ["--gameDir", str(game), "--width", width, "--height", height, "--username", WATCHER,
+                                    "--quickPlayMultiplayer", f"127.0.0.1:{port}"], client_launch["cwd"], client_log,
+                    "2200m", env=dict(os.environ, DISPLAY=options.display, LIBGL_ALWAYS_SOFTWARE="1",
+                                      LP_NUM_THREADS="3"))
+    wait(server_log, WATCHER + " joined the game", 600, since)
+    send(f"gamemode creative {WATCHER}")
+
+
+def send(command):
+    server.stdin.write(command + "\n")
+    server.stdin.flush()
+
+
+def spawn(kind, x, y, z):
+    since = size(server_log)
+    send(f"execute in voidcraft:space run voidcraftdev ship spawn {kind} {x} {y} {z}")
+    found = wait(server_log, r"spawned as ship#(\d+) at cell\((-?\d+), (-?\d+), (-?\d+)\)", 1200, since)
+    ship, *cell = map(int, found.groups())
+    ships[kind] = {"id": ship, "at": tuple(cell)}
+    note(f"{kind} is ship#{ship} at {cell}")
+
+
+def note(text):
+    notes.append(text)
+    print(time.strftime("%H:%M:%S"), text, flush=True)
+
+
+def watch(at):
+    """WarpWatcher, sixty metres over her: near enough to be sent her hull, and off her decks."""
+    send(f"execute in voidcraft:space run tp {WATCHER} {at[0]:.1f} {at[1] + 60:.1f} {at[2]:.1f} 0 80")
+    time.sleep(8)
+
+
+def shots(name, text):
+    (game / "outside-shots.txt").write_text(name + "\n" + CAMERAS + text)
+    wait(client_log, f"OUTSIDE-WITNESS LIST {name} ", 60)
+
+
+def order(ship, intent):
+    since = size(server_log)
+    send(f"voidcraftdev warp {ship} {intent}")
+    answer = wait(server_log, rf"intent={intent.upper()} .*answer=(\S+)", 30, since).group(1)
+    if answer != "NONE":
+        raise RuntimeError(f"{intent} of ship#{ship} was answered {answer}")
+
+
+def until(ship, state, timeout=240):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        since = size(server_log)
+        send(f"voidcraftdev warp {ship} inspect")
+        if wait(server_log, rf"warp ship#{ship}: (\w+)", 30, since).group(1) == state:
+            return
+        time.sleep(1)
+    raise RuntimeError(f"ship#{ship} was never {state}")
+
+
+def charge(kind, destination, emergency=False):
+    ship = ships[kind]["id"]
+    until(ship, "IDLE")
+    since = size(server_log)
+    send(f"voidcraftdev nav plan {ship} confirm {destination} fastest")
+    wait(server_log, "confirmed .*warp=REQUIRED", 45, since)
+    order(ship, "emergency" if emergency else "arm")
+    until(ship, "READY")
+    if not emergency:
+        order(ship, "confirm")
+
+
+def go(kind, destination, name=None, text="", at="departure", emergency=False):
+    """One warp: charges her, sends her, and photographs where she leaves or where she comes out."""
+    hull = ships[kind]
+    if name:
+        watch(hull["at"] if at == "departure" else hull[destination])
+        shots(name, text)
+    charge(kind, destination, emergency)
+    since, seen = size(server_log), size(client_log)
+    order(hull["id"], "engage")
+    came = wait(server_log, rf"WARP-EVENT ship=ship#{hull['id']} kind=ARRIVE at=WorldPoint\[x=(\S+), y=(\S+), z=(\S+)\]"
+                r" radius=(\S+) told=(\d+)", 240, since).groups()
+    hull["at"] = hull[destination] = tuple(map(float, came[:3]))
+    if name:
+        wait(client_log, f"OUTSIDE-WITNESS DONE list={name}", 400, seen)
+    note(f"{kind} came out at {hull['at']}, told {came[4]}" + (f": {name}" if name else ""))
+
+
+def other(kind):
+    """The far one of the two stars she goes between."""
+    return SOL if ships[kind]["at"] == ships[kind].get(CENTAURI) else CENTAURI
+
+
+def tour(kind):
+    go(kind, CENTAURI)
+    go(kind, SOL, f"{kind}-emergency-departure",
+       "live depart plain\n" + held("depart", (.10, .4, .8)) + held("depart", (.10,), "safe"), emergency=True)
+    go(kind, CENTAURI, f"{kind}-departure", DEPARTURE)
+    go(kind, SOL, f"{kind}-arrival", ARRIVAL, at="arrival")
+    go(kind, CENTAURI, f"{kind}-arrival-live", "live arrive plain\n", at="arrival")
+
+
+def endeavour():
+    spawn("endeavour", 600, 64, 40000)
+    tour("endeavour")
+
+
+def bastion():
+    spawn("bastion", 6000, 64, 40000)
+    x, y, z = ships["bastion"]["at"]
+    spawn("halcyon", x + 150, y, z - 30)
+    hx, hy, hz = ships["halcyon"]["at"]
+    watch(ships["bastion"]["at"])
+    lit = f"camera other world:{hx + 26},{hy + 14},{hz - 24} 0,0,40 70\n"
+    global CAMERAS
+    kept, CAMERAS = CAMERAS, CAMERAS + lit
+    go("bastion", CENTAURI, "bastion-lights-halcyon", "live other plain\n" + held("other", (.04, .10, .3, .8)))
+    CAMERAS = kept
+    go("bastion", SOL, "bastion-departure", DEPARTURE)
+    go("bastion", CENTAURI, "bastion-arrival", ARRIVAL, at="arrival")
+    go("bastion", SOL, "bastion-arrival-live", "live arrive plain\n", at="arrival")
+
+
+def halcyon():
+    if "halcyon" not in ships:
+        spawn("halcyon", 6150, 64, 40000)
+    watch(ships["halcyon"]["at"])
+    since = size(server_log)
+    send(f"voidcraftdev inspect component {ships['halcyon']['id']} voidcraft:power/generator")
+    time.sleep(3)
+    text = server_log.read_bytes()[since:].decode("utf-8", "replace")
+    cells = [tuple(map(int, c)) for c in re.findall(r"power/generator .*?at=\((-?\d+),(-?\d+),(-?\d+)\)", text)]
+    if not cells:
+        raise RuntimeError("no reactor was listed for the Halcyon")
+    # Her aftmost reactor is over plain belly plate (HalcyonHull.REACTORS): conduit under it, and a coil either side.
+    x, y, z = min(cells, key=lambda c: c[2])
+    for dx, block in ((0, "power_conduit"), (-1, "warp_coil_light"), (1, "warp_coil_light")):
+        send(f"execute in voidcraft:space run setblock {x + dx} {y - 1} {z} voidcraft:{block}")
+    time.sleep(5)
+    tour("halcyon")
+
+
+def pair():
+    a, b = ships["endeavour"], ships["halcyon"]
+    ax, ay, az = a["at"]
+    bx, by, bz = b["at"]
+    note(f"the two are {((ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2) ** .5:.0f} m apart")
+    watch(((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2))
+    shots("pair-departure", "camera both world:" + f"{(ax + bx) / 2 + 60},{(ay + by) / 2 + 60},{(az + bz) / 2 - 150} "
+          "0,0,0 90\nlive both plain\n" + held("both", (.04, .1, .3, .8)))
+    star = other("endeavour")
+    charge("endeavour", star)
+    charge("halcyon", star)
+    seen = size(client_log)
+    for hull in (a, b):
+        send(f"voidcraftdev warp {hull['id']} engage")
+    wait(client_log, "OUTSIDE-WITNESS DONE list=pair-departure", 300, seen)
+    for hull in (a, b):
+        until(hull["id"], "IDLE")
+        came = re.findall(rf"WARP-EVENT ship=ship#{hull['id']} kind=ARRIVE at=WorldPoint\[x=(\S+), y=(\S+), z=(\S+)\]",
+                          server_log.read_text("utf-8", "replace"))[-1]
+        hull["at"] = hull[star] = tuple(map(float, came))
+
+
+def planet():
+    send("voidcraftdev planet bind-earth")
+    time.sleep(8)
+    if ships["endeavour"]["at"] == ships["endeavour"].get(CENTAURI):
+        go("endeavour", SOL)
+    go("endeavour", "voidcraft:sol/earth/site/home")
+    go("endeavour", CENTAURI, "planet-departure", "camera orbit from:voidcraft:sol/earth:330 0,0,40 60\n"
+       "live orbit plain\n" + held("orbit", (.03, .1, .4, .8, 1.7)))
+
+
+def rejoin():
+    global client
+    kind = next(iter(ships))
+    ship = ships[kind]
+    watch(ship["at"])
+    charge(kind, other(kind))
+    leaving, client = client, None
+    since = size(server_log)
+    leaving.terminate()
+    wait(server_log, WATCHER + " left the game", 60, since)
+    leaving.wait(timeout=60)
+    (game / "outside-shots.txt").write_text("rejoin\n" + CAMERAS + "live depart plain\nlive near plain\n"
+                                            + held("depart", (.1, .8)))
+    seen = size(client_log)
+    start_client()
+    wait(client_log, r"OUTSIDE-WITNESS POSE list=rejoin seen=1", 300, seen)
+    note("the client that joined halfway was told of her")
+    time.sleep(10)
+    order(ship["id"], "engage")
+    wait(client_log, "OUTSIDE-WITNESS DONE list=rejoin", 300, seen)
+
+
+def short():
+    if "endeavour" not in ships:
+        spawn("endeavour", 600, 64, 40000)
+        go("endeavour", CENTAURI)
+        go("endeavour", SOL)
+    go("endeavour", CENTAURI, "short-departure",
+       "live depart plain\n" + held("depart", (.10, .4)) + held("near", (.10,)))
+    go("endeavour", SOL, "short-departure-again", "live near plain\n")
+    go("endeavour", CENTAURI, "short-arrival", "live arrive plain\n" + held("arrive", (.12, .45, 1.6)), at="arrival")
+
+
+def run():
+    global client_launch
+    server_launch, client_launch = prepare()
+    print("Launching", report, flush=True)
+    start_server(server_launch)
+    start_client()
+    send(f"execute in voidcraft:space run tp {WATCHER} 600 130 40000 0 80")
+    time.sleep(20)
+    for step in steps:
+        note("STEP " + step)
+        try:
+            globals()[step]()
+            note("PASS " + step)
+        except (RuntimeError, OSError, KeyError, IndexError) as failure:
+            note(f"FAIL {step}: {type(failure).__name__} {failure}")
+            if server.poll() is not None or client is None or client.poll() is not None:
+                return
+
+
+try:
+    run()
+finally:
+    if server is not None and server.poll() is None:
+        send("stop")
+        try:
+            server.wait(timeout=90)
+        except subprocess.TimeoutExpired:
+            pass
+    for process in reversed(started):
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+    text = client_log.read_text("utf-8", "replace") if client_log.exists() else ""
+    for line in re.findall(r".*(?:ERROR|WARN).*(?:warp|Warp|OUTSIDE).*", text):
+        notes.append("client: " + line)
+    notes.append(f"pictures kept: {len(re.findall('OUTSIDE-WITNESS KEPT ', text))}")
+    (report / "summary.txt").write_text("\n".join(notes) + "\n")
+    print("\n".join(notes[-12:]), flush=True)
+raise SystemExit(any(line.startswith("FAIL") for line in notes))

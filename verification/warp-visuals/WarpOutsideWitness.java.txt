@@ -1,0 +1,331 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
+import dev.voidcraft.adapter.fabric.client.warp.WarpOutsideRenderer;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.warp.WarpOutsideConductor;
+import dev.voidcraft.client.warp.WarpOutsideConductor.Frame;
+import dev.voidcraft.model.space.WorldVector;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.GraphicsStatus;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Marker;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for ADR-0171 Amendment 9's pictures of a warp from outside. It is never part of the mod:
+ * it lives in {@code verification/warp-visuals/} as a {@code .java.txt}, and {@code outside.py} copies it in for a run
+ * and removes it afterwards. The ship, her warp and the server's events are real, and the pictures are the client's own
+ * frames; what this does is stand a camera where the shot list says, and, for a picture at an exact time after the
+ * shot, hold the clock the outside view is drawn by until every camera has had its frame. Only that clock: the server
+ * and the ship go on.
+ *
+ * <p>{@code <game dir>/outside-shots.txt} is the shot list, read again when it changes. Its first line is a name. Then:
+ *
+ * <pre>
+ *   live camera variant              while the picture goes on by itself, every frame is kept from the live cameras in
+ *                                    turn, named by the seconds from the shot
+ *   held seconds camera variant      one frame at that many seconds after the shot, the clock held
+ *   camera name eye at fov           "x,y,z" in units of the ship's frame (+z her bow, +x port, half her beam 43), or
+ *                                    "world:x,y,z", or "from:body-key:distance" to have a planet behind her
+ *   reload                           reloads the client's resources, as F3 + T does
+ * </pre>
+ *
+ * A variant is a comma list of: plain (as a player with no settings), motion, flash, safe, fast, faces (the drawing used
+ * under a shader pack). Pictures go to {@code <game dir>/outside/<list name>/}.
+ */
+public final class WarpOutsideWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-outside-witness");
+    private static final String TAG = "OUTSIDE-WITNESS";
+
+    private record Camera(String eye, String at, int fov) {
+    }
+
+    private record Shot(boolean held, double seconds, String camera, String variant) {
+    }
+
+    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(work -> {
+        Thread thread = new Thread(work, "outside-witness-writer");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static final Map<String, Camera> CAMERAS = new HashMap<>();
+    private static final List<Shot> LIVE = new ArrayList<>();
+    private static final List<Shot> HELD = new ArrayList<>();
+    private static WarpOutsideConductor outside;
+    private static Field shaders;
+    private static Object keptShader;
+    private static String list = "";
+    private static long listTime = Long.MIN_VALUE;
+    private static Marker stand;
+    private static Shot next;
+    private static int liveTurn;
+    private static int heldTurn;
+    private static long real;
+    private static long held;
+    private static long offset;
+    private static boolean holding;
+    private static boolean done;
+    /** Whether what is seen now was already over its shot when the list was read: another warp's, not the list's. */
+    private static boolean stale;
+    private static long lastPose;
+    private static long drawn;
+    private static float lastSeconds;
+
+    private WarpOutsideWitness() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        WorldRenderEvents.END.register(WarpOutsideWitness::frameDone);
+    }
+
+    /** What the harness puts round {@code WarpClient.now()}: the client's clock, or the moment it is held at. */
+    public static long clock(long now) {
+        real = now;
+        return holding ? held : now - offset;
+    }
+
+    private static void frameDone(WorldRenderContext context) {
+        Minecraft client = Minecraft.getInstance();
+        if (RenderPass.secondary() || client.player == null || client.level == null) {
+            return;
+        }
+        try {
+            if (outside == null) {
+                Field field = WarpOutsideRenderer.class.getDeclaredField("OUTSIDE");
+                field.setAccessible(true);
+                outside = (WarpOutsideConductor) field.get(null);
+                shaders = WarpOutsideRenderer.class.getDeclaredField("cubes");
+                shaders.setAccessible(true);
+            }
+            read(client);
+            step(client);
+        } catch (IOException | ReflectiveOperationException | RuntimeException failed) {
+            LOGGER.error("{} FAILED", TAG, failed);
+            holding = false;
+            next = null;
+        }
+    }
+
+    private static void step(Minecraft client) throws IllegalAccessException {
+        drawn++;
+        long now = WarpClient.now();
+        int seen = outside.count(now);
+        // The last to be told of: an earlier warp's embers may still be there.
+        Frame frame = seen == 0 ? null : outside.frame(seen - 1, now, AccessibilityHolder.get());
+        stale &= frame != null && frame.seconds >= 0;
+        if (stale) {
+            frame = null;
+        }
+        if (next != null && frame != null) {
+            keep(client, frame);
+        }
+        next = null;
+        if (frame != null && real - lastPose > 500_000_000L) {
+            lastPose = real;
+            LOGGER.info(String.format(Locale.ROOT, "%s POSE list=%s seen=%d seconds=%.3f arriving=%.0f scale=%.5f "
+                    + "at=(%.3f,%.3f,%.3f) attitude=(%.5f,%.5f,%.5f,%.5f) built=%.2f cards=%d frames=%d", TAG, list, seen,
+                    frame.seconds, frame.arriving, frame.scale, frame.x, frame.y, frame.z, frame.attitude[0],
+                    frame.attitude[1], frame.attitude[2], frame.attitude[3], frame.built, frame.cardCount, drawn));
+        }
+        if (frame == null || done) {
+            if (holding) {
+                holding = false;
+                offset = real - held;
+            }
+            put(client, client.player);
+            return;
+        }
+        boolean gone = frame.seconds >= 0;
+        if (gone && !HELD.isEmpty()) {
+            if (!holding) {
+                holding = true;
+                held = now;
+                lastSeconds = frame.seconds;
+                heldTurn = 0;
+                LOGGER.info("{} HOLD list={} from={}", TAG, list, lastSeconds);
+            }
+            if (heldTurn < HELD.size()) {
+                next = HELD.get(heldTurn++);
+                // The clock moves by what the picture still lacks of the time asked for.
+                held += Math.round((next.seconds - frame.seconds) * 1e9);
+            } else {
+                finish(client);
+                return;
+            }
+        } else if (!LIVE.isEmpty() && frame.seconds > -4 && frame.seconds < 6) {
+            next = LIVE.get(liveTurn++ % LIVE.size());
+        } else if (gone && frame.seconds >= 6) {
+            finish(client);
+            return;
+        }
+        if (next != null) {
+            dress(client, next.variant);
+            stand(client, frame, CAMERAS.get(next.camera));
+        }
+    }
+
+    private static void finish(Minecraft client) throws IllegalAccessException {
+        done = true;
+        holding = false;
+        offset = 0;
+        dress(client, "plain");
+        put(client, client.player);
+        WRITER.submit(() -> LOGGER.info("{} DONE list={}", TAG, list));
+    }
+
+    private static void keep(Minecraft client, Frame frame) {
+        String name = String.format(Locale.ROOT, "%s-%s%s-%s%+06.2f", next.held ? "held" : "live", next.camera,
+                next.variant.equals("plain") ? "" : "-" + next.variant.replace(',', '-'),
+                frame.arriving > .5f ? "arrive" : "depart", frame.seconds);
+        Path to = client.gameDirectory.toPath().resolve("outside").resolve(list).resolve(name + ".png");
+        NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
+        LOGGER.info("{} KEPT {} built={} fade={} cards={} light={}", TAG, name, frame.built, frame.fade, frame.cardCount,
+                frame.light[0]);
+        WRITER.submit(() -> {
+            try (image) {
+                Files.createDirectories(to.getParent());
+                image.writeToFile(to);
+            } catch (IOException failed) {
+                LOGGER.error("{} could not write {}", TAG, to, failed);
+            }
+        });
+    }
+
+    /** Puts the settings of a variant on: those a player has in the menus. */
+    private static void dress(Minecraft client, String variant) throws IllegalAccessException {
+        List<String> parts = List.of(variant.split(","));
+        AccessibilityConfig from = AccessibilityHolder.get();
+        AccessibilityConfig wanted = AccessibilityConfigs.of(from, parts.contains("motion"), parts.contains("flash"),
+                parts.contains("safe"));
+        if (!wanted.equals(from)) {
+            AccessibilityHolder.set(wanted);
+        }
+        GraphicsStatus graphics = parts.contains("fast") ? GraphicsStatus.FAST : GraphicsStatus.FANCY;
+        if (client.options.graphicsMode().get() != graphics) {
+            client.options.graphicsMode().set(graphics);
+        }
+        if (parts.contains("faces")) {
+            if (shaders.get(null) != null) {
+                keptShader = shaders.get(null);
+                shaders.set(null, null);
+            }
+        } else if (shaders.get(null) == null && keptShader != null) {
+            shaders.set(null, keptShader);
+        }
+    }
+
+    private static void stand(Minecraft client, Frame frame, Camera camera) {
+        double[] eye = camera.eye.startsWith("from:") ? beyond(frame, camera.eye.split(":")) : point(frame, camera.eye);
+        double[] at = point(frame, camera.at);
+        double dx = at[0] - eye[0];
+        double dy = at[1] - eye[1];
+        double dz = at[2] - eye[2];
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.toDegrees(-Math.atan2(dy, Math.hypot(dx, dz)));
+        if (stand == null || stand.level() != client.level) {
+            stand = new Marker(EntityType.MARKER, client.level);
+        }
+        double height = stand.getEyeHeight();
+        stand.moveTo(eye[0], eye[1] - height, eye[2], yaw, pitch);
+        stand.setOldPosAndRot();
+        if (client.options.fov().get() != camera.fov) {
+            client.options.fov().set(camera.fov);
+        }
+        put(client, stand);
+    }
+
+    private static void put(Minecraft client, net.minecraft.world.entity.Entity entity) {
+        if (client.getCameraEntity() != entity) {
+            client.setCameraEntity(entity);
+        }
+    }
+
+    private static double[] point(Frame frame, String text) {
+        boolean world = text.startsWith("world:");
+        String[] parts = (world ? text.substring(6) : text).split(",");
+        double[] p = {Double.parseDouble(parts[0]), Double.parseDouble(parts[1]), Double.parseDouble(parts[2])};
+        if (world) {
+            return p;
+        }
+        Vector3f turned = new Quaternionf(frame.attitude[0], frame.attitude[1], frame.attitude[2], frame.attitude[3])
+                .transform(new Vector3f((float) p[0], (float) p[1], (float) p[2])).mul(frame.scale);
+        return new double[] {frame.x + turned.x, frame.y + turned.y, frame.z + turned.z};
+    }
+
+    /** On the far side of her from a body in the sky, so many units off. */
+    private static double[] beyond(Frame frame, String[] parts) {
+        String key = parts[1] + ":" + parts[2];
+        double far = Double.parseDouble(parts[3]) * frame.scale;
+        WorldVector to = SkyProjectionClientState.current().bodies().stream()
+                .filter(body -> body.key().toString().equals(key)).findFirst().orElseThrow().direction();
+        return new double[] {frame.x - to.x() * far, frame.y - to.y() * far + .12 * far, frame.z - to.z() * far};
+    }
+
+    private static void read(Minecraft client) throws IOException {
+        Path file = client.gameDirectory.toPath().resolve("outside-shots.txt");
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        long time = Files.getLastModifiedTime(file).toMillis() * 31 + Files.size(file);
+        if (time == listTime) {
+            return;
+        }
+        listTime = time;
+        CAMERAS.clear();
+        LIVE.clear();
+        HELD.clear();
+        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        list = lines.get(0).trim();
+        for (String line : lines.subList(1, lines.size())) {
+            String[] parts = line.trim().split("\\s+");
+            switch (parts[0]) {
+                case "camera" -> CAMERAS.put(parts[1], new Camera(parts[2], parts[3], Integer.parseInt(parts[4])));
+                case "live" -> LIVE.add(new Shot(false, 0, parts[1], parts[2]));
+                case "held" -> HELD.add(new Shot(true, Double.parseDouble(parts[1]), parts[2], parts[3]));
+                case "reload" -> client.reloadResourcePacks();
+                default -> LOGGER.warn("{} does not know {}", TAG, line);
+            }
+        }
+        liveTurn = 0;
+        heldTurn = 0;
+        holding = false;
+        offset = 0;
+        done = false;
+        stale = true;
+        LOGGER.info("{} LIST {} live={} held={} cameras={}", TAG, list, LIVE.size(), HELD.size(), CAMERAS.size());
+    }
+
+    /** The record's components in one place, so the settings a picture does not name are left as they were. */
+    private static final class AccessibilityConfigs {
+
+        static AccessibilityConfig of(AccessibilityConfig from, boolean motion, boolean flash, boolean safe) {
+            return new AccessibilityConfig(motion, flash, from.shakeReduced(), from.volumeScale(), safe,
+                    from.textAlternatives());
+        }
+    }
+}
