@@ -1540,6 +1540,7 @@ class TheReadmesTable(unittest.TestCase):
     def test_it_says_what_the_recording_says(self):
         row = self.row(recording(), "space")
         self.assertEqual(("endeavour", "2,516", "2,436"), (row["ship"], row["mass t"], row["blocks"]))
+        self.assertEqual("2", row.get("flights"))
         self.assertEqual("4.00", row["forward m/s^2"])
         self.assertEqual("8.00 / 8.00", row["up / down m/s^2"])
         self.assertRegex(row["yaw deg/s (s to 90%)"], r"^14\.3 \(1\.\d\)$")
