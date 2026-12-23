@@ -8,7 +8,9 @@ import dev.voidcraft.client.warp.WarpOutsideConductor.Frame;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.EventKind;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** The warp seen from outside with a shader pack on: plain coloured faces, and never too many. */
@@ -147,5 +149,183 @@ class OutsidePlainTest {
             assertTrue(wide[3] - wide[2] > frame.door[1] * frame.scale, "it is as high as it is");
             assertEquals(wide[3] - wide[2], wide[1] - wide[0], 1, "and as wide, from ahead of her and from abeam");
         }
+    }
+
+    /** Keeps every face's corners: where they are from the ship's middle, and their colours. */
+    private static final class Kept implements OutsidePlain.Faces {
+        final double[] eye;
+        final List<double[]> corners = new ArrayList<>();
+
+        Kept(double... eye) {
+            this.eye = eye;
+        }
+
+        @Override
+        public void corner(double x, double y, double z, float red, float green, float blue, float alpha) {
+            corners.add(new double[] {x + eye[0], y + eye[1], z + eye[2], red, green, blue, alpha});
+        }
+
+        int faces() {
+            return corners.size() / 4;
+        }
+
+        double[] corner(int face, int number) {
+            return corners.get(face * 4 + number);
+        }
+
+        /** One side of a face, from one corner to the next. */
+        double[] side(int face, int from) {
+            double[] a = corner(face, from);
+            double[] b = corner(face, from + 1);
+            return new double[] {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+        }
+    }
+
+    /** What is drawn of a ship 43 m to each side and 43 m up, and 129 m long, some time after she goes or comes. */
+    private static Kept drawn(EventKind kind, double seconds, boolean blocks) {
+        WarpOutsideConductor outside = going(kind, 43, 0);
+        long now = (long) (seconds * S);
+        outside.count(now);
+        Frame frame = outside.frame(0, now, AccessibilityConfig.defaults());
+        OutsideView view = new OutsideView();
+        assertTrue(view.look(frame, clip(), 300, 60, 420, 720));
+        view.light(0, 1, 0);
+        Kept kept = new Kept(300, 60, 420);
+        OutsidePlain plain = new OutsidePlain();
+        if (blocks) {
+            plain.blocks(frame, view, OutsidePlain.MAX_FACES, kept);
+        } else {
+            plain.light(frame, view, OutsidePlain.MAX_FACES, kept);
+        }
+        assertTrue(kept.faces() > 0);
+        return kept;
+    }
+
+    @Test
+    void struckBlocksAreGoldAndNotPaleYellow() {
+        for (double seconds : new double[] {.1, .4}) {
+            Kept kept = drawn(EventKind.DEPART, seconds, true);
+            double[] mean = new double[3];
+            int hot = 0;
+            for (double[] corner : kept.corners) {
+                if (corner[3] > .7) {
+                    hot++;
+                    for (int c = 0; c < 3; c++) {
+                        mean[c] += corner[3 + c];
+                    }
+                }
+            }
+            assertTrue(hot > 200, hot + " bright corners at " + seconds + " s");
+            // warp_cubes shows them as #E09650 or so.
+            assertTrue(mean[1] < .75 * mean[0], seconds + " s: green " + mean[1] / mean[0] + " of the red");
+            assertTrue(mean[2] < .5 * mean[0], seconds + " s: blue " + mean[2] / mean[0] + " of the red");
+        }
+    }
+
+    @Test
+    void aStruckBlockGlowsFromTheSideThatWasHit() {
+        Kept kept = drawn(EventKind.DEPART, .1, true);
+        int struck = 0;
+        int shaded = 0;
+        for (int face = 0; face < kept.faces(); face++) {
+            double least = 1;
+            double most = 0;
+            for (int i = 0; i < 4; i++) {
+                least = Math.min(least, kept.corner(face, i)[3]);
+                most = Math.max(most, kept.corner(face, i)[3]);
+            }
+            if (most > .7) {
+                struck++;
+                shaded += most - least > .2 ? 1 : 0;
+            }
+        }
+        assertTrue(struck > 100, struck + " bright faces");
+        assertTrue(shaded > struck / 2, shaded + " of " + struck + " bright faces are not one flat colour");
+    }
+
+    @Test
+    void aStruckBlockIsDrawnOutAndThenTumbles() {
+        double before = 0;
+        double after = 0;
+        Kept waiting = drawn(EventKind.SPINNING_UP, 1.5, true);
+        for (int face = 0; face < waiting.faces(); face++) {
+            before = Math.max(before, Math.abs(waiting.side(face, 0)[2]));
+        }
+        Kept struck = drawn(EventKind.DEPART, .05, true);
+        for (int face = 0; face < struck.faces(); face++) {
+            after = Math.max(after, Math.max(Math.abs(struck.side(face, 0)[2]), Math.abs(struck.side(face, 1)[2])));
+        }
+        assertTrue(after > 2 * before, "the longest is " + after + " m along the shot, and was " + before);
+        Kept loose = drawn(EventKind.DEPART, 1.2, true);
+        int turned = 0;
+        for (int face = 0; face < loose.faces(); face++) {
+            double[] side = loose.side(face, 0);
+            double along = Math.abs(side[2]) / Math.sqrt(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
+            turned += along > .1 && along < .99 ? 1 : 0;
+        }
+        assertTrue(turned > loose.faces() / 2, turned + " of " + loose.faces() + " faces are turned out of line");
+    }
+
+    @Test
+    void atAnArrivalNothingHangsAheadOfTheShot() {
+        // It leaves the door four lengths astern of her at 32 lengths a second.
+        double seconds = .06;
+        Kept kept = drawn(EventKind.ARRIVE, seconds, true);
+        double front = (-4 + 32 * seconds) * 43 * 3;
+        int early = 0;
+        for (int face = 0; face < kept.faces(); face++) {
+            early += kept.corner(face, 0)[2] > front + 60 ? 1 : 0;
+        }
+        assertEquals(0, early, "faces of blocks in the empty space ahead of it");
+    }
+
+    @Test
+    void aFrontIsMadeOfSquaresOfLight() {
+        Kept kept = drawn(EventKind.DEPART, .1, false);
+        int squares = 0;
+        for (int face = 0; face < kept.faces(); face++) {
+            double[] a = kept.corner(face, 0);
+            boolean even = a[6] > .05;
+            for (int i = 1; i < 4; i++) {
+                even &= kept.corner(face, i)[6] == a[6] && Math.abs(kept.corner(face, i)[2] - a[2]) < .01;
+            }
+            squares += even ? 1 : 0;
+        }
+        assertTrue(squares >= 40, squares + " squares of one light, flat across her course");
+    }
+
+    @Test
+    void theDoorIsSeenIntoAndNotBrown() {
+        WarpOutsideConductor outside = going(EventKind.DEPART, 43, 0);
+        Frame frame = outside.frame(0, S / 10, AccessibilityConfig.defaults());
+        int last = 0;
+        for (int i = 0; i < frame.cardCount; i++) {
+            if (frame.cards[i].kind == WarpOutsideConductor.Card.DOOR) {
+                frame.cards[last++] = frame.cards[i];
+            }
+        }
+        assertEquals(1, last);
+        frame.cardCount = 1;
+        OutsideView view = new OutsideView();
+        assertTrue(view.look(frame, clip(), 0, 0, frame.door[0] * frame.scale + 600, 720));
+        Kept kept = new Kept(0, 0, 0);
+        new OutsidePlain().light(frame, view, 1_000, kept);
+        // What is added up over black in the middle, and where the light ends at the rim. Four faces make one light.
+        double[] middle = new double[3];
+        double[] edge = new double[3];
+        for (int face = 0; face < kept.faces(); face++) {
+            double[] heart = kept.corner(face, 0);
+            if (Math.hypot(heart[0], heart[1]) < 1) {
+                double[] rim = kept.corner(face, 2);
+                boolean whole = Math.abs(rim[0]) > .5 * frame.cards[0].to[0] * frame.scale;
+                for (int c = 0; c < 3; c++) {
+                    middle[c] += heart[3 + c] * heart[6] / 4;
+                    edge[c] += whole ? rim[3 + c] * rim[6] / 4 : 0;
+                }
+            }
+        }
+        assertTrue(middle[0] > .9 && middle[1] > .6, "bright in the middle: " + Arrays.toString(middle));
+        assertTrue(edge[0] > .4 && edge[1] < .7 * edge[0] && edge[2] < .4 * edge[0],
+                "orange at the rim: " + Arrays.toString(edge));
     }
 }
