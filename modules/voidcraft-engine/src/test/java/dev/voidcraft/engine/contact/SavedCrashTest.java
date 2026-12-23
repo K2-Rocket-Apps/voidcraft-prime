@@ -19,6 +19,7 @@ import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.TickResult;
 import dev.voidcraft.engine.body.Activity;
+import dev.voidcraft.engine.body.BodyCells;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
@@ -102,8 +103,17 @@ class SavedCrashTest {
 
     /** A corner of armor goes through a beam and breaks it into pieces. */
     private static void corner(EngineRegion region) {
-        Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 6, 6, 6), new BodyMotion(new WorldPoint(0.31, 0.17, -11.7),
-                Turn.about(1, 2, 0.4, 40), new WorldVector(0, 0, 70), new WorldVector(0.3, 0, 1)));
+        corner(region, new WorldPoint(0.31, 0.17, -11.7), Turn.about(1, 2, 0.4, 40));
+    }
+
+    /** The same from the middle. This one breaks off crumbs that some hooks held on to. */
+    private static void crumbs(EngineRegion region) {
+        corner(region, new WorldPoint(0, 0, -12), Turn.about(1, 1, 0, 40));
+    }
+
+    private static void corner(EngineRegion region, WorldPoint from, Rotation turn) {
+        Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 6, 6, 6), new BodyMotion(from, turn,
+                new WorldVector(0, 0, 70), new WorldVector(0.3, 0, 1)));
         Small.add(region, TWO, BodyKind.HULL, box(PLATE, 33, 3, 3), at(-12, 1, 0, -10));
     }
 
@@ -171,6 +181,8 @@ class SavedCrashTest {
                         List.of(0, 1, 4, 9, 20, 60)),
                 new Case("a corner through a beam that did not drive", space, SavedCrashTest::corner, protectedTwo,
                         protectedTwo, 80, List.of(3, 12)),
+                new Case("a corner that breaks off crumbs", space, SavedCrashTest::crumbs, none, none, 80,
+                        List.of(5, 9, 12)),
                 new Case("three in a row, with hooks", space, SavedCrashTest::threeBars, none, none, 160,
                         List.of(2, 8, 40, 100)),
                 new Case("into soil under power", soil, SavedCrashTest::tilted, engines, none, 240,
@@ -256,6 +268,22 @@ class SavedCrashTest {
         assertEquals(kept.view(), read.view(), when);
     }
 
+    /** Nothing is remembered of a block that is not there any more. */
+    @ParameterizedTest
+    @MethodSource("cases")
+    void whatIsRememberedOfABlockIsOfOneThatIsThere(Case crash) {
+        EngineRegion region = crash.region();
+        for (int step = 1; step <= crash.steps(); step++) {
+            region.step(step == 1 ? crash.first() : crash.rest());
+            String when = " after step " + step;
+            Map<BodyId, BodyCells> cells = new TreeMap<>();
+            region.view().bodies().keySet().forEach(id -> cells.put(id, region.start(id).cells()));
+            save(region).stream().flatMap(group -> group.values().stream()).forEach(value -> value.cell().ifPresent(
+                    cell -> assertTrue(cells.get(value.body()).materialAt(cell.x(), cell.y(), cell.z()) != 0,
+                            () -> value + when)));
+        }
+    }
+
     /** The cases have to be about something: wrecks, hooks, engines, broken ground, marks, rest and coasting. */
     @Test
     void theCasesAreAboutWhatTheySay() {
@@ -286,7 +314,7 @@ class SavedCrashTest {
     @Test
     void aGroupThatWasTurnedAndShiftedEndsTheSame() {
         for (Case crash : cases().filter(one -> !one.name().contains("soil") && !one.name().contains("pile")
-                && !one.name().contains("stone")).toList()) {
+                && !one.name().contains("stone") && !one.name().contains("crumbs")).toList()) {
             for (int save : crash.saves()) {
                 EngineRegion kept = crash.region();
                 for (int step = 0; step < save; step++) {
