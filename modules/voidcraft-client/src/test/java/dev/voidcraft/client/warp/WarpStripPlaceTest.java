@@ -20,7 +20,8 @@ class WarpStripPlaceTest {
     void itMakesWayForTheAlertsOnASmallWindow() {
         // The live run's window: 1280 pixels at GUI scale 2, the alerts 220 wide and 6 from the edge.
         int left = WarpStripPlace.left(640, STRIP, 0, 414);
-        assertTrue(left + STRIP + WarpStripPlace.GAP <= 414, "its right edge at " + (left + STRIP) + ", alerts from 414");
+        assertTrue(left + STRIP + WarpStripPlace.GAP <= 414,
+                "its right edge at " + (left + STRIP) + ", alerts from 414");
         assertTrue(left >= 0, "still on the screen, at " + left);
     }
 

@@ -410,6 +410,8 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   bore is at most 4,000 quads, worked out on the processor for each picture. No object is made per frame. Buffers, the
   light volume and the targets are freed on a resource reload and on disconnect, and every OpenGL state a pass changes
   is put back. Nobody has measured it on a graphics card yet.
+- **The strip keeps clear.** On a small window the strip at the top was printed over the ship's alerts. `WarpStripPlace`
+  moves it left of them, and under them when the contact picture has the left side.
 - **The switches stay.** `-Dvoidcraft.warp.tunnel=off` turns the bore, its light, the shake and the kick off and leaves
   the strip and the sounds; `-Dvoidcraft.warp.visuals=off` turns off everything that is drawn.
   `-Dvoidcraft.warp.sky=plain` draws the shader-pack version without a pack, to look at it.
@@ -503,7 +505,8 @@ What still falls short, plainly.
   `WarpHazardHookTest`, `WarpHazardCatalogTest`, `NavMapCodecTest`, `CelestialSightingTest`, `WarpEmergencyTest`,
   Amendment 7's `WarpAudienceTest`, `WarpCrewTest`, `WarpHullsTest` and `WarpLeavingTest`, and Amendment 8's
   `WarpConductorTest`, `BoreViewTest`, `WarpSkyLookTest`, `BorePlainTest`, `WindowLightTest`, `WarpRoomLightTest`,
-  `AcrossTheJumpTest`, `FarPlaneTest`, `ViewscreenLifecycleIntegrationTest`, `ShipCrewCarrierTest`, `WarpSkyShaderResourceTest` and `WarpRoomPassTest`.
+  `AcrossTheJumpTest`, `FarPlaneTest`, `ViewscreenLifecycleIntegrationTest`, `ShipCrewCarrierTest`,
+  `WarpStripPlaceTest`, `WarpSkyShaderResourceTest` and `WarpRoomPassTest`.
 - Unit, Amendment 9: `WarpOnlookersTest`, `WarpCodecTest`, `WarpOutsideConductorTest`, `OutsideCubesTest`,
   `OutsideViewTest`, `OutsidePlainTest`, `ShotAwayHullsTest` and `WarpOutsideShaderResourceTest`. Live:
   `verification/warp-visuals/outside.py`.
