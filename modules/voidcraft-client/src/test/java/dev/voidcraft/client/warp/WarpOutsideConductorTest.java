@@ -129,6 +129,48 @@ class WarpOutsideConductorTest {
         assertEquals(0, outside.count(20));
     }
 
+    private static double most(float[] colour) {
+        return Math.max(colour[0], Math.max(colour[1], colour[2]));
+    }
+
+    /** The prototype has no other hull near the shot of a departure; the game has, and the watcher's own. */
+    @Test
+    void theShotOfADepartureLightsTheHullsBesideIt() {
+        WarpOutsideConductor outside = seen(EventKind.DEPART);
+        Frame f = outside.frame(0, S / 25, PLAIN);
+        double first = most(f.light);
+        assertTrue(first > 5, "0.04 s after the shot the light on a hull beside it is " + first);
+        for (int c = 0; c < 3; c++) {
+            assertEquals(f.shotColour[c] / most(f.shotColour), f.light[c] / first, 1e-5, "in the shot's own colour");
+        }
+        assertTrue(Math.abs(f.lightAt) <= f.size[2] && f.lightReach >= 120, "from where she was: " + f.lightAt);
+        assertTrue(outside.frame(0, S, PLAIN).lightAt > f.size[2], "and it goes the way she went");
+        double before = first;
+        for (long now = S / 20; now < WarpOutsideConductor.DEPART_NANOS; now += FRAME) {
+            double light = most(outside.frame(0, now, PLAIN).light);
+            assertTrue(light <= before + 1e-6, "it only gets weaker");
+            before = light;
+        }
+        assertTrue(before < .05, "and is gone when the picture ends: " + before);
+
+        double calm = 0;
+        double dim = 0;
+        for (AccessibilityConfig access : List.of(NO_MOTION, NO_FLASH)) {
+            double last = 0;
+            for (long now = 0; now < WarpOutsideConductor.DEPART_NANOS; now += FRAME) {
+                double light = most(outside.frame(0, now, access).light);
+                assertTrue(Math.abs(light - last) < .1, "with less motion or flash it comes and goes slowly: " + last
+                        + " to " + light);
+                last = light;
+                calm = access == NO_MOTION ? Math.max(calm, light) : calm;
+                dim = access == NO_FLASH ? Math.max(dim, light) : dim;
+            }
+            assertTrue(last < .05);
+        }
+        assertTrue(calm > .2 && calm < 2, "she goes into the light: " + calm);
+        assertTrue(dim > .1 && dim < 1, "no flash: " + dim);
+    }
+
     /** With reduced flash nothing gets brighter or darker quickly, from the first frame. */
     @Test
     void reducedFlashLimitsHowFastItsLightChanges() {
