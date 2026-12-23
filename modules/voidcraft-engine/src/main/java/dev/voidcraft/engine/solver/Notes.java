@@ -37,8 +37,8 @@ final class Notes {
         private double strongest = -1.0;
         private int giverRow;
         private int holderRow;
-        /** Whether a landing foot gave way here. */
-        boolean gear;
+        /** What was touched here, when that is more than a block. */
+        PatchKind kind;
 
         Spot(Touching pair, boolean firstGives) {
             this.pair = pair;
@@ -107,6 +107,24 @@ final class Notes {
     Spot spot(Touching pair, Mover owner, int x, int y, int z) {
         return spots.computeIfAbsent(new Side(pair, owner == pair.first(), owner.key(x >> 2, y >> 2, z >> 2)),
                 side -> new Spot(pair, side.firstGives()));
+    }
+
+    /** What a face of a shield pushed. It is told with the block of the other body on both sides. */
+    void shield(Faces.Face face, double push, PushSolve solve) {
+        Patches.Patch patch = face.patch;
+        boolean firstGives = patch.owner == patch.pair.first();
+        int number = 8 * face.shield.kind.ordinal() + face.face;
+        Spot spot = spots.computeIfAbsent(new Side(patch.pair, firstGives, -1L - number),
+                side -> new Spot(patch.pair, firstGives));
+        spot.kind = face.shield.kind;
+        double[] apart = solve.apart(patch.number, patch.holder.before, patch.owner.before);
+        double sliding = 0.0;
+        for (double speed : apart) {
+            sliding += speed * speed;
+        }
+        spot.push(push, patch.x, patch.y, patch.z, solve.normal[3 * patch.number], solve.normal[3 * patch.number + 1],
+                solve.normal[3 * patch.number + 2], Math.sqrt(Math.max(0.0, sliding - patch.closing * patch.closing)),
+                face.row, face.row);
     }
 
     void crushed(Spot spot, Mover owner, int x, int y, int z, double joules) {
@@ -195,7 +213,7 @@ final class Notes {
         BlockTypeId giver = materials.table.row(spot.giverRow).block();
         BlockTypeId holder = materials.table.row(spot.holderRow).block();
         LiveContact contact = spot.pair.contact;
-        PatchKind kind = spot.gear ? PatchKind.GEAR
+        PatchKind kind = spot.kind != null ? spot.kind
                 : contact.id.second().isEmpty() ? PatchKind.GROUND : PatchKind.HULL;
         return new ContactPatch(step, contact.id, kind,
                 new WorldPoint(spot.place[0] / spot.weight, spot.place[1] / spot.weight, spot.place[2] / spot.weight),

@@ -460,7 +460,7 @@ public final class EngineRegion {
             }
         }
         RegionSolver.Outcome outcome = solver.step(new RegionSolver.Input(step + 1, bodies.values(), pushes, changed,
-                taken, woken, restless, alone, lastId, input.rules(), limited));
+                taken, woken, restless, alone, lastId, input.rules(), limited, input.faces()));
         waiting = outcome.held();
         if (outcome.left().isEmpty() && outcome.held().containsValue(HeldReason.WORK_LIMIT)) {
             publish(outcome);
@@ -492,7 +492,7 @@ public final class EngineRegion {
         List<Change> changes = List.copyOf(between);
         between.clear();
         publish(outcome);
-        return new StepResult(view, changes, outcome.groups(), List.of());
+        return new StepResult(view, changes, outcome.groups(), outcome.faces());
     }
 
     /** Writes down what pushes on the bodies that went to rest now, and forgets it for those that woke. */
@@ -527,7 +527,8 @@ public final class EngineRegion {
 
     /**
      * One server tick: as many steps as the config says. A crash with more work than its share of the tick takes fewer
-     * of them, and all others notice nothing. When everybody has to wait there is no step at all.
+     * of them, and all others notice nothing. When everybody has to wait there is no step at all. What a shield may
+     * spend is for all of the steps together.
      *
      * <p>When a step fails, nothing of it is kept. Steps of this tick that were finished before it are handed out, so
      * that nobody misses what they changed, and the next tick begins with the step that failed; if that fails in the
@@ -536,11 +537,13 @@ public final class EngineRegion {
     public TickResult tick(StepInput input) {
         List<StepResult> steps = new ArrayList<>();
         solver.open();
+        StepInput now = input;
         for (int count = 0; count < config.stepsPerTick(); count++) {
             try {
-                StepResult result = step(input, true);
+                StepResult result = step(now, true);
                 if (result != null) {
                     steps.add(result);
+                    now = now.after(result.faces());
                 }
             } catch (RuntimeException failure) {
                 if (steps.isEmpty()) {
@@ -587,7 +590,8 @@ public final class EngineRegion {
     }
 
     private void publish() {
-        publish(new RegionSolver.Outcome(bodies, List.of(), List.of(), Map.of(), Map.of(), Map.of(), Map.of()));
+        publish(new RegionSolver.Outcome(bodies, List.of(), List.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                List.of()));
     }
 
     private void publish(RegionSolver.Outcome outcome) {

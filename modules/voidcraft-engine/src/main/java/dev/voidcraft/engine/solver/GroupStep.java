@@ -2,6 +2,7 @@ package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.CellSection;
@@ -12,6 +13,7 @@ import dev.voidcraft.engine.contact.EnergyLine;
 import dev.voidcraft.engine.contact.FirstTouch;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.contact.MarkedOverlap;
+import dev.voidcraft.engine.contact.PatchKind;
 import dev.voidcraft.engine.contact.PatchSum;
 import dev.voidcraft.engine.contact.StepLedger;
 import dev.voidcraft.engine.event.Change;
@@ -57,6 +59,8 @@ final class GroupStep {
     static final double STEEP = Math.sqrt(0.5);
     /** After so many looks at a pile in which two bodies were put back, all of them are. */
     private static final int PUT_BACK = 4;
+    /** So often the pushes are solved at most, until no shield face takes more than it has. */
+    private static final int MOST_ROUNDS = 16;
 
     private final long step;
     private final Set<BodyId> restless;
@@ -75,6 +79,8 @@ final class GroupStep {
     private List<Change> changes;
     /** The pieces that broke off and are bodies now. */
     private Breakup breakup;
+    /** Whether a shield held anybody in this step. */
+    private boolean shielded;
     /** Whether all of it went to rest at the end of the step. */
     boolean rests;
     /** How much of a step there is to do, and how much of it is left. It ends early when a block has to wait. */
@@ -203,6 +209,7 @@ final class GroupStep {
         if (tooMany) {
             return false;
         }
+        shieldsUp();
         feetOut();
         endMarks();
         changes = changes();
@@ -282,6 +289,24 @@ final class GroupStep {
         full = true;
     }
 
+    /** A shield face that ran out comes back when no ship is in the box any more. */
+    private void shieldsUp() {
+        for (Mover mover : movers) {
+            for (Shield shield : mover.shields) {
+                if (shield.down != 0 && pairs.stream().noneMatch(pair -> (pair.one == mover || pair.other == mover)
+                        && !(pair.contact == null ? giving.rule(pair.first(), pair.second())
+                        : pair.contact.answer.rule()).noShieldContact() && ship(pair.against(mover))
+                        && Faces.inside(mover, shield, pair.against(mover)))) {
+                    shield.down = 0;
+                }
+            }
+        }
+    }
+
+    private static boolean ship(Mover mover) {
+        return mover.body != null && !mover.gone && mover.body.kind() == BodyKind.HULL;
+    }
+
     /** The feet follow what goes away from them. Nobody is pushed by that. */
     private void feetOut() {
         for (Mover mover : movers) {
@@ -353,7 +378,8 @@ final class GroupStep {
      */
     private void rest() {
         boolean borne = pairs.stream().anyMatch(pair -> pair.contact != null && (pair.one.still || pair.other.still));
-        rests = breakup.pieces.isEmpty() && left == 0.0;
+        // A shield may go off at any moment, so nobody goes to sleep against one.
+        rests = breakup.pieces.isEmpty() && left == 0.0 && !shielded;
         for (Mover mover : movers) {
             if (!mover.still && !mover.gone) {
                 rests &= Rest.calm(mover, !restless.contains(mover.body.id()))
@@ -484,26 +510,30 @@ final class GroupStep {
             find(patches, dt);
         }
         Hooks hooks = new Hooks(giving);
+        Faces faces = new Faces();
         for (Touching pair : pairs) {
             hooks.add(pair, solve, dt);
         }
+        for (Touching pair : pairs) {
+            find(faces, pair, patches, solve);
+        }
         if (solve.count > 0) {
             patches.limit();
-            solve(all, solve, patches, hooks, dt);
+            solve(all, solve, patches, hooks, faces, dt);
         }
         for (Mover mover : all) {
             if (!mover.still) {
                 Mover.put(mover.after, mover.free.finish().velocity(), mover.free.finish().spin());
             }
         }
-        work(solve, patches, hooks, dt);
+        work(solve, patches, hooks, faces, dt);
         for (Mover mover : all) {
             if (!mover.still) {
                 move(mover);
             }
         }
         hooks.hook(patches.list);
-        contacts += patches.list.size() + hooks.pulls.size();
+        contacts += patches.list.size() + hooks.pulls.size() + faces.list.size();
         List<Patches.Giver> givers = patches.order;
         if (givers.stream().filter(giver -> giver.worked > 0.0).count() > room()) {
             // Maybe not all of them can go in this step. The last ones in cell order wait.
@@ -539,12 +569,29 @@ final class GroupStep {
             if (patches.list.size() > from) {
                 pair.touched = true;
                 if (pair.contact == null) {
-                    begin(pair, patches.begin(pair, from));
+                    begin(pair, patches.begin(pair, patches.list.subList(from, patches.list.size())));
                     again |= Giving.anyHolds(pair.contact.answer.rule());
                 }
             }
         }
         return again;
+    }
+
+    /** Finds the shield faces that one of two bodies crosses. A touch may begin with them. */
+    private void find(Faces faces, Touching pair, Patches patches, PushSolve solve) {
+        if (pair.one.shields.isEmpty() && pair.other.shields.isEmpty()) {
+            return;
+        }
+        int from = faces.list.size();
+        faces.add(pair, solve, (pair.contact != null ? pair.contact.answer.rule()
+                : giving.rule(pair.first(), pair.second())).noShieldContact());
+        if (faces.list.size() > from) {
+            pair.touched = true;
+            if (pair.contact == null) {
+                begin(pair, patches.begin(pair, faces.list.subList(from, faces.list.size()).stream()
+                        .map(face -> face.patch).toList()));
+            }
+        }
     }
 
     private void begin(Touching pair, Patches.Begin begin) {
@@ -553,7 +600,7 @@ final class GroupStep {
     }
 
     /** Solves the pushes, then again with what the blocks hold sideways, which depends on how hard they push. */
-    private void solve(Mover[] all, PushSolve solve, Patches patches, Hooks hooks, double dt) {
+    private void solve(Mover[] all, PushSolve solve, Patches patches, Hooks hooks, Faces faces, double dt) {
         double[] kilograms = new double[all.length];
         double[][] light = new double[all.length][];
         double[][] heavy = new double[all.length][];
@@ -565,7 +612,8 @@ final class GroupStep {
                 System.arraycopy(mover.before, 0, mover.after, 0, 6);
             }
         }
-        for (int round = 0; round < 3; round++) {
+        boolean again = true;
+        for (int round = 0; round < 3 || again && round < MOST_ROUNDS; round++) {
             for (Mover mover : all) {
                 if (!mover.still) {
                     int at = mover.index;
@@ -587,6 +635,7 @@ final class GroupStep {
                 hooks.hold(solve);
             }
             solve.solve(all, kilograms, light);
+            again = faces.limit(solve);
             push(all, solve, light, null, dt);
             for (Mover mover : all) {
                 if (!mover.still) {
@@ -711,7 +760,7 @@ final class GroupStep {
      * Works out what each push cost: its newton seconds times how fast the two closed there on average, or came apart
      * where a hook pulled.
      */
-    private void work(PushSolve solve, Patches patches, Hooks hooks, double dt) {
+    private void work(PushSolve solve, Patches patches, Hooks hooks, Faces faces, double dt) {
         int count = patches.list.size();
         double[] pressed = new double[count];
         double[] rubbed = new double[count];
@@ -735,6 +784,11 @@ final class GroupStep {
             plus += Math.max(0.0, pull.joules);
             minus += Math.min(0.0, pull.joules);
         }
+        faces.work(solve);
+        for (Faces.Face face : faces.list) {
+            plus += Math.max(0.0, face.joules);
+            minus += Math.min(0.0, face.joules);
+        }
         // Some pushes give a little back when a body turns. That comes off the others, so that the sum is right.
         double keep = plus + minus > 0.0 ? (plus + minus) / plus : 0.0;
         if (keep == 0.0) {
@@ -744,6 +798,10 @@ final class GroupStep {
             Patches.Patch patch = patches.list.get(at);
             work(solve, patch, hooks, keep * Math.max(0.0, pressed[at]), keep * Math.max(0.0, rubbed[at]), dt);
         }
+        for (Faces.Face face : faces.list) {
+            face.joules = keep * Math.max(0.0, face.joules);
+        }
+        shielded |= faces.pay(solve, notes);
         for (Hooks.Pull pull : hooks.pulls) {
             pull.joules = keep * Math.max(0.0, pull.joules);
             if (pull.creeps) {
@@ -783,7 +841,7 @@ final class GroupStep {
             // It goes in as far as it has room, and what is left after that crushes it.
             double way = pressed / push * dt;
             double foot = way <= giver.foot.left() ? pressed : pressed * giver.foot.left() / way;
-            spot.gear = true;
+            spot.kind = PatchKind.GEAR;
             notes.spend(EnergyLine.FOOT_OR_PAD, foot);
             giver.in = Math.max(giver.in, Math.min(way, giver.foot.left()));
             pressed -= foot;

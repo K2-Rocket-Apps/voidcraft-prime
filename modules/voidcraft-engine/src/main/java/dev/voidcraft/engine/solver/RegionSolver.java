@@ -14,6 +14,9 @@ import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.ContactGroup;
+import dev.voidcraft.engine.contact.FacePool;
+import dev.voidcraft.engine.contact.FaceSpent;
+import dev.voidcraft.engine.contact.PatchKind;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.event.WakeCause;
 import dev.voidcraft.engine.ground.GroundSource;
@@ -33,6 +36,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -60,6 +64,8 @@ public final class RegionSolver {
     private final WorkShares shares;
     private final Workers workers;
     private final CrashMemory memory;
+    /** The faces of shields and polarized plating that ran out, one bit each, while a ship is still in the box. */
+    private final Map<ShieldId, Integer> shieldsDown = new HashMap<>();
 
     public RegionSolver(RegionConfig config, MaterialTable table, GroundSource source) {
         this.materials = new Materials(table);
@@ -91,10 +97,15 @@ public final class RegionSolver {
      * @param alone    bodies that may coast: nobody is near, and nobody wants them awake
      * @param lastId   the highest number a body ever had; pieces that break off take the numbers after it
      * @param limited  whether the step is part of a tick, in which each crash may do only so much
+     * @param faces    what shields and polarized plating may spend
      */
     public record Input(long step, Collection<EngineBody> bodies, Map<BodyId, Outside> outside, Set<BodyId> changed,
             Map<BodyId, Set<BlockCell>> taken, Map<BodyId, WakeCause> woken, Set<BodyId> restless, Set<BodyId> alone,
-            long lastId, BreakRules rules, boolean limited) {
+            long lastId, BreakRules rules, boolean limited, List<FacePool> faces) {
+    }
+
+    /** One box around one body. */
+    private record ShieldId(BodyId body, PatchKind kind) {
     }
 
     /**
@@ -108,10 +119,11 @@ public final class RegionSolver {
      * @param fromContacts what contacts did to the speed of each body that touched something
      * @param left         how much of a step is still to be done for each body that took part, 0 when it finished one
      * @param held         the bodies that had to wait, and why: each is as it was, and so is all that was said of it
+     * @param faces        what shields and polarized plating spent
      */
     public record Outcome(Map<BodyId, EngineBody> bodies, List<Change> changes, List<ContactGroup> groups,
             Map<BodyId, List<OutsideTotal>> outside, Map<BodyId, List<ContactSpeedChange>> fromContacts,
-            Map<BodyId, Double> left, Map<BodyId, HeldReason> held) {
+            Map<BodyId, Double> left, Map<BodyId, HeldReason> held, List<FaceSpent> faces) {
     }
 
     /** A body and all others of its crash, in the order of their numbers. */
@@ -170,6 +182,7 @@ public final class RegionSolver {
         marks.forget(body.value());
         stands.forget(body);
         shares.forget(body.value());
+        shieldsDown.keySet().removeIf(id -> id.body().equals(body));
     }
 
     /** What is in a cell of a body, now that nothing moves. */
@@ -209,6 +222,9 @@ public final class RegionSolver {
         final Outside outside;
         final boolean changed;
         final Set<BlockCell> taken;
+        /** The boxes around it. Every try at the step starts from the same ones. */
+        final List<FacePool> pools;
+        final Map<PatchKind, Integer> down = new EnumMap<>(PatchKind.class);
         final int rank;
         final Reach reach;
         final boolean nearGround;
@@ -230,7 +246,7 @@ public final class RegionSolver {
         double due;
         double share;
 
-        Start(EngineBody body, Input input, int rank, GroundCells ground) {
+        Start(EngineBody body, Input input, int rank, GroundCells ground, Map<ShieldId, Integer> down) {
             this.origin = body;
             this.body = body;
             this.crash = rank;
@@ -241,7 +257,11 @@ public final class RegionSolver {
             this.taken = input.taken().getOrDefault(body.id(), Set.of());
             this.rank = rank;
             this.group = rank;
-            this.reach = Reach.of(body, outside, RegionConfig.STEP, true);
+            this.pools = input.faces().stream().filter(pool -> pool.body().equals(body.id()))
+                    .sorted(Comparator.comparing(FacePool::kind)).toList();
+            pools.forEach(pool -> this.down.put(pool.kind(),
+                    down.getOrDefault(new ShieldId(body.id(), pool.kind()), 0)));
+            this.reach = Reach.of(body, shields(), outside, RegionConfig.STEP, true);
             this.nearGround = !body.fixed() && reach.near(ground);
             // Somebody has to look whether she still hangs together.
             this.solved = !taken.isEmpty();
@@ -282,7 +302,7 @@ public final class RegionSolver {
 
         Coasts.Way way() {
             if (way == null) {
-                way = new Coasts.Way(body, outside, null);
+                way = new Coasts.Way(body, shields(), outside, null);
             }
             return way;
         }
@@ -293,8 +313,14 @@ public final class RegionSolver {
                     : new FreeMotion(body.motion(), body.mass(), seconds, outside, true).finish();
         }
 
+        private List<Shield> shields() {
+            return pools.stream().map(pool -> new Shield(pool, down.get(pool.kind()))).toList();
+        }
+
         Mover mover(EngineBody on) {
-            return new Mover(on, rank, outside, changed);
+            Mover mover = new Mover(on, rank, outside, changed);
+            mover.shields = shields();
+            return mover;
         }
 
         /** The body where it is now, as one that began the step where this one did. */
@@ -323,7 +349,7 @@ public final class RegionSolver {
         ranked.sort(BY_STATE);
         List<Start> starts = new ArrayList<>();
         for (EngineBody body : ranked) {
-            starts.add(new Start(body, input, starts.size(), cells));
+            starts.add(new Start(body, input, starts.size(), cells, shieldsDown));
         }
         wakeAsked(starts, input.woken());
         coast(starts, input, cells);
@@ -469,8 +495,13 @@ public final class RegionSolver {
 
     /** Wakes the bodies that coast and may touch something soon, and lets those coast that may. */
     private void coast(List<Start> starts, Input input, GroundCells cells) {
-        boolean lookAll = !input.changed().isEmpty() || !input.taken().isEmpty();
+        // The shields of somebody who is not stepped may go up from one step to the next.
+        boolean lookAll = !input.changed().isEmpty() || !input.taken().isEmpty()
+                || starts.stream().anyMatch(start -> start.idle && !start.pools.isEmpty());
         for (Start start : starts) {
+            if (start.coasts() && !start.pools.isEmpty()) {
+                wake(starts, start, WakeCause.CHANGED, new ArrayDeque<>());
+            }
             if (start.coasts() && (lookAll || start.body.coast().orElseThrow().untilLook() == 0)
                     && !clear(start, hookedTo(start, starts), starts, cells, true)) {
                 wake(starts, start, WakeCause.CONTACT, new ArrayDeque<>());
@@ -489,7 +520,8 @@ public final class RegionSolver {
             // Looking at every place on the way costs more than a step, so it is done once a second at most.
             boolean thorough = start.body.finishedSteps() % Coasts.LOOK == 0;
             for (int at = 0; coasts.isPresent() && at < all.size(); at++) {
-                all.get(at).way = new Coasts.Way(all.get(at).body, all.get(at).outside, coasts.get().get(at));
+                all.get(at).way = new Coasts.Way(all.get(at).body, List.of(), all.get(at).outside,
+                        coasts.get().get(at));
             }
             if (coasts.isPresent() && all.stream().allMatch(one -> clear(one, all, starts, cells, thorough))) {
                 for (int at = 0; at < all.size(); at++) {
@@ -503,7 +535,7 @@ public final class RegionSolver {
         long number = start.body.id().value();
         return !start.idle && start.woke == null && !start.solved && !start.changed && start.due == 1.0
                 && input.alone().contains(start.body.id()) && !start.outside.pushes()
-                && start.body.feet().values().stream().allMatch(foot -> foot.in() == 0.0)
+                && start.pools.isEmpty() && start.body.feet().values().stream().allMatch(foot -> foot.in() == 0.0)
                 && book.onlyHooked(number) && !marks.about(number);
     }
 
@@ -545,7 +577,7 @@ public final class RegionSolver {
             if (other != null) {
                 b.look(other.way().at(seconds));
             }
-            if (inEachOther(a, b)) {
+            if (inEachOther(a, b) || other != null && Faces.touch(a, b)) {
                 return false;
             }
         }
@@ -607,8 +639,8 @@ public final class RegionSolver {
             more = false;
             for (Start held : starts) {
                 for (Start other : starts) {
-                    if (held.why == HeldReason.GROUND_UNKNOWN && !other.held && !other.idle && other.reach.meets(held.reach)
-                            && touches(other, held, cells)) {
+                    if (held.why == HeldReason.GROUND_UNKNOWN && !other.held && !other.idle
+                            && other.reach.meets(held.reach) && touches(other, held, cells)) {
                         hold(starts, other.crash);
                         more = true;
                     }
@@ -655,7 +687,7 @@ public final class RegionSolver {
             if (other != null) {
                 b.look(other.at(seconds));
             }
-            if (inEachOther(a, b)) {
+            if (inEachOther(a, b) || Faces.touch(a, b)) {
                 return true;
             }
         }
@@ -758,7 +790,8 @@ public final class RegionSolver {
                         || other.held) && !(one.held && other.held) && !(one.idle && other.idle)
                         && ends.containsKey(one)
                         && ends.containsKey(other) && around(one, ends.get(one)).meets(around(other, ends.get(other)))
-                        && inEachOther(ends.get(one), ends.get(other))) {
+                        && (inEachOther(ends.get(one), ends.get(other))
+                        || Faces.touch(ends.get(one), ends.get(other)))) {
                     any = true;
                     done.remove(one.group);
                     done.remove(other.group);
@@ -776,7 +809,7 @@ public final class RegionSolver {
 
     /** A box round a body at the end of the step. */
     private static Reach around(Start start, Mover end) {
-        return start.coasts() ? start.reach : Reach.of(end.body, Outside.NONE, 0.0, false);
+        return start.coasts() ? start.reach : Reach.of(end.body, end.shields, Outside.NONE, 0.0, false);
     }
 
     private Outcome outcome(Input input, List<Start> starts, Map<Integer, GroupStep> done) {
@@ -895,7 +928,7 @@ public final class RegionSolver {
             }
         }
         groups.sort(Comparator.comparing(group -> group.bodies().get(0)));
-        return new Outcome(bodies, changes, groups, outside, fromContacts, left, held);
+        return new Outcome(bodies, changes, groups, outside, fromContacts, left, held, faces(starts, done));
     }
 
     /** Counts what each crash did, and which pieces belong to it now. */
@@ -934,6 +967,29 @@ public final class RegionSolver {
             }
             shares.did(before, after, work, changed, blocks, crash.get(0).share * RegionConfig.STEP, limited);
         }
+    }
+
+    /** What every box spent. Remembers the faces that ran out; one that nobody is near is forgotten. */
+    private List<FaceSpent> faces(List<Start> starts, Map<Integer, GroupStep> done) {
+        List<FaceSpent> spent = new ArrayList<>();
+        for (Start start : starts) {
+            if (start.idle || start.held || start.share == 0.0 && !start.solved) {
+                continue;
+            }
+            shieldsDown.keySet().removeIf(id -> id.body().equals(start.body.id()));
+            Mover mover = start.solved ? done.get(start.group).mover(start.rank) : null;
+            for (Shield shield : mover == null ? List.<Shield>of() : mover.shields) {
+                FaceSpent told = shield.told(mover);
+                if (told != null) {
+                    spent.add(told);
+                }
+                if (shield.down != 0 && !mover.gone) {
+                    shieldsDown.put(new ShieldId(start.body.id(), shield.kind), shield.down);
+                }
+            }
+        }
+        spent.sort(Comparator.comparing(FaceSpent::body).thenComparing(FaceSpent::kind));
+        return spent;
     }
 
     /** Gives the pieces that broke off in this step their numbers: by the body they come off, then by their cells. */

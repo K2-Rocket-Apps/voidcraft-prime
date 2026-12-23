@@ -35,7 +35,7 @@ class RememberedFieldsTest {
         // Handed over at the start: materials, source, config and workers. Remembered: the rest, and memory writes it
         // down and reads it back.
         keeps(RegionSolver.class, "materials", "source", "config", "book", "marks", "ground", "stands",
-                "shares", "workers", "memory");
+                "shares", "workers", "memory", "shieldsDown");
         // The last three are only used within one tick.
         keeps(WorkShares.class, "config", "book", "accounts", "together", "leftBehind", "blocksLeft", "share", "used");
         keeps(WorkShares.Account.class, "owed", "toWrite", "changed", "calm");

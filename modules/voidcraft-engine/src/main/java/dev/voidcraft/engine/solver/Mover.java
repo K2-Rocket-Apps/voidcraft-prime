@@ -44,6 +44,8 @@ final class Mover {
     final double[] r = {1, 0, 0, 0, 1, 0, 0, 0, 1};
     final double[] pivot = new double[3];
     final double[] centre = new double[3];
+    /** The boxes around it whose faces hold others out. */
+    List<Shield> shields = List.of();
     /** Speed and spin at the start of this part of the step, kicks included, and at its end. */
     final double[] before = new double[6];
     final double[] after = new double[6];
