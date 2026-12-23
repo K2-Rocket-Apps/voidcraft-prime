@@ -1,6 +1,11 @@
 package dev.voidcraft.client.viewscreen;
 
-/** What the picture of a ship's exterior camera is made of, by the player's graphics. */
+/**
+ * What the picture of a ship's exterior camera is made of, by the player's graphics. Fabulous graphics and a shader
+ * pack put a frame together from buffers of their own, and a second world drawn before that frame is done goes into
+ * them: under Fabulous over the player's picture (ADR-0065 D4), under a pack it leaves the whole screen black. The sky
+ * touches none of those buffers, and at warp the sky is what there is to see.
+ */
 public enum ExteriorPicture {
     /** The world as the camera sees it. */
     WORLD,
@@ -15,6 +20,9 @@ public enum ExteriorPicture {
      * @param atWarp whether the crew are shown a warp
      */
     public static ExteriorPicture of(boolean fabulous, boolean shaderPack, boolean atWarp) {
-        return fabulous ? NONE : WORLD;
+        if (!fabulous && !shaderPack) {
+            return WORLD;
+        }
+        return atWarp ? SKY : NONE;
     }
 }

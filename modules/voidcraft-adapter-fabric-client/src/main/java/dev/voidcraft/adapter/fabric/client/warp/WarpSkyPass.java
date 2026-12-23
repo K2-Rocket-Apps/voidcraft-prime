@@ -62,8 +62,9 @@ final class WarpSkyPass {
      */
     static void draw(WarpConductor.Frame frame, long ship, Matrix4f pose, Matrix4f projection, boolean fancy) {
         boolean secondary = RenderPass.secondary();
+        // A viewscreen's picture is the mod's own, and no pack's.
         WarpSkyLook look = WarpSkyLook.of(frame.shown, WarpShaders.sky() != null && !PLAIN,
-                SpaceVisualSettings.shaderPackActive(), secondary, fancy);
+                !secondary && SpaceVisualSettings.shaderPackActive(), secondary, fancy);
         if (look.kind() == WarpSkyLook.Kind.NONE) {
             return;
         }

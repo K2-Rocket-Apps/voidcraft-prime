@@ -163,8 +163,9 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
             drawStaticNoise(graphics, x, y, menu.viewKey());
         }
         if (!ViewscreenRenderer.supported() && !staticTreatment) {
-            // Fabulous graphics: no exterior pass can be kept off the player's own image (ADR-0065 D4).
-            graphics.drawCenteredString(font, Component.translatable("voidcraft.viewscreen.fabulous"),
+            // No exterior pass can be kept off the player's own image (ADR-0065 D4): say whose doing it is.
+            graphics.drawCenteredString(font, Component.translatable(Minecraft.useShaderTransparency()
+                    ? "voidcraft.viewscreen.fabulous" : "voidcraft.viewscreen.shader_pack"),
                     leftPos + imageWidth / 2, y + viewHeight / 2 + 8, 0xFFFFC060);
         }
         if (texture.isEmpty()) {

@@ -24,6 +24,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.DimensionRenderingRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -85,11 +86,22 @@ public final class SpaceSkyRenderer {
     }
 
     private static void render(WorldRenderContext context) {
-        if (context.world() == null || context.matrixStack() == null || context.camera() == null) {
-            return;
+        if (context.world() != null && context.matrixStack() != null && context.camera() != null) {
+            render(context.world(), context.matrixStack(), context.projectionMatrix(), context.tickDelta());
         }
+    }
+
+    /**
+     * Draws the sky of space, and the crew's warp over it, into the target that is bound.
+     *
+     * @param world the level
+     * @param poses the view's rotation
+     * @param projection the picture's projection
+     * @param tickDelta how far the frame is into its tick
+     */
+    public static void render(ClientLevel world, PoseStack poses, Matrix4f projection, float tickDelta) {
         try {
-            draw(context);
+            draw(world, poses, projection, tickDelta);
         } catch (RuntimeException failure) {
             if (!failedOnce) {
                 failedOnce = true;
@@ -98,10 +110,10 @@ public final class SpaceSkyRenderer {
         }
     }
 
-    private static void draw(WorldRenderContext context) {
+    private static void draw(ClientLevel world, PoseStack poses, Matrix4f projection, float tickDelta) {
         Minecraft client = Minecraft.getInstance();
         boolean fancy = client.options.graphicsMode().get() != GraphicsStatus.FAST;
-        OptionalDouble usableFov = SkySettings.verticalFovOf(context.projectionMatrix().m11());
+        OptionalDouble usableFov = SkySettings.verticalFovOf(projection.m11());
         if (usableFov.isEmpty()) {
             // The first frame after logging in straight into this dimension has a NaN projection. There is nothing to
             // draw against, the next frame has a real one, and that is not worth a stack trace; but a projection that
@@ -116,9 +128,8 @@ public final class SpaceSkyRenderer {
         SkySettings settings = SkySettings.from(AccessibilityHolder.get(), fancy, RenderPass.secondary(),
                 usableFov.getAsDouble(), Math.max(1, RenderPass.viewportHeightPixels()));
         SkyScene.Frame frame = SCENES.frame(SkyProjectionClientState.current(), settings);
-        double seconds = (context.world().getGameTime() + (double) context.tickDelta()) / 20.0;
+        double seconds = (world.getGameTime() + (double) tickDelta) / 20.0;
 
-        PoseStack poses = context.matrixStack();
         poses.pushPose();
         try {
             RenderSystem.enableBlend();
@@ -158,7 +169,7 @@ public final class SpaceSkyRenderer {
             // order: the bodies the sky did not present come before the presented ones (behind them) and every other
             // glyph after, so each run of glyphs between two celestials is one batch drawn in its place.
             List<SkyDraw> glyphs = new ArrayList<>();
-            CelestialPass celestials = new CelestialPass(pose, settings, frame, viewCone(pose, context));
+            CelestialPass celestials = new CelestialPass(pose, settings, frame, viewCone(pose, projection));
             for (int i = emitted; i < draws.size(); i++) {
                 SkyDraw draw = draws.get(i);
                 if (draw instanceof SkyDraw.Celestial celestial) {
@@ -175,7 +186,7 @@ public final class SpaceSkyRenderer {
             celestials.finish(SkyProjectionClientState.current());
             glyphs(buffer, tesselator, pose, glyphs, basis, seconds);
             // Issue #43, ADR-0171 D9: the crew's warp over the sky, from the warp records alone.
-            dev.voidcraft.adapter.fabric.client.warp.WarpClient.drawSky(pose, context.projectionMatrix());
+            dev.voidcraft.adapter.fabric.client.warp.WarpClient.drawSky(pose, projection);
         } finally {
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             RenderSystem.depthMask(true);
@@ -231,8 +242,8 @@ public final class SpaceSkyRenderer {
      * unprojected through the whole projection. Vanilla multiplies the hurt tilt, the view bob and the nausea spin and
      * stretch into the projection, so reading only its two scales could cull a body at the edge of a distorted view.
      */
-    private static Optional<ViewCone> viewCone(Matrix4f view, WorldRenderContext context) {
-        Matrix4f inverse = new Matrix4f(context.projectionMatrix());
+    private static Optional<ViewCone> viewCone(Matrix4f view, Matrix4f projection) {
+        Matrix4f inverse = new Matrix4f(projection);
         if (!Float.isFinite(inverse.determinant()) || inverse.determinant() == 0.0f) {
             return Optional.empty();
         }

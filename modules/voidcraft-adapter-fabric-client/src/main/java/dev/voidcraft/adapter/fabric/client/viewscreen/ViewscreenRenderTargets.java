@@ -375,9 +375,9 @@ public final class ViewscreenRenderTargets {
         boolean completed = false;
         try {
             if (!ViewscreenWorldRenderer.render(working, candidate.pose, fov, partialTick)) {
-                // Nothing was drawn (Fabulous graphics, or no level): the panel shows its status field rather
-                // than an image left over from before. The attempt still counts, so it is not retried every
-                // frame.
+                // Nothing was drawn (Fabulous graphics, a shader pack, or no level): the panel shows its status
+                // field rather than an image left over from before. The attempt still counts, so it is not
+                // retried every frame.
                 slot.ready = false;
                 scheduler.rendered(index, frame, now, 0L);
                 return;

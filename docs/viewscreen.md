@@ -230,6 +230,13 @@ beams, your own torpedoes and their trails, impacts, shield ripples, point-defen
 through a post chain the redirect cannot reach. The panel shows its status field, and the full-screen
 view says *Exterior view unavailable under Fabulous graphics*. Use Fancy or Fast.
 
+**Shader packs.** With an Iris shader pack in use the pass does not run either: Iris builds the player's own frame
+inside `renderLevel`, and a nested call ended that frame early and left the whole screen black. The full-screen view
+says *Exterior view unavailable with a shader pack*.
+
+**At warp, under either,** the screens do show a picture: the sky and the bore, without ships or blocks
+(`ExteriorPicture`, ADR-0171 Amendment 8). That needs no level pass.
+
 ## The tactical picture on the screen
 
 The main viewscreen shows the ship's **Tactical seat's own picture**

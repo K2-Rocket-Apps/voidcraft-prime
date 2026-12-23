@@ -11,10 +11,16 @@ import dev.voidcraft.adapter.fabric.client.mixin.LevelRendererAccessor;
 import dev.voidcraft.adapter.fabric.client.mixin.RenderSystemAccessor;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.render.SecondaryPassVisibility;
+import dev.voidcraft.adapter.fabric.client.space.SpaceSkyRenderer;
+import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
+import dev.voidcraft.adapter.fabric.space.SpaceDimension;
+import dev.voidcraft.client.viewscreen.ExteriorPicture;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import java.util.Queue;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -65,10 +71,21 @@ final class ViewscreenWorldRenderer {
      * under Fabulous the viewscreen shows its status field and says why (ADR-0065 D4) rather than
      * compositing a hull camera over the player's view.
      *
-     * @return false under Fabulous graphics
+     * <p>An Iris shader pack is the same case: Iris builds the player's frame inside {@code renderLevel},
+     * and a nested call starts and ends that frame a second time, which left the whole screen black. At
+     * warp both show the sky and the bore instead, which need no level pass (ADR-0171 Amendment 8).
+     *
+     * @return what a picture is made of under the player's graphics
      */
+    static ExteriorPicture picture() {
+        ClientLevel level = Minecraft.getInstance().level;
+        return ExteriorPicture.of(Minecraft.useShaderTransparency(), SpaceVisualSettings.shaderPackActive(),
+                level != null && level.dimension().equals(SpaceDimension.LEVEL) && WarpClient.frame().shown);
+    }
+
+    /** @return whether there is a picture to draw at all */
     static boolean supported() {
-        return !Minecraft.useShaderTransparency();
+        return picture() != ExteriorPicture.NONE;
     }
 
     /**
@@ -82,7 +99,9 @@ final class ViewscreenWorldRenderer {
      */
     static boolean render(RenderTarget target, ViewscreenPose pose, double fovDegrees, float partialTick) {
         Minecraft client = Minecraft.getInstance();
-        if (client.level == null || client.player == null || !supported() || RenderPass.secondary()) {
+        ExteriorPicture picture = picture();
+        if (client.level == null || client.player == null || picture == ExteriorPicture.NONE
+                || RenderPass.secondary()) {
             return false;
         }
         // The same far plane as the player's own view. A shorter one clipped the ground well
@@ -113,7 +132,6 @@ final class ViewscreenWorldRenderer {
         profiler.push("visibility");
         VISIBILITY.enter(visibilityFields, pose.eye().x(), pose.eye().y(), pose.eye().z());
         profiler.pop();
-        RenderPass.enterSecondary(target);
         boolean drawn = false;
         try {
             RenderSystem.disableScissor();
@@ -126,6 +144,9 @@ final class ViewscreenWorldRenderer {
             // nested LevelRenderer pass or that pass paints Minecraft's main target and leaves
             // this retained viewscreen image at its clear colour.
             target.bindWrite(true);
+            // Named after the target is bound: Iris asks at every bind whether it is the player's own picture, which
+            // the pass answers with this one, and would draw the sky with the pack's shaders.
+            RenderPass.enterSecondary(target);
             RenderSystem.setProjectionMatrix(SECONDARY_PROJECTION, VertexSorting.DISTANCE_TO_ORIGIN);
             // The view rotation goes on the pose stack, as vanilla's GameRenderer puts it there
             // before its own call: renderLevel uses this stack as terrain's model-view matrix, so
@@ -138,6 +159,13 @@ final class ViewscreenWorldRenderer {
                     SECONDARY_CAMERA.rotation(), SECONDARY_VIEW_ROTATION));
             RenderSystem.setInverseViewRotationMatrix(
                     SECONDARY_INVERSE_VIEW_ROTATION.set(SECONDARY_POSES.last().normal()).invert());
+            if (picture == ExteriorPicture.SKY) {
+                RenderSystem.clearColor(0.0f, 0.0f, 0.0f, 0.0f);
+                RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX);
+                SpaceSkyRenderer.render(client.level, SECONDARY_POSES, SECONDARY_PROJECTION, partialTick);
+                drawn = true;
+                return true;
+            }
             profiler.push("cull_frustum");
             client.levelRenderer.prepareCullFrustum(
                     SECONDARY_POSES, SECONDARY_CAMERA.getPosition(), SECONDARY_PROJECTION);
@@ -272,6 +300,8 @@ final class ViewscreenWorldRenderer {
         }
 
         private void restore() {
+            // By its own method first, so that Iris knows the player's picture is the one being drawn again.
+            Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
             GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
             GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
             RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);

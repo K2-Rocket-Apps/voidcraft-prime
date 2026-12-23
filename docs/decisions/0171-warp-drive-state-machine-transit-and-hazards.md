@@ -406,7 +406,10 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   grain. It goes to the pack as lightning, which a pack draws unlit; as plain sky a pack paints its own sky over it.
   The pack may still lay its own clouds or bloom on top. The room pass is left out there and with Fast graphics. The
   light map carries a little of the bore's two colours instead, the same all over her rooms; a shader pack may light
-  them in its own way.
+  them in its own way. Her viewscreens show the sky and the bore as the shader draws them, without ships or blocks
+  (`ExteriorPicture`): their pictures are the mod's own, not the pack's. The world cannot be drawn into them under a
+  pack, which is why they show their status when she is not at warp; until now it was drawn, and the whole screen went
+  black while one was in view. Fabulous graphics are the same case, and show the same.
 - **What it costs is bounded.** One full-screen pass, 46 wall steps a pixel at the most, 18 with Fast; the smoothing
   of slow slanted edges is a second pass of at most nine reads a pixel, only in transit, and not with Fast. The plain
   bore is at most 4,000 quads, worked out on the processor for each picture. No object is made per frame. Buffers, the
