@@ -33,6 +33,8 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.storage.ChunkStorage;
+import net.minecraft.world.level.chunk.storage.IOWorker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -157,6 +159,17 @@ class ChunkMapUnloadPaceContractTest {
         }
     }
 
+    @InTheGame
+    @DisplayName("a flush takes up and saves every chunk nobody holds, however many there are")
+    void aFlushSavesEverything() throws Exception {
+        Chunks chunks = new Chunks();
+        for (int i = 0; i < 5_000; i++) {
+            chunks.letGoOf(i, finished());
+        }
+        chunks.flush();
+        assertEquals(0, chunks.left(), "chunks a flush left unsaved");
+    }
+
     private static final BooleanSupplier IN_TIME = () -> true;
     private static final BooleanSupplier LATE = () -> false;
 
@@ -194,6 +207,9 @@ class ChunkMapUnloadPaceContractTest {
             set("visibleChunkMap", new Long2ObjectLinkedOpenHashMap<>());
             set("pendingUnloads", new Long2ObjectLinkedOpenHashMap<>());
             set("unloadQueue", new ConcurrentLinkedQueue<>());
+            var disk = IOWorker.class.getDeclaredConstructor(Path.class, boolean.class, String.class);
+            disk.setAccessible(true);
+            field(ChunkStorage.class, "worker").set(map, disk.newInstance(folder, false, "chunks"));
         }
 
         /** The last ticket on a chunk is gone. */
@@ -208,6 +224,12 @@ class ChunkMapUnloadPaceContractTest {
             var tick = ChunkMap.class.getDeclaredMethod("tick", BooleanSupplier.class);
             tick.setAccessible(true);
             tick.invoke(map, hasMoreTime);
+        }
+
+        private void flush() throws ReflectiveOperationException {
+            var save = ChunkMap.class.getDeclaredMethod("saveAllChunks", boolean.class);
+            save.setAccessible(true);
+            save.invoke(map, true);
         }
 
         /** Chunks nobody holds that have not been taken up yet. */
