@@ -667,6 +667,149 @@ class HullDefenseIntegrationTest {
         assertTrue(sealed(rig, holed), "and after a restart: " + standing(rig, holed));
     }
 
+    /**
+     * A chest, a fence or a torch put into a field's cell does not close the hole: air goes out past it. The field
+     * makes way for it but keeps the cell, and the plate is still owed, so when it is gone the field stands again. It
+     * is the same when it was put there while she was unloaded. Plating closes the cell, and that ends both.
+     */
+    @Test
+    void whatLetsAirPastInAFieldsCellIsNoRepair() {
+        Rig rig = new Rig("strake");
+        ScenarioHarness h = rig.harness;
+        List<BlockCell> taken = holeIntoARoom(rig);
+        rig.run(120, () -> sealed(rig, taken));
+        assertTrue(sealed(rig, taken), "a field holds the hole: " + rig.report().fields());
+        assertEquals(taken.size(), owedAt(rig, taken), "every plate is owed");
+
+        for (String leaky : List.of("chest", "oak_fence", "torch")) {
+            BlockTypeId put = new BlockTypeId("minecraft", leaky);
+            taken.forEach(cell -> rig.flood(cell, put));
+            rig.run(40, () -> false);
+            assertEquals(java.util.Collections.nCopies(taken.size(), put), standing(rig, taken),
+                    "a player's block is left standing");
+            assertEquals(taken.size(), owedAt(rig, taken), leaky + " is not a rebuild: the plates are still owed");
+            assertTrue(taken.stream().allMatch(cell -> rig.fields().ownsHole(rig.ship, cell)),
+                    leaky + " is not a repair: the field keeps the cells");
+            assertTrue(rig.fields().presentation(rig.ship).orElseThrow().fields().stream()
+                    .noneMatch(field -> taken.stream().anyMatch(field.cells()::containsKey)),
+                    "no field is drawn over it");
+            assertEquals(1, rig.report().warnings().stream().filter(warning -> warning.contains(put.toString()))
+                    .count(), "the crew are told once what keeps the field open: " + rig.report().warnings());
+
+            taken.forEach(cell -> rig.flood(cell, BlockTypeId.AIR));
+            rig.run(40, () -> sealed(rig, taken));
+            assertTrue(sealed(rig, taken), "with the " + leaky + " gone the field stands again: "
+                    + standing(rig, taken) + " " + rig.report().fields());
+            assertEquals(taken.size(), owedAt(rig, taken), "and the plates are still owed");
+            rig.run(20, () -> false);
+            assertTrue(h.gas.statuses(rig.ship).values().stream().noneMatch(room -> room.breached()),
+                    "and no room of hers is open to space");
+        }
+
+        // Blown away from inside her room, where no field is in the way: the damage engine's own removal tells no
+        // structure listener, and the field takes the cell back all the same.
+        var rooms = h.atmosphere.published(rig.ship).orElseThrow().lookup();
+        BlockCell behind = taken.stream().map(cell -> cell.offset(1, 0, 0))
+                .filter(cell -> rooms.compartmentAt(cell).isPresent()).findFirst().orElseThrow();
+        BlockCell chest = behind.offset(-1, 0, 0);
+        rig.flood(chest, new BlockTypeId("minecraft", "chest"));
+        rig.run(20, () -> false);
+        rig.blast(behind, ShieldRegion.STARBOARD, 400, 1);
+        rig.run(60, () -> rig.at(chest).equals(HullFieldTypes.BREACH_FIELD_BLOCK));
+        assertEquals(HullFieldTypes.BREACH_FIELD_BLOCK, rig.at(chest), "the field is back where the chest was: "
+                + rig.outcomes);
+
+        // It is put there while she is unloaded: the field system that restores her ledger still holds the cells.
+        dev.voidcraft.model.hullfield.HullFieldSnapshot stored = rig.fields().snapshot(rig.ship).orElseThrow();
+        HullFieldSystem restarted = dev.voidcraft.bootstrap.defense.HullFieldWiring.compose(h.world.directory(),
+                h.world.blocks(), h.registry, h.hullShells, h.allocation, h.helm, h.shields, h.shieldPower,
+                h.propulsion, h.atmosphere);
+        restarted.install(stored);
+        unseen(rig, taken, new BlockTypeId("minecraft", "chest"));
+        step(rig, restarted, 20);
+        assertTrue(taken.stream().allMatch(cell -> restarted.ownsHole(rig.ship, cell)), "after a restart as well");
+        unseen(rig, taken, BlockTypeId.AIR);
+        for (BlockCell cell : taken) {
+            restarted.onStructureChanged(new dev.voidcraft.model.block.ShipStructureChange(rig.handle(),
+                    dev.voidcraft.model.space.BlockRegion.of(cell),
+                    dev.voidcraft.model.block.StructureChangeKind.BLOCKS_REMOVED, h.tick(), Optional.empty()));
+        }
+        step(rig, restarted, 20);
+        assertTrue(sealed(rig, taken), "and it stands again: " + standing(rig, taken));
+
+        // Plating closes the cells: the field gives them up and nothing is owed, as before.
+        taken.forEach(cell -> rig.flood(cell, new BlockTypeId("voidcraft", "hull_plating")));
+        rig.run(40, () -> false);
+        assertEquals(0, owedAt(rig, taken), "plating is the rebuild");
+        assertTrue(taken.stream().noneMatch(cell -> rig.fields().ownsHole(rig.ship, cell)), "and the repair");
+    }
+
+    /** A hole a chest stood in while it waited for a field is still waiting, and is sealed once the chest is gone. */
+    @Test
+    void aHoleAChestStoodInIsSealedOnceTheChestIsGone() {
+        Rig rig = new Rig("strake");
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        BlockCell aim = rig.faceCell(ShieldRegion.STARBOARD);
+        java.util.Set<BlockCell> built = new java.util.HashSet<>(rig.harness.world.placedBlocks(rig.ship).keySet());
+        rig.lowerShields();
+        // With no shell to judge it by, no field takes the hole yet, and the chests are in it first.
+        rig.harness.hullShells.forget(rig.ship);
+        rig.blast(aim, ShieldRegion.STARBOARD, 6_000, 1);
+        List<BlockCell> holed = built.stream().filter(cell -> rig.at(cell).equals(BlockTypeId.AIR)).toList();
+        assertFalse(holed.isEmpty(), "the blast holed her skin: " + rig.outcomes);
+        holed.forEach(cell -> rig.flood(cell, new BlockTypeId("minecraft", "chest")));
+        rig.run(600, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        rig.run(100, () -> false);
+        holed.forEach(cell -> rig.flood(cell, BlockTypeId.AIR));
+        rig.run(200, () -> sealed(rig, holed));
+        assertTrue(sealed(rig, holed), "sealed once the chests were gone: " + standing(rig, holed) + " fields "
+                + rig.report().fields() + " warnings " + rig.report().warnings());
+    }
+
+    /** Holes her starboard side where a room lies behind the plating, and answers the cells the blast took. */
+    private static List<BlockCell> holeIntoARoom(Rig rig) {
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        rig.lowerShields();
+        ModelVector out = ShieldRegion.STARBOARD.outwardAxis();
+        var rooms = rig.harness.atmosphere.published(rig.ship).orElseThrow().lookup();
+        BlockCell aim = rig.shell().cells().stream()
+                .filter(cell -> rig.shell().sectionOf(cell) == ShieldRegion.STARBOARD)
+                .filter(cell -> SKIN.contains(rig.at(cell)))
+                .filter(cell -> rooms.compartmentAt(
+                        cell.offset((int) -out.x(), (int) -out.y(), (int) -out.z())).isPresent())
+                .min(Comparator.comparingInt(BlockCell::y).thenComparingInt(BlockCell::z)).orElseThrow();
+        java.util.Set<BlockCell> built = new java.util.HashSet<>(rig.harness.world.placedBlocks(rig.ship).keySet());
+        rig.blast(aim, ShieldRegion.STARBOARD, 6_000, 1);
+        List<BlockCell> taken = built.stream().filter(cell -> hole(rig.at(cell))).toList();
+        assertFalse(taken.isEmpty(), "the blast holed her: " + rig.outcomes);
+        return taken;
+    }
+
+    /** How many of these cells the Damage Control list has work for. */
+    private static long owedAt(Rig rig, List<BlockCell> cells) {
+        return cells.stream().filter(rig.harness.repairs.destroyedBlockCells(rig.ship)::contains).count();
+    }
+
+    /** Changes cells as a world does that nobody has loaded: no system hears of it. */
+    private static void unseen(Rig rig, List<BlockCell> cells, BlockTypeId type) {
+        assertTrue(rig.harness.world.blocks().commitWithoutStructureNotification(
+                new dev.voidcraft.model.block.BlockMutationPlan(rig.handle(),
+                        new dev.voidcraft.model.block.PlanId(unseenPlans++), cells.stream()
+                                .map(cell -> (BlockMutation) new BlockMutation.SetBlock(cell, type)).toList()))
+                .isAvailable());
+    }
+
+    private static long unseenPlans = 9_100_000L;
+
+    private static void step(Rig rig, HullFieldSystem fields, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            rig.harness.step(null);
+            fields.declareDemand(rig.handle(), rig.harness.tick());
+            fields.step(rig.handle(), rig.harness.tick());
+            fields.commit(rig.harness.tick());
+        }
+    }
+
     private static final BlockTypeId WATER = new BlockTypeId("minecraft", "water");
 
     /** What gets into a hole by itself, and does not close it. */
