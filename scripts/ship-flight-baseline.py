@@ -55,7 +55,7 @@ CASTS = {
     "tow-runner-endeavour": ("tow cast runner=endeavour at {at}", "Endeavour"),  # plating where her shields were
     "capture-corvette": ("capture cast at {at}", "Corvette"),
     "capture-endeavour": ("capture cast at {at}", "Endeavour"),
-    "capture-strake": ("capture cast capturer=strake at {at}", "Strake"),
+    "capture-strake": ("capture cast capturer=strake at {at}", "USS Strake"),
     # Not from the dogfight: it has no raider until the Resolute has flown and stopped, which in space she never does.
     "damage-control-resolute": ("damage-control {at}", "Resolute"),
     "damage-control-raider": ("damage-control {at}", "Raider"),
