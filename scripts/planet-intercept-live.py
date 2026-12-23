@@ -51,7 +51,9 @@ _spec.loader.exec_module(smoke)
 REPORT = ROOT / "build/reports/runtime/planet-intercept"
 smoke.REPORT = REPORT
 smoke.WITNESS_SRC = ROOT / "verification/planet-intercept/InterceptClientWitness.java.txt"
-record = smoke.record
+def record(line: str) -> None:
+    """The shared smoke's record, with no trailing whitespace: the evidence is committed and CI runs git diff --check."""
+    smoke.record(line.rstrip())
 SPACE = "voidcraft:space"
 SPACE_RUN = "execute in voidcraft:space run "
 # Per body: seconds until the body's centre reaches the spot, and metres outside its capture line she is set.

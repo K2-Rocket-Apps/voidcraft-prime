@@ -1,6 +1,6 @@
 PASS mars: the rig ran it
 PASS mars: an Endeavour was spawned in space -- 1
-PASS mars: set at rest outside the capture line on the body's track -- mars ahead: ship 1 set at -2064855,129,529089, 3000 m outside sol/mars's capture line (147829 m from its centre, inscribed radius 101829 m) where it will 
+PASS mars: set at rest outside the capture line on the body's track -- mars ahead: ship 1 set at -2064855,129,529089, 3000 m outside sol/mars's capture line (147829 m from its centre, inscribed radius 101829 m) where it will
 PASS mars: ENTER ORBIT accepted from the Helm seat -- mars submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/mars); the command bus applies it on the next tick and logs th answer=PLANET-REQUEST request enter-orbit sol/mars ship 1 by actor#1: accepted
 PASS mars: the request named sol/mars, not another body -- mars submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/mars); the command bus applies it on the next tick and logs th answer=PLANET-REQUE
 PASS mars: the interception was re-solved as the body moved -- 434 solves

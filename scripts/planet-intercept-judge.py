@@ -27,7 +27,7 @@ results: list[bool] = []
 
 def check(ok: bool, name: str, detail: str = "") -> bool:
     results.append(bool(ok))
-    print(f"{'PASS' if ok else 'FAIL'} {name}" + (f" -- {detail}" if detail else ""))
+    print((f"{'PASS' if ok else 'FAIL'} {name}" + (f" -- {detail}" if detail else "")).rstrip())
     return bool(ok)
 
 

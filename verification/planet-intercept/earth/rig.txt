@@ -256,6 +256,6 @@ WHERE mars-arrived unreadable
 FLIGHT mars-arrived ship=2 speed=-1.0 t=3595.9 nav=
 CREW mars-arrived PlanetA dim=none pos=none
 INVENTORY mars-after PlanetA none
-POWER mars-arrived ship=2 
+POWER mars-arrived ship=2
 OUTCOME mars PLANET planet transfer 2 DESCEND ended DESTINATION
 witness restored
