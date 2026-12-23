@@ -680,6 +680,16 @@ class ComparingTwoRecordings(unittest.TestCase):
         with self.assertRaisesRegex(flight.BadRecording, "strake"):
             flight.compare(self.base, other)
 
+    def test_a_recording_that_does_not_say_how_a_turn_began_is_refused(self):
+        # Without it the turn would quietly be left out of the comparison.
+        for damage in (lambda here: here["begun"].pop("yaw_left"), lambda here: here.pop("begun"),
+                       lambda here: here["begun"].update(yaw_left=[0.0, math.nan, 0.0]),
+                       lambda here: here["begun"].update(yaw_left=[0.0, 0.0])):
+            other = copy.deepcopy(self.base)
+            damage(other["environments"]["space"])
+            with self.assertRaisesRegex(flight.BadRecording, "space yaw_left.*how she began it"):
+                flight.check(other)
+
     def test_a_baseline_that_would_let_anything_pass_is_refused(self):
         # Two flights of one ship are a single estimate of the scatter, and leave room for twenty thousand of it.
         with self.assertRaisesRegex(flight.BadRecording, "too few"):
