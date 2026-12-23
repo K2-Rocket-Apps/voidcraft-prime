@@ -28,7 +28,8 @@ camera link of its own any more, and a client never names a camera, a component 
 | `NO SIGNAL` | no camera looks that way, the camera is destroyed, missing or inoperative, or the panel is invalid | steady static with `NO SIGNAL` text |
 
 The camera load is 4 W. Power topology convergence is asynchronous, so a new camera can report
-`UNPOWERED` for a tick after a conduit edit before the allocator publishes its next result.
+`UNPOWERED` for a tick after a conduit edit before the allocator publishes its next result. A ship that has just been
+moved, as a warp moves her, keeps the picture she had until her power is worked out again, 20 ticks at the most.
 
 ## One-click external views
 

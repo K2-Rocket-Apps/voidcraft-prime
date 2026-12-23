@@ -43,13 +43,21 @@ public interface HullCameraPowerPort {
      */
     static HullCameraPowerPort ofAllocation(PowerAllocationSystem allocation) {
         Objects.requireNonNull(allocation, "allocation");
-        return (ship, camera) -> {
-            Optional<PowerAllocationView> view = allocation.last(ship);
-            if (view.isEmpty()) {
-                return false;
+        return new HullCameraPowerPort() {
+            @Override
+            public boolean powered(ShipKey ship, ComponentKey camera) {
+                Optional<PowerAllocationView> view = allocation.last(ship);
+                if (view.isEmpty()) {
+                    return false;
+                }
+                PowerConsumerShare share = view.get().attached().get(camera);
+                return share != null && share.served() > 0;
             }
-            PowerConsumerShare share = view.get().attached().get(camera);
-            return share != null && share.served() > 0;
+
+            @Override
+            public boolean known(ShipKey ship) {
+                return allocation.last(ship).isPresent();
+            }
         };
     }
 }

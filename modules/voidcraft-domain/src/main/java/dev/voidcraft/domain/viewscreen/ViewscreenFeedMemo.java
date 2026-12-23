@@ -23,7 +23,8 @@ import java.util.function.Supplier;
  */
 public final class ViewscreenFeedMemo {
 
-    private record Entry(long tick, ViewerSelection selection, ViewscreenFeed feed) {
+    /** @param resolved the tick the feed was resolved in; it may be held past it */
+    private record Entry(long tick, long resolved, ViewerSelection selection, ViewscreenFeed feed) {
     }
 
     /** How long a ship whose power has not been worked out again keeps the picture she had, in ticks. */
@@ -43,25 +44,12 @@ public final class ViewscreenFeedMemo {
      * @return the feed
      */
     public ViewscreenFeed feed(ShipKey ship, ViewerSelection selection, long tick, Supplier<ViewscreenFeed> resolve) {
-        Objects.requireNonNull(ship, "ship");
-        Objects.requireNonNull(selection, "selection");
-        Objects.requireNonNull(resolve, "resolve");
-        if (tick > newestTick) {
-            newestTick = tick;
-            entries.values().removeIf(entry -> entry.tick() < tick - 1);
-        }
-        Entry entry = entries.get(ship);
-        if (entry != null && entry.tick() == tick && entry.selection().equals(selection)) {
-            return entry.feed();
-        }
-        ViewscreenFeed feed = Objects.requireNonNull(resolve.get(), "feed");
-        resolutions++;
-        entries.put(ship, new Entry(tick, selection, feed));
-        return feed;
+        return feed(ship, selection, tick, true, resolve);
     }
 
     /**
-     * The ship's feed for a tick.
+     * The ship's feed for a tick. A ship that has just been moved, as a warp moves her, has no power until it is worked
+     * out again a tick or two later: her screens keep what they showed until then, for {@link #LONGEST_HOLD} at most.
      *
      * @param ship the ship
      * @param selection its viewer selection now
@@ -72,7 +60,27 @@ public final class ViewscreenFeedMemo {
      */
     public ViewscreenFeed feed(ShipKey ship, ViewerSelection selection, long tick, boolean powerKnown,
             Supplier<ViewscreenFeed> resolve) {
-        return feed(ship, selection, tick, resolve);
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(selection, "selection");
+        Objects.requireNonNull(resolve, "resolve");
+        if (tick > newestTick) {
+            newestTick = tick;
+            entries.values().removeIf(entry -> entry.tick() < tick - 1);
+        }
+        Entry entry = entries.get(ship);
+        if (entry != null && entry.selection().equals(selection)) {
+            if (entry.tick() == tick) {
+                return entry.feed();
+            }
+            if (!powerKnown && tick - entry.resolved() <= LONGEST_HOLD) {
+                entries.put(ship, new Entry(tick, entry.resolved(), selection, entry.feed()));
+                return entry.feed();
+            }
+        }
+        ViewscreenFeed feed = Objects.requireNonNull(resolve.get(), "feed");
+        resolutions++;
+        entries.put(ship, new Entry(tick, tick, selection, feed));
+        return feed;
     }
 
     /** @return how many feeds have been resolved: one per ship per tick, not one per tile */

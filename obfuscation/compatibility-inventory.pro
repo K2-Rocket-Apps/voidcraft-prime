@@ -26,6 +26,7 @@
 -keep class dev.voidcraft.adapter.fabric.client.mixin.EntityRenderDispatcherTransportMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.EntityTurnGravityMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.FogRendererAccessor { *; }  # voidcraft.client.mixins.json
+-keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererFarPlaneMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererFlakKickMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererFovMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererGravityMixin { *; }  # voidcraft.client.mixins.json

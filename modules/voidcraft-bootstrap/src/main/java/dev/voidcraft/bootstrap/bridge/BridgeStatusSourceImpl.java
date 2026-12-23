@@ -543,7 +543,8 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         saved.ifPresent(selection -> viewerSelections.restore(ViewerOrigin.SERVER, ship, selection));
         ViewerSelection selection = viewerSelections.selection(ship);
         // ADR-0083: one resolution per ship per tick, however many tiles its walls of screens hold.
-        ViewscreenFeed feed = feedMemo.feed(ship, selection, tick, () -> viewscreens.feed(ship, selection));
+        ViewscreenFeed feed = feedMemo.feed(ship, selection, tick, viewscreens.powerKnown(ship),
+                () -> viewscreens.feed(ship, selection));
         displays.observe(ship, viewscreenCell, feed.signal());
         return feed;
     }

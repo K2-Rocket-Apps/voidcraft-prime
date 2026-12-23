@@ -35,6 +35,7 @@
     "GameRendererSeatHandMixin",
     "CameraAccessor",
     "GameRendererSeatChaseMixin",
+    "GameRendererFarPlaneMixin",
     "LightTextureSpaceTintMixin",
     "LightTextureWarpMixin",
     "ClientPacketListenerTransitionMixin",
