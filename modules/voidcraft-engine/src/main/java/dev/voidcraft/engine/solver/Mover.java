@@ -131,6 +131,14 @@ final class Mover {
         roomy = looked;
     }
 
+    /** Lies where every block of the pile had room. */
+    void backToRoom() {
+        if (!still && !gone) {
+            BodyMotion motion = body.motion();
+            body.motion(new BodyMotion(roomy.pivot(), roomy.rotation(), motion.velocity(), motion.spin()));
+        }
+    }
+
     /**
      * Puts two bodies that move as one now back to how they lay when their blocks last had room. Their common centre
      * of mass stays where it is, unless one of the two never moves.

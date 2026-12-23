@@ -48,6 +48,8 @@ final class GroupStep {
     /** From this wear on a block that has to make room counts as crushed and not as torn off. */
     private static final double NEARLY = 0.9;
     private static final int MOST_PARTS = 4096;
+    /** After so many looks at a pile in which two bodies were put back, all of them are. */
+    private static final int PUT_BACK = 4;
 
     private final long step;
     private final Materials materials;
@@ -126,15 +128,24 @@ final class GroupStep {
             first = false;
             drop();
         }
+        look();
+        settle();
+        endMarks();
+        report(motionBefore, momentumBefore);
+    }
+
+    /** Finds the blocks that are in each other where the bodies are now. */
+    private void look() {
         for (Mover mover : movers) {
             if (mover.body != null && !mover.gone) {
                 mover.look(mover.body.motion());
             }
         }
-        pairs.forEach(pair -> pair.look(marks, 0.0));
-        settle();
-        endMarks();
-        report(motionBefore, momentumBefore);
+        for (Touching pair : pairs) {
+            if (!pair.one.gone && !pair.other.gone) {
+                pair.look(marks, 0.0);
+            }
+        }
     }
 
     private void report(double motionBefore, WorldVector momentumBefore) {
@@ -638,6 +649,17 @@ final class GroupStep {
     /** Makes room where blocks are too deep in each other, and brings what came loose up to speed. */
     private void settle() {
         makeRoom();
+        for (int round = 0; pairs.stream().anyMatch(pair -> pair.putBack); round++) {
+            if (round == PUT_BACK) {
+                movers.forEach(Mover::backToRoom);
+            }
+            // Two bodies that were put back lie elsewhere now, against every other one that touches them as well.
+            look();
+            if (round == PUT_BACK) {
+                break;
+            }
+            makeRoom();
+        }
         movers.forEach(Mover::roomy);
         for (Mover mover : movers) {
             for (Mover.Brought brought : mover.bring()) {

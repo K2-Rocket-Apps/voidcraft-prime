@@ -81,6 +81,10 @@ there and is not enough, the rest comes off the whole of their motion against ea
 same share. When the two have less motion left than the block costs, the block stays. It takes what is left as wear, and
 the two are put back to where they lay when their blocks last had room, for they never got as far as this.
 
+**In a pile** those two then lie elsewhere against every other body that touches them. So the whole pile is looked at
+again and makes room again, up to four times. If two bodies still have to be put back then, all of the pile lies where
+every block of it had room last. Speeds stay as they are, so a pile that is pressed goes on in the next part.
+
 ## Weight that leaves
 
 A block that goes leaves with the speed it had on its ship. Her weight, centre and inertia follow, and so does her
