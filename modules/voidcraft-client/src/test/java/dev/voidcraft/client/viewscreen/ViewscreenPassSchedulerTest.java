@@ -70,6 +70,27 @@ class ViewscreenPassSchedulerTest {
     }
 
     @Test
+    @DisplayName("when the whole sky changes in a frame each picture is taken again at once, the nearer first")
+    void anotherSky() {
+        ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
+        // A slow machine: two pictures a second each, and never two frames running.
+        for (int pass = 0; pass < 2 * ViewscreenPassScheduler.WINDOW; pass++) {
+            scheduler.rendered(pass % 2, pass, pass * 10 * MS, 60 * MS);
+        }
+        assertTrue(scheduler.throttled());
+        long frame = 2 * ViewscreenPassScheduler.WINDOW;
+        long now = frame * 10 * MS;
+        assertEquals(ViewscreenPassScheduler.NONE, scheduler.pick(frame, now, true, FAR, true, NEAR), "a moment ago");
+        scheduler.allDue();
+        assertEquals(1, scheduler.pick(frame, now, true, FAR, true, NEAR), "the sky it shows is gone");
+        scheduler.rendered(1, frame, now, 60 * MS);
+        assertEquals(0, scheduler.pick(frame + 1, now + MS, true, FAR, true, NEAR), "and the other's");
+        scheduler.rendered(0, frame + 1, now + MS, 60 * MS);
+        assertEquals(ViewscreenPassScheduler.NONE, scheduler.pick(frame + 2, now + 2 * MS, true, FAR, true, NEAR),
+                "once each");
+    }
+
+    @Test
     @DisplayName("a new lease's first picture is due at once and comes before an overdue refresh")
     void aNewLeaseFirst() {
         ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();

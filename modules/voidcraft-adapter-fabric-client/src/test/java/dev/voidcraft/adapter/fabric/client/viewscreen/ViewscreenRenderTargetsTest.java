@@ -2,9 +2,12 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.viewscreen.ViewscreenImage;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
+import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
@@ -132,6 +135,18 @@ class ViewscreenRenderTargetsTest {
         }
         assertEquals(0, calls[0]);
         assertEquals(0, targets.passesThisFrame());
+    }
+
+    @Test
+    @DisplayName("a viewscreen shows the jump at once, not the dark before it until its turn comes")
+    void theJumpIsNotWaitedFor() {
+        ViewscreenRenderTargets targets = new ViewscreenRenderTargets();
+        targets.sky(WarpVisuals.Stage.SPIN);
+        targets.scheduler().rendered(0, 1, 0, 1_000_000);
+        targets.sky(WarpVisuals.Stage.SPIN);
+        assertFalse(targets.scheduler().due(0, 2, 1_000_000, 5), "the same sky a millisecond later");
+        targets.sky(WarpVisuals.Stage.TRANSIT);
+        assertTrue(targets.scheduler().due(0, 2, 1_000_000, 5), "she has jumped");
     }
 
     private static final ViewscreenPose POSE = new ViewscreenPose(

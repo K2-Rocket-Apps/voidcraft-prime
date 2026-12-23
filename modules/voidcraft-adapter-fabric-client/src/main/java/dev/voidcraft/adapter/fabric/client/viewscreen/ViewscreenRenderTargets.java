@@ -12,6 +12,7 @@ import dev.voidcraft.client.viewscreen.ViewscreenPassTimings;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.client.viewscreen.ViewscreenRenderPlan;
 import dev.voidcraft.client.viewscreen.ViewscreenTargetSize;
+import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.viewscreen.ViewerView;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import java.util.Locale;
@@ -71,6 +72,7 @@ public final class ViewscreenRenderTargets {
     private final java.util.function.BooleanSupplier supported;
     private final Candidate[] candidates = new Candidate[MAX_CANDIDATES];
     private final ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
+    private WarpVisuals.Stage sky = WarpVisuals.Stage.NONE;
     private final ViewscreenPassTimings timings = new ViewscreenPassTimings();
     private final ViewscreenPassBreakdown breakdown = new ViewscreenPassBreakdown(LOGGER, VERBOSE);
     // Retained after a frame strictly for the package-local evidence/test seam. This reports
@@ -244,6 +246,19 @@ public final class ViewscreenRenderTargets {
             candidate.track = track;
             candidate.panelImage = Objects.requireNonNull(panelImage, "panelImage");
             candidate.seenImage = Objects.requireNonNull(seenImage, "seenImage");
+        }
+    }
+
+    /**
+     * What a warp makes of the sky just now. As the jump comes the sky is another in one frame, and no picture of the
+     * one before waits its turn.
+     *
+     * @param now the stage of the warp the player's ship is in
+     */
+    void sky(WarpVisuals.Stage now) {
+        if (now != sky) {
+            sky = now;
+            scheduler.allDue();
         }
     }
 

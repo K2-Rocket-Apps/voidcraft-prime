@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fabric.client.mixin.GameRendererFlakKickMixin;
 import dev.voidcraft.adapter.fabric.client.mixin.GameRendererFovMixin;
 import dev.voidcraft.adapter.fabric.client.mixin.LightTextureWarpMixin;
+import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -126,5 +127,22 @@ class WarpHooksTest {
         assertEquals(1, game.stream().filter("NativeImage.setPixelRGBA"::equals).count(), "the one place it writes");
         assertTrue(body(LightTextureWarpMixin.class, hooks.get(0).getName()).contains("WarpClient.lightTexel"));
         runsEveryTime(LightTexture.class, LightTextureWarpMixin.class, "<init>", "WarpClient.lightMap");
+    }
+
+    /** The room is lit by the jump in the frame it comes; a viewscreen's picture is taken at the end of that frame. */
+    @Test
+    @DisplayName("the viewscreens are told of the sky at the end of a frame, before their pictures are taken")
+    void theViewscreens() throws IOException {
+        List<List<String>> ends = new ArrayList<>();
+        for (Method method : ViewscreenRenderer.class.getDeclaredMethods()) {
+            List<String> calls = body(ViewscreenRenderer.class, method.getName());
+            if (calls.contains("ViewscreenRenderTargets.finishFrame")) {
+                ends.add(calls);
+            }
+        }
+        assertEquals(1, ends.size());
+        int told = ends.get(0).indexOf("ViewscreenRenderTargets.sky");
+        assertTrue(told >= 0 && told < ends.get(0).indexOf("ViewscreenRenderTargets.finishFrame"), ends.toString());
+        assertTrue(ends.get(0).contains("WarpClient.frame"), ends.toString());
     }
 }

@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState;
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.hud.OverlayContacts;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
@@ -94,6 +95,7 @@ public final class ViewscreenRenderer {
         WorldRenderEvents.END.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_EVERYTHING);
         WorldRenderEvents.END.register(AFTER_EVERYTHING, context -> {
             if (!ViewscreenWorldRenderer.isSecondaryPass()) {
+                TARGETS.sky(WarpClient.frame().stage);
                 TARGETS.finishFrame(context.tickDelta());
             }
         });

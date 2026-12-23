@@ -102,6 +102,14 @@ public final class ViewscreenPassScheduler {
     }
 
     /**
+     * Everything outside changed in one frame, as it does when a ship jumps to warp: the pictures there are show what
+     * is gone, so each is due at once, as a new lease's first is.
+     */
+    public void allDue() {
+        // Nothing yet: each picture waits its turn.
+    }
+
+    /**
      * How long a picture at a distance waits between refreshes at the current rate.
      *
      * @param distanceMetres the panel's distance
