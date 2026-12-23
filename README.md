@@ -44,7 +44,7 @@ Counts are for `develop` at `0abc5438a` plus the ship engine decision: files fro
 |---|---|
 | Commits on `develop` | **1,857** through `0abc5438a` |
 | ADR Markdown files in `docs/decisions/` | **187**; some numbers are used twice |
-| Java files under `modules/` | **3,663 production** (`src/main`) and **1,804 test-source** (`src/test`) |
+| Java files under `modules/` | **3,663 production** (`src/main`) and **1,806 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
 | Top-level directories under `verification/` | **179** |
 | Tracked files under `scripts/` | **192** |
