@@ -8,6 +8,10 @@ The game is started with `-Dfabric.debug.disableModShuffle=true`. A development 
 whether Fabric's end of tick or Valkyrien Skies' comes first decides where the server has a held player. The order used
 is the one players get.
 
+The hulls are built 150 km from Sol, in the Cradle's sheltered zone (ADR-0180 Amendment 1). At the origin of
+`voidcraft:space` the heat breaks a bare hull's gravity generator within seconds. A run whose cases could not be played
+fails; `scripts/test_people_aboard_smoke.py` checks that on every build.
+
 ```bash
 python3 scripts/people-aboard-smoke.py server                 # about 4 minutes
 python3 scripts/people-aboard-smoke.py server --cases 9       # one case
@@ -39,9 +43,10 @@ asks whether they are inside it. Then they walk and jump on iron, soul sand, hon
 
 The cost is the time of the client's whole step for one held player, replayed 4,000 times from one place.
 
-## Results, server (2026-12-22, Linux, dedicated server)
+## Results, server (2026-12-23, Linux, dedicated server)
 
-After: `server` gives 52 passed, 0 failed.
+After: `server` gives 52 passed, 0 failed, with develop's environment engine merged in. The "before" runs are from
+2026-12-22.
 
 | Case | Before | After |
 |---|---|---|
@@ -50,23 +55,39 @@ After: `server` gives 52 passed, 0 failed.
 | 19 | Built into the player, their head and the cow | Refused; beside them still allowed; the same at 100 m/s |
 | 17 | The cow aboard: no effect, full health | Knocked down, 7.5 of 10 health; the cow outside: nothing |
 | 12 | Exhaustion of 10 s of sprint: 5.60 at rest, 195.83 held and 295.68 not held at 100 m/s | 5.57 in all four |
-| 15 | After a second at 100 m/s the item is 95 blocks away and the dead player's 97; logged in 4,836 blocks from their place | 3.0 and 5.1 blocks; 0.00 blocks at worst in six |
+| 15 | After a second at 100 m/s the item is 95 blocks away and the dead player's 97; logged in 4,836 blocks from their place | 3.3 and 0.7 blocks; 0.00 blocks at worst in six |
 | 9 | Snow at `PREPARING`: quarantined, server stopped | Completes both ways; her blocks do not change from `FENCED` to `DESTINATION_READY`, and do again after |
 
 Two causes were found only by these runs. Snow laid before the fence moved her centre of mass, and the crossing was
 quarantined for that. Held crew were placed before Valkyrien Skies moved its ships, so the server had them 5.00 blocks
 behind her at 100 m/s.
 
-## Results, client (2026-12-22, Linux, Xvfb, software rendering)
+## Results, client (2026-12-23, Linux, Xvfb, software rendering)
+
+After: `client` gives 10 passed, 0 failed. Before: 2 passed, 8 failed.
 
 | Check | Before | After |
 |---|---|---|
 | Walks at a boulder for 45 ticks | Inside it for 19, stopped by nothing | Inside it for 0, stopped for 21 |
 | Walks at another ship's wall | Inside it for 8 | Inside it for 0, stopped for 16 |
-| Walks at a boat | Inside it for 3 | Inside it for 0; the boat is pushed along |
-| Walks on iron, soul sand, honey, through a cobweb | 0.216 blocks a tick on all of them | 0.203, 0.125, 0.125, 0.025 |
+| Walks at a boat | Stopped by nothing; inside it for 3 in one run of three | Inside it for 0, stopped once; then the boat is pushed along |
+| Walks on iron, soul sand, honey, through a cobweb | 0.216 blocks a tick on all of them | 0.216, 0.125, 0.125, 0.025 |
 | Jumps on iron and on honey | 1.25 blocks from both | 1.25 and 0.38 |
 | Falls 2.9 blocks onto slime and onto iron | 0.00 blocks up again from both | 2.10 and 0.00 |
+
+### What one held player costs the client
+
+The time of the whole step in microseconds, 4,000 times from one place, one run each on a shared four-core machine. No
+other game ran beside it; a light build may have. A client tick is 50,000 microseconds, and a client does this for its
+own player only.
+
+| Where | Before | After |
+|---|---|---|
+| The harness's small deck | p50 2.4, p99 11.8 | p50 9.9, p99 27.1 |
+| The bridge of the USS Cosco, the largest ship | not measured | p50 41.8, p99 75.0 |
+
+The "before" run aboard the Cosco built no ship: wild animals had wandered into every place the sandbox tried, so it
+refused to start, and the run ended by its time limit. That can happen to any `--largest-ship` run; start it again.
 
 A `/tp` onto a deck is undone now and then: a ship motion packet the client sent before it arrives after it, Valkyrien
 Skies puts the server's copy of the player back where the packet says, and the field takes them there. The harness logs
