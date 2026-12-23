@@ -19,6 +19,12 @@ import org.spongepowered.asm.mixin.transformer.meta.MixinMerged;
  * <p><b>What it does with this.</b> It takes up no more than there is room for in that queue. The rest waits where it
  * is, still loaded, and costs nothing if somebody wants it back. And every tick saves a small share of all that waits,
  * late or not, so that it goes on shrinking on a server that never catches up.
+ *
+ * <p><b>What it does not promise.</b> The queue can still grow past the engine's limit, and the next tick then saves
+ * the excess at once, as the engine alone would. That happens when many chunks that were taken up while they were still
+ * being made are finished together, or were finished during {@code /save-off}, when the engine saves nothing. And what
+ * waits has no limit: on a server that is always late it settles near {@value #LATE_TICKS_TO_SAVE_ALL} times what is
+ * let go of in a tick, all of it still loaded, and it drains once less is let go of.
  */
 public final class ChunkUnloadPace {
 
