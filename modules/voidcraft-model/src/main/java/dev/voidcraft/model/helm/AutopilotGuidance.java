@@ -100,14 +100,32 @@ public final class AutopilotGuidance {
      * @param face a world point to keep her bow on, empty to use {@code faceTravel}
      * @param faceTravel whether, with no point to face, she turns her bow onto the direction of
      *     travel while she is far from the destination
+     * @param cruiseMetresPerSecond the fastest she is flown toward the destination:
+     *     {@link #CRUISE_METRES_PER_SECOND} for every leg but a planetary interception's (ADR-0181)
      */
-    public record Leg(
-            WorldPoint destination, WorldVector destinationVelocity, Optional<WorldPoint> face, boolean faceTravel) {
+    public record Leg(WorldPoint destination, WorldVector destinationVelocity, Optional<WorldPoint> face,
+            boolean faceTravel, double cruiseMetresPerSecond) {
 
         public Leg {
             Objects.requireNonNull(destination, "destination");
             Objects.requireNonNull(destinationVelocity, "destinationVelocity");
             Objects.requireNonNull(face, "face");
+            if (!Double.isFinite(cruiseMetresPerSecond) || cruiseMetresPerSecond <= 0.0) {
+                throw new IllegalArgumentException("a leg's cruise must be positive, got " + cruiseMetresPerSecond);
+            }
+        }
+
+        /**
+         * A leg at the ordinary cruise.
+         *
+         * @param destination where to bring her
+         * @param destinationVelocity how it moves
+         * @param face a point to face
+         * @param faceTravel whether to face the course when far out
+         */
+        public Leg(WorldPoint destination, WorldVector destinationVelocity, Optional<WorldPoint> face,
+                boolean faceTravel) {
+            this(destination, destinationVelocity, face, faceTravel, CRUISE_METRES_PER_SECOND);
         }
 
         /**
@@ -266,7 +284,8 @@ public final class AutopilotGuidance {
                 BRAKING_SHARE * Math.min(linearAuthority, capacity));
         WorldVector horizontal = new WorldVector(toGo.x(), 0.0, toGo.z());
         double horizontalDistance = horizontal.length();
-        double wanted = approachSpeed(horizontalDistance, CRUISE_METRES_PER_SECOND, braking, POSITION_GAIN_PER_SECOND);
+        double wanted = approachSpeed(horizontalDistance, leg.cruiseMetresPerSecond(), braking,
+                POSITION_GAIN_PER_SECOND);
         WorldVector commanded = horizontalDistance > 1.0e-9
                 ? horizontal.scaled(wanted / horizontalDistance)
                 : WorldVector.ZERO;

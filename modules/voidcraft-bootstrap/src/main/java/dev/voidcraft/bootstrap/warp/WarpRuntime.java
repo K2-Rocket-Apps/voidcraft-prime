@@ -148,6 +148,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** Ticks after an in-system arrival settles before the arrival hook runs: her crew are on her deck by then. */
     public static final long ARRIVAL_ENTRY_DELAY_TICKS = 10L;
     private BiConsumer<ShipKey, WarpLeg> arrivalHook = (ship, leg) -> { };
+    /** ADR-0181: where each enterable body's capture line lies in space; empty for the others. */
+    private java.util.function.Function<CelestialKey, java.util.OptionalDouble> captureRadius =
+            body -> java.util.OptionalDouble.empty();
+    /** How far ahead of the body's capture line, in seconds of its own travel, an in-system jump drops out. */
+    public static final double CAPTURE_LEAD_SECONDS = 20;
+    /** And at least this far, for a body that barely moves. */
+    public static final double CAPTURE_LEAD_METRES = 2_000;
     /** Ticks between sweeps for ships that are no longer active. */
     public static final int SWEEP_INTERVAL = 200;
     /** Metres within which an observed anchor is "at" a journalled target. */
@@ -398,6 +405,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public void useArrivalHook(BiConsumer<ShipKey, WarpLeg> hook) {
         this.arrivalHook = Objects.requireNonNull(hook, "hook");
+    }
+
+    /**
+     * ADR-0181: the capture radius in space of each body a ship can enter the orbit of (empty for any other), so an
+     * in-system jump to it drops out on the body's own track just outside that line, and the orbit entry that follows
+     * is flown and crossed, never begun already inside it.
+     *
+     * @param capture a body's capture radius in world metres
+     */
+    public void useCaptureRadius(java.util.function.Function<CelestialKey, java.util.OptionalDouble> capture) {
+        this.captureRadius = Objects.requireNonNull(capture, "capture");
     }
 
     /** @return the operator's switches now in force */
@@ -2255,8 +2273,23 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return now;
         }
         Optional<WorldPoint> later = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + 20);
+        double distance = SYSTEM_ARRIVAL_SHARE * body.get().arrivalRadiusMetres();
+        java.util.OptionalDouble capture = captureRadius.apply(leg.to());
+        double speed = later.map(l -> Math.hypot(l.x() - now.get().x(), l.z() - now.get().z())).orElse(0.0);
+        if (capture.isPresent()) {
+            // ADR-0181: outside the capture line, on the body's own predicted track, so it sweeps over her.
+            distance = Math.max(distance, capture.getAsDouble()
+                    + Math.max(CAPTURE_LEAD_METRES, CAPTURE_LEAD_SECONDS * speed));
+            if (speed > 1e-3) {
+                long ahead = Math.round(distance / speed * 20);
+                Optional<WorldPoint> onTrack = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + ahead);
+                if (onTrack.isPresent()) {
+                    return Optional.of(new WorldPoint(onTrack.get().x(), CORRIDOR_Y, onTrack.get().z()));
+                }
+            }
+        }
         return Optional.of(systemArrival(now.get(), later.orElse(now.get()),
-                startOf(ship, leg).orElse(now.get()), SYSTEM_ARRIVAL_SHARE * body.get().arrivalRadiusMetres()));
+                startOf(ship, leg).orElse(now.get()), distance));
     }
 
     /**
