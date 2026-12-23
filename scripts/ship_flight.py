@@ -753,6 +753,12 @@ def too_scattered(made):
             if name not in ABSOLUTE and m["mean"] and m["tolerance"] >= abs(m["mean"])]
 
 
+def _allowed(name, ours, theirs):
+    """The baseline's tolerance is for as many flights as she has herself; fewer or more on the other side change it."""
+    unseen = KINDS[MEASURES[name]][1]
+    return unseen + (ours["tolerance"] - unseen) * math.sqrt((1 + len(ours["values"]) / len(theirs["values"])) / 2)
+
+
 def compare(base, other):
     """What `other` does differently from `base`, beyond the tolerances `base` measured for herself.
 
@@ -780,6 +786,6 @@ def compare(base, other):
                 found.append(Difference(env, name, base=a["mean"]))
             elif b and not a:
                 found.append(Difference(env, name, other=b["mean"]))
-            elif a and abs(a["mean"] - b["mean"]) > a["tolerance"]:
-                found.append(Difference(env, name, a["mean"], b["mean"], a["tolerance"]))
+            elif a and abs(a["mean"] - b["mean"]) > _allowed(name, a, b):
+                found.append(Difference(env, name, a["mean"], b["mean"], _allowed(name, a, b)))
     return found

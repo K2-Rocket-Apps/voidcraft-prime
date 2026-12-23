@@ -569,12 +569,14 @@ def missing(out, ships, envs, runs, together):
     boots = []
     for run in runs:
         wanted = {ship: [env for env in envs if not raw_path(out, ship, env, run).exists()] for ship in ships}
-        left = [ship for ship in ships if wanted[ship]]
+        left = [ship for ship in ships if wanted[ship] and ship != "cosco"]
         for n in range(0, len(left), together):
             flights = [[(ship, env) for ship in left[n:n + together] if env in wanted[ship]] for env in envs]
             if sum(map(len, flights)) <= STANDING:
                 flights = [sum(flights, [])]
             boots += [(run, each) for each in flights if each]
+        # She stands in the scenario that built her, and a server runs one scenario at a time.
+        boots += [(run, [("cosco", env)]) for env in wanted.get("cosco", ())]
     return boots
 
 
