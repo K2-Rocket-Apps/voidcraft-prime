@@ -120,6 +120,8 @@ public final class DevCommandContext {
     private dev.voidcraft.domain.transporter.BrigFields brigFields;
     private dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private dev.voidcraft.domain.crew.CrewSystem crew;
+    private java.util.function.Function<dev.voidcraft.model.ship.ShipKey, String> environmentReport =
+            ship -> "environment is not running";
 
     public DevCommandContext(
             ComponentRegistry registry,
@@ -713,5 +715,24 @@ public final class DevCommandContext {
      */
     public TickStamp tick() {
         return tickSupplier.get();
+    }
+
+    /**
+     * Where {@code /voidcraftdev inspect environment} reads the book's last sample.
+     *
+     * @param report one line for a ship key
+     */
+    public void useEnvironment(java.util.function.Function<dev.voidcraft.model.ship.ShipKey, String> report) {
+        this.environmentReport = java.util.Objects.requireNonNull(report, "report");
+    }
+
+    /**
+     * The environmental report for one ship.
+     *
+     * @param ship the ship
+     * @return the line the inspect command prints
+     */
+    public String environmentReport(dev.voidcraft.model.ship.ShipKey ship) {
+        return environmentReport.apply(ship);
     }
 }

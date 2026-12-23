@@ -49,6 +49,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (!warpFaultPause.isEmpty()) {
             it.jvmArgs("-Dvoidcraft.warp.faultPause=" + warpFaultPause)
         }
+        // ADR-0180: the environmental engine's kill switch, forwarded by name, so a rig that builds hulls beside Sol to
+        // measure flight or gravity rather than heat can turn it off.
+        String environment = System.getProperty("voidcraft.environment", "").trim()
+        if (!environment.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.environment=" + environment)
+        }
         // Issue #505: `-Dvoidcraft.tactical.layout=classic` opens the classic Tactical console in place of the
         // holographic one (ADR-0135 Amendment 3), for the harnesses that click the classic console by position.
         String tacticalLayout = System.getProperty("voidcraft.tactical.layout", "").trim()

@@ -326,8 +326,10 @@ jfr_flag=()
 if [ "${CREW_SPEED_JFR:-0}" = "1" ]; then
     jfr_flag=("-Dvoidcraft.runJfr=${repository_root}/${report_dir}/server.jfr")
 fi
+# Her hulls are built near the origin, inside Sol, and this rig judges flight, not heat (ADR-0180).
 drive | ./gradlew runServer \
     -Dvoidcraft.devCommands=true \
+    -Dvoidcraft.environment=off \
     "-Dvoidcraft.runGcLog=${repository_root}/${report_dir}/gc.log" \
     "${jfr_flag[@]}" \
     "-Dvoidcraft.gravity.pose=${pose}" \

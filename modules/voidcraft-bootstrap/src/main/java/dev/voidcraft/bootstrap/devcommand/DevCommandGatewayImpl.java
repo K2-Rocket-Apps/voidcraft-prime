@@ -567,6 +567,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "power" -> DevInspections.power(ctx, ship.ship());
             case "reactor" -> DevInspections.reactor(ctx, ship.ship());
             case "shield" -> DevInspections.shield(ctx, ship.ship());
+            case "environment" -> java.util.List.of(ctx.environmentReport(ship.ship()));
             case "propulsion" -> DevInspections.propulsion(ctx, ship.ship());
             case "helm" -> DevInspections.helm(ctx, ship.ship());
             case "flight" -> DevInspections.flight(ctx, ship);

@@ -113,7 +113,7 @@ public final class HazardSystem implements
         double ignition = switch (plan.kind()) {
             case BLAST -> 0.9;
             case RAY, SECONDARY_BLAST -> 0.55;
-            case CONTACT -> 0;
+            case CONTACT, ENVIRONMENT -> 0;
         };
         if (ignition == 0) {
             return;

@@ -1968,6 +1968,9 @@
   "screen.voidcraft.menu.group.lumen": "Lumen",
   "screen.voidcraft.menu.section.graphics": "Graphics",
   "screen.voidcraft.menu.graphics.title": "Graphics",
+  "screen.voidcraft.menu.graphics.terrain.card": "Distant Terrain",
+  "screen.voidcraft.menu.graphics.terrain.distance": "Visual Distance",
+  "screen.voidcraft.menu.graphics.terrain.distance.help": "Singleplayer surface terrain beyond Minecraft's render distance. Simulation distance stays independent.",
   "screen.voidcraft.menu.graphics.subtitle": "Choose Voidcraft effects for this computer. Minecraft video settings are separate.",
   "screen.voidcraft.menu.graphics.preset.card": "Quality",
   "screen.voidcraft.menu.graphics.preset": "Preset",
@@ -3242,6 +3245,9 @@
   "voidcraft.ship_alert.emergency_warp_failed": "EMERGENCY WARP FAILED",
   "voidcraft.ship_alert.emergency_warp_power_failed": "EMERGENCY WARP FAILED \u2014 INSUFFICIENT POWER",
   "voidcraft.ship_alert.hull_crushed": "HULL CRUSHED",
+  "voidcraft.ship_alert.hull_heat": "HULL HEAT",
+  "voidcraft.ship_alert.radiation_exposure": "RADIATION",
+  "voidcraft.ship_alert.solar_flare": "SOLAR FLARE",
   "hud.voidcraft.transporter.involuntary_warning": "TRANSPORTER LOCK \u2014 YOU ARE BEING BEAMED  %s s",
   "message.voidcraft.console.involuntary_authorized": "Involuntary transport authorized for 60 seconds",
   "screen.voidcraft.captain.authorize_involuntary": "AUTHORIZE INVOLUNTARY TRANSPORT",
@@ -3689,5 +3695,12 @@
   "voidcraft.engineering.emergency.combat": "COMBAT",
   "voidcraft.engineering.emergency.manual": "MANUAL",
   "voidcraft.engineering.emergency.status": "EMERGENCY GRID — %s / %s",
-  "voidcraft.engineering.emergency.counts": "Starved: %s   Networks: %s   Auto ties: %s   Overrides: %s"
+  "voidcraft.engineering.emergency.counts": "Starved: %s   Networks: %s   Auto ties: %s   Overrides: %s",
+  "voidcraft.environment.console.outside": "SUN %sx   OUTSIDE %s nGy/s   CREW %s nGy/s",
+  "voidcraft.environment.console.hull": "HULL %s C %s   INSIDE %s C   SHIELDS STOP %s%% HEAT %s%% RAD",
+  "voidcraft.environment.console.rooms": "HOTTEST ROOM %s C",
+  "voidcraft.environment.console.shelter": "SHELTERED %s%%",
+  "voidcraft.environment.console.flare_warning": "SOLAR FLARE IN %s s",
+  "voidcraft.environment.console.flare_active": "SOLAR FLARE  %s s LEFT",
+  "voidcraft.environment.console.shadow": "IN SHADOW %s%%"
 }
