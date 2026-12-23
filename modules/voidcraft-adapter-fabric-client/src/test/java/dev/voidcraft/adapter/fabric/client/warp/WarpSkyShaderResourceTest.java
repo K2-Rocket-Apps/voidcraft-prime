@@ -244,7 +244,7 @@ class WarpSkyShaderResourceTest {
         assertTrue(shader.contains("+ LIFT * (1.0 - open) / (most + DARK)"), "what lit() works out, indoors");
     }
 
-    /** One grey as the shader's last lines leave it, 0 to 255, by the numbers it has: none of them is no lift at all. */
+    /** One grey as the shader leaves it, 0 to 255, by the numbers it has: none of them is no lift at all. */
     private static double lit(String shader, double grey, double glow) {
         double own = Math.pow(grey / 255, 2.2);
         double added = own * glow * (1 + number(shader, "LIFT") / (own + number(shader, "DARK") + 1e-9));
