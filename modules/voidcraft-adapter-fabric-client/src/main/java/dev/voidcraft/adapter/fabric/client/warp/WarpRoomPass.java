@@ -69,6 +69,8 @@ final class WarpRoomPass {
     private static final Vector3d EYE = new Vector3d();
     private static ClientLevel level;
     private static long lit = Long.MIN_VALUE;
+    /** Her first and last block, looked up once a tick. */
+    private static BlockRegion extent;
     private static RenderTarget copy;
     private static DynamicTexture volume;
     private static boolean uploaded;
@@ -106,7 +108,7 @@ final class WarpRoomPass {
             level = client.level;
         }
         Matrix4dc hull = VsClientShipTransforms.renderShipToWorld(level, ship).orElse(null);
-        BlockRegion extent = VsClientShipTransforms.blockExtent(level, ship).orElse(null);
+        extent = VsClientShipTransforms.blockExtent(level, ship).orElse(null);
         if (hull == null || extent == null) {
             return;
         }
@@ -171,12 +173,11 @@ final class WarpRoomPass {
             return;
         }
         Matrix4dc hull = VsClientShipTransforms.renderShipToWorld(level, lit).orElse(null);
-        BlockRegion extent = VsClientShipTransforms.blockExtent(level, lit).orElse(null);
         if (hull == null || extent == null) {
             return;
         }
         try {
-            apply(context, frame, hull, extent);
+            apply(context, frame, hull);
         } catch (RuntimeException failure) {
             if (!failedOnce) {
                 failedOnce = true;
@@ -185,8 +186,7 @@ final class WarpRoomPass {
         }
     }
 
-    private static void apply(WorldRenderContext context, WarpConductor.Frame frame, Matrix4dc hull,
-            BlockRegion extent) {
+    private static void apply(WorldRenderContext context, WarpConductor.Frame frame, Matrix4dc hull) {
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         if (copy == null || copy.width != main.width || copy.height != main.height) {
             if (copy != null) {
@@ -204,9 +204,9 @@ final class WarpRoomPass {
 
         // From the volume's cells to the picture, worked out in doubles: her cells lie millions of blocks out.
         Vec3 camera = context.camera().getPosition();
-        CELLS.set(context.projectionMatrix()).mul(new Matrix4d(RenderSystem.getModelViewMatrix()))
-                .mul(new Matrix4d(context.matrixStack().last().pose())).translate(-camera.x, -camera.y, -camera.z)
-                .mul(hull).translate(LIGHT.cornerX(), LIGHT.cornerY(), LIGHT.cornerZ()).invert();
+        CELLS.set(context.projectionMatrix()).mul(RenderSystem.getModelViewMatrix())
+                .mul(context.matrixStack().last().pose()).translate(-camera.x, -camera.y, -camera.z).mul(hull)
+                .translate(LIGHT.cornerX(), LIGHT.cornerY(), LIGHT.cornerZ()).invert();
         UNPROJECT.set(CELLS);
         CELLS.set(hull).invert().transformPosition(EYE.set(camera.x, camera.y, camera.z));
         boolean outside = LIGHT.outside((int) Math.floor(EYE.x), (int) Math.floor(EYE.y), (int) Math.floor(EYE.z));
@@ -274,6 +274,7 @@ final class WarpRoomPass {
         KINDS.clear();
         level = null;
         lit = Long.MIN_VALUE;
+        extent = null;
         release();
     }
 
