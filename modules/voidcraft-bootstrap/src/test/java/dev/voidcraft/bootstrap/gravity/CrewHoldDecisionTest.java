@@ -59,7 +59,7 @@ class CrewHoldDecisionTest {
         assertTrue(CrewHoldDecision.placed(Optional.of(SHIP), SHIP, Verdict.HELD));
         assertTrue(CrewHoldDecision.placed(Optional.of(SHIP), SHIP, Verdict.FRAME_UNAVAILABLE),
                 "a warp moved her this tick, and nothing of hers is worked out yet");
-        assertFalse(CrewHoldDecision.placed(Optional.empty(), SHIP, Verdict.FRAME_UNAVAILABLE), "held by nothing before");
+        assertFalse(CrewHoldDecision.placed(Optional.empty(), SHIP, Verdict.FRAME_UNAVAILABLE), "never held");
         assertFalse(CrewHoldDecision.placed(Optional.of(SHIP + 1), SHIP, Verdict.FRAME_UNAVAILABLE), "by another ship");
         assertFalse(CrewHoldDecision.placed(Optional.of(SHIP), SHIP, Verdict.NO_FIELD));
         assertFalse(CrewHoldDecision.placed(Optional.of(SHIP), SHIP, Verdict.NO_DECK));
