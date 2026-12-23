@@ -354,6 +354,56 @@ Tests: `WarpAudienceTest`, `WarpCrewTest`, `WarpHullsTest`, `WarpLeavingTest`, `
 spin-up and in transit, entering warp in a boat, and the ship deleted in transit
 (`verification/warp-crew/README.md` has the runs and what they showed).
 
+## Amendment 8 (2026-12-22): Boreshot, the warp seen from inside her
+
+The owner called the warp's look super bad and asked for all of it to be made again. Amendment 6's tunnel and screen
+layer are gone (`WarpTunnel`, `WarpHud`, `WarpPalette`), and nothing of them is used again. In their place the drive
+builds a gun barrel of big blocks of dark glass round the ship, its **bore**, and fires her down it. The prototype the
+owner approved is `verification/warp-visuals/prototype/index.html`; the game is held to its numbers by
+`verification/warp-visuals/boreshot`.
+
+- **When it is shown has not changed.** `WarpVisuals` still turns the server's records into a stage and a time, and
+  Amendment 7's rules hold: leaving her ends it at once. `WarpConductor` turns that stage and time into every number
+  the picture, the room, the view and the sounds are made from. It is one object, asked once a frame by whoever comes
+  first (`WarpClient.frame()`).
+- **The bore is one full-screen pass** (`warp_sky`), drawn where the space sky is drawn, over the sky and before any
+  block. So her own blocks cover it, and it is seen through glass, from outside on her hull, in third person and on
+  every viewscreen with no work for any of them. A pixel's direction is turned into the bore's frame, and the walls are
+  found by walking out through their blocks, which come from hashes of their own addresses: no texture and no geometry.
+- **It is fixed to the ship** (`BoreView`): ahead is her bow, up her deck's up, from the pose she is drawn with this
+  frame. If she rolls, it rolls with her.
+- **Its light comes into her rooms.** Two things, both only while it is shown. The light map, which space leaves fully
+  lit, sinks (`LightTextureWarpMixin`, `WarpRoomLight`): in transit a little over a quarter of a room's own light is
+  left, two fifths under a lamp, and what is always at full brightness (screens, what glows) stays there. Then one pass
+  over the opaque blocks (`warp_room`, `WarpRoomPass`) adds the bore's two colours, the light ahead and the light abeam,
+  where they get in: `WindowLight` reads a box of 48 by 24 by 48 of her cells round the viewer a few floors a tick and
+  spreads light in from outside through windows and open doors, and from a viewscreen that shows a picture as from a
+  window ahead, which is how the Endeavour's bridge is lit. Nothing is written to any block or chunk. When the warp
+  ends the light map is worked out as before, to the same numbers.
+- **The view** is shaken and its field of view kicked through the path weapon shocks already use
+  (`GameRendererFlakKickMixin`, `GameRendererFovMixin`), and never on a viewscreen's pass.
+- **The settings each have their own look**, all in the conductor. Reduced motion: no rush, no stretch, no roll, no
+  shake and no kick; the bore is lit and built round her and fades away. Reduced flash: no flash at all; the picture
+  comes up over 1.3 s. Colour-safe: blue and yellow, and an emergency is told by its shape too. Fast graphics, and
+  every viewscreen: 18 wall steps in place of 46, one layer of light bars in place of three, no grain on the blocks.
+- **With an Iris shader pack** a core shader of the mod's cannot be used, so the bore is drawn as plain quads
+  (`BorePlain`): the same walls, grooves, collars and light ahead without glass, haze or glow. The room pass is left
+  out there and with Fast graphics. The light map carries a little of the bore's two colours instead, the same all over
+  her rooms; a shader pack may light them in its own way.
+- **What it costs is bounded.** One full-screen pass, 46 wall steps a pixel at the most, 18 with Fast; the smoothing of
+  slow slanted edges is a second pass of at most nine reads a pixel, only in transit, and not with Fast. The plain bore
+  is at most 1,000 quads. No object is made per frame. Buffers, the light volume and the targets are freed on a
+  resource reload and on disconnect, and every OpenGL state a pass changes is put back. Nobody has measured it on a
+  graphics card yet.
+- **The switches stay.** `-Dvoidcraft.warp.tunnel=off` turns the bore, its light, the shake and the kick off and leaves
+  the strip and the sounds; `-Dvoidcraft.warp.visuals=off` turns off everything that is drawn.
+  `-Dvoidcraft.warp.sky=plain` draws the shader-pack version without a pack, to look at it.
+
+What still falls short, plainly. A `voidcraft:viewport_panel`, the window of most hulls, is an opaque block: the light
+comes in at it and nobody sees out of it. From the bridge of such a ship the bore is seen on her main viewscreen. The
+Halcyon's canopy, vanilla glass and an open door show it directly. People, seats and other entities in the room are
+dimmed with it but not lit by it.
+
 ## Amendment 9 (2026-12-22): Boreshot, a warp seen from outside
 
 The bubble, the ring and the streak an observer saw (`WarpEventEffects`) are gone. What they see now is the outside of
@@ -429,12 +479,15 @@ What still falls short, plainly.
 - Unit: `WarpMachineTest`, `WarpDriveModelTest`, `WarpRecoveryTest`, `WarpCommandHandlerTest`, `WarpStoreTest`,
   `WarpCodecTest`, `WarpVisualsTest`, `WarpCuesTest`, `WarpCoilFittingTest`, `WarpPreparationTest`,
   `WarpHazardHookTest`, `WarpHazardCatalogTest`, `NavMapCodecTest`, `CelestialSightingTest`, `WarpEmergencyTest`,
-  `WarpPaletteTest`, and Amendment 7's `WarpAudienceTest`, `WarpCrewTest`, `WarpHullsTest` and `WarpLeavingTest`.
+  Amendment 7's `WarpAudienceTest`, `WarpCrewTest`, `WarpHullsTest` and `WarpLeavingTest`, and Amendment 8's
+  `WarpConductorTest`, `BoreViewTest`, `WarpSkyLookTest`, `BorePlainTest`, `WindowLightTest`, `WarpRoomLightTest`,
+  `WarpSkyShaderResourceTest` and `WarpRoomPassTest`.
 - Unit, Amendment 9: `WarpOnlookersTest`, `WarpCodecTest`, `WarpOutsideConductorTest`, `OutsideCubesTest`,
   `OutsideViewTest`, `OutsidePlainTest`, `ShotAwayHullsTest` and `WarpOutsideShaderResourceTest`. Live:
   `verification/warp-visuals/outside.py`.
 - Live: `verification/issue-43-warp/live/warp_live.py` (a dedicated server, the Endeavour, Sol to Alpha Centauri) and
   `verification/warp-visuals/capture.sh` (a real client under Xvfb; `WARP_VISUALS_UI=1` gives every order through the
   panels' keys).
-- Not yet run live for Amendments 5 and 6: the emergency override and the new tunnel need a run of the two live
-  checks above. The tunnel's look was reviewed in `verification/warp-visuals/prototype/index.html`.
+- Not yet run live for Amendment 5: the emergency override needs a run of the first of the two live checks above.
+- Amendment 8's look is judged from `verification/warp-visuals/capture.sh`'s pictures beside the prototype's: see
+  `verification/warp-visuals/README.md`.

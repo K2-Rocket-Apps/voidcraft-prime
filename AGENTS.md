@@ -1087,8 +1087,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   Who is aboard for a warp is `WarpCrew`'s one rule and nothing else's (Amendment 7): `WarpAudience` tells each player,
   and tells whoever leaves that they have. `python3 verification/warp-crew/leave.py <name>` is its two-client live check.
   The emergency override (ADR-0171 Amendment 5) is `/warp emergency`, the panels' held EMERGENCY WARP key, Lumen's
-  `warp_emergency` and `/voidcraftdev warp <ship> emergency`. The tunnel and screen effects (Amendment 6) are
-  prototyped in `verification/warp-visuals/prototype/index.html`, which opens in a browser.
+  `warp_emergency` and `/voidcraftdev warp <ship> emergency`. What the crew see (Amendment 8, "Boreshot") is
+  `WarpConductor`'s numbers drawn by `WarpSkyPass` and `WarpRoomPass`; its approved prototype is
+  `verification/warp-visuals/prototype/index.html`, which opens in a browser, and
+  `node verification/warp-visuals/boreshot/golden.mjs --check` checks the numbers the Java is tested against.
+  `capture.sh` holds the clock at exact moments and photographs each from five places in every setting
+  (`WARP_VISUALS_POSES=<pattern>`, `WARP_VISUALS_LIVE=0`, `WARP_VISUALS_HOLD=<s>`); see
+  [`verification/warp-visuals/README.md`](verification/warp-visuals/README.md).
 - **A warp seen from outside** (ADR-0171 Amendment 9): `WarpOnlookers` says who is told what, and never of a hidden ship;
   `WarpOutsideConductor` makes every number and `WarpOutsideRenderer` draws it from one static buffer.
   `python3 verification/warp-visuals/outside.py <name>` is its real-client check with pictures at held moments (`--mods

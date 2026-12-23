@@ -31,7 +31,8 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
    console.
 4. **ENGAGE** (the Helm), once the field is full and she is slow enough (40 m/s), in open space, out of a gravity
    well and not cloaked (a cloaked ship cannot go to warp, and a ship in warp cannot raise her cloak). A 3 s spin-up, then the bubble forms and she is in subspace.
-5. **Transit.** The tunnel is on every window and the viewscreen; the HUD strip and the warp panel show the lane, the
+5. **Transit.** The bore, the barrel of glass blocks her drive has built round her, is behind every clear window and on
+   the viewscreen, and its light is in her rooms; the HUD strip and the warp panel show the lane, the
    run and the ETA. Weapons, flight, tractors and transporters are off while in warp.
 6. **Arrival.** A jump to a planet drops out just inside its approach, ahead of it on its orbit (it moves faster
    than she can hold station, so it comes to her). At a body with a surface world (Earth, Luna, Mars) the orbit entry
@@ -70,7 +71,7 @@ same lifecycle and the same corridor; it only stops waiting for procedure.
 The crew hear it: **WARNING: EMERGENCY WARP AUTHORIZED**, **ENGINEERING CONFIRMATION OVERRIDDEN**, **EMERGENCY WARP
 FIELD CHARGING**, **ENGAGING EMERGENCY WARP**, and if it fails **EMERGENCY WARP FAILED** (or **— INSUFFICIENT
 POWER**). The panel shows whether it is authorised, how many coils work, what it overrides (or would), and the one
-physical limit that still stops her. The tunnel burns amber and red. The authorisation lasts for that one attempt:
+physical limit that still stops her. The bore burns red, with chipped light and cracked, crooked blocks. The authorisation lasts for that one attempt:
 an arrival, a drop-out or an abort ends it.
 
 | Overridden for an emergency warp | Never overridden |
@@ -94,14 +95,14 @@ portal) leaves you in deep space at the point on the lane where she was, with a 
 map. A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
 
 Her bubble is her hull's block extent with four blocks round it and eight above. That is also who is told anything about
-the warp: the strip, the spin-up, the tunnel, its sounds and the chat lines are for whoever is in the bubble, and they
+the warp: the strip, the spin-up, the bore, its sounds and the chat lines are for whoever is in the bubble, and they
 end the moment you leave it (in transit, two seconds after you step out, which is the time you have to step back).
 **Step off while she charges or spins up** and you see her go from outside like anyone else. Hovering beside her within
 four blocks is still aboard: she takes you with her.
 
 If you sit in another ship's seat, you are aboard that ship: a shuttle parked on her deck is not taken, nor is its
 pilot. If you sit in a boat or on a horse, you are stood up as she goes, and both of you go with her. If she is deleted
-on her way, the tunnel ends and everyone she held is left in deep space on her lane.
+on her way, the bore ends and everyone she held is left in deep space on her lane.
 
 ## Hull visibility on arrival
 
@@ -110,6 +111,23 @@ ship tick and its render frame. This keeps the hull beside the passengers when t
 A newly tracked ship still streams its shipyard chunks and compiles its meshes. Compare the server's block census to
 the observer's block and mesh counts when investigating a missing hull. The
 [two-client regression](../verification/issue-791-warp-hull/README.md) gives the reproduction and commands.
+
+## What it looks like
+
+Charging builds the bore round her, block by block, with the light in its grooves climbing as the field fills. Three
+beats lock it, the light goes out of the walls and the room, and it fires. In transit the walls pass slowly and thin
+bars of light pass fast; the colours follow how far along the lane she is, so a long warp changes slowly. She leaves
+through the square of light at the far end. It is fixed to the ship, so it can be watched from a glass canopy, on a
+viewscreen, from outside on her hull or in third person.
+
+The accessibility settings (the Voidcraft menu, or `config/voidcraft-accessibility.json`) each change it: **reduced
+motion** has no rush, stretch, roll, shake or view kick; **reduced flash** has no flash, and the picture comes up slowly after the hush;
+**colour-safe** is blue and yellow. Fast graphics draws a cheaper version, and so does every viewscreen. With an Iris
+shader pack a plain version made of quads is drawn. In both, the rooms take a little of its colour all over, and not
+more at the windows.
+
+A viewport panel (the window most hulls have) is an opaque block: the light comes in at it, but the bore is not seen
+through it. See ADR-0171 Amendment 8.
 
 ## What it looks like from outside
 
@@ -132,7 +150,7 @@ farther off the cage and the shot are seen but her hull is not. See ADR-0171 Ame
 ## Hazards
 
 Each lane can hold hazards (`data/voidcraft/warp/hazards.json`; an operator's `<world>/voidcraft/warp-hazards.json`
-replaces or removes them by id): **turbulence** (a coil heat spike, the tunnel shudders), **drag** (the rest of the
+replaces or removes them by id): **turbulence** (a coil heat spike, a wave runs down the bore), **drag** (the rest of the
 transit takes longer), **interdiction** (a forced drop-out) and **disclosure** (the lane's hidden features appear on
 her charts). A transit meets at most 8, at points fixed by the transit, and each once.
 
@@ -149,7 +167,8 @@ her charts). A transit meets at most 8, at points fixed by the transit, and each
 
 `-Dvoidcraft.warp=off` turns the drive off. State is saved in `<world>/voidcraft/warp/warp.dat`; a file the server
 cannot read is set aside and warp is held off for that run. Client switches: `-Dvoidcraft.warp.visuals=off`,
-`-Dvoidcraft.warp.tunnel=off`. Developer commands are in [`dev-commands.md`](dev-commands.md) ("Warp").
+`-Dvoidcraft.warp.tunnel=off` (the bore, its light in her rooms, the shake and the view kick; the strip and the sounds
+stay) and `-Dvoidcraft.warp.sky=plain` (the shader-pack version, without a pack). Developer commands are in [`dev-commands.md`](dev-commands.md) ("Warp").
 
 ## Checking it live
 
@@ -166,9 +185,11 @@ cannot read is set aside and warp is held off for that run. Client switches: `-D
   observation, settled with its journal clear, and kept every component. The two "journalled but not made" stages use
   `-Dvoidcraft.warp.faultPause=corridor|arrival` (developer commands only), which holds that move once its journal
   entry is on disk: a move is otherwise made, and an arrival settled, within the tick it is acknowledged.
-- `verification/warp-visuals/capture.sh` (Xvfb, one real client; `WARP_VISUALS_UI=1` gives every order through the
-  panels): stills and film of the bridge, the tunnel, the drop-out, the departure seen from outside, the panels and the
-  star map. Run nothing else under Gradle meanwhile.
+- `verification/warp-visuals/capture.sh` (Xvfb, one real client): exact moments of every stage from a cockpit, a side
+  window, a bridge and its viewscreen and from outside on her hull, in every setting (`WARP_VISUALS_POSES` picks some);
+  then one real warp out and home, filmed (`WARP_VISUALS_LIVE=0` leaves it out; `WARP_VISUALS_UI=1` gives every order
+  through the panels). See [`verification/warp-visuals/README.md`](../verification/warp-visuals/README.md). Run nothing
+  else under Gradle meanwhile.
 - `python3 verification/warp-visuals/outside.py <name>` (Xvfb, a dedicated server and one real client): warps seen from
   outside, at several distances, of a small ship and a large one, two at once, over a planet, from inside the cage and
   joined halfway. The same Gradle rule.
