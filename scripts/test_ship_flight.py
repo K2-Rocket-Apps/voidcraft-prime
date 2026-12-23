@@ -682,15 +682,25 @@ class DerivingTolerances(unittest.TestCase):
             found = {(each.environment, each.name) for each in flight.compare(once, other)}
             self.assertEqual(differs, ("space", "forward.acceleration") in found, found)
 
+    @staticmethod
+    def tumbling(made, *boots):
+        for here in made["environments"].values():
+            here["boots"] = list(boots)
+            here["measurements"]["keeps_level"]["values"] = [0] * len(boots)
+        return made
+
     def test_a_ship_flown_once_that_tumbles_is_allowed_what_ships_that_tumble_need(self):
-        def tumbling(made, *boots):
-            for here in made["environments"].values():
-                here["boots"] = list(boots)
-                here["measurements"]["keeps_level"]["values"] = [0] * len(boots)
-            return made
-        wild, once, level = tumbling(recording(jitter=0.3), "a", "b"), tumbling(flown_once(), "c"), fleet(recording())
+        wild, once = self.tumbling(recording(jitter=0.3), "a", "b"), self.tumbling(flown_once(), "c")
+        level = fleet(recording())
         self.pool(once, wild, *level)
         self.assertGreater(self.tolerance(once), 50 * self.tolerance(level[0]))
+
+    def test_two_flights_of_one_ship_that_tumbles_do_not_let_the_others_do_anything(self):
+        # Live: only the Tempest had tumbled twice in the overworld, and her two flights agreed to a hundredth. That
+        # allowed the Thessaly and the Cosco one and a half times all the thrust they have.
+        wild, once = self.tumbling(recording(jitter=0.004), "a", "b"), self.tumbling(flown_once(), "c")
+        self.pool(once, wild, *fleet(recording()))
+        self.assertLess(self.tolerance(once), 0.2 * value(once, "space", "forward.acceleration"))
 
     def test_a_ship_flown_once_is_refused_when_nobody_was_flown_twice(self):
         with self.assertRaises(AssertionError) as refused:
