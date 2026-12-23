@@ -1,9 +1,12 @@
 package dev.voidcraft.adapter.fabric.gravity;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Issue #513: the one place the server's moves of a player are heard, for ADR-0079's gravity.
@@ -19,12 +22,16 @@ import net.minecraft.server.level.ServerPlayer;
  * her motion over the round trip, so the height difference vanilla reads from each movement packet is her climb, not a
  * fall. A held player never takes fall damage (ADR-0079); the handler skips its fall check for them.
  *
+ * <p>And where a player a ship carries is now. The handler answers some movement packets with a move back to where the
+ * packet before it had them, and she has flown on since.
+ *
  * <p>Server-thread confined: set once at server start, cleared at stop.
  */
 public final class CrewGravityServerMoves {
 
     private static volatile Consumer<ServerPlayer> listener = player -> { };
     private static volatile Predicate<ServerPlayer> held = player -> false;
+    private static volatile Function<ServerPlayer, Optional<Vec3>> standing = player -> Optional.empty();
 
     private CrewGravityServerMoves() {
     }
@@ -39,10 +46,16 @@ public final class CrewGravityServerMoves {
         held = Objects.requireNonNull(holds, "holds");
     }
 
+    /** @param place where in the world a ship has a player it carries, empty when the server does not know */
+    public static void standingAt(Function<ServerPlayer, Optional<Vec3>> place) {
+        standing = Objects.requireNonNull(place, "place");
+    }
+
     /** Forgets the listener, at server stop. */
     public static void clear() {
         listener = player -> { };
         held = player -> false;
+        standing = player -> Optional.empty();
     }
 
     /**
@@ -51,6 +64,14 @@ public final class CrewGravityServerMoves {
      */
     public static boolean holds(ServerPlayer player) {
         return player != null && held.test(player);
+    }
+
+    /**
+     * @param player a player
+     * @return where in the world their ship has them now, empty when none carries them
+     */
+    public static Optional<Vec3> standing(ServerPlayer player) {
+        return player == null ? Optional.empty() : standing.apply(player);
     }
 
     /**

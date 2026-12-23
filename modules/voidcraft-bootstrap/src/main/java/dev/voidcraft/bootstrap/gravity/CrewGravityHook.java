@@ -647,10 +647,25 @@ public final class CrewGravityHook {
         return told.isPresent() && told.get() == report.ship() ? Optional.of(report) : Optional.empty();
     }
 
-    /** Puts the server's copy of a held player where her current transform puts the feet their client reported. */
-    private void placeFromReport(ServerPlayer player) {
+    /**
+     * Where in the world a player a ship carries is now, for a correction the server is about to send them: its copy
+     * of them is where their client's last packet had them, and she has flown on since.
+     *
+     * @param player a player
+     * @return where they stand, empty when no field holds them or the server does not know
+     */
+    public Optional<Vec3> standing(ServerPlayer player) {
+        return placeFromReport(player) ? Optional.of(player.position()) : Optional.empty();
+    }
+
+    /**
+     * Puts the server's copy of a held player where her current transform puts the feet their client reported.
+     *
+     * @return whether it did
+     */
+    private boolean placeFromReport(ServerPlayer player) {
         if (!poses || !mayBeHeld(player)) {
-            return;
+            return false;
         }
         Optional<Report> report = freshReport(player);
         Optional<CrewReturns.Place> returning = returns.of(player.getUUID());
@@ -680,15 +695,16 @@ public final class CrewGravityHook {
                     && placedThere.x() == player.getX() && placedThere.y() == player.getY()
                     && placedThere.z() == player.getZ();
             if (!hitch) {
-                return;
+                return false;
             }
             handle = activeHere(player, held.get());
             feet = handle.flatMap(active -> interactionPoses.anchor(player.getUUID(), active));
         }
         if (handle.isEmpty() || feet.isEmpty()) {
-            return;
+            return false;
         }
-        service.positionAt(handle.get(), feet.get(), player.getEyeHeight()).ifPresent(at -> {
+        Optional<WorldPoint> now = service.positionAt(handle.get(), feet.get(), player.getEyeHeight());
+        now.ifPresent(at -> {
             VsEntityDragging.forget(player);
             player.setPos(at.x(), at.y(), at.z());
             lastPlaced.put(player.getUUID(), new WorldPoint(player.getX(), player.getY(), player.getZ()));
@@ -698,6 +714,7 @@ public final class CrewGravityHook {
             // follow otherwise.
             player.serverLevel().getChunkSource().move(player);
         }
+        return now.isPresent();
     }
 
     /** A ship, while she is active in the dimension a player is in. */

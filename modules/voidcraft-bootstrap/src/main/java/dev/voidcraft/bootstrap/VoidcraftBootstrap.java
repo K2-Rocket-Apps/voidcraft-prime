@@ -735,6 +735,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
             return gravity != null && gravity.held(player);
         });
+        dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.standingAt(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            return gravity == null ? Optional.empty() : gravity.standing(player);
+        });
         dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.listen(player -> {
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
             if (gravity != null) {
