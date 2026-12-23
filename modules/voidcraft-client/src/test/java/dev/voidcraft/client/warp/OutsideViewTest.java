@@ -31,6 +31,11 @@ class OutsideViewTest {
 
     /** A view 70 degrees high that looks along yaw and pitch, column by column, as the game's own matrices are. */
     private static float[] clip(double yaw, double pitch) {
+        return clip(yaw, pitch, FAR);
+    }
+
+    /** The same with another far plane. */
+    private static float[] clip(double yaw, double pitch, double far) {
         double cy = Math.cos(yaw);
         double sy = Math.sin(yaw);
         double cp = Math.cos(pitch);
@@ -42,10 +47,10 @@ class OutsideViewTest {
         for (int column = 0; column < 3; column++) {
             out[column * 4] = (float) (view[0][column] * g * 9 / 16);
             out[column * 4 + 1] = (float) (view[1][column] * g);
-            out[column * 4 + 2] = (float) (view[2][column] * (FAR + NEAR) / (NEAR - FAR));
+            out[column * 4 + 2] = (float) (view[2][column] * (far + NEAR) / (NEAR - far));
             out[column * 4 + 3] = (float) -view[2][column];
         }
-        out[14] = (float) (2 * FAR * NEAR / (NEAR - FAR));
+        out[14] = (float) (2 * far * NEAR / (NEAR - far));
         return out;
     }
 
@@ -115,6 +120,34 @@ class OutsideViewTest {
         view.place(view.eye[0], view.eye[1], view.eye[2] - 5_000, at);
         assertTrue(Math.abs(at[2]) < FAR * .99 && at[2] < 0);
         assertEquals(0, at[0], 1e-9);
+    }
+
+    /**
+     * The engine moves the far plane out to the furthest ship it holds. A ship that has just gone is in the corridor,
+     * millions of blocks off, for a frame or two before a watcher's client is told to let her go, and a float then no
+     * longer tells the far plane from the end of the world.
+     */
+    @Test
+    void theShipIsSeenGoingWhileTheEngineHoldsHerInTheCorridor() {
+        Frame frame = ship(TILTED, 6);
+        for (double far : new double[] {2_000, 50_000, 700_000, 1_700_000, 7_900_000, 1e9}) {
+            for (double yaw = 0; yaw < 6; yaw += .37) {
+                OutsideView view = new OutsideView();
+                assertTrue(view.look(frame, clip(yaw, -.3, far), 4_000_030, 112, -20, HEIGHT),
+                        "far plane at " + far + ", yaw " + yaw);
+                double before = 0;
+                for (double off = 1; off < 100_000; off *= 1.3) {
+                    double shown = view.shown(off);
+                    assertTrue(shown > before && shown <= off, off + " m is drawn at " + shown);
+                    assertTrue(far > 100_000 || shown < far * .99, off + " m is drawn at " + shown + " of " + far);
+                    // Two steps of a 24-bit depth buffer.
+                    assertTrue((view.depth[0] + view.depth[1] / shown) * .5 + .5 < 1 - 1.2e-7,
+                            off + " m cannot be told from the sky with a far plane at " + far);
+                    before = shown;
+                }
+                assertEquals(300, view.shown(300), 1e-9, "what is near is where it is");
+            }
+        }
     }
 
     @Test
