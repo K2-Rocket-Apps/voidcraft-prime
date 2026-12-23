@@ -2,12 +2,15 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import dev.voidcraft.adapter.fabric.client.alert.ShipAlertHud;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.client.warp.WarpClock;
 import dev.voidcraft.client.warp.WarpConductor;
 import dev.voidcraft.client.warp.WarpRoomLight;
+import dev.voidcraft.client.warp.WarpStripPlace;
 import dev.voidcraft.client.warp.WarpViewKick;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
@@ -271,11 +274,11 @@ public final class WarpClient {
             return;
         }
         if (VISUALS.strip(now())) {
-            strip(graphics, minecraft, minecraft.getWindow().getGuiScaledWidth() / 2, 6);
+            strip(graphics, minecraft, minecraft.getWindow().getGuiScaledWidth(), 6);
         }
     }
 
-    private static void strip(GuiGraphics graphics, Minecraft minecraft, int centreX, int y) {
+    private static void strip(GuiGraphics graphics, Minecraft minecraft, int screen, int top) {
         String headline = VISUALS.headline();
         String detail = VISUALS.detail();
         Warp.State state = VISUALS.current().state();
@@ -285,7 +288,12 @@ public final class WarpClient {
         int line = minecraft.font.lineHeight;
         int textWidth = Math.max(minecraft.font.width(headline), minecraft.font.width(detail));
         int barWidth = Math.max(textWidth, 160);
-        int left = centreX - barWidth / 2;
+        int width = barWidth + 16;
+        int free = WarpStripPlace.left(screen, width, ScienceHud.right(), Math.min(screen, ShipAlertHud.left()));
+        // No room between the contact picture and the alerts: under the alerts, at their side of the screen.
+        int left = (free == WarpStripPlace.NO_ROOM ? Math.max(0, screen - width - WarpStripPlace.GAP) : free) + 8;
+        int y = free == WarpStripPlace.NO_ROOM ? ShipAlertHud.bottom() + WarpStripPlace.GAP + 4 : top;
+        int centreX = left + barWidth / 2;
         int bottom = y + line * 2 + 12;
         graphics.fill(left - 8, y - 4, left + barWidth + 8, bottom, 0xB8000A18);
         graphics.renderOutline(left - 8, y - 4, barWidth + 16, bottom - y + 4, 0xFF000000 | colour);

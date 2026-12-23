@@ -29,7 +29,22 @@ public final class ShipAlertHud {
 
     private static final ShipAlertPresentation PRESENTATION = new ShipAlertPresentation();
 
+    /** Where the list was last drawn, in the screen's GUI pixels: its left edge, as wide as can be when it was not. */
+    private static int left = Integer.MAX_VALUE;
+
+    private static int bottom;
+
     private ShipAlertHud() {
+    }
+
+    /** @return the list's left edge in the screen's GUI pixels, {@link Integer#MAX_VALUE} when none is drawn */
+    public static int left() {
+        return left;
+    }
+
+    /** @return the list's lower edge in the screen's GUI pixels, 0 when none is drawn */
+    public static int bottom() {
+        return bottom;
     }
 
     /** Registers the overlay. Called once at client start. */
@@ -38,6 +53,8 @@ public final class ShipAlertHud {
     }
 
     private static void render(GuiGraphics graphics, float tickDelta) {
+        left = Integer.MAX_VALUE;
+        bottom = 0;
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.options.hideGui) {
             return;
@@ -64,7 +81,10 @@ public final class ShipAlertHud {
         try {
             int screenWidth = (int) Math.floor(graphics.guiWidth() / factor);
             int width = Math.min(WIDTH, screenWidth - 2 * MARGIN);
-            ShipAlertDrawing.draw(graphics, client.font, frame, screenWidth - width - MARGIN, MARGIN, width, true);
+            int x = screenWidth - width - MARGIN;
+            int height = ShipAlertDrawing.draw(graphics, client.font, frame, x, MARGIN, width, true);
+            left = (int) Math.floor(x * factor);
+            bottom = (int) Math.ceil((MARGIN + height) * factor);
         } finally {
             graphics.pose().popPose();
         }

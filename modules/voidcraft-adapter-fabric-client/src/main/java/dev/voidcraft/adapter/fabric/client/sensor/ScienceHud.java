@@ -86,7 +86,15 @@ public final class ScienceHud {
             prepared, ScienceClientState.locks(), ScienceClientState.tick(), plotAccessibility,
             ContactPlotPaging.page(), HudLayout.density() == HudLayout.Density.COMPACT, true);
 
+    /** Where the corner's picture and lines end, in the screen's GUI pixels, 0 when none were drawn. */
+    private static int right;
+
     private ScienceHud() {
+    }
+
+    /** @return where the contact picture ends, in the screen's GUI pixels, 0 when nothing is drawn in its corner */
+    public static int right() {
+        return right;
     }
 
     /** Registers the HUD overlay. Called once at client start. */
@@ -95,6 +103,7 @@ public final class ScienceHud {
     }
 
     private static void render(GuiGraphics graphics, float tickDelta) {
+        right = 0;
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.options.hideGui || HudLayout.density() == HudLayout.Density.OFF) {
             return;
@@ -127,6 +136,8 @@ public final class ScienceHud {
         if (report.isEmpty() && hullImpact.isEmpty()) {
             return;
         }
+        right = report.isPresent() && ScienceHudPresentation.vacant(report.get()) && hullImpact.isEmpty()
+                ? 0 : HudLayout.reservedBox(client.getWindow().getGuiScale())[0];
         // A Damage Control seat's readout does not depend on this player also holding a live
         // sensor contact, so every row below folds an absent report to an empty value rather than
         // short-circuiting the whole HUD the way the report-only early return above used to.
