@@ -66,8 +66,9 @@ props="${WARP_VISUALS_PROPS:-}"
 mkdir -p "${report_dir}" "${run_dir}/config" "${client_dir}" "${evidence_dir}"
 rm -rf "${run_dir}/${level_name}" "${client_dir}/screenshots"
 printf 'eula=true\n' > "${run_dir}/eula.txt"
-# A fast transit for the capture (WARP_VISUALS_SPLY, default 2): 2 s a standard-coil light-year (the Endeavour's light coils: about 12 s to Centauri).
-printf 'enabled=true\nseconds_per_light_year=%s\narrival_standoff_metres=120000\narrival_speed=30\n' "${WARP_VISUALS_SPLY:-2}" \
+# A fast transit for the capture (WARP_VISUALS_SPLY, seconds a standard coil's light-year, default 6): about 37 s to
+# Centauri on the Endeavour's light coils, long enough for every still of the transit at two seconds each.
+printf 'enabled=true\nseconds_per_light_year=%s\narrival_standoff_metres=120000\narrival_speed=30\n' "${WARP_VISUALS_SPLY:-6}" \
     > "${run_dir}/config/voidcraft-warp.properties"
 : > "${client_log}"
 : > "${control_file}"
@@ -454,6 +455,8 @@ drive() {
     boreshot camera player || true
     witness hidegui off || true
     shot 07-transit-hud
+    # Still under way: every still since the bridge's was of the transit.
+    witness warp transit-last-still || true
     witness report transit-late || true
     witness hidegui on || true
     boreshot camera "${ship}" 5.5 13.5 -14 -8 4 || true

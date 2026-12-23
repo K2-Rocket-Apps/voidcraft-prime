@@ -42,12 +42,16 @@ def judge(report, shots, evidence, control, pattern, live):
     if live:
         for stage in ("WARP-ENGAGE", "WARP-DEPART", "WARP-ARRIVE"):
             check(f"server: {stage}", stage in server)
-        for state in ("CHARGING", "READY", "ENGAGING", "TRANSIT", "ARRIVING"):
+        for state in ("CHARGING", "READY", "ENGAGING", "TRANSIT"):
             check(f"client told {state}", f"WARP-CLIENT state={state}" in client)
+        # ARRIVING may begin and end within one server tick, and then no record of it is sent: the record after it
+        # always is, and says the same, that she is all the way and nothing pulled her out.
+        check("client told she has arrived, all the way and not pulled out", re.search(
+            r"WARP-CLIENT state=(?:ARRIVING|COOLDOWN) \S+ refusal=NONE drop=NONE charge=\d+ progress=1000 ", client))
         check("client saw the departure from outside", "WARP-CLIENT event=DEPART" in client)
         drawn = {m[1]: m for m in re.finditer(r"VISUALS-WITNESS WARP (\S+) .*?stage=(\w+) alpha=([\d.]+)", client)}
-        for tag, stages in (("spin-up", ("SPIN", "TRANSIT")), ("transit", ("TRANSIT",)), ("drop-out", ("EXIT",)),
-                            ("arrived", ("NONE",))):
+        for tag, stages in (("spin-up", ("SPIN", "TRANSIT")), ("transit", ("TRANSIT",)),
+                            ("transit-last-still", ("TRANSIT",)), ("drop-out", ("EXIT",)), ("arrived", ("NONE",))):
             got = drawn.get(tag)
             check(f"{tag}: she is shown {' or '.join(stages)}", got and got[2] in stages,
                   got and f"{got[2]} alpha {got[3]}")
