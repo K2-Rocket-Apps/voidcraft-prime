@@ -231,6 +231,23 @@ and never hooks.
 
 A crash is slower in slow motion, but it is the same crash: the joules are the same to the last bit.
 
+## Tow lines and clamps
+
+A `Joint` ties one place on one body to one place on another. The caller gives all of them with every step
+(`StepInput.joints`); one that he leaves out is gone. Bodies that are tied are solved as one group, also when they do
+not touch, so what pulls one of them pulls the other in the same step.
+
+- **`TOW`** pulls and never pushes. It does nothing until the two places are as far apart as the line is long. Then it
+  holds them there with as much as is needed and never with more than its strength; what is beyond that lets it slip.
+- **`CLAMP`** holds the two places together every way, but the two may turn about it. To hold them stiff takes
+  three or more that are not in one line. A clamp whose places are apart brings them together with at most 0.1 m a
+  second; one that is more than a block away does not reach.
+
+A joint is one or two patches in the same bowl as everything else. What it takes when it slips is `HEAT`. It holds only
+as long as the blocks at both its ends are there. When a joint comes or goes, whoever sleeps at its ends wakes
+(`CHANGED`). Who lies on nothing but holds on by a joint to something that is fixed may go to sleep too. The two still
+touch as usual and can damage each other.
+
 ## Ground that is not known yet
 
 A cell of the ground can be `BREAKABLE`, `RIGID` (solid, and nothing breaks it) or `UNKNOWN`. An unknown cell is neither
@@ -263,7 +280,7 @@ She wakes with everything that lies against her, and says why (`Change.Woke`):
 |---|---|
 | `CONTACT` | somebody runs into her, or into what lies against her |
 | `FORCE` | her engines push otherwise than when she went to rest, or give a push at once; or weight, air or water do |
-| `CHANGED` | a block or a load of hers came or went |
+| `CHANGED` | a block or a load of hers came or went, or a tow line or clamp did |
 | `SUPPORT_LOST` | the body she lay against was taken out, or `EngineRegion.groundChanged` names a cell under her |
 | `ASKED` | the caller asked, once (`EngineRegion.wake`) or for as long as he likes (`StepInput.keepAwake`) |
 
@@ -285,7 +302,7 @@ A body begins to coast when all of this holds:
 - the caller says nobody is near (`StepInput.nobodyNear`) and does not keep it awake;
 - nothing pushes it, and no drag would: no engines, no weight, no air;
 - it touches nothing and has no marked overlap, and its crash is over (two seconds without a change, nothing owed);
-- its landing feet are all the way out, and it has no shield or polarized plating;
+- its landing feet are all the way out, and it has no shield, no polarized plating, no tow line and no clamp;
 - its way is clear for the next two seconds: no body and no ground is on it, as everybody moves now.
 
 It wakes when one of the first three ends (`ASKED`, `FORCE`, `CHANGED`), and with `CONTACT` before anything can touch
@@ -392,6 +409,7 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | The ground cells a body stands on, and steps since it last touched each | `Stands` | cells of the ground |
 | How far each landing foot is in | `EngineBody.feet` | plain |
 | Which shield faces ran out while a ship is still in the box | `RegionSolver.shieldsDown` | plain |
+| The tow lines and clamps of the last step | `RegionSolver.joints` | in the axes of the two ships |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |
 | Wear and depth of ground cells, and who did it | `RegionSolver` | cells of the ground |
@@ -423,8 +441,8 @@ the crash goes on to the same last bit as one that was never saved (`SavedCrashT
 - Whatever the solver remembers from one step to the next goes into the table above, into `CrashMemory` (or
   `EngineRegion.write` and `read`), and into `RememberedFieldsTest`, which is red when a field is added and nobody said
   so. Add a crash that needs it to `SavedCrashTest`.
-- A new kind of push is a patch with its own strength, or a holding one, as a foot (`Giving`) and a shield (`Faces`)
-  are. Put it into the bowl of `PushSolve`; do not push a body a second time after the solve.
+- A new kind of push is a patch with its own strength, or a holding one, as a foot (`Giving`), a shield (`Faces`)
+  and a joint (`Ties`) are. Put it into the bowl of `PushSolve`; do not push a body a second time after the solve.
 - A new way to lose energy is a line of `EnergyLine`.
 - A step works on copies (`EngineBody.fork`, `LiveContact.copy`), and what all groups share is written in
   `RegionSolver.outcome` only, after the last thing that can fail. So a step that fails leaves nothing behind. Ask the

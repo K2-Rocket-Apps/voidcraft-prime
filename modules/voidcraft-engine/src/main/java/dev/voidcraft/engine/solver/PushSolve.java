@@ -43,6 +43,8 @@ final class PushSolve {
     double[] most = new double[64];
     /** The most it can hold sideways, in newton seconds. */
     double[] mostSlide = new double[64];
+    /** A speed that counts on top of how fast the two move past each other, so that a clamp closes a gap. */
+    double[] lead = new double[3 * 64];
     /** What it pushed, in newton seconds, and how hard it held the first body back sideways. */
     double[] push = new double[64];
     double[] slide = new double[3 * 64];
@@ -107,6 +109,7 @@ final class PushSolve {
             normal = Arrays.copyOf(normal, 3 * more);
             most = Arrays.copyOf(most, more);
             mostSlide = Arrays.copyOf(mostSlide, more);
+            lead = Arrays.copyOf(lead, 3 * more);
             push = Arrays.copyOf(push, more);
             slide = Arrays.copyOf(slide, 3 * more);
             stiff = Arrays.copyOf(stiff, more);
@@ -120,6 +123,7 @@ final class PushSolve {
         normal[3 * count + 2] = nz;
         most[count] = mostPush;
         mostSlide[count] = 0.0;
+        Arrays.fill(lead, 3 * count, 3 * count + 3, 0.0);
         return count++;
     }
 
@@ -139,11 +143,14 @@ final class PushSolve {
         out[2] += sign * (from[at + 2] + from[at + 3] * y - from[at + 4] * x);
     }
 
-    /** Closing speed and sliding speed of every patch for some speeds of the bodies. */
+    /** Closing speed and sliding speed of every patch for some speeds of the bodies, or for a change of them. */
     private void relative(double[] from, double[] out) {
         double[] v = new double[3];
         for (int patch = 0; patch < count; patch++) {
             Arrays.fill(v, 0.0);
+            if (from == speeds) {
+                System.arraycopy(lead, 3 * patch, v, 0, 3);
+            }
             int a = place[one[patch]];
             int b = place[two[patch]];
             if (a >= 0) {

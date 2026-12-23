@@ -16,6 +16,7 @@ import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.ContactGroup;
 import dev.voidcraft.engine.contact.FacePool;
 import dev.voidcraft.engine.contact.FaceSpent;
+import dev.voidcraft.engine.contact.Joint;
 import dev.voidcraft.engine.contact.PatchKind;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.event.WakeCause;
@@ -64,6 +65,8 @@ public final class RegionSolver {
     private final WorkShares shares;
     private final Workers workers;
     private final CrashMemory memory;
+    /** The joints of the last step. Whoever gets or loses one wakes. */
+    private Set<Joint> joints = Set.of();
     /** The faces of shields and polarized plating that ran out, one bit each, while a ship is still in the box. */
     private final Map<ShieldId, Integer> shieldsDown = new HashMap<>();
 
@@ -98,10 +101,11 @@ public final class RegionSolver {
      * @param lastId   the highest number a body ever had; pieces that break off take the numbers after it
      * @param limited  whether the step is part of a tick, in which each crash may do only so much
      * @param faces    what shields and polarized plating may spend
+     * @param joints   the tow lines and clamps between bodies
      */
     public record Input(long step, Collection<EngineBody> bodies, Map<BodyId, Outside> outside, Set<BodyId> changed,
             Map<BodyId, Set<BlockCell>> taken, Map<BodyId, WakeCause> woken, Set<BodyId> restless, Set<BodyId> alone,
-            long lastId, BreakRules rules, boolean limited, List<FacePool> faces) {
+            long lastId, BreakRules rules, boolean limited, List<FacePool> faces, List<Joint> joints) {
     }
 
     /** One box around one body. */
@@ -228,6 +232,8 @@ public final class RegionSolver {
         final int rank;
         final Reach reach;
         final boolean nearGround;
+        /** The bodies that a tow line or a clamp ties it to. */
+        final List<Start> tiedTo = new ArrayList<>();
         /** Bodies with the same number are solved together. */
         int group;
         boolean solved;
@@ -351,7 +357,8 @@ public final class RegionSolver {
         for (EngineBody body : ranked) {
             starts.add(new Start(body, input, starts.size(), cells, shieldsDown));
         }
-        wakeAsked(starts, input.woken());
+        tie(starts, input.joints());
+        wakeAsked(starts, woken(input));
         coast(starts, input, cells);
         wakeTouched(starts, cells);
         for (int a = 0; a < starts.size(); a++) {
@@ -364,6 +371,13 @@ public final class RegionSolver {
                 if (!(one.idle && other.idle) && one.group != other.group
                         && (one.reach.meets(other.reach) || book.hooked(one.body.id(), other.body.id()))
                         && touches(one, other, cells)) {
+                    join(starts, one, other);
+                }
+            }
+        }
+        for (Start one : starts) {
+            for (Start other : one.tiedTo) {
+                if (!(one.idle && other.idle)) {
                     join(starts, one, other);
                 }
             }
@@ -476,6 +490,10 @@ public final class RegionSolver {
             if (cause != null) {
                 wake(starts, start, cause, new ArrayDeque<>());
             }
+            if (cause != null && start.woke != null) {
+                // Somebody she lies against may have woken her already.
+                start.woke = cause;
+            }
         }
     }
 
@@ -485,6 +503,8 @@ public final class RegionSolver {
         starts.stream().filter(start -> !start.idle).forEach(awake::add);
         while (!awake.isEmpty()) {
             Start one = awake.poll();
+            one.tiedTo.stream().filter(other -> other.idle)
+                    .forEach(other -> wake(starts, other, WakeCause.CONTACT, awake));
             for (Start other : starts) {
                 if (other.idle && !other.body.fixed() && one.reach.meets(other.reach) && touches(one, other, cells)) {
                     wake(starts, other, WakeCause.CONTACT, awake);
@@ -535,7 +555,8 @@ public final class RegionSolver {
         long number = start.body.id().value();
         return !start.idle && start.woke == null && !start.solved && !start.changed && start.due == 1.0
                 && input.alone().contains(start.body.id()) && !start.outside.pushes()
-                && start.pools.isEmpty() && start.body.feet().values().stream().allMatch(foot -> foot.in() == 0.0)
+                && start.tiedTo.isEmpty() && start.pools.isEmpty()
+                && start.body.feet().values().stream().allMatch(foot -> foot.in() == 0.0)
                 && book.onlyHooked(number) && !marks.about(number);
     }
 
@@ -595,6 +616,7 @@ public final class RegionSolver {
             awake.add(one);
             List<Long> beside = book.beside(one.body.id().value());
             starts.stream().filter(start -> start.idle && beside.contains(start.body.id().value())).forEach(pile::add);
+            one.tiedTo.stream().filter(start -> start.idle).forEach(pile::add);
         }
     }
 
@@ -603,6 +625,44 @@ public final class RegionSolver {
         Deque<Start> pile = new ArrayDeque<>();
         wake(starts, first, WakeCause.CONTACT, pile);
         pile.forEach(one -> join(starts, first, one));
+    }
+
+    /** Ties the bodies together that are at the two ends of a joint. */
+    private static void tie(List<Start> starts, List<Joint> joints) {
+        for (Joint joint : joints) {
+            for (Start one : starts) {
+                for (Start other : starts) {
+                    if (one.body.id().equals(joint.first().body()) && other.body.id().equals(joint.second().body())) {
+                        one.tiedTo.add(other);
+                        other.tiedTo.add(one);
+                    }
+                }
+            }
+        }
+    }
+
+    /** The bodies that have to wake, with those that got a joint or lost one since the last step. */
+    private Map<BodyId, WakeCause> woken(Input input) {
+        Set<Joint> now = new HashSet<>(input.joints());
+        if (now.equals(joints)) {
+            return input.woken();
+        }
+        Map<BodyId, WakeCause> woken = new HashMap<>(input.woken());
+        Set<Joint> other = new HashSet<>(now);
+        other.addAll(joints);
+        other.removeIf(joint -> now.contains(joint) && joints.contains(joint));
+        input.bodies().stream().filter(body -> body.activity() != Activity.AWAKE
+                && other.stream().anyMatch(joint -> joint.holds(body.id())))
+                .forEach(body -> woken.putIfAbsent(body.id(), WakeCause.CHANGED));
+        return woken;
+    }
+
+    /** Remembers the joints. A body that did not take the step has yet to hear of what changed on hers. */
+    private void joints(List<Joint> given, Set<BodyId> held) {
+        Set<Joint> now = new HashSet<>(given);
+        now.removeIf(joint -> !joints.contains(joint) && held.stream().anyMatch(joint::holds));
+        joints.stream().filter(joint -> held.stream().anyMatch(joint::holds)).forEach(now::add);
+        joints = now;
     }
 
     private static void join(List<Start> starts, Start one, Start other) {
@@ -928,6 +988,7 @@ public final class RegionSolver {
             }
         }
         groups.sort(Comparator.comparing(group -> group.bodies().get(0)));
+        joints(input.joints(), held.keySet());
         return new Outcome(bodies, changes, groups, outside, fromContacts, left, held, faces(starts, done));
     }
 

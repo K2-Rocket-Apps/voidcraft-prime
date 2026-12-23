@@ -11,6 +11,7 @@ import dev.voidcraft.engine.contact.ContactGroup;
 import dev.voidcraft.engine.contact.ContactPatch;
 import dev.voidcraft.engine.contact.EnergyLine;
 import dev.voidcraft.engine.contact.FirstTouch;
+import dev.voidcraft.engine.contact.Joint;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.contact.MarkedOverlap;
 import dev.voidcraft.engine.contact.PatchKind;
@@ -75,6 +76,7 @@ final class GroupStep {
     private final GroundCells ground;
     final List<Touching> pairs = new ArrayList<>();
     final List<MarkedOverlap> marked = new ArrayList<>();
+    private final List<Ties.Tie> ties = new ArrayList<>();
     private StepLedger ledger;
     private List<Change> changes;
     /** The pieces that broke off and are bodies now. */
@@ -133,6 +135,23 @@ final class GroupStep {
                 }
             }
         }
+        tie(input.joints());
+    }
+
+    /** Keeps the joints between two bodies of this group. */
+    private void tie(List<Joint> joints) {
+        for (Joint joint : joints) {
+            Mover first = named(joint.first().body());
+            Mover second = named(joint.second().body());
+            if (first != null && second != null && !(first.still && second.still)) {
+                ties.add(new Ties.Tie(joint, first, second));
+            }
+        }
+    }
+
+    private Mover named(BodyId id) {
+        return movers.stream().filter(mover -> mover.body != null && mover.body.id().equals(id)).findFirst()
+                .orElse(null);
     }
 
     /** The bodies of the group, without the ground. */
@@ -377,7 +396,8 @@ final class GroupStep {
      * another cannot sleep while that one is awake. What little motion is left becomes heat.
      */
     private void rest() {
-        boolean borne = pairs.stream().anyMatch(pair -> pair.contact != null && (pair.one.still || pair.other.still));
+        boolean borne = ties.stream().anyMatch(tie -> tie.there() && (tie.first().still || tie.second().still))
+                || pairs.stream().anyMatch(pair -> pair.contact != null && (pair.one.still || pair.other.still));
         // A shield may go off at any moment, so nobody goes to sleep against one.
         rests = breakup.pieces.isEmpty() && left == 0.0 && !shielded;
         for (Mover mover : movers) {
@@ -404,7 +424,7 @@ final class GroupStep {
     boolean idle() {
         List<Mover> bodies = bodies();
         return bodies.size() == 1 && !bodies.get(0).gone && breakup.pieces.isEmpty() && breakup.debris.isEmpty()
-                && marked.isEmpty() && pairs.stream().allMatch(pair -> pair.contact == null);
+                && ties.isEmpty() && pairs.stream().allMatch(pair -> pair.contact == null);
     }
 
     /** What the step changed in the cells of the bodies and of the ground, and the debris. */
@@ -517,6 +537,8 @@ final class GroupStep {
         for (Touching pair : pairs) {
             find(faces, pair, patches, solve);
         }
+        Ties held = new Ties();
+        held.add(ties, solve, dt);
         if (solve.count > 0) {
             patches.limit();
             solve(all, solve, patches, hooks, faces, dt);
@@ -526,7 +548,7 @@ final class GroupStep {
                 Mover.put(mover.after, mover.free.finish().velocity(), mover.free.finish().spin());
             }
         }
-        work(solve, patches, hooks, faces, dt);
+        work(solve, patches, hooks, faces, held, dt);
         for (Mover mover : all) {
             if (!mover.still) {
                 move(mover);
@@ -760,7 +782,7 @@ final class GroupStep {
      * Works out what each push cost: its newton seconds times how fast the two closed there on average, or came apart
      * where a hook pulled.
      */
-    private void work(PushSolve solve, Patches patches, Hooks hooks, Faces faces, double dt) {
+    private void work(PushSolve solve, Patches patches, Hooks hooks, Faces faces, Ties held, double dt) {
         int count = patches.list.size();
         double[] pressed = new double[count];
         double[] rubbed = new double[count];
@@ -789,6 +811,9 @@ final class GroupStep {
             plus += Math.max(0.0, face.joules);
             minus += Math.min(0.0, face.joules);
         }
+        double slipped = held.work(solve);
+        plus += Math.max(0.0, slipped);
+        minus += Math.min(0.0, slipped);
         // Some pushes give a little back when a body turns. That comes off the others, so that the sum is right.
         double keep = plus + minus > 0.0 ? (plus + minus) / plus : 0.0;
         if (keep == 0.0) {
@@ -798,6 +823,7 @@ final class GroupStep {
             Patches.Patch patch = patches.list.get(at);
             work(solve, patch, hooks, keep * Math.max(0.0, pressed[at]), keep * Math.max(0.0, rubbed[at]), dt);
         }
+        notes.spend(EnergyLine.HEAT, keep * Math.max(0.0, slipped));
         for (Faces.Face face : faces.list) {
             face.joules = keep * Math.max(0.0, face.joules);
         }

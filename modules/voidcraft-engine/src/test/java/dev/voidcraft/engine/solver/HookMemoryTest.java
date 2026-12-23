@@ -60,7 +60,7 @@ class HookMemoryTest {
         List<EngineBody> now = bodies;
         for (int at = 0; at < steps; at++) {
             now = List.copyOf(solver.step(new RegionSolver.Input(from + at, now, Map.of(), Set.of(), Map.of(),
-                    Map.of(), Set.of(), Set.of(), 2, rules, false, List.of())).bodies().values());
+                    Map.of(), Set.of(), Set.of(), 2, rules, false, List.of(), List.of())).bodies().values());
         }
         return now;
     }

@@ -6,7 +6,7 @@ public enum WakeCause {
     CONTACT,
     /** A force frame pushes it. */
     FORCE,
-    /** One of its cells or loads changed. */
+    /** One of its cells, its loads or the joints that hold it changed. */
     CHANGED,
     /** What it lay on is gone. */
     SUPPORT_LOST,
