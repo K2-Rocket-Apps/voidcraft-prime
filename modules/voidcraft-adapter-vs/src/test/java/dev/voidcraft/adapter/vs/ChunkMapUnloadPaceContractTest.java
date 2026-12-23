@@ -14,6 +14,7 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
@@ -29,6 +30,7 @@ import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.profiling.InactiveProfiler;
+import net.minecraft.util.thread.BlockableEventLoop;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -175,6 +177,46 @@ class ChunkMapUnloadPaceContractTest {
         assertEquals(0, chunks.left(), "chunks a flush left unsaved");
     }
 
+    @InTheGame
+    @DisplayName("an autosave on a late server saves what somebody holds, and leaves the chunks that wait to the pace")
+    void anAutosaveLeavesWhatWaitsToThePace() throws Exception {
+        Chunks chunks = new Chunks();
+        List<String> savedByIt = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            chunks.hold(i, finished("held", savedByIt));
+        }
+        for (int i = 200; i < 8_200; i++) {
+            chunks.letGoOf(i, finished("waiting", savedByIt));
+        }
+        for (int tick = 0; tick < 10; tick++) {
+            chunks.tick(LATE);
+        }
+        assertTrue(chunks.toDrop().size() > 5_000, "still loaded, and nobody holds them: " + chunks.toDrop().size());
+        chunks.saveAll();
+        assertEquals(0, Collections.frequency(savedByIt, "waiting"), "waiting chunks the autosave saved in its tick");
+        assertEquals(200, Collections.frequency(savedByIt, "held"));
+
+        for (int tick = 0; tick < 1_000; tick++) {
+            chunks.tick(LATE);
+        }
+        assertEquals(0, chunks.left(), "not saved a thousand late ticks later. An autosave comes every 6,000");
+    }
+
+    @InTheGame
+    @DisplayName("during /save-off nothing else would save the chunks that wait, so there a /save-all does")
+    void whileNothingIsUnloadedASaveHasThemToo() throws Exception {
+        Chunks chunks = new Chunks();
+        chunks.level.noSave = true;
+        List<String> savedByIt = new ArrayList<>();
+        for (int i = 0; i < 3_000; i++) {
+            chunks.letGoOf(i, finished("waiting", savedByIt));
+        }
+        chunks.tick(IN_TIME);
+        assertEquals(3_000, chunks.toDrop().size(), "nothing is unloaded");
+        chunks.saveAll();
+        assertEquals(3_000, savedByIt.size());
+    }
+
     @InTheGame(with = "unloads-replaced")
     @DisplayName("with a mod that unloads its own way the game starts, that mod has its way, and one line says so")
     void anotherModHasReplacedIt() throws Exception {
@@ -207,6 +249,10 @@ class ChunkMapUnloadPaceContractTest {
         }
         chunks.tick(LATE);
         assertEquals(5_000, chunks.takenUp().size());
+        List<String> savedByIt = new ArrayList<>();
+        chunks.letGoOf(5_000, finished("waiting", savedByIt));
+        chunks.saveAll();
+        assertEquals(1, savedByIt.size(), "there is no pace to save it later, so the autosave has to");
     }
 
     /** What is written to one of the game's logs from now on. */
@@ -231,6 +277,19 @@ class ChunkMapUnloadPaceContractTest {
         return CompletableFuture.completedFuture(null);
     }
 
+    /** The same, and it says so each time a save of all loaded chunks comes to it. */
+    private static CompletableFuture<ChunkAccess> finished(String name, List<String> saved) {
+        var made = new CompletableFuture<ChunkAccess>() {
+            @Override
+            public ChunkAccess getNow(ChunkAccess otherwise) {
+                saved.add(name);
+                return super.getNow(otherwise);
+            }
+        };
+        made.complete(null);
+        return made;
+    }
+
     /** Where the chunk with this number is: they lie about as those of a hundred ships do. */
     private static long at(int chunk) {
         return ChunkPos.asLong(chunk % 100 * 1_000 + chunk / 100 % 47, chunk / 4_700);
@@ -242,6 +301,8 @@ class ChunkMapUnloadPaceContractTest {
      */
     private static final class Chunks {
         private final ChunkMap map = without(ChunkMap.class);
+        private final ServerLevel level = without(ServerLevel.class);
+        private final Server server = new Server();
         private final Path folder = Files.createTempDirectory(FabricLoader.getInstance().getGameDir(), "level");
 
         static {
@@ -250,9 +311,9 @@ class ChunkMapUnloadPaceContractTest {
         }
 
         private Chunks() throws Exception {
-            ServerLevel level = without(ServerLevel.class);
             field(Level.class, "profiler").set(level, (Supplier<?>) () -> InactiveProfiler.INSTANCE);
             set("level", level);
+            set("mainThreadExecutor", server);
             set("poiManager", new PoiManager(folder, null, false, RegistryAccess.EMPTY,
                     LevelHeightAccessor.create(0, 256)));
             set("toDrop", new LongOpenHashSet());
@@ -274,11 +335,19 @@ class ChunkMapUnloadPaceContractTest {
             tick(LATE);
         }
 
+        /** Somebody has a ticket on a chunk. */
+        private void hold(int chunk, CompletableFuture<ChunkAccess> made) throws ReflectiveOperationException {
+            ChunkHolder holder = without(ChunkHolder.class);
+            field(ChunkHolder.class, "pos").set(holder, new ChunkPos(at(chunk)));
+            field(ChunkHolder.class, "chunkToSave").set(holder, made);
+            field(ChunkHolder.class, "wasAccessibleSinceLastSave").set(holder, true);
+            this.<Long2ObjectLinkedOpenHashMap<ChunkHolder>>get("updatingChunkMap").put(at(chunk), holder);
+            set("modified", true);
+        }
+
         /** The last ticket on a chunk is gone. */
         private void letGoOf(int chunk, CompletableFuture<ChunkAccess> made) throws ReflectiveOperationException {
-            ChunkHolder holder = without(ChunkHolder.class);
-            field(ChunkHolder.class, "chunkToSave").set(holder, made);
-            this.<Long2ObjectLinkedOpenHashMap<ChunkHolder>>get("updatingChunkMap").put(at(chunk), holder);
+            hold(chunk, made);
             toDrop().add(at(chunk));
         }
 
@@ -288,10 +357,23 @@ class ChunkMapUnloadPaceContractTest {
             tick.invoke(map, hasMoreTime);
         }
 
+        /** What the server does every 6,000 ticks, and for {@code /save-all}. */
+        private void saveAll() throws ReflectiveOperationException {
+            save(false);
+        }
+
         private void flush() throws ReflectiveOperationException {
+            save(true);
+        }
+
+        private void save(boolean flush) throws ReflectiveOperationException {
+            // ServerChunkCache.save does this first.
+            var promote = ChunkMap.class.getDeclaredMethod("promoteChunkMap");
+            promote.setAccessible(true);
+            promote.invoke(map);
             var save = ChunkMap.class.getDeclaredMethod("saveAllChunks", boolean.class);
             save.setAccessible(true);
-            save.invoke(map, true);
+            save.invoke(map, flush);
         }
 
         /** Chunks nobody holds that have not been taken up yet. */
@@ -331,6 +413,30 @@ class ChunkMapUnloadPaceContractTest {
         private static <T> T without(Class<T> type) throws ReflectiveOperationException {
             Object unsafe = field(Class.forName("sun.misc.Unsafe"), "theUnsafe").get(null);
             return (T) unsafe.getClass().getMethod("allocateInstance", Class.class).invoke(unsafe, type);
+        }
+    }
+
+    /** The server's thread as a chunk map knows it: while it waits for something it does what it was told to do. */
+    private static final class Server extends BlockableEventLoop<Runnable> {
+        private final Thread thread = Thread.currentThread();
+
+        private Server() {
+            super("server");
+        }
+
+        @Override
+        protected Runnable wrapRunnable(Runnable task) {
+            return task;
+        }
+
+        @Override
+        protected boolean shouldRun(Runnable task) {
+            return true;
+        }
+
+        @Override
+        protected Thread getRunningThread() {
+            return thread;
         }
     }
 
