@@ -53,8 +53,8 @@ public final class WarpLightMap {
         int wall = share <= 0 ? carried
                 : mix(carried, WarpRoomLight.texel(colour, block, sky, frame, true), share);
         walls[sky * SIDE + block] = wall;
-        rest[sky * SIDE + block] = wall;
-        return wall;
+        rest[sky * SIDE + block] = carried;
+        return carried;
     }
 
     /** @return what her walls are drawn by, in the player's own picture: the lamp light's row by row of the sky's */
