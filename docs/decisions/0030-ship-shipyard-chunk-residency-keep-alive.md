@@ -254,12 +254,33 @@ chunks is taken whole, and the ticks after it pay for it.
 3. **Kept for a grace:** a gone ship's region stays whole for 100 ticks, which is how long her ticket used to outlive her,
    so a ship that is back within five seconds has lost nothing.
 4. **Let go of in steps:** then a ring at a time, 40 chunks a tick, however many ships went together. Two Endeavours take
-   about 110 ticks. In a tick that starts late it is 4, and not 0, so that a server that is always late still lets them go.
+   about 110 ticks. In a tick that starts late it is one in 200 of what gone ships still hold, no less than 4 and no more
+   than 40, so that a server that is always late still lets them go, and faster the more there is. Even then one tick takes
+   one ring at most, 184 chunks for an Endeavour's widest, and the ticks before it have put by for all of it.
 5. **Saved steadily:** this one is for every chunk of every dimension, not only for shipyards. `ChunkMapUnloadPaceMixin`
    has the engine ask `ChunkUnloadPace` how many chunks that nobody holds it takes up to be saved, and how many it saves
-   whatever the time. It takes up only as many as there is room for below its 2,000, so there is never an excess to save
-   in one tick. The others stay loaded where they are. And every tick, late or not, saves at least one in 200 of all that
-   wait. `ChunkMapUnloadPaceContractTest` fails if the engine's method is no longer the one this was written for.
+   whatever the time.
+   - It takes up only as many as there is room for below its 2,000. The others stay loaded where they are. Against that
+     room count the saves that are ready when the tick starts, and what the tick takes up. A chunk that was taken up while
+     it was still being made has no save yet. After that tick it counts for nothing, so it never keeps a finished one waiting.
+   - Every tick, late or not, saves at least one in 200 of all that wait.
+   - They are taken up first come, first served. The engine keeps them in a set without an order, and the mixin puts a
+     linked one in its place.
+   - Only a level's tick has a pace. A flush, as at a stop or by `/save-all flush`, saves everything, as the engine does.
+   - If another mod has replaced `ChunkMap.processUnloads`, that mod has its way: the pace is off, and one line of
+     `voidcraft/chunk-unload` in the log names the mixin that did it. The mixin is in a config of its own,
+     `voidcraft.unload-pace.mixins.json`, which is not required, so that the game also starts if Mixin refuses to apply it.
+     Mixin's own warning is then the line in the log.
+
+What point 5 does not promise:
+
+- **The queue can still pass 2,000,** and the next tick then saves the excess at once, as the engine alone would. It takes
+  many chunks that were taken up while they were still being made and are then finished together, or finished during
+  `/save-off`, when the engine runs none of this. In one check of play with `/save-off` it reached 3,409, and the first tick
+  after `/save-on` took 216 ms.
+- **What waits has no limit.** On a server that is always late it settles near 200 times what is let go of in a tick, all of
+  it still loaded: 7,013 chunks with four players on normal terrain and 12,205 with ten on a flat world, against 2,641 and
+  4,609 with the engine alone. It drained once the players stood still.
 
 The 100-tick lifespan of the ticket type stays, now only as the backstop D1 wanted: if the reconciliation stops running,
 nothing is renewed and everything lapses.
@@ -297,7 +318,11 @@ still on a slow machine.
 `ShipBlockResidencyTest` runs the plan against a model of the engine's tickets: the first tick, the steps, ships that come
 or go together, a ship back within the grace or half way through the release, one deleted while her region still grows, a
 hull that grows or shrinks, 24 ships whose middles move together, a move to another world, a neighbour, and a server that is
-always late. `ChunkUnloadPaceTest` runs a whole match of late ticks and a reset against a model of the engine's queue.
+always late, also with eight gone ships. `ChunkUnloadPaceTest` runs a whole match of late ticks and a reset against a model
+of the engine's queue, and 2,000 chunks still being made with finished ones behind them. `ChunkMapUnloadPaceContractTest`
+fails if the engine's method is no longer the one this was written for. It also starts Fabric's loader in the test
+(`InTheGame`) and runs the engine's own `ChunkMap` with every mixin in it: chunks still being made, the order, a late tick, a
+flush, and two mods that replace `processUnloads`.
 
 **Measured** with `scripts/match-loop-smoke.sh`, one Endeavour a side and two matches a run, on a shared four-core machine.
 Each row is one run. Wall time shows how busy the machine was, so the processor time of the server thread in the same tick
@@ -320,3 +345,20 @@ work on the same two it failed in four runs of four, for the reasons under the d
 three of three at that speed, with 1,989 to 1,998 saves waiting at most, so none was forced by the limit, and it passed
 unslowed. Those runs, before and after, are in [ADR-0122](0122-production-match-runtime.md)'s "Measured cost", with what else
 a match's staging now spreads and what a slow machine still shows.
+
+**What a check of points 4 and 5 found (2026-12-23).** The first form of point 5 counted every chunk that was taken up and
+not saved against the room, and those still being made are such chunks too. It took from the engine's own set, flushes had
+the pace as well, and the mixin was required. In point 4 a late tick let go of 4 chunks, however many were held. The loads
+below are far harder than play: ten made-up players at some 50 m/s over a flat world on a server that is made late, and 138
+small ships built and deleted in 1,500 ticks. Each number is from one run on the shared four-core machine, before and after
+at different times. The check's own server harness is not in the repository.
+
+| Run | Before | As decided here |
+|---|---|---|
+| Ten fast players for 2,700 late ticks, then a server on time | Unloading stopped: 2,000 chunks still being made took all the room. 1,200 ticks after the last late one about 139,000 waited, and none went | Up to 10,515 were still being made and unloading went on. Nothing waited any more 290 ticks after the last late one |
+| The same, processor time of the server thread a tick, mean | 23.1 ms | 16.2 ms |
+| 138 ships in 1,500 ticks, shipyard chunks held at tick 1,600 / 2,500 / 3,360 | 112,879 / 107,453 / 102,121 | 74,536 / 30,454 / 0 |
+| 3,969 marked chunks let go of on a late server, some taken back, a stop | All right on disk, worst late tick 460 ms | All right on disk, worst late tick 353 ms |
+| The same beside a mod with its own `processUnloads` | Did not start, by a test | Started, one line in the log, all right on disk, and the engine's own numbers: 4,000 waiting at most |
+
+With the engine alone the worst late tick of the fourth row was 1,570 ms.
