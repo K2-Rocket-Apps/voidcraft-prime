@@ -5,12 +5,17 @@ import static dev.voidcraft.engine.lab.HandMadeRun.B;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.engine.body.BodyKind;
+import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.contact.EnergyLine;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -122,6 +127,27 @@ class CrashJudgeTest {
     void jumpingThroughInOneStepIsRefused() {
         HandMadeRun run = new HandMadeRun(660).move(A, 5.5, 660).step();
         assertEquals(List.of(Fault.Kind.WENT_THROUGH), faults(run));
+    }
+
+    /**
+     * A wreck keeps the zero point of the ship it came from, which can be far away. This one spins fast beside a wall
+     * and never comes closer than a tenth of a block. Its middle stays where it is, and its zero point flies in a wide
+     * circle.
+     */
+    @Test
+    void aWreckThatSpinsBesideAWallIsNotInIt() {
+        LabHull.Builder far = LabHull.builder("wreck");
+        for (int cell = 0; cell < 27; cell++) {
+            far.put(60 + cell % 3, cell / 3 % 3, cell / 9, HandMadeRun.PLATE);
+        }
+        LabHull wall = LabHull.box("wall", HandMadeRun.PLATE, 1, 5, 9);
+        CrashRun run = CrashLab.run(Scene.inSpace("a wreck beside a wall", HandMadeRun.TABLE, List.of(
+                new LabBody("wreck", BodyKind.WRECK, far.build(), new BodyMotion(new WorldPoint(-61.5, -1.5, -1.5),
+                        Rotation.IDENTITY, WorldVector.ZERO, new WorldVector(0, 20, 0)), List.of()),
+                new LabBody("wall", BodyKind.FIXED, wall, BodyMotion.still(new WorldPoint(1.5 * Math.sqrt(2) + 0.1,
+                        -2.5, -4.5), Rotation.IDENTITY), List.of())), List.of(), 60), CrashLab.Script.NONE, false);
+        assertEquals(60, run.report().steps(), run.report()::text);
+        assertEquals(List.of(), run.report().faults(), run.report()::text);
     }
 
     @Test
