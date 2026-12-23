@@ -13,6 +13,7 @@ import math
 import pathlib
 import random
 import re
+import statistics
 import sys
 import tempfile
 import unittest
@@ -174,6 +175,16 @@ def _recorded(runs, jitter, ship):
 def recording(runs=2, jitter=0.002, **ship):
     """A ship's recording from `runs` flights that differ by `jitter` of her acceleration, as real ones do."""
     return json.loads(_recorded(runs, jitter, tuple(sorted(ship.items()))))
+
+
+def flown_once(**ship):
+    """A ship's recording from a single flight in each environment, before anybody has given it a scatter."""
+    made = dict(recording(jitter=0.0, **ship), ship="tempest")
+    for here in made["environments"].values():
+        here["boots"] = ["once"]
+        for m in here["measurements"].values():
+            del m["values"][1:]
+    return made
 
 
 def fleet(made, ships=24):
@@ -457,6 +468,14 @@ class MakingARecording(unittest.TestCase):
         with self.assertRaisesRegex(flight.BadRecording, "different code"):
             flight.recording("endeavour", flights)
 
+    def test_a_file_with_fewer_numbers_than_flights_is_refused(self):
+        made = fleet(recording(runs=3))[0]
+        for each in made["environments"].values():
+            for name, m in each["measurements"].items():
+                each["measurements"][name] = flight._summary(name, m["values"][:2], m["fleet_scatter"], 48)
+        with self.assertRaisesRegex(flight.BadRecording, "2 values.* 3 flights"):
+            flight.check(made)
+
     def test_a_file_cut_short_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder) / "endeavour.json"
@@ -594,6 +613,13 @@ class DerivingTolerances(unittest.TestCase):
     def tolerance(self, document, name="forward.acceleration"):
         return document["environments"]["space"]["measurements"][name]["tolerance"]
 
+    def pool(self, once, *others):
+        try:
+            flight.pool_tolerances([once, *others])
+            return flight.check(once)
+        except (flight.BadRecording, statistics.StatisticsError) as bad:
+            self.fail(f"a ship flown once is not taken: {bad}")
+
     def test_a_ship_that_scatters_more_is_allowed_more(self):
         self.assertGreater(self.tolerance(recording(jitter=0.02)), 5 * self.tolerance(recording(jitter=0.002)))
 
@@ -609,6 +635,35 @@ class DerivingTolerances(unittest.TestCase):
         fleet = [recording(jitter=0.01, accel=a) for a in (2.0, 4.0, 8.0)] + [lucky]
         flight.pool_tolerances(fleet)
         self.assertGreater(self.tolerance(lucky), 2 * alone)
+
+    def test_a_ship_flown_once_is_judged_by_how_much_the_others_scatter(self):
+        once, many = flown_once(), fleet(recording())
+        self.pool(once, *many)
+        hers, theirs = (each["environments"]["space"]["measurements"]["forward.acceleration"]
+                        for each in (once, many[0]))
+        self.assertEqual((1, 24, theirs["fleet_scatter"]),
+                         (len(hers["values"]), hers["fleet_freedom"], hers["fleet_scatter"]))
+        unseen = flight.KINDS["acceleration"][1]
+        self.assertAlmostEqual(math.sqrt(2), (hers["tolerance"] - unseen) / (theirs["tolerance"] - unseen), delta=0.01)
+        for accel, differs in ((4.004, False), (3.5, True)):
+            other = self.pool(flown_once(accel=accel), *many)
+            found = {(each.environment, each.name) for each in flight.compare(once, other)}
+            self.assertEqual(differs, ("space", "forward.acceleration") in found, found)
+
+    def test_a_ship_flown_once_that_tumbles_is_allowed_what_ships_that_tumble_need(self):
+        def tumbling(made, *boots):
+            for here in made["environments"].values():
+                here["boots"] = list(boots)
+                here["measurements"]["keeps_level"]["values"] = [0] * len(boots)
+            return made
+        wild, once, level = tumbling(recording(jitter=0.3), "a", "b"), tumbling(flown_once(), "c"), fleet(recording())
+        self.pool(once, wild, *level)
+        self.assertGreater(self.tolerance(once), 50 * self.tolerance(level[0]))
+
+    def test_a_ship_flown_once_is_refused_when_nobody_was_flown_twice(self):
+        with self.assertRaises(AssertionError) as refused:
+            self.pool(flown_once())
+        self.assertRegex(str(refused.exception), "tempest in overworld: 1 repeat, not at least 2")
 
     def test_the_factor_is_students(self):
         # From the printed tables: two sided, by the degrees of freedom the spread rests on.
@@ -1275,6 +1330,21 @@ class TheRecorder(unittest.TestCase):
                 record.write(pathlib.Path(folder))
             self.assertEqual([], list(pathlib.Path(folder).glob("*.json")))
 
+    def test_it_writes_a_ship_flown_once_beside_ships_flown_twice(self):
+        record = load("ship-flight-baseline")
+        with tempfile.TemporaryDirectory() as folder:
+            out = pathlib.Path(folder)
+            for run, scatter in ((1, 0.99), (2, 1.01)):
+                record.keep(out, flight.read_log(fly(Ship(accel=4.0 * scatter), run=run)))
+            record.keep(out, flight.read_log(fly(Ship("tempest", accel=2.0))))
+            try:
+                self.assertEqual(["endeavour", "tempest"], record.write(out))
+            except flight.BadRecording as bad:
+                self.fail(f"a ship flown once is not written: {bad}")
+            hers = flight.load(out / "tempest.json")["environments"]["space"]["measurements"]["forward.acceleration"]
+        self.assertEqual(1, len(hers["values"]))
+        self.assertGreater(hers["tolerance"], 0.01)
+
     def test_a_flight_that_cannot_be_used_does_not_cost_the_others(self):
         record = load("ship-flight-baseline")
         flown = [*flight.read_log(fly(Ship("halcyon"))), *flight.read_log(fly(Ship(), steps_per_tick=2, every=3))]
@@ -1429,6 +1499,14 @@ class TheCompareCommand(unittest.TestCase):
         code, said = self.run_it(fleet(made)[0], recording())
         self.assertEqual(0, code, said)
         self.assertRegex(said, r"(?m)^MATCH endeavour: \d+ measurements, 1 too scattered to tell: space up\.speed$")
+
+    def test_it_says_of_a_ship_flown_once_that_she_was(self):
+        once = DerivingTolerances().pool(flown_once(), *fleet(recording()))
+        without = copy.deepcopy(once)
+        del without["environments"]["space"]["measurements"]["up.speed"]
+        for other, verdict in ((once, "MATCH"), (without, "DIFFERS")):
+            _, said = self.run_it(once, other)
+            self.assertRegex(said, f"(?m)^{verdict} tempest: .*, and the baseline flew her once$")
 
     def test_what_it_cannot_read_is_not_a_match(self):
         text = json.dumps(recording())
