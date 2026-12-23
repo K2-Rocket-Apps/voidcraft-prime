@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 10 mixin configs, 106 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 10 mixin configs, 110 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -122,6 +122,7 @@
 
 # 3. Voidcraft interfaces a mixin copies onto a Minecraft or Valkyrien Skies class.
 -keep class dev.voidcraft.adapter.fabric.client.appearance.AppearanceRegion { *; }
+-keep class dev.voidcraft.adapter.vs.VsShotPath$Shot { *; }
 -keep class dev.voidcraft.adapter.vs.player.VsPlayerContinuity$Link { *; }
 
 # 4. RecordCodec's crew graph from CrewShipSnapshot and CrewIdentities: sealed variants are
