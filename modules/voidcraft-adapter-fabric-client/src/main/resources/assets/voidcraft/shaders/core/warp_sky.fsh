@@ -620,7 +620,9 @@ vec4 warp(vec3 rd) {
         }
         col = mix(beyond, hz, fg) * uDeep * (1.0 - past);
         if (rd.z < 0.0 && uEnd < 0) {
-            cover = uDeep * (k > uEnd ? 0.0 : 1.0);
+            float here = k > uEnd ? 0.0 : 1.0;   // past the end: neither cover nor colour, only real sky
+            cover = uDeep * here;
+            col *= here;
         }
     }
 
