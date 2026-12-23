@@ -18,7 +18,7 @@ Steps (--steps, a comma list; the default is all of them, and one that fails doe
   planet     the Endeavour leaves from beside a planet
   rejoin     the client is closed and started again beside a ship that is ready to go
   cloak      a Strake cloaks with her field full: whoever watched is told it is over, and nobody of her shot
-  fabulous   a few pictures of the Endeavour going and coming with Fabulous graphics
+  fabulous   a few pictures with Fabulous graphics of the first ship going and coming; the Endeavour when there is none
   sodium     the same with the jars of --mods, which should be Sodium and Iris
   pack       the same with them, under a shader pack of one pass that changes nothing
 
@@ -66,6 +66,7 @@ game = report / "client"
 WATCHER = "WarpWatcher"
 SOL, CENTAURI = "voidcraft:sol", "voidcraft:centauri"
 started, notes, ships = [], [], {}
+empty = []  # pictures the warp drew nothing in
 server = client = client_launch = port = None
 # "timeout" and "kill" end it the way a failure does: the server, the client and the screen are stopped below.
 signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped by a signal"))
@@ -237,13 +238,13 @@ def send(command):
     server.stdin.flush()
 
 
-def spawn(kind, x, y, z):
+def spawn(kind, x, y, z, name=None):
     since = size(server_log)
     send(f"execute in voidcraft:space run voidcraftdev ship spawn {kind} {x} {y} {z}")
     found = wait(server_log, r"spawned as ship#(\d+) at cell\((-?\d+), (-?\d+), (-?\d+)\)", 1200, since)
     ship, *cell = map(int, found.groups())
-    ships[kind] = {"id": ship, "at": tuple(cell)}
-    note(f"{kind} is ship#{ship} at {cell}")
+    ships[name or kind] = {"id": ship, "at": tuple(cell)}
+    note(f"{name or kind} is ship#{ship} at {cell}")
 
 
 def note(text):
@@ -271,12 +272,17 @@ def order(ship, intent):
 
 
 def until(ship, state, timeout=240):
+    """Waits for a state of her drive, and answers it. A charge that was dropped is answered as IDLE at once."""
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         since = size(server_log)
         send(f"voidcraftdev warp {ship} inspect")
-        if wait(server_log, rf"warp ship#{ship}: (\w+)", 30, since).group(1) == state:
-            return
+        now, refusal = wait(server_log, rf"warp ship#{ship}: (\w+) .*refusal (\w+)", 30, since).groups()
+        if now == state:
+            return now
+        if now == "IDLE" and refusal != "NONE":
+            note(f"ship#{ship} dropped her charge: {refusal}")
+            return now
         time.sleep(1)
     raise RuntimeError(f"ship#{ship} was never {state}")
 
@@ -287,8 +293,14 @@ def charge(kind, destination, emergency=False):
     since = size(server_log)
     send(f"voidcraftdev nav plan {ship} confirm {destination} fastest")
     wait(server_log, "confirmed .*warp=REQUIRED", 45, since)
-    order(ship, "emergency" if emergency else "arm")
-    until(ship, "READY")
+    # Her core may still be hot, or not yet running after her build: a crew would press the key again, and so does this.
+    for _ in range(4):
+        order(ship, "emergency" if emergency else "arm")
+        if until(ship, "READY") == "READY":
+            break
+        time.sleep(15)
+    else:
+        raise RuntimeError(f"ship#{ship} was refused every time")
     if not emergency:
         order(ship, "confirm")
 
@@ -313,6 +325,8 @@ def go(kind, destination, name=None, text="", at="departure", emergency=False):
     told = came(hull, destination, since)
     if name:
         wait(client_log, f"OUTSIDE-WITNESS DONE list={name}", 400, seen)
+        text = client_log.read_bytes()[seen:].decode("utf-8", "replace")
+        empty.extend(f"{name}/{picture}" for picture in re.findall(r"OUTSIDE-WITNESS EMPTY (\S+)", text))
     note(f"{kind} came out at {hull['at']}, told {told}" + (f": {name}" if name else ""))
 
 
@@ -358,8 +372,9 @@ def bastion():
     spawn("bastion", 6000, 64, 40000)
     x, y, z = ships["bastion"]["at"]
     # Within the 128 m of the watcher over the Bastion at which the engine sends a hull; she is laid 40 m on along z.
-    spawn("halcyon", x + 95, y, z - 80)
-    hx, hy, hz = ships["halcyon"]["at"]
+    # She has no coils and goes nowhere, so the Halcyon of the other steps keeps her own name.
+    spawn("halcyon", x + 95, y, z - 80, "bystander")
+    hx, hy, hz = ships["bystander"]["at"]
     watch(ships["bastion"]["at"])
     lit = f"camera other world:{hx + 26},{hy + 14},{hz - 24} 0,0,40 70\n"
     global CAMERAS
@@ -460,13 +475,15 @@ def cloak():
 
 
 def short(name):
-    if "endeavour" not in ships:
+    """With the first ship there is, and with the Endeavour when there is none."""
+    if not ships:
         spawn("endeavour", 600, 64, 40000)
         go("endeavour", CENTAURI)
         go("endeavour", SOL)
-    go("endeavour", other("endeavour"), f"{name}-departure",
+    kind = next(iter(ships))
+    go(kind, other(kind), f"{name}-departure",
        "live depart plain\nlive near plain\n" + held("depart", (.10, .4)) + held("near", (.10,)))
-    go("endeavour", other("endeavour"), f"{name}-arrival",
+    go(kind, other(kind), f"{name}-arrival",
        "live arrive plain\n" + held("arrive", (.12, .45, 1.6)), at="arrival")
 
 
@@ -499,7 +516,10 @@ def run():
             continue
         note("STEP " + step)
         try:
+            empty.clear()
             globals()[step]()
+            if empty:
+                raise RuntimeError("no warp was drawn in " + ", ".join(empty))
             note("PASS " + step)
         except (RuntimeError, OSError, KeyError, IndexError) as failure:
             note(f"FAIL {step}: {type(failure).__name__} {failure}")

@@ -12,10 +12,13 @@ import dev.voidcraft.client.warp.WarpOutsideConductor.Frame;
 import dev.voidcraft.model.space.WorldVector;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -24,13 +27,22 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,12 +66,15 @@ import org.slf4j.LoggerFactory;
  * </pre>
  *
  * A variant is a comma list of: plain (as a player with no settings), motion, flash, safe, fast, faces (the drawing used
- * under a shader pack). Pictures go to {@code <game dir>/outside/<list name>/}.
+ * under a shader pack). Pictures go to {@code <game dir>/outside/<list name>/}. The driver counts the pixels the
+ * outside view drew into each, and one with none is reported as EMPTY with what the frame was like.
  */
 public final class WarpOutsideWitness {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-outside-witness");
     private static final String TAG = "OUTSIDE-WITNESS";
+    private static final ResourceLocation BEFORE = new ResourceLocation("voidcraft", "outside_witness_before");
+    private static final ResourceLocation AFTER = new ResourceLocation("voidcraft", "outside_witness_after");
 
     private record Camera(String eye, String at, int fov) {
     }
@@ -95,6 +110,12 @@ public final class WarpOutsideWitness {
     private static long lastPose;
     private static long drawn;
     private static float lastSeconds;
+    private static boolean counting;
+    private static int samples;
+    private static int triangles;
+    private static int drewPixels;
+    /** What the frame was like when the outside view began to draw into it, for a frame it left empty. */
+    private static String found = "";
 
     private WarpOutsideWitness() {
     }
@@ -102,6 +123,75 @@ public final class WarpOutsideWitness {
     /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
     public static void register() {
         WorldRenderEvents.END.register(WarpOutsideWitness::frameDone);
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.addPhaseOrdering(BEFORE, Event.DEFAULT_PHASE);
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER);
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(BEFORE, context -> countFrom());
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(AFTER, WarpOutsideWitness::countTo);
+    }
+
+    /** Asks the driver how much the outside view draws into the frame that will be kept. */
+    private static void countFrom() {
+        counting = next != null && !RenderPass.secondary();
+        if (!counting) {
+            return;
+        }
+        if (samples == 0) {
+            samples = GL15.glGenQueries();
+            triangles = GL15.glGenQueries();
+        }
+        boolean[] colour = new boolean[4];
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer mask = stack.malloc(4);
+            GL11.glGetBooleanv(GL11.GL_COLOR_WRITEMASK, mask);
+            for (int i = 0; i < 4; i++) {
+                colour[i] = mask.get(i) != 0;
+            }
+        }
+        found = String.format(Locale.ROOT, "error=%d target=%d main=%d depthTest=%b depthFunc=%d depthMask=%b "
+                + "colourMask=%s scissor=%b program=%d", GL11.glGetError(),
+                GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING),
+                Minecraft.getInstance().getMainRenderTarget().frameBufferId, GL11.glIsEnabled(GL11.GL_DEPTH_TEST),
+                GL11.glGetInteger(GL11.GL_DEPTH_FUNC), GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK),
+                Arrays.toString(colour), GL11.glIsEnabled(GL11.GL_SCISSOR_TEST),
+                GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM));
+        GL15.glBeginQuery(GL15.GL_SAMPLES_PASSED, samples);
+        GL15.glBeginQuery(GL30.GL_PRIMITIVES_GENERATED, triangles);
+    }
+
+    private static void countTo(WorldRenderContext context) {
+        if (!counting) {
+            return;
+        }
+        GL15.glEndQuery(GL30.GL_PRIMITIVES_GENERATED);
+        GL15.glEndQuery(GL15.GL_SAMPLES_PASSED);
+        drewPixels = GL15.glGetQueryObjecti(samples, GL15.GL_QUERY_RESULT);
+        int drewTriangles = GL15.glGetQueryObjecti(triangles, GL15.GL_QUERY_RESULT);
+        if (drewPixels > 0) {
+            return;
+        }
+        int[] port = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, port);
+        FloatBuffer depth = MemoryUtil.memAllocFloat(port[2] * port[3]);
+        try {
+            GL11.glReadPixels(port[0], port[1], port[2], port[3], GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, depth);
+            float least = 1;
+            int solid = 0;
+            for (int i = 0; i < depth.capacity(); i++) {
+                least = Math.min(least, depth.get(i));
+                solid += depth.get(i) < 1 ? 1 : 0;
+            }
+            long now = WarpClient.now();
+            int told = outside == null ? -1 : outside.count(now);
+            Frame frame = told > 0 ? outside.frame(told - 1, now, AccessibilityHolder.get()) : null;
+            Vec3 eye = context.camera().getPosition();
+            found = String.format(Locale.ROOT, "triangles=%d told=%d %s; error=%d nearest=%.6f solid=%d of %d "
+                    + "eye=%s her=%s", drewTriangles, told, found, GL11.glGetError(), least, solid, depth.capacity(),
+                    eye, frame == null ? "nobody" : String.format(Locale.ROOT, "(%.1f, %.1f, %.1f) seconds=%.3f "
+                            + "scale=%.4f fade=%.2f attitude=%s", frame.x, frame.y, frame.z, frame.seconds, frame.scale,
+                            frame.fade, Arrays.toString(frame.attitude)));
+        } finally {
+            MemoryUtil.memFree(depth);
+        }
     }
 
     /** What the harness puts round {@code WarpClient.now()}: the client's clock, or the moment it is held at. */
@@ -205,8 +295,11 @@ public final class WarpOutsideWitness {
                 frame.arriving > .5f ? "arrive" : "depart", frame.seconds);
         Path to = client.gameDirectory.toPath().resolve("outside").resolve(list).resolve(name + ".png");
         NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
-        LOGGER.info("{} KEPT {} built={} fade={} cards={} light={}", TAG, name, frame.built, frame.fade, frame.cardCount,
-                frame.light[0]);
+        LOGGER.info("{} KEPT {} built={} fade={} cards={} light={} pixels={}", TAG, name, frame.built, frame.fade,
+                frame.cardCount, frame.light[0], drewPixels);
+        if (drewPixels == 0) {
+            LOGGER.error("{} EMPTY {} {}", TAG, name, found);
+        }
         WRITER.submit(() -> {
             try (image) {
                 Files.createDirectories(to.getParent());
@@ -306,6 +399,9 @@ public final class WarpOutsideWitness {
         List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
         list = lines.get(0).trim();
         for (String line : lines.subList(1, lines.size())) {
+            if (line.isBlank()) {
+                continue;
+            }
             String[] parts = line.trim().split("\\s+");
             switch (parts[0]) {
                 case "camera" -> CAMERAS.put(parts[1], new Camera(parts[2], parts[3], Integer.parseInt(parts[4])));
