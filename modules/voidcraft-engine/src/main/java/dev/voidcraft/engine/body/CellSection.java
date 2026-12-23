@@ -32,6 +32,11 @@ public final class CellSection {
         this.count = from.count;
     }
 
+    /** A section without cells that belongs to nobody. */
+    public static CellSection empty() {
+        return new CellSection();
+    }
+
     CellSection copy() {
         return new CellSection(this);
     }
@@ -113,12 +118,22 @@ public final class CellSection {
         }
     }
 
-    void damage(int index, float newWear, byte newDepth) {
+    /** Puts a cell in, or takes it away when the row is 0. */
+    public void set(int index, int row, boolean touches) {
+        if (row != 0) {
+            put(index, row, touches);
+        } else if (material[index] != 0) {
+            clear(index);
+        }
+    }
+
+    /** Sets both damage numbers of a cell that is there. */
+    public void damage(int index, double newWear, byte newDepth) {
         if (wear == null) {
             wear = new float[CELLS];
             depth = new byte[CELLS];
         }
-        wear[index] = newWear;
+        wear[index] = (float) newWear;
         depth[index] = newDepth;
     }
 }

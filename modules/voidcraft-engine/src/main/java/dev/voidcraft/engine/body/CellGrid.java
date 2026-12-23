@@ -6,6 +6,10 @@ public interface CellGrid {
     /** The section with this number (a cell's number divided by 16), or null when it has no cells. */
     CellSection section(int sectionX, int sectionY, int sectionZ);
 
+    /** Says that the cells of this box will be asked for, both corners included. The ground reads its source then. */
+    default void need(int x0, int y0, int z0, int x1, int y1, int z1) {
+    }
+
     /** Whether a cell is there and can be touched. */
     default boolean solid(int x, int y, int z) {
         CellSection section = section(x >> 4, y >> 4, z >> 4);

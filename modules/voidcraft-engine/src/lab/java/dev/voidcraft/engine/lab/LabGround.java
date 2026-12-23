@@ -67,6 +67,11 @@ public final class LabGround implements GroundSource {
     }
 
     @Override
+    public boolean maybeSolid(int sectionX, int sectionY, int sectionZ) {
+        return sectionY << 4 < top;
+    }
+
+    @Override
     public String toString() {
         return name;
     }

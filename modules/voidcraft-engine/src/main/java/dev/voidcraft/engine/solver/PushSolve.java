@@ -1,0 +1,425 @@
+package dev.voidcraft.engine.solver;
+
+import java.util.Arrays;
+
+/**
+ * Finds the speeds at the end of a short time in which bodies push each other through patches that can only push so
+ * hard. Each patch pushes with all it has while the two still close at the end, and with just what is needed when that
+ * is enough to stop them. So nothing ever pushes two bodies apart.
+ *
+ * <p>These speeds are the lowest point of one bowl-shaped sum: the bodies' reluctance to change speed, plus for each
+ * patch its most push times the speed the two still close with. A bowl has one lowest point, so the answer does not
+ * depend on the order of the bodies or the patches. It is found with Newton's method.
+ */
+final class PushSolve {
+
+    /** A patch that can hold does so with a closing speed below this, in metres a second. */
+    private static final double SOFT = 1e-4;
+    /** How stiff a patch is that never gives, as a multiple of the weight it has to stop. */
+    private static final double STIFF = 1e5;
+    private static final double EXACT = 1e-9;
+    private static final int MOST_ROUNDS = 100;
+
+    /** The place of each body in the unknowns, or -1 for one that never moves. */
+    private final int[] place;
+    private final int size;
+    private final double[] target;
+    private final double[] speeds;
+    /** The reluctance of the bodies and their drag. */
+    private final double[] heavy;
+    private final double[] bowl;
+    private final double[] slope;
+    private final double[] step;
+
+    int count;
+    int[] one = new int[64];
+    int[] two = new int[64];
+    /** The way from the centre of mass of each of the two bodies to the patch, three numbers a patch. */
+    double[] armOne = new double[3 * 64];
+    double[] armTwo = new double[3 * 64];
+    /** The way the first body pushes the second. */
+    double[] normal = new double[3 * 64];
+    /** The most a patch can push, in newton seconds; infinite for one that never gives. */
+    double[] most = new double[64];
+    /** The most it can hold sideways, in newton seconds. */
+    double[] mostSlide = new double[64];
+    /** What it pushed, in newton seconds, and how hard it held the first body back sideways. */
+    double[] push = new double[64];
+    double[] slide = new double[3 * 64];
+    private double[] stiff = new double[64];
+    /** Closing speed, sliding speed and how both change along the step that is tried. */
+    private double[] now = new double[4 * 64];
+    private double[] change = new double[4 * 64];
+
+    PushSolve(Mover[] movers) {
+        place = new int[movers.length];
+        int moving = 0;
+        for (int index = 0; index < movers.length; index++) {
+            place[index] = movers[index].still ? -1 : 6 * moving++;
+        }
+        size = 6 * moving;
+        target = new double[size];
+        speeds = new double[size];
+        heavy = new double[size * size];
+        bowl = new double[size * size];
+        slope = new double[size];
+        step = new double[size];
+    }
+
+    void clear() {
+        count = 0;
+    }
+
+    /**
+     * Sets one body.
+     *
+     * @param free     speed and spin at the end if there were no contacts and no drag
+     * @param inertia  about the region's axes
+     * @param straight newton seconds of drag for each metre a second, about the region's axes
+     * @param turning  the same for turning
+     */
+    void body(int index, double kilograms, double[] inertia, double[] free, double[] straight, double[] turning,
+            double[] guess) {
+        int at = place[index];
+        for (int row = 0; row < 3; row++) {
+            for (int column = 0; column < 3; column++) {
+                heavy[(at + row) * size + at + column] = (row == column ? kilograms : 0.0)
+                        + straight[3 * row + column];
+                heavy[(at + 3 + row) * size + at + 3 + column] = inertia[3 * row + column] + turning[3 * row + column];
+            }
+        }
+        for (int row = 0; row < 3; row++) {
+            target[at + row] = kilograms * free[row];
+            target[at + 3 + row] = inertia[3 * row] * free[3] + inertia[3 * row + 1] * free[4]
+                    + inertia[3 * row + 2] * free[5];
+        }
+        System.arraycopy(guess, 0, speeds, at, 6);
+    }
+
+    /** Adds a patch and gives its number. */
+    int patch(int first, int second, double nx, double ny, double nz, double mostPush) {
+        if (count == one.length) {
+            int more = 2 * count;
+            one = Arrays.copyOf(one, more);
+            two = Arrays.copyOf(two, more);
+            armOne = Arrays.copyOf(armOne, 3 * more);
+            armTwo = Arrays.copyOf(armTwo, 3 * more);
+            normal = Arrays.copyOf(normal, 3 * more);
+            most = Arrays.copyOf(most, more);
+            mostSlide = Arrays.copyOf(mostSlide, more);
+            push = Arrays.copyOf(push, more);
+            slide = Arrays.copyOf(slide, 3 * more);
+            stiff = Arrays.copyOf(stiff, more);
+            now = Arrays.copyOf(now, 4 * more);
+            change = Arrays.copyOf(change, 4 * more);
+        }
+        one[count] = first;
+        two[count] = second;
+        normal[3 * count] = nx;
+        normal[3 * count + 1] = ny;
+        normal[3 * count + 2] = nz;
+        most[count] = mostPush;
+        mostSlide[count] = 0.0;
+        return count++;
+    }
+
+    void arm(double[] arms, int patch, double x, double y, double z) {
+        arms[3 * patch] = x;
+        arms[3 * patch + 1] = y;
+        arms[3 * patch + 2] = z;
+    }
+
+    /** The speed of a body's point, for speeds given as six numbers from some place on; adds it, times a sign. */
+    private static void pointSpeed(double[] from, int at, double[] arms, int patch, double sign, double[] out) {
+        double x = arms[3 * patch];
+        double y = arms[3 * patch + 1];
+        double z = arms[3 * patch + 2];
+        out[0] += sign * (from[at] + from[at + 4] * z - from[at + 5] * y);
+        out[1] += sign * (from[at + 1] + from[at + 5] * x - from[at + 3] * z);
+        out[2] += sign * (from[at + 2] + from[at + 3] * y - from[at + 4] * x);
+    }
+
+    /** Closing speed and sliding speed of every patch for some speeds of the bodies. */
+    private void relative(double[] from, double[] out) {
+        double[] v = new double[3];
+        for (int patch = 0; patch < count; patch++) {
+            Arrays.fill(v, 0.0);
+            int a = place[one[patch]];
+            int b = place[two[patch]];
+            if (a >= 0) {
+                pointSpeed(from, a, armOne, patch, 1.0, v);
+            }
+            if (b >= 0) {
+                pointSpeed(from, b, armTwo, patch, -1.0, v);
+            }
+            double nx = normal[3 * patch];
+            double ny = normal[3 * patch + 1];
+            double nz = normal[3 * patch + 2];
+            double closing = v[0] * nx + v[1] * ny + v[2] * nz;
+            out[4 * patch] = closing;
+            out[4 * patch + 1] = v[0] - closing * nx;
+            out[4 * patch + 2] = v[1] - closing * ny;
+            out[4 * patch + 3] = v[2] - closing * nz;
+        }
+    }
+
+    private void stiffness(double[] kilograms, double[][] inverseInertia) {
+        for (int patch = 0; patch < count; patch++) {
+            double light = lightness(one[patch], armOne, patch, kilograms, inverseInertia)
+                    + lightness(two[patch], armTwo, patch, kilograms, inverseInertia);
+            stiff[patch] = light == 0.0 ? 0.0 : STIFF / light;
+        }
+    }
+
+    private double lightness(int body, double[] arms, int patch, double[] kilograms, double[][] inverseInertia) {
+        if (place[body] < 0) {
+            return 0.0;
+        }
+        double x = arms[3 * patch + 1] * normal[3 * patch + 2] - arms[3 * patch + 2] * normal[3 * patch + 1];
+        double y = arms[3 * patch + 2] * normal[3 * patch] - arms[3 * patch] * normal[3 * patch + 2];
+        double z = arms[3 * patch] * normal[3 * patch + 1] - arms[3 * patch + 1] * normal[3 * patch];
+        double[] i = inverseInertia[body];
+        return 1.0 / kilograms[body] + x * (i[0] * x + i[1] * y + i[2] * z) + y * (i[3] * x + i[4] * y + i[5] * z)
+                + z * (i[6] * x + i[7] * y + i[8] * z);
+    }
+
+    private double pushAt(int patch, double closing) {
+        if (closing <= 0.0) {
+            return 0.0;
+        }
+        if (most[patch] == Double.POSITIVE_INFINITY) {
+            return stiff[patch] * closing;
+        }
+        return closing >= SOFT ? most[patch] : most[patch] * closing / SOFT;
+    }
+
+    /** Solves, and leaves the speeds of each body and what each patch pushed. Speeds are written to {@code after}. */
+    void solve(Mover[] movers, double[] kilograms, double[][] inverseInertia) {
+        stiffness(kilograms, inverseInertia);
+        relative(speeds, now);
+        for (int round = 0; round < MOST_ROUNDS; round++) {
+            gather();
+            if (!factor() || !tryStep()) {
+                break;
+            }
+        }
+        relative(speeds, now);
+        for (int patch = 0; patch < count; patch++) {
+            push[patch] = pushAt(patch, now[4 * patch]);
+            double sliding = length(now, 4 * patch + 1);
+            double held = mostSlide[patch] == 0.0 ? 0.0 : mostSlide[patch] / Math.max(sliding, SOFT);
+            slide[3 * patch] = held * now[4 * patch + 1];
+            slide[3 * patch + 1] = held * now[4 * patch + 2];
+            slide[3 * patch + 2] = held * now[4 * patch + 3];
+        }
+        for (int index = 0; index < movers.length; index++) {
+            if (place[index] >= 0) {
+                System.arraycopy(speeds, place[index], movers[index].after, 0, 6);
+            }
+        }
+    }
+
+    private static double length(double[] from, int at) {
+        return Math.sqrt(from[at] * from[at] + from[at + 1] * from[at + 1] + from[at + 2] * from[at + 2]);
+    }
+
+    /** The slope and the shape of the bowl at the speeds that are tried now. */
+    private void gather() {
+        System.arraycopy(heavy, 0, bowl, 0, heavy.length);
+        for (int row = 0; row < size; row++) {
+            double sum = -target[row];
+            for (int column = 0; column < size; column++) {
+                sum += heavy[row * size + column] * speeds[column];
+            }
+            slope[row] = sum;
+        }
+        double[] t = new double[9];
+        double[] f = new double[3];
+        for (int patch = 0; patch < count; patch++) {
+            double closing = now[4 * patch];
+            double pushing = pushAt(patch, closing);
+            double rising = closing <= 0.0 ? 0.0 : most[patch] == Double.POSITIVE_INFINITY ? stiff[patch]
+                    : closing < SOFT ? most[patch] / SOFT : 0.0;
+            double sliding = length(now, 4 * patch + 1);
+            double held = mostSlide[patch] == 0.0 ? 0.0 : mostSlide[patch] / Math.max(sliding, SOFT);
+            if (pushing == 0.0 && rising == 0.0 && held == 0.0) {
+                continue;
+            }
+            for (int row = 0; row < 3; row++) {
+                double n = normal[3 * patch + row];
+                f[row] = pushing * n + held * now[4 * patch + 1 + row];
+                for (int column = 0; column < 3; column++) {
+                    double m = normal[3 * patch + column];
+                    double side = (row == column ? 1.0 : 0.0) - n * m;
+                    if (sliding > SOFT) {
+                        side -= now[4 * patch + 1 + row] * now[4 * patch + 1 + column] / (sliding * sliding);
+                    }
+                    t[3 * row + column] = rising * n * m + held * side;
+                }
+            }
+            add(patch, f, t);
+        }
+    }
+
+    /** Adds the push f and the shape t of one patch, both about the point where it is, to the two bodies. */
+    private void add(int patch, double[] f, double[] t) {
+        int a = place[one[patch]];
+        int b = place[two[patch]];
+        double[] first = a < 0 ? null : lever(armOne, patch, 1.0);
+        double[] second = b < 0 ? null : lever(armTwo, patch, -1.0);
+        if (first != null) {
+            slope(a, first, f);
+            shape(a, first, a, first, t);
+        }
+        if (second != null) {
+            slope(b, second, f);
+            shape(b, second, b, second, t);
+        }
+        if (first != null && second != null) {
+            if (a > b) {
+                shape(a, first, b, second, t);
+            } else {
+                shape(b, second, a, first, t);
+            }
+        }
+    }
+
+    /** Three rows of six: how the speed of a point follows from a body's speed and spin. */
+    private static double[] lever(double[] arms, int patch, double s) {
+        double x = s * arms[3 * patch];
+        double y = s * arms[3 * patch + 1];
+        double z = s * arms[3 * patch + 2];
+        return new double[] {s, 0, 0, 0, z, -y, 0, s, 0, -z, 0, x, 0, 0, s, y, -x, 0};
+    }
+
+    private void slope(int at, double[] lever, double[] f) {
+        for (int k = 0; k < 6; k++) {
+            slope[at + k] += lever[k] * f[0] + lever[6 + k] * f[1] + lever[12 + k] * f[2];
+        }
+    }
+
+    private void shape(int rowAt, double[] rows, int columnAt, double[] columns, double[] t) {
+        for (int i = 0; i < 6; i++) {
+            double x = rows[i] * t[0] + rows[6 + i] * t[3] + rows[12 + i] * t[6];
+            double y = rows[i] * t[1] + rows[6 + i] * t[4] + rows[12 + i] * t[7];
+            double z = rows[i] * t[2] + rows[6 + i] * t[5] + rows[12 + i] * t[8];
+            int row = (rowAt + i) * size + columnAt;
+            for (int j = 0; j < 6; j++) {
+                bowl[row + j] += x * columns[j] + y * columns[6 + j] + z * columns[12 + j];
+            }
+        }
+    }
+
+    /** Finds the step to the lowest point of the bowl as it looks from here. */
+    private boolean factor() {
+        for (int column = 0; column < size; column++) {
+            double diagonal = bowl[column * size + column];
+            for (int k = 0; k < column; k++) {
+                diagonal -= bowl[column * size + k] * bowl[column * size + k];
+            }
+            if (!(diagonal > 0.0)) {
+                return false;
+            }
+            double root = Math.sqrt(diagonal);
+            bowl[column * size + column] = root;
+            for (int row = column + 1; row < size; row++) {
+                double sum = bowl[row * size + column];
+                for (int k = 0; k < column; k++) {
+                    sum -= bowl[row * size + k] * bowl[column * size + k];
+                }
+                bowl[row * size + column] = sum / root;
+            }
+        }
+        for (int row = 0; row < size; row++) {
+            double sum = -slope[row];
+            for (int k = 0; k < row; k++) {
+                sum -= bowl[row * size + k] * step[k];
+            }
+            step[row] = sum / bowl[row * size + row];
+        }
+        for (int row = size - 1; row >= 0; row--) {
+            double sum = step[row];
+            for (int k = row + 1; k < size; k++) {
+                sum -= bowl[k * size + row] * step[k];
+            }
+            step[row] = sum / bowl[row * size + row];
+        }
+        return true;
+    }
+
+    /** Goes down the step as far as it leads down. Returns false when the lowest point is reached. */
+    private boolean tryStep() {
+        relative(step, change);
+        double biggest = 0.0;
+        for (int k = 0; k < size; k += 6) {
+            biggest = Math.max(biggest, length(step, k));
+        }
+        for (int patch = 0; patch < count; patch++) {
+            biggest = Math.max(biggest, Math.abs(change[4 * patch]) + length(change, 4 * patch + 1));
+        }
+        double steady = 0.0;
+        double growing = 0.0;
+        for (int row = 0; row < size; row++) {
+            double here = -target[row];
+            double along = 0.0;
+            for (int column = 0; column < size; column++) {
+                here += heavy[row * size + column] * speeds[column];
+                along += heavy[row * size + column] * step[column];
+            }
+            steady += here * step[row];
+            growing += along * step[row];
+        }
+        double start = down(0.0, steady, growing);
+        double length = 1.0;
+        if (biggest > EXACT && down(1.0, steady, growing) > 0.1 * Math.abs(start)) {
+            double low = 0.0;
+            double high = 1.0;
+            for (int half = 0; half < 30; half++) {
+                length = 0.5 * (low + high);
+                double here = down(length, steady, growing);
+                if (Math.abs(here) <= 0.02 * Math.abs(start)) {
+                    break;
+                }
+                if (here > 0.0) {
+                    high = length;
+                } else {
+                    low = length;
+                }
+            }
+        }
+        for (int k = 0; k < size; k++) {
+            speeds[k] += length * step[k];
+        }
+        for (int k = 0; k < 4 * count; k++) {
+            now[k] += length * change[k];
+        }
+        return biggest > EXACT;
+    }
+
+    /** How steeply the bowl rises some way along the step. */
+    private double down(double length, double steady, double growing) {
+        double sum = steady + length * growing;
+        for (int patch = 0; patch < count; patch++) {
+            double closing = now[4 * patch] + length * change[4 * patch];
+            sum += pushAt(patch, closing) * change[4 * patch];
+            if (mostSlide[patch] != 0.0) {
+                double x = now[4 * patch + 1] + length * change[4 * patch + 1];
+                double y = now[4 * patch + 2] + length * change[4 * patch + 2];
+                double z = now[4 * patch + 3] + length * change[4 * patch + 3];
+                double sliding = Math.sqrt(x * x + y * y + z * z);
+                sum += mostSlide[patch] / Math.max(sliding, SOFT) * (x * change[4 * patch + 1]
+                        + y * change[4 * patch + 2] + z * change[4 * patch + 3]);
+            }
+        }
+        return sum;
+    }
+
+
+    /** How fast the first body's point moves away from the second's at a patch, for these speeds of the two. */
+    double[] apart(int patch, double[] first, double[] second) {
+        double[] speed = new double[3];
+        pointSpeed(first, 0, armOne, patch, 1.0, speed);
+        pointSpeed(second, 0, armTwo, patch, -1.0, speed);
+        return speed;
+    }
+}

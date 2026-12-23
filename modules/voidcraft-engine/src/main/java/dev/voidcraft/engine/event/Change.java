@@ -12,11 +12,12 @@ import dev.voidcraft.model.space.WorldVector;
 import java.util.Optional;
 
 /**
- * One thing that changed in a step. The changes of a step come in the order the kinds are listed here, and in each kind
- * by body and then by cell, so that every reader sees the same story.
+ * One thing that changed in a step. What the caller did since the last step comes first, in the order he did it. What
+ * the step itself did follows in the order the kinds are listed here, and in each kind by body and then by cell, so that
+ * every reader sees the same story.
  */
-public sealed interface Change permits Change.Added, Change.Removed, Change.CellPlaced, Change.CellDamaged,
-        Change.CellLost, Change.GroundDamaged, Change.GroundLost, Change.Split, Change.Joined, Change.Woke,
+public sealed interface Change permits Change.Added, Change.CellPlaced, Change.CellDamaged, Change.CellLost,
+        Change.GroundDamaged, Change.GroundLost, Change.Removed, Change.Split, Change.Joined, Change.Woke,
         Change.CameToRest, Change.OnGround, Change.OffGround {
 
     /** The step it happened in. */
@@ -24,10 +25,6 @@ public sealed interface Change permits Change.Added, Change.Removed, Change.Cell
 
     /** A body was added to the region. */
     record Added(long step, BodyId body) implements Change {
-    }
-
-    /** A body was taken out of the region. */
-    record Removed(long step, BodyId body) implements Change {
     }
 
     /** The caller put a block in a body between two steps. */
@@ -55,6 +52,10 @@ public sealed interface Change permits Change.Added, Change.Removed, Change.Cell
     /** A cell of the ground is gone. */
     record GroundLost(long step, BodyId by, BlockCell cell, BlockTypeId block, LossCause cause,
             Optional<ContactAnswer> answer) implements Change {
+    }
+
+    /** A body was taken out of the region, by the caller or because its last block is gone. */
+    record Removed(long step, BodyId body) implements Change {
     }
 
     /**

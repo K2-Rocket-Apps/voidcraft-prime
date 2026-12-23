@@ -220,7 +220,7 @@ public final class EngineBody implements CellGrid {
 
     /** Sets both damage numbers of a cell that is there; the depth as {@link CellDepth#packed()} gives it. */
     public void damage(int x, int y, int z, double wear, int packedDepth) {
-        own(x >> 4, y >> 4, z >> 4).damage(CellSection.index(x, y, z), (float) wear, (byte) packedDepth);
+        own(x >> 4, y >> 4, z >> 4).damage(CellSection.index(x, y, z), wear, (byte) packedDepth);
     }
 
     /** Puts a whole block in an empty cell. Returns false, and changes nothing, when a block is there already. */

@@ -15,6 +15,14 @@ public interface GroundSource {
     /** The number of a cell's row in the region's material table, or 0 for a cell that is not solid. */
     int material(int x, int y, int z);
 
+    /**
+     * Whether the section with this number (cell number divided by 16) may hold anything solid. A source that knows of
+     * empty sections says no for them, and none of their cells is asked for.
+     */
+    default boolean maybeSolid(int sectionX, int sectionY, int sectionZ) {
+        return true;
+    }
+
     /** The fluid in a cell, or empty. */
     default Optional<BlockTypeId> fluid(int x, int y, int z) {
         return Optional.empty();
@@ -41,6 +49,11 @@ public interface GroundSource {
             @Override
             public int material(int x, int y, int z) {
                 return 0;
+            }
+
+            @Override
+            public boolean maybeSolid(int sectionX, int sectionY, int sectionZ) {
+                return false;
             }
         };
     }

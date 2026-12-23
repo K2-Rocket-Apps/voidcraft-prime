@@ -1,0 +1,449 @@
+package dev.voidcraft.engine.solver;
+
+import dev.voidcraft.engine.body.CellSection;
+import dev.voidcraft.engine.rule.ContactAnswer;
+import dev.voidcraft.engine.rule.PairRule;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The patches through which the bodies of a group push each other for a short time.
+ *
+ * <p>Of two blocks that are in each other one gives. The open faces of the other one, as far as they lie inside the
+ * block that gives, are the patches: each has the way that face looks, the area that is inside, and the push of the
+ * block that gives. A face that goes through a whole block that way uses up exactly the work it takes to crush it.
+ */
+final class Patches {
+
+    /** A face that catches on a block by less than this, on a side where the block lies open, slides past it. */
+    private static final double SCRATCH = 0.02;
+
+    /** One block that gives, and how much it has left. */
+    static final class Giver {
+
+        final Mover owner;
+        final int x;
+        final int y;
+        final int z;
+        final int row;
+        final double wear;
+        final int depth;
+        /** Bits of the faces no other block of the same body covers. */
+        final int open;
+        final boolean holds;
+        /** Joules its patches would take if the two were not slowed. */
+        double planned;
+        /** The share of its push that is left to it when it is used up in this time. */
+        double share = 1.0;
+        /** The way it is pushed, in its body's axes, by how hard. */
+        final double[] way = new double[3];
+        /** The block behind it, which a face goes into when this one is used up; its row, or 0 for none. */
+        int nextX;
+        int nextY;
+        int nextZ;
+        int nextRow;
+        /** Joules of its own work this time. */
+        double worked;
+        /** The patch that did the most work, and that work. */
+        Patch most;
+        double mostWork;
+
+        Giver(Mover owner, int x, int y, int z, boolean holds) {
+            this.owner = owner;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.holds = holds;
+            CellSection section = owner.cells.section(x >> 4, y >> 4, z >> 4);
+            int index = CellSection.index(x, y, z);
+            this.row = section.material(index);
+            this.wear = section.wear(index);
+            this.depth = section.depth(index);
+            this.open = Patches.open(owner, x, y, z);
+        }
+    }
+
+    /** One patch. */
+    static final class Patch {
+
+        Touching pair;
+        Giver giver;
+        Mover holder;
+        int holderX;
+        int holderY;
+        int holderZ;
+        int holderRow;
+        double area;
+        double x;
+        double y;
+        double z;
+        /** The most it pushes in this time, newton seconds, before what is left of the block is looked at. */
+        double push;
+        /** How fast the two close here at the start. */
+        double closing;
+        /** How much harder it pushes to pay for blocks that went before their work was used up: 1 for not at all. */
+        double extra;
+        int number;
+    }
+
+    private final Giving giving;
+    private final PushSolve solve;
+    private final FaceClip clip = new FaceClip();
+    private final Map<Mover, Map<Long, Giver>> givers = new HashMap<>();
+    final List<Giver> order = new ArrayList<>();
+    final List<Patch> list = new ArrayList<>();
+    private final double[] turn = new double[9];
+    private final double[] low = new double[3];
+    private final double[] high = new double[3];
+
+    Patches(Giving giving, PushSolve solve) {
+        this.giving = giving;
+        this.solve = solve;
+    }
+
+    void clear() {
+        givers.clear();
+        order.clear();
+        list.clear();
+        solve.clear();
+    }
+
+    /** Bits of the faces of a cell that no other block of its body covers. */
+    static int open(Mover owner, int x, int y, int z) {
+        if (owner.ground != null) {
+            owner.ground.need(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1);
+        }
+        int open = 0;
+        for (int face = 0; face < 6; face++) {
+            int axis = Boxes.AXIS[face];
+            int side = Boxes.SIDE[face];
+            if (!owner.cells.solid(x + (axis == 0 ? side : 0), y + (axis == 1 ? side : 0),
+                    z + (axis == 2 ? side : 0))) {
+                open |= 1 << face;
+            }
+        }
+        return open;
+    }
+
+    /** Adds every patch between two bodies. */
+    void add(Touching pair, double dt) {
+        for (int at = 0; at < pair.count; at++) {
+            int ax = pair.cells[6 * at];
+            int ay = pair.cells[6 * at + 1];
+            int az = pair.cells[6 * at + 2];
+            int bx = pair.cells[6 * at + 3];
+            int by = pair.cells[6 * at + 4];
+            int bz = pair.cells[6 * at + 5];
+            boolean oneHolds = giving.holds(pair, pair.one, ax, ay, az);
+            boolean otherHolds = giving.holds(pair, pair.other, bx, by, bz);
+            int rowA = pair.one.cells.materialAt(ax, ay, az);
+            int rowB = pair.other.cells.materialAt(bx, by, bz);
+            boolean oneGives = giving.oneGives(pair, oneHolds, rowA, pair.one.cells.wearAt(ax, ay, az), otherHolds,
+                    rowB, pair.other.cells.wearAt(bx, by, bz));
+            double dx = pair.apart[3 * at];
+            double dy = pair.apart[3 * at + 1];
+            double dz = pair.apart[3 * at + 2];
+            double[] r = pair.r;
+            if (oneGives) {
+                for (int row = 0; row < 3; row++) {
+                    for (int column = 0; column < 3; column++) {
+                        turn[3 * row + column] = r[3 * column + row];
+                    }
+                }
+                faces(pair, giver(pair.one, ax, ay, az, oneHolds), pair.other, bx, by, bz, rowB,
+                        -(r[0] * dx + r[3] * dy + r[6] * dz), -(r[1] * dx + r[4] * dy + r[7] * dz),
+                        -(r[2] * dx + r[5] * dy + r[8] * dz), dt);
+            } else {
+                System.arraycopy(r, 0, turn, 0, 9);
+                faces(pair, giver(pair.other, bx, by, bz, otherHolds), pair.one, ax, ay, az, rowA, dx, dy, dz, dt);
+            }
+        }
+    }
+
+    private Giver giver(Mover owner, int x, int y, int z, boolean holds) {
+        // A block may hold against one body and give way to another, so the two are kept apart.
+        long key = owner.key(x, y, z) * 2 + (holds ? 1 : 0);
+        return givers.computeIfAbsent(owner, missing -> new HashMap<>()).computeIfAbsent(key, missing -> {
+            Giver giver = new Giver(owner, x, y, z, holds);
+            order.add(giver);
+            return giver;
+        });
+    }
+
+    /** The faces of the block that holds, cut to the block that gives. The middle of the first is at c in the second. */
+    private void faces(Touching pair, Giver giver, Mover holder, int hx, int hy, int hz, int holderRow, double cx,
+            double cy, double cz, double dt) {
+        int open = open(holder, hx, hy, hz);
+        int depth = holder.cells.section(hx >> 4, hy >> 4, hz >> 4).depth(CellSection.index(hx, hy, hz));
+        double[] corner = new double[3];
+        for (int face = 0; face < 6; face++) {
+            if ((open >> face & 1) == 0) {
+                continue;
+            }
+            int k = Boxes.AXIS[face];
+            int side = Boxes.SIDE[face];
+            double nx = side * turn[k];
+            double ny = side * turn[3 + k];
+            double nz = side * turn[6 + k];
+            if (nx * cx + ny * cy + nz * cz > 0.9) {
+                continue;
+            }
+            int i = (k + 1) % 3;
+            int j = (k + 2) % 3;
+            clip.start();
+            for (int at = 0; at < 4; at++) {
+                corner[k] = Boxes.middle(depth, k) + side * Boxes.half(depth, k);
+                corner[i] = Boxes.middle(depth, i) + (at == 0 || at == 3 ? -1 : 1) * Boxes.half(depth, i);
+                corner[j] = Boxes.middle(depth, j) + (at < 2 ? -1 : 1) * Boxes.half(depth, j);
+                clip.corner(cx + turn[0] * corner[0] + turn[1] * corner[1] + turn[2] * corner[2],
+                        cy + turn[3] * corner[0] + turn[4] * corner[1] + turn[5] * corner[2],
+                        cz + turn[6] * corner[0] + turn[7] * corner[1] + turn[8] * corner[2]);
+            }
+            room(giver, nx, ny, nz);
+            if (clip.cut(low, high)) {
+                patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, dt);
+            }
+        }
+    }
+
+    /**
+     * The part of the block that gives in which a face with this direction is held. Along the push it reaches a
+     * quarter further than what is visibly left, so that a face that crushes the block goes on being held while the
+     * dent grows by whole quarters. Across the push only what is visibly there counts.
+     */
+    private void room(Giver giver, double nx, double ny, double nz) {
+        for (int axis = 0; axis < 3; axis++) {
+            double along = Math.abs(axis == 0 ? nx : axis == 1 ? ny : nz);
+            low[axis] = -0.5;
+            high[axis] = 0.5;
+            boolean front = along >= 0.5;
+            if (giver.depth != 0 && Boxes.AXIS[giver.depth >> 3] == axis) {
+                int quarters = giver.depth & 7;
+                double gone = 0.25 * (front ? Math.max(0, quarters - 1) : quarters);
+                if (Boxes.SIDE[giver.depth >> 3] > 0) {
+                    high[axis] -= gone;
+                } else {
+                    low[axis] += gone;
+                }
+            }
+        }
+    }
+
+    /** 0 for a face that only scratches the open side of a block, 1 for one that catches it, and what lies between. */
+    private double caught(Giver giver, double nx, double ny, double nz) {
+        double caught = 1.0;
+        for (int axis = 0; axis < 3; axis++) {
+            if (Math.abs(axis == 0 ? nx : axis == 1 ? ny : nz) < 0.5) {
+                int below = axis == 0 ? 4 : axis == 1 ? 0 : 2;
+                if ((giver.open >> below & 1) != 0) {
+                    caught = Math.min(caught, (clip.most(axis) - low[axis]) / SCRATCH - 1.0);
+                }
+                if ((giver.open >> below + 1 & 1) != 0) {
+                    caught = Math.min(caught, (high[axis] - clip.least(axis)) / SCRATCH - 1.0);
+                }
+            }
+        }
+        return caught;
+    }
+
+    private void patch(Touching pair, Giver giver, Mover holder, int hx, int hy, int hz, int holderRow, double nx,
+            double ny, double nz, double dt) {
+        double caught = caught(giver, nx, ny, nz);
+        if (caught <= 0.0) {
+            return;
+        }
+        Mover owner = giver.owner;
+        Patch patch = new Patch();
+        patch.pair = pair;
+        patch.giver = giver;
+        patch.holder = holder;
+        patch.holderX = hx;
+        patch.holderY = hy;
+        patch.holderZ = hz;
+        patch.holderRow = holderRow;
+        patch.area = clip.area * caught;
+        double[] r = owner.r;
+        double x = giver.x + 0.5 + clip.x;
+        double y = giver.y + 0.5 + clip.y;
+        double z = giver.z + 0.5 + clip.z;
+        patch.x = owner.pivot[0] + r[0] * x + r[1] * y + r[2] * z;
+        patch.y = owner.pivot[1] + r[3] * x + r[4] * y + r[5] * z;
+        patch.z = owner.pivot[2] + r[6] * x + r[7] * y + r[8] * z;
+        double rx = r[0] * nx + r[1] * ny + r[2] * nz;
+        double ry = r[3] * nx + r[4] * ny + r[5] * nz;
+        double rz = r[6] * nx + r[7] * ny + r[8] * nz;
+        patch.push = giving.materials.push[giver.row] * patch.area * dt;
+        patch.extra = 1.0;
+        patch.number = solve.patch(holder.index, owner.index, rx, ry, rz,
+                giver.holds ? Double.POSITIVE_INFINITY : patch.push);
+        solve.arm(solve.armOne, patch.number, patch.x - holder.centre[0], patch.y - holder.centre[1],
+                patch.z - holder.centre[2]);
+        solve.arm(solve.armTwo, patch.number, patch.x - owner.centre[0], patch.y - owner.centre[1],
+                patch.z - owner.centre[2]);
+        patch.closing = closing(patch, holder.before, owner.before);
+        giver.planned += patch.push * Math.max(0.0, patch.closing);
+        if (patch.closing > 0.0) {
+            giver.way[0] += patch.push * nx;
+            giver.way[1] += patch.push * ny;
+            giver.way[2] += patch.push * nz;
+        }
+        list.add(patch);
+    }
+
+    /** How fast two bodies with these speeds close at a patch. */
+    double closing(Patch patch, double[] holder, double[] owner) {
+        int at = 3 * patch.number;
+        return along(holder, solve.armOne, at) - along(owner, solve.armTwo, at);
+    }
+
+    private double along(double[] v, double[] arms, int at) {
+        double x = arms[at];
+        double y = arms[at + 1];
+        double z = arms[at + 2];
+        return (v[0] + v[4] * z - v[5] * y) * solve.normal[at] + (v[1] + v[5] * x - v[3] * z) * solve.normal[at + 1]
+                + (v[2] + v[3] * y - v[4] * x) * solve.normal[at + 2];
+    }
+
+    /**
+     * Makes a patch weaker when its block has less work left than the patch would take, and stronger for a debt. A
+     * face that uses a block up in this time goes on into the block behind it, so that one pushes for the rest.
+     */
+    void limit() {
+        for (Giver giver : order) {
+            double left = (1.0 - giver.wear) * giving.materials.crush[giver.row];
+            if (!giver.holds && giver.planned > left) {
+                next(giver);
+                double more = giver.nextRow == 0 ? 0.0
+                        : Math.min(1.0, giving.materials.push[giver.nextRow] / giving.materials.push[giver.row]);
+                giver.share = (left + more * (giver.planned - left)) / giver.planned;
+            }
+        }
+        Map<Touching, double[]> planned = new HashMap<>();
+        for (Patch patch : list) {
+            patch.push *= patch.giver.share;
+            if (!patch.giver.holds) {
+                planned.computeIfAbsent(patch.pair, missing -> new double[1])[0]
+                        += patch.push * Math.max(0.0, patch.closing);
+            }
+        }
+        for (Patch patch : list) {
+            if (patch.giver.holds) {
+                continue;
+            }
+            double sum = planned.get(patch.pair)[0];
+            if (patch.pair.contact.owed > 0.0 && sum > 0.0) {
+                patch.extra = 1.0 + Math.min(1.0, patch.pair.contact.owed / sum);
+            }
+            solve.most[patch.number] = patch.push * patch.extra;
+        }
+    }
+
+    private void next(Giver giver) {
+        double[] way = giver.way;
+        double x = Math.abs(way[0]);
+        double y = Math.abs(way[1]);
+        double z = Math.abs(way[2]);
+        int axis = y >= x && y >= z ? 1 : z >= x ? 2 : 0;
+        if (way[axis] == 0.0) {
+            return;
+        }
+        int side = way[axis] > 0.0 ? 1 : -1;
+        giver.nextX = giver.x + (axis == 0 ? side : 0);
+        giver.nextY = giver.y + (axis == 1 ? side : 0);
+        giver.nextZ = giver.z + (axis == 2 ? side : 0);
+        giver.owner.cells.need(giver.nextX, giver.nextY, giver.nextZ, giver.nextX, giver.nextY, giver.nextZ);
+        if (giver.owner.cells.solid(giver.nextX, giver.nextY, giver.nextZ)
+                && !giving.stays(giver.owner, giver.nextX, giver.nextY, giver.nextZ)) {
+            giver.nextRow = giver.owner.cells.materialAt(giver.nextX, giver.nextY, giver.nextZ);
+        }
+    }
+
+    /** What two bodies brought to a touch that begins with the patches from this one on. */
+    record Begin(ContactAnswer answer, double closingSpeed, double closingEnergy) {
+    }
+
+    /**
+     * Settles a contact at its first touch. The closing speed is that of all its patches, each by how hard it can
+     * push, and a body's share is what its own speed brings, without what others gave it.
+     */
+    Begin begin(Touching pair, int from) {
+        Mover first = pair.first();
+        Mover second = pair.second();
+        double weight = 0.0;
+        double closing = 0.0;
+        double byFirst = 0.0;
+        double bySecond = 0.0;
+        double[] ownFirst = own(first, second);
+        double[] ownSecond = own(second, first);
+        double[] way = new double[3];
+        double[] middle = new double[3];
+        for (int index = from; index < list.size(); index++) {
+            Patch patch = list.get(index);
+            int at = 3 * patch.number;
+            boolean firstHolds = patch.holder == first;
+            double sign = firstHolds ? 1.0 : -1.0;
+            weight += patch.push;
+            closing += patch.push * patch.closing;
+            byFirst += patch.push * sign * along(ownFirst, firstHolds ? solve.armOne : solve.armTwo, at);
+            bySecond -= patch.push * sign * along(ownSecond, firstHolds ? solve.armTwo : solve.armOne, at);
+            for (int axis = 0; axis < 3; axis++) {
+                way[axis] += patch.push * sign * solve.normal[at + axis];
+            }
+            middle[0] += patch.push * patch.x;
+            middle[1] += patch.push * patch.y;
+            middle[2] += patch.push * patch.z;
+        }
+        PairRule rule = giving.rule(first, second);
+        if (!(weight > 0.0 && closing > 1e-6 * weight)) {
+            return new Begin(LiveContact.answer(rule, 0.0, 0.0), 0.0, 0.0);
+        }
+        double speed = closing / weight;
+        double size = Math.sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+        double light = 0.0;
+        for (Mover mover : new Mover[] {first, second}) {
+            if (!mover.still && size > 0.0) {
+                light += lightness(mover, middle, weight, way, size);
+            }
+        }
+        return new Begin(LiveContact.answer(rule, share(byFirst / closing), share(bySecond / closing)), speed,
+                light > 0.0 ? 0.5 * speed * speed / light : 0.0);
+    }
+
+    private static double share(double value) {
+        return Math.min(1.0, Math.max(0.0, value));
+    }
+
+    /** The speed a body brings by herself, with what she gave the other one counted as hers. */
+    private static double[] own(Mover mover, Mover other) {
+        double[] own = mover.before.clone();
+        if (mover.body == null) {
+            return own;
+        }
+        less(own, Given.sum(mover.body.given()));
+        if (other.body != null && other.body.given().containsKey(mover.body.id())) {
+            less(own, other.body.given().get(mover.body.id()));
+        }
+        return own;
+    }
+
+    private static void less(double[] own, WorldVector given) {
+        own[0] -= given.x();
+        own[1] -= given.y();
+        own[2] -= given.z();
+    }
+
+    private static double lightness(Mover mover, double[] middle, double weight, double[] way, double size) {
+        double x = middle[0] / weight - mover.centre[0];
+        double y = middle[1] / weight - mover.centre[1];
+        double z = middle[2] / weight - mover.centre[2];
+        double ax = (y * way[2] - z * way[1]) / size;
+        double ay = (z * way[0] - x * way[2]) / size;
+        double az = (x * way[1] - y * way[0]) / size;
+        double[] i = Vec.inverse(Vec.inertia(mover.r, mover.body.mass()));
+        return 1.0 / mover.body.mass().kilograms() + ax * (i[0] * ax + i[1] * ay + i[2] * az)
+                + ay * (i[3] * ax + i[4] * ay + i[5] * az) + az * (i[6] * ax + i[7] * ay + i[8] * az);
+    }
+}

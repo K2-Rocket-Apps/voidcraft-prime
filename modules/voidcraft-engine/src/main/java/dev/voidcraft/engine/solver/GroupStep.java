@@ -1,0 +1,777 @@
+package dev.voidcraft.engine.solver;
+
+import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.CellDepth;
+import dev.voidcraft.engine.body.CellSection;
+import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.contact.ContactGroup;
+import dev.voidcraft.engine.contact.ContactPatch;
+import dev.voidcraft.engine.contact.EnergyLine;
+import dev.voidcraft.engine.contact.FirstTouch;
+import dev.voidcraft.engine.contact.LossCause;
+import dev.voidcraft.engine.contact.MarkedOverlap;
+import dev.voidcraft.engine.contact.PatchSum;
+import dev.voidcraft.engine.contact.StepLedger;
+import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.ground.GroundWork;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * One step of the bodies that touch each other. It works on forks of the bodies and on copies of everything that is
+ * remembered, so it can be thrown away and done again.
+ *
+ * <p>The step is cut into parts so short that no block moves more than a quarter of a block into another in one part.
+ * Each part finds the blocks that are in each other half way through it, works out what they push, moves the bodies,
+ * and takes the work of the pushes off the blocks that gave. Blocks whose work is used up are gone at once. Then every
+ * block that is too deep in another is pushed in by quarters, or goes when even that does not make room.
+ */
+final class GroupStep {
+
+    /** Two blocks may be in each other by this much, dents counted, after each part. */
+    static final double DEEP = 0.2;
+    /** How far a surface may move through another in one part. */
+    static final double TRAVEL = 0.25;
+    /** The same when neither side may break. */
+    private static final double HARD_TRAVEL = 0.125;
+    /** From this wear on a block that has to make room counts as crushed and not as torn off. */
+    private static final double NEARLY = 0.9;
+    private static final int MOST_PARTS = 4096;
+
+    private final long step;
+    private final Materials materials;
+    private final Giving giving;
+    private final ContactBook book;
+    final Marks marks;
+    final Notes notes;
+    /** The bodies in the order of their state, the ground last if it is near any of them. */
+    private final List<Mover> movers;
+    private final GroundCells ground;
+    final List<Touching> pairs = new ArrayList<>();
+    final List<MarkedOverlap> marked = new ArrayList<>();
+    private StepLedger ledger;
+
+    GroupStep(long step, Giving giving, ContactBook book, Marks marks, List<Mover> movers, GroundCells ground) {
+        this.step = step;
+        this.materials = giving.materials;
+        this.giving = giving;
+        this.book = book;
+        this.marks = marks;
+        this.notes = new Notes(materials);
+        this.movers = new ArrayList<>(movers);
+        this.ground = ground;
+        if (ground != null) {
+            this.movers.add(new Mover(ground, movers.size()));
+        }
+        for (int a = 0; a < this.movers.size(); a++) {
+            for (int b = a + 1; b < this.movers.size(); b++) {
+                Mover one = this.movers.get(a);
+                Mover other = this.movers.get(b);
+                if (!one.still || !other.still) {
+                    LiveContact contact = book.get(one, other);
+                    pairs.add(new Touching(one, other, contact == null ? null : contact.copy()));
+                }
+            }
+        }
+    }
+
+    /** The bodies of the group, without the ground. */
+    List<Mover> bodies() {
+        return movers.stream().filter(mover -> mover.body != null).toList();
+    }
+
+    Mover mover(int rank) {
+        return movers.stream().filter(mover -> mover.body != null && mover.rank == rank).findFirst().orElseThrow();
+    }
+
+    long step() {
+        return step;
+    }
+
+    /** What the group did to the ground in this step. */
+    Map<BlockCell, GroundCells.Damage> groundChanges() {
+        return ground == null ? Map.of() : ground.changed();
+    }
+
+    /** Does the whole step. */
+    void run() {
+        double motionBefore = 0.0;
+        WorldVector momentumBefore = WorldVector.ZERO;
+        for (Mover mover : movers) {
+            if (!mover.still) {
+                motionBefore += mover.body.energy();
+                momentumBefore = momentumBefore.plus(mover.body.momentum());
+            }
+        }
+        mark();
+        double left = 1.0;
+        boolean first = true;
+        for (int parts = 0; left > 0.0 && parts < MOST_PARTS; parts++) {
+            double share = Math.min(left, share(left, first));
+            // The last part takes all that is left, so that the parts always add up to the whole step.
+            share = left - share < 1e-9 ? left : share;
+            part(share * RegionConfig.STEP, first);
+            left -= share;
+            first = false;
+            drop();
+        }
+        for (Mover mover : movers) {
+            if (mover.body != null) {
+                mover.look(mover.body.motion());
+            }
+        }
+        look();
+        settle();
+        endMarks();
+        report(motionBefore, momentumBefore);
+    }
+
+    private void report(double motionBefore, WorldVector momentumBefore) {
+        double motion = 0.0;
+        double work = 0.0;
+        WorldVector momentum = WorldVector.ZERO;
+        WorldVector impulse = WorldVector.ZERO;
+        for (Mover mover : movers) {
+            if (!mover.still) {
+                work += mover.outsideSum.joules();
+                impulse = impulse.plus(mover.outsideSum.impulse());
+                if (!mover.gone) {
+                    motion += mover.body.energy();
+                    momentum = momentum.plus(mover.body.momentum());
+                }
+            }
+        }
+        ledger = new StepLedger(motionBefore, motion, work, notes.spent(), notes.unpaid, momentumBefore, momentum,
+                impulse, notes.away);
+    }
+
+    ContactGroup group(GroundWork work, int patches) {
+        List<ContactPatch> list = new ArrayList<>();
+        PatchSum rest = notes.patches(step, patches, list);
+        List<BodyId> ids = bodies().stream().map(mover -> mover.body.id()).sorted().toList();
+        return new ContactGroup(ids, ledger, list, rest, notes.touches, marked, work);
+    }
+
+    /** Bodies that lost their last block take no further part. */
+    private void drop() {
+        pairs.removeIf(pair -> pair.one.gone || pair.other.gone);
+    }
+
+    /** How big a share of the whole step the next part may be. */
+    private double share(double left, boolean first) {
+        double seconds = left * RegionConfig.STEP;
+        double least = left;
+        for (Touching pair : pairs) {
+            double travel = Reach.travel(pair.one, pair.other, seconds, first);
+            if (travel > 0.0) {
+                double most = hard(pair) ? HARD_TRAVEL : TRAVEL;
+                least = Math.min(least, left / Math.ceil(travel / most));
+            }
+        }
+        return least;
+    }
+
+    /** Whether neither of the two may break; before the first touch nobody knows yet. */
+    private boolean hard(Touching pair) {
+        return Giving.hard(pair.contact != null ? pair.contact.answer.rule()
+                : giving.rule(pair.first(), pair.second()), pair.other.ground != null);
+    }
+
+    private void look() {
+        for (Touching pair : pairs) {
+            pair.look(marks);
+        }
+    }
+
+    private void part(double dt, boolean first) {
+        Mover[] all = movers.stream().filter(mover -> !mover.gone).toArray(Mover[]::new);
+        for (int index = 0; index < all.length; index++) {
+            Mover mover = all[index];
+            mover.index = index;
+            if (!mover.still) {
+                EngineBody body = mover.body;
+                mover.free = new FreeMotion(body.motion(), body.mass(), dt, mover.outside, first);
+                Mover.put(mover.before, mover.free.startVelocity(), mover.free.startSpin());
+                mover.look(new FreeMotion(body.motion(), body.mass(), 0.5 * dt, mover.outside, first).finish());
+            }
+        }
+        look();
+        PushSolve solve = new PushSolve(all);
+        Patches patches = new Patches(giving, solve);
+        if (find(patches, dt)) {
+            patches.clear();
+            find(patches, dt);
+        }
+        if (!patches.list.isEmpty()) {
+            patches.limit();
+            solve(all, solve, patches, dt);
+        }
+        for (Mover mover : all) {
+            if (!mover.still) {
+                Mover.put(mover.after, mover.free.finish().velocity(), mover.free.finish().spin());
+            }
+        }
+        work(solve, patches, dt);
+        for (Mover mover : all) {
+            if (!mover.still) {
+                move(mover);
+            }
+        }
+        for (Patches.Giver giver : patches.order) {
+            if (!giver.holds && giver.worked > 0.0) {
+                wear(giver);
+            }
+        }
+        settle();
+    }
+
+    /** Finds the patches of every pair. Returns true when a contact began in which somebody holds. */
+    private boolean find(Patches patches, double dt) {
+        boolean again = false;
+        for (Touching pair : pairs) {
+            int from = patches.list.size();
+            patches.add(pair, dt);
+            if (patches.list.size() > from) {
+                pair.touched = true;
+                if (pair.contact == null) {
+                    begin(pair, patches.begin(pair, from));
+                    again |= Giving.anyHolds(pair.contact.answer.rule());
+                }
+            }
+        }
+        return again;
+    }
+
+    private void begin(Touching pair, Patches.Begin begin) {
+        pair.contact = new LiveContact(book.next(pair.one, pair.other), begin.answer());
+        notes.touches.add(new FirstTouch(pair.id(), step, begin.closingSpeed(), begin.closingEnergy()));
+    }
+
+    /** Solves the pushes, then again with what the blocks hold sideways, which depends on how hard they push. */
+    private void solve(Mover[] all, PushSolve solve, Patches patches, double dt) {
+        double[] kilograms = new double[all.length];
+        double[][] light = new double[all.length][];
+        double[][] heavy = new double[all.length][];
+        for (Mover mover : all) {
+            if (!mover.still) {
+                kilograms[mover.index] = mover.body.mass().kilograms();
+                heavy[mover.index] = Vec.inertia(mover.r, mover.body.mass());
+                light[mover.index] = Vec.inverse(heavy[mover.index]);
+                System.arraycopy(mover.before, 0, mover.after, 0, 6);
+            }
+        }
+        for (int round = 0; round < 3; round++) {
+            for (Mover mover : all) {
+                if (!mover.still) {
+                    int at = mover.index;
+                    double[] free = new double[6];
+                    WorldVector turning = mover.free.freeMomentum();
+                    Mover.put(free, mover.free.freeVelocity(), WorldVector.ZERO);
+                    for (int row = 0; row < 3; row++) {
+                        free[3 + row] = light[at][3 * row] * turning.x() + light[at][3 * row + 1] * turning.y()
+                                + light[at][3 * row + 2] * turning.z();
+                    }
+                    solve.body(at, kilograms[at], heavy[at], free, drag(mover, mover.free.straightDrag()),
+                            drag(mover, mover.free.turningDrag()), mover.after);
+                }
+            }
+            if (round > 0) {
+                for (Patches.Patch patch : patches.list) {
+                    solve.mostSlide[patch.number] = hold(patch, solve.push[patch.number], dt);
+                }
+            }
+            solve.solve(all, kilograms, light);
+            push(all, solve, light, false);
+            for (Mover mover : all) {
+                if (!mover.still) {
+                    mover.free.weaken();
+                }
+            }
+        }
+        push(all, solve, light, true);
+    }
+
+    private static double[] drag(Mover mover, ModelVector drag) {
+        return Vec.turned(mover.r, new double[] {drag.x(), 0, 0, 0, drag.y(), 0, 0, 0, drag.z()});
+    }
+
+    /** The most two blocks hold each other back sideways: their grip, and never more than the softer one can bear. */
+    private double hold(Patches.Patch patch, double push, double dt) {
+        double grip = 0.5 * (materials.grip[patch.giver.row] + materials.grip[patch.holderRow]) * push;
+        return patch.giver.holds ? grip : Math.min(grip, materials.shear[patch.giver.row] * patch.area * dt);
+    }
+
+    /** Hands the pushes to the bodies. */
+    private void push(Mover[] all, PushSolve solve, double[][] light, boolean note) {
+        double[][] sums = new double[all.length][6];
+        Map<Long, double[]> between = new LinkedHashMap<>();
+        for (int patch = 0; patch < solve.count; patch++) {
+            double x = solve.push[patch] * solve.normal[3 * patch] + solve.slide[3 * patch];
+            double y = solve.push[patch] * solve.normal[3 * patch + 1] + solve.slide[3 * patch + 1];
+            double z = solve.push[patch] * solve.normal[3 * patch + 2] + solve.slide[3 * patch + 2];
+            int one = solve.one[patch];
+            int two = solve.two[patch];
+            add(sums[one], solve.armOne, patch, -x, -y, -z);
+            add(sums[two], solve.armTwo, patch, x, y, z);
+            if (note) {
+                add(between.computeIfAbsent((long) one << 32 | two, missing -> new double[6]), solve.armOne, patch, -x,
+                        -y, -z);
+                add(between.computeIfAbsent((long) two << 32 | one, missing -> new double[6]), solve.armTwo, patch, x,
+                        y, z);
+            }
+        }
+        for (Mover mover : all) {
+            double[] sum = sums[mover.index];
+            if (!mover.still) {
+                mover.free.contacts(new WorldVector(sum[0], sum[1], sum[2]), new WorldVector(sum[3], sum[4], sum[5]));
+            } else if (note) {
+                notes.away = notes.away.plus(new WorldVector(sum[0], sum[1], sum[2]));
+            }
+        }
+        between.forEach((key, sum) -> {
+            Mover mover = all[(int) (key >> 32)];
+            if (!mover.still) {
+                double[] i = light[mover.index];
+                mover.pushed(all[key.intValue()], new WorldVector(sum[0], sum[1], sum[2]).scaled(
+                        1.0 / mover.body.mass().kilograms()), new WorldVector(
+                        i[0] * sum[3] + i[1] * sum[4] + i[2] * sum[5], i[3] * sum[3] + i[4] * sum[4] + i[5] * sum[5],
+                        i[6] * sum[3] + i[7] * sum[4] + i[8] * sum[5]));
+            }
+        });
+    }
+
+    private static void add(double[] sum, double[] arms, int patch, double x, double y, double z) {
+        double ax = arms[3 * patch];
+        double ay = arms[3 * patch + 1];
+        double az = arms[3 * patch + 2];
+        sum[0] += x;
+        sum[1] += y;
+        sum[2] += z;
+        sum[3] += ay * z - az * y;
+        sum[4] += az * x - ax * z;
+        sum[5] += ax * y - ay * x;
+    }
+
+    /** Works out what each push cost: its newton seconds times how fast the two closed there on average. */
+    private void work(PushSolve solve, Patches patches, double dt) {
+        int count = patches.list.size();
+        double[] pressed = new double[count];
+        double[] rubbed = new double[count];
+        double plus = 0.0;
+        double minus = 0.0;
+        for (int at = 0; at < count; at++) {
+            Patches.Patch patch = patches.list.get(at);
+            int number = patch.number;
+            double[] before = solve.apart(number, patch.holder.before, patch.giver.owner.before);
+            double[] after = solve.apart(number, patch.holder.after, patch.giver.owner.after);
+            for (int axis = 0; axis < 3; axis++) {
+                double mean = 0.5 * (before[axis] + after[axis]);
+                pressed[at] += solve.push[number] * solve.normal[3 * number + axis] * mean;
+                rubbed[at] += solve.slide[3 * number + axis] * mean;
+            }
+            plus += Math.max(0.0, pressed[at]) + Math.max(0.0, rubbed[at]);
+            minus += Math.min(0.0, pressed[at]) + Math.min(0.0, rubbed[at]);
+        }
+        // Some pushes give a little back when a body turns. That comes off the others, so that the sum is right.
+        double keep = plus + minus > 0.0 ? (plus + minus) / plus : 0.0;
+        if (keep == 0.0) {
+            notes.spend(EnergyLine.HEAT, plus + minus);
+        }
+        for (int at = 0; at < count; at++) {
+            Patches.Patch patch = patches.list.get(at);
+            work(solve, patch, keep * Math.max(0.0, pressed[at]), keep * Math.max(0.0, rubbed[at]), dt);
+        }
+    }
+
+    private void work(PushSolve solve, Patches.Patch patch, double pressed, double rubbed, double dt) {
+        Patches.Giver giver = patch.giver;
+        int at = 3 * patch.number;
+        double push = solve.push[patch.number];
+        if (!(push > 0.0)) {
+            return;
+        }
+        Notes.Spot spot = notes.spot(patch.pair, giver.owner, giver.x, giver.y, giver.z);
+        double[] apart = solve.apart(patch.number, patch.holder.before, giver.owner.before);
+        double closing = apart[0] * solve.normal[at] + apart[1] * solve.normal[at + 1] + apart[2] * solve.normal[at + 2];
+        double sliding = Math.sqrt(Math.max(0.0, apart[0] * apart[0] + apart[1] * apart[1] + apart[2] * apart[2]
+                - closing * closing));
+        spot.push(push, patch.x, patch.y, patch.z, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2],
+                sliding, giver.row, patch.holderRow);
+        notes.rubbed(spot, rubbed);
+        if (giver.holds || push <= materials.staticStrength[giver.row] * patch.area * dt) {
+            notes.spend(EnergyLine.HEAT, pressed);
+            return;
+        }
+        double own = pressed / patch.extra;
+        LiveContact contact = patch.pair.contact;
+        owe(contact, own - pressed);
+        if (giver.owner == patch.pair.first()) {
+            contact.firstGave += own;
+        } else {
+            contact.secondGave += own;
+        }
+        notes.crushed(spot, giver.owner, giver.x, giver.y, giver.z, pressed);
+        giver.worked += own;
+        if (own > giver.mostWork) {
+            giver.mostWork = own;
+            giver.most = patch;
+        }
+    }
+
+    /** Adds to what a contact owes, or takes off when it is below zero, and counts it as unpaid until it is paid. */
+    private void owe(LiveContact contact, double joules) {
+        double before = contact.owed;
+        contact.owed = Math.max(0.0, before + joules);
+        notes.unpaid += contact.owed - before;
+    }
+
+    private void move(Mover mover) {
+        mover.free.report(mover.outsideSum);
+        WorldVector own = mover.free.ownChange();
+        WorldVector start = mover.body.motion().velocity();
+        Given given = new Given(mover.body.given(), start);
+        WorldVector left = mover.free.finish().velocity().minus(start).minus(own);
+        given.own(own);
+        // What the contacts of this part did comes last. The rest was weight, air or water.
+        List<Mover.Push> pushes = mover.takePushes();
+        for (Mover.Push push : pushes) {
+            left = left.minus(push.velocity());
+        }
+        given.nature(left);
+        for (Mover.Push push : pushes) {
+            given.push(push.other(), push.velocity());
+        }
+        mover.body.given(given.parts());
+        mover.body.motion(mover.free.finish());
+    }
+
+    /** Takes the work off a block. What it had not left for goes to the block behind it. */
+    private void wear(Patches.Giver giver) {
+        Mover owner = giver.owner;
+        if (!there(owner, giver.x, giver.y, giver.z)) {
+            return;
+        }
+        double before = owner.cells.wearAt(giver.x, giver.y, giver.z);
+        double wear = before + giver.worked / materials.crush[giver.row];
+        Touching pair = giver.most.pair;
+        if (wear < 1.0 - 1e-6) {
+            damage(pair, owner, giver.x, giver.y, giver.z, wear, depth(owner, giver.x, giver.y, giver.z));
+            return;
+        }
+        if (giver.nextRow != 0 && wear > 1.0 && there(owner, giver.nextX, giver.nextY, giver.nextZ)) {
+            double next = owner.cells.wearAt(giver.nextX, giver.nextY, giver.nextZ)
+                    + (wear - 1.0) * materials.crush[giver.row] / materials.crush[giver.nextRow];
+            damage(pair, owner, giver.nextX, giver.nextY, giver.nextZ, Math.min(1.0 - 1e-6, next),
+                    depth(owner, giver.nextX, giver.nextY, giver.nextZ));
+        }
+        lose(pair, owner, giver.x, giver.y, giver.z, LossCause.CRUSHED, giver.most.holder, giver.most.holderRow);
+    }
+
+    private static boolean there(Mover owner, int x, int y, int z) {
+        return !owner.gone && owner.cells.solid(x, y, z);
+    }
+
+    private static int depth(Mover owner, int x, int y, int z) {
+        CellSection section = owner.cells.section(x >> 4, y >> 4, z >> 4);
+        return section == null ? 0 : section.depth(CellSection.index(x, y, z));
+    }
+
+    private void damage(Touching pair, Mover owner, int x, int y, int z, double wear, int depth) {
+        if (owner.ground != null) {
+            owner.ground.damage(x, y, z, wear, depth, pair.one.number());
+        } else {
+            owner.body.damage(x, y, z, wear, depth);
+        }
+        notes.damaged.computeIfAbsent(owner, missing -> new LinkedHashMap<>()).put(new BlockCell(x, y, z), pair);
+    }
+
+    /**
+     * A block goes. It leaves with the speed it had on its ship, and what broke it brings it to its own speed. Both
+     * pay for that: the one with the weight it loses, the other with a push at that place.
+     */
+    private void lose(Touching pair, Mover owner, int x, int y, int z, LossCause cause, Mover breaker, int breakerRow) {
+        int row = owner.cells.materialAt(x, y, z);
+        BlockCell cell = new BlockCell(x, y, z);
+        Change change = owner.ground != null
+                ? new Change.GroundLost(step, breaker.body.id(), cell, materials.table.row(row).block(), cause,
+                        Optional.of(pair.contact.answer))
+                : new Change.CellLost(step, owner.body.id(), cell, materials.table.row(row).block(), cause,
+                        Optional.of(pair.id()), Optional.of(pair.contact.answer));
+        if (cause == LossCause.TORN) {
+            notes.torn(owner, x, y, z);
+        }
+        notes.lost(pair, owner, x, y, z, row, breaker, breakerRow, change);
+        WorldPoint middle = owner.middle(x, y, z);
+        WorldVector speed = owner.speedAt(middle);
+        double motion = motion(owner) + motion(breaker);
+        WorldVector momentum = momentum(owner);
+        if (owner.ground != null) {
+            owner.ground.remove(x, y, z, breaker.number());
+        } else {
+            owner.gone = owner.body.cellCount() == 1;
+            owner.body.remove(cell);
+        }
+        WorldVector push = WorldVector.ZERO;
+        double kilograms = materials.kilograms[row];
+        if (!breaker.still && !breaker.gone && kilograms > 0.0) {
+            push = breaker.pickUp(owner, middle, speed, kilograms);
+        }
+        if (!owner.still) {
+            notes.away = notes.away.plus(momentum.minus(momentum(owner)));
+        }
+        notes.away = notes.away.minus(push);
+        notes.spend(owner.ground != null ? EnergyLine.BROKEN_GROUND : EnergyLine.DEBRIS,
+                motion - motion(owner) - motion(breaker));
+        Map<BlockCell, Touching> list = notes.damaged.get(owner);
+        if (list != null) {
+            list.remove(cell);
+        }
+    }
+
+    private static double motion(Mover mover) {
+        return mover.still || mover.gone ? 0.0 : mover.body.energy();
+    }
+
+    private static WorldVector momentum(Mover mover) {
+        return mover.still || mover.gone ? WorldVector.ZERO : mover.body.momentum();
+    }
+
+    /** One pair of blocks of the last look in which the block that has to make room gives. */
+    private record Against(Touching pair, int at, boolean oneGives) {
+    }
+
+    /** One block that has to make room. */
+    private static final class Pressed {
+
+        final Mover owner;
+        final int x;
+        final int y;
+        final int z;
+        final List<Against> against = new ArrayList<>();
+        boolean tooDeep;
+
+        Pressed(Mover owner, int x, int y, int z) {
+            this.owner = owner;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+    }
+
+    /** Makes room until no two blocks of the last look are too deep in each other. */
+    private void settle() {
+        for (int round = 0; round < 12; round++) {
+            Map<Mover, Map<Long, Pressed>> givers = new LinkedHashMap<>();
+            boolean any = false;
+            for (Touching pair : pairs) {
+                for (int at = 0; at < pair.count; at++) {
+                    if (gather(givers, pair, at)) {
+                        any = true;
+                    }
+                }
+            }
+            if (!any) {
+                return;
+            }
+            boolean last = round >= 8;
+            for (Map<Long, Pressed> cells : givers.values()) {
+                for (Pressed cell : cells.values()) {
+                    if (cell.tooDeep && there(cell.owner, cell.x, cell.y, cell.z)) {
+                        makeRoom(cell, last);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Notes a pair under the block that gives. Returns whether that block is too deep and can make room. */
+    private boolean gather(Map<Mover, Map<Long, Pressed>> givers, Touching pair, int at) {
+        int[] c = pair.cells;
+        int i = 6 * at;
+        if (!there(pair.one, c[i], c[i + 1], c[i + 2]) || !there(pair.other, c[i + 3], c[i + 4], c[i + 5])) {
+            return false;
+        }
+        double deep = deep(pair, at, depth(pair.one, c[i], c[i + 1], c[i + 2]),
+                depth(pair.other, c[i + 3], c[i + 4], c[i + 5]));
+        if (deep > DEEP && pair.contact == null) {
+            begin(pair, new Patches.Begin(LiveContact.answer(giving.rule(pair.first(), pair.second()), 0.0, 0.0), 0.0,
+                    0.0));
+            pair.touched = true;
+        }
+        boolean oneHolds = giving.holds(pair, pair.one, c[i], c[i + 1], c[i + 2]);
+        boolean otherHolds = giving.holds(pair, pair.other, c[i + 3], c[i + 4], c[i + 5]);
+        if (oneHolds && otherHolds) {
+            return false;
+        }
+        boolean oneGives = giving.oneGives(pair, oneHolds, pair.one.cells.materialAt(c[i], c[i + 1], c[i + 2]),
+                pair.one.cells.wearAt(c[i], c[i + 1], c[i + 2]), otherHolds,
+                pair.other.cells.materialAt(c[i + 3], c[i + 4], c[i + 5]),
+                pair.other.cells.wearAt(c[i + 3], c[i + 4], c[i + 5]));
+        Mover owner = oneGives ? pair.one : pair.other;
+        int from = oneGives ? i : i + 3;
+        Pressed cell = givers.computeIfAbsent(owner, missing -> new LinkedHashMap<>()).computeIfAbsent(
+                owner.key(c[from], c[from + 1], c[from + 2]),
+                missing -> new Pressed(owner, c[from], c[from + 1], c[from + 2]));
+        cell.against.add(new Against(pair, at, oneGives));
+        cell.tooDeep |= deep > DEEP;
+        return deep > DEEP;
+    }
+
+    private static double deep(Touching pair, int at, int depthOne, int depthOther) {
+        return Boxes.deep(depthOne, depthOther, pair.apart[3 * at], pair.apart[3 * at + 1], pair.apart[3 * at + 2],
+                pair.r);
+    }
+
+    /** Pushes a face of a block in by as few quarters as make room, or takes the block off when none do. */
+    private void makeRoom(Pressed cell, boolean last) {
+        int now = depth(cell.owner, cell.x, cell.y, cell.z);
+        int best = 0;
+        double bestDeep = 0.0;
+        if (!last) {
+            for (int face = 0; face < 6; face++) {
+                boolean same = now != 0 && now >> 3 == face;
+                for (int quarters = same ? (now & 7) + 1 : 1; quarters <= 3; quarters++) {
+                    int depth = face << 3 | quarters;
+                    double deepest = deepest(cell, depth);
+                    if (deepest <= DEEP) {
+                        // A face that is in already goes further before another one is pushed in.
+                        boolean better = best == 0 || same || now >> 3 != best >> 3 && (quarters < (best & 7)
+                                || quarters == (best & 7) && deepest < bestDeep - 1e-9);
+                        if (better) {
+                            best = depth;
+                            bestDeep = deepest;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        double wear = cell.owner.cells.wearAt(cell.x, cell.y, cell.z);
+        Against worst = worst(cell, now);
+        Touching pair = worst.pair();
+        if (best != 0) {
+            damage(pair, cell.owner, cell.x, cell.y, cell.z, wear, best);
+            return;
+        }
+        int row = cell.owner.cells.materialAt(cell.x, cell.y, cell.z);
+        boolean crushed = wear >= NEARLY;
+        owe(pair.contact, crushed ? (1.0 - wear) * materials.crush[row]
+                : Math.max(0.0, materials.tear[row] - wear * materials.crush[row]));
+        Mover breaker = pair.against(cell.owner);
+        int from = 6 * worst.at() + (worst.oneGives() ? 3 : 0);
+        lose(pair, cell.owner, cell.x, cell.y, cell.z, crushed ? LossCause.CRUSHED : LossCause.TORN, breaker,
+                breaker.cells.materialAt(pair.cells[from], pair.cells[from + 1], pair.cells[from + 2]));
+    }
+
+    private double deepest(Pressed cell, int depth) {
+        double deepest = 0.0;
+        for (Against against : cell.against) {
+            deepest = Math.max(deepest, deep(against, depth));
+        }
+        return deepest;
+    }
+
+    private Against worst(Pressed cell, int depth) {
+        Against worst = null;
+        double most = -1.0;
+        for (Against against : cell.against) {
+            double deep = deep(against, depth);
+            if (worst == null || deep > most) {
+                most = deep;
+                worst = against;
+            }
+        }
+        return worst;
+    }
+
+    private static double deep(Against against, int depth) {
+        Touching pair = against.pair();
+        int from = 6 * against.at() + (against.oneGives() ? 3 : 0);
+        Mover other = against.oneGives() ? pair.other : pair.one;
+        int x = pair.cells[from];
+        int y = pair.cells[from + 1];
+        int z = pair.cells[from + 2];
+        if (!there(other, x, y, z)) {
+            return 0.0;
+        }
+        return against.oneGives() ? deep(pair, against.at(), depth, depth(other, x, y, z))
+                : deep(pair, against.at(), depth(other, x, y, z), depth);
+    }
+
+    /** Marks the blocks that are in each other before anything moved, where somebody changed something. */
+    private void mark() {
+        for (Touching pair : pairs) {
+            if (pair.one.changed || pair.other.changed || pair.other.ground != null) {
+                pair.look(marks);
+                for (int at = 0; at < pair.count; at++) {
+                    int[] c = pair.cells;
+                    int i = 6 * at;
+                    int a = depth(pair.one, c[i], c[i + 1], c[i + 2]);
+                    int b = depth(pair.other, c[i + 3], c[i + 4], c[i + 5]);
+                    if (deep(pair, at, a, b) > DEEP + 1e-6 && !marks.drove(pair.one, c[i], c[i + 1], c[i + 2],
+                            pair.other, c[i + 3], c[i + 4], c[i + 5])) {
+                        marks.add(pair.other, c[i + 3], c[i + 4], c[i + 5], pair.one, step);
+                        if (pair.other.body != null) {
+                            marks.add(pair.one, c[i], c[i + 1], c[i + 2], pair.other, step);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Ends the marks of blocks that are in nothing any more, and reports the others. */
+    private void endMarks() {
+        marks.end(pairs, marked);
+        for (Touching pair : pairs) {
+            for (int at = 0; at < pair.count; at++) {
+                int[] c = pair.cells;
+                int i = 6 * at;
+                if (there(pair.one, c[i], c[i + 1], c[i + 2]) && there(pair.other, c[i + 3], c[i + 4], c[i + 5])
+                        && deep(pair, at, depth(pair.one, c[i], c[i + 1], c[i + 2]),
+                        depth(pair.other, c[i + 3], c[i + 4], c[i + 5])) > DEEP) {
+                    marks.motionDid(pair.one, c[i], c[i + 1], c[i + 2], pair.other, c[i + 3], c[i + 4], c[i + 5]);
+                }
+            }
+        }
+    }
+
+    /** What the step changed in the cells of the bodies and of the ground, against what they were before. */
+    List<Change> changes(Map<BodyId, EngineBody> before, Map<BlockCell, GroundCells.Damage> groundBefore) {
+        List<Change> changes = new ArrayList<>();
+        notes.damaged.forEach((owner, cells) -> cells.forEach((cell, pair) -> {
+            if (!there(owner, cell.x(), cell.y(), cell.z())) {
+                return;
+            }
+            double wear = owner.cells.wearAt(cell.x(), cell.y(), cell.z());
+            CellDepth depth = owner.cells.depthAt(cell.x(), cell.y(), cell.z());
+            if (owner.ground != null) {
+                GroundCells.Damage old = groundBefore.get(cell);
+                if (old == null ? wear != 0.0 || depth.quarters() != 0
+                        : old.wear() != wear || !old.depth().equals(depth)) {
+                    changes.add(new Change.GroundDamaged(step, pair.one.body.id(), cell, wear, depth));
+                }
+            } else {
+                EngineBody old = before.get(owner.body.id());
+                if (old.wearAt(cell.x(), cell.y(), cell.z()) != wear
+                        || !old.depthAt(cell.x(), cell.y(), cell.z()).equals(depth)) {
+                    changes.add(new Change.CellDamaged(step, owner.body.id(), cell, wear, depth));
+                }
+            }
+        }));
+        changes.addAll(notes.lost);
+        return changes;
+    }
+
+    static final Comparator<BlockCell> BY_CELL = Comparator.comparingInt(BlockCell::y).thenComparingInt(BlockCell::z)
+            .thenComparingInt(BlockCell::x);
+}

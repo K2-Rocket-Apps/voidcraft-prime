@@ -8,7 +8,6 @@ import dev.voidcraft.engine.body.CarriedLoad;
 import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.CellUse;
 import dev.voidcraft.engine.body.EngineBody;
-import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.contact.PlaneSums;
 import dev.voidcraft.engine.event.Change;
@@ -20,16 +19,18 @@ import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
 import dev.voidcraft.engine.solver.Outside;
-import dev.voidcraft.engine.solver.OutsideSum;
-import dev.voidcraft.engine.solver.FreeMotion;
+import dev.voidcraft.engine.solver.RegionSolver;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -39,8 +40,7 @@ import java.util.TreeMap;
  *
  * <p>One thread at a time may add, change and step. Any thread may read {@link #view()}.
  *
- * <p>Bodies move and turn freely here and never touch each other or the ground yet. The rule by which blocks push back
- * and break is not in this class so far, and neither is the drag of outside forces.
+ * <p>How bodies push each other and break is worked out by {@link RegionSolver}; docs/ship-engine-contact.md explains it.
  */
 public final class EngineRegion {
 
@@ -51,11 +51,15 @@ public final class EngineRegion {
     private final MaterialTable table;
     private final GroundSource ground;
     private final List<OutsideForce> outside;
+    private final RegionSolver solver;
+    /** Bodies the caller added or changed since the last step. Overlap they have now was not caused by motion. */
+    private final Set<BodyId> changed = new HashSet<>();
     private final SortedMap<BodyId, EngineBody> bodies = new TreeMap<>();
     private final Map<BodyId, HeldFrame> frames = new TreeMap<>();
     private final List<Change> between = new ArrayList<>();
     private long step;
     private long goneTwice;
+    private long givenBack;
     private long lastId;
     private volatile RegionView view = new RegionView(0L, new TreeMap<>());
 
@@ -68,6 +72,7 @@ public final class EngineRegion {
         this.table = Objects.requireNonNull(table, "table");
         this.ground = Objects.requireNonNull(ground, "ground");
         this.outside = List.copyOf(outside);
+        this.solver = new RegionSolver(table, ground, config.patchesPerGroup());
     }
 
     public RegionConfig config() {
@@ -94,8 +99,9 @@ public final class EngineRegion {
         }
         bodies.put(start.id(), new EngineBody(start, table));
         lastId = start.id().value();
+        changed.add(start.id());
         between.add(new Change.Added(step + 1, start.id()));
-        publish(new TreeMap<>());
+        publish();
     }
 
     /** Takes a body out between two steps. */
@@ -103,8 +109,10 @@ public final class EngineRegion {
         body(id);
         bodies.remove(id);
         frames.remove(id);
+        changed.remove(id);
+        solver.forget(id);
         between.add(new Change.Removed(step + 1, id));
-        publish(new TreeMap<>());
+        publish();
     }
 
     /** Puts a block in a body between two steps. Returns false when a block is there already. */
@@ -114,8 +122,9 @@ public final class EngineRegion {
             return false;
         }
         body.activity(Activity.AWAKE);
+        changed.add(id);
         between.add(new Change.CellPlaced(step + 1, id, cell, block));
-        publish(new TreeMap<>());
+        publish();
         return true;
     }
 
@@ -134,7 +143,7 @@ public final class EngineRegion {
         body.activity(Activity.AWAKE);
         between.add(new Change.CellLost(step + 1, id, cell, table.row(material).block(), LossCause.TAKEN,
                 Optional.empty(), Optional.empty()));
-        publish(new TreeMap<>());
+        publish();
         return true;
     }
 
@@ -143,14 +152,21 @@ public final class EngineRegion {
         return CellUse.FREE;
     }
 
-    /** Puts a cell back that the server refused to break. Returns false when a block is there already. */
+    /**
+     * Puts a cell back that the server refused to break. If something has moved into its place by now, that overlap is
+     * marked: it pushes nobody. Returns false when a block is there already.
+     */
     public boolean giveBack(BodyId id, BlockCell cell, BlockTypeId block) {
-        return false;
+        if (!placeCell(id, cell, block)) {
+            return false;
+        }
+        givenBack++;
+        return true;
     }
 
     /** How often a caller gave a cell back. */
     public long givenBack() {
-        return 0;
+        return givenBack;
     }
 
     /** Sets what a body carries besides her cells. She keeps her speed, and she wakes. */
@@ -158,7 +174,7 @@ public final class EngineRegion {
         EngineBody body = body(id);
         body.loads(loads);
         body.activity(Activity.AWAKE);
-        publish(new TreeMap<>());
+        publish();
     }
 
     /** Sets how worn a cell is, 0 to 1. This moves none of its faces. */
@@ -192,15 +208,21 @@ public final class EngineRegion {
             }
         }
         step++;
-        SortedMap<BodyId, List<OutsideTotal>> totals = new TreeMap<>();
+        Map<BodyId, Outside> pushes = new HashMap<>();
         for (EngineBody body : bodies.values()) {
-            totals.put(body.id(), move(body));
-            body.stepFinished();
+            pushes.put(body.id(), outside(body));
         }
+        RegionSolver.Outcome outcome = solver.step(step, bodies.values(), pushes, changed, input.rules());
+        changed.clear();
+        bodies.clear();
+        bodies.putAll(outcome.bodies());
+        frames.keySet().retainAll(bodies.keySet());
+        bodies.values().forEach(EngineBody::stepFinished);
+        between.addAll(outcome.changes());
         List<Change> changes = List.copyOf(between);
         between.clear();
-        publish(totals);
-        return new StepResult(view, changes, List.of(), List.of());
+        publish(outcome);
+        return new StepResult(view, changes, outcome.groups(), List.of());
     }
 
     /** One server tick: as many steps as the config says. */
@@ -212,19 +234,11 @@ public final class EngineRegion {
         return new TickResult(steps, List.of());
     }
 
-    private List<OutsideTotal> move(EngineBody body) {
-        if (body.fixed()) {
-            return List.of();
-        }
-        FreeMotion motion = new FreeMotion(body.motion(), body.mass(), RegionConfig.STEP, outside(body), true);
-        OutsideSum sum = new OutsideSum();
-        body.motion(motion.finish());
-        motion.report(sum);
-        return sum.list();
-    }
-
     /** Everything that pushes on a body in this step besides contacts. */
     private Outside outside(EngineBody body) {
+        if (body.fixed()) {
+            return Outside.NONE;
+        }
         List<Outside.Kick> kicks = new ArrayList<>();
         List<Outside.Load> loads = new ArrayList<>();
         HeldFrame held = frames.get(body.id());
@@ -250,10 +264,15 @@ public final class EngineRegion {
         return body;
     }
 
-    private void publish(SortedMap<BodyId, List<OutsideTotal>> totals) {
+    private void publish() {
+        publish(new RegionSolver.Outcome(bodies, List.of(), List.of(), Map.of(), Map.of()));
+    }
+
+    private void publish(RegionSolver.Outcome outcome) {
         SortedMap<BodyId, BodyView> views = new TreeMap<>();
         for (EngineBody body : bodies.values()) {
-            views.put(body.id(), body.view(List.of(), totals.getOrDefault(body.id(), List.of())));
+            views.put(body.id(), body.view(outcome.fromContacts().getOrDefault(body.id(), List.of()),
+                    outcome.outside().getOrDefault(body.id(), List.of())));
         }
         view = new RegionView(step, views);
     }
