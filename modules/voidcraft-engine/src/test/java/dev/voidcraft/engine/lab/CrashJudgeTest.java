@@ -216,6 +216,17 @@ class CrashJudgeTest {
     }
 
     @Test
+    void aLoosePieceThatFliesOffIsLostAndIsNoDamage() {
+        CrashReport report = HandMadeRun.fair(0).chipOff(B, 4, 4, 40).move(B, 80 / 60.0, 40).step().judge.finish();
+        assertEquals(List.of(), report.faults(), report::text);
+        assertEquals(55, report.blocksLost());
+        assertEquals(200e6, report.damage(), 1);
+        // The same blocks cannot come off twice.
+        HandMadeRun twice = HandMadeRun.fair(0).chipOff(B, 4, 4, 40).chipOff(B, 4, 4, 40);
+        assertTrue(twice.move(B, 80 / 60.0, 40).step().judge.finish().has(Fault.Kind.CELLS_AND_WEIGHT));
+    }
+
+    @Test
     void anotherOrderThatGivesAnotherCrashIsRefused() {
         Story one = HandMadeRun.fair(0).judge.story();
         assertEquals(Optional.empty(), one.differsFrom(HandMadeRun.fair(0).judge.story()));

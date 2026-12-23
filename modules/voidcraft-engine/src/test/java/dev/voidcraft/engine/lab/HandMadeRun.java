@@ -8,6 +8,7 @@ import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.CellDepth;
+import dev.voidcraft.engine.body.CellMask;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.ContactGroup;
@@ -130,6 +131,18 @@ final class HandMadeRun {
             }
         }
         return this;
+    }
+
+    /** A row of 5 blocks across the line of flight comes loose and flies off as debris, and she says so. */
+    HandMadeRun chipOff(BodyId id, int y, int z, double speed) {
+        List<BlockCell> cells = new ArrayList<>();
+        for (int x = 0; x < 5; x++) {
+            BlockCell cell = new BlockCell(x, y, z);
+            bodies.get(id).remove(cell);
+            cells.add(cell);
+        }
+        return change(new Change.Debris(step + 1, id, Optional.of(A.equals(id) ? B : A), CellMask.of(cells),
+                AHEAD.scaled(speed), WorldVector.ZERO)).throwOff(5_000, speed);
     }
 
     /** Pushes in a whole layer by some quarters of a block, and says so. */

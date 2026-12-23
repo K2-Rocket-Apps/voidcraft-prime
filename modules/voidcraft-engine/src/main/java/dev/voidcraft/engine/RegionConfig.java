@@ -12,9 +12,12 @@ package dev.voidcraft.engine;
  * @param workPerTick        how much solver work the whole region may do in one tick
  * @param worldBlocksPerTick how many world blocks all groups together may have written in one tick
  * @param patchesPerGroup    how many contact patches are reported one by one
+ * @param blocksPerWreck     a loose piece with fewer blocks than this is debris and no body
+ * @param wrecksPerCrash     how many loose pieces of one crash become bodies, the biggest first; the rest are debris
  */
 public record RegionConfig(int workers, int stepsPerTick, int forceFrameSteps, int cellsPerGroupStep,
-        long workPerGroupTick, long workPerTick, int worldBlocksPerTick, int patchesPerGroup) {
+        long workPerGroupTick, long workPerTick, int worldBlocksPerTick, int patchesPerGroup, int blocksPerWreck,
+        int wrecksPerCrash) {
 
     /** Steps in one second. */
     public static final int STEPS_PER_SECOND = 60;
@@ -23,20 +26,34 @@ public record RegionConfig(int workers, int stepsPerTick, int forceFrameSteps, i
     public static final double STEP = 1.0 / STEPS_PER_SECOND;
 
     /**
-     * The numbers a region starts with. The three work limits are only starting numbers: they are set for good when the
-     * worst crash has been measured.
+     * The numbers a region starts with. The three work limits and the two for wrecks are only starting numbers: they
+     * are set for good when the worst crash has been measured.
      */
     public static final RegionConfig STANDARD = new RegionConfig(1, 3, 15, 2_000, 200_000L, 800_000L, 4_000, 24);
 
+    /** The usual limits on wrecks. */
+    public RegionConfig(int workers, int stepsPerTick, int forceFrameSteps, int cellsPerGroupStep,
+            long workPerGroupTick, long workPerTick, int worldBlocksPerTick, int patchesPerGroup) {
+        this(workers, stepsPerTick, forceFrameSteps, cellsPerGroupStep, workPerGroupTick, workPerTick,
+                worldBlocksPerTick, patchesPerGroup, 8, 32);
+    }
+
     public RegionConfig {
         if (workers < 1 || stepsPerTick < 1 || forceFrameSteps < 1 || cellsPerGroupStep < 1 || workPerGroupTick < 1
-                || workPerTick < 1 || worldBlocksPerTick < 1 || patchesPerGroup < 0) {
+                || workPerTick < 1 || worldBlocksPerTick < 1 || patchesPerGroup < 0 || blocksPerWreck < 1
+                || wrecksPerCrash < 0) {
             throw new IllegalArgumentException("every limit of a region is at least 1");
         }
     }
 
     public RegionConfig withWorkers(int count) {
         return new RegionConfig(count, stepsPerTick, forceFrameSteps, cellsPerGroupStep, workPerGroupTick,
-                workPerTick, worldBlocksPerTick, patchesPerGroup);
+                workPerTick, worldBlocksPerTick, patchesPerGroup, blocksPerWreck, wrecksPerCrash);
+    }
+
+    /** The same numbers with other limits on wrecks. */
+    public RegionConfig withWrecks(int blocks, int count) {
+        return new RegionConfig(workers, stepsPerTick, forceFrameSteps, cellsPerGroupStep, workPerGroupTick,
+                workPerTick, worldBlocksPerTick, patchesPerGroup, blocks, count);
     }
 }

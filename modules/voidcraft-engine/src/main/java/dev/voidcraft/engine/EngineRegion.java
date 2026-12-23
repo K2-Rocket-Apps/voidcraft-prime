@@ -93,6 +93,11 @@ public final class EngineRegion {
         return view;
     }
 
+    /** The next number that was never used. A piece that breaks off takes one as well. */
+    public BodyId nextId() {
+        return new BodyId(lastId + 1);
+    }
+
     /** Adds a body between two steps. Its number must be higher than every number used before. */
     public void add(BodyStart start) {
         if (start.id().value() <= lastId) {
@@ -184,6 +189,11 @@ public final class EngineRegion {
         CellDepth depth = body.depthAt(cell.x(), cell.y(), cell.z());
         body.damage(cell, wear, depth);
         between.add(new Change.CellDamaged(step + 1, id, cell, wear, depth));
+    }
+
+    /** How worn a cell is, 0 to 1. */
+    public double wear(BodyId id, BlockCell cell) {
+        return body(id).wearAt(cell.x(), cell.y(), cell.z());
     }
 
     /** How many blocks each whole plane across a body has, for the three axes. */

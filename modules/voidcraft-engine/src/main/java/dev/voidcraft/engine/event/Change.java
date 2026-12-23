@@ -18,7 +18,7 @@ import java.util.Optional;
  */
 public sealed interface Change permits Change.Added, Change.CellPlaced, Change.CellDamaged, Change.CellLost,
         Change.GroundDamaged, Change.GroundLost, Change.Removed, Change.Split, Change.Joined, Change.Woke,
-        Change.CameToRest, Change.OnGround, Change.OffGround {
+        Change.CameToRest, Change.OnGround, Change.OffGround, Change.Debris {
 
     /** The step it happened in. */
     long step();
@@ -88,5 +88,17 @@ public sealed interface Change permits Change.Added, Change.CellPlaced, Change.C
 
     /** A body no longer stands on this ground cell. It is told once. */
     record OffGround(long step, BodyId body, BlockCell cell) implements Change {
+    }
+
+    /**
+     * A piece came off that is too small to be a body, or one too many for its crash. Its cells are gone from the
+     * region. It is told where they fly, so that the caller can show them falling.
+     *
+     * @param brokenBy the body that broke it off, or empty for the ground or the caller
+     * @param cells    the cells the body lost with it; no {@link CellLost} is told of them
+     * @param velocity the speed of the piece's own centre of mass when it came off
+     */
+    record Debris(long step, BodyId parent, Optional<BodyId> brokenBy, CellMask cells, WorldVector velocity,
+            WorldVector spin) implements Change {
     }
 }
