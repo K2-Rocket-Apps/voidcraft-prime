@@ -14,6 +14,8 @@ public final class ShipSpaceFooting {
     /** Two answers closer than this are the same answer. */
     private static final double SAME = 1e-14;
     private static final int ROUNDS = 3;
+    /** A fall that brings somebody down by less than this in a tick has been stopped. */
+    private static final double HELD_UP = 1e-3;
 
     /** Her own blocks. */
     @FunctionalInterface
@@ -64,6 +66,10 @@ public final class ShipSpaceFooting {
     public Moved move(ShipSpaceObstacles.Body body, Vector3dc wanted, boolean grounded) {
         Vector3d start = new Vector3d();
         Moved plain = settle(body, start, wanted, grounded);
+        if (plain.turnedAside() && !plain.grounded() && wanted.y() < 0 && plain.step().y() > -HELD_UP) {
+            // Walls too steep to be a floor, one on each side: nothing below, and no way down. That is standing too.
+            plain = new Moved(plain.step(), true, true);
+        }
         if (!plain.turnedAside() || !(grounded || plain.grounded())
                 || across(plain.step()) >= across(wanted) - SAME) {
             return plain;
