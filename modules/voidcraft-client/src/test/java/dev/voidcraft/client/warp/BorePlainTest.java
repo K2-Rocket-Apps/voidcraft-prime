@@ -123,4 +123,76 @@ class BorePlainTest {
         }
         assertTrue(Math.abs(first[0] - later[0]) > 1, "the blocks have moved in a fiftieth of a second");
     }
+
+    /** What one picture is made of: how bright its quads are, how wide, and in which direction the bright ones lie. */
+    private static final class Look implements BorePlain.Sink {
+        private int faces;
+        private int dark;
+        private int edges;
+        private int abeam;
+
+        @Override
+        public void quad(float[] corners, float[] colours) {
+            float light = 0;
+            float cover = 1;
+            for (int i = 0; i < 4; i++) {
+                light += Math.max(colours[i * 4], Math.max(colours[i * 4 + 1], colours[i * 4 + 2])) / 4;
+                cover = Math.min(cover, colours[i * 4 + 3]);
+            }
+            float one = side(corners, 0, 1);
+            float other = side(corners, 1, 2);
+            float away = (float) Math.sqrt(corners[0] * corners[0] + corners[1] * corners[1] + corners[2] * corners[2]);
+            float middle = (corners[2] + corners[5] + corners[8] + corners[11]) / 4;
+            if (cover > .99f && Math.min(one, other) > .9f && away < 20) {
+                faces++;
+                dark += light < .30f ? 1 : 0;
+            }
+            if (light > .35f && Math.max(one, other) > 6 * Math.min(one, other) && Math.min(one, other) < .3f) {
+                edges++;
+            }
+            abeam += light * cover > .5f && Math.abs(middle) < away * .5f ? 1 : 0;
+        }
+
+        private static float side(float[] c, int a, int b) {
+            float x = c[a * 3] - c[b * 3];
+            float y = c[a * 3 + 1] - c[b * 3 + 1];
+            float z = c[a * 3 + 2] - c[b * 3 + 2];
+            return (float) Math.sqrt(x * x + y * y + z * z);
+        }
+    }
+
+    private static Look look(WarpVisuals.Stage stage, double t) {
+        WarpConductor.Frame frame = new WarpConductor.Frame();
+        WarpConductor.conduct(at(stage, t), frame);
+        Look look = new Look();
+        new BorePlain().build(frame, look);
+        return look;
+    }
+
+    @Test
+    @DisplayName("the blocks are dark glass with bright cut edges, as the shader's are, not a pale wall")
+    void darkGlass() {
+        for (double t : new double[] {5, 12, 20, 31}) {
+            Look look = look(WarpVisuals.Stage.TRANSIT, t);
+            assertTrue(look.faces > 40, "blocks close by: " + look.faces);
+            assertTrue(look.dark > look.faces * .8, "at " + t + " s dark faces: " + look.dark + " of " + look.faces);
+            assertTrue(look.edges > 60, "at " + t + " s bright thin edges: " + look.edges);
+        }
+    }
+
+    @Test
+    @DisplayName("the drop-out's square front passes her, as it does in the shader")
+    void front() {
+        Look before = look(WarpVisuals.Stage.EXIT, 1.6);
+        Look passing = look(WarpVisuals.Stage.EXIT, .52);
+        assertTrue(passing.abeam > before.abeam + 20, "light on its way past her: " + passing.abeam + ", later "
+                + before.abeam);
+    }
+
+    @Test
+    @DisplayName("a shader pack paints its own sky over the plain colours, so they go to it as lightning")
+    void pastShaderPack() {
+        assertEquals(BorePlain.Paint.COLOUR, BorePlain.paint(false), "the game's own shader");
+        assertEquals(BorePlain.Paint.LIGHTNING, BorePlain.paint(true), "under a pack");
+    }
 }

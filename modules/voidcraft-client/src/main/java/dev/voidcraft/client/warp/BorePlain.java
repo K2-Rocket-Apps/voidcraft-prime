@@ -34,6 +34,19 @@ public final class BorePlain {
         void quad(float[] corners, float[] colours);
     }
 
+    /** Which of the game's own shaders draws the quads. */
+    public enum Paint {
+        /** The one for plain colours. */
+        COLOUR,
+        /** The one for lightning, which takes the same corners and colours. */
+        LIGHTNING
+    }
+
+    /** @return what the quads are drawn with */
+    public static Paint paint(boolean shaderPack) {
+        return Paint.COLOUR;
+    }
+
     private final float[] corners = new float[12];
     private final float[] colours = new float[16];
     private final float[] light = new float[3];
