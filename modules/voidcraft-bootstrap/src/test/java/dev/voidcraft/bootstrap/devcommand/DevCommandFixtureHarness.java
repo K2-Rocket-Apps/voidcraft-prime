@@ -292,12 +292,14 @@ final class DevCommandFixtureHarness {
                 StationCommandKinds.LAUNCHER_REQUEST_LAUNCH, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR,
                 StationCommandKinds.TRACTOR_SET_MODE, StationCommandKinds.TRACTOR_SET_STRENGTH,
                 StationCommandKinds.TRACTOR_SET_LENGTH, StationCommandKinds.WEAPON_REQUEST_FIRE,
-                StationCommandKinds.WEAPON_REQUEST_BARRAGE));
+                StationCommandKinds.WEAPON_REQUEST_BARRAGE, StationCommandKinds.NAV_PLANET_TRANSITION));
         stationBus.register(new LauncherFireHandler(registry, launchers));
         // Issue #716: the harness has no weapon system, so a weapon command is recorded as the bus hands it to
         // its handler; what the weapon system does with it is FlakFireTest's.
         stationBus.register(new RecordingWeaponHandler(StationCommandKinds.WEAPON_REQUEST_FIRE, weaponCommands));
         stationBus.register(new RecordingWeaponHandler(StationCommandKinds.WEAPON_REQUEST_BARRAGE, weaponCommands));
+        // ADR-0181: the harness has no planet runtime; an orbit entry is recorded as the bus hands it over.
+        stationBus.register(new RecordingPlanetHandler(weaponCommands));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new dev.voidcraft.domain.station.TractorModeHandler(
                 registry, tractors, session -> Optional.empty()));
@@ -584,6 +586,34 @@ final class DevCommandFixtureHarness {
     }
 
     /** Applies a weapon command by recording it: the harness composes no weapon system. */
+    private record RecordingPlanetHandler(List<dev.voidcraft.model.station.CommandEnvelope> applied)
+            implements dev.voidcraft.domain.station.StationCommandHandler {
+
+        @Override
+        public dev.voidcraft.model.station.StationCommandKind kind() {
+            return StationCommandKinds.NAV_PLANET_TRANSITION;
+        }
+
+        @Override
+        public boolean accepts(dev.voidcraft.model.station.CommandPayload payload,
+                dev.voidcraft.model.station.CommandTarget target) {
+            return payload instanceof dev.voidcraft.model.station.CommandPayload.PlanetTransitionPayload;
+        }
+
+        @Override
+        public Optional<dev.voidcraft.model.station.StationFault> resolveTarget(
+                dev.voidcraft.domain.station.AdmittedCommand command) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<dev.voidcraft.model.station.StationFault> apply(
+                dev.voidcraft.domain.station.AdmittedCommand command) {
+            applied.add(command.envelope());
+            return Optional.empty();
+        }
+    }
+
     private record RecordingWeaponHandler(dev.voidcraft.model.station.StationCommandKind kind,
             List<dev.voidcraft.model.station.CommandEnvelope> applied)
             implements dev.voidcraft.domain.station.StationCommandHandler {

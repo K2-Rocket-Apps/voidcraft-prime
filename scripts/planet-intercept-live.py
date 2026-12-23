@@ -55,6 +55,7 @@ record = smoke.record
 SPACE = "voidcraft:space"
 SPACE_RUN = "execute in voidcraft:space run "
 # Per body: seconds until the body's centre reaches the spot, and metres outside its capture line she is set.
+BASE_X = 700_000  # 0.7 Gm out: clear of the Sun's heat, which kills a reactor at x = 0 (the scorched case)
 BODIES = {"earth": (240, 3_000), "luna": (120, 1_200), "mars": (240, 3_000)}
 SURFACE = {"earth": "minecraft:overworld", "luna": "voidcraft:luna", "mars": "voidcraft:mars"}
 BRIDGE = [(0, 2, 14), (1, 2, 14), (-1, 2, 14), (0, 2, 15), (1, 2, 13), (-1, 2, 13), (3, 2, 14), (-3, 2, 14),
@@ -317,10 +318,10 @@ def main() -> int:
             for i, body in enumerate(bodies):
                 seconds, outside = BODIES[body]
                 say(f"{body}-spawn")
-                server.send(SPACE_RUN + f"tp PlanetA {i * 600} 160 160")
-                server.send(SPACE_RUN + f"tp PlanetB {i * 600 + 6} 160 160")
+                server.send(SPACE_RUN + f"tp PlanetA {BASE_X + i * 600} 160 160")
+                server.send(SPACE_RUN + f"tp PlanetB {BASE_X + i * 600 + 6} 160 160")
                 time.sleep(4)
-                ship = spawn(i * 600)
+                ship = spawn(BASE_X + i * 600)
                 if not ship:
                     return 2
                 server.send("gamemode spectator PlanetA")
@@ -356,14 +357,14 @@ def main() -> int:
                 record(f"OUTCOME {body} {outcome[:200]}")
                 # Off her, back to space for the next body.
                 server.send("gamemode spectator PlanetA")
-                server.send(SPACE_RUN + f"tp PlanetA {(i + 1) * 600} 160 160")
-                server.send(SPACE_RUN + f"tp PlanetB {(i + 1) * 600 + 6} 160 160")
+                server.send(SPACE_RUN + f"tp PlanetA {BASE_X + (i + 1) * 600} 160 160")
+                server.send(SPACE_RUN + f"tp PlanetB {BASE_X + (i + 1) * 600 + 6} 160 160")
                 time.sleep(6)
 
             if not args.no_refusals:
                 # ---- a plate with a Helm and no engines cannot fly it ---------------------------------------------
                 say("incapable")
-                x = len(bodies) * 600 + 600
+                x = BASE_X + len(bodies) * 600 + 600
                 reply(SPACE_RUN + f"forceload add {x - 24} -24 {x + 24} 24", r"Marked|already", 30)
                 time.sleep(2)
                 server.send(SPACE_RUN + f"voidcraftdev ship spawnfixture {x} 100 0")
@@ -386,6 +387,25 @@ def main() -> int:
                 request(plate, "incapable")
                 time.sleep(5)
                 where(plate, "incapable-after")
+
+                # ---- an Endeavour parked beside the Sun: its heat strikes her reactor, and she cannot fly it ----
+                say("scorched")
+                server.send(SPACE_RUN + "tp PlanetA 0 160 160")
+                time.sleep(4)
+                scorched = spawn(0)
+                if scorched:
+                    server.send("gamemode spectator PlanetA")
+                    time.sleep(20)
+                    mark = server.mark()
+                    server.send("voidcraftdev inspect power " + scorched.number)
+                    time.sleep(3)
+                    net = next((l.split("] ", 2)[-1] for l in server.lines[mark:mark + 20] if "power-net#" in l), "")
+                    record(f"POWER scorched ship={scorched.number} {net[:200]}")
+                    heat = sum(1 for l in server.lines if f"heat struck" in l and f"ship {scorched.number}" in l)
+                    record(f"HEAT scorched ship={scorched.number} strikes={heat}")
+                    request(scorched, "scorched")
+                    where(scorched, "scorched-after")
+                    server.send(SPACE_RUN + f"tp PlanetA {x} 160 160")
 
                 # ---- an Endeavour whose engines are destroyed mid-approach ----------------------------------------
                 say("damage")

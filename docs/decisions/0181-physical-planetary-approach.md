@@ -51,11 +51,20 @@ frame, and the hull is moved only by her own thrust until the handoff.
   the systems that already decide them. Cruise is `INTERCEPT_CRUISE_METRES_PER_SECOND` (100 m/s), inside the
   crew-gravity envelope.
 - **Reachability.** From her present velocity (cancelled first, which is conservative) she covers `a t²/2` until
-  cruise and `v t − v²/2a` after. The earliest tick at which the aim point (at `AIM_SHARE` 0.85 of the inscribed
-  sphere's radius, at the dimension's usable height) is within reach is found by Lipschitz stepping: the gap can shrink
-  no faster than the body's speed bound (`SpaceSkyService.centreSpeedBound`, the sum of the circular orbit speeds along
-  the parent chain) plus her cruise, so the scan never steps over a window. It is capped at `MAX_EVALUATIONS` (4,096)
-  and in practice uses a few hundred over a whole `HORIZON_TICKS` (6,000 ticks, five minutes).
+  cruise and `v t − v²/2a` after. The aim point at a tick lies on her ray from the body's centre, inside the capture
+  cube's own surface along that ray at that tick's orientation (`surfaceRange`: the inscribed radius times the
+  capture height over her Chebyshev norm, between 1 and √3 times the inscribed radius) by `AIM_SHARE` 15% of the
+  inscribed radius or `AIM_DEPTH_METRES` 2 km, whichever is less, at the dimension's usable height. The earliest tick
+  at which it is within reach is found by Lipschitz stepping: the gap shrinks no faster than the body's speed bound
+  (`SpaceSkyService.centreSpeedBound`, the sum of the circular orbit speeds along the parent chain), plus her cruise,
+  plus the spinning surface's sweep along a fixed ray (at most `3 H ω`, since `H/‖u‖∞` changes by `H |du| / ‖u‖∞²` and
+  `‖u‖∞ ≥ 1/√3`), so the scan never steps over a window. It is capped at `MAX_EVALUATIONS` (4,096) and in practice
+  uses a few hundred over a whole `HORIZON_TICKS` (6,000 ticks, five minutes).
+- **Why the cube, not its sphere (found live).** The first live runs aimed at 85% of the inscribed sphere. At Earth
+  that is 29 km inside a line 191 km out, and a passing cube sweeps up to about √2 times that radius sideways, so a hull
+  that would be taken standing still was refused as unable to fly 50 km. Aiming at the cube's own surface asks her to
+  fly only the gap. `PlanetInterceptTest.aHullAtRestBesideTheTrackIsGivenAnInterception` and
+  `beyondTheSweptBandSheIsAskedToFlyOnlyTheGap` keep both.
 - **Verdicts.** `INTERCEPTING`, `CAPTURING` (she is already inside), `NO_THRUST` (planning acceleration below
   0.01 m/s²), `UNREACHABLE` (no window inside the horizon) and `NO_BODY`.
 

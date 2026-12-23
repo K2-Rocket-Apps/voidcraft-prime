@@ -2961,15 +2961,27 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 v.x() / across);
         double radius = PlanetIntercept.captureRadius(binding);
         WorldPoint centre = body.centre();
-        WorldPoint spot = new WorldPoint(centre.x() + side.x() * (radius + outside), 128.5,
-                centre.z() + side.z() * (radius + outside));
+        // Beyond the band the rotating cube sweeps as the body passes (out to about sqrt(2) times its inscribed radius
+        // sideways), then `outside` further: a hull left standing there is not taken. She must fly to be.
+        double high = radius;
+        PlanetIntercept.Track track = trackOf(binding);
+        for (int step = 0; step < 200; step++) {
+            WorldPoint probe = new WorldPoint(centre.x() + side.x() * high, 128.5, centre.z() + side.z() * high);
+            if (PlanetIntercept.ticksToCapture(binding, track, probe, WorldVector.ZERO, tick.tick(),
+                    lead + 2 * Math.round(radius / Math.max(1, v.length()) * 20)).isEmpty()) {
+                break;
+            }
+            high += 500;
+        }
+        high += outside;
+        WorldPoint spot = new WorldPoint(centre.x() + side.x() * high, 128.5, centre.z() + side.z() * high);
         ShipFrame target = new ShipFrame(SPACE, current.modelAnchor(), spot, current.rotation(), current.scale());
         ships.placeForFixture(handle, new Motion(target, WorldVector.ZERO, WorldVector.ZERO));
         WorldPoint now = geometry.apply(binding.body(), tick.tick()).orElseThrow().frame().centre();
         return List.of("ahead: ship " + ship.value() + " set at " + point(spot) + ", " + Math.round(outside)
-                + " m outside " + binding.body().path() + "'s capture line (radius " + Math.round(radius)
-                + " m) where it will be in " + Math.round(seconds) + " s; body now at " + point(now) + " moving "
-                + Math.round(v.length()) + " m/s");
+                + " m outside " + binding.body().path() + "'s capture line (" + Math.round(high)
+                + " m from its centre, inscribed radius " + Math.round(radius) + " m) where it will be in "
+                + Math.round(seconds) + " s; body now at " + point(now) + " moving " + Math.round(v.length()) + " m/s");
     }
 
     private List<String> park(String[] all, TickStamp tick) {

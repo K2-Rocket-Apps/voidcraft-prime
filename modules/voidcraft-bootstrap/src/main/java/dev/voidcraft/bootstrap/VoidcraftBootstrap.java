@@ -551,6 +551,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
     private volatile dev.voidcraft.bootstrap.atmosphere.CrewDoorHook crewDoors;
     private volatile dev.voidcraft.application.automation.CourseKeeper courseKeepers;
+
+    /** The course keeper, or none before it is composed: a developer Helm seat offers its course to it (ADR-0181). */
+    private dev.voidcraft.application.station.CourseKeeping courseKeeping() {
+        dev.voidcraft.application.automation.CourseKeeper keeper = courseKeepers;
+        return keeper == null ? dev.voidcraft.application.station.CourseKeeping.NONE : keeper;
+    }
     /** ADR-0106: ships shot at answer their attackers. */
     private volatile dev.voidcraft.application.automation.ReturnFireAutomation returnFires;
     /** ADR-0112: the shared crew framework's tick, and where each ship's crew and work are saved. */
@@ -4429,7 +4435,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (dev != null) {
             // Issue #107: a developer fire command learns here what stages 5 to 10 and the handler
             // decided, which is the only place that answer exists.
-            dev.stationCommands().report(active.stationGateway(), drained, active.ships().tick());
+            dev.stationCommands().report(active.stationGateway(), drained, active.ships().tick(), courseKeeping());
         }
         ScenarioManager scenarios = scenarioManager;
         if (scenarios != null) {

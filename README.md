@@ -478,8 +478,8 @@ publishing the internal release. Full command reference: [`CONTRIBUTING.md`](CON
 - **NPC crew and automation (Phase 15, #45).** The shared task board (#44) exists. Pathfinding on a moving ship
   and an Engineering or Damage Control NPC are not built.
 - **Planets and warp (Phases 13–14, #39–#43).** #39's journalled transfer, planet visuals (#40), navigation (#42:
-  destinations, routes and the Helm star map) and #41's production handoff (requests through the Helm, insertion,
-  passengers, recovery) and the warp drive (#43, which flies a confirmed route's warp legs) are complete; a seamless
+  destinations, routes and the Helm star map) and #41's production handoff (requests through the Helm, an orbit
+  entry flown as a physical interception (ADR-0181), passengers, recovery) and the warp drive (#43, which flies a confirmed route's warp legs) are complete; a seamless
   (non-staged) crossing and hulls over 512 blocks are still open.
 - **Public Alpha track (roadmap #335, ADR-0120).** M1, a playable internal multiplayer match, has its runtime,
   sides, arena, seats with boarding and role kits, and results in place. Its exit gate (#320: a multi-client live

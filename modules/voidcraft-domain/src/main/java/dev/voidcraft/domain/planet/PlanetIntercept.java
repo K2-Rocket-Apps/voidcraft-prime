@@ -40,8 +40,16 @@ public final class PlanetIntercept {
     public static final double INTERCEPT_CRUISE_METRES_PER_SECOND = 100.0;
     /** The share of the hull's achievable acceleration a plan counts on (the guidance law's own braking share). */
     public static final double PLANNING_SHARE = 0.5;
-    /** Where inside the inscribed capture sphere the aim point lies, as a share of its radius. */
-    public static final double AIM_SHARE = 0.85;
+    /**
+     * How deep inside the capture cube's surface, along her ray from the centre, the aim point lies, as a share of the
+     * inscribed radius, at most {@link #AIM_DEPTH_METRES}: past the line by a margin, not deep into a body 190 km in
+     * radius (Earth's 15% would be 29 km; seen live, a hull 3 km outside was refused as unable to fly 32 km).
+     */
+    public static final double AIM_SHARE = 0.15;
+    /** The deepest the aim point lies inside the capture surface, in space metres. */
+    public static final double AIM_DEPTH_METRES = 2_000;
+    /** The fastest a capture cube's surface moves along a fixed ray, per radian turned, over its inscribed radius. */
+    static final double SURFACE_SWEEP = 3.0;
     /** The longest interception planned: a quarter of a game day. Beyond it the request is refused by name. */
     public static final long HORIZON_TICKS = 6_000;
     /** Below this planning acceleration a hull is not able to manoeuvre at all. */
@@ -182,8 +190,12 @@ public final class PlanetIntercept {
                     OptionalDouble.empty(), acceleration);
         }
         double cruise = capability.cruiseMetresPerSecond();
-        double aimRadius = AIM_SHARE * captureRadius(binding);
-        double rate = Math.max(1e-3, track.speedBound() + cruise);
+        double radius = captureRadius(binding);
+        double depth = Math.min(AIM_SHARE * radius, AIM_DEPTH_METRES);
+        // The gap shrinks no faster than the body moves, she flies, and the spinning cube's surface sweeps along her
+        // ray: H / |u|max changes by at most H |du| / |u|max^2, and |u|max is never under 1 / sqrt(3).
+        double spin = SURFACE_SWEEP * radius * body.angularVelocity().length();
+        double rate = Math.max(1e-3, track.speedBound() + cruise + spin);
         double speed = velocity.length();
         long tick = now;
         for (int evaluations = 0; evaluations < MAX_EVALUATIONS && tick - now <= HORIZON_TICKS; evaluations++) {
@@ -193,6 +205,9 @@ public final class PlanetIntercept {
                         OptionalDouble.empty(), acceleration);
             }
             double seconds = (tick - now) / TICKS_PER_SECOND;
+            // The capture volume is the rotating cube, not its inscribed sphere: along her ray from the centre its
+            // surface stands as far out as the cube's orientation at that tick puts it (up to sqrt(3) times as far).
+            double aimRadius = surfaceRange(binding, frame.orElseThrow(), position, radius) - depth;
             Optional<WorldPoint> aim = aimPoint(frame.orElseThrow().centre(), position, aimRadius, band);
             double gap = aim.isEmpty() ? aimRadius
                     : aim.orElseThrow().distanceTo(position) - reachFrom(seconds, speed, acceleration, cruise);
@@ -200,7 +215,7 @@ public final class PlanetIntercept {
                 return new Plan(Verdict.INTERCEPTING, tick, aim, boundary, closing, relativeSpeed,
                         OptionalDouble.of(seconds), acceleration);
             }
-            // The gap shrinks no faster than the body's speed plus her cruise: stepping by gap / rate cannot skip it.
+            // Stepping by gap / rate therefore cannot skip a window.
             long step = Math.max(1, (long) Math.floor(TICKS_PER_SECOND * gap / rate));
             tick += step;
         }
@@ -223,6 +238,20 @@ public final class PlanetIntercept {
         if (across < 1e-6) { return Optional.of(new WorldPoint(centre.x(), y, centre.z())); }
         double take = Math.min(horizontal, across);
         return Optional.of(new WorldPoint(centre.x() + dx / across * take, y, centre.z() + dz / across * take));
+    }
+
+    /**
+     * How far from the body's centre the capture cube's surface stands along the ray toward {@code position}, in space
+     * metres, at the orientation {@code body} gives it: the Chebyshev norm scales with distance along a ray, so the
+     * surface lies where it reaches the capture height. At least {@code inscribed}, at most sqrt(3) times it.
+     */
+    static double surfaceRange(PlanetBinding binding, BodyFrame body, WorldPoint position, double inscribed) {
+        WorldVector local = PlanetTransforms.bodyPoint(binding, body, position);
+        double chebyshev = Math.max(Math.abs(local.x()), Math.max(Math.abs(local.y()), Math.abs(local.z())));
+        double range = position.distanceTo(body.centre());
+        if (!(chebyshev > 1e-9) || !(range > 1e-9)) { return inscribed; }
+        double surface = binding.radiusMetres() + PlanetApproach.captureHeight(binding);
+        return Math.max(inscribed, Math.min(inscribed * Math.sqrt(3), range * surface / chebyshev));
     }
 
     /** Her distance to the capture boundary in space metres: Chebyshev height above capture, at space scale. */
@@ -250,11 +279,18 @@ public final class PlanetIntercept {
             if (frame.isEmpty()) { return OptionalLong.empty(); }
             WorldPoint at = position.plus(velocity.scaled(t / TICKS_PER_SECOND));
             double range = at.distanceTo(frame.orElseThrow().centre());
-            if (range <= inscribed || boundaryDistance(binding, frame.orElseThrow(), at) <= 0) {
+            double boundary = range <= inscribed ? 0 : boundaryDistance(binding, frame.orElseThrow(), at);
+            if (boundary <= 0) {
                 return OptionalLong.of(t);
             }
+            // Outside the circumscribed sphere the range is the bound; inside it the boundary distance is. The
+            // Chebyshev norm is 1-Lipschitz, so her body-local point closes on the face no faster than the body moves
+            // relative to her plus the spin carries a point at her range: stepping by that cannot step over a crossing
+            // (a whole passage beside the body, ten minutes inside the sphere, no longer exhausts the budget).
+            double spin = frame.orElseThrow().angularVelocity().length() * range;
             long step = range > circumscribed
-                    ? Math.max(1, (long) Math.floor(TICKS_PER_SECOND * (range - circumscribed) / rate)) : 1;
+                    ? Math.max(1, (long) Math.floor(TICKS_PER_SECOND * (range - circumscribed) / rate))
+                    : Math.max(1, (long) Math.floor(TICKS_PER_SECOND * boundary / (rate + spin)));
             t += step;
         }
         return OptionalLong.empty();

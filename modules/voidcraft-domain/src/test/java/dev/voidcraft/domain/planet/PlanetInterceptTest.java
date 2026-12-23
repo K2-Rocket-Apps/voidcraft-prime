@@ -120,6 +120,103 @@ class PlanetInterceptTest {
         assertTrue(plan.relativeSpeed() > 500, name + " moves hundreds of metres a second relative to her");
     }
 
+    /**
+     * The 2026-12-23 live run's geometry: at rest a few kilometres beside the body's track, square to its motion, where
+     * its centre will be in 220 s. The body passes her by; she has only to cross those kilometres before it does.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("bodies")
+    void aHullAtRestBesideTheTrackIsGivenAnInterception(String name, PlanetBinding binding, Orbit orbit) {
+        long now = 1_000;
+        long passing = now + 220 * 20;
+        WorldPoint centre = orbit.centre(passing);
+        WorldVector v = orbit.velocity(passing);
+        double across = Math.hypot(v.x(), v.z());
+        WorldVector side = new WorldVector(-v.z() / across, 0, v.x() / across);
+        double outside = Math.min(3_000, PlanetIntercept.captureRadius(binding));
+        double offset = PlanetIntercept.captureRadius(binding) + outside;
+        WorldPoint at = new WorldPoint(centre.x() + side.x() * offset, 128.5, centre.z() + side.z() * offset);
+        PlanetIntercept.Plan plan = PlanetIntercept.solve(binding, orbit, at, WorldVector.ZERO,
+                capability(3.97), BAND, now);
+        assertEquals(PlanetIntercept.Verdict.INTERCEPTING, plan.verdict(), name + ": " + plan);
+        double seconds = plan.etaSeconds().orElseThrow();
+        assertTrue(seconds <= 220, name + ": by the time the body is abreast of her, not after: " + seconds + " s");
+        assertTrue(plan.aim().orElseThrow().distanceTo(at) <= PlanetIntercept.reach(seconds,
+                plan.planningAcceleration(), PlanetIntercept.INTERCEPT_CRUISE_METRES_PER_SECOND) + 1e-6, name);
+    }
+
+    /**
+     * Beyond the band the passing cube sweeps, a hull at rest is not taken; a few kilometres further out than that, the
+     * plan aims at the cube's own surface along her ray (not its inscribed sphere, up to 41% further in sideways), so
+     * she has those few kilometres and the margin to fly, and the spin cannot make the scan step over the window.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("bodies")
+    void beyondTheSweptBandSheIsAskedToFlyOnlyTheGap(String name, PlanetBinding binding, Orbit orbit) {
+        long now = 1_000;
+        long passing = now + 220 * 20;
+        WorldPoint centre = orbit.centre(passing);
+        WorldVector v = orbit.velocity(passing);
+        double across = Math.hypot(v.x(), v.z());
+        WorldVector side = new WorldVector(-v.z() / across, 0, v.x() / across);
+        double radius = PlanetIntercept.captureRadius(binding);
+        long horizon = 220 * 20 + 2 * Math.round(radius / across * 20);
+        double edge = radius;
+        while (PlanetIntercept.ticksToCapture(binding, orbit, beside(centre, side, edge), WorldVector.ZERO, now,
+                horizon).isPresent()) {
+            edge += 250;
+        }
+        assertTrue(edge > radius * 1.1, name + ": the spinning cube sweeps well beyond its inscribed sphere: " + edge);
+        double outside = Math.min(3_000, radius);
+        WorldPoint at = beside(centre, side, edge + outside);
+        PlanetIntercept.Plan plan = PlanetIntercept.solve(binding, orbit, at, WorldVector.ZERO, capability(3.97),
+                BAND, now);
+        assertEquals(PlanetIntercept.Verdict.INTERCEPTING, plan.verdict(), name + ": " + plan);
+        double flown = plan.aim().orElseThrow().distanceTo(at);
+        assertTrue(flown <= PlanetIntercept.reach(plan.etaSeconds().orElseThrow(), plan.planningAcceleration(),
+                PlanetIntercept.INTERCEPT_CRUISE_METRES_PER_SECOND) + 1e-6, name + ": within her reach");
+        if (!name.equals("Luna")) {
+            // Luna's track curves round Earth so hard that its earliest reachable window lies elsewhere on it.
+            assertTrue(flown < edge + outside - radius, name + ": less than the sphere would ask: " + flown + " m");
+        }
+    }
+
+    /**
+     * A hull at rest just inside the band a passing cube sweeps spends minutes inside its circumscribed sphere before a
+     * corner reaches her. The crossing is found on the tick a tick-by-tick scan finds it (one-tick steps inside
+     * that sphere ran out of budget after 205 s and answered "never": seen live as a fixture that said she was clear).
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("bodies")
+    void aCrossingMinutesInsideTheCircumscribedSphereIsFound(String name, PlanetBinding binding, Orbit orbit) {
+        long now = 1_000;
+        long passing = now + 300 * 20;
+        WorldPoint centre = orbit.centre(passing);
+        WorldVector v = orbit.velocity(passing);
+        double across = Math.hypot(v.x(), v.z());
+        WorldVector side = new WorldVector(-v.z() / across, 0, v.x() / across);
+        double radius = PlanetIntercept.captureRadius(binding);
+        WorldPoint at = beside(centre, side, radius * 1.3);
+        long horizon = 600 * 20;
+        long brute = -1;
+        for (long t = 0; t <= horizon; t++) {
+            if (PlanetIntercept.boundaryDistance(binding, orbit.at(now + t).orElseThrow(), at) <= 0) {
+                brute = t;
+                break;
+            }
+        }
+        var found = PlanetIntercept.ticksToCapture(binding, orbit, at, WorldVector.ZERO, now, horizon);
+        if (brute < 0) {
+            assertTrue(found.isEmpty(), name + ": no crossing, none found");
+        } else {
+            assertEquals(brute, found.orElseThrow(), name + ": the crossing a tick-by-tick scan finds");
+        }
+    }
+
+    private static WorldPoint beside(WorldPoint centre, WorldVector side, double offset) {
+        return new WorldPoint(centre.x() + side.x() * offset, 128.5, centre.z() + side.z() * offset);
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("bodies")
     void noThrustAndAFarStartBehindTheBodyAreRefusedByName(String name, PlanetBinding binding, Orbit orbit) {
