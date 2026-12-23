@@ -1,5 +1,7 @@
 package dev.voidcraft.engine.contact;
 
+import static dev.voidcraft.engine.contact.Small.AHEAD;
+import static dev.voidcraft.engine.contact.Small.ARMOR;
 import static dev.voidcraft.engine.contact.Small.ONE;
 import static dev.voidcraft.engine.contact.Small.PLATE;
 import static dev.voidcraft.engine.contact.Small.TABLE;
@@ -20,20 +22,36 @@ import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.force.Gravity;
+import dev.voidcraft.engine.lab.Approach;
+import dev.voidcraft.engine.lab.CrashLab;
+import dev.voidcraft.engine.lab.CrashReport;
+import dev.voidcraft.engine.lab.Fault;
+import dev.voidcraft.engine.lab.LabBody;
 import dev.voidcraft.engine.lab.LabGround;
+import dev.voidcraft.engine.lab.LabHull;
+import dev.voidcraft.engine.lab.Meeting;
+import dev.voidcraft.engine.lab.Scene;
+import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Bodies that lie on each other on the ground. The lowest one bears them all, and what bears her is the ground: none of
- * them gets anywhere without work.
+ * Three bodies and more that touch each other. None of them gets anywhere without work, and what is done to two of them
+ * may not press a third one into anybody.
  */
 class PileTest {
 
     private static final int SECOND = 60;
+    /** How deep the solver may leave two blocks in each other, which is less than the judge allows. */
+    private static final double ROOM = 0.2 + 1e-6;
 
     private static BodyMotion down(double x, double y, double z) {
         return BodyMotion.still(new WorldPoint(x, y, z), Rotation.IDENTITY).moving(new WorldVector(0, -0.5, 0));
@@ -60,5 +78,60 @@ class PileTest {
             assertEquals(0.0, worn(lying, ids[body]), 1e-3, ids[body] + " is worn by lying still");
         }
         assertTrue(then[0] > -0.2 && worn(landing, ONE) < 1.0, () -> "the lowest one landed at " + then[0]);
+    }
+
+    /**
+     * Six hollow boxes run into each other one behind the other, so the ones in the middle are pressed from both sides.
+     * How fast any two of them come apart is not asked here, because the others push them; that is for crashes of two.
+     */
+    @ParameterizedTest(name = "at {0} m/s")
+    @ValueSource(doubles = {30.0, 60.0})
+    void blocksInAPileHaveRoomWhoeverPushes(double speed) {
+        List<String> refused = new ArrayList<>();
+        for (int seed = 1; seed <= 20; seed++) {
+            CrashReport report = CrashLab.run(row(new Random(seed), speed, "row " + seed)).report();
+            if (report.worstOverlap() > ROOM || report.faults().stream().anyMatch(fault -> fault.kind()
+                    != Fault.Kind.BOUNCED && fault.kind() != Fault.Kind.BROKE_TOO_LATE)) {
+                refused.add(report.text());
+            }
+        }
+        assertEquals(0, refused.size(), () -> refused.size() + " of 20 refused\n" + String.join("\n", refused));
+    }
+
+    private static Scene row(Random random, double speed, String title) {
+        List<LabBody> boxes = new ArrayList<>();
+        List<Meeting> meetings = new ArrayList<>();
+        double z = 0.0;
+        for (int box = 0; box < 6; box++) {
+            LabHull hull = hollow("box " + box, random);
+            Rotation turn = Turn.about(0, 1, 0, 60 * random.nextDouble() - 30);
+            BodyMotion at = Approach.centredAt(hull, TABLE, turn, new WorldPoint(3 * random.nextDouble() - 1.5,
+                    2 * random.nextDouble() - 1, 0));
+            if (box > 0) {
+                z -= Approach.reach(hull, TABLE, turn, AHEAD) + 1;
+                meetings.add(new Meeting("box " + box, Optional.of("box " + (box - 1)), AHEAD));
+            }
+            boxes.add(LabBody.ship("box " + box, hull, new BodyMotion(new WorldPoint(at.pivot().x(), at.pivot().y(), z),
+                    turn, AHEAD.scaled(box == 0 ? 0 : speed), WorldVector.ZERO)));
+            z -= Approach.reach(hull, TABLE, turn, AHEAD.scaled(-1));
+        }
+        return Scene.inSpace(title, TABLE, boxes, meetings, 200);
+    }
+
+    private static LabHull hollow(String name, Random random) {
+        LabHull.Builder hull = LabHull.builder(name);
+        int wide = 4 + random.nextInt(4);
+        int high = 3 + random.nextInt(3);
+        int deep = 5 + random.nextInt(6);
+        for (int x = 0; x < wide; x++) {
+            for (int y = 0; y < high; y++) {
+                for (int z = 0; z < deep; z++) {
+                    if (x == 0 || y == 0 || z == 0 || x == wide - 1 || y == high - 1 || z == deep - 1) {
+                        hull.put(x, y, z, random.nextInt(12) == 0 ? ARMOR : PLATE);
+                    }
+                }
+            }
+        }
+        return hull.build();
     }
 }
