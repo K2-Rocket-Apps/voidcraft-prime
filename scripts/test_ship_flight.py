@@ -1698,6 +1698,19 @@ class TheCompareCommand(unittest.TestCase):
             _, said = self.run_it(once, other)
             self.assertRegex(said, f"(?m)^{verdict} tempest: .*, and the baseline flew her once$")
 
+    def test_a_ship_flown_once_is_judged_though_one_of_her_numbers_scatters_too_much(self):
+        # Live: how hard the Endeavour II brakes on All Stop scatters by more than itself, the other 43 numbers do not.
+        made = recording()
+        made["environments"]["space"]["measurements"]["up.speed"]["values"] = [2.0, 60.0]
+        once = DerivingTolerances().pool(flown_once(), *fleet(made))
+        slow = DerivingTolerances().pool(flown_once(accel=3.0), *fleet(made))
+        code, said = self.run_it(once, once)
+        self.assertEqual(0, code, said)
+        self.assertRegex(said, r"(?m)^MATCH tempest: \d+ measurements, 1 too scattered to tell: space up\.speed, and")
+        code, said = self.run_it(once, slow)
+        self.assertEqual(1, code, said)
+        self.assertRegex(said, r"space +forward\.acceleration .*4\.0.*3\.0.* m/s\^2")
+
     def test_a_ship_the_baseline_has_only_half_of_is_not_judged(self):
         base = fleet(recording())[0]
         half = copy.deepcopy(base)
