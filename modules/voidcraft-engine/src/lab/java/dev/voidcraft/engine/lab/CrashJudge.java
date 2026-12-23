@@ -6,6 +6,7 @@ import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.ContactSpeedChange;
+import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.ContactGroup;
 import dev.voidcraft.engine.contact.ContactId;
@@ -210,7 +211,7 @@ public final class CrashJudge {
             poses.put(body.label, pose);
             // A body that did not take this step has nothing new to tell, unless something happened to her.
             Long last = finished.put(view.id(), view.finishedSteps());
-            if (last == null || last != view.finishedSteps()) {
+            if (view.held() == HeldReason.NONE) {
                 moved.add(view.id());
             }
             if (last == null || last != view.finishedSteps() || told.containsKey(body.label)) {

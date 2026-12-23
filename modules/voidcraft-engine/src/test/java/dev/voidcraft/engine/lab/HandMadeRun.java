@@ -10,6 +10,7 @@ import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.CellMask;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.ContactGroup;
 import dev.voidcraft.engine.contact.ContactId;
@@ -209,9 +210,10 @@ final class HandMadeRun {
         SortedMap<BodyId, BodyView> views = new TreeMap<>();
         for (EngineBody body : bodies.values()) {
             if (!waiting.contains(body.id())) {
-                body.stepFinished();
+                body.left(0.0);
             }
-            views.put(body.id(), body.view(List.of(), outside.getOrDefault(body.id(), List.of())));
+            views.put(body.id(), body.view(List.of(), outside.getOrDefault(body.id(), List.of()),
+                    waiting.contains(body.id()) ? HeldReason.WORK_LIMIT : HeldReason.NONE));
         }
         WorldVector none = WorldVector.ZERO;
         ContactGroup group = new ContactGroup(List.copyOf(bodies.keySet()), new StepLedger(0, 0, 0, spent, 0, none,

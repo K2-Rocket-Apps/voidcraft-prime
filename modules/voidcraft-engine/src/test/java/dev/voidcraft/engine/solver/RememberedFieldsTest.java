@@ -32,10 +32,15 @@ class RememberedFieldsTest {
     @Test
     void theSolverRemembersWhatTheListSays() {
         // Handed over at the start: materials, source and config. Remembered: the rest.
-        keeps(RegionSolver.class, "materials", "source", "config", "book", "marks", "ground", "stands");
+        keeps(RegionSolver.class, "materials", "source", "config", "book", "marks", "ground", "stands",
+                "shares");
+        // The last three are only used within one tick.
+        keeps(WorkShares.class, "config", "book", "accounts", "together", "leftBehind", "blocksLeft", "share", "used");
+        keeps(WorkShares.Account.class, "owed", "toWrite", "changed", "calm");
         keeps(Stands.class, "under");
         keeps(ContactBook.class, "live", "counts");
-        keeps(LiveContact.class, "id", "answer", "quiet", "firstGave", "secondGave", "hooks", "wrecks", "calm");
+        keeps(LiveContact.class, "id", "answer", "quiet", "firstGave", "secondGave", "hooks", "wrecks", "calm",
+                "waiting", "crowded");
         // Seen is empty at the end of a step.
         keeps(Marks.class, "marks", "driven", "seen");
     }
@@ -45,6 +50,6 @@ class RememberedFieldsTest {
         // The grid holds material, wear and depth of each cell. Planes, cellCount, sums and mass follow from it.
         keeps(EngineBody.class, "id", "kind", "table", "owner", "grid", "gridX", "gridY", "gridZ", "sizeX", "sizeY",
                 "sizeZ", "planes", "loads", "given", "motion", "activity", "calmSteps", "crept", "finishedSteps",
-                "cellCount", "sums", "mass");
+                "left", "cellCount", "sums", "mass");
     }
 }

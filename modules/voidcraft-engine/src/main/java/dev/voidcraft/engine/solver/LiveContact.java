@@ -2,9 +2,11 @@ package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.contact.ContactId;
+import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.engine.rule.ContactAnswer;
 import dev.voidcraft.engine.rule.PairRule;
+import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -32,6 +34,19 @@ final class LiveContact {
      */
     int wrecks;
     private int calm;
+    /** Blocks whose work is used up and that come off in the next step, because one step takes off only so many. */
+    final List<Waiting> waiting = new ArrayList<>();
+    /** Whether the last step left blocks too deep in each other, because it had taken off as many as it may. */
+    boolean crowded;
+
+    /**
+     * A block that has to wait.
+     *
+     * @param first whether it is a block of the first body
+     * @param row   the material of the block that broke it
+     */
+    record Waiting(boolean first, BlockCell cell, LossCause cause, int row) {
+    }
 
     LiveContact(ContactId id, ContactAnswer answer) {
         this.id = id;
@@ -46,6 +61,8 @@ final class LiveContact {
         copy.wrecks = wrecks;
         copy.calm = calm;
         hooks.forEach(hook -> copy.hooks.add(hook.copy()));
+        copy.waiting.addAll(waiting);
+        copy.crowded = crowded;
         return copy;
     }
 
@@ -61,7 +78,7 @@ final class LiveContact {
      *
      * @param swapped whether the piece of the second body has the lower number and goes first
      */
-    LiveContact of(ContactId pieces, boolean swapped, List<Hook> theirs) {
+    LiveContact of(ContactId pieces, boolean swapped, List<Hook> theirs, List<Waiting> theirBlocks) {
         LiveContact contact = new LiveContact(pieces, swapped ? new ContactAnswer(new PairRule(answer.rule().second(),
                 answer.rule().first(), answer.rule().noShieldContact()), answer.secondShare(), answer.firstShare())
                 : answer);
@@ -70,7 +87,10 @@ final class LiveContact {
         contact.secondGave = swapped ? firstGave : secondGave;
         contact.wrecks = wrecks;
         contact.calm = calm;
+        contact.crowded = crowded;
         theirs.forEach(hook -> contact.hooks.add(swapped ? hook.swapped() : hook));
+        theirBlocks.forEach(block -> contact.waiting.add(new Waiting(block.first() != swapped, block.cell(),
+                block.cause(), block.row())));
         return contact;
     }
 

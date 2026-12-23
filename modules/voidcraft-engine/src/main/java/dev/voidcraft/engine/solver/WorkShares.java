@@ -1,0 +1,217 @@
+package dev.voidcraft.engine.solver;
+
+import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.TickResult.GroupTick;
+import dev.voidcraft.engine.body.BodyId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+
+/**
+ * How much each crash may still do in this tick. Work is counted, and no clock is ever read, so the same crash is
+ * slowed by the same amount on every machine.
+ *
+ * <p>There are two limits. Solver work is contacts and changed cells: each crash has its own share of it in every tick.
+ * World blocks to be written are one amount for the whole region: the crashes are served in the order of their numbers,
+ * each with an equal share, and what one leaves goes to the next. A crash may begin a step while something of its share
+ * of work is left and every world block of its last step is written. A step that has begun always finishes, and what it
+ * used too much comes off its next ticks. A crash that may not begin one waits, and nothing of it is skipped.
+ *
+ * <p>A crash is all bodies that touch, with the pieces that broke off them. They stay together until nothing has
+ * changed for two seconds, and wait together, so that it makes no difference to a crash how much it is slowed.
+ */
+final class WorkShares {
+
+    /** Steps without any change after which bodies that do not touch belong to one crash no longer. */
+    static final int OVER = 2 * RegionConfig.STEPS_PER_SECOND;
+    /** World blocks are shared in parts of a block, so that everybody gets something in every tick. */
+    private static final long PARTS = 1000;
+
+    /** What is remembered of one body. */
+    static final class Account {
+
+        /** Solver work its crash did beyond its share. */
+        long owed;
+        /** Parts of world blocks that are still to be written. */
+        long toWrite;
+        /** World blocks its last step changed. */
+        int changed;
+        /** Steps since anything of its crash changed. */
+        int calm;
+    }
+
+    private final RegionConfig config;
+    private final ContactBook book;
+    private final SortedMap<Long, Account> accounts = new TreeMap<>();
+    /** Pairs of bodies that belong to one crash. */
+    private final Set<ContactBook.Two> together = new HashSet<>();
+    /** What bodies that are gone still have to write. */
+    private long leftBehind;
+
+    // For the length of one tick
+    private long blocksLeft;
+    private long share;
+    private final SortedMap<BodyId, GroupTick> used = new TreeMap<>();
+
+    /** All bodies of one crash, or one body that flies alone, in one step. */
+    static final class Crash {
+
+        final List<BodyId> bodies = new ArrayList<>();
+        /** How many of them touch nothing and still move. */
+        int flying;
+        boolean solved;
+        boolean held;
+
+        BodyId first() {
+            return bodies.stream().min(Comparator.naturalOrder()).orElseThrow();
+        }
+    }
+
+    WorkShares(RegionConfig config, ContactBook book) {
+        this.config = config;
+        this.book = book;
+    }
+
+    Set<ContactBook.Two> together() {
+        return together;
+    }
+
+    void open() {
+        blocksLeft = config.worldBlocksPerTick() * PARTS;
+        share = config.workPerGroupTick();
+        used.clear();
+    }
+
+    /** Ends a tick and tells what each crash used in it. */
+    List<GroupTick> close() {
+        for (Account account : accounts.values()) {
+            account.owed = Math.max(0, account.owed - share);
+        }
+        accounts.values().removeIf(account -> account.owed == 0 && account.toWrite == 0 && account.calm > OVER);
+        return List.copyOf(used.values());
+    }
+
+    /** Settles who has to wait in this step. */
+    void choose(Collection<Crash> crashes) {
+        List<Crash> working = new ArrayList<>();
+        long flying = 0;
+        for (Crash crash : crashes) {
+            if (crash.solved || owed(crash) > 0 || toWrite(crash) > 0) {
+                working.add(crash);
+            } else {
+                flying += crash.flying;
+            }
+        }
+        if (working.isEmpty()) {
+            return;
+        }
+        working.sort(Comparator.comparing(Crash::first));
+        write(working);
+        long all = (config.workPerTick() - flying * config.stepsPerTick()) / working.size();
+        share = Math.min(config.workPerGroupTick(), Math.max(1, all));
+        for (Crash crash : working) {
+            crash.held = owed(crash) >= share || toWrite(crash) > 0;
+            if (crash.held) {
+                int changed = crash.bodies.stream().mapToInt(id -> account(id).changed).sum();
+                used.merge(crash.first(), new GroupTick(crash.first(), 0, 0, changed, 0.0), (now, more) -> now);
+            }
+        }
+    }
+
+    /** Hands out what is left of the world blocks of this tick. */
+    private void write(List<Crash> working) {
+        long gone = Math.min(leftBehind, blocksLeft);
+        leftBehind -= gone;
+        blocksLeft -= gone;
+        List<Crash> waiting = working.stream().filter(crash -> toWrite(crash) > 0).toList();
+        for (int at = 0; at < waiting.size(); at++) {
+            long part = blocksLeft / (waiting.size() - at);
+            for (BodyId id : waiting.get(at).bodies) {
+                Account account = accounts.get(id.value());
+                if (account != null) {
+                    long now = Math.min(part, account.toWrite);
+                    account.toWrite -= now;
+                    part -= now;
+                    blocksLeft -= now;
+                }
+            }
+        }
+    }
+
+    private long owed(Crash crash) {
+        return crash.bodies.stream().mapToLong(id -> accounts.containsKey(id.value())
+                ? accounts.get(id.value()).owed : 0).max().orElse(0);
+    }
+
+    private long toWrite(Crash crash) {
+        return crash.bodies.stream().mapToLong(id -> accounts.containsKey(id.value())
+                ? accounts.get(id.value()).toWrite : 0).sum();
+    }
+
+    private Account account(BodyId id) {
+        return accounts.computeIfAbsent(id.value(), missing -> new Account());
+    }
+
+    /**
+     * Counts what a crash did in one step.
+     *
+     * @param before  the bodies it had
+     * @param after   the bodies it has now, pieces included
+     * @param changed whether anything of it was worn, dented or broken
+     * @param blocks  the world blocks it changed
+     * @param limited whether the step belongs to a tick, so that its work counts
+     */
+    void did(Crash before, List<BodyId> after, long work, boolean changed, int blocks, double seconds,
+            boolean limited) {
+        if (!before.solved && before.bodies.size() == 1) {
+            return;
+        }
+        long owed = owed(before) + (limited ? work : 0);
+        int calm = changed ? 0 : 1 + before.bodies.stream().mapToInt(id -> account(id).calm).min().orElse(0);
+        after.stream().sorted().forEach(id -> {
+            Account account = account(id);
+            account.owed = owed;
+            account.calm = calm;
+            account.changed = 0;
+        });
+        if (limited && !after.isEmpty()) {
+            Account first = account(after.stream().min(Comparator.naturalOrder()).orElseThrow());
+            first.toWrite += blocks * PARTS;
+            first.changed = blocks;
+        } else if (limited) {
+            leftBehind += blocks * PARTS;
+        }
+        if (limited && before.solved) {
+            used.merge(before.first(), new GroupTick(before.first(), 1, work, blocks, seconds), (now, more) ->
+                    new GroupTick(now.group(), now.steps() + 1, now.solverWork() + work, blocks,
+                            now.seconds() + seconds));
+        }
+        if (calm > OVER) {
+            together.removeIf(two -> !book.has(two) && after.contains(new BodyId(two.first()))
+                    && after.contains(new BodyId(two.second())));
+        }
+    }
+
+    /** Two bodies belong to one crash from now on. */
+    void join(BodyId one, BodyId other) {
+        together.add(new ContactBook.Two(Math.min(one.value(), other.value()), Math.max(one.value(), other.value())));
+    }
+
+    /** Forgets a body that is gone. What belonged to one crash through it still does. */
+    void forget(long body) {
+        List<Long> others = together.stream().filter(two -> two.has(body))
+                .map(two -> two.first() == body ? two.second() : two.first()).sorted().toList();
+        together.removeIf(two -> two.has(body));
+        for (int at = 1; at < others.size(); at++) {
+            join(new BodyId(others.get(0)), new BodyId(others.get(at)));
+        }
+        Account account = accounts.remove(body);
+        leftBehind += account == null ? 0 : account.toWrite;
+    }
+}

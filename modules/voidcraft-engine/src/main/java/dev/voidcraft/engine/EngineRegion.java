@@ -8,6 +8,7 @@ import dev.voidcraft.engine.body.CarriedLoad;
 import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.CellUse;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.contact.PlaneSums;
 import dev.voidcraft.engine.event.Change;
@@ -69,14 +70,19 @@ public final class EngineRegion {
     private final Map<BodyId, List<OutsideLoad>> restsUnder = new HashMap<>();
     /** Bodies that rested and have to wake in the next step. */
     private final Map<BodyId, WakeCause> woken = new HashMap<>();
+    /** Bodies that had to wait when the others took the last step. */
+    private final Set<BodyId> waiting = new HashSet<>();
     private long step;
     private long goneTwice;
     private long givenBack;
     private long lastId;
     private volatile RegionView view = new RegionView(0L, new TreeMap<>());
 
-    /** A force frame and how many more steps it may be used in. */
-    private record HeldFrame(ForceFrame frame, int stepsLeft) {
+    /**
+     * A force frame, how many more steps it may be used in, and the push that has not been given yet, or null. Both
+     * count in the body's own steps, so a body that has to wait loses nothing.
+     */
+    private record HeldFrame(ForceFrame frame, int stepsLeft, Outside.Kick kick) {
     }
 
     public EngineRegion(RegionConfig config, MaterialTable table, GroundSource ground, List<OutsideForce> outside) {
@@ -254,16 +260,31 @@ public final class EngineRegion {
         return goneTwice;
     }
 
-    /** One step of a sixtieth of a second for every body. */
+    /** One step of a sixtieth of a second for every body, with no limit on the work it is. */
     public StepResult step(StepInput input) {
-        for (ForceFrame frame : input.forces()) {
+        return step(input, false);
+    }
+
+    /** Takes the force frames that are newer. A push that was not given yet is given with the next one. */
+    private void take(List<ForceFrame> newer) {
+        for (ForceFrame frame : newer) {
             HeldFrame held = frames.get(frame.body());
             if (held == null || frame.number() > held.frame().number()) {
                 body(frame.body());
-                frames.put(frame.body(), new HeldFrame(frame, config.forceFrameSteps()));
+                Outside.Kick due = held == null ? null : held.kick();
+                frames.put(frame.body(), new HeldFrame(frame, config.forceFrameSteps(), new Outside.Kick(
+                        ENGINES + ", at once", due == null ? frame.push() : due.push().plus(frame.push()),
+                        due == null ? frame.twist() : due.twist().plus(frame.twist()))));
             }
         }
-        step++;
+    }
+
+    /**
+     * One step for every body that need not wait. Returns null when all of them wait, and then nothing has happened.
+     */
+    private StepResult step(StepInput input, boolean limited) {
+        take(input.forces());
+        Map<BodyId, OutsideLoad> enginesNow = new HashMap<>();
         Map<BodyId, Outside> pushes = new HashMap<>();
         Set<BodyId> restless = new HashSet<>(input.keepAwake().keySet());
         for (EngineBody body : bodies.values()) {
@@ -274,21 +295,41 @@ public final class EngineRegion {
                 wake(body, asked ? WakeCause.ASKED : WakeCause.FORCE);
             }
             OutsideLoad now = engines(outside);
-            if (!now.equals(Objects.requireNonNullElse(engines.put(body.id(), now), OutsideLoad.NONE))) {
+            enginesNow.put(body.id(), now);
+            if (!now.equals(engines.getOrDefault(body.id(), OutsideLoad.NONE))) {
                 restless.add(body.id());
             }
         }
-        RegionSolver.Outcome outcome = solver.step(new RegionSolver.Input(step, bodies.values(), pushes, changed,
-                taken, woken, restless, lastId, input.rules()));
-        changed.clear();
-        woken.clear();
-        taken.clear();
+        RegionSolver.Outcome outcome = solver.step(new RegionSolver.Input(step + 1, bodies.values(), pushes, changed,
+                taken, woken, restless, lastId, input.rules(), limited));
+        waiting.clear();
+        waiting.addAll(bodies.keySet());
+        waiting.removeAll(outcome.left().keySet());
+        if (outcome.left().isEmpty() && !bodies.isEmpty()) {
+            publish(outcome);
+            return null;
+        }
+        step++;
+        changed.removeAll(outcome.left().keySet());
+        woken.keySet().removeAll(outcome.left().keySet());
+        taken.keySet().removeAll(outcome.left().keySet());
+        outcome.left().forEach((id, left) -> {
+            HeldFrame held = frames.get(id);
+            if (held != null && bodies.containsKey(id) && left < bodies.get(id).left()) {
+                frames.put(id, new HeldFrame(held.frame(), held.stepsLeft() - (left == 0.0 ? 1 : 0), null));
+            }
+            engines.put(id, enginesNow.getOrDefault(id, OutsideLoad.NONE));
+        });
         bodies.clear();
         bodies.putAll(outcome.bodies());
         lastId = Math.max(lastId, bodies.isEmpty() ? 0 : bodies.lastKey().value());
         frames.keySet().retainAll(bodies.keySet());
         engines.keySet().retainAll(bodies.keySet());
-        bodies.values().forEach(EngineBody::stepFinished);
+        outcome.left().forEach((id, left) -> {
+            if (bodies.containsKey(id)) {
+                bodies.get(id).left(left);
+            }
+        });
         rested();
         between.addAll(outcome.changes());
         List<Change> changes = List.copyOf(between);
@@ -327,13 +368,20 @@ public final class EngineRegion {
         return push.x() == 0.0 && push.y() == 0.0 && push.z() == 0.0;
     }
 
-    /** One server tick: as many steps as the config says. */
+    /**
+     * One server tick: as many steps as the config says. A crash with more work than its share of the tick takes fewer
+     * of them, and all others notice nothing. When everybody has to wait there is no step at all.
+     */
     public TickResult tick(StepInput input) {
         List<StepResult> steps = new ArrayList<>();
+        solver.open();
         for (int count = 0; count < config.stepsPerTick(); count++) {
-            steps.add(step(input));
+            StepResult result = step(input, true);
+            if (result != null) {
+                steps.add(result);
+            }
         }
-        return new TickResult(steps, List.of());
+        return new TickResult(steps, solver.close());
     }
 
     /** Everything that pushes on a body in this step besides contacts. */
@@ -348,10 +396,9 @@ public final class EngineRegion {
             ForceFrame frame = held.frame();
             loads.add(new Outside.Load(ENGINES, new OutsideLoad(frame.force(), frame.turning(), DragTable.NONE), true,
                     false));
-            if (held.stepsLeft() == config.forceFrameSteps()) {
-                kicks.add(new Outside.Kick(ENGINES + ", at once", frame.push(), frame.twist()));
+            if (held.kick() != null) {
+                kicks.add(held.kick());
             }
-            frames.put(body.id(), new HeldFrame(frame, held.stepsLeft() - 1));
         }
         loads.addAll(nature(body));
         return new Outside(kicks, loads);
@@ -372,14 +419,15 @@ public final class EngineRegion {
     }
 
     private void publish() {
-        publish(new RegionSolver.Outcome(bodies, List.of(), List.of(), Map.of(), Map.of()));
+        publish(new RegionSolver.Outcome(bodies, List.of(), List.of(), Map.of(), Map.of(), Map.of()));
     }
 
     private void publish(RegionSolver.Outcome outcome) {
         SortedMap<BodyId, BodyView> views = new TreeMap<>();
         for (EngineBody body : bodies.values()) {
             views.put(body.id(), body.view(outcome.fromContacts().getOrDefault(body.id(), List.of()),
-                    outcome.outside().getOrDefault(body.id(), List.of())));
+                    outcome.outside().getOrDefault(body.id(), List.of()),
+                    waiting.contains(body.id()) ? HeldReason.WORK_LIMIT : HeldReason.NONE));
         }
         view = new RegionView(step, views);
     }

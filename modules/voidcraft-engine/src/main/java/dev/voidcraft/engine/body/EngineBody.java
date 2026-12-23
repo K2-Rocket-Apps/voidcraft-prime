@@ -52,6 +52,7 @@ public final class EngineBody implements CellGrid {
     private int calmSteps;
     private double crept;
     private long finishedSteps;
+    private double left = 1.0;
     private int cellCount;
     /** Weight; weight times twice the place of the centre (x, y, z); and the six products of those doubled places. */
     private final long[] sums;
@@ -105,6 +106,7 @@ public final class EngineBody implements CellGrid {
         this.calmSteps = from.calmSteps;
         this.crept = from.crept;
         this.finishedSteps = from.finishedSteps;
+        this.left = from.left;
         this.cellCount = from.cellCount;
         this.sums = from.sums.clone();
         this.mass = from.mass;
@@ -126,6 +128,7 @@ public final class EngineBody implements CellGrid {
         this.table = parent.table;
         this.motion = parent.motion;
         this.finishedSteps = parent.finishedSteps;
+        this.left = parent.left;
         this.sums = new long[10];
         this.planes = new PlaneCounts[] {new PlaneCounts(), new PlaneCounts(), new PlaneCounts()};
     }
@@ -204,8 +207,15 @@ public final class EngineBody implements CellGrid {
         return finishedSteps;
     }
 
-    public void stepFinished() {
-        finishedSteps++;
+    /** How much of her present step is still to be done. It is 1 unless a crash had to stop in the middle of one. */
+    public double left() {
+        return left;
+    }
+
+    /** Says how much of her present step is left now. With nothing left it is finished and the next one begins. */
+    public void left(double share) {
+        left = share > 0.0 ? share : 1.0;
+        finishedSteps += share > 0.0 ? 0 : 1;
     }
 
     public int cellCount() {
@@ -556,9 +566,9 @@ public final class EngineBody implements CellGrid {
     }
 
     /** What another thread may read of this body once a step is finished. */
-    public BodyView view(List<ContactSpeedChange> fromContacts, List<OutsideTotal> outside) {
+    public BodyView view(List<ContactSpeedChange> fromContacts, List<OutsideTotal> outside, HeldReason held) {
         return new BodyView(id, kind, motion, mass(), cellCount, activity, finishedSteps,
                 List.copyOf(given.values()), fromContacts,
-                outside, HeldReason.NONE);
+                outside, held);
     }
 }

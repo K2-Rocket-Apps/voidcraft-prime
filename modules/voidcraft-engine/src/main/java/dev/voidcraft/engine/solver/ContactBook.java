@@ -42,6 +42,11 @@ final class ContactBook {
         return contact != null && contact.hooked();
     }
 
+    /** Whether two bodies touch, or did a moment ago. */
+    boolean has(Two two) {
+        return live.containsKey(two);
+    }
+
     /** The id the next contact of two bodies gets. */
     ContactId next(Mover one, Mover other) {
         return next(Two.of(one, other));

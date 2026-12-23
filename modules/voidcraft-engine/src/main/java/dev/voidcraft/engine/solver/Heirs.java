@@ -78,6 +78,7 @@ final class Heirs {
             }
         }
         pair.contact.hooks.removeIf(hook -> owner(pair.first(), hook.first) + owner(pair.second(), hook.second) > 0);
+        pair.contact.waiting.removeIf(block -> owner(block.first() ? pair.first() : pair.second(), block.cell()) > 0);
     }
 
     private void handOn(Touching pair, int first, int second, boolean touches) {
@@ -87,11 +88,15 @@ final class Heirs {
                 hooks.add(hook);
             }
         }
+        // A block that waits goes with the piece it is in, and what broke it is still the rest of the other body.
+        List<LiveContact.Waiting> waiting = pair.contact.waiting.stream().filter(block -> block.first()
+                ? second == 0 && owner(pair.first(), block.cell()) == first
+                : first == 0 && owner(pair.second(), block.cell()) == second).toList();
         long one = number(pair.first(), first);
         long other = number(pair.second(), second);
         ContactId id = book.next(one, other);
-        LiveContact contact = pair.contact.of(id, id.first().value() != one, hooks);
-        contact.quiet = touches || contact.hooked() ? 0 : pair.touched ? 1 : contact.quiet + 1;
+        LiveContact contact = pair.contact.of(id, id.first().value() != one, hooks, waiting);
+        contact.quiet = touches || contact.hooked() || !waiting.isEmpty() ? 0 : pair.touched ? 1 : contact.quiet + 1;
         if (contact.quiet <= LiveContact.APART) {
             book.keep(contact);
         }

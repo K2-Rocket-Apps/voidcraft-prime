@@ -46,6 +46,8 @@ final class GroupStep {
     static final double TRAVEL = 0.25;
     /** The same when neither side may break. */
     private static final double HARD_TRAVEL = 0.125;
+    /** The same when blocks may have to wait: after such a part none of them is in another by a quarter block. */
+    private static final double CAREFUL_TRAVEL = 0.04;
     /** From this wear on a block that has to make room counts as crushed and not as torn off. */
     private static final double NEARLY = 0.9;
     private static final int MOST_PARTS = 4096;
@@ -73,11 +75,34 @@ final class GroupStep {
     private Breakup breakup;
     /** Whether all of it went to rest at the end of the step. */
     boolean rests;
+    /** How much of a step there is to do, and how much of it is left. It ends early when a block has to wait. */
+    final double asked;
+    private double left;
+    /** Whether the bodies move in such small parts that any block may wait for the next step. */
+    private final boolean careful;
+    /** Whether a block that has to make room may wait now, and whether one does. */
+    private boolean patient;
+    private boolean full;
+    /** Whether more blocks had to go in one part than one step may take off. */
+    private boolean tooMany;
+    /** Contacts that were worked on. */
+    private long contacts;
+    /** World blocks that look different now. */
+    private int blocks;
+    /** How often anything was changed. */
+    private int deeds;
 
-    GroupStep(RegionSolver.Input input, RegionConfig config, Giving giving, ContactBook book, Marks marks,
-            List<Mover> movers,
-            GroundCells ground) {
+    /**
+     * @param asked   how much of a whole step there is to do
+     * @param careful whether to go in small parts, so that a block may wait for the next step anywhere in it
+     */
+    GroupStep(RegionSolver.Input input, double asked, boolean careful, RegionConfig config, Giving giving,
+            ContactBook book, Marks marks, List<Mover> movers, GroundCells ground) {
         this.step = input.step();
+        this.asked = asked;
+        this.left = asked;
+        this.careful = careful;
+        this.patient = careful;
         this.restless = input.restless();
         this.config = config;
         this.materials = giving.materials;
@@ -120,8 +145,25 @@ final class GroupStep {
         return ground == null ? Map.of() : ground.changed();
     }
 
-    /** Does the whole step. */
-    void run() {
+    /** How much of a whole step was done. */
+    double went() {
+        return asked - left;
+    }
+
+    /** Contacts, and cells that came off or changed. */
+    long work() {
+        return contacts + changes.size();
+    }
+
+    int blocks() {
+        return blocks;
+    }
+
+    /**
+     * Does the step, or as much of it as one step may take blocks off. Returns false when that cannot be done like
+     * this: then it has to be done again from the start, carefully.
+     */
+    boolean run() {
         double motionBefore = 0.0;
         WorldVector momentumBefore = WorldVector.ZERO;
         for (Mover mover : movers) {
@@ -132,9 +174,9 @@ final class GroupStep {
         }
         mark();
         pairs.forEach(Hooks::check);
-        double left = 1.0;
+        makeWay();
         boolean first = true;
-        for (int parts = 0; left > 0.0 && parts < MOST_PARTS; parts++) {
+        for (int parts = 0; left > 0.0 && !full && parts < MOST_PARTS; parts++) {
             double share = Math.min(left, share(left, first));
             // The last part takes all that is left, so that the parts always add up to the whole step.
             share = left - share < 1e-9 ? left : share;
@@ -142,14 +184,95 @@ final class GroupStep {
             left -= share;
             first = false;
             drop();
+            if (careful) {
+                look();
+                settle();
+            }
+            if (tooMany) {
+                return false;
+            }
         }
         look();
         settle();
+        if (tooMany) {
+            return false;
+        }
         endMarks();
         changes = changes();
         breakUp();
         rest();
         report(motionBefore, momentumBefore);
+        return true;
+    }
+
+    /** How many more blocks this step may take off. */
+    private int room() {
+        return config.cellsPerGroupStep() - notes.lost.size();
+    }
+
+    /** A block that had to wait, and the pair it was broken in. */
+    private record Next(Touching pair, LiveContact.Waiting block) {
+
+        Mover owner() {
+            return block.first() ? pair.first() : pair.second();
+        }
+    }
+
+    /**
+     * Goes on where the last step stopped: the blocks that had to wait come off, the first in cell order first, and
+     * room is made where there was none. Nothing moves meanwhile.
+     */
+    private void makeWay() {
+        List<Next> next = new ArrayList<>();
+        boolean crowded = false;
+        for (Touching pair : pairs) {
+            if (pair.contact != null) {
+                pair.contact.waiting.forEach(block -> next.add(new Next(pair, block)));
+                pair.contact.waiting.clear();
+                crowded |= pair.contact.crowded;
+                pair.contact.crowded = false;
+            }
+        }
+        if (next.isEmpty() && !crowded) {
+            return;
+        }
+        next.sort(Comparator.comparing((Next one) -> one.block().cell(), BY_CELL)
+                .thenComparingInt(one -> one.owner().rank));
+        for (Next one : next) {
+            Mover owner = one.owner();
+            LiveContact.Waiting block = one.block();
+            BlockCell cell = block.cell();
+            if (!there(owner, cell.x(), cell.y(), cell.z())) {
+                continue;
+            }
+            if (room() > 0) {
+                lose(one.pair(), owner, cell.x(), cell.y(), cell.z(), block.cause(), one.pair().against(owner),
+                        block.row());
+            } else {
+                one.pair().contact.waiting.add(block);
+                full = true;
+            }
+        }
+        patient = true;
+        look();
+        settle();
+        patient = careful;
+        drop();
+    }
+
+    /** Takes a block off whose work is used up, or lets it wait when this step has taken off as many as it may. */
+    private void takeOff(Touching pair, Mover owner, int x, int y, int z, LossCause cause, Mover breaker,
+            int breakerRow, int depth) {
+        if (room() > 0) {
+            lose(pair, owner, x, y, z, cause, breaker, breakerRow);
+            return;
+        }
+        double wear = 1.0 - 1e-6;
+        carry(owner, x, y, z, wear - owner.cells.wearAt(x, y, z), breaker);
+        damage(pair, owner, x, y, z, wear, depth);
+        pair.contact.waiting.add(new LiveContact.Waiting(owner == pair.first(), new BlockCell(x, y, z), cause,
+                breakerRow));
+        full = true;
     }
 
     /** Takes the pieces that hang on nothing any more out of their bodies, and counts the wrecks of this crash. */
@@ -160,6 +283,7 @@ final class GroupStep {
         }
         breakup = new Breakup(step, config, movers, made);
         changes.addAll(breakup.debris);
+        blocks += breakup.lost;
         notes.spend(EnergyLine.DEBRIS, breakup.joules);
         notes.away = notes.away.plus(breakup.momentum);
         boolean calm = notes.lost.isEmpty();
@@ -176,7 +300,7 @@ final class GroupStep {
      */
     private void rest() {
         boolean borne = pairs.stream().anyMatch(pair -> pair.contact != null && (pair.one.still || pair.other.still));
-        rests = breakup.pieces.isEmpty();
+        rests = breakup.pieces.isEmpty() && left == 0.0;
         for (Mover mover : movers) {
             if (!mover.still && !mover.gone) {
                 rests &= Rest.calm(mover, !restless.contains(mover.body.id()))
@@ -271,7 +395,7 @@ final class GroupStep {
         for (Touching pair : pairs) {
             double travel = Reach.travel(pair.one, pair.other, seconds, first);
             if (travel > 0.0) {
-                double most = hard(pair) ? HARD_TRAVEL : TRAVEL;
+                double most = careful ? CAREFUL_TRAVEL : hard(pair) ? HARD_TRAVEL : TRAVEL;
                 least = Math.min(least, left / Math.ceil(travel / most));
             }
         }
@@ -326,7 +450,15 @@ final class GroupStep {
             }
         }
         hooks.hook(patches.list);
-        for (Patches.Giver giver : patches.order) {
+        contacts += patches.list.size() + hooks.pulls.size();
+        List<Patches.Giver> givers = patches.order;
+        if (givers.stream().filter(giver -> giver.worked > 0.0).count() > room()) {
+            // Maybe not all of them can go in this step. The last ones in cell order wait.
+            givers = new ArrayList<>(givers);
+            givers.sort(Comparator.comparing((Patches.Giver giver) -> new BlockCell(giver.x, giver.y, giver.z), BY_CELL)
+                    .thenComparingInt(giver -> giver.owner.rank));
+        }
+        for (Patches.Giver giver : givers) {
             if (!giver.holds && giver.worked > 0.0) {
                 wear(giver);
             }
@@ -654,7 +786,8 @@ final class GroupStep {
             damage(pair, owner, giver.nextX, giver.nextY, giver.nextZ, next,
                     dent(depth(owner, giver.nextX, giver.nextY, giver.nextZ), next, giver.way));
         }
-        lose(pair, owner, giver.x, giver.y, giver.z, LossCause.CRUSHED, giver.most.holder, giver.most.holderRow);
+        takeOff(pair, owner, giver.x, giver.y, giver.z, LossCause.CRUSHED, giver.most.holder, giver.most.holderRow,
+                dent(depth(owner, giver.x, giver.y, giver.z), 1.0, giver.way));
     }
 
     /** What a hook took goes on the block that tears. One that is torn right through comes off, and the hook is out. */
@@ -670,8 +803,8 @@ final class GroupStep {
                     depth(owner, cell.x(), cell.y(), cell.z()));
         } else {
             pull.pair.contact.hooks.remove(pull.hook);
-            lose(pull.pair, owner, cell.x(), cell.y(), cell.z(), LossCause.TORN, pull.pair.against(owner),
-                    pull.otherRow);
+            takeOff(pull.pair, owner, cell.x(), cell.y(), cell.z(), LossCause.TORN, pull.pair.against(owner),
+                    pull.otherRow, depth(owner, cell.x(), cell.y(), cell.z()));
         }
     }
 
@@ -705,6 +838,7 @@ final class GroupStep {
     }
 
     private void damage(Touching pair, Mover owner, int x, int y, int z, double wear, int depth) {
+        deeds++;
         if (owner.ground != null) {
             owner.ground.damage(x, y, z, wear, depth, pair.one.number());
         } else {
@@ -720,6 +854,7 @@ final class GroupStep {
      * not crushed of it falls back into the hole.
      */
     private void lose(Touching pair, Mover owner, int x, int y, int z, LossCause cause, Mover breaker, int breakerRow) {
+        deeds++;
         int row = owner.cells.materialAt(x, y, z);
         BlockCell cell = new BlockCell(x, y, z);
         Change change = owner.ground != null
@@ -850,13 +985,22 @@ final class GroupStep {
             if (!any) {
                 return;
             }
+            List<Pressed> tooDeep = new ArrayList<>();
+            givers.values().forEach(cells -> cells.values().stream().filter(cell -> cell.tooDeep)
+                    .forEach(tooDeep::add));
+            if (patient && tooDeep.size() > room()) {
+                tooDeep.sort(Comparator.comparing((Pressed cell) -> new BlockCell(cell.x, cell.y, cell.z), BY_CELL)
+                        .thenComparingInt(cell -> cell.owner.rank));
+            }
             boolean last = round >= 8;
-            for (Map<Long, Pressed> cells : givers.values()) {
-                for (Pressed cell : cells.values()) {
-                    if (cell.tooDeep && there(cell.owner, cell.x, cell.y, cell.z)) {
-                        makeRoom(cell, last);
-                    }
+            int before = deeds;
+            for (Pressed cell : tooDeep) {
+                if (there(cell.owner, cell.x, cell.y, cell.z)) {
+                    makeRoom(cell, last);
                 }
+            }
+            if (tooMany || full && deeds == before) {
+                return;
             }
         }
     }
@@ -935,6 +1079,12 @@ final class GroupStep {
         Mover breaker = pair.against(cell.owner);
         int from = 6 * worst.at() + (worst.oneGives() ? 3 : 0);
         if (deep(worst, now) <= DEEP) {
+            return;
+        }
+        if (room() <= 0) {
+            full |= patient;
+            pair.contact.crowded = patient;
+            tooMany |= !patient;
             return;
         }
         int breakerRow = breaker.cells.materialAt(pair.cells[from], pair.cells[from + 1], pair.cells[from + 2]);
@@ -1048,19 +1198,21 @@ final class GroupStep {
             CellDepth depth = owner.cells.depthAt(cell.x(), cell.y(), cell.z());
             if (owner.ground != null) {
                 GroundCells.Damage old = owner.ground.before(cell);
-                if (old == null ? wear != 0.0 || depth.quarters() != 0
-                        : old.wear() != wear || !old.depth().equals(depth)) {
+                boolean dented = old == null ? depth.quarters() != 0 : !old.depth().equals(depth);
+                if (dented || wear != (old == null ? 0.0 : old.wear())) {
                     changes.add(new Change.GroundDamaged(step, pair.one.body.id(), cell, wear, depth));
+                    blocks += dented ? 1 : 0;
                 }
             } else {
-                EngineBody old = owner.was;
-                if (old.wearAt(cell.x(), cell.y(), cell.z()) != wear
-                        || !old.depthAt(cell.x(), cell.y(), cell.z()).equals(depth)) {
+                boolean dented = !owner.was.depthAt(cell.x(), cell.y(), cell.z()).equals(depth);
+                if (dented || owner.was.wearAt(cell.x(), cell.y(), cell.z()) != wear) {
                     changes.add(new Change.CellDamaged(step, owner.body.id(), cell, wear, depth));
+                    blocks += dented ? 1 : 0;
                 }
             }
         }));
         changes.addAll(notes.lost);
+        blocks += notes.lost.size();
         return changes;
     }
 

@@ -57,6 +57,8 @@ final class Breakup {
 
     final List<Piece> pieces = new ArrayList<>();
     final List<Change> debris = new ArrayList<>();
+    /** How many blocks went with it. */
+    int lost;
     /** The motion that went with the debris. */
     double joules;
     WorldVector momentum = WorldVector.ZERO;
@@ -87,6 +89,7 @@ final class Breakup {
             } else {
                 debris.add(new Change.Debris(step, parent.body.id(), breaker(parent, body), cells,
                         body.motion().velocity(), body.motion().spin()));
+                lost += piece.cells().size();
                 joules += body.energy();
                 momentum = momentum.plus(body.momentum());
             }

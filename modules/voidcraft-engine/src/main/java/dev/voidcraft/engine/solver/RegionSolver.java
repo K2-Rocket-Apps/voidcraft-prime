@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.TickResult.GroupTick;
 import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMass;
@@ -30,6 +31,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,11 +53,23 @@ public final class RegionSolver {
     private final Marks marks = new Marks();
     private final Map<BlockCell, GroundCells.Damage> ground = new HashMap<>();
     private final Stands stands = new Stands();
+    private final WorkShares shares;
 
     public RegionSolver(RegionConfig config, MaterialTable table, GroundSource source) {
         this.materials = new Materials(table);
         this.source = source;
         this.config = config;
+        this.shares = new WorkShares(config, book);
+    }
+
+    /** Begins a tick. Until it ends, a crash with more work than its share has to wait. */
+    public void open() {
+        shares.open();
+    }
+
+    /** Ends a tick and tells what each crash used in it. */
+    public List<GroupTick> close() {
+        return shares.close();
     }
 
     /**
@@ -67,10 +81,11 @@ public final class RegionSolver {
      * @param woken    bodies at rest that have to wake, and why
      * @param restless bodies that may not go to rest in this step
      * @param lastId   the highest number a body ever had; pieces that break off take the numbers after it
+     * @param limited  whether the step is part of a tick, in which each crash may do only so much
      */
     public record Input(long step, Collection<EngineBody> bodies, Map<BodyId, Outside> outside, Set<BodyId> changed,
             Map<BodyId, Set<BlockCell>> taken, Map<BodyId, WakeCause> woken, Set<BodyId> restless, long lastId,
-            BreakRules rules) {
+            BreakRules rules, boolean limited) {
     }
 
     /**
@@ -82,9 +97,12 @@ public final class RegionSolver {
      * @param groups       the groups that were solved together
      * @param outside      what the outside forces gave each body
      * @param fromContacts what contacts did to the speed of each body that touched something
+     * @param left         how much of a step is still to be done for each body that took part, 0 when it finished one.
+     *                     A body that is not here had to wait: it is as it was, and so is all that was said of it
      */
     public record Outcome(Map<BodyId, EngineBody> bodies, List<Change> changes, List<ContactGroup> groups,
-            Map<BodyId, List<OutsideTotal>> outside, Map<BodyId, List<ContactSpeedChange>> fromContacts) {
+            Map<BodyId, List<OutsideTotal>> outside, Map<BodyId, List<ContactSpeedChange>> fromContacts,
+            Map<BodyId, Double> left) {
     }
 
     /** The bodies that lie against a body. */
@@ -110,6 +128,7 @@ public final class RegionSolver {
         book.forget(body.value());
         marks.forget(body.value());
         stands.forget(body);
+        shares.forget(body.value());
     }
 
     /** What is in a cell of a body, now that nothing moves. */
@@ -134,6 +153,9 @@ public final class RegionSolver {
     /** One body before the step. */
     private static final class Start {
 
+        /** The body as the last step left it. */
+        final EngineBody origin;
+        /** The same, or a fork of it that is awake. */
         EngineBody body;
         /** Why it woke in this step, or null. */
         WakeCause woke;
@@ -152,9 +174,20 @@ public final class RegionSolver {
         EngineBody alone;
         /** Whether it went to rest in this step without touching anything. */
         boolean rests;
+        /** Bodies with the same number belong to one crash: they wait together, and go equally far. */
+        int crash;
+        /** Whether it has to wait for the next tick. */
+        boolean held;
+        /** How much of its step was left when this one began, and how much of a step it does now. */
+        double due;
+        double share;
 
         Start(EngineBody body, Input input, int rank, GroundCells ground) {
+            this.origin = body;
             this.body = body;
+            this.crash = rank;
+            this.due = body.left();
+            this.share = due;
             this.outside = input.outside().getOrDefault(body.id(), Outside.NONE);
             this.changed = input.changed().contains(body.id());
             this.taken = input.taken().getOrDefault(body.id(), Set.of());
@@ -208,20 +241,95 @@ public final class RegionSolver {
                 }
             }
         }
+        crashes(starts, input.limited());
         Giving giving = new Giving(materials, input.rules());
         Map<Integer, GroupStep> done = new TreeMap<>();
         boolean again = true;
         while (again) {
             for (Start start : starts) {
+                if (start.held) {
+                    continue;
+                }
                 if (start.solved && !done.containsKey(start.group)) {
                     done.put(start.group, solve(input, giving, starts, start.group));
                 } else if (!start.solved && start.alone == null) {
                     start.alone = start.idle ? start.body : alone(start, input);
                 }
             }
-            again = joinWhatMet(starts, done);
+            again = evened(starts, done) || joinWhatMet(starts, done);
         }
         return outcome(input, starts, done);
+    }
+
+    /** Finds out which bodies belong to one crash, and which crashes have to wait. */
+    private void crashes(List<Start> starts, boolean limited) {
+        Map<Long, Start> byNumber = new HashMap<>();
+        starts.forEach(start -> byNumber.put(start.body.id().value(), start));
+        for (ContactBook.Two two : shares.together()) {
+            Start one = byNumber.get(two.first());
+            Start other = byNumber.get(two.second());
+            if (!one.idle && !other.idle && one.crash != other.crash) {
+                unite(starts, one, other);
+            }
+        }
+        Map<Integer, WorkShares.Crash> crashes = new TreeMap<>();
+        for (Start start : starts) {
+            WorkShares.Crash crash = crashes.computeIfAbsent(start.crash, missing -> new WorkShares.Crash());
+            crash.bodies.add(start.body.id());
+            crash.solved |= start.solved;
+            crash.flying += start.solved || start.idle ? 0 : 1;
+        }
+        if (limited) {
+            shares.choose(crashes.values());
+            starts.forEach(start -> start.held = crashes.get(start.crash).held);
+        }
+    }
+
+    /** From now on two bodies belong to one crash. When one of them has to wait, the other waits as well. */
+    private static void unite(List<Start> starts, Start one, Start other) {
+        int from = Math.max(one.crash, other.crash);
+        int to = Math.min(one.crash, other.crash);
+        boolean held = one.held || other.held;
+        double due = Math.min(one.due, other.due);
+        double share = Math.min(one.share, other.share);
+        for (Start start : starts) {
+            if (start.crash == from || start.crash == to) {
+                start.crash = to;
+                start.held = held;
+                start.due = due;
+                start.alone = start.share == share ? start.alone : null;
+                start.share = share;
+            }
+        }
+    }
+
+    /**
+     * Brings all of a crash to the same moment. When one of its groups had to stop early, everything else in that crash
+     * goes only as far. Returns whether anything has to be done again.
+     */
+    private static boolean evened(List<Start> starts, Map<Integer, GroupStep> done) {
+        Map<Integer, Double> least = new HashMap<>();
+        for (Start start : starts) {
+            GroupStep group = start.solved && !start.held ? done.get(start.group) : null;
+            if (group != null) {
+                least.merge(start.crash, group.went(), Math::min);
+            }
+        }
+        boolean again = false;
+        for (Start start : starts) {
+            double share = Math.min(start.share, least.getOrDefault(start.crash, start.share));
+            start.alone = start.share == share ? start.alone : null;
+            start.share = share;
+            if (start.held) {
+                done.remove(start.group);
+            } else if (!start.solved) {
+                again |= start.alone == null;
+            } else if (done.containsKey(start.group) && done.get(start.group).went() != share) {
+                done.remove(start.group);
+            }
+            again |= !start.held && start.solved && !done.containsKey(start.group);
+        }
+        return again;
     }
 
     /**
@@ -277,6 +385,9 @@ public final class RegionSolver {
                 start.solved = true;
             }
         }
+        if (one.crash != other.crash) {
+            unite(starts, one, other);
+        }
     }
 
     /** Whether two bodies, or a body and the ground, touch in this step if they fly on freely. */
@@ -287,9 +398,10 @@ public final class RegionSolver {
         if (contact != null && contact.quiet == 0 || marks.between(a, b)) {
             return true;
         }
-        int parts = (int) Math.min(4096, Math.ceil(Reach.travel(a, b, RegionConfig.STEP, true) / GroupStep.TRAVEL));
+        double step = RegionConfig.STEP * (other == null ? one.share : Math.max(one.share, other.share));
+        int parts = (int) Math.min(4096, Math.ceil(Reach.travel(a, b, step, true) / GroupStep.TRAVEL));
         for (int part = 0; part <= Math.max(1, parts); part++) {
-            double seconds = RegionConfig.STEP * part / Math.max(1, parts);
+            double seconds = step * part / Math.max(1, parts);
             a.look(at(one, seconds));
             if (other != null) {
                 b.look(at(other, seconds));
@@ -317,6 +429,17 @@ public final class RegionSolver {
     }
 
     private GroupStep solve(Input input, Giving giving, List<Start> starts, int group) {
+        double share = starts.stream().filter(start -> start.group == group).findFirst().orElseThrow().share;
+        // A crash that had to stop in the middle of a step has many blocks to take off, so it goes on carefully.
+        GroupStep one = group(input, share, share < 1.0, giving, starts, group);
+        if (!one.run()) {
+            one = group(input, share, true, giving, starts, group);
+            one.run();
+        }
+        return one;
+    }
+
+    private GroupStep group(Input input, double share, boolean careful, Giving giving, List<Start> starts, int group) {
         List<Mover> movers = new ArrayList<>();
         boolean nearGround = false;
         for (Start start : starts) {
@@ -328,10 +451,8 @@ public final class RegionSolver {
                 nearGround |= start.nearGround;
             }
         }
-        GroupStep one = new GroupStep(input, config, giving, book, marks.of(numbers(movers)), movers,
+        return new GroupStep(input, share, careful, config, giving, book, marks.of(numbers(movers)), movers,
                 nearGround ? new GroundCells(source, materials.table, ground) : null);
-        one.run();
-        return one;
     }
 
     private static Set<Long> numbers(List<Mover> movers) {
@@ -343,7 +464,11 @@ public final class RegionSolver {
     /** A body that touches nothing. */
     private static EngineBody alone(Start start, Input input) {
         EngineBody body = start.body.fork();
-        FreeMotion motion = new FreeMotion(body.motion(), body.mass(), RegionConfig.STEP, start.outside, true);
+        if (start.share == 0.0) {
+            return body;
+        }
+        FreeMotion motion = new FreeMotion(body.motion(), body.mass(), start.share * RegionConfig.STEP, start.outside,
+                true);
         if (!body.given().isEmpty()) {
             Given given = new Given(body);
             WorldVector own = motion.ownChange();
@@ -368,12 +493,13 @@ public final class RegionSolver {
      * them aside. Their step is done again from the start. Returns whether there were any.
      */
     private boolean joinWhatMet(List<Start> starts, Map<Integer, GroupStep> done) {
-        if (done.isEmpty()) {
+        if (done.isEmpty() && starts.stream().noneMatch(start -> start.held)) {
             return false;
         }
         Map<Start, Mover> ends = new HashMap<>();
         for (Start start : starts) {
-            Mover end = start.solved ? done.get(start.group).mover(start.rank) : start.mover(start.alone);
+            Mover end = start.held ? start.mover(start.origin)
+                    : start.solved ? done.get(start.group).mover(start.rank) : start.mover(start.alone);
             if (!end.gone) {
                 end.look(end.body.motion());
                 ends.put(start, end);
@@ -382,8 +508,9 @@ public final class RegionSolver {
         boolean any = false;
         for (Start one : starts) {
             for (Start other : starts) {
-                if (one.rank < other.rank && one.group != other.group && (one.solved || other.solved)
-                        && !(one.idle && other.idle) && ends.containsKey(one)
+                if (one.rank < other.rank && one.group != other.group && (one.solved || other.solved || one.held
+                        || other.held) && !(one.held && other.held) && !(one.idle && other.idle)
+                        && ends.containsKey(one)
                         && ends.containsKey(other) && near(ends.get(one), ends.get(other))
                         && inEachOther(ends.get(one), ends.get(other))) {
                     done.remove(one.group);
@@ -409,13 +536,19 @@ public final class RegionSolver {
         Map<BodyId, EngineBody> bodies = new TreeMap<>();
         Map<BodyId, List<OutsideTotal>> outside = new HashMap<>();
         Map<BodyId, List<ContactSpeedChange>> fromContacts = new HashMap<>();
+        Map<BodyId, Double> left = new TreeMap<>();
         for (Start start : starts) {
+            if (start.held) {
+                bodies.put(start.origin.id(), start.origin);
+                continue;
+            }
+            left.put(start.body.id(), start.due - start.share);
             if (!start.solved) {
                 bodies.put(start.body.id(), start.alone);
-                if (!start.idle) {
+                if (!start.idle && start.share > 0.0) {
                     OutsideSum sum = new OutsideSum();
-                    new FreeMotion(start.body.motion(), start.body.mass(), RegionConfig.STEP, start.outside, true)
-                            .report(sum);
+                    new FreeMotion(start.body.motion(), start.body.mass(), start.share * RegionConfig.STEP,
+                            start.outside, true).report(sum);
                     outside.put(start.body.id(), sum.list());
                 }
             }
@@ -428,10 +561,14 @@ public final class RegionSolver {
         Set<Long> idle = new HashSet<>();
         for (Start start : starts) {
             BodyId id = start.body.id();
+            if (start.held) {
+                idle.add(id.value());
+                continue;
+            }
             if (start.woke != null) {
                 changes.add(new Change.Woke(input.step(), id, start.woke));
             }
-            if (start.idle) {
+            if (start.idle || start.share == 0.0 && !start.solved) {
                 idle.add(id.value());
             }
             if (start.rests) {
@@ -459,8 +596,12 @@ public final class RegionSolver {
             }
             for (Touching pair : group.pairs) {
                 if (pair.contact != null) {
-                    pair.contact.quiet = pair.touched || pair.contact.hooked() ? 0 : pair.contact.quiet + 1;
+                    pair.contact.quiet = pair.touched || pair.contact.hooked() ? 0
+                            : pair.contact.quiet + (group.went() > 0.0 ? 1 : 0);
                     book.keep(pair.contact);
+                    if (!pair.one.gone && !pair.other.gone && pair.other.body != null) {
+                        shares.join(pair.one.body.id(), pair.other.body.id());
+                    }
                 }
             }
             marks.replace(numbers(group.bodies()), group.marks);
@@ -469,12 +610,13 @@ public final class RegionSolver {
         ground.putAll(groundNow);
         GroundCells cells = new GroundCells(source, materials.table, ground);
         for (Start start : starts) {
-            if (!start.idle && bodies.containsKey(start.body.id())) {
+            if (!start.idle && !start.held && bodies.containsKey(start.body.id())) {
                 stands.step(input.step(), start.body.id(), start.solved
                         ? done.get(start.group).mover(start.rank).stoodOn : Set.of(), cells, changes);
             }
         }
         changes.sort(IN_ORDER);
+        count(starts, done, bodies, left, input.limited());
         List<ContactGroup> groups = new ArrayList<>();
         for (GroupStep group : done.values()) {
             if (!group.idle()) {
@@ -482,7 +624,45 @@ public final class RegionSolver {
             }
         }
         groups.sort(Comparator.comparing(group -> group.bodies().get(0)));
-        return new Outcome(bodies, changes, groups, outside, fromContacts);
+        return new Outcome(bodies, changes, groups, outside, fromContacts, left);
+    }
+
+    /** Counts what each crash did, and which pieces belong to it now. */
+    private void count(List<Start> starts, Map<Integer, GroupStep> done, Map<BodyId, EngineBody> bodies,
+            Map<BodyId, Double> left, boolean limited) {
+        Map<Integer, List<Start>> crashes = new TreeMap<>();
+        starts.stream().filter(start -> !start.held).forEach(start -> crashes.computeIfAbsent(start.crash,
+                missing -> new ArrayList<>()).add(start));
+        for (List<Start> crash : crashes.values()) {
+            WorkShares.Crash before = new WorkShares.Crash();
+            List<BodyId> after = new ArrayList<>();
+            Set<GroupStep> groups = new LinkedHashSet<>();
+            for (Start start : crash) {
+                BodyId id = start.body.id();
+                before.bodies.add(id);
+                before.solved |= start.solved;
+                if (bodies.containsKey(id)) {
+                    after.add(id);
+                }
+                if (start.solved) {
+                    groups.add(done.get(start.group));
+                }
+            }
+            long work = 0;
+            int blocks = 0;
+            boolean changed = false;
+            for (GroupStep group : groups) {
+                work += group.work();
+                blocks += group.blocks();
+                changed |= !group.told().isEmpty();
+                for (Breakup.Piece piece : group.pieces()) {
+                    after.add(piece.body.id());
+                    left.put(piece.body.id(), left.get(piece.parent.body.id()));
+                    shares.join(piece.parent.body.id(), piece.body.id());
+                }
+            }
+            shares.did(before, after, work, changed, blocks, crash.get(0).share * RegionConfig.STEP, limited);
+        }
     }
 
     /** Gives the pieces that broke off in this step their numbers: by the body they come off, then by their cells. */

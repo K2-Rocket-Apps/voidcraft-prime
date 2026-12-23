@@ -125,6 +125,34 @@ the count of wrecks.
 `Change.Split` names the parent, the new body, who broke it off (the body that broke most of the lost blocks it hung on;
 nobody when that was the ground or the caller), its cells, the empty cells that are shut in by it, its speed and spin.
 
+## When there is too much to do
+
+Nothing of a crash is ever skipped. A crash that is too much work goes slower than the rest of the world, and everybody
+who is not part of it notices nothing. Work is counted, never timed, so it is slowed alike on every machine. All limits
+are in `RegionConfig`, each region has its own, and `WorkShares` keeps the books.
+
+**A crash** is here every body that touches another, with the pieces that broke off. They belong together until nothing
+has changed for two seconds and they no longer touch. They wait together and are always at the same moment.
+
+- **Cells a step** (`cellsPerGroupStep`, 2,000). A group takes at most so many blocks off in one step, of hulls and of
+  the ground. The others that are finished wait at full push in `LiveContact.waiting`, the last ones in cell order. The
+  step ends there; what is left of its sixtieth of a second is `EngineBody.left`. The next step begins with the blocks
+  that wait, and no time passes until the last of them is gone. So nothing sinks deeper in meanwhile. A crash that had
+  to stop goes on in parts of at most 0.04 of a block.
+- **Work a tick** (`workPerGroupTick`, 200,000, and `workPerTick`, 800,000, for the region). Work is contacts, plus cells
+  that change. Every crash gets the same share. A crash may begin a step while any of its share is left; what it used
+  too much comes off its next ticks. Bodies that only fly are paid first.
+- **World blocks a tick** (`worldBlocksPerTick`, 4,000). A crash may begin a step when every world block of its last one
+  is written. The crashes that wait for that are served in the order of their numbers, each with an equal part, and what
+  one leaves goes to the next. Blocks are shared in thousandths, so everybody gets something in every tick.
+
+`EngineRegion.tick` keeps to the limits and `TickResult.work` says what each crash used; a crash that had to wait is
+there with 0 steps, and its bodies are `HeldReason.WORK_LIMIT`. When everybody has to wait there is no step.
+`EngineRegion.step` is one step without the limits on a tick. A push of engines counts in the body's own steps, so who
+waits gets all of it. A body that is about to touch a crash that waits, waits with it from then on.
+
+`CrashRun.slowMotion` is ticks of server time for each tick of the slowest crash.
+
 ## Which bodies break
 
 `ContactAnswer` is settled once, at the first touch, and goes out with every report of that contact until it ends, a
@@ -253,6 +281,9 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | Live contacts: number, answer, steps since the last touch, work each side gave | `ContactBook` | plain |
 | Hooks of a contact: the two blocks, the place and its way, where it went deepest, its size, how far it was driven in, what it has taken | `LiveContact.hooks`, written by `HookMemory` | plain, and in the axes of the two ships |
 | Wrecks the crash of a contact has made, and steps in which it broke nothing | `LiveContact` | plain |
+| Finished blocks that have to wait for the next step, and whether blocks are still too deep in each other | `LiveContact` | cells, plain |
+| How much of its step a body has still to do | `EngineBody.left` | plain |
+| Work a crash did beyond its share, world blocks still to write, steps since anything changed, and which bodies are one crash | `WorkShares` | plain |
 | How many contacts two bodies have had | `ContactBook` | plain |
 | Steps in which a body has not moved, and how far it crept in them | `EngineBody` | plain |
 | Whether a body rests, and what pushed it when it went to rest | `EngineBody`, `EngineRegion` | plain, directions |

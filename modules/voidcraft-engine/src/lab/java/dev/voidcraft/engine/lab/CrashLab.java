@@ -74,7 +74,8 @@ public final class CrashLab {
         int quiet = 0;
         int empty = 0;
         long steps = 0;
-        while (steps < scene.steps() && !judge.hopeless() && (!stopWhenOver || quiet < QUIET)) {
+        while (CrashRun.slowest(region.view()) < scene.steps() && !judge.hopeless()
+                && (!stopWhenOver || quiet < QUIET)) {
             TickResult tick = region.tick(script.before(region, ids, steps + 1));
             empty = tick.steps().isEmpty() ? empty + 1 : 0;
             if (empty > EMPTY_TICKS) {
