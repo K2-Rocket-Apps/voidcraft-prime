@@ -1,0 +1,58 @@
+package dev.voidcraft.engine.solver;
+
+import dev.voidcraft.model.space.BlockCell;
+
+/**
+ * A place where a block of one hull was driven into a block of another and is hooked in it. It is remembered from one
+ * step to the next, in the axes of the two bodies, so it turns and moves with them.
+ */
+final class Hook {
+
+    /** Its block of the first and of the second body of the contact; null when that one broke and none is behind it. */
+    BlockCell first;
+    BlockCell second;
+    /** Whether a face of the first body's block was driven into the other one, or the other way round. */
+    boolean firstDrives;
+    /** The middle of the place on that face, and the way the face went, in the axes of the body it belongs to. */
+    double[] place;
+    double[] way;
+    /** The same place in the other body when it was driven in last, in the axes of that body. */
+    double[] deepest;
+    /** The size of the place in square metres, and how far it was driven in, in blocks. */
+    double area;
+    double depth;
+    /** Joules it has taken so far. */
+    double taken;
+
+    Hook copy() {
+        Hook copy = new Hook();
+        copy.first = first;
+        copy.second = second;
+        copy.firstDrives = firstDrives;
+        // The numbers in an array are never changed, only the array as a whole.
+        copy.place = place;
+        copy.way = way;
+        copy.deepest = deepest;
+        copy.area = area;
+        copy.depth = depth;
+        copy.taken = taken;
+        return copy;
+    }
+
+    /** Whether there is a block on both sides, so that it can pull. */
+    boolean holds() {
+        return first != null && second != null;
+    }
+
+    BlockCell of(boolean ofFirst) {
+        return ofFirst ? first : second;
+    }
+
+    void of(boolean ofFirst, BlockCell cell) {
+        if (ofFirst) {
+            first = cell;
+        } else {
+            second = cell;
+        }
+    }
+}

@@ -14,7 +14,7 @@ import java.util.Arrays;
 final class PushSolve {
 
     /** A patch that can hold does so with a closing speed below this, in metres a second. */
-    private static final double SOFT = 1e-4;
+    static final double SOFT = 1e-4;
     /** How stiff a patch is that never gives, as a multiple of the weight it has to stop. */
     private static final double STIFF = 1e5;
     private static final double EXACT = 1e-9;
@@ -414,6 +414,11 @@ final class PushSolve {
         return sum;
     }
 
+
+    /** How fast the two still close at a patch at the end, as the last solve left them. */
+    double closing(int patch) {
+        return now[4 * patch];
+    }
 
     /** How fast the first body's point moves away from the second's at a patch, for these speeds of the two. */
     double[] apart(int patch, double[] first, double[] second) {

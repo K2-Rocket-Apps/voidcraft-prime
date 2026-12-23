@@ -117,6 +117,7 @@ final class GroupStep {
             }
         }
         mark();
+        pairs.forEach(Hooks::check);
         double left = 1.0;
         boolean first = true;
         for (int parts = 0; left > 0.0 && parts < MOST_PARTS; parts++) {
@@ -221,24 +222,34 @@ final class GroupStep {
             patches.clear();
             find(patches, dt);
         }
-        if (!patches.list.isEmpty()) {
+        Hooks hooks = new Hooks(giving);
+        for (Touching pair : pairs) {
+            hooks.add(pair, solve, dt);
+        }
+        if (solve.count > 0) {
             patches.limit();
-            solve(all, solve, patches, dt);
+            solve(all, solve, patches, hooks, dt);
         }
         for (Mover mover : all) {
             if (!mover.still) {
                 Mover.put(mover.after, mover.free.finish().velocity(), mover.free.finish().spin());
             }
         }
-        work(solve, patches, dt);
+        work(solve, patches, hooks, dt);
         for (Mover mover : all) {
             if (!mover.still) {
                 move(mover);
             }
         }
+        hooks.hook(patches.list);
         for (Patches.Giver giver : patches.order) {
             if (!giver.holds && giver.worked > 0.0) {
                 wear(giver);
+            }
+        }
+        for (Hooks.Pull pull : hooks.pulls) {
+            if (pull.joules > 0.0) {
+                tear(pull);
             }
         }
         settle();
@@ -267,7 +278,7 @@ final class GroupStep {
     }
 
     /** Solves the pushes, then again with what the blocks hold sideways, which depends on how hard they push. */
-    private void solve(Mover[] all, PushSolve solve, Patches patches, double dt) {
+    private void solve(Mover[] all, PushSolve solve, Patches patches, Hooks hooks, double dt) {
         double[] kilograms = new double[all.length];
         double[][] light = new double[all.length][];
         double[][] heavy = new double[all.length][];
@@ -298,6 +309,7 @@ final class GroupStep {
                 for (Patches.Patch patch : patches.list) {
                     solve.mostSlide[patch.number] = hold(patch, solve.push[patch.number], dt);
                 }
+                hooks.hold(solve);
             }
             solve.solve(all, kilograms, light);
             push(all, solve, light, null, dt);
@@ -385,13 +397,13 @@ final class GroupStep {
 
     /**
      * How much further the pushes moved and turned the bodies than pushes spread evenly over this part would have,
-     * because they came early or late in it.
+     * because they came early or late in it. Hooks come after the patches in the sums, and pull evenly.
      *
      * @param between the speed and spin that each body got from each other one
      */
     private static void when(PushSolve solve, Patches patches, Map<Long, double[]> between, double[][] moves,
             double[][] turns) {
-        for (int patch = 0; patch < solve.count; patch++) {
+        for (int patch = 0; patch < patches.list.size(); patch++) {
             int one = solve.one[patch];
             int two = solve.two[patch];
             double[] a = between.get((long) one << 32 | two);
@@ -420,8 +432,11 @@ final class GroupStep {
         sum[5] += ax * y - ay * x;
     }
 
-    /** Works out what each push cost: its newton seconds times how fast the two closed there on average. */
-    private void work(PushSolve solve, Patches patches, double dt) {
+    /**
+     * Works out what each push cost: its newton seconds times how fast the two closed there on average, or came apart
+     * where a hook pulled.
+     */
+    private void work(PushSolve solve, Patches patches, Hooks hooks, double dt) {
         int count = patches.list.size();
         double[] pressed = new double[count];
         double[] rubbed = new double[count];
@@ -440,6 +455,11 @@ final class GroupStep {
             plus += Math.max(0.0, pressed[at]) + Math.max(0.0, rubbed[at]);
             minus += Math.min(0.0, pressed[at]) + Math.min(0.0, rubbed[at]);
         }
+        for (Hooks.Pull pull : hooks.pulls) {
+            pull.work(solve);
+            plus += Math.max(0.0, pull.joules);
+            minus += Math.min(0.0, pull.joules);
+        }
         // Some pushes give a little back when a body turns. That comes off the others, so that the sum is right.
         double keep = plus + minus > 0.0 ? (plus + minus) / plus : 0.0;
         if (keep == 0.0) {
@@ -447,11 +467,23 @@ final class GroupStep {
         }
         for (int at = 0; at < count; at++) {
             Patches.Patch patch = patches.list.get(at);
-            work(solve, patch, keep * Math.max(0.0, pressed[at]), keep * Math.max(0.0, rubbed[at]), dt);
+            work(solve, patch, hooks, keep * Math.max(0.0, pressed[at]), keep * Math.max(0.0, rubbed[at]), dt);
+        }
+        for (Hooks.Pull pull : hooks.pulls) {
+            pull.joules = keep * Math.max(0.0, pull.joules);
+            if (pull.creeps) {
+                notes.spend(EnergyLine.HEAT, pull.joules);
+                pull.joules = 0.0;
+            } else if (pull.joules > 0.0) {
+                BlockCell cell = pull.cell;
+                pull.hook.taken += pull.joules;
+                notes.paid(notes.named(pull.pair, pull.owner, cell.x(), cell.y(), cell.z(), pull.row,
+                        pull.pair.against(pull.owner), pull.otherRow), true, pull.joules);
+            }
         }
     }
 
-    private void work(PushSolve solve, Patches.Patch patch, double pressed, double rubbed, double dt) {
+    private void work(PushSolve solve, Patches.Patch patch, Hooks hooks, double pressed, double rubbed, double dt) {
         Patches.Giver giver = patch.giver;
         int at = 3 * patch.number;
         double push = solve.push[patch.number];
@@ -478,6 +510,7 @@ final class GroupStep {
             contact.secondGave += pressed;
         }
         notes.crushed(spot, giver.owner, giver.x, giver.y, giver.z, pressed);
+        hooks.worn(patch, solve, pressed);
         giver.worked += pressed;
         if (pressed > giver.mostWork) {
             giver.mostWork = pressed;
@@ -533,6 +566,24 @@ final class GroupStep {
                     dent(depth(owner, giver.nextX, giver.nextY, giver.nextZ), next, giver.way));
         }
         lose(pair, owner, giver.x, giver.y, giver.z, LossCause.CRUSHED, giver.most.holder, giver.most.holderRow);
+    }
+
+    /** What a hook took goes on the block that tears. One that is torn right through comes off, and the hook is out. */
+    private void tear(Hooks.Pull pull) {
+        Mover owner = pull.owner;
+        BlockCell cell = pull.cell;
+        if (!there(owner, cell.x(), cell.y(), cell.z())) {
+            return;
+        }
+        double wear = owner.cells.wearAt(cell.x(), cell.y(), cell.z()) + pull.joules / materials.crush[pull.row];
+        if (wear < 1.0 - 1e-6) {
+            damage(pull.pair, owner, cell.x(), cell.y(), cell.z(), wear,
+                    depth(owner, cell.x(), cell.y(), cell.z()));
+        } else {
+            pull.pair.contact.hooks.remove(pull.hook);
+            lose(pull.pair, owner, cell.x(), cell.y(), cell.z(), LossCause.TORN, pull.pair.against(owner),
+                    pull.otherRow);
+        }
     }
 
     /**
@@ -602,6 +653,7 @@ final class GroupStep {
         } else {
             owner.gone = owner.body.cellCount() == 1;
             owner.body.remove(cell);
+            Hooks.lost(pairs, owner, cell);
         }
         if (!breaker.still && !breaker.gone && kilograms > 0.0) {
             breaker.load(owner, middle, speed, kilograms);

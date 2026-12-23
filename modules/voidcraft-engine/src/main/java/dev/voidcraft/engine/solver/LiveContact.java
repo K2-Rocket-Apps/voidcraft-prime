@@ -4,6 +4,8 @@ import dev.voidcraft.engine.contact.ContactId;
 import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.engine.rule.ContactAnswer;
 import dev.voidcraft.engine.rule.PairRule;
+import java.util.ArrayList;
+import java.util.List;
 
 /** What is remembered of one contact from first touch until the two are apart. */
 final class LiveContact {
@@ -21,6 +23,8 @@ final class LiveContact {
     /** Joules the blocks of the first and of the second body have given so far. */
     double firstGave;
     double secondGave;
+    /** The places where the two are hooked in each other, the oldest first. */
+    final List<Hook> hooks = new ArrayList<>();
 
     LiveContact(ContactId id, ContactAnswer answer) {
         this.id = id;
@@ -32,7 +36,13 @@ final class LiveContact {
         copy.quiet = quiet;
         copy.firstGave = firstGave;
         copy.secondGave = secondGave;
+        hooks.forEach(hook -> copy.hooks.add(hook.copy()));
         return copy;
+    }
+
+    /** Whether the two are hooked in each other. */
+    boolean hooked() {
+        return hooks.stream().anyMatch(Hook::holds);
     }
 
     /** Settles who may break, from the rule and from the share of the closing speed each side brought. */

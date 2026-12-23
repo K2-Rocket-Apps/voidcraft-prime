@@ -77,6 +77,9 @@ final class Patches {
         int holderY;
         int holderZ;
         int holderRow;
+        /** The part of the face that is in the block, in square metres. */
+        double face;
+        /** The same times the share of this time it is in there. */
         double area;
         double x;
         double y;
@@ -247,7 +250,7 @@ final class Patches {
                 + r[6 + axis] * (speed(holder, 2, px, py, pz) - speed(giver.owner, 2, px, py, pz)));
     }
 
-    private static double speed(Mover mover, int axis, double x, double y, double z) {
+    static double speed(Mover mover, int axis, double x, double y, double z) {
         double[] v = mover.before;
         double[] c = mover.centre;
         return axis == 0 ? v[0] + v[4] * (z - c[2]) - v[5] * (y - c[1])
@@ -310,7 +313,8 @@ final class Patches {
         patch.holderY = hy;
         patch.holderZ = hz;
         patch.holderRow = holderRow;
-        patch.area = clip.area * caught * (leaves - enters);
+        patch.face = clip.area * caught;
+        patch.area = patch.face * (leaves - enters);
         patch.enters = enters;
         patch.leaves = leaves;
         double[] r = owner.r;

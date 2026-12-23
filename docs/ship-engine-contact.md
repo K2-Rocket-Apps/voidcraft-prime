@@ -131,14 +131,40 @@ step. Marked blocks do not push, slow or damage anything against that one body u
 Two bodies whose states are the same to the last bit are the same body in the same place, so there is nothing to order.
 The crash lab runs each pair twice, with the ships named the other way round, and compares every bit.
 
-## Nothing bounces, and yet two ships can drift apart
+## Torn hulls hold each other
 
 No push is ever stronger than what stops the two at the place where they touch, so nothing is thrown back there. But a
-hit off the middle sets both spinning. When two hulls that spin lie against each other, a corner of one that turns
-past pushes the other away, as it does with two tumbling boxes, and the crash's own spin becomes speed apart. No energy
-is made: every joule comes out of the spin, and part of it is lost again as damage. The crash lab counts this as
-`BOUNCED` when it is more than 5% of the closing speed, and a ship that falls on her stern, pitches over her keel and
-rises on her nose counts as well. Nothing in the engine holds two hulls together once they are in each other.
+hit off the middle sets both spinning, and a corner that turns past would push the other hull away, as it does with two
+tumbling boxes. Real hulls do not come apart like that: plating that was driven into other plating is stuck in it.
+
+So where a contact between blocks of two hulls leaves wear, the two blocks are **hooked** at that place (`Hook`):
+
+- **It only holds back.** While the two move apart there, against the way the face was driven in, the hook pulls back.
+  What it has left over holds them sideways, so two hooked hulls do not slide off each other either. While they close
+  there it does nothing.
+- **Its strength** is the shear strength of the softer block times the size of the place, for the pull and the sideways
+  hold together. When both are as soft, the block that was crushed tears.
+- **It never makes speed.** In `PushSolve` a hook is a patch that is turned round: it pulls with all it has while the
+  two still part at the end of a part of a step, and with just what is needed when that is enough. Sideways it holds
+  like the grip of a patch. So it is one more term of the same bowl, and both orders of a pair give the same bits.
+- **It ends** when it has taken the tear work of the softer block, in the share of its size, or when the place has moved
+  out by as much as it was driven in, whichever comes first. Out is every way but deeper in.
+- **What it takes** goes on the softer block as wear and into the ledger as tearing. A block whose wear is full comes
+  off as torn, and its hook is out. A hook that holds two hulls still under a steady pull lets them creep by less than
+  0.1 mm a second; that work is heat and wears nothing.
+
+A place that is driven in deeper takes its hook along. When the block at one side breaks, the hook goes over to the
+block behind it and keeps what it was driven in by and what it has taken, so one place never counts twice. When there is
+none behind it, it holds nothing until its other block is worn again.
+
+No wear, no hook: docking, resting and gentle landings never hook. A block that HOLDS, a pair marked "no shield
+contact" and natural ground never hook either. Shield faces and landing gear are not built yet, and must not hook.
+Hooked hulls are solved together also while no block of one is in the other, so engines, tractors and a third ship can
+pull them free when they are strong enough. When a hull splits, a hook has to go with the piece its block is on; until
+splitting is built, a hook ends when its block is not on the hull any more.
+
+What a hook can hold back is small next to a crash: 0.18 MN and at most 1.6 MJ for a square metre of plating, against
+4 MN and 4 MJ to crush it.
 
 ## The sums
 
@@ -158,6 +184,7 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | `wear` and `depth` of each cell | `EngineBody` | plain; the face is in the ship's axes |
 | `given`, a speed and a spin for each giver | `EngineBody.given` | directions |
 | Live contacts: number, answer, steps since the last touch, work each side gave | `ContactBook` | plain |
+| Hooks of a contact: the two blocks, the place and its way, where it went deepest, its size, how far it was driven in, what it has taken | `LiveContact.hooks` | plain, and in the axes of the two ships |
 | How many contacts two bodies have had | `ContactBook` | plain |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |

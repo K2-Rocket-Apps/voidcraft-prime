@@ -31,6 +31,13 @@ final class ContactBook {
         return live.get(Two.of(one, other));
     }
 
+    /** Whether two bodies are hooked in each other. */
+    boolean hooked(BodyId one, BodyId other) {
+        LiveContact contact = live.get(new Two(Math.min(one.value(), other.value()),
+                Math.max(one.value(), other.value())));
+        return contact != null && contact.hooked();
+    }
+
     /** The id the next contact of two bodies gets. */
     ContactId next(Mover one, Mover other) {
         Two two = Two.of(one, other);
@@ -38,13 +45,11 @@ final class ContactBook {
                 : Optional.of(new BodyId(two.second())), counts.getOrDefault(two, 0) + 1);
     }
 
-    /** Takes over the contact of two bodies when a step is done. */
-    void keep(Touching pair) {
-        if (pair.contact != null) {
-            Two two = Two.of(pair.one, pair.other);
-            live.put(two, pair.contact);
-            counts.put(two, pair.contact.id.number());
-        }
+    /** Takes over a contact when a step is done, or when it was read back. */
+    void keep(LiveContact contact) {
+        Two two = new Two(contact.id.first().value(), contact.id.second().map(BodyId::value).orElse(0L));
+        live.put(two, contact);
+        counts.put(two, contact.id.number());
     }
 
     /** Ends the contacts of bodies that have been apart for some steps. */

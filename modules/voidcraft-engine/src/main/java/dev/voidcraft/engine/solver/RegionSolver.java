@@ -142,8 +142,9 @@ public final class RegionSolver {
             }
             for (int b = a + 1; b < starts.size(); b++) {
                 Start other = starts.get(b);
-                if (!(one.body.fixed() && other.body.fixed()) && one.reach.meets(other.reach)
-                        && one.group != other.group && touches(one, other, cells)) {
+                if (!(one.body.fixed() && other.body.fixed()) && one.group != other.group
+                        && (one.reach.meets(other.reach) || book.hooked(one.body.id(), other.body.id()))
+                        && touches(one, other, cells)) {
                     join(starts, one, other);
                 }
             }
@@ -325,8 +326,8 @@ public final class RegionSolver {
             }
             for (Touching pair : group.pairs) {
                 if (pair.contact != null) {
-                    pair.contact.quiet = pair.touched ? 0 : pair.contact.quiet + 1;
-                    book.keep(pair);
+                    pair.contact.quiet = pair.touched || pair.contact.hooked() ? 0 : pair.contact.quiet + 1;
+                    book.keep(pair.contact);
                 }
             }
             marks.replace(numbers(group.bodies()), group.marks);

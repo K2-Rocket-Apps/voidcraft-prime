@@ -34,7 +34,7 @@ class RememberedFieldsTest {
         // Handed over at the start: materials, source and patches. Remembered: the rest.
         keeps(RegionSolver.class, "materials", "source", "patches", "book", "marks", "ground");
         keeps(ContactBook.class, "live", "counts");
-        keeps(LiveContact.class, "id", "answer", "quiet", "firstGave", "secondGave");
+        keeps(LiveContact.class, "id", "answer", "quiet", "firstGave", "secondGave", "hooks");
         // Seen is empty at the end of a step.
         keeps(Marks.class, "marks", "driven", "seen");
     }
