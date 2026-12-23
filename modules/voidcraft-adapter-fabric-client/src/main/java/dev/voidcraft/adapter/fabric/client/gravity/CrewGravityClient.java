@@ -252,6 +252,11 @@ public final class CrewGravityClient {
         return serverMoves;
     }
 
+    /** @return how many server position packets this client counts on this connection, as each report names them */
+    public static long positionPackets() {
+        return positionPackets;
+    }
+
     /** @return how many times the local player has been taken into a ship's frame */
     public static long boardings() {
         return boardings;
