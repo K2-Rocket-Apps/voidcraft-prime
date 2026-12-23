@@ -518,6 +518,74 @@ class WarpConductorTest {
         assertEquals(0, told.frame().distress, 0);
     }
 
+    /**
+     * The prototype's film stops before the drop-out's last moments, and there its view was still wide: the game went
+     * on for .7 s with the bore gone and the view eight degrees too wide, and then snapped back in one frame.
+     */
+    @Test
+    void theViewIsItsOwnAgainWhenTheBoreHasGone() {
+        for (DropCause cause : List.of(DropCause.NONE, DropCause.ABORTED, DropCause.POWER_LOST)) {
+            for (boolean emergency : new boolean[] {false, true}) {
+                Film film = new Film(PLAIN);
+                film.emergency = emergency;
+                film.toTransit(8, Watch.NOTHING);
+                film.told(cause == DropCause.NONE ? State.ARRIVING : State.DROPPING_OUT, cause, 1, 1);
+                String what = cause + (emergency ? ", an emergency" : "");
+                viewGoesWithThePicture(film, what, WarpVisuals.EXIT_NANOS / 1e9);
+            }
+        }
+    }
+
+    /** The hush narrows the view: stood down in it, she must not open again in one frame. */
+    @Test
+    void aSpinUpStoodDownLetsTheViewGoWithThePicture() {
+        Film film = new Film(PLAIN);
+        film.run(State.CHARGING, 2, 0, 1, Watch.NOTHING);
+        film.told(State.ENGAGING);
+        film.silence(2.6, Watch.NOTHING);
+        assertEquals(-.05, film.frame().viewKick, 1e-3, "the hush holds the view in");
+        film.told(State.COOLDOWN, DropCause.NONE, 0, 0);
+        viewGoesWithThePicture(film, "stood down in the hush", WarpVisuals.LET_GO_NANOS / 1e9);
+    }
+
+    /** From here to the end of the picture: a wide view closes as the bore goes, and nothing is left to snap. */
+    private static void viewGoesWithThePicture(Film film, String what, double seconds) {
+        long began = film.now;
+        double[] last = {film.frame().viewKick};
+        film.silence(seconds - .001, (f, now) -> {
+            double at = (now - began) / 1e9;
+            String when = String.format(Locale.ROOT, "%s, %.2f s: %.4f", what, at, f.viewKick);
+            assertTrue(f.shown, when);
+            if (f.alpha == 0) {
+                assertEquals(0, f.viewKick, 0, when + " with the bore gone");
+                assertArrayEquals(new float[3], f.shake, when + " with the bore gone");
+            }
+            last[0] = f.viewKick;
+        });
+        assertEquals(0, last[0], 2e-3, what + ": the last frame before the ordinary view");
+        film.now = began + (long) (seconds * 1e9);
+        nothing(film.frame(), what + ", over");
+    }
+
+    /**
+     * Past a half the shader breaks the blocks up and lets them flicker. A bore that caves in without warning may not
+     * do that to someone who asked for fewer flashes.
+     */
+    @Test
+    void reducedFlashKeepsAFailingBoreInOnePiece() {
+        for (boolean motion : new boolean[] {false, true}) {
+            double[] worst = {0, 0};
+            for (int kind = 0; kind < 2; kind++) {
+                int which = kind;
+                Film film = new Film(access(motion, kind == 0, false)).toTransit(8, Watch.NOTHING);
+                film.told(State.DROPPING_OUT, DropCause.POWER_LOST, 1, .5);
+                film.silence(2, (f, now) -> worst[which] = Math.max(worst[which], f.distress));
+            }
+            assertTrue(worst[0] <= .5, "it does not break up: " + worst[0]);
+            assertTrue(motion || worst[1] == 2, "for everyone else it does: " + worst[1]);
+        }
+    }
+
     @Test
     void aWarpThatIsStoodDownFadesAndIsGone() {
         for (State state : List.of(State.CHARGING, State.ENGAGING)) {
