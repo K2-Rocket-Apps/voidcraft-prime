@@ -111,6 +111,24 @@ A newly tracked ship still streams its shipyard chunks and compiles its meshes. 
 the observer's block and mesh counts when investigating a missing hull. The
 [two-client regression](../verification/issue-791-warp-hull/README.md) gives the reproduction and commands.
 
+## What it looks like from outside
+
+Anyone in the same dimension within 16 km who is not aboard her sees it too. As her field fills, a cage of dark glass
+blocks comes together round her; it fits her, whether she is a runabout or the Cosco. At ENGAGE a square of light opens
+ahead of her, the cage draws in, goes dark for a moment, and she is fired through the square as a bar of light. Two
+square fronts go out from where she was, and her blocks fly off and cool. An arrival is told three seconds ahead: the
+square opens where she will come out, the shot comes through it, and she is there. An emergency is red, and its blocks
+are crooked. Come near halfway, or step off her, and you see it from where it has got to.
+
+If the warp is aborted, or she is deleted, the blocks fade. A cloaked or camouflaged ship is never shown, and one that
+hides while her cage stands takes it with her. The accessibility settings change it as they change the inside: **reduced
+motion** fades her into the light with no shot, no fronts and no shake; **reduced flash** has no flash; **colour-safe**
+is blue and yellow. Fast graphics and viewscreens draw fewer blocks, and with an Iris shader pack the blocks are plain
+coloured faces.
+
+Valkyrien Skies sends a ship to a client only within `shipLoadDistance` (128 m unless the operator raises it), so from
+farther off the cage and the shot are seen but her hull is not. See ADR-0171 Amendment 9.
+
 ## Hazards
 
 Each lane can hold hazards (`data/voidcraft/warp/hazards.json`; an operator's `<world>/voidcraft/warp-hazards.json`
@@ -151,3 +169,6 @@ cannot read is set aside and warp is held off for that run. Client switches: `-D
 - `verification/warp-visuals/capture.sh` (Xvfb, one real client; `WARP_VISUALS_UI=1` gives every order through the
   panels): stills and film of the bridge, the tunnel, the drop-out, the departure seen from outside, the panels and the
   star map. Run nothing else under Gradle meanwhile.
+- `python3 verification/warp-visuals/outside.py <name>` (Xvfb, a dedicated server and one real client): warps seen from
+  outside, at several distances, of a small ship and a large one, two at once, over a planet, from inside the cage and
+  joined halfway. The same Gradle rule.

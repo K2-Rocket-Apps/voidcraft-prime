@@ -106,7 +106,8 @@ record as the effect, so a crash replays it from what was saved. Each shipped la
 `voidcraft:warp_state` carries one ship's `Warp.Progress` to her own crew only (state, refusal, drop cause, the two
 system names, field, coil heat, lane run, ETA, the arming checklist, heading), at most 4 a second and on change; it
 names no coordinate. Since Amendment 7 it names the ship and says whether the player is aboard her.
-`voidcraft:warp_event` (DEPART, ARRIVE, DROP_OUT) goes to everyone else within 16 km;
+`voidcraft:warp_event` (DEPART, ARRIVE, DROP_OUT; since Amendment 9 also the wait for each) goes to everyone else
+within 16 km;
 TURBULENCE goes to her crew only. `WarpCodec` is versioned, bounded and refuses trailing bytes. `NavMapView` (wire
 version 2) gains the ships her crew's sensors hold, where their positions and IFF are disclosed.
 
@@ -115,7 +116,8 @@ version 2) gains the ships her crew's sensors hold, where their positions and IF
 Everything the client draws or plays follows a received record or event; nothing predicts. The crew see the HUD strip,
 the spin-up stretch, the tunnel in the sky pass (through every window, on the viewscreen's hull camera), a flash at
 the jump and the drop-out, the turbulence shudder, the warp panel (Helm's NAV page, Engineering, the Captain's W), and
-hear seven synthesised cues (`scripts/render-warp-sounds.py`). Observers see the bubble's flash, ring and streak.
+hear seven synthesised cues (`scripts/render-warp-sounds.py`). Observers see the bubble's flash, ring and streak
+(replaced in Amendment 9).
 Look-to-pick (the Sight key, Right Shift by default) brackets the body in view and opens the Helm's star map on it; the map shows her contacts, a selected
 body's painted cube turning, and GO THERE. `-Dvoidcraft.warp.visuals=off` and `-Dvoidcraft.warp.tunnel=off` turn the
 visuals off for a frame-time comparison; reduced motion, reduced flash and the colour-safe palette are honoured.
@@ -352,6 +354,65 @@ Tests: `WarpAudienceTest`, `WarpCrewTest`, `WarpHullsTest`, `WarpLeavingTest`, `
 spin-up and in transit, entering warp in a boat, and the ship deleted in transit
 (`verification/warp-crew/README.md` has the runs and what they showed).
 
+## Amendment 9 (2026-12-22): Boreshot, a warp seen from outside
+
+The bubble, the ring and the streak an observer saw (`WarpEventEffects`) are gone. What they see now is the outside of
+Amendment 8's gun: a cage of dark glass blocks comes together round the ship as her field fills, a square door opens
+ahead of her, the cage draws in and goes dark, and she is fired through it as a bar of light. Two square fronts go out
+from where she was, and the blocks fly off and cool. An arrival is the same the other way round: the door opens first,
+the shot comes out of it, and she is there. The numbers are the approved prototype's (`src/outside.js` in
+`verification/warp-visuals/prototype/index.html`), and `WarpOutsideConductorTest` holds the game to them.
+
+- **The server tells what can be seen, and to whom (`WarpOnlookers`).** Everyone in her dimension within 16 km who is
+  not aboard her (Amendment 7's rule), at most eight ships each, the nearest. `voidcraft:warp_event` is version 2. In
+  place of a point, a radius and a heading it carries her box, how she lies and how she moves, a number for the picture,
+  whether it is an emergency, and how far on it is; and it has four new kinds: `FORMING` (with how full her field is),
+  `SPINNING_UP`, `OPENING` (three seconds before she comes out) and `OVER`. A wait is told again every five ticks. So
+  someone who logs in, comes near or steps off her halfway sees the picture from where it has got to. The number is
+  random and means nothing; no event names a ship. Version 1 is still read.
+- **A hidden ship is never shown.** Nobody is told of a cloaked or camouflaged ship's cage, shot, door or arrival. If
+  she hides while it is on, everyone who was watching is told `OVER` on that tick. The only thing left standing is the
+  shot of a departure that was seen: where she was, once she has gone, is not a secret of hers.
+- **It fits the ship.** `WarpOutsideConductor` scales the prototype's cage (made for a hull 86 m wide, 92 m high and
+  300 m long) to her own box and turns it with her: a runabout gets a small cage, the Cosco a very large one, and a flat
+  or a stubby hull keeps the shape. It goes with her while she moves. If she is gone before it is over (deleted, warp
+  aborted, the server silent for two seconds) the blocks fade out where they are.
+- **She is gone at the shot.** The engine takes a hull off a client some time after the server moved the ship, 3.4 s for
+  the Bastion here, and she would be seen whole in the middle of her own shot. `ShotAwayHulls` finds the hull that
+  stands where the event says one was fired from, by its place and its box, and `VsShipHide` (ADR-0148) keeps it out of
+  the picture until the engine has taken it, or until the picture is over. The event still names no ship.
+- **One buffer, moved on the graphics card.** The cage is 1,792 blocks in one static buffer whose only data is each
+  corner and the number of its block; `warp_cubes` works out where each block is from that number and the clock, and
+  nothing is made or uploaded per frame. Seen from so far that a block is under three pixels, on a viewscreen
+  and with Fast graphics it is 804 blocks. The door, the fronts, the bar of light and the glare are at most eight shapes
+  a ship (`warp_cards`). `warp_shine` adds the shot's light to the hulls near it, for at most two ships at once, only
+  while it is bright; not on viewscreens and not with Fast graphics.
+- **It is part of the world.** Drawn after blocks and entities and before glass, with the depth test: a hull in front of
+  it hides it, and it can be seen through a window, from the cage itself and on every viewscreen. A big ship's door is
+  kilometres ahead; what lies past half of what the game draws is drawn nearer at the same place on the screen, so
+  nothing is cut off.
+- **A shot near by shakes the view**, a third of a degree at the most, less with distance, through the same hook as
+  weapon shocks. Not with reduced motion or reduced shake.
+- **The settings.** Reduced motion: no shot, no bar and no fronts; she and her cage fade into the light and out of it.
+  Reduced flash: no flash and no glare, and the light comes up slowly. Colour-safe: blue and yellow, and an emergency
+  keeps its broken, crooked blocks. With an Iris shader pack the blocks and the light are plain coloured faces
+  (`OutsidePlain`, at most 6,000), through the game's own shader.
+- **Sound.** Only a shot that has just happened is heard (`WarpClient`): someone who comes to see it late, or a wait
+  that is told again, plays nothing.
+
+Lumen has no tool for this: it is only a picture, and no console shows or controls it. `-Dvoidcraft.warp.visuals=off`
+turns it off; `-Dvoidcraft.warp.sky=plain` draws the shader-pack version without a pack.
+
+What still falls short, plainly.
+
+- Valkyrien Skies sends a ship to a client only within `shipLoadDistance` (128 m unless the operator raises it). Farther
+  off the cage, the shot and the fronts are seen, but not the ship in them. After an arrival her hull comes in as fast
+  as its chunks are sent and built, which can be after the flash.
+- The shot's light on hulls throws no shadows. A planet does not hide a ship behind it: planets are drawn as sky.
+- With Fabulous graphics the mark that tells the sunlight pass "this is lit already" may be lost, and the blocks are
+  then shaded once more by the sun.
+- Nobody has measured it on a graphics card yet.
+
 ## Consequences
 
 - A warp costs two native moves and the chunks prepared for her; the space between systems is never loaded.
@@ -369,6 +430,9 @@ spin-up and in transit, entering warp in a boat, and the ship deleted in transit
   `WarpCodecTest`, `WarpVisualsTest`, `WarpCuesTest`, `WarpCoilFittingTest`, `WarpPreparationTest`,
   `WarpHazardHookTest`, `WarpHazardCatalogTest`, `NavMapCodecTest`, `CelestialSightingTest`, `WarpEmergencyTest`,
   `WarpPaletteTest`, and Amendment 7's `WarpAudienceTest`, `WarpCrewTest`, `WarpHullsTest` and `WarpLeavingTest`.
+- Unit, Amendment 9: `WarpOnlookersTest`, `WarpCodecTest`, `WarpOutsideConductorTest`, `OutsideCubesTest`,
+  `OutsideViewTest`, `OutsidePlainTest`, `ShotAwayHullsTest` and `WarpOutsideShaderResourceTest`. Live:
+  `verification/warp-visuals/outside.py`.
 - Live: `verification/issue-43-warp/live/warp_live.py` (a dedicated server, the Endeavour, Sol to Alpha Centauri) and
   `verification/warp-visuals/capture.sh` (a real client under Xvfb; `WARP_VISUALS_UI=1` gives every order through the
   panels' keys).

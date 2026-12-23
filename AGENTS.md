@@ -1089,6 +1089,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   The emergency override (ADR-0171 Amendment 5) is `/warp emergency`, the panels' held EMERGENCY WARP key, Lumen's
   `warp_emergency` and `/voidcraftdev warp <ship> emergency`. The tunnel and screen effects (Amendment 6) are
   prototyped in `verification/warp-visuals/prototype/index.html`, which opens in a browser.
+- **A warp seen from outside** (ADR-0171 Amendment 9): `WarpOnlookers` says who is told what, and never of a hidden ship;
+  `WarpOutsideConductor` makes every number and `WarpOutsideRenderer` draws it from one static buffer.
+  `python3 verification/warp-visuals/outside.py <name>` is its real-client check with pictures at held moments (`--mods
+  <folder>` for Sodium and Iris jars); run nothing else under Gradle meanwhile.
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
