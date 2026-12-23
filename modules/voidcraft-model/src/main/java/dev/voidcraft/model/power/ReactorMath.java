@@ -37,6 +37,31 @@ public final class ReactorMath {
             int declaredCapacityWatts,
             int utilizedWatts,
             boolean flushRequested) {
+        return tick(state, profile, declaredCapacityWatts, utilizedWatts, flushRequested, 0);
+    }
+
+    /**
+     * Advances one reactor by one tick, adding heat that arrived from outside the reactor.
+     *
+     * <p>The external term is part of {@code heatIn}, so the conservation identity still holds
+     * and the existing cooling loop, coolant boil, and auto-scram reject it. Zero is the
+     * five-argument path.
+     *
+     * @param state the state at the start of the tick
+     * @param profile the reactor's tuning profile
+     * @param declaredCapacityWatts the node's declared capacity
+     * @param utilizedWatts watts of this reactor's output the allocation actually used
+     * @param flushRequested whether an admitted coolant-flush command targets this tick
+     * @param ambientHeat heat the hull delivered this tick; not negative
+     * @return the successor state and every derived flow
+     */
+    public static ReactorTick tick(
+            ReactorState state,
+            ReactorProfile profile,
+            int declaredCapacityWatts,
+            int utilizedWatts,
+            boolean flushRequested,
+            int ambientHeat) {
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(profile, "profile");
         if (declaredCapacityWatts < 0) {
@@ -46,6 +71,9 @@ public final class ReactorMath {
         if (utilizedWatts < 0) {
             throw new IllegalArgumentException(
                     "utilized watts must not be negative, got " + utilizedWatts);
+        }
+        if (ambientHeat < 0) {
+            throw new IllegalArgumentException("ambient heat must not be negative, got " + ambientHeat);
         }
 
         int requested = requestedWatts(state, profile, declaredCapacityWatts, utilizedWatts);
@@ -76,6 +104,7 @@ public final class ReactorMath {
             heatIn = Math.addExact(heatIn, profile.idleHeatPerTick());
         }
         heatIn = Math.addExact(heatIn, state.decayHeatPerTick());
+        heatIn = Math.addExact(heatIn, ambientHeat);
         int removalCapacity = removalCapacity(state, profile);
         int pool = Math.addExact(state.heat(), heatIn);
         int removed = Math.min(pool, removalCapacity);

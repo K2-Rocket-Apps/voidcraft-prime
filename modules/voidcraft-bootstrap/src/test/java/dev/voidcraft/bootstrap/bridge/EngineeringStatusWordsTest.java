@@ -110,6 +110,12 @@ class EngineeringStatusWordsTest {
             BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CLOSED, BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OVERRIDES,
             BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS, BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CANDIDATES,
         };
+        // ADR-0180: the environment words follow, one block.
+        int own = indices.length;
+        indices = java.util.Arrays.copyOf(indices, own + dev.voidcraft.model.environment.EnvironmentReadout.WORDS);
+        for (int word = 0; word < dev.voidcraft.model.environment.EnvironmentReadout.WORDS; word++) {
+            indices[own + word] = BridgeStationBlockEntity.ENG_IDX_ENVIRONMENT + word;
+        }
         assertEquals(indices.length, java.util.Arrays.stream(indices).distinct().count(), "no two words collide");
         assertEquals(BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE, indices.length);
         for (int index : indices) {
@@ -235,6 +241,32 @@ class EngineeringStatusWordsTest {
         assertEquals(0, scrammed[BridgeStationBlockEntity.ENG_IDX_UTILIZED]);
         assertEquals(0, scrammed[BridgeStationBlockEntity.ENG_IDX_CEILING]);
         assertTrue(scrammed[BridgeStationBlockEntity.ENG_IDX_ALARM_CAUSE] >= 0);
+    }
+
+    @Test
+    @DisplayName("a hull with no reactor still shows her alert level beside the environment words")
+    void reactorlessHullKeepsHerAlertLight() {
+        ShipKey ship = admit(7);
+        run(ship, 1);
+        dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.installEnvironmentViews(key -> Optional.of(
+                new dev.voidcraft.model.environment.EnvironmentReadout(1.0, 1.0, 1_000, 20.0, 12.0, 0L, false,
+                        29.0, 24.0, 0, 0, dev.voidcraft.model.environment.ThermalBand.WARM,
+                        dev.voidcraft.model.environment.RadiationBand.CLEAR, Optional.empty())));
+        try {
+            PropulsionSystem propulsion = new PropulsionSystem(components);
+            BridgeStatusSourceImpl alerted = new BridgeStatusSourceImpl(reactors,
+                    new HelmSystem(propulsion, new PropulsionCommands(propulsion, components)), components,
+                    new BridgeAlertSystem(reactors)
+                            .withConditionLevel(key -> dev.voidcraft.model.bridge.AlertLevel.CRITICAL),
+                    new KnowledgeLedger(KnowledgeBudget.PATROL, DecayPolicy.DEFAULT),
+                    new TargetDesignationRegistry());
+            int[] words = alerted.engineeringStatus(ship).orElseThrow();
+            assertEquals(1, words[BridgeStationBlockEntity.ENG_IDX_ENVIRONMENT]);
+            assertEquals(dev.voidcraft.model.bridge.AlertLevel.CRITICAL.ordinal(),
+                    words[BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT]);
+        } finally {
+            dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.uninstall();
+        }
     }
 
     @Test

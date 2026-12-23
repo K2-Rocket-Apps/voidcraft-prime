@@ -78,7 +78,8 @@ public record ShipSystemsProjection(
         int damagedBlocks,
         ShieldColour shieldColour,
         int destroyedBlocks,
-        Optional<SystemsHullDefense> defense) {
+        Optional<SystemsHullDefense> defense,
+        Optional<SystemsEnvironment> environment) {
 
     /**
      * A projection with no hull defense, as before ADR-0158.
@@ -101,7 +102,35 @@ public record ShipSystemsProjection(
             int destroyedBlocks) {
         this(types, components, omittedComponents, shields, power, reactors, omittedReactors, compartments,
                 omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks, shieldColour, destroyedBlocks,
-                Optional.empty());
+                Optional.empty(), Optional.empty());
+    }
+
+    /** This projection with the hull's defenses and no environment (the form before ADR-0180). */
+    public ShipSystemsProjection(List<String> types, List<SystemsComponentRow> components, int omittedComponents,
+            List<SystemsShieldFace> shields, SystemsPowerSummary power, List<SystemsReactorRow> reactors,
+            int omittedReactors, List<SystemsCompartmentRow> compartments, int omittedCompartments,
+            List<BlockCell> breaches, int omittedBreaches, List<SystemsHullDamage> damage, int damagedBlocks,
+            ShieldColour shieldColour, int destroyedBlocks, Optional<SystemsHullDefense> defense) {
+        this(types, components, omittedComponents, shields, power, reactors, omittedReactors, compartments,
+                omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks, shieldColour, destroyedBlocks,
+                defense, Optional.empty());
+    }
+
+    /**
+     * This projection with the environment around the hull (ADR-0180).
+     *
+     * @param around the environment words, or empty
+     * @return the projection
+     */
+    public ShipSystemsProjection withEnvironment(Optional<SystemsEnvironment> around) {
+        return new ShipSystemsProjection(types, components, omittedComponents, shields, power, reactors,
+                omittedReactors, compartments, omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks,
+                shieldColour, destroyedBlocks, defense, around);
+    }
+
+    /** As {@link #withEnvironment(Optional)}. */
+    public ShipSystemsProjection withEnvironment(SystemsEnvironment around) {
+        return withEnvironment(Optional.of(around));
     }
 
     /**
@@ -185,6 +214,7 @@ public record ShipSystemsProjection(
         Objects.requireNonNull(damage, "damage");
         Objects.requireNonNull(shieldColour, "shieldColour");
         Objects.requireNonNull(defense, "defense");
+        Objects.requireNonNull(environment, "environment");
         requireRange(destroyedBlocks, 0, MAXIMUM_COUNT, "destroyedBlocks");
         types = List.copyOf(types);
         components = List.copyOf(components);
