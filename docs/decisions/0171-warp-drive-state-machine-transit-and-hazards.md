@@ -402,11 +402,11 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   The pack may still lay its own clouds or bloom on top. The room pass is left out there and with Fast graphics. The
   light map carries a little of the bore's two colours instead, the same all over her rooms; a shader pack may light
   them in its own way.
-- **What it costs is bounded.** One full-screen pass, 46 wall steps a pixel at the most, 18 with Fast; the smoothing of
-  slow slanted edges is a second pass of at most nine reads a pixel, only in transit, and not with Fast. The plain bore
-  is at most 4,000 quads, worked out on the processor for each picture. No object is made per frame. Buffers, the light volume and the targets are freed on a
-  resource reload and on disconnect, and every OpenGL state a pass changes is put back. Nobody has measured it on a
-  graphics card yet.
+- **What it costs is bounded.** One full-screen pass, 46 wall steps a pixel at the most, 18 with Fast; the smoothing
+  of slow slanted edges is a second pass of at most nine reads a pixel, only in transit, and not with Fast. The plain
+  bore is at most 4,000 quads, worked out on the processor for each picture. No object is made per frame. Buffers, the
+  light volume and the targets are freed on a resource reload and on disconnect, and every OpenGL state a pass changes
+  is put back. Nobody has measured it on a graphics card yet.
 - **The switches stay.** `-Dvoidcraft.warp.tunnel=off` turns the bore, its light, the shake and the kick off and leaves
   the strip and the sounds; `-Dvoidcraft.warp.visuals=off` turns off everything that is drawn.
   `-Dvoidcraft.warp.sky=plain` draws the shader-pack version without a pack, to look at it.
