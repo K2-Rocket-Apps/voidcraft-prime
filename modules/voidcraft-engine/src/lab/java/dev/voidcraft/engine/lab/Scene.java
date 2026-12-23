@@ -78,6 +78,17 @@ public record Scene(String title, MaterialTable table, RegionConfig config, List
                 ground, groundTop, outside, steps);
     }
 
+    /** The same scene, with everything in it flying along at one steady speed. It must be in open space. */
+    public Scene flying(WorldVector speed) {
+        if (groundTop != Integer.MIN_VALUE) {
+            throw new IllegalArgumentException(title + " is not in open space");
+        }
+        return new Scene(title + ", all flying at " + speed.length() + " m/s", table, config, bodies.stream()
+                .map(body -> new LabBody(body.name(), body.kind(), body.hull(), body.motion().moving(
+                        body.motion().velocity().plus(speed)), body.struts())).toList(),
+                meetings, ground, groundTop, outside, steps);
+    }
+
     /**
      * Several crashes in one region, the first where it was and each of the others a kilometre and a half further along
      * x. Their bodies get the number of their scene in front of their names. All of them must be in open space.
