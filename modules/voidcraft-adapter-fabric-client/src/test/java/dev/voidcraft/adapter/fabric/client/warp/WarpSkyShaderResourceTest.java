@@ -227,6 +227,37 @@ class WarpSkyShaderResourceTest {
     }
 
     /**
+     * The numbers are the ceiling of the Endeavour's bridge, read from a real client's pictures: her plates are 43 of
+     * 255 and the seams between them 13 with no warp, and in transit the light map leaves a third of that.
+     */
+    @Test
+    @DisplayName("the bore's light is seen on her dark plates too, and the seams between them stay dark")
+    void lifted() throws IOException {
+        String shader = read("warp_room.fsh");
+        double plate = lit(shader, 43 * .32, 1.45);
+        double seam = lit(shader, 13 * .32, 1.45);
+        assertTrue(plate > 27, "a plate far from the screen: " + plate);
+        assertTrue(plate / seam > 2.5, "it stands out from its seams: " + plate / seam);
+        double near = lit(shader, 57 * .35, 6);
+        assertTrue(near > 57 && near < 90, "a plate of the floor near the screen: " + near);
+        assertEquals(lit("", 128, 5), lit(shader, 128, 5), 4, "what is bright by itself gets no more");
+        assertTrue(shader.contains("+ LIFT * (1.0 - open) / (most + DARK)"), "what lit() works out, indoors");
+    }
+
+    /** One grey as the shader's last lines leave it, 0 to 255, by the numbers it has: none of them is no lift at all. */
+    private static double lit(String shader, double grey, double glow) {
+        double own = Math.pow(grey / 255, 2.2);
+        double added = own * glow * (1 + number(shader, "LIFT") / (own + number(shader, "DARK") + 1e-9));
+        added /= 1 + .6 * added;
+        return 255 * Math.pow(own + added * (1 - own), 1 / 2.2);
+    }
+
+    private static double number(String shader, String name) {
+        Matcher found = Pattern.compile("const float " + name + " = ([0-9.]+);").matcher(shader);
+        return found.find() ? Double.parseDouble(found.group(1)) : 0;
+    }
+
+    /**
      * The four places the game itself is touched: the light map, the view's tilt, the field of view and the far plane.
      * That the hooks in them are reached is {@link WarpHooksTest}'s.
      */
