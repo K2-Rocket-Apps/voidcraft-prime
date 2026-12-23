@@ -35,12 +35,15 @@ def main(arguments):
                 for env in flight.ENVIRONMENTS.values():
                     if env not in ours["environments"]:
                         raise flight.BadRecording(f"{ours['ship']} was not recorded in {env}, so she cannot be judged")
-                found = flight.compare(ours, flight.load(other))
+                theirs = flight.load(other)
+                found = flight.compare(ours, theirs)
             except flight.BadRecording as bad:
                 print(f"UNUSABLE {bad}")
                 worst = 2
                 continue
             once = ", and the baseline flew her once" if flight.flown_once(ours) else ""
+            apart = [" ".join(each) for each in flight.apart(ours, theirs)]
+            once += f"; begun differently, so not compared: {', '.join(apart)}" if apart else ""
             if found:
                 print(f"DIFFERS {ours['ship']}: {len(found)} beyond the measured scatter{once}")
                 for difference in found:

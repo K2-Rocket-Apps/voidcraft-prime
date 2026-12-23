@@ -595,7 +595,7 @@ class ComparingTwoRecordings(unittest.TestCase):
 
     def test_a_ship_that_comes_level_later_after_a_turn(self):
         found = self.differences(fleet(swinging())[0])
-        # The turns after it begin elsewhere and cannot be compared, so the first one that leaves her leaning must say so.
+        # The turns after it begin elsewhere and cannot be compared, so the first that leaves her leaning must say so.
         self.assertIn(("space", "pitch_up.all_stop_lean"), found)
         self.assertRegex(str(found[("space", "pitch_up.all_stop_lean")]), r"0\.\d+ -> 1[0-9]\.\d+ deg ")
 

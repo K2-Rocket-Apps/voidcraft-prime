@@ -56,6 +56,9 @@ STEADY = (2.0, 0.02)  # she has settled when her velocity changed by less than t
 # She is level when she leans and turns by less than this. Every ship that holds her attitude begins a push within half
 # a degree and 0.2 deg/s, and a turn within 11 degrees and 2.5 deg/s; one that tumbles is far beyond both.
 LEVEL = (15.0, 3.0)   # degrees, degrees a second
+# A turn told to her while she swings back from the one before is not the turn she makes from rest: the Endeavour rolls
+# at 7 deg/s then, not 13. How far she has swung depends on what the recorder did for the other ships meanwhile.
+ALIKE = (1.5, 2.0)    # degrees, degrees a second: two turns that begin closer than this began alike
 TUMBLED = 30.0        # seconds of turning faster than that, after which nobody waits for her to settle
 CLEAR = 60.0          # metres every ship is lifted off her pad before she flies
 
@@ -101,8 +104,11 @@ for _turn in TURNS:
     MEASURES[_turn + ".time_to_rate"] = "time"
     if not _turn.startswith("yaw"):
         MEASURES[_turn + ".held_angle"] = "angle"
+    MEASURES[_turn + ".all_stop_lean"] = "angle"
+    MEASURES[_turn + ".all_stop_rate"] = "rate"
 # Near nothing by design, so their scatter is an amount and not a share of the value.
-ABSOLUTE = {"hover.drift"} | {_stop + "_speed_left" for _stop in STOPS}
+ABSOLUTE = ({"hover.drift"} | {_stop + "_speed_left" for _stop in STOPS}
+            | {_turn + _left for _turn in TURNS for _left in (".all_stop_lean", ".all_stop_rate")})
 
 # How often one number of a ship that did not change may be called different. A whole fleet is about 3,000 numbers, so
 # this is one false alarm in ten comparisons of all of it.
@@ -466,8 +472,12 @@ def measure(flight):
 
 def _flying(flight, legs, seconds):
     """What a ship that is off the ground does, but for the pushes and turns she was not level for."""
+    first = {leg.name: legs[leg.name][0][1] for leg in PROGRAMME}
+    for before, turn in zip(TURNS, list(TURNS)[1:]):
+        if turn not in flight.levelled:  # another ship may have been looked after since, and a swing is not a tumble
+            first[turn] = legs[before + "_stop"][-1][1]
     # The recorder looked at her a moment before the order, so a ship it left alone can be a little past the limit.
-    level = {leg.name: is_level(legs[leg.name][0][1], slack=4 / 3) for leg in PROGRAMME}
+    level = {leg: is_level(sample, slack=4 / 3) for leg, sample in first.items()}
     found = {"keeps_level": int(not flight.levelled
                                 and all(level[name] for name in ("hover", *TURNS, *PUSHES, "forward_again")))}
     for name, (axis, sign) in PUSHES.items():
@@ -505,6 +515,9 @@ def _flying(flight, legs, seconds):
         found[name + ".rate"] = rate
         if rate > math.degrees(0.001):
             found[name + ".time_to_rate"] = _first(rates, lambda v: v - 0.9 * rate)
+        stopped = legs[name + "_stop"][-1][1]
+        found[name + ".all_stop_lean"] = max(abs(stopped.pitch), abs(stopped.roll))
+        found[name + ".all_stop_rate"] = turning(stopped)
     return found
 
 
@@ -602,12 +615,43 @@ def ticks_a_second(flight):
     return [round(min(paces), 2), round(max(paces), 2)]
 
 
+def _begun(flights):
+    """How she leant and turned as each turn began, the mean of the flights: {turn: [pitch, roll, degrees a second]}.
+
+    A turn that they did not begin alike is left out.
+    """
+    starts = {turn: [(first.pitch, first.roll, turning(first)) for first in (f.legs[turn][0] for f in flights)]
+              for turn in TURNS}
+    return {turn: [round(statistics.fmean(each), 2) for each in zip(*found)] for turn, found in starts.items()
+            if all(_alike(found[0], each) for each in found)}
+
+
+def _alike(one, other):
+    return all(abs(a - b) <= most for a, b, most in zip(one, other, (ALIKE[0], ALIKE[0], ALIKE[1])))
+
+
+def _flew(here):
+    return "hover.drift" in here["measurements"]
+
+
+def apart(base, other):
+    """The turns the two cannot be compared in, because she did not begin them alike, as [(environment, turn)].
+
+    That hides no ship that stops a turn differently: the turn before then ends with another lean or rate.
+    """
+    return [(env, turn) for env in ENVIRONMENTS.values()
+            for ours, theirs in [[made["environments"].get(env) for made in (base, other)]]
+            if ours and theirs and _flew(ours) and _flew(theirs)
+            for turn in TURNS if not (turn in ours["begun"] and turn in theirs["begun"]
+                                      and _alike(ours["begun"][turn], theirs["begun"][turn]))]
+
+
 def recording(ship, flights, sources=(), least=2):
     """One ship's recording from two or more flights in each environment.
 
     A measurement only some repeats could make, such as the time to stop of a ship that stopped once, is not a
-    property of the ship, and neither is a yes that is sometimes a no: they are listed under `unrepeatable`, and
-    nothing is compared with them.
+    property of the ship, and neither is a yes that is sometimes a no, or a turn she did not begin alike each time:
+    they are listed under `unrepeatable`, and nothing is compared with them.
 
     :param sources: what to say of where each flight's samples are kept
     :param least: how many flights in each environment are enough. With one there is no scatter, and nothing may be
@@ -630,10 +674,14 @@ def recording(ship, flights, sources=(), least=2):
         here = made["environments"][ENVIRONMENTS[env]] = {
             "helm": helms[0], "boots": boots,
             "blocks_counted": all(flight.counted for flight in flights if flight.env == env),
-            "measurements": {}, "unrepeatable": {}}
+            "begun": {}, "measurements": {}, "unrepeatable": {}}
+        if all("hover.drift" in m for m in measured):
+            here["begun"] = _begun([flight for flight in flights if flight.env == env])
         for name in MEASURES:
             values = [round(m[name]["value"], 6) for m in measured if name in m]
-            if len(values) == len(measured) and not (MEASURES[name] == "answer" and len(set(values)) > 1):
+            turn = name.partition(".")[0]
+            if len(values) == len(measured) and not (MEASURES[name] == "answer" and len(set(values)) > 1) and (
+                    turn not in TURNS or turn in here["begun"]):
                 here["measurements"][name] = _summary(name, values, 0.0, len(boots) - 1)
             elif values:
                 here["unrepeatable"][name] = values
@@ -788,14 +836,14 @@ def compare(base, other):
                  if m["spread"] or m["fleet_scatter"]]
     if len(too_scattered(base)) > len(scattered) / 2:
         raise BadRecording(f"{base['ship']}: her spread rests on too few repeats, so nearly anything would match")
-    found = []
+    found, differently = [], apart(base, other)
     for env in ENVIRONMENTS.values():
         ours, theirs = (made["environments"].get(env, {"measurements": {}, "unrepeatable": {}})
                         for made in (base, other))
         if ours.get("helm") and theirs.get("helm") and ours["helm"] != theirs["helm"]:
             raise BadRecording(f"not comparable: in {env} her helm is {ours['helm']} against {theirs['helm']}")
         for name in MEASURES:
-            if name in ours["unrepeatable"]:
+            if name in ours["unrepeatable"] or (env, name.partition(".")[0]) in differently:
                 continue
             a, b = ours["measurements"].get(name), theirs["measurements"].get(name)
             if a and not b:
