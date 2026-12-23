@@ -493,8 +493,9 @@ the shot comes out of it, and she is there. The numbers are the approved prototy
   weapon shocks. Not with reduced motion or reduced shake. The hook (`GameRendererFlakKickMixin`) used to stand on the
   last line of `GameRenderer.bobHurt`, which the game reaches only for a player who is being hurt: nobody else ever
   felt this shake, nor the crew's (Amendment 8), nor a flak cannon's kick, nor a crash (Issue #684). It now runs on
-  every way out of that method, once a frame, and `ViewShakeHookTest` holds it to the game's own code. So those two
-  older shakes are felt for the first time too.
+  every way out of that method, once each time (the game calls it for the view and again for the hand), and
+  `ViewShakeHookTest` holds it to the game's own code. So those two older shakes, which follow the same settings, are
+  felt for the first time too.
 - **The settings.** Reduced motion: no shot, no bar and no fronts; she and her cage fade into the light and out of it.
   Reduced flash: no flash and no glare, and the light comes up slowly. Colour-safe: blue and yellow, and an emergency
   keeps its broken, crooked blocks. With an Iris shader pack the blocks and the light are plain coloured faces
