@@ -61,7 +61,7 @@ class WarpRoomLightTest {
     void asDarkAsThePicture() {
         WarpConductor.Frame frame = at(WarpVisuals.Stage.TRANSIT, 12);
         assertTrue(green(WarpRoomLight.texel(GREY, 0, 0, frame)) < 0x2C, "unlit");
-        assertTrue(green(WarpRoomLight.texel(GREY, 15, 0, frame)) < 0x50, "under a lamp");
+        assertTrue(green(WarpRoomLight.texel(GREY, 15, 0, frame)) < 0x3A, "under a lamp");
         assertEquals(1, WarpRoomLight.left(at(WarpVisuals.Stage.NONE, 0), 0), "and with no warp it is all there");
         assertEquals(.28, WarpRoomLight.left(frame, 0), .02);
     }
