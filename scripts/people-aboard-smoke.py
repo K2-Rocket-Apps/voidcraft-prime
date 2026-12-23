@@ -172,21 +172,30 @@ def main() -> int:
         for path, before in saved.items():
             path.write_bytes(before)
 
-    text = log.read_text(encoding="utf-8", errors="replace")
-    lines = [found.group(1) for found in re.finditer(r"(PEOPLE .*)", text)]
+    lines, problems = judge(log.read_text(encoding="utf-8", errors="replace"), wanted(options.side, cases), timed_out)
     print("\n".join(lines))
-    wanted = [f"PEOPLE {case} BEGIN" for case in cases] if server else ["PEOPLE 16 boulder BEGIN"]
+    passed = sum(" PASS " in line for line in lines)
+    print(f"{passed} passed, {len(problems)} failed; log {log}")
+    for problem in problems:
+        print("  " + problem)
+    return 1 if problems or not passed else 0
+
+
+def wanted(side: str, cases: list[str]) -> list[str]:
+    """What a run must have started."""
+    return [f"PEOPLE {case} BEGIN" for case in cases] if side == "server" else ["PEOPLE 16 boulder BEGIN"]
+
+
+def judge(text: str, wanted: list[str], timed_out: bool) -> tuple[list[str], list[str]]:
+    """The harness's own lines in a game's log, and what is wrong with them."""
+    lines = [found.group(1) for found in re.finditer(r"(PEOPLE .*)", text)]
     problems = [line for line in lines if re.match(r"PEOPLE (\S+ )?\S+ FAIL", line)]
     problems += [f"missing: {line}" for line in wanted if line not in lines]
     if "PEOPLE DONE" not in lines:
         problems.append("missing: PEOPLE DONE" + (" (timed out)" if timed_out else ""))
     if any("Mixin apply" in line and "failed" in line for line in text.splitlines()):
         problems.append("a mixin did not apply")
-    passed = sum(" PASS " in line for line in lines)
-    print(f"{passed} passed, {len(problems)} failed; log {log}")
-    for problem in problems:
-        print("  " + problem)
-    return 1 if problems or not passed else 0
+    return lines, problems
 
 
 if __name__ == "__main__":
