@@ -78,6 +78,7 @@ public final class WarpOutsideWitness {
     private static WarpOutsideConductor outside;
     private static Field shaders;
     private static Object keptShader;
+    private static GraphicsStatus graphicsAtStart;
     private static String list = "";
     private static long listTime = Long.MIN_VALUE;
     private static Marker stand;
@@ -225,7 +226,10 @@ public final class WarpOutsideWitness {
         if (!wanted.equals(from)) {
             AccessibilityHolder.set(wanted);
         }
-        GraphicsStatus graphics = parts.contains("fast") ? GraphicsStatus.FAST : GraphicsStatus.FANCY;
+        if (graphicsAtStart == null) {
+            graphicsAtStart = client.options.graphicsMode().get();
+        }
+        GraphicsStatus graphics = parts.contains("fast") ? GraphicsStatus.FAST : graphicsAtStart;
         if (client.options.graphicsMode().get() != graphics) {
             client.options.graphicsMode().set(graphics);
         }

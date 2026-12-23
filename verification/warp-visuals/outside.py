@@ -10,18 +10,20 @@ this is a frame time, and whether the pictures are any good is judged by looking
 A ship is built on a pad that stays behind when she goes, so the first warp of each is let go by and she is photographed
 from her second on, in open space.
 
-Steps (--steps, a comma list; the default is all but the last, and one that fails does not stop the others):
+Steps (--steps, a comma list; the default is all of them, and one that fails does not stop the others):
   endeavour  five warps between Sol and Alpha Centauri: emergency departure, departure, arrival held, arrival live
-  bastion    the same without the emergency for a 190 m hull; a Halcyon parked beside her is photographed as she goes
+  bastion    departure and arrival of a 190 m hull; a Halcyon parked beside her is photographed as she goes
   halcyon    the same for a 23 m hull; she has no coils of her own, so two are set under her with /setblock
-  pair       the Endeavour and the Halcyon go at once
+  pair       the Endeavour and the Halcyon go within half a second of each other
   planet     the Endeavour leaves from beside a planet
   rejoin     the client is closed and started again beside a ship that is ready to go
-  short      a few pictures of the Endeavour going and coming, for a run with --mods, and with --pack: that turns on a
-             shader pack of one pass that changes nothing, for the drawing that is used under one
+  cloak      a Strake cloaks with her field full: whoever watched is told it is over, and nobody of her shot
+  fabulous   a few pictures of the Endeavour going and coming with Fabulous graphics
+  sodium     the same with the jars of --mods, which should be Sodium and Iris
+  pack       the same with them, under a shader pack of one pass that changes nothing
 
 Usage: python3 verification/warp-visuals/outside.py <name> [--steps ...] [--display :84]
-                                                    [--mods <directory of jars>] [--pack]
+                                                    [--mods <directory of jars>]
 
 Evidence is written to build/reports/warp-outside/<name>/. The witness is copied into the client's sources for the
 compile and removed before anything is launched; run nothing else under Gradle in this checkout until "Launching" is
@@ -40,14 +42,13 @@ import time
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
-STEPS = ("endeavour", "bastion", "halcyon", "pair", "planet", "rejoin", "short")
+STEPS = ("endeavour", "bastion", "halcyon", "pair", "planet", "rejoin", "cloak", "fabulous", "sodium", "pack")
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("name", help="new directory name under build/reports/warp-outside")
-parser.add_argument("--steps", default=",".join(STEPS[:-1]))
+parser.add_argument("--steps", default=",".join(STEPS))
 parser.add_argument("--display", default=":84")
 parser.add_argument("--size", default="1280x720")
-parser.add_argument("--mods", type=Path, help="jars to put in the client's mods folder, such as Sodium and Iris")
-parser.add_argument("--pack", action="store_true", help="play under a shader pack; Iris has to be among --mods")
+parser.add_argument("--mods", type=Path, help="jars for the client's mods folder in the steps sodium and pack")
 options = parser.parse_args()
 if Path(options.name).name != options.name or options.name in ("", ".", ".."):
     parser.error("name must be a directory name")
@@ -174,21 +175,8 @@ def start_client():
     if not game.exists():
         game.mkdir()
         (game / "options.txt").write_text("renderDistance:8\nsimulationDistance:4\nmaxFps:60\ngamma:0.5\n"
-                                          "tutorialStep:none\nfovEffectScale:0.0\nbobView:false\n"
+                                          "graphicsMode:1\ntutorialStep:none\nfovEffectScale:0.0\nbobView:false\n"
                                           "soundCategory_master:0.0\n")
-        if options.mods:
-            shutil.copytree(options.mods, game / "mods", ignore=lambda _, names: [n for n in names
-                                                                                 if not n.endswith(".jar")])
-        if options.pack:
-            pack = game / "shaderpacks/nothing/shaders"
-            pack.mkdir(parents=True)
-            head = "#version 120\nvarying vec2 at;\n"
-            (pack / "final.vsh").write_text(
-                head + "void main() {\n    gl_Position = ftransform();\n    at = gl_MultiTexCoord0.xy;\n}\n")
-            (pack / "final.fsh").write_text(
-                head + "uniform sampler2D colortex0;\nvoid main() {\n    gl_FragColor = texture2D(colortex0, at);\n}\n")
-            (game / "config").mkdir(exist_ok=True)
-            (game / "config/iris.properties").write_text("enableShaders=true\nshaderPack=nothing\n")
         screen = subprocess.Popen(["Xvfb", options.display, "-screen", "0", options.size + "x24", "-nolisten", "tcp"],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         started.append(screen)
@@ -201,6 +189,41 @@ def start_client():
                                       LP_NUM_THREADS="3"))
     wait(server_log, WATCHER + " joined the game", 600, since)
     send(f"gamemode creative {WATCHER}")
+
+
+def stop_client():
+    global client
+    leaving, client = client, None
+    since = size(server_log)
+    leaving.terminate()
+    wait(server_log, WATCHER + " left the game", 60, since)
+    leaving.wait(timeout=60)
+
+
+def with_client(graphics=1, mods=False, pack=False):
+    """Closes the client and starts it again: Fancy (1) or Fabulous (2), with --mods or without, with a pack."""
+    stop_client()
+    settings = game / "options.txt"
+    text = re.sub(r"(?m)^graphicsMode:.*$", f"graphicsMode:{graphics}", settings.read_text("utf-8"))
+    settings.write_text(text, "utf-8")
+    shutil.rmtree(game / "mods", ignore_errors=True)
+    (game / "mods").mkdir()
+    if mods:
+        for jar in options.mods.glob("*.jar"):
+            shutil.copy(jar, game / "mods")
+    if pack:
+        shaders = game / "shaderpacks/nothing/shaders"
+        shaders.mkdir(parents=True, exist_ok=True)
+        head = "#version 120\nvarying vec2 at;\n"
+        (shaders / "final.vsh").write_text(
+            head + "void main() {\n    gl_Position = ftransform();\n    at = gl_MultiTexCoord0.xy;\n}\n")
+        (shaders / "final.fsh").write_text(
+            head + "uniform sampler2D colortex0;\nvoid main() {\n    gl_FragColor = texture2D(colortex0, at);\n}\n")
+    (game / "config").mkdir(exist_ok=True)
+    (game / "config/iris.properties").write_text(
+        f"enableShaders={'true' if pack else 'false'}\nshaderPack={'nothing' if pack else ''}\n")
+    start_client()
+    time.sleep(10)
 
 
 def send(command):
@@ -264,6 +287,14 @@ def charge(kind, destination, emergency=False):
         order(ship, "confirm")
 
 
+def came(hull, destination, since):
+    """Waits for her to come out, keeps where, and answers how many players were told."""
+    at = wait(server_log, rf"WARP-EVENT ship=ship#{hull['id']} kind=ARRIVE at=WorldPoint\[x=(\S+), y=(\S+), z=(\S+)\]"
+              r" radius=\S+ told=(\d+)", 240, since).groups()
+    hull["at"] = hull[destination] = tuple(map(float, at[:3]))
+    return at[3]
+
+
 def go(kind, destination, name=None, text="", at="departure", emergency=False):
     """One warp: charges her, sends her, and photographs where she leaves or where she comes out."""
     hull = ships[kind]
@@ -273,12 +304,10 @@ def go(kind, destination, name=None, text="", at="departure", emergency=False):
     charge(kind, destination, emergency)
     since, seen = size(server_log), size(client_log)
     order(hull["id"], "engage")
-    came = wait(server_log, rf"WARP-EVENT ship=ship#{hull['id']} kind=ARRIVE at=WorldPoint\[x=(\S+), y=(\S+), z=(\S+)\]"
-                r" radius=(\S+) told=(\d+)", 240, since).groups()
-    hull["at"] = hull[destination] = tuple(map(float, came[:3]))
+    told = came(hull, destination, since)
     if name:
         wait(client_log, f"OUTSIDE-WITNESS DONE list={name}", 400, seen)
-    note(f"{kind} came out at {hull['at']}, told {came[4]}" + (f": {name}" if name else ""))
+    note(f"{kind} came out at {hull['at']}, told {told}" + (f": {name}" if name else ""))
 
 
 def other(kind):
@@ -313,7 +342,6 @@ def bastion():
     CAMERAS = kept
     go("bastion", SOL, "bastion-departure", DEPARTURE)
     go("bastion", CENTAURI, "bastion-arrival", ARRIVAL, at="arrival")
-    go("bastion", SOL, "bastion-arrival-live", "live arrive plain\n", at="arrival")
 
 
 def halcyon():
@@ -346,16 +374,13 @@ def pair():
     star = other("endeavour")
     charge("endeavour", star)
     charge("halcyon", star)
-    seen = size(client_log)
+    since, seen = size(server_log), size(client_log)
     for hull in (a, b):
         # One after the other's answer: the developer's seat is one, and a second order takes it from the first.
         order(hull["id"], "engage")
     wait(client_log, "OUTSIDE-WITNESS DONE list=pair-departure", 300, seen)
     for hull in (a, b):
-        until(hull["id"], "IDLE")
-        came = re.findall(rf"WARP-EVENT ship=ship#{hull['id']} kind=ARRIVE at=WorldPoint\[x=(\S+), y=(\S+), z=(\S+)\]",
-                          server_log.read_text("utf-8", "replace"))[-1]
-        hull["at"] = hull[star] = tuple(map(float, came))
+        came(hull, star, since)
 
 
 def planet():
@@ -369,16 +394,11 @@ def planet():
 
 
 def rejoin():
-    global client
     kind = next(iter(ships))
     ship = ships[kind]
     watch(ship["at"])
     charge(kind, other(kind))
-    leaving, client = client, None
-    since = size(server_log)
-    leaving.terminate()
-    wait(server_log, WATCHER + " left the game", 60, since)
-    leaving.wait(timeout=60)
+    stop_client()
     (game / "outside-shots.txt").write_text("rejoin\n" + CAMERAS + "live depart plain\nlive near plain\n"
                                             + held("depart", (.1, .8)))
     seen = size(client_log)
@@ -386,19 +406,57 @@ def rejoin():
     wait(client_log, r"OUTSIDE-WITNESS POSE list=rejoin seen=1", 300, seen)
     note("the client that joined halfway was told of her")
     time.sleep(10)
+    since = size(server_log)
     order(ship["id"], "engage")
+    came(ship, other(kind), since)
     wait(client_log, "OUTSIDE-WITNESS DONE list=rejoin", 300, seen)
 
 
-def short():
+def cloak():
+    """She cloaks with her field full: whoever watched is told it is over, and nobody is told of her shot."""
+    spawn("strake", 12000, 64, 40000)
+    ship = ships["strake"]["id"]
+    watch(ships["strake"]["at"])
+    seen = size(client_log)
+    charge("strake", CENTAURI)
+    wait(client_log, "WARP-CLIENT event=FORMING", 10, seen)
+    seen = size(client_log)
+    send(f"voidcraftdev defense {ship} stealth cloak")
+    wait(client_log, "WARP-CLIENT event=OVER", 60, seen)
+    since, seen = size(server_log), size(client_log)
+    order(ship, "engage")
+    wait(server_log, rf"WARP-EVENT ship=ship#{ship} kind=ARRIVE", 240, since)
+    told = re.findall(rf"WARP-EVENT ship=ship#{ship} kind=(\w+) .*told=(\d+)", server_log.read_bytes()[since:].decode())
+    heard = re.findall(r"WARP-CLIENT event=\w+", client_log.read_bytes()[seen:].decode("utf-8", "replace"))
+    note(f"cloaked with her field full: the watcher was told OVER, her shots {told}, heard after that {heard}")
+    if any(int(count) for _, count in told) or heard:
+        raise RuntimeError("somebody was told of a cloaked ship")
+
+
+def short(name):
     if "endeavour" not in ships:
         spawn("endeavour", 600, 64, 40000)
         go("endeavour", CENTAURI)
         go("endeavour", SOL)
-    go("endeavour", CENTAURI, "short-departure",
-       "live depart plain\n" + held("depart", (.10, .4)) + held("near", (.10,)))
-    go("endeavour", SOL, "short-departure-again", "live near plain\n")
-    go("endeavour", CENTAURI, "short-arrival", "live arrive plain\n" + held("arrive", (.12, .45, 1.6)), at="arrival")
+    go("endeavour", other("endeavour"), f"{name}-departure",
+       "live depart plain\nlive near plain\n" + held("depart", (.10, .4)) + held("near", (.10,)))
+    go("endeavour", other("endeavour"), f"{name}-arrival",
+       "live arrive plain\n" + held("arrive", (.12, .45, 1.6)), at="arrival")
+
+
+def fabulous():
+    with_client(graphics=2)
+    short("fabulous")
+
+
+def sodium():
+    with_client(mods=True)
+    short("sodium")
+
+
+def pack():
+    with_client(mods=True, pack=True)
+    short("pack")
 
 
 def run():
@@ -410,6 +468,9 @@ def run():
     send(f"execute in voidcraft:space run tp {WATCHER} 600 130 40000 0 80")
     time.sleep(20)
     for step in steps:
+        if step in ("sodium", "pack") and not options.mods:
+            note(f"SKIP {step}: no --mods")
+            continue
         note("STEP " + step)
         try:
             globals()[step]()
