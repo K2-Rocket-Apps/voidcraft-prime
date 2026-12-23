@@ -88,13 +88,13 @@ final class Coasts {
         for (EngineBody body : bodies) {
             WorldVector velocity = speed.plus(spin.cross(centre(body).minus(middle)));
             BodyMotion now = body.motion();
-            double outwards = spin.dot(spin) * (centre(body).minus(middle).length() + radius(body));
+            double outwards = spin.dot(spin) * (centre(body).minus(middle).length() + radius(body, List.of()));
             if (loose && outwards * WorkShares.OVER * RegionConfig.STEP > AS_ONE) {
                 return Optional.empty();
             }
             // The speeds are those of the middle of the last step. One that turns has turned on for half a step since.
             double behind = 0.5 * RegionConfig.STEP * outwards;
-            if (velocity.minus(now.velocity()).length() + spin.minus(now.spin()).length() * radius(body)
+            if (velocity.minus(now.velocity()).length() + spin.minus(now.spin()).length() * radius(body, List.of())
                     > AS_ONE + behind) {
                 return Optional.empty();
             }
@@ -112,12 +112,15 @@ final class Coasts {
         return body.motion().toRegion(body.mass().centre());
     }
 
-    /** How far the farthest corner of a body is from its centre. */
-    private static double radius(EngineBody body) {
+    /** How far the farthest corner of a body and of the shields round it is from its centre. */
+    private static double radius(EngineBody body, List<Shield> shields) {
         double[] centre = {body.mass().centre().x(), body.mass().centre().y(), body.mass().centre().z()};
         double squared = 0.0;
         for (int axis = 0; axis < 3; axis++) {
             double most = Math.max(body.end(axis) - centre[axis], centre[axis] - body.low(axis));
+            for (Shield shield : shields) {
+                most = Math.max(most, Math.max(shield.high[axis] - centre[axis], centre[axis] - shield.low[axis]));
+            }
             squared += most * most;
         }
         return Math.sqrt(squared);
@@ -162,8 +165,11 @@ final class Coasts {
         private final double radius;
         private final Reach box;
 
-        /** @param coast how it is going to coast, or null when it does not */
-        Way(EngineBody body, Outside outside, Coast coast) {
+        /**
+         * @param shields what is round it; nobody coasts who has shields
+         * @param coast   how it is going to coast, or null when it does not
+         */
+        Way(EngineBody body, List<Shield> shields, Outside outside, Coast coast) {
             this.body = body;
             this.outside = outside;
             this.coast = body.fixed() || outside.pushes() ? null
@@ -172,16 +178,16 @@ final class Coasts {
             if (this.coast == null) {
                 this.middle = centre;
                 this.speed = body.fixed() ? WorldVector.ZERO : body.motion().velocity();
-                this.radius = radius(body);
+                this.radius = radius(body, shields);
             } else {
                 this.middle = this.coast.middle().plus(this.coast.speed().scaled(
                         this.coast.steps() * RegionConfig.STEP));
                 this.speed = this.coast.speed();
-                this.radius = radius(body) + centre.minus(middle).length();
+                this.radius = radius(body, shields) + centre.minus(middle).length();
             }
             boolean straight = this.coast == null
                     || this.coast.from().toRegion(body.mass().centre()).equals(this.coast.middle());
-            this.box = straight ? Reach.of(body, outside, AHEAD, true)
+            this.box = straight ? Reach.of(body, shields, outside, AHEAD, true)
                     : Reach.ball(middle, radius, speed.scaled(AHEAD));
         }
 

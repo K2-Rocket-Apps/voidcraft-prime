@@ -208,6 +208,29 @@ in. So it follows a ship that takes off, and never pushes her up or throws her b
 A foot never pushes harder than what stops the two at the place where they touch, like every other push. When a load is
 lighter than the feet can hold she stops in them and rests there.
 
+## Shields and polarized plating
+
+A `FacePool` is a box around a body with six faces, each with the joules it may still spend. The caller gives it with
+every step (`StepInput.faces`), and gets back what each face spent (`StepResult.faces`). In a tick the later steps get
+what the earlier ones left. The engine never fills a face up again; that is the caller's business.
+
+A face holds everybody out. Where blocks of another body cross it, it pushes straight out at their middle, weighed by
+how deep each block is in. The push is one more patch in the same bowl as all contacts, so a hit off the middle turns
+her as it should, and the hull behind a shield that gives out feels only what is left. It pushes with as much as is
+needed, until its joules are spent: then the push is made smaller, and both solved again, until the work fits what the
+face has to one part in a million. What it takes is told as `SHIELD` or `POLARIZATION` in the ledger. It wears nothing
+and never hooks.
+
+- **Who is inside already is let be.** A block that is deeper behind a face than its own size does not cross it.
+- **A face that ran out stays down** while any ship is in the box, even when the caller gives it joules again. It comes
+  back in the step after the last one left (`RegionSolver.shieldsDown`). Wrecks and the ground do not count for that.
+- **Whoever may pass** a shield, because she docks or is a friend, is a pair with `PairRule.noShieldContact`. Polarized
+  plating holds her all the same.
+- **Shields do not push shields**, and not the ground.
+- Nobody goes to sleep against a shield, for it can go off at any moment.
+
+A crash is slower in slow motion, but it is the same crash: the joules are the same to the last bit.
+
 ## Ground that is not known yet
 
 A cell of the ground can be `BREAKABLE`, `RIGID` (solid, and nothing breaks it) or `UNKNOWN`. An unknown cell is neither
@@ -263,7 +286,7 @@ A body begins to coast when all of this holds:
 - nothing pushes it, and no drag would: no engines, no weight, no air;
 - it does not touch the ground and has no marked overlap, and its crash is over (two seconds without a change, nothing
   owed);
-- its landing feet are all the way out;
+- its landing feet are all the way out, and it has no shield or polarized plating;
 - its way is clear for the next two seconds: no body and no ground is on it, as everybody moves now.
 
 It wakes when one of the first three ends (`ASKED`, `FORCE`, `CHANGED`), and with `CONTACT` before anything can touch
@@ -324,8 +347,7 @@ block behind it and keeps what it was driven in by and what it has taken, so one
 none behind it, it holds nothing until its other block is worn again.
 
 No wear, no hook: docking, resting and gentle landings never hook. A block that HOLDS, a pair marked "no shield
-contact" and natural ground never hook either, and a foot that gives way does not. Shield faces are not built yet, and
-must not hook.
+contact" and natural ground never hook either, and a foot that gives way does not. Shield faces do not hook.
 Hooked hulls are solved together also while no block of one is in the other, so engines, tractors and a third ship can
 pull them free when they are strong enough. When a hull splits, a hook goes with the piece its block is on.
 
@@ -375,6 +397,7 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | Where a body began to coast and how it moved then, the middle it turns round and its speed, the steps since, and the steps to the next look | `EngineBody.coast` | point, turn, directions, plain |
 | The ground cells a body stands on, and steps since it last touched each | `Stands` | cells of the ground |
 | How far each landing foot is in | `EngineBody.feet` | plain |
+| Which shield faces ran out while a ship is still in the box | `RegionSolver.shieldsDown` | plain |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |
 | Wear and depth of ground cells, and who did it | `RegionSolver` | cells of the ground |
@@ -406,8 +429,8 @@ the crash goes on to the same last bit as one that was never saved (`SavedCrashT
 - Whatever the solver remembers from one step to the next goes into the table above, into `CrashMemory` (or
   `EngineRegion.write` and `read`), and into `RememberedFieldsTest`, which is red when a field is added and nobody said
   so. Add a crash that needs it to `SavedCrashTest`.
-- A new kind of push (a shield, a foot, a strut) is a patch with its own strength, or a holding one. Put it into the
-  bowl of `PushSolve`; do not push a body a second time after the solve.
+- A new kind of push is a patch with its own strength, or a holding one, as a foot (`Giving`) and a shield (`Faces`)
+  are. Put it into the bowl of `PushSolve`; do not push a body a second time after the solve.
 - A new way to lose energy is a line of `EnergyLine`.
 - A step works on copies (`EngineBody.fork`, `LiveContact.copy`), and what all groups share is written in
   `RegionSolver.outcome` only, after the last thing that can fail. So a step that fails leaves nothing behind. Ask the

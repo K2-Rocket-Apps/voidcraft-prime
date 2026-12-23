@@ -5,6 +5,7 @@ import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.List;
 
 /** The box of space a body sweeps in some time, and how fast its points move. */
 final class Reach {
@@ -29,6 +30,11 @@ final class Reach {
 
     /** What a body sweeps when nothing touches it. */
     static Reach of(EngineBody body, Outside outside, double seconds, boolean first) {
+        return of(body, List.of(), outside, seconds, first);
+    }
+
+    /** What a body and the boxes around it sweep when nothing touches them. */
+    static Reach of(EngineBody body, List<Shield> around, Outside outside, double seconds, boolean first) {
         Reach reach = new Reach();
         BodyMotion motion = body.motion();
         double[] r = new double[9];
@@ -37,8 +43,16 @@ final class Reach {
         double[] middle = new double[3];
         double[] half = reach.half;
         for (int axis = 0; axis < 3; axis++) {
-            middle[axis] = 0.5 * (body.low(axis) + body.end(axis));
-            half[axis] = 0.5 * (body.end(axis) - body.low(axis));
+            double low = body.low(axis);
+            double high = body.end(axis);
+            for (Shield shield : around) {
+                if (shield.there()) {
+                    low = Math.min(low, shield.low[axis]);
+                    high = Math.max(high, shield.high[axis]);
+                }
+            }
+            middle[axis] = 0.5 * (low + high);
+            half[axis] = 0.5 * (high - low);
         }
         double[] pivot = {motion.pivot().x(), motion.pivot().y(), motion.pivot().z()};
         double[] from = {body.mass().centre().x(), body.mass().centre().y(), body.mass().centre().z()};
@@ -137,11 +151,11 @@ final class Reach {
      * bodies it does not depend on the axes of the region, so that a crash is the same whichever way it faces.
      */
     static double travel(Mover one, Mover other, double seconds, boolean first) {
-        Reach a = of(one.body, one.outside, seconds, first);
+        Reach a = of(one.body, other.body == null ? List.of() : one.shields, one.outside, seconds, first);
         if (other.body == null) {
             return a.near(other.ground) ? seconds * a.fastest(null, NO_TURN, new double[3], a.low, a.high) : 0.0;
         }
-        Reach b = of(other.body, other.outside, seconds, first);
+        Reach b = of(other.body, other.shields, other.outside, seconds, first);
         if (!a.meets(b)) {
             return 0.0;
         }

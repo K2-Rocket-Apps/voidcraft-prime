@@ -2,6 +2,7 @@ package dev.voidcraft.engine;
 
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.contact.FacePool;
+import dev.voidcraft.engine.contact.FaceSpent;
 import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.rule.BreakRules;
 import java.util.Collections;
@@ -34,6 +35,12 @@ public record StepInput(List<ForceFrame> forces, BreakRules rules, List<FacePool
         faces = List.copyOf(faces);
         nobodyNear = Set.copyOf(nobodyNear);
         keepAwake = Collections.unmodifiableSortedMap(new TreeMap<>((Map<BodyId, String>) keepAwake));
+    }
+
+    /** The same for the next step, when shields and polarized plating spent this in the last one. */
+    StepInput after(List<FaceSpent> spent) {
+        return spent.isEmpty() ? this : new StepInput(forces, rules, faces.stream().map(pool -> pool.after(spent))
+                .toList(), nobodyNear, keepAwake);
     }
 
     /** Forces only. */

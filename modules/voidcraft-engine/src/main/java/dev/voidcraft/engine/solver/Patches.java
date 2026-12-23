@@ -88,8 +88,11 @@ final class Patches {
     static final class Patch {
 
         Touching pair;
+        /** The block that gives; null for a face of a shield. */
         Giver giver;
+        /** The body whose face it is, and the one that is pushed. */
         Mover holder;
+        Mover owner;
         int holderX;
         int holderY;
         int holderZ;
@@ -101,7 +104,7 @@ final class Patches {
         double x;
         double y;
         double z;
-        /** The most it pushes in this time, newton seconds, before what is left of the block is looked at. */
+        /** The most it pushes in this time, newton seconds, before what is left of the block is looked at; else 1. */
         double push;
         /** How fast the two close here at the start. */
         double closing;
@@ -338,6 +341,7 @@ final class Patches {
         patch.pair = pair;
         patch.giver = giver;
         patch.holder = holder;
+        patch.owner = owner;
         patch.holderX = hx;
         patch.holderY = hy;
         patch.holderZ = hz;
@@ -449,7 +453,7 @@ final class Patches {
         }
     }
 
-    /** What two bodies brought to a touch that begins with the patches from this one on. */
+    /** What two bodies brought to a touch that begins with some patches. */
     record Begin(ContactAnswer answer, double closingSpeed, double closingEnergy) {
     }
 
@@ -457,7 +461,7 @@ final class Patches {
      * Settles a contact at its first touch. The closing speed is that of all its patches, each by how hard it can
      * push, and a body's share is what its own speed brings, without what others gave it.
      */
-    Begin begin(Touching pair, int from) {
+    Begin begin(Touching pair, List<Patch> patches) {
         Mover first = pair.first();
         Mover second = pair.second();
         double weight = 0.0;
@@ -468,8 +472,7 @@ final class Patches {
         double[] ownSecond = own(second, first);
         double[] way = new double[3];
         double[] middle = new double[3];
-        for (int index = from; index < list.size(); index++) {
-            Patch patch = list.get(index);
+        for (Patch patch : patches) {
             int at = 3 * patch.number;
             boolean firstHolds = patch.holder == first;
             double sign = firstHolds ? 1.0 : -1.0;
