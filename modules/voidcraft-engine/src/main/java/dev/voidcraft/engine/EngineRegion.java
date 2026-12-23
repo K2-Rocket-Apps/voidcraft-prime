@@ -260,7 +260,10 @@ public final class EngineRegion {
         return goneTwice;
     }
 
-    /** One step of a sixtieth of a second for every body, with no limit on the work it is. */
+    /**
+     * One step of a sixtieth of a second for every body, with no limit on the work it is. When it throws, the region is
+     * as it was before, and the step can be done again.
+     */
     public StepResult step(StepInput input) {
         return step(input, false);
     }
@@ -371,14 +374,25 @@ public final class EngineRegion {
     /**
      * One server tick: as many steps as the config says. A crash with more work than its share of the tick takes fewer
      * of them, and all others notice nothing. When everybody has to wait there is no step at all.
+     *
+     * <p>When a step fails, nothing of it is kept. Steps of this tick that were finished before it are handed out, so
+     * that nobody misses what they changed, and the next tick begins with the step that failed; if that fails in the
+     * first step of a tick, the failure is thrown.
      */
     public TickResult tick(StepInput input) {
         List<StepResult> steps = new ArrayList<>();
         solver.open();
         for (int count = 0; count < config.stepsPerTick(); count++) {
-            StepResult result = step(input, true);
-            if (result != null) {
-                steps.add(result);
+            try {
+                StepResult result = step(input, true);
+                if (result != null) {
+                    steps.add(result);
+                }
+            } catch (RuntimeException failure) {
+                if (steps.isEmpty()) {
+                    throw failure;
+                }
+                break;
             }
         }
         return new TickResult(steps, solver.close());

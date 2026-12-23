@@ -78,6 +78,28 @@ final class WorkShares {
         this.book = book;
     }
 
+    /** What a step may change before it is known whether it succeeds. */
+    record Books(Map<Long, Long> toWrite, long leftBehind, long blocksLeft, long share,
+            Map<BodyId, GroupTick> used) {
+    }
+
+    Books books() {
+        Map<Long, Long> toWrite = new TreeMap<>();
+        accounts.forEach((body, account) -> toWrite.put(body, account.toWrite));
+        return new Books(toWrite, leftBehind, blocksLeft, share, new TreeMap<>(used));
+    }
+
+    /** Goes back to what the books said before a step that failed. */
+    void back(Books before) {
+        accounts.keySet().retainAll(before.toWrite.keySet());
+        accounts.forEach((body, account) -> account.toWrite = before.toWrite.get(body));
+        leftBehind = before.leftBehind;
+        blocksLeft = before.blocksLeft;
+        share = before.share;
+        used.clear();
+        used.putAll(before.used);
+    }
+
     Set<ContactBook.Two> together() {
         return together;
     }

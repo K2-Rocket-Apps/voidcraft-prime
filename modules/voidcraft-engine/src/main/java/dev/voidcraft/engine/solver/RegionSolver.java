@@ -54,12 +54,14 @@ public final class RegionSolver {
     private final Map<BlockCell, GroundCells.Damage> ground = new HashMap<>();
     private final Stands stands = new Stands();
     private final WorkShares shares;
+    private final Workers workers;
 
     public RegionSolver(RegionConfig config, MaterialTable table, GroundSource source) {
         this.materials = new Materials(table);
         this.source = source;
         this.config = config;
         this.shares = new WorkShares(config, book);
+        this.workers = new Workers(config.workers());
     }
 
     /** Begins a tick. Until it ends, a crash with more work than its share has to wait. */
@@ -217,8 +219,21 @@ public final class RegionSolver {
         }
     }
 
-    /** One step for every body. */
+    /**
+     * One step for every body. When it fails, because the ground could not be read or for any other reason, nothing of
+     * it is remembered: the caller may throw it away and do it again.
+     */
     public Outcome step(Input input) {
+        WorkShares.Books before = shares.books();
+        try {
+            return solve(input);
+        } catch (RuntimeException | Error failure) {
+            shares.back(before);
+            throw failure;
+        }
+    }
+
+    private Outcome solve(Input input) {
         GroundCells cells = new GroundCells(source, materials.table, ground);
         List<EngineBody> ranked = new ArrayList<>(input.bodies());
         ranked.sort(BY_STATE);
@@ -246,15 +261,22 @@ public final class RegionSolver {
         Map<Integer, GroupStep> done = new TreeMap<>();
         boolean again = true;
         while (again) {
+            Map<Integer, Long> open = new TreeMap<>();
             for (Start start : starts) {
                 if (start.held) {
                     continue;
                 }
                 if (start.solved && !done.containsKey(start.group)) {
-                    done.put(start.group, solve(input, giving, starts, start.group));
+                    open.merge(start.group, (long) start.body.cellCount(), Long::sum);
                 } else if (!start.solved && start.alone == null) {
                     start.alone = start.idle ? start.body : alone(start, input);
                 }
+            }
+            // The biggest first, so that no thread is left alone with one of them at the end.
+            List<Integer> groups = open.keySet().stream().sorted(Comparator.comparing(open::get).reversed()).toList();
+            List<GroupStep> solved = workers.run(groups.size(), at -> solve(input, giving, starts, groups.get(at)));
+            for (int at = 0; at < groups.size(); at++) {
+                done.put(groups.get(at), solved.get(at));
             }
             again = evened(starts, done) || joinWhatMet(starts, done);
         }
@@ -533,6 +555,21 @@ public final class RegionSolver {
     }
 
     private Outcome outcome(Input input, List<Start> starts, Map<Integer, GroupStep> done) {
+        // Whatever may still fail comes first. From then on the step is kept, and nobody outside is asked any more.
+        Map<BlockCell, GroundCells.Damage> groundNow = new HashMap<>();
+        for (GroupStep group : done.values()) {
+            group.groundChanges().forEach((cell, damage) -> groundNow.merge(cell, damage, RegionSolver::worse));
+        }
+        GroundCells cells = new GroundCells(source, materials.table, ground);
+        cells.changed().putAll(groundNow);
+        Map<BodyId, Set<BlockCell>> stoodOn = new TreeMap<>();
+        for (Start start : starts) {
+            if (!start.idle && !start.held) {
+                Set<BlockCell> touched = start.solved ? done.get(start.group).mover(start.rank).stoodOn : Set.of();
+                stoodOn.put(start.body.id(), touched);
+                stands.look(start.body.id(), touched, cells);
+            }
+        }
         Map<BodyId, EngineBody> bodies = new TreeMap<>();
         Map<BodyId, List<OutsideTotal>> outside = new HashMap<>();
         Map<BodyId, List<ContactSpeedChange>> fromContacts = new HashMap<>();
@@ -576,7 +613,6 @@ public final class RegionSolver {
             }
         }
         book.age(idle);
-        Map<BlockCell, GroundCells.Damage> groundNow = new HashMap<>();
         for (GroupStep group : done.values()) {
             changes.addAll(group.told());
             Heirs.handOn(group, book);
@@ -605,16 +641,13 @@ public final class RegionSolver {
                 }
             }
             marks.replace(numbers(group.bodies()), group.marks);
-            group.groundChanges().forEach((cell, damage) -> groundNow.merge(cell, damage, RegionSolver::worse));
         }
         ground.putAll(groundNow);
-        GroundCells cells = new GroundCells(source, materials.table, ground);
-        for (Start start : starts) {
-            if (!start.idle && !start.held && bodies.containsKey(start.body.id())) {
-                stands.step(input.step(), start.body.id(), start.solved
-                        ? done.get(start.group).mover(start.rank).stoodOn : Set.of(), cells, changes);
+        stoodOn.forEach((body, touched) -> {
+            if (bodies.containsKey(body)) {
+                stands.step(input.step(), body, touched, cells, changes);
             }
-        }
+        });
         changes.sort(IN_ORDER);
         count(starts, done, bodies, left, input.limited());
         List<ContactGroup> groups = new ArrayList<>();

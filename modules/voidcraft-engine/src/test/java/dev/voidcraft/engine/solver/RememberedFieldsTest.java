@@ -31,9 +31,9 @@ class RememberedFieldsTest {
 
     @Test
     void theSolverRemembersWhatTheListSays() {
-        // Handed over at the start: materials, source and config. Remembered: the rest.
+        // Handed over at the start: materials, source, config and workers. Remembered: the rest.
         keeps(RegionSolver.class, "materials", "source", "config", "book", "marks", "ground", "stands",
-                "shares");
+                "shares", "workers");
         // The last three are only used within one tick.
         keeps(WorkShares.class, "config", "book", "accounts", "together", "leftBehind", "blocksLeft", "share", "used");
         keeps(WorkShares.Account.class, "owed", "toWrite", "changed", "calm");

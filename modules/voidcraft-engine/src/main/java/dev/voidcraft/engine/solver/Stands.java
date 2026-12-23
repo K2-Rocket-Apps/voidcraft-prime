@@ -35,6 +35,12 @@ final class Stands {
         return bodies;
     }
 
+    /** Reads the ground that {@link #step} will need, so that nothing can fail there. */
+    void look(BodyId body, Set<BlockCell> touched, GroundCells ground) {
+        touched.forEach(ground::there);
+        under.getOrDefault(body, Map.of()).keySet().forEach(ground::there);
+    }
+
     /**
      * Takes over what a step found out.
      *

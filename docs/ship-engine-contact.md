@@ -20,6 +20,15 @@ out afterwards, no list of excused contacts and no limit on how many blocks a cr
 5. Pieces that hang on nothing any more are taken out of their bodies ([below](#when-a-hull-comes-apart)).
 6. The changes of all groups are sorted and handed out: caller's changes first, then by kind, body and cell.
 
+Groups share nothing, so `Workers` solves them on as many threads as `RegionConfig.workers` says, the thread that asks
+among them. Which thread takes which group is chance and changes no bit: a group works on copies, and what it found is
+put together afterwards by one thread, in a fixed order. The ground is read by several threads at once. Ground never
+joins two bodies into one group.
+
+**A step can fail in its middle**, because the ground cannot be read or for any other reason. Everything that can fail
+comes before the first thing that is remembered, so the region is then as it was, and the step can be done again with
+the same bits. `EngineRegion.tick` hands out the steps it finished before that one.
+
 ## A patch
 
 A patch is one open face of one block, cut to the space of one block of the other body.
