@@ -65,6 +65,11 @@ class WarpOnlookersTest {
             people.put(who, new Person(who, SPACE, new WorldPoint(x, y, z), true));
         }
 
+        /** They are dead where they are, and have not respawned. */
+        void lies(UUID who) {
+            people.computeIfPresent(who, (id, person) -> new Person(id, person.dimension(), person.at(), false));
+        }
+
         void waits(EventKind kind, int moment) {
             waiting.put(HERS, new Waiting(HERS, kind, seen(hulls.get(HERS)), false, moment));
         }
@@ -179,6 +184,21 @@ class WarpOnlookersTest {
         List<Warp.Event> back = scene.told(ABOARD, 10);
         assertEquals(List.of(EventKind.OVER), kinds(back), "back aboard, the cage is gone");
         assertEquals(List.of(), scene.told(ABOARD, 10));
+    }
+
+    /** On the death screen the camera still stands on her deck: the cage and the door would be drawn round it. */
+    @Test
+    void whoeverDiesOnHerDeckIsNoOnlooker() {
+        Scene scene = new Scene();
+        scene.waits(EventKind.SPINNING_UP, 0);
+        assertEquals(List.of(), scene.told(ABOARD, 5));
+        scene.lies(ABOARD);
+        assertEquals(List.of(), scene.told(ABOARD, 20), "dead on her deck");
+        scene.lies(WATCHES);
+        assertEquals(EventKind.SPINNING_UP, scene.told(WATCHES, 1).get(0).kind(), "one who died beside her still sees");
+        scene.stand(ABOARD, 1200, 100, 1000);
+        scene.lies(ABOARD);
+        assertEquals(List.of(EventKind.SPINNING_UP), kinds(scene.told(ABOARD, 1)), "and one who drifts out of her");
     }
 
     @Test
