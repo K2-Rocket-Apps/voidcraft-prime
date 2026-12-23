@@ -133,7 +133,10 @@ public final class WarpClient {
                 }
             }
         });
-        ClientTickEvents.END_CLIENT_TICK.register(client -> WarpRoomPass.tick(frame(), VISUALS.report().ship()));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            WarpSkyPass.tick();
+            WarpRoomPass.tick(frame(), VISUALS.report().ship());
+        });
         WarpShaders.register();
         WorldRenderEvents.BEFORE_ENTITIES.register(context -> WarpRoomPass.render(context, frame()));
         HudRenderCallback.EVENT.register(WarpClient::renderHud);
@@ -210,7 +213,6 @@ public final class WarpClient {
     public static void drawSky(Matrix4f pose, Matrix4f projection) {
         WarpConductor.Frame frame = frame();
         if (!frame.shown) {
-            WarpSkyPass.release();
             return;
         }
         WarpSkyPass.draw(frame, VISUALS.report().ship(), pose, projection,

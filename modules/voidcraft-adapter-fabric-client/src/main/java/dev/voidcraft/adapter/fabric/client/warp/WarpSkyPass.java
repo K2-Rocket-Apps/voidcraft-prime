@@ -32,8 +32,8 @@ import org.lwjgl.opengl.GL30;
  * softened; a viewscreen and Fast graphics draw the cheaper version straight in. Under a shader pack, or without the
  * shader, {@link BorePlain} is drawn with one of the game's own shaders instead.
  *
- * <p>Everything here is made once and used again; {@link #release} frees the one buffer. The caller puts back the
- * blend, the depth mask, the culling and the shader colour.
+ * <p>Everything here is made once and used again; {@link #tick} frees the one buffer when it is not. The caller puts
+ * back the blend, the depth mask, the culling and the shader colour.
  */
 final class WarpSkyPass {
 
@@ -118,6 +118,7 @@ final class WarpSkyPass {
             picture.setFilterMode(GL11.GL_LINEAR);
             picture.setClearColor(0, 0, 0, 0);
         }
+        idle = 0;
         picture.clear(Minecraft.ON_OSX);
         picture.bindWrite(true);
         RenderSystem.setShader(WarpShaders::sky);
@@ -177,12 +178,18 @@ final class WarpSkyPass {
         }
     };
 
-    /** One client tick, between two frames. */
+    /** One client tick, between two frames: a buffer nobody draws into any more goes, the warp over or her far away. */
     static void tick() {
-        idle++;
+        if (picture != null && ++idle >= KEPT_TICKS) {
+            release();
+        }
     }
 
-    /** Frees the buffer: a resource reload, a disconnect, another window size, or a warp that is over. */
+    /**
+     * Frees the buffer: a resource reload, a disconnect, another window size, or nobody drawing into it. The game then
+     * has the window bound to draw into, so in the middle of a frame only {@link #smoothed} may, which binds the
+     * picture again.
+     */
     static void release() {
         if (picture != null) {
             picture.destroyBuffers();
