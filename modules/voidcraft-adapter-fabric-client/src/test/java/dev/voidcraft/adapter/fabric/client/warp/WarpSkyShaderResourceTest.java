@@ -206,6 +206,27 @@ class WarpSkyShaderResourceTest {
     }
 
     /**
+     * A light makes a wall's own colours brighter; one that is added whatever is there is fog. The gain that undoes the
+     * dark of the light map is some thirty times, so the smallest share of it that is not the wall's greys every seam.
+     */
+    @Test
+    @DisplayName("what the room light adds is the wall's own colour, so a black seam between lit plates stays black")
+    void noFog() throws IOException {
+        Matcher laid = Pattern.compile("vec3 added = ([^;]+);").matcher(read("warp_room.fsh"));
+        assertTrue(laid.find(), "the light is worked out in one place");
+        int depth = 0;
+        StringBuilder terms = new StringBuilder();
+        for (char c : laid.group(1).toCharArray()) {
+            depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+            terms.append(depth == 0 && (c == '+' || c == '-') ? '\n' : c);
+        }
+        for (String term : terms.toString().split("\n")) {
+            assertTrue(Pattern.compile("(^|\\* *)own\\b").matcher(term.strip()).find(),
+                    "adds light a black wall gets too: " + term.strip());
+        }
+    }
+
+    /**
      * The four places the game itself is touched: the light map, the view's tilt, the field of view and the far plane.
      * That the hooks in them are reached is {@link WarpHooksTest}'s.
      */
