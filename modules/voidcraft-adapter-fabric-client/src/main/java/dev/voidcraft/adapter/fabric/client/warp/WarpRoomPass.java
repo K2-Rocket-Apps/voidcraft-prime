@@ -69,7 +69,7 @@ final class WarpRoomPass {
     private static final Vector3d EYE = new Vector3d();
     private static ClientLevel level;
     private static long lit = Long.MIN_VALUE;
-    /** Her first and last block, looked up once a tick. */
+    /** Her first and last block, looked up once a tick; the last answer stands while a move leaves her without one. */
     private static BlockRegion extent;
     private static RenderTarget copy;
     private static DynamicTexture volume;
@@ -108,7 +108,7 @@ final class WarpRoomPass {
             level = client.level;
         }
         Matrix4dc hull = VsClientShipTransforms.renderShipToWorld(level, ship).orElse(null);
-        extent = VsClientShipTransforms.blockExtent(level, ship).orElse(null);
+        extent = VsClientShipTransforms.blockExtent(level, ship).orElse(extent);
         if (hull == null || extent == null) {
             return;
         }
