@@ -28,7 +28,7 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * <p>Each tick a shot asks what lies between where it is and where it will be, and Valkyrien Skies answers with the
  * ships as they lie at that moment. Before it asks again they have moved. An arrow shot aft at 40 m/s is asked about
  * one block of every three it covers over the deck; the other two pass under it unasked, and a wall one block thick
- * can be among them.
+ * can be among them. This asks about those too: from where the shot last was in her frame to where it is in it now.
  *
  * <p>One a projectile, on the thread that ticks it.
  */
@@ -112,7 +112,30 @@ public final class VsShotPath {
      * @return the first block a ship stepped over it since it was last asked about, empty when none
      */
     Optional<Struck> steppedOver(List<Hull> hulls, Vec3 at, BiFunction<Vec3, Vec3, BlockHitResult> blocks) {
-        return Optional.empty();
+        if (at.distanceToSqr(reached) > SAME_PLACE * SAME_PLACE) {
+            return Optional.empty();
+        }
+        Struck first = null;
+        double nearest = Double.MAX_VALUE;
+        for (Hull hull : hulls) {
+            Vector3d was = aboard.get(hull.ship());
+            if (was == null) {
+                continue;
+            }
+            Vector3d is = new Matrix4d(hull.shipToWorld()).invert().transformPosition(new Vector3d(at.x, at.y, at.z));
+            if (was.distanceSquared(is) < SAME_PLACE * SAME_PLACE) {
+                continue;
+            }
+            Vec3 start = new Vec3(was.x, was.y, was.z);
+            BlockHitResult hit = blocks.apply(start, new Vec3(is.x, is.y, is.z));
+            double far = hit.getLocation().distanceToSqr(start);
+            if (hit.getType() != HitResult.Type.MISS && far < nearest) {
+                nearest = far;
+                first = new Struck(world(hull, start), new BlockHitResult(world(hull, hit.getLocation()),
+                        hit.getDirection(), hit.getBlockPos(), hit.isInside()));
+            }
+        }
+        return Optional.ofNullable(first);
     }
 
     /**
