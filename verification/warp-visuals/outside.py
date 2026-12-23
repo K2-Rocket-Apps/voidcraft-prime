@@ -480,7 +480,7 @@ def rejoin():
 
 
 def cloak():
-    """She cloaks with her field full: whoever watched is told it is over, and nobody is told of her shot."""
+    """She cloaks with her field full: her watcher is told it is over, and hears no more of a ship that cannot warp."""
     spawn("strake", 12000, 64, 40000)
     ship = ships["strake"]["id"]
     watch(ships["strake"]["at"])
@@ -490,17 +490,14 @@ def cloak():
     seen = size(client_log)
     send(f"voidcraftdev defense {ship} stealth cloak")
     wait(client_log, "WARP-CLIENT event=OVER", 60, seen)
-    # Her cloak draws on the same reactors: her field sinks, and has to fill again.
-    if until(ship, "READY") != "READY":
-        raise RuntimeError("her field does not fill while she is cloaked")
-    since, seen = size(server_log), size(client_log)
-    order(ship, "engage")
-    wait(server_log, rf"WARP-EVENT ship=ship#{ship} kind=ARRIVE", 240, since)
-    told = re.findall(rf"WARP-EVENT ship=ship#{ship} kind=(\w+) .*told=(\d+)", server_log.read_bytes()[since:].decode())
+    seen, since = size(client_log), size(server_log)
+    send(f"voidcraftdev warp {ship} engage")
+    answer = wait(server_log, r"intent=ENGAGE .*answer=(\S+)", 30, since).group(1)
+    time.sleep(20)
     heard = re.findall(r"WARP-CLIENT event=\w+", client_log.read_bytes()[seen:].decode("utf-8", "replace"))
-    note(f"cloaked with her field full: the watcher was told OVER, her shots {told}, heard after that {heard}")
-    if any(int(count) for _, count in told) or heard:
-        raise RuntimeError("somebody was told of a cloaked ship")
+    note(f"cloaked: the watcher was told OVER, ENGAGE was answered {answer}, and the watcher then heard {heard}")
+    if answer == "NONE" or heard:
+        raise RuntimeError("a cloaked ship went to warp, or somebody was told of her")
 
 
 def short(name):
