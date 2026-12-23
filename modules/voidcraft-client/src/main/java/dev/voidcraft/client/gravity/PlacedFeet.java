@@ -57,9 +57,12 @@ public final class PlacedFeet {
      * @return what to do
      */
     public Step step(long holding, boolean here, boolean deck) {
-        if (on(holding).isEmpty() || !here) {
+        if (on(holding).isEmpty()) {
             return Step.NONE;
         }
-        return Step.BOARD;
+        if (!here) {
+            return Step.WAIT;
+        }
+        return deck ? Step.BOARD : Step.CARRY;
     }
 }
