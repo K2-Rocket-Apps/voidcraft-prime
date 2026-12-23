@@ -1,5 +1,6 @@
 package dev.voidcraft.client.warp;
 
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.Arrays;
 
 /**
@@ -81,6 +82,20 @@ public final class WindowLight {
     private int read;
     private int passes;
     private int resting;
+
+    /**
+     * One tick's work for a viewer who is somewhere about her.
+     *
+     * @param cells her blocks
+     * @param hull the box her blocks fill
+     * @param x where the viewer is, in her cells
+     * @param y where the viewer is, in her cells
+     * @param z where the viewer is, in her cells
+     * @return whether a new volume was finished in this step
+     */
+    public boolean step(Cells cells, BlockRegion hull, double x, double y, double z) {
+        return step(cells, (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+    }
 
     /**
      * One tick's work.

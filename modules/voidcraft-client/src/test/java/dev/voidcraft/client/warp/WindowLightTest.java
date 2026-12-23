@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -140,6 +142,36 @@ class WindowLightTest {
             light.step((x, y, z) -> room(x, y, z, true, false), BASE, 64, 0);
         }
         assertTrue(light.ahead(BASE, 64, 8) > .5);
+    }
+
+    @Test
+    @DisplayName("a jump that moves her before the view leaves the room lit: a view millions of blocks off is not hers")
+    void jump() {
+        BlockRegion hull = BlockRegion.between(new BlockCell(BASE - 7, 61, -10), new BlockCell(BASE + 7, 67, 10));
+        WindowLight.Cells cells = (x, y, z) -> room(x, y, z, true, false);
+        WindowLight light = new WindowLight();
+        for (int i = 0; i < 100; i++) {
+            light.step(cells, hull, BASE + .5, 64.5, .5);
+        }
+        float before = light.ahead(BASE, 64, 8);
+        assertTrue(before > .5, "lit before the jump: " + before);
+        light.step(cells, hull, BASE - 5_599_400.5, 126.5, -5_559_950.5);
+        for (int i = 0; i < 100; i++) {
+            light.step(cells, hull, BASE + .5, 64.5, .5);
+            assertEquals(before, light.ahead(BASE, 64, 8), "tick " + i + " after the jump");
+        }
+    }
+
+    @Test
+    @DisplayName("a view from well outside her still has its volume")
+    void outsideHer() {
+        BlockRegion hull = BlockRegion.between(new BlockCell(BASE - 7, 61, -10), new BlockCell(BASE + 7, 67, 10));
+        WindowLight light = new WindowLight();
+        for (int i = 0; i < 60; i++) {
+            light.step((x, y, z) -> room(x, y, z, true, false), hull, BASE + 40, 80, -60);
+        }
+        assertTrue(light.ready());
+        assertEquals(-60 - WindowLight.LONG / 2, light.cornerZ());
     }
 
     @Test
