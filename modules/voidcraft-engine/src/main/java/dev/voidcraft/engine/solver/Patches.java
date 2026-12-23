@@ -348,15 +348,19 @@ final class Patches {
 
     /**
      * The middle of the time in which a patch pushed, as a share of the whole time. A patch that could push harder than
-     * it had to stopped the two as soon as they met, and pushed no more than the outside forces did from then on.
+     * it had to stopped the two as soon as they met, and only bore up against everything else from then on: weight,
+     * engines, and other bodies that lean on them. So of all that the two pushed each other here, what they closed with
+     * at the start is the part that came early.
      *
-     * @param rest what counts for the part of the push that only bears up against outside forces
+     * @param holder speed and spin the body that holds got from the other one in this time
+     * @param owner  the same for the body whose block gives
+     * @param rest   what counts for the part of the push that only bears up
      */
-    double when(Patch patch, double[] freeHolder, double[] freeOwner, double rest) {
+    double when(Patch patch, double[] holder, double[] owner, double rest) {
         double most = solve.most[patch.number];
         double full = most == Double.POSITIVE_INFINITY ? 0.0 : Math.min(1.0, solve.push[patch.number] / most);
         double stopping = patch.closing <= 0.0 ? 0.0
-                : patch.closing / Math.max(patch.closing, closing(patch, freeHolder, freeOwner));
+                : patch.closing / Math.max(patch.closing, -closing(patch, holder, owner));
         return stopping * (patch.enters + 0.5 * (patch.leaves - patch.enters) * full) + (1.0 - stopping) * rest;
     }
 

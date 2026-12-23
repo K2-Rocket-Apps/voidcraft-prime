@@ -21,6 +21,7 @@ import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -312,8 +313,6 @@ final class GroupStep {
     private void push(Mover[] all, PushSolve solve, double[][] light, Patches patches, double dt) {
         boolean note = patches != null;
         double[][] sums = new double[all.length][6];
-        double[][] moves = new double[all.length][6];
-        double[][] turns = new double[all.length][6];
         Map<Long, double[]> between = new LinkedHashMap<>();
         for (int patch = 0; patch < solve.count; patch++) {
             double x = solve.push[patch] * solve.normal[3 * patch] + solve.slide[3 * patch];
@@ -328,18 +327,13 @@ final class GroupStep {
                         -y, -z);
                 add(between.computeIfAbsent((long) two << 32 | one, missing -> new double[6]), solve.armTwo, patch, x,
                         y, z);
-                double[] a = all[one].drift;
-                double[] b = all[two].drift;
-                double move = 0.5 - patches.when(patches.list.get(patch), a, b, 0.5);
-                double turn = -patches.when(patches.list.get(patch), a, b, 0.0);
-                x = solve.push[patch] * solve.normal[3 * patch];
-                y = solve.push[patch] * solve.normal[3 * patch + 1];
-                z = solve.push[patch] * solve.normal[3 * patch + 2];
-                add(moves[one], solve.armOne, patch, -x * move, -y * move, -z * move);
-                add(moves[two], solve.armTwo, patch, x * move, y * move, z * move);
-                add(turns[one], solve.armOne, patch, -x * turn, -y * turn, -z * turn);
-                add(turns[two], solve.armTwo, patch, x * turn, y * turn, z * turn);
             }
+        }
+        between.forEach((key, sum) -> faster(all[(int) (key >> 32)], light, sum));
+        double[][] moves = new double[all.length][6];
+        double[][] turns = new double[all.length][6];
+        if (note) {
+            when(solve, patches, between, moves, turns);
         }
         for (Mover mover : all) {
             double[] sum = sums[mover.index];
@@ -356,13 +350,51 @@ final class GroupStep {
         between.forEach((key, sum) -> {
             Mover mover = all[(int) (key >> 32)];
             if (!mover.still) {
-                double[] i = light[mover.index];
-                mover.pushed(all[key.intValue()], new WorldVector(sum[0], sum[1], sum[2]).scaled(
-                        1.0 / mover.body.mass().kilograms()), new WorldVector(
-                        i[0] * sum[3] + i[1] * sum[4] + i[2] * sum[5], i[3] * sum[3] + i[4] * sum[4] + i[5] * sum[5],
-                        i[6] * sum[3] + i[7] * sum[4] + i[8] * sum[5]));
+                mover.pushed(all[key.intValue()], new WorldVector(sum[0], sum[1], sum[2]),
+                        new WorldVector(sum[3], sum[4], sum[5]));
             }
         });
+    }
+
+    /** Makes a push and its turning into the speed and the spin they give a body. */
+    private static void faster(Mover mover, double[][] light, double[] sum) {
+        if (mover.still) {
+            Arrays.fill(sum, 0.0);
+            return;
+        }
+        double[] i = light[mover.index];
+        double x = sum[3];
+        double y = sum[4];
+        double z = sum[5];
+        for (int axis = 0; axis < 3; axis++) {
+            sum[axis] /= mover.body.mass().kilograms();
+            sum[3 + axis] = i[3 * axis] * x + i[3 * axis + 1] * y + i[3 * axis + 2] * z;
+        }
+    }
+
+    /**
+     * How much further the pushes moved and turned the bodies than pushes spread evenly over this part would have,
+     * because they came early or late in it.
+     *
+     * @param between the speed and spin that each body got from each other one
+     */
+    private static void when(PushSolve solve, Patches patches, Map<Long, double[]> between, double[][] moves,
+            double[][] turns) {
+        for (int patch = 0; patch < solve.count; patch++) {
+            int one = solve.one[patch];
+            int two = solve.two[patch];
+            double[] a = between.get((long) one << 32 | two);
+            double[] b = between.get((long) two << 32 | one);
+            double move = 0.5 - patches.when(patches.list.get(patch), a, b, 0.5);
+            double turn = -patches.when(patches.list.get(patch), a, b, 0.0);
+            double x = solve.push[patch] * solve.normal[3 * patch];
+            double y = solve.push[patch] * solve.normal[3 * patch + 1];
+            double z = solve.push[patch] * solve.normal[3 * patch + 2];
+            add(moves[one], solve.armOne, patch, -x * move, -y * move, -z * move);
+            add(moves[two], solve.armTwo, patch, x * move, y * move, z * move);
+            add(turns[one], solve.armOne, patch, -x * turn, -y * turn, -z * turn);
+            add(turns[two], solve.armTwo, patch, x * turn, y * turn, z * turn);
+        }
     }
 
     private static void add(double[] sum, double[] arms, int patch, double x, double y, double z) {
