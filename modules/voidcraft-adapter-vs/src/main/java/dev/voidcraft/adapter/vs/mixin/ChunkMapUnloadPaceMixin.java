@@ -22,8 +22,13 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * Asks {@link ChunkUnloadPace} how many chunks nobody holds are taken up, and saved, in a tick. The engine's own way
  * can save thousands of them in one tick on a server that is behind.
+ *
+ * <p>The game can do without this, so another mod that unloads chunks its own way must not keep it from starting. This
+ * mixin has a config of its own for that, which is not required: if Mixin refuses to apply it, Mixin logs why and goes
+ * on. It has the last priority so that this is rare. Mixin lets it into a method that another mod has replaced before,
+ * and then {@link ChunkUnloadPace#fitsTheEngine} keeps it out of what that mod does and says so.
  */
-@Mixin(ChunkMap.class)
+@Mixin(value = ChunkMap.class, priority = Integer.MAX_VALUE)
 abstract class ChunkMapUnloadPaceMixin {
 
     /** Chunks nobody holds that have not been taken up yet. */
@@ -45,6 +50,10 @@ abstract class ChunkMapUnloadPaceMixin {
             at = @At(value = "INVOKE", target =
                     "Lnet/minecraft/server/level/ChunkMap;processUnloads(Ljava/util/function/BooleanSupplier;)V"))
     private void voidcraft$unloadAtAPace(ChunkMap map, BooleanSupplier hasMoreTime, Operation<Void> processUnloads) {
+        if (!ChunkUnloadPace.fitsTheEngine()) {
+            processUnloads.call(map, hasMoreTime);
+            return;
+        }
         if (toDrop.getClass() == LongOpenHashSet.class) {
             // The engine's own kind of set has no order. While few chunks are taken up a tick, one could wait behind
             // all that come after it, and each tick would search a large table from its start for the few it takes.

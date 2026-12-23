@@ -1,5 +1,12 @@
 package dev.voidcraft.adapter.vs;
 
+import java.util.function.BooleanSupplier;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.server.level.ChunkMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.transformer.meta.MixinMerged;
+
 /**
  * How many chunks nobody holds any more the engine takes up, and saves, in one server tick (ADR-0030, Issue #473). Each
  * level has its own.
@@ -21,8 +28,44 @@ public final class ChunkUnloadPace {
     /** A late tick saves one in this many of the chunks that wait. A chunk takes 0.4 ms, on a slow machine 1 ms. */
     private static final int LATE_TICKS_TO_SAVE_ALL = 200;
 
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/chunk-unload");
+
     private int savesAtStart;
     private int takenUpAtStart;
+
+    /**
+     * Whether the engine unloads chunks here in the way this was written for: not if another mod has replaced
+     * {@code ChunkMap.processUnloads}. Then there is no pace, and one line in the log says so.
+     *
+     * @return whether a tick may have a pace
+     */
+    public static boolean fitsTheEngine() {
+        return Engine.FITS;
+    }
+
+    /** Looked at once, when the first level ticks. */
+    private static final class Engine {
+        private static final boolean FITS = look();
+
+        private static boolean look() {
+            String replacedBy;
+            try {
+                String name = FabricLoader.getInstance().getMappingResolver().mapMethodName("intermediary",
+                        "net.minecraft.class_3898", "method_20605", "(Ljava/util/function/BooleanSupplier;)V");
+                // Mixin puts this on every method it takes from a mod.
+                MixinMerged merged = ChunkMap.class.getDeclaredMethod(name, BooleanSupplier.class)
+                        .getAnnotation(MixinMerged.class);
+                if (merged == null) {
+                    return true;
+                }
+                replacedBy = merged.mixin() + " has replaced the engine's";
+            } catch (ReflectiveOperationException | LinkageError unknown) {
+                replacedBy = "the engine's cannot be looked at: " + unknown;
+            }
+            LOGGER.warn("Voidcraft does not pace the unloading of chunks: {}", replacedBy);
+            return false;
+        }
+    }
 
     /**
      * Starts a tick.
