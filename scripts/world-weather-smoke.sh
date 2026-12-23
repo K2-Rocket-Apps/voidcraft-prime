@@ -88,12 +88,13 @@ server-port=${server_port}
 PROPERTIES
 
 backup_dir="$(mktemp -d)"
+export WORLD_WEATHER_RUN="$$-$(date +%s)"
 cleanup() {
     set +e
     local pid
-    # Loom keeps the client's arguments off its command line; only this run's client tree is on this display.
+    # Loom keeps the arguments off both command lines, so this run's client and server are known by their environment.
     for pid in $(pgrep java; pgrep -f gradlew); do
-        if tr '\0' '\n' 2>/dev/null < "/proc/${pid}/environ" | grep -qx "DISPLAY=${display_number}"; then
+        if { tr '\0' '\n' < "/proc/${pid}/environ"; } 2>/dev/null | grep -qx "WORLD_WEATHER_RUN=${WORLD_WEATHER_RUN}"; then
             kill "${pid}" 2>/dev/null
         fi
     done
@@ -104,6 +105,7 @@ cleanup() {
 }
 cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
 trap cleanup EXIT
+trap 'exit 143' TERM INT HUP # without this a run that is stopped from outside leaves its client and server behind
 cp "${witness_source}" "${witness_destination}"
 python3 -I - "${client_bootstrap}" <<'PY'
 import sys
