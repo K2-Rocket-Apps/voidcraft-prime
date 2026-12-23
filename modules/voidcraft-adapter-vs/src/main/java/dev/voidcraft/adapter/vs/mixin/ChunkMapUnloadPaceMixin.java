@@ -8,10 +8,13 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.objects.ObjectCollection;
 import java.util.Queue;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
+import net.minecraft.server.level.ServerLevel;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
@@ -31,6 +34,8 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(value = ChunkMap.class, priority = Integer.MAX_VALUE)
 abstract class ChunkMapUnloadPaceMixin {
 
+    @Shadow @Final private ServerLevel level;
+
     /** Chunks nobody holds that have not been taken up yet. */
     @Shadow @Final @Mutable private LongSet toDrop;
 
@@ -42,7 +47,7 @@ abstract class ChunkMapUnloadPaceMixin {
 
     @Unique private final ChunkUnloadPace voidcraft$pace = new ChunkUnloadPace();
 
-    /** Only a tick has a pace. A flush, as at a stop, takes up and saves all there is, as the engine means it to. */
+    /** Only a tick has a pace. A flush, as at a stop, takes up all there is, as the engine means it to. */
     @Unique private boolean voidcraft$inATick;
 
     @WrapOperation(
@@ -82,5 +87,25 @@ abstract class ChunkMapUnloadPaceMixin {
     private int voidcraft$saveSomeWhateverTheTime(int excess) {
         return voidcraft$inATick
                 ? Math.max(excess, voidcraft$pace.savedWhateverTheTime(pendingUnloads.size(), toDrop.size())) : excess;
+    }
+
+    /**
+     * An autosave goes over all that is loaded in one tick. The engine leaves out what it has taken up to be unloaded,
+     * so this leaves out what still waits for that: the pace saves each in its turn. During {@code /save-off} nothing is
+     * unloaded, so then a {@code /save-all} has to have them.
+     */
+    @WrapOperation(
+            method = "saveAllChunks",
+            at = @At(value = "INVOKE", target =
+                    "Lit/unimi/dsi/fastutil/objects/ObjectCollection;forEach(Ljava/util/function/Consumer;)V",
+                    remap = false))
+    private void voidcraft$leaveWhatWaitsToThePace(ObjectCollection<ChunkHolder> loaded, Consumer<ChunkHolder> save,
+            Operation<Void> forEach) {
+        boolean paced = ChunkUnloadPace.fitsTheEngine() && !level.noSave();
+        forEach.call(loaded, !paced ? save : (Consumer<ChunkHolder>) chunk -> {
+            if (!toDrop.contains(chunk.getPos().toLong())) {
+                save.accept(chunk);
+            }
+        });
     }
 }

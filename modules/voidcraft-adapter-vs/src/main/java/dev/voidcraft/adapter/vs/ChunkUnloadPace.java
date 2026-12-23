@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.transformer.meta.MixinMerged;
  *
  * <p><b>What it does with this.</b> It takes up no more than there is room for in that queue. The rest waits where it
  * is, still loaded, and costs nothing if somebody wants it back. And every tick saves a small share of all that waits,
- * late or not, so that it goes on shrinking on a server that never catches up.
+ * late or not, so that it goes on shrinking on a server that never catches up. An autosave leaves all of it to that.
  *
  * <p><b>What it does not promise.</b> The queue can still grow past the engine's limit, and the next tick then saves
  * the excess at once, as the engine alone would. That happens when many chunks that were taken up while they were still
