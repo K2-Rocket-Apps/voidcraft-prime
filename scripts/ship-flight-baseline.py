@@ -535,7 +535,8 @@ def boot(wanted, run, heap, log):
     """Fly every ship wanted that can be built, and return why each of the others could not."""
     commit, modules = code()
     log.unlink(missing_ok=True)
-    server = Server(WORLD, log, planet_live.free_port(), [f"-Dvoidcraft.runHeap={heap}"])
+    # The first flights are from before a star could heat a hull and shut her systems down (ADR-0180).
+    server = Server(WORLD, log, planet_live.free_port(), [f"-Dvoidcraft.runHeap={heap}", "-Dvoidcraft.environment=off"])
     server.write_properties(fresh=True)
     server.start()
     try:
