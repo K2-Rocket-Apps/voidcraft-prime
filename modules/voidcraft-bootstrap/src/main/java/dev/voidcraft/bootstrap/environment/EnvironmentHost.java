@@ -191,6 +191,8 @@ public final class EnvironmentHost {
 
     /** Hull cells environmental strikes have damaged, for the scorch presentation. */
     private final Map<ShipKey, LinkedHashMap<BlockCell, Long>> scorched = new HashMap<>();
+    /** Bumped whenever a ship's scorch marks change, so a client is sent the list only when it did. */
+    private final Map<ShipKey, Integer> scorchVersions = new HashMap<>();
 
     private EnvironmentHost(
             EnvironmentRuntime runtime, EnvironmentTuning tuning, FileEnvironmentStore store, boolean persist) {
@@ -330,6 +332,7 @@ public final class EnvironmentHost {
         lastStrikes.remove(ship);
         refusals.remove(ship);
         scorched.remove(ship);
+        scorchVersions.remove(ship);
         if (persist) {
             try {
                 store.delete(ship);
@@ -930,6 +933,9 @@ public final class EnvironmentHost {
         while (marks.size() > MAX_SCORCHED) {
             marks.remove(marks.keySet().iterator().next());
         }
+        if (!plan.integrityChanges().isEmpty() || !plan.mutations().isEmpty()) {
+            scorchVersions.merge(ship, 1, Integer::sum);
+        }
     }
 
     /**
@@ -940,9 +946,42 @@ public final class EnvironmentHost {
      */
     public void clearScorch(ShipKey ship, BlockCell cell) {
         LinkedHashMap<BlockCell, Long> marks = scorched.get(ship);
-        if (marks != null) {
-            marks.remove(cell);
+        if (marks != null && marks.remove(cell) != null) {
+            scorchVersions.merge(ship, 1, Integer::sum);
         }
+    }
+
+    /**
+     * Which scorch list a ship holds now: changes whenever a mark is added or cleared.
+     *
+     * @param ship the ship
+     * @return the version, zero before any mark
+     */
+    public int scorchVersion(ShipKey ship) {
+        return scorchVersions.getOrDefault(Objects.requireNonNull(ship, "ship"), 0);
+    }
+
+    /**
+     * The exposure a ship's last sample took.
+     *
+     * @param ship the ship
+     * @return the exposure, empty while the engine is off or she has not been sampled this run
+     */
+    public Optional<StellarExposure> exposure(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return persist ? runtime.book().reading(ship).map(ShipEnvironmentBook.Reading::exposure) : Optional.empty();
+    }
+
+    /**
+     * The hull temperature of a ship's last sample.
+     *
+     * @param ship the ship
+     * @return Celsius, NaN when she has not been sampled this run
+     */
+    public double hullCelsius(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return persist ? runtime.book().reading(ship).map(reading -> reading.sample().thermal().hullCelsius())
+                .orElse(Double.NaN) : Double.NaN;
     }
 
     /**

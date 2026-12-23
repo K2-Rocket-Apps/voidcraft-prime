@@ -531,6 +531,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** Issue #681 (D5): each hull's crash pulses reach her crew after P8; null until the dampers exist. */
     private volatile dev.voidcraft.bootstrap.collision.CrewEffectsHook crewEffects;
     private volatile dev.voidcraft.bootstrap.presentation.CollisionEventProjection collisionEvents;
+    /** Issue #1055: the environment's looks (heat glow, scorch, re-entry sheath) and each player's dose and flare. */
+    private volatile dev.voidcraft.bootstrap.presentation.EnvironmentLookProjection environmentLooks;
     /** Issue #716: the flak turrets' shots and lay, for the client's turret renderer; presentation only. */
     private volatile dev.voidcraft.bootstrap.weapon.FlakTurretPresentation flakTurrets;
     private volatile dev.voidcraft.bootstrap.weapon.FlakImpactPresentation flakImpacts;
@@ -3384,6 +3386,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         collisionEvents = cueBook == null ? null
                 : new dev.voidcraft.bootstrap.presentation.CollisionEventProjection(server, ships, cueBook,
                         hiddenFromPlayer);
+        environmentLooks = new dev.voidcraft.bootstrap.presentation.EnvironmentLookProjection(server, ships,
+                () -> environment, hiddenFromPlayer, ships::shipCarrying, (aboardShip, player) -> {
+                    RuntimeState live = runtime;
+                    return live != null && crewExposed(live, aboardShip, player);
+                });
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 glowProjection.forget(transition.after().ship());
@@ -4698,6 +4705,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (collisionEventSender != null) {
             collisionEventSender.tick();
         }
+        dev.voidcraft.bootstrap.presentation.EnvironmentLookProjection environmentLookSender = environmentLooks;
+        if (environmentLookSender != null) {
+            environmentLookSender.tick(server.getTickCount());
+        }
         SimulationClock clock = simulationClock;
         if (clock != null && !clock.steppedThisTick()) {
             return;
@@ -5218,6 +5229,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             emissive = null;
             dents = null;
             collisionEvents = null;
+        environmentLooks = null;
             flakTurrets = null;
             flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
@@ -5529,6 +5541,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             emissive = null;
             dents = null;
             collisionEvents = null;
+        environmentLooks = null;
             flakTurrets = null;
             flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;

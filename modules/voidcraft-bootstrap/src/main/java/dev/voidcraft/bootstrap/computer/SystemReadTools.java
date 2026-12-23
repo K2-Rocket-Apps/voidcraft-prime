@@ -129,6 +129,11 @@ final class SystemReadTools {
                 .put("hottestRoomCelsius", Math.round(r.hottestCelsius()))
                 .put("heatShieldPercent", r.thermalBlockPermille() / 10)
                 .put("radiationShieldPercent", r.radiationBlockPermille() / 10)
+                // Issue #1055: who took what arrived, and how much the lit side's armour stops for the crew.
+                .put("shieldFacesTookPercent", r.shieldSharePermille() / 10)
+                .put("polarizedHullTookPercent", r.fieldSharePermille() / 10)
+                .put("litArmourStopsRadiationPercent", r.hullStopPermille() / 10)
+                .put("energyArrivingPerSecond", Math.round(r.arrivingPerSecond()))
                 .put("heat", words(r.hullBand()))
                 .put("radiation", words(r.radiationBand()));
         r.flare().ifPresent(flare -> body.put("solarFlare", JsonValue.object()
@@ -137,6 +142,9 @@ final class SystemReadTools {
                 .build()));
         if (r.shadowPermille() > 0) {
             body.put("planetShadowPercent", r.shadowPermille() / 10);
+        }
+        if (r.sunwardFace() > 0) {
+            body.put("sunwardFace", words(dev.voidcraft.model.shield.ShieldRegion.values()[r.sunwardFace() - 1]));
         }
         r.shelter().ifPresent(shelter -> body.put("shelter", JsonValue.object()
                 .put("name", shelter.label())

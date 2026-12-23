@@ -1114,7 +1114,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`HoloExteriorView`). `-Dvoidcraft.tactical.layout=classic` (forwarded to `runClient`) opens the classic console,
   which harnesses that click it by position pass. `verification/tactical-holo/capture.sh` is the real-client tour; run
   nothing else under Gradle meanwhile. See [`docs/tactical-console.md`](docs/tactical-console.md).
-- `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
+- **Environment through the ship's systems** (issue #1055, [ADR-0180](docs/decisions/0180-environmental-simulation-engine.md)
+  Amendment 7, [`docs/environment.md`](docs/environment.md)): stellar heat and radiation are spent against each lit face's
+  shield charge, then its polarized section, and reach the plating only as damage-pipeline strikes; no list, distance or
+  fixed energy decides harm. `/voidcraftdev inspect environment <ship>` names each face's load and who took it.
+  `-Dvoidcraft.environmentVfx=off` (client) turns off the heat glow, haze, scorch, re-entry sheath, flare glare and
+  radiation screen effect. `python scripts/environment-live-smoke.py` is the live matrix, judged by
+  `scripts/environment-live-judge.py`.- `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).
 

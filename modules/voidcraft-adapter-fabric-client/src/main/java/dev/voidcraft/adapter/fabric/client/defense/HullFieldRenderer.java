@@ -214,8 +214,35 @@ public final class HullFieldRenderer {
         return GHOST_READY.contains(engineId);
     }
 
+    /** Issue #1055: ships the environment's effects want a skin for, and the tick each last asked. */
+    private static final Map<Long, Long> ENVIRONMENT_DEMAND = new HashMap<>();
+
+    /**
+     * Issue #1055: asks for a ship's exterior skin to be read and built, for the environment's heat glow, haze and
+     * re-entry sheath, under the same per-frame read budget and the same rebuild rules as the hull fields' own skins.
+     * A demand lapses unless repeated.
+     *
+     * @param engineId the ship
+     * @param tick the client tick
+     */
+    public static void demandSkin(long engineId, long tick) {
+        ENVIRONMENT_DEMAND.put(engineId, tick);
+    }
+
+    /**
+     * Issue #1055: a ship's built exterior skin, immutable, when one has been built.
+     *
+     * @param engineId the ship
+     * @return her skin, empty while none is built
+     */
+    public static Optional<HullSkin> skinOf(long engineId) {
+        ShipSkin entry = SKINS.get(engineId);
+        return entry == null ? Optional.empty() : Optional.ofNullable(entry.skin);
+    }
+
     /** Forgets every skin and snapshot, freeing their meshes: on leaving a world, so none outlives it. */
     public static void reset() {
+        ENVIRONMENT_DEMAND.clear();
         for (ShipSkin entry : SKINS.values()) {
             entry.close();
         }
@@ -302,6 +329,8 @@ public final class HullFieldRenderer {
         for (HullFieldClientStore.Stealth stealthed : store.stealthed()) {
             ships.add(stealthed.engineId());
         }
+        ENVIRONMENT_DEMAND.values().removeIf(asked -> tick - asked > 40);
+        ships.addAll(ENVIRONMENT_DEMAND.keySet());
         List<Seen> seen = new ArrayList<>();
         for (long ship : ships) {
             Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(level, ship);
@@ -349,7 +378,8 @@ public final class HullFieldRenderer {
             }
             // A ship with hull fields near enough to polarize visibly keeps her skin built before she is switched on,
             // so the spread starts at the emitters the moment the server says so.
-            boolean wantsSkin = mode == CloakVisibility.Mode.GHOST || stealth.isPresent() || near || !moments.isEmpty();
+            boolean wantsSkin = mode == CloakVisibility.Mode.GHOST || stealth.isPresent() || near || !moments.isEmpty()
+                    || ENVIRONMENT_DEMAND.containsKey(ship);
             ShipSkin entry = SKINS.computeIfAbsent(ship, k -> new ShipSkin());
             entry.usedTick = tick;
             if (DIAGNOSTICS && tick % 100 == 0 && tick != entry.loggedTick) {

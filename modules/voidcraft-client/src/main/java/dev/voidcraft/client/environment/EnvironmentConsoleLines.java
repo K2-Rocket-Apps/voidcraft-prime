@@ -58,6 +58,22 @@ public final class EnvironmentConsoleLines {
                 Integer.toString(words[EnvironmentReadout.WORD_INTERIOR_CELSIUS]),
                 Integer.toString((words[EnvironmentReadout.WORD_THERMAL_BLOCK] + 5) / 10),
                 Integer.toString((words[EnvironmentReadout.WORD_RADIATION_BLOCK] + 5) / 10)), severity));
+        // Issue #1055: what arrived and who took it: the shield faces, the polarized hull, the lit armour.
+        int arriving = words[EnvironmentReadout.WORD_ARRIVING];
+        if (arriving > 0) {
+            int shield = words[EnvironmentReadout.WORD_SHIELD_SHARE];
+            int field = words[EnvironmentReadout.WORD_FIELD_SHARE];
+            int plating = Math.max(0, 1_000 - shield - field);
+            int face = words[EnvironmentReadout.WORD_SUNWARD_FACE];
+            String side = face > 0 && face <= dev.voidcraft.model.shield.ShieldRegion.values().length
+                    ? dev.voidcraft.model.shield.ShieldRegion.values()[face - 1].name() : "-";
+            lines.add(new Line("voidcraft.environment.console.load", List.of(
+                    Integer.toString(arriving), side,
+                    Integer.toString((shield + 5) / 10), Integer.toString((field + 5) / 10),
+                    Integer.toString((plating + 5) / 10),
+                    Integer.toString((words[EnvironmentReadout.WORD_HULL_STOP] + 5) / 10)),
+                    plating > 500 ? Math.max(1, severity) : severity));
+        }
         // Only said when some room is warmer than the ship's interior as a whole.
         int hottest = words[EnvironmentReadout.WORD_HOTTEST_CELSIUS];
         if (hottest > words[EnvironmentReadout.WORD_INTERIOR_CELSIUS]) {
