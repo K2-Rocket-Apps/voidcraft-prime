@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.vs.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.voidcraft.adapter.vs.ChunkUnloadPace;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
@@ -16,8 +18,6 @@ import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Asks {@link ChunkUnloadPace} how many chunks nobody holds are taken up, and saved, in a tick. The engine's own way
@@ -37,27 +37,41 @@ abstract class ChunkMapUnloadPaceMixin {
 
     @Unique private final ChunkUnloadPace voidcraft$pace = new ChunkUnloadPace();
 
-    @Inject(method = "processUnloads", at = @At("HEAD"))
-    private void voidcraft$countWhatWaits(BooleanSupplier hasMoreTime, CallbackInfo callback) {
+    /** Only a tick has a pace. A flush, as at a stop, takes up and saves all there is, as the engine means it to. */
+    @Unique private boolean voidcraft$inATick;
+
+    @WrapOperation(
+            method = "tick(Ljava/util/function/BooleanSupplier;)V",
+            at = @At(value = "INVOKE", target =
+                    "Lnet/minecraft/server/level/ChunkMap;processUnloads(Ljava/util/function/BooleanSupplier;)V"))
+    private void voidcraft$unloadAtAPace(ChunkMap map, BooleanSupplier hasMoreTime, Operation<Void> processUnloads) {
         if (toDrop.getClass() == LongOpenHashSet.class) {
             // The engine's own kind of set has no order. While few chunks are taken up a tick, one could wait behind
             // all that come after it, and each tick would search a large table from its start for the few it takes.
             toDrop = new LongLinkedOpenHashSet(toDrop);
         }
         voidcraft$pace.startTick(unloadQueue.size(), pendingUnloads.size());
+        voidcraft$inATick = true;
+        try {
+            processUnloads.call(map, hasMoreTime);
+        } finally {
+            // Also when it fails: the server then stops, and that flushes.
+            voidcraft$inATick = false;
+        }
     }
 
     @ModifyExpressionValue(
             method = "processUnloads",
             at = @At(value = "INVOKE", target = "Lit/unimi/dsi/fastutil/longs/LongIterator;hasNext()Z", remap = false))
     private boolean voidcraft$whileThereIsRoom(boolean another) {
-        return another && voidcraft$pace.hasRoom(pendingUnloads.size());
+        return another && (!voidcraft$inATick || voidcraft$pace.hasRoom(pendingUnloads.size()));
     }
 
     @ModifyExpressionValue(
             method = "processUnloads",
             at = @At(value = "INVOKE", target = "Ljava/lang/Math;max(II)I", remap = false))
     private int voidcraft$saveSomeWhateverTheTime(int excess) {
-        return Math.max(excess, voidcraft$pace.savedWhateverTheTime(pendingUnloads.size(), toDrop.size()));
+        return voidcraft$inATick
+                ? Math.max(excess, voidcraft$pace.savedWhateverTheTime(pendingUnloads.size(), toDrop.size())) : excess;
     }
 }
