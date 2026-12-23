@@ -8,6 +8,8 @@ final class PlaneCounts {
 
     private int low;
     private int[] blocks;
+    private int first;
+    private int end;
 
     PlaneCounts() {
         this.blocks = new int[0];
@@ -16,6 +18,8 @@ final class PlaneCounts {
     PlaneCounts(PlaneCounts from) {
         this.low = from.low;
         this.blocks = from.blocks.clone();
+        this.first = from.first;
+        this.end = from.end;
     }
 
     void add(int plane, int count) {
@@ -31,26 +35,31 @@ final class PlaneCounts {
             blocks = more;
         }
         blocks[plane - low] += count;
+        if (blocks[plane - low] != 0) {
+            boolean none = first == end;
+            first = none ? plane : Math.min(first, plane);
+            end = none ? plane + 1 : Math.max(end, plane + 1);
+        }
+        while (first < end && blocks[first - low] == 0) {
+            first++;
+        }
+        while (first < end && blocks[end - 1 - low] == 0) {
+            end--;
+        }
+        if (first == end) {
+            first = 0;
+            end = 0;
+        }
     }
 
     /** The first plane that has a block, or 0 for a body without blocks. */
     int first() {
-        for (int plane = 0; plane < blocks.length; plane++) {
-            if (blocks[plane] != 0) {
-                return low + plane;
-            }
-        }
-        return 0;
+        return first;
     }
 
     /** One past the last plane that has a block. */
     int end() {
-        for (int plane = blocks.length; plane > 0; plane--) {
-            if (blocks[plane - 1] != 0) {
-                return low + plane;
-            }
-        }
-        return 0;
+        return end;
     }
 
     /** The blocks of each plane from the first one to the last one that has any. */

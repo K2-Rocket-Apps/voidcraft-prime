@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * What the solver keeps from one step to the next. A crash that is saved in its middle goes on with the same bits only
- * when all of it is written out. So whoever adds a field here writes it out as well ({@link GroupMemory}) and adds it to
- * the table in docs/ship-engine-contact.md.
+ * when all of it is written out. So whoever adds a field here writes it out as well ({@link GroupMemory}) and adds it
+ * to the table in docs/ship-engine-contact.md.
  */
 class RememberedFieldsTest {
 
