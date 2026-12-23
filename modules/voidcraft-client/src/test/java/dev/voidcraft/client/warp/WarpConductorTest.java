@@ -558,7 +558,7 @@ class WarpConductorTest {
             assertTrue(f.shown, when);
             if (f.alpha == 0) {
                 assertEquals(0, f.viewKick, 0, when + " with the bore gone");
-                assertArrayEquals(new float[3], f.shake, when + " with the bore gone");
+                assertArrayEquals(new float[3], f.shake, 1e-9f, when + " with the bore gone");
             }
             last[0] = f.viewKick;
         });

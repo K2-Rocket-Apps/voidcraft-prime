@@ -22,8 +22,8 @@ import java.util.Objects;
  * <p>Two parts. {@link #conduct} is the prototype's own function ({@code verification/warp-visuals/boreshot}), a pure
  * function of its input, held to numbers the JavaScript wrote. {@link #frame} feeds it from the ship's records and adds
  * what a page that always plays the same film does not need: the picture eases in and out where a warp is joined or let
- * go, the clocks wrap where the shader cannot show it, and with reduced flash the light in the rooms changes no faster
- * than {@link #ROOM_LIGHT_RATE}.
+ * go, the view goes back as the bore does, the clocks wrap where the shader cannot show it, and with reduced flash the
+ * light in the rooms changes no faster than {@link #ROOM_LIGHT_RATE}.
  *
  * <p>No object is made for a frame: {@link #frame} answers the same {@link Frame} every time. Not thread safe; the
  * client thread owns it.
@@ -293,8 +293,10 @@ public final class WarpConductor {
         double presence = smooth(0, APPEAR_SECONDS, in.appeared) * (1 - in.lettingGo);
         frame.alpha *= presence;
         dimRoom(exit ? presence * (1 - smooth(1.3, WarpVisuals.EXIT_NANOS / 1e9, in.t)) : presence);
-        if (access.shakeReduced()) {
-            Arrays.fill(frame.shake, 0);
+        // The view goes with the bore: held wide, narrow or shaking after it, it would snap back in the last frame.
+        frame.viewKick *= frame.alpha;
+        for (int turn = 0; turn < 3; turn++) {
+            frame.shake[turn] = access.shakeReduced() ? 0 : frame.shake[turn] * frame.alpha;
         }
         steadyRoom(now, access.flashReduced());
         return frame;
