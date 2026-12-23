@@ -10,13 +10,20 @@ import dev.voidcraft.client.warp.WarpOutsideConductor.Frame;
 /**
  * A ship going to warp drawn with nothing but coloured faces (Issue #43, Boreshot): for a shader pack, which owns the
  * frame, and for a driver that refuses the shaders. The same blocks in the same places as {@code warp_cubes}'s coarse
- * cage and the same shapes of light as {@code warp_cards}, without their fine light: no cut edges, no glow in depth. It
- * names no Minecraft type, makes no object for a frame, and writes at most what it is allowed.
+ * cage, in the same colours from corner to corner, and the same shapes of light as {@code warp_cards}, without their
+ * fine light: no cut edges, no glow in depth. It names no Minecraft type, makes no object for a frame, and writes at
+ * most what it is allowed.
  */
 public final class OutsidePlain {
 
     /** The most faces of all pictures together in one view. */
     public static final int MAX_FACES = 6_000;
+
+    /** What the night adds to the shot's light on the glass. */
+    private static final double[] SKY = {.55, .62, .80};
+
+    /** How many squares of light one front has: two fronts, the door, the shot and the glares keep within 240 faces. */
+    private static final int CHIPS = 60;
 
     /** Where a face's corners go, four at a time. */
     public interface Faces {
@@ -36,9 +43,14 @@ public final class OutsidePlain {
     }
 
     private final double[] at = new double[3];
-    private final double[] middle = new double[3];
     private final double[] half = new double[3];
+    /** The way a block's three edges point and how long half of each is, one after the other. */
+    private final double[] edges = new double[9];
+    private final double[] axis = new double[3];
+    private final double[] base = new double[3];
+    private final double[] struck = new double[3];
     private final float[] rgb = new float[3];
+    private double near;
     private Faces to;
     private int left;
 
@@ -83,7 +95,7 @@ public final class OutsidePlain {
         return 1 - y * y * y;
     }
 
-    /** {@code warp_cubes}' own path of one block, without its tumbling. */
+    /** {@code warp_cubes}' own path of one block. */
     private void block(Frame frame, OutsideView view, int number) {
         int c = number / OutsideCubes.PER;
         int n = number % OutsideCubes.PER;
@@ -165,6 +177,8 @@ public final class OutsidePlain {
         double since = frame.seconds - Math.max(z + length * (comes ? 4 : 1), 0) / (length * (comes ? 32 : 26))
                 - (loose ? .02 : 0);
         double heat = 0;
+        double drawn = 0;
+        double angle = (1 - b) * (1.5 + 3 * part(h3, 8));
         if (since > 0 && frame.calm > .5) {
             double open = 1 + .1 * out(since / 3);
             x *= open;
@@ -178,60 +192,120 @@ public final class OutsidePlain {
             double v = beam * (.7 + 5.5 * Math.pow(part(h2, 0), 3)) * go / off;
             x += x * v + (part(h2, 16) - .5) * beam * 1.5 * go;
             y += y * v + (part(h2, 24) - .5) * beam * 1.5 * go;
-            z += beam * ((comes ? 1.6 : 1.2) + (comes ? 12 : 9) * Math.pow(part(h2, 8), 3)) * go;
+            double flies = (comes ? 1.6 : 1.2) + (comes ? 12 : 9) * Math.pow(part(h2, 8), 3);
+            z += beam * flies * go;
+            drawn = Math.exp(-since * 5) * flies * .35;
+            angle += (1 + 5 * part(h3, 20)) * (1 - Math.exp(-since * .7)) / .7 * smooth(0, .5, since);
             heat = Math.exp(-since * (.38 + .75 * part(h3, 24)));
             size *= 1 - smooth(2.2, 5.6, since + 2.2 * part(h3, 4));
             size *= loose ? 1 : lerp(1, .28 + .72 * Math.pow(part(h2, 20), 3), out(since * 5));
         } else if (loose) {
-            size *= smooth(-2.9, -.6, frame.seconds);
+            // An arrival's grit is only seen once the shot has reached it.
+            size *= comes ? 0 : smooth(-2.9, -.6, frame.seconds);
         }
         if (!(size > .01)) {
             return;
         }
         boolean lit = (step == 3 || step == 4) && since <= 0;
-        middle[0] = x;
-        middle[1] = y;
-        middle[2] = z;
         for (int i = 0; i < 3; i++) {
             half[i] *= size;
         }
+        turn(turn, angle, h3, 1 + drawn);
         double away = Math.max(Math.hypot(x, y), 1);
-        double cos = Math.cos(turn);
-        double sin = Math.sin(turn);
+        light(frame, away, heat, heat * (.45 + .55 * part(h2, 28)));
         for (int face = 0; face < 6; face++) {
-            int axis = face / 2;
+            int out = face / 2 * 3;
+            int u = (out + 3) % 9;
+            int v = (out + 6) % 9;
             double sign = (face & 1) == 0 ? -1 : 1;
-            double nx = axis == 0 ? cos * sign : axis == 1 ? -sin * sign : 0;
-            double ny = axis == 0 ? sin * sign : axis == 1 ? cos * sign : 0;
-            double nz = axis == 2 ? sign : 0;
-            double toward = nx * (view.eye[0] - x) + ny * (view.eye[1] - y) + nz * (view.eye[2] - z);
-            if (toward <= half[axis]) {
+            // Straight out of the face, whatever the shot has drawn it into.
+            double nx = sign * (edges[u + 1] * edges[v + 2] - edges[u + 2] * edges[v + 1]);
+            double ny = sign * (edges[u + 2] * edges[v] - edges[u] * edges[v + 2]);
+            double nz = sign * (edges[u] * edges[v + 1] - edges[u + 1] * edges[v]);
+            double toward = nx * (view.eye[0] - x - sign * edges[out]) + ny * (view.eye[1] - y - sign * edges[out + 1])
+                    + nz * (view.eye[2] - z - sign * edges[out + 2]);
+            if (toward <= 0) {
                 continue;
             }
-            shade(frame, view, nx, ny, nz, Math.max(0, -(nx * x + ny * y) / away), heat, lit);
+            double one = 1 / Math.max(Math.sqrt(nx * nx + ny * ny + nz * nz), 1e-12);
+            shade(frame, view, nx * one, ny * one, nz * one, Math.max(0, -(nx * x + ny * y) * one / away), lit);
             left--;
             for (int i = 0; i < 4; i++) {
-                double u = i == 1 || i == 2 ? 1 : -1;
-                double v = i >= 2 ? 1 : -1;
-                double ox = (axis == 0 ? sign : axis == 1 ? v : u) * half[0];
-                double oy = (axis == 1 ? sign : axis == 2 ? v : u) * half[1];
-                double oz = (axis == 2 ? sign : axis == 0 ? v : u) * half[2];
-                view.place(x + cos * ox - sin * oy, y + sin * ox + cos * oy, z + oz, at);
+                double du = i == 1 || i == 2 ? 1 : -1;
+                double dv = i >= 2 ? 1 : -1;
+                view.place(x + sign * edges[out] + du * edges[u] + dv * edges[v],
+                        y + sign * edges[out + 1] + du * edges[u + 1] + dv * edges[v + 1],
+                        z + sign * edges[out + 2] + du * edges[u + 2] + dv * edges[v + 2], at);
+                double side = out == 0 ? sign : u == 0 ? du : dv;
+                double along = out == 6 ? sign : u == 6 ? du : dv;
+                shown(Math.pow(clamp(.5 - .5 * (along * .8 + side * .35)), 2.5));
                 to.corner(at[0], at[1], at[2], rgb[0], rgb[1], rgb[2], 1);
             }
         }
     }
 
-    private void shade(Frame frame, OutsideView view, double nx, double ny, double nz, double inward, double heat,
-            boolean lit) {
+    /** Points a block's {@link #edges}: turned with its collar, tumbled about an axis of its own, then drawn out. */
+    private void turn(double turn, double angle, int h3, double drawn) {
+        axis[0] = .3 + part(h3, 0);
+        axis[1] = part(h3, 8) - .5;
+        axis[2] = part(h3, 16) - .2;
+        double one = 1 / Math.sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+        for (int i = 0; i < 3; i++) {
+            axis[i] *= one;
+        }
+        double cos = Math.cos(angle);
+        double sin = Math.sin(angle);
+        for (int i = 0; i < 3; i++) {
+            double x = i == 0 ? Math.cos(turn) : i == 1 ? -Math.sin(turn) : 0;
+            double y = i == 0 ? Math.sin(turn) : i == 1 ? Math.cos(turn) : 0;
+            double z = i == 2 ? 1 : 0;
+            double dot = (axis[0] * x + axis[1] * y + axis[2] * z) * (1 - cos);
+            edges[i * 3] = half[i] * (x * cos + (axis[1] * z - axis[2] * y) * sin + axis[0] * dot);
+            edges[i * 3 + 1] = half[i] * (y * cos + (axis[2] * x - axis[0] * z) * sin + axis[1] * dot);
+            edges[i * 3 + 2] = half[i] * (z * cos + (axis[0] * y - axis[1] * x) * sin + axis[2] * dot) * drawn;
+        }
+    }
+
+    /**
+     * What a struck block glows with, on the side that was hit: white, gold, ember, black, and last a little of the
+     * glass's own light. A small one glows all through, a large one mostly at its edges, which are not drawn here.
+     */
+    private void light(Frame frame, double away, double heat, double hot) {
+        double beam = frame.size[0];
+        double small = smooth(beam * .13, beam * .03, Math.min(half[0], half[2]));
+        double gold = smooth(.4, 1, hot);
+        double much = 1.9 * smooth(.42, .95, hot) + 2.2 * Math.max(small, .6) * smooth(.1, .55, hot);
+        double cooled = .3 * smooth(0, .1, heat) * smooth(.62, .22, heat);
+        for (int c = 0; c < 3; c++) {
+            double metal = frame.grooves[c];
+            struck[c] = lerp(metal * metal * metal * 1.5, lerp(frame.shotColour[c], 1, .45), gold) * much
+                    + frame.cooled[c] * cooled;
+        }
+        near = 4 * beam * beam / (2 * beam * beam + away * away);
+    }
+
+    /** The light that falls on a whole face, as {@code warp_cubes} has it. */
+    private void shade(Frame frame, OutsideView view, double nx, double ny, double nz, double inward, boolean lit) {
         double sun = Math.max(0, nx * view.sun[0] + ny * view.sun[1] + nz * view.sun[2]);
         double glow = frame.glow * inward * .22 + (lit ? frame.glow * .9 : 0);
         double door = Math.max(0, frame.door[0] > 0 ? nz : -nz) * frame.door[2] * .08;
-        double hot = heat * heat * 1.6;
+        double shot = frame.shot * (inward * .9 + .05) * near * .4;
         for (int c = 0; c < 3; c++) {
-            double light = .004 + .05 * sun + frame.grooves[c] * (glow + hot)
-                    + frame.shotColour[c] * (door + frame.shot * inward * .5);
-            rgb[c] = (float) Math.pow(clamp(light / (1 + light * .5)), 1 / 2.2);
+            double fire = frame.shotColour[c] * frame.shotColour[c];
+            base[c] = .004 + .035 * sun + frame.grooves[c] * glow + fire * door + lerp(fire, SKY[c], .35) * shot;
+        }
+    }
+
+    /** {@link #rgb} where a face takes this much of the glow, with the shaders' own curve. */
+    private void shown(double glow) {
+        double most = 0;
+        for (int c = 0; c < 3; c++) {
+            most = Math.max(most, base[c] + struck[c] * glow);
+        }
+        for (int c = 0; c < 3; c++) {
+            double light = base[c] + struck[c] * glow;
+            light = lerp(light / (1 + most * .72), light / (1 + light * .72), .55) * 1.32;
+            rgb[c] = (float) Math.pow(clamp(light), 1 / 2.2);
         }
     }
 
@@ -249,17 +323,18 @@ public final class OutsidePlain {
         left = allowed;
         for (int i = 0; i < frame.cardCount; i++) {
             Card card = frame.cards[i];
-            for (int c = 0; c < 3; c++) {
-                rgb[c] = (float) Math.pow(clamp(card.colour[c]), 1 / 2.2);
-            }
+            paint(card, 1, 0);
             double strength = card.amounts[0];
             switch (card.kind) {
                 case Card.BEAM -> beam(view, card, strength);
-                case Card.BLAST -> ring(view, card, .72, .82, 1, strength * .5);
+                case Card.BLAST -> front(view, card, strength);
                 case Card.GLARE -> heart(view, card, .5, strength * .5, 0);
                 default -> {
-                    // The door: its light, and its hard square rim.
-                    heart(view, card, .62, strength * .45, .4);
+                    // The door: orange to its hard square rim, and white far inside it.
+                    paint(card, 2, 0);
+                    heart(view, card, .62, strength * .6, .7);
+                    paint(card, 1, .3);
+                    heart(view, card, .34, strength * .5, 0);
                     ring(view, card, .58, .62, .66, card.amounts[1] * .8);
                 }
             }
@@ -267,11 +342,44 @@ public final class OutsidePlain {
         return allowed - left;
     }
 
+    /** {@link #rgb} in a card's colour: deeper with a higher power, and some way to white. */
+    private void paint(Card card, double power, double white) {
+        for (int c = 0; c < 3; c++) {
+            rgb[c] = (float) Math.pow(lerp(Math.pow(clamp(card.colour[c]), power), 1, white), 1 / 2.2);
+        }
+    }
+
+    /** A front: a soft ring, and squares of light in it that stay in their places while it grows. */
+    private void front(OutsideView view, Card card, double strength) {
+        ring(view, card, .66, .8, .93, strength * .32);
+        paint(card, 1, .3);
+        double block = card.amounts[3];
+        int across = (int) Math.round(.8 / block);
+        for (int i = 0; i < CHIPS; i++) {
+            int h = hash(i, 7);
+            int off = (int) Math.round(1 - 7 * part(h, 8) * part(h, 16));
+            double along = (Math.floor((part(h, 0) * 2 - 1) * across) + .5) * block;
+            double out = (across + off + .5) * block;
+            float alpha = (float) clamp(strength * (.35 + .65 * part(h, 24)) * (off < -1 ? .6 : 1));
+            if (alpha <= 0 || !take()) {
+                return;
+            }
+            int side = i & 3;
+            double u = side == 0 ? out : side == 1 ? -along : side == 2 ? -out : along;
+            double v = side == 0 ? along : side == 1 ? out : side == 2 ? -along : -out;
+            double half = block * (part(h, 4) > .6 ? 1.5 : .8);
+            for (int corner = 0; corner < 4; corner++) {
+                put(view, card.from[0] + card.to[0] * (u + (corner == 1 || corner == 2 ? half : -half)),
+                        card.from[1] + card.to[1] * (v + (corner >= 2 ? half : -half)), card.from[2], alpha);
+            }
+        }
+    }
+
     /** Two boxes in one another, their four long sides, bright in the middle and dark at both ends. */
     private void beam(OutsideView view, Card card, double strength) {
         for (int box = 0; box < 2; box++) {
-            double wide = box == 0 ? .35 : .7;
-            float alpha = (float) clamp(strength * (box == 0 ? .4 : .12));
+            double wide = box == 0 ? .35 : .62;
+            float alpha = (float) clamp(strength * (box == 0 ? .4 : .07));
             for (int side = 0; side < 4 && alpha > 0; side++) {
                 for (int piece = 0; piece < 3 && take(); piece++) {
                     double from = piece == 0 ? 0 : piece == 1 ? .2 : .8;
