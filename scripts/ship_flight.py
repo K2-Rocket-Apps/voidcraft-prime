@@ -760,6 +760,10 @@ def check(made):
                 raise BadRecording(f"{what}: no such measurement")
             if m.get("unit") != unit_of(name):
                 raise BadRecording(f"{what} is in {m.get('unit')}, not {unit_of(name)}")
+            turn = name.partition(".")[0]
+            begun = here.get("begun", {}).get(turn, ()) if turn in TURNS else (0, 0, 0)
+            if len(begun) != 3 or not all(isinstance(each, (int, float)) and math.isfinite(each) for each in begun):
+                raise BadRecording(f"{what}: it does not say how she began it")
             values = m.get("values") or []
             for value in values + [m.get("fleet_scatter"), m.get("fleet_freedom")]:
                 if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
