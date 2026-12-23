@@ -266,7 +266,12 @@ chunks is taken whole, and the ticks after it pay for it.
    - Every tick, late or not, saves at least one in 200 of all that wait.
    - They are taken up first come, first served. The engine keeps them in a set without an order, and the mixin puts a
      linked one in its place.
-   - Only a level's tick has a pace. A flush, as at a stop or by `/save-all flush`, saves everything, as the engine does.
+   - Only a level's tick has a pace. A flush, as at a stop or by `/save-all flush`, takes up and saves all that waits, as
+     the engine does. It first runs the saves that are ready. A flush waits for chunks that are still being made, and a
+     chunk that is wanted back meanwhile has then been saved already.
+   - An autosave, and a `/save-all` without `flush`, saves everything else that is loaded in one tick, and leaves the chunks
+     that wait to be taken up to the steps above. The engine alone leaves out those it has taken up. During `/save-off`
+     nothing is taken up, so a `/save-all` then saves them too.
    - If another mod has replaced `ChunkMap.processUnloads`, that mod has its way: the pace is off, and one line of
      `voidcraft/chunk-unload` in the log names the mixin that did it. The mixin is in a config of its own,
      `voidcraft.unload-pace.mixins.json`, which is not required, so that the game also starts if Mixin refuses to apply it.
@@ -281,6 +286,16 @@ What point 5 does not promise:
 - **What waits has no limit.** On a server that is always late it settles near 200 times what is let go of in a tick, all of
   it still loaded: 7,013 chunks with four players on normal terrain and 12,205 with ten on a flat world, against 2,641 and
   4,609 with the engine alone. It drained once the players stood still.
+- **A flush on a late server takes longer than with the engine alone.** It has to save in one tick all that the pace put
+  off: in the runs at the end 10,447 to 11,871 chunks where the engine alone had 4,176 left. In five pairs of runs that was
+  1.5 to 2.4 times the processor time. The engine alone had saved the others in earlier ticks. This is the tick of a
+  `/save-all flush`, or the stop.
+- **A flush can still miss a chunk that is being made.** If it is taken up before it is finished, and wanted back while the
+  flush runs, there is nothing to save yet. The engine alone misses such a chunk too, and far more often others that were
+  ready. The next flush has it. At a stop no player is left to want a chunk back, and no stop missed anything in any run.
+- **A crash can cost more.** What waits is saved in its turn, some 200 late ticks after it was let go of, and up to about
+  1,000 when many thousands wait. An autosave no longer cuts that short. After a crash those chunks are as they were last
+  saved.
 
 The 100-tick lifespan of the ticket type stays, now only as the backstop D1 wanted: if the reconciliation stops running,
 nothing is renewed and everything lapses.
@@ -322,7 +337,8 @@ always late, also with eight gone ships. `ChunkUnloadPaceTest` runs a whole matc
 of the engine's queue, and 2,000 chunks still being made with finished ones behind them. `ChunkMapUnloadPaceContractTest`
 fails if the engine's method is no longer the one this was written for. It also starts Fabric's loader in the test
 (`InTheGame`) and runs the engine's own `ChunkMap` with every mixin in it: chunks still being made, the order, a late tick, a
-flush, and two mods that replace `processUnloads`.
+flush, chunks wanted back during a flush, an autosave, a `/save-all` during `/save-off`, and two mods that replace
+`processUnloads`.
 
 **Measured** with `scripts/match-loop-smoke.sh`, one Endeavour a side and two matches a run, on a shared four-core machine.
 Each row is one run. Wall time shows how busy the machine was, so the processor time of the server thread in the same tick
@@ -362,3 +378,22 @@ at different times. The check's own server harness is not in the repository.
 | The same beside a mod with its own `processUnloads` | Did not start, by a test | Started, one line in the log, all right on disk, and the engine's own numbers: 4,000 waiting at most |
 
 With the engine alone the worst late tick of the fourth row was 1,570 ms.
+
+**What a second check found (2026-12-23).** An autosave also saved the chunks that waited to be taken up, thousands in one
+tick, where the engine alone has next to none of those. And a flush missed chunks that were taken up and wanted back while
+it ran. The engine alone does that too, but the pace keeps more chunks taken up. The first four rows ran in the same half
+hour, two servers at a time, one run each: a server made late, a flat world, six fast players, ships built and deleted all
+the while, and a `/save-off` of 250 ticks shortly before the autosave. Each time is wall / processor. The last row is from
+other runs of the same kind, with a flush every 150 ticks.
+
+| Run | Before | As decided here | The engine alone |
+|---|---|---|---|
+| Autosave, first seed | 3,211 / 1,915 ms, 4,977 chunks | 2,399 / 1,321 ms, 3,337 chunks | 3,264 / 1,318 ms, 3,018 chunks |
+| Autosave, second seed | 2,961 / 1,913 ms, 4,127 chunks | 2,170 / 1,349 ms, 2,712 chunks | Not run beside these |
+| `/save-all flush`, first seed | 7,494 / 3,377 ms, 11,871 chunks | 7,447 / 2,745 ms, 11,586 chunks | 6,013 / 1,867 ms, 4,176 chunks |
+| `/save-all flush`, second seed | 6,577 / 3,657 ms, 11,197 chunks | 5,896 / 3,608 ms, 10,447 chunks | Not run beside these |
+| Marked chunks that 20 flushes missed | 131 of 26,270 (an earlier run) | 4 of 20,037, all still being made when they were taken up | 214 of 26,241 |
+
+An autosave still saves all that is held in one tick, as the engine means it to. With four fast players on normal terrain
+that tick took 2,072 / 937 ms with the pace and 1,058 / 726 ms with the engine alone, with some 1,900 chunks waiting that it
+left out. The two runs had made different amounts of the world by then, so this pair does not say what the pace adds there.

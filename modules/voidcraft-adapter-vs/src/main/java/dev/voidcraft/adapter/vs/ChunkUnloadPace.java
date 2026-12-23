@@ -24,7 +24,8 @@ import org.spongepowered.asm.mixin.transformer.meta.MixinMerged;
  * the excess at once, as the engine alone would. That happens when many chunks that were taken up while they were still
  * being made are finished together, or were finished during {@code /save-off}, when the engine saves nothing. And what
  * waits has no limit: on a server that is always late it settles near {@value #LATE_TICKS_TO_SAVE_ALL} times what is
- * let go of in a tick, all of it still loaded, and it drains once less is let go of.
+ * let go of in a tick, all of it still loaded, and it drains once less is let go of. A flush has to save all of it at
+ * once, so there it takes longer than with the engine alone.
  */
 public final class ChunkUnloadPace {
 

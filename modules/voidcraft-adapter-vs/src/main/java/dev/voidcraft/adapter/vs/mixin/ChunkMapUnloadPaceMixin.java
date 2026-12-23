@@ -108,8 +108,8 @@ abstract class ChunkMapUnloadPaceMixin {
 
     /**
      * An autosave goes over all that is loaded in one tick. The engine leaves out what it has taken up to be unloaded,
-     * so this leaves out what still waits for that: the pace saves each in its turn. During {@code /save-off} nothing is
-     * unloaded, so then a {@code /save-all} has to have them.
+     * so this leaves out what still waits for that: the pace saves each in its turn. During {@code /save-off} nothing
+     * is unloaded, so then a {@code /save-all} has to have them.
      */
     @WrapOperation(
             method = "saveAllChunks",
