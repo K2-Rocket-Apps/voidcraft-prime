@@ -27,6 +27,10 @@ is stopped from outside, which stops its server and client too. After a `SIGKILL
 |---|---|---|
 | `before` | the red commit b8b0745a6, in a disposable copy (its summary names the copy's own commit) | 8 passed, 27 failed |
 | `after` | 7a5288754, the fix merged with develop | 35 passed, 0 failed |
+| `after-sodium-iris` | 2bca4a038, the same game code, with Sodium 0.5.13 and Iris 1.7.6 (no shader pack) and a stricter check | 37 passed, 0 failed |
+
+The numbers under "After" are from `after`. The last two rows are from `after-sodium-iris`, where everything above them
+passed as well. `summary.txt` in each folder has every number.
 
 | What was looked at | Before | After |
 |---|---|---|
@@ -42,12 +46,14 @@ is stopped from outside, which stops its server and client too. After a `SIGKILL
 | Clouds and sunrise colours over Luna and Mars | yes | no |
 | Earth's moon overhead at midnight on Luna and Mars | yes | no |
 | Pixels of dust in a sealed black room, one picture each | 36 in a ship, 92 in world blocks | 0, 0 |
+| The same in all four directions, and in open space before a black wall | not counted this way | 0, 0, and 67 in open space |
+| How wide the Sun is over Mars, against over Luna | not measured | 0.647 (44 and 68 pixels); 1 / 1.524 is 0.656 |
 
 - The space roofs are at y 500 on purpose. Lower down space is too warm for snow, and the check would prove nothing.
-- The last row counts pixels 6 above the picture's middle brightness, taken from the two runs' full-size pictures
-  afterwards. Both runs themselves counted pixels above 30. That was too coarse: dust at rest is now drawn at 0.3 of
-  its strength, which is at most 30, so 0 pixels there did not prove the rule for rooms. The check has since counted
-  the finer way, and it has to find dust in open space with the same measure.
+- The row of one picture each counts pixels 6 above the picture's middle brightness, taken from the full-size pictures
+  of `before` and `after` afterwards. Both runs themselves counted pixels above 30. That was too coarse: dust at rest is
+  now drawn at 0.3 of its strength, which is at most 30, so 0 pixels there did not prove the rule for rooms. The check
+  has since counted the finer way, and it has to find dust in open space with the same measure.
 
 ## Pictures
 
@@ -61,9 +67,14 @@ The snow on the second deck fell at y 200, just before the ship was moved up. It
 The noon pictures of Luna and Mars look the same before and after, as they should: their sky and fog colours were
 already right.
 
+| | Over Luna | Over Mars |
+|---|---|---|
+| The Sun at noon | ![](after-sodium-iris/luna-sun.jpg) | ![](after-sodium-iris/mars-sun.jpg) |
+
 ## What it does not show
 
 - The client draws in software, so nothing here is a frame time.
+- No shader pack was on. A pack can draw its own rain, clouds, Sun and moon.
 - The sky over Earth is still grey while it rains, at every height. Only what falls stops above the clouds.
 - One player visits the worlds in turn. No two players stand in two worlds at the same time.
 - Snow that a world saved before the fix stays where it is.

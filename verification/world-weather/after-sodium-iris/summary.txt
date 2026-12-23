@@ -1,0 +1,46 @@
+# world weather live check
+commit: 2bca4a038
+client mods: iris-1.7.6+mc1.20.1.jar sodium-fabric-0.5.13+mc1.20.1.jar 
+## Earth's weather stays on Earth
+PASS: a client on Earth sees Earth's storm come and go ({'dimension': 'minecraft:overworld', 'maxRain': '1.000', 'maxThunder': '1.000', 'rainNow': '0.000', 'thunderNow': '0.000', 'maxParticles': '0'})
+PASS: a client in voidcraft:luna sees none of it: rain level at most 0.000, thunder at most 0.000
+PASS: a client in minecraft:the_nether sees none of it: rain level at most 0.000, thunder at most 0.000
+PASS: a client in voidcraft:space sees none of it: rain level at most 0.000, thunder at most 0.000
+PASS: with a storm over Earth the server says it rains on Earth (True) and not on Luna (False)
+## Luna's and Mars's skies
+PASS: no clouds over luna (cloud height NaN)
+PASS: no sunrise colours on luna (false)
+PASS: Earth's moon is not overhead at midnight on luna (lit part 0.0)
+PASS: no clouds over mars (cloud height NaN)
+PASS: no sunrise colours on mars (false)
+PASS: Earth's moon is not overhead at midnight on mars (lit part 0.0)
+PASS: the Sun over Mars is two thirds as wide as over Luna (0.647; lit pixels [4624.0, 1936.0])
+## Rain and snow by height over Earth
+PASS: it falls at y 250 (pixels that moved: 0.160647)
+PASS: it falls at y 300 (pixels that moved: 0.158295)
+PASS: nothing falls at y 400, though it rains below (pixels that moved: 0.0)
+PASS: nothing falls at y 450, though it rains below (pixels that moved: 0.0)
+PASS: nothing falls at y 500, though it rains below (pixels that moved: 0.0)
+PASS: nothing falls at y 5000, though it rains below (pixels that moved: 0.0)
+PASS: rain splashes on a ship's deck at y 250 (most splashes at once: 663.0)
+PASS: nothing splashes on her deck at y 450 (most splashes at once: 0.0)
+## Snow blocks
+PASS: snow settles on a ship at y 200 over snowy land (72 layers)
+PASS: none settles on her at y 700, above the weather (0 layers)
+PASS: it still rains on Earth after a restart in the rain
+PASS: the restarted server says it does not rain in space (False)
+PASS: a client there sees none (rain level at most 0.000)
+PASS: the restarted server says it does not rain in luna (False)
+PASS: a client there sees none (rain level at most 0.000)
+PASS: the restarted server says it does not rain in mars (False)
+PASS: a client there sees none (rain level at most 0.000)
+PASS: no snow on a ship at y 500 in space (0 layers)
+PASS: no snow on world blocks at y 500 in space (0 layers)
+PASS: no snow on Luna (0 layers)
+PASS: no snow on Mars (0 layers)
+## Dust in rooms
+PASS: motes are drawn in open space, before a black wall (lit pixels 67.0)
+PASS: no mote is drawn in a ship's room in space (lit pixels [0.0, 0.0, 0.0, 0.0])
+PASS: no mote is drawn in a room of world blocks in space (lit pixels [0.0, 0.0, 0.0, 0.0])
+PASS: every step ran (no step timed out)
+0 failed
