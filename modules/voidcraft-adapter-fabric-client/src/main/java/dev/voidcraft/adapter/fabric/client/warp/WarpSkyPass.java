@@ -30,7 +30,7 @@ import org.lwjgl.opengl.GL30;
  * {@code warp_sky} in the ship's own axes, so it is right through every window, on her hull, in third person and on a
  * viewscreen. The player's own picture is drawn into a buffer of its own and laid over the stars with its edges
  * softened; a viewscreen and Fast graphics draw the cheaper version straight in. Under a shader pack, or without the
- * shader, {@link BorePlain} is drawn with the game's own colour shader instead.
+ * shader, {@link BorePlain} is drawn with one of the game's own shaders instead.
  *
  * <p>Everything here is made once and used again; {@link #release} frees the one buffer. The caller puts back the
  * blend, the depth mask, the culling and the shader colour.
@@ -146,7 +146,9 @@ final class WarpSkyPass {
                 VIEW.axis(2, 0), VIEW.axis(2, 1), VIEW.axis(2, 2), 0, 0, 0, 0, 1));
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        // A pack gets these colours as sky, and paints its own over them, or as lightning, and keeps them.
+        RenderSystem.setShader(BorePlain.paint(SpaceVisualSettings.shaderPackActive()) == BorePlain.Paint.LIGHTNING
+                ? GameRenderer::getRendertypeLightningShader : GameRenderer::getPositionColorShader);
         Tesselator tesselator = Tesselator.getInstance();
         BufferBuilder buffer = tesselator.getBuilder();
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);

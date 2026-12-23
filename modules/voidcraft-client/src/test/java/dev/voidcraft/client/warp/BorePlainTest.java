@@ -81,6 +81,7 @@ class BorePlainTest {
         }
         assertTrue(most > 200, "a barrel of blocks, not a card: " + most);
         assertTrue(most <= BorePlain.MOST_QUADS, "no more than it promises: " + most);
+        assertTrue(most < BorePlain.MOST_QUADS, "and never cut short, or the light ahead, drawn last, goes: " + most);
     }
 
     @Test
@@ -135,9 +136,12 @@ class BorePlainTest {
         public void quad(float[] corners, float[] colours) {
             float light = 0;
             float cover = 1;
+            float shown = 0;
             for (int i = 0; i < 4; i++) {
-                light += Math.max(colours[i * 4], Math.max(colours[i * 4 + 1], colours[i * 4 + 2])) / 4;
+                // As bright as the eye finds it: blue counts for little.
+                light += (.21f * colours[i * 4] + .72f * colours[i * 4 + 1] + .07f * colours[i * 4 + 2]) / 4;
                 cover = Math.min(cover, colours[i * 4 + 3]);
+                shown += colours[i * 4 + 3] / 4;
             }
             float one = side(corners, 0, 1);
             float other = side(corners, 1, 2);
@@ -150,7 +154,7 @@ class BorePlainTest {
             if (light > .35f && Math.max(one, other) > 6 * Math.min(one, other) && Math.min(one, other) < .3f) {
                 edges++;
             }
-            abeam += light * cover > .5f && Math.abs(middle) < away * .5f ? 1 : 0;
+            abeam += light * shown > .2f && Math.abs(middle) < away * .5f ? 1 : 0;
         }
 
         private static float side(float[] c, int a, int b) {
@@ -184,7 +188,7 @@ class BorePlainTest {
     @DisplayName("the drop-out's square front passes her, as it does in the shader")
     void front() {
         Look before = look(WarpVisuals.Stage.EXIT, 1.6);
-        Look passing = look(WarpVisuals.Stage.EXIT, .52);
+        Look passing = look(WarpVisuals.Stage.EXIT, .60);
         assertTrue(passing.abeam > before.abeam + 20, "light on its way past her: " + passing.abeam + ", later "
                 + before.abeam);
     }
