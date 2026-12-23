@@ -1,19 +1,53 @@
 package dev.voidcraft.engine.lab;
 
 import dev.voidcraft.engine.StepResult;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyKind;
+import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.body.ContactSpeedChange;
+import dev.voidcraft.engine.body.OutsideTotal;
+import dev.voidcraft.engine.contact.ContactGroup;
+import dev.voidcraft.engine.contact.ContactId;
+import dev.voidcraft.engine.contact.EnergyLine;
+import dev.voidcraft.engine.contact.LossCause;
+import dev.voidcraft.engine.contact.MarkedOverlap;
+import dev.voidcraft.engine.contact.StepLedger;
+import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.material.MaterialRow;
+import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.material.Place;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
  * Watches a run and refuses what cannot be true. It gets only what any caller of the engine gets: the start, and after
- * every step the view and the list of changes.
- *
- * <p>So far it looks at nothing and accepts every run.
+ * every step the view and the list of changes. It keeps its own copy of the cells and does its own sums, and shares no
+ * code with the solver.
  */
 public final class CrashJudge {
 
     /** The most two blocks may overlap after a step, beyond what is visibly crushed: a quarter of a block. */
     public static final double OVERLAP = 0.25;
+    /** The most they may overlap on the way between two steps. The way is guessed as a straight line, so it is more. */
+    private static final double OVERLAP_ON_THE_WAY = 0.35;
+    /** From here on the two blocks are as good as in the same place. */
+    private static final double SAME_PLACE = 0.75;
     /** The most speed they may come apart with, as a share of the closing speed. */
     public static final double SEPARATION = 0.05;
     /** The most damage that may have slowed nobody, as a share. */
@@ -22,37 +56,634 @@ public final class CrashJudge {
     public static final double RESIDUAL = 0.01;
 
     private final Scene scene;
+    private final MaterialTable table;
+    private final SortedMap<BodyId, JudgeBody> bodies = new TreeMap<>();
+    private final Map<String, BodyId> ids = new HashMap<>();
+    private final JudgeGround ground;
+    private final List<Watch> watches = new ArrayList<>();
+    private final List<Fault> faults = new ArrayList<>();
+    private final Set<Fault.Kind> told = EnumSet.noneOf(Fault.Kind.class);
+    private final SortedMap<String, Integer> lost = new TreeMap<>();
+    private final List<Integer> lostByStep = new ArrayList<>();
+    private final List<String> story = new ArrayList<>();
+    private final Map<String, List<String>> ownStories = new HashMap<>();
+    private final Map<BodyId, Long> finished = new HashMap<>();
+    private final Map<String, Long> looked = new HashMap<>();
+    private final Set<Object> marked = new HashSet<>();
+    private final Set<String> touching = new HashSet<>();
     private long step;
+    private int mostMarked;
+    private double worstOverlap;
+    private double damage;
+    private double unpaid;
+    private double thrown;
+    private double paidForBreaking;
+    private double outsideWork;
+    private double outsideGiven;
+    private double outsidePush;
+    private double energyLeft;
+    private double worstEnergy;
+    private WorldVector momentumLeft = WorldVector.ZERO;
+    private double worstMomentum;
+    private final double motionAtStart;
+    private double motionNow;
+    private double takenOut;
+    private WorldVector momentumNow;
+
+    /** What the judge keeps of one meeting. */
+    private static final class Watch {
+
+        final Meeting meeting;
+        long touchedAt = -1;
+        double rate;
+        double closing;
+        double separation;
+        double reachAtTouch;
+        double lastReach;
+        double depth;
+        double damage;
+        double damageClosing;
+        double stake;
+        double push;
+        /** One of the two was taken out of the region, so there is nothing more to see. */
+        boolean closed;
+
+        Watch(Meeting meeting) {
+            this.meeting = meeting;
+        }
+    }
 
     public CrashJudge(Scene scene) {
         this.scene = scene;
+        this.table = scene.table();
+        this.ground = new JudgeGround(scene.ground(), scene.groundTop());
+        long id = 1;
+        for (LabBody body : scene.bodies()) {
+            add(new BodyId(id++), new JudgeBody(body.name(), body.kind() == BodyKind.FIXED, table,
+                    cells -> body.hull().forEach(table, cells), body.motion()));
+            lost.put(body.name(), 0);
+        }
+        for (Meeting meeting : scene.meetings()) {
+            Watch watch = new Watch(meeting);
+            watch.rate = rate(meeting);
+            watch.lastReach = reach(meeting);
+            stake(watch);
+            watches.add(watch);
+        }
+        this.motionAtStart = motion();
+        this.motionNow = motionAtStart;
+        this.momentumNow = momentum();
+    }
+
+    private void add(BodyId id, JudgeBody body) {
+        bodies.put(id, body);
+        ids.put(body.label, id);
+    }
+
+    /** The name the judge uses for a body: a piece is called after the body it came off and its first cell. */
+    String nameOf(BodyId id) {
+        return bodies.get(id).label;
     }
 
     /** Whether going on can only show more of the same: one body went through another, or a number is gone. */
     public boolean hopeless() {
-        return false;
+        return told.contains(Fault.Kind.WENT_THROUGH) || told.contains(Fault.Kind.NOT_A_NUMBER);
     }
 
     /** Whether every pair that was to meet has met and none closes any more. */
     public boolean over() {
-        return false;
+        return watches.stream().allMatch(watch -> watch.touchedAt >= 0
+                && (watch.closed || watch.rate <= 1e-3 * watch.closing));
     }
 
     /** Looks at one finished step. */
     public void step(StepResult result) {
         step = result.step();
+        Optional<String> bad = Numbers.firstBad(result);
+        if (bad.isPresent()) {
+            fault(Fault.Kind.NOT_A_NUMBER, bad.get());
+            return;
+        }
+        Map<BodyId, BodyMotion> before = new HashMap<>();
+        bodies.forEach((id, body) -> before.put(id, body.motion));
+        SortedMap<String, List<String>> told = new TreeMap<>();
+        int lostNow = 0;
+        Map<Watch, Double> damageNow = new HashMap<>();
+        for (Change change : result.changes()) {
+            lostNow += apply(change, before, damageNow, told);
+        }
+        lostByStep.add(lostNow);
+        SortedMap<String, String> poses = new TreeMap<>();
+        Set<BodyId> moved = new HashSet<>();
+        for (BodyView view : result.view().bodies().values()) {
+            JudgeBody body = bodies.get(view.id());
+            if (body == null) {
+                fault(Fault.Kind.CELLS_AND_WEIGHT, view.id() + " is there and was never added");
+                continue;
+            }
+            body.motion = view.motion();
+            check(view, body);
+            for (ContactSpeedChange push : view.fromContacts()) {
+                String other = push.other().map(bodies::get).map(found -> found.label).orElse("the ground");
+                touching.add(body.label + " and " + other);
+            }
+            String pose = view.motion() + " " + view.cells();
+            poses.put(body.label, pose);
+            // A body that did not take this step has nothing new to tell, unless something happened to her.
+            Long last = finished.put(view.id(), view.finishedSteps());
+            if (last == null || last != view.finishedSteps()) {
+                moved.add(view.id());
+            }
+            if (last == null || last != view.finishedSteps() || told.containsKey(body.label)) {
+                List<String> own = told.getOrDefault(body.label, new ArrayList<>());
+                Collections.sort(own);
+                ownStories.computeIfAbsent(body.label, name -> new ArrayList<>()).add(String.join("; ", own) + pose);
+            }
+        }
+        told.values().forEach(Collections::sort);
+        story.add(told.toString() + poses);
+        marks(result.groups());
+        balance(result, moved);
+        overlaps(before);
+        watches.forEach(watch -> watch(watch, damageNow.getOrDefault(watch, 0.0)));
+    }
+
+    private int apply(Change change, Map<BodyId, BodyMotion> before, Map<Watch, Double> damageNow,
+            Map<String, List<String>> told) {
+        if (change instanceof Change.CellLost gone) {
+            JudgeBody body = bodies.get(gone.body());
+            MaterialRow row = body == null ? null : body.take(gone.cell());
+            if (row == null) {
+                fault(Fault.Kind.CELLS_AND_WEIGHT, gone.body() + " lost " + gone.cell() + ", which was not there");
+                return 0;
+            }
+            tell(told, body.label, "lost " + gone.cell());
+            lost.merge(root(body.label), 1, Integer::sum);
+            damaged(body.label, gone.contact(), gone.cause(), row, damageNow);
+            return 1;
+        } else if (change instanceof Change.GroundLost gone) {
+            int row = ground.take(gone.cell());
+            if (row == 0) {
+                fault(Fault.Kind.CELLS_AND_WEIGHT, "ground " + gone.cell() + " broke, and there was none that may");
+                return 0;
+            }
+            tell(told, nameOf(gone.by()), "broke ground " + gone.cell());
+            damaged(nameOf(gone.by()), Optional.of(new ContactId(gone.by(), Optional.empty(), 1)), gone.cause(),
+                    table.row(row), damageNow);
+            return 1;
+        } else if (change instanceof Change.CellDamaged worn) {
+            JudgeBody body = bodies.get(worn.body());
+            int row = body == null ? 0 : body.row(worn.cell().x(), worn.cell().y(), worn.cell().z());
+            if (row == 0) {
+                fault(Fault.Kind.CELLS_AND_WEIGHT, worn.body() + " wore " + worn.cell() + ", which is not there");
+                return 0;
+            }
+            tell(told, body.label, "wore " + worn.cell() + " " + worn.wear() + " " + worn.depth());
+            body.wear.put(worn.cell(), worn.wear());
+            body.depths.put(worn.cell(), worn.depth());
+            body.changed++;
+        } else if (change instanceof Change.CellPlaced placed) {
+            JudgeBody body = bodies.get(placed.body());
+            BlockCell cell = placed.cell();
+            if (body != null) {
+                tell(told, body.label, "got " + cell);
+            }
+            if (body == null || !body.put(cell.x(), cell.y(), cell.z(), table.number(placed.block(), Place.HULL))) {
+                fault(Fault.Kind.CELLS_AND_WEIGHT, placed.body() + " got a block at " + cell
+                        + ", where the judge has no room for one");
+            }
+        } else if (change instanceof Change.Split split) {
+            split(split, before);
+            tell(told, nameOf(split.parent()), "split off " + split.cells().count() + " as "
+                    + Optional.ofNullable(bodies.get(split.child())).map(child -> child.label).orElse("nothing"));
+        } else if (change instanceof Change.Removed removed && bodies.containsKey(removed.body())) {
+            takeOut(removed.body());
+        }
+        return 0;
+    }
+
+    /** A body the caller took out takes her motion along, and that is no loss. */
+    private void takeOut(BodyId id) {
+        JudgeBody body = bodies.get(id);
+        if (!body.fixed && body.count > 0) {
+            motionNow -= bulk(id).energy(body.motion);
+            momentumNow = momentumNow.minus(body.motion.velocity().scaled(body.kilograms()));
+            takenOut += bulk(id).energy(body.motion);
+        }
+        for (Watch watch : watches) {
+            watch.closed |= watch.meeting.first().equals(body.label)
+                    || watch.meeting.second().filter(body.label::equals).isPresent();
+        }
+        bodies.remove(id);
+    }
+
+    private static void tell(Map<String, List<String>> told, String body, String what) {
+        told.computeIfAbsent(body, name -> new ArrayList<>()).add(what);
+    }
+
+    private void split(Change.Split split, Map<BodyId, BodyMotion> before) {
+        JudgeBody parent = bodies.get(split.parent());
+        List<int[]> cells = new ArrayList<>();
+        BlockCell first = null;
+        for (BlockCell cell : split.cells().cells()) {
+            int row = parent.row(cell.x(), cell.y(), cell.z());
+            if (row == 0) {
+                fault(Fault.Kind.CELLS_AND_WEIGHT, split.parent() + " split off " + cell + ", which was not there");
+                continue;
+            }
+            first = first == null ? cell : first;
+            cells.add(new int[] {cell.x(), cell.y(), cell.z(), row});
+        }
+        if (cells.isEmpty()) {
+            fault(Fault.Kind.CELLS_AND_WEIGHT, split.parent() + " split off nothing");
+            return;
+        }
+        JudgeBody child = new JudgeBody(parent.label + "/" + first.x() + "." + first.y() + "." + first.z(), false,
+                table, visitor -> cells.forEach(at -> visitor.visit(at[0], at[1], at[2], at[3])), parent.motion);
+        for (int[] at : cells) {
+            BlockCell cell = new BlockCell(at[0], at[1], at[2]);
+            Optional.ofNullable(parent.depths.get(cell)).ifPresent(depth -> child.depths.put(cell, depth));
+            Optional.ofNullable(parent.wear.get(cell)).ifPresent(wear -> child.wear.put(cell, wear));
+            parent.take(cell);
+        }
+        add(split.child(), child);
+        before.put(split.child(), before.get(split.parent()));
+    }
+
+    /** The name of the ship a piece came from. */
+    private static String root(String label) {
+        int slash = label.indexOf('/');
+        return slash < 0 ? label : label.substring(0, slash);
+    }
+
+    private void damaged(String label, Optional<ContactId> contact, LossCause cause, MaterialRow row,
+            Map<Watch, Double> damageNow) {
+        if (cause == LossCause.TAKEN) {
+            return;
+        }
+        double joules = cause == LossCause.TORN ? row.tearWork() : row.crushWork();
+        damage += joules;
+        String one = root(label);
+        Set<String> names = new HashSet<>(Set.of(one));
+        contact.ifPresent(id -> {
+            Optional.ofNullable(bodies.get(id.first())).ifPresent(body -> names.add(root(body.label)));
+            id.second().map(bodies::get).ifPresent(body -> names.add(root(body.label)));
+        });
+        Watch found = null;
+        for (Watch watch : watches) {
+            boolean first = names.contains(watch.meeting.first());
+            boolean second = watch.meeting.second().map(names::contains).orElse(names.size() == 1);
+            if (first && second || found == null && (watch.meeting.first().equals(one)
+                    || watch.meeting.second().filter(one::equals).isPresent())) {
+                found = watch;
+            }
+        }
+        if (found != null) {
+            damageNow.merge(found, joules, Double::sum);
+        }
+    }
+
+    private void check(BodyView view, JudgeBody body) {
+        if (view.cells() != body.count) {
+            fault(Fault.Kind.CELLS_AND_WEIGHT, body.label + " says she has " + view.cells() + " cells, and "
+                    + body.count + " are left");
+        } else if (Math.abs(view.mass().kilograms() - body.kilograms()) > 1e-6 * body.kilograms()) {
+            fault(Fault.Kind.CELLS_AND_WEIGHT, body.label + " says she weighs " + view.mass().kilograms()
+                    + " kg, and her cells weigh " + body.kilograms());
+        } else {
+            WorldPoint said = view.motion().toRegion(view.mass().centre());
+            WorldPoint found = view.motion().toRegion(bulk(view.id()).centre());
+            if (said.distanceTo(found) > 1e-6) {
+                fault(Fault.Kind.CELLS_AND_WEIGHT, body.label + " says her centre of mass is at "
+                        + view.mass().centre() + ", and it is at " + bulk(view.id()).centre());
+            }
+        }
+    }
+
+    private JudgeBody.Bulk bulk(BodyId id) {
+        return bodies.get(id).bulk();
+    }
+
+    private double motion() {
+        double joules = 0.0;
+        for (Map.Entry<BodyId, JudgeBody> entry : bodies.entrySet()) {
+            if (!entry.getValue().fixed && entry.getValue().count > 0) {
+                joules += bulk(entry.getKey()).energy(entry.getValue().motion);
+            }
+        }
+        return joules;
+    }
+
+    private WorldVector momentum() {
+        WorldVector sum = WorldVector.ZERO;
+        for (JudgeBody body : bodies.values()) {
+            if (!body.fixed) {
+                sum = sum.plus(body.motion.velocity().scaled(body.kilograms()));
+            }
+        }
+        return sum;
+    }
+
+    /**
+     * Adds up energy and momentum over all bodies, with the judge's own weights. In slow motion a body that did not
+     * take this step still shows what pushed it in its last one, and that was counted then.
+     */
+    private void balance(StepResult result, Set<BodyId> moved) {
+        double work = 0.0;
+        WorldVector push = WorldVector.ZERO;
+        for (BodyView view : result.view().bodies().values()) {
+            for (OutsideTotal total : moved.contains(view.id()) ? view.outside() : List.<OutsideTotal>of()) {
+                work += total.joules();
+                push = push.plus(total.impulse());
+                outsidePush += total.impulse().length();
+                outsideGiven += Math.max(0.0, total.joules());
+            }
+        }
+        double spent = 0.0;
+        WorldVector away = WorldVector.ZERO;
+        for (ContactGroup group : result.groups()) {
+            StepLedger ledger = group.ledger();
+            spent += ledger.spentInAll();
+            away = away.plus(ledger.momentumAway());
+            unpaid += ledger.unpaidDamage();
+            thrown += ledger.spent(EnergyLine.DEBRIS);
+            paidForBreaking += ledger.spent(EnergyLine.CRUSHING) + ledger.spent(EnergyLine.TEARING);
+        }
+        double after = motion();
+        WorldVector momentumAfter = momentum();
+        energyLeft += motionNow + work - after - spent;
+        momentumLeft = momentumLeft.plus(momentumNow).plus(push).minus(momentumAfter).minus(away);
+        outsideWork += work;
+        motionNow = after;
+        momentumNow = momentumAfter;
+        worstEnergy = Math.max(worstEnergy, Math.abs(energyLeft));
+        worstMomentum = Math.max(worstMomentum, momentumLeft.length());
+    }
+
+    private void marks(List<ContactGroup> groups) {
+        marked.clear();
+        int cells = 0;
+        for (ContactGroup group : groups) {
+            for (MarkedOverlap mark : group.marked()) {
+                marked.add(List.of(mark.body(), mark.cell()));
+                cells++;
+            }
+        }
+        mostMarked = Math.max(mostMarked, cells);
+    }
+
+    private void overlaps(Map<BodyId, BodyMotion> before) {
+        List<BodyId> order = new ArrayList<>(bodies.keySet());
+        for (int i = 0; i < order.size(); i++) {
+            JudgeBody one = bodies.get(order.get(i));
+            if (one.count == 0) {
+                continue;
+            }
+            for (int j = i + 1; j < order.size(); j++) {
+                JudgeBody other = bodies.get(order.get(j));
+                if (other.count > 0 && (!one.fixed || !other.fixed)) {
+                    pair(order.get(i), one, order.get(j), other, before);
+                }
+            }
+            if (scene.groundTop() != Integer.MIN_VALUE && !one.fixed) {
+                onGround(order.get(i), one, before.get(order.get(i)));
+            }
+        }
+    }
+
+    private void pair(BodyId a, JudgeBody one, BodyId b, JudgeBody other, Map<BodyId, BodyMotion> before) {
+        BodyMotion oneBefore = before.get(a);
+        BodyMotion otherBefore = before.get(b);
+        double apart = middle(one, one.motion).distanceTo(middle(other, other.motion));
+        double travel = travel(one, oneBefore) + travel(other, otherBefore);
+        String key = one.label + " and " + other.label;
+        if (apart > size(one) + size(other) + travel + 1.0 || same(key, one, oneBefore, other, otherBefore)) {
+            return;
+        }
+        Overlap.Marked skip = (x, y) -> {
+            BlockCell mine = one.count <= other.count ? x : y;
+            BlockCell theirs = one.count <= other.count ? y : x;
+            return marked.contains(List.of(a, mine)) || marked.contains(List.of(b, theirs));
+        };
+        judge(key, Overlap.bodies(one, one.motion, other, other.motion, OVERLAP, skip));
+        int parts = (int) Math.min(12, Math.ceil(travel / 0.4));
+        for (int part = 1; part < parts && !hopeless(); part++) {
+            double share = part / (double) parts;
+            onTheWay(key, Overlap.bodies(one, between(oneBefore, one.motion, share), other,
+                    between(otherBefore, other.motion, share), OVERLAP_ON_THE_WAY, skip));
+        }
+    }
+
+    private void onGround(BodyId id, JudgeBody body, BodyMotion before) {
+        double travel = travel(body, before);
+        String key = body.label + " and the ground";
+        if (middle(body, body.motion).y() - size(body) - travel > ground.top() + 1.0
+                || same(key, body, before, body, before)) {
+            return;
+        }
+        Overlap.Marked skip = (x, y) -> marked.contains(List.of(id, x));
+        judge(key, Overlap.ground(body, body.motion, ground, OVERLAP, skip));
+        int parts = (int) Math.min(12, Math.ceil(travel / 0.4));
+        for (int part = 1; part < parts && !hopeless(); part++) {
+            onTheWay(key, Overlap.ground(body, between(before, body.motion, part / (double) parts), ground,
+                    OVERLAP_ON_THE_WAY, skip));
+        }
+    }
+
+    /** Whether nothing about two bodies changed since they were looked at last, so that the answer is the same. */
+    private boolean same(String key, JudgeBody one, BodyMotion oneBefore, JudgeBody other, BodyMotion otherBefore) {
+        long changes = one.changed * 31 + other.changed + ground.broken() * 961L;
+        boolean still = one.motion.pivot().equals(oneBefore.pivot()) && one.motion.rotation().equals(
+                oneBefore.rotation()) && other.motion.pivot().equals(otherBefore.pivot())
+                && other.motion.rotation().equals(otherBefore.rotation());
+        Long seen = looked.put(key, changes);
+        return still && seen != null && seen == changes;
+    }
+
+    private void judge(String key, Overlap.Found found) {
+        worstOverlap = Math.max(worstOverlap, found.deepest);
+        String text = String.format(Locale.ROOT, "%s: %d pairs of blocks, the worst %.2f of a block, %s", key,
+                found.pairs, found.deepest, found.where);
+        touched(key, found);
+        if (found.deepest > SAME_PLACE) {
+            fault(Fault.Kind.WENT_THROUGH, text);
+        } else if (found.pairs > 0) {
+            fault(Fault.Kind.OVERLAP, text);
+        }
+    }
+
+    private void onTheWay(String key, Overlap.Found found) {
+        touched(key, found);
+        if (found.pairs > 0) {
+            fault(Fault.Kind.WENT_THROUGH, String.format(Locale.ROOT, "%s: on the way between two steps %d pairs of"
+                    + " blocks that are still there, the worst %.2f of a block, %s", key, found.pairs, found.deepest,
+                    found.where));
+        }
+    }
+
+    private void touched(String key, Overlap.Found found) {
+        if (found.deepest > 0.0) {
+            touching.add(key);
+        }
+    }
+
+    private void watch(Watch watch, double damageNow) {
+        if (watch.closed) {
+            return;
+        }
+        double rate = rate(watch.meeting);
+        double reach = reach(watch.meeting);
+        String first = watch.meeting.first();
+        boolean met = watch.meeting.second().map(second -> touching.contains(first + " and " + second)
+                || touching.contains(second + " and " + first)).orElse(touching.contains(first + " and the ground"));
+        if (watch.touchedAt < 0) {
+            // Where only these two can meet, a loss of speed is a touch as well, even if the engine does not say so.
+            boolean slowed = watches.size() == 1 && rate < watch.rate - 1e-6 * Math.abs(watch.rate) - 1e-9;
+            if (met || damageNow > 0.0 || slowed) {
+                watch.touchedAt = step;
+                watch.closing = watch.rate;
+                watch.reachAtTouch = watch.lastReach;
+            } else {
+                stake(watch);
+            }
+        }
+        if (watch.touchedAt >= 0) {
+            watch.damage += damageNow;
+            if (watch.rate > 0.0) {
+                watch.damageClosing += damageNow;
+            }
+            watch.separation = Math.max(watch.separation, -rate);
+            watch.depth = Math.max(watch.depth, reach - watch.reachAtTouch);
+        }
+        watch.rate = rate;
+        watch.lastReach = reach;
+    }
+
+    /** How fast the two close along the line of flight. */
+    private double rate(Meeting meeting) {
+        return against(meeting).dot(meeting.along());
+    }
+
+    private WorldVector against(Meeting meeting) {
+        WorldVector first = body(meeting.first()).motion.velocity();
+        return meeting.second().map(second -> first.minus(body(second).motion.velocity())).orElse(first);
+    }
+
+    /** How far the two reach past each other along the line of flight, as they were at the start. */
+    private double reach(Meeting meeting) {
+        double front = body(meeting.first()).reach(meeting.along());
+        return front + meeting.second().map(second -> body(second).reach(meeting.along().scaled(-1.0))).orElse(0.0);
+    }
+
+    private JudgeBody body(String name) {
+        BodyId id = ids.get(name);
+        if (id == null) {
+            throw new IllegalArgumentException("the scene has no body called " + name);
+        }
+        JudgeBody body = bodies.get(id);
+        if (body == null) {
+            throw new IllegalStateException(name + " was taken out of the region while she was being judged");
+        }
+        return body;
+    }
+
+    /** What the two have to lose: the energy and momentum of their motion against each other. */
+    private void stake(Watch watch) {
+        double m = body(watch.meeting.first()).kilograms();
+        double reduced = watch.meeting.second().map(second -> body(second)).filter(other -> !other.fixed)
+                .map(other -> m * other.kilograms() / (m + other.kilograms())).orElse(m);
+        double speed = against(watch.meeting).length();
+        watch.stake = 0.5 * reduced * speed * speed;
+        watch.push = reduced * speed;
+    }
+
+    private static WorldPoint middle(JudgeBody body, BodyMotion motion) {
+        return motion.toRegion(new ModelPoint(body.x0 + body.nx / 2.0,
+                body.y0 + body.ny / 2.0, body.z0 + body.nz / 2.0));
+    }
+
+    private static double size(JudgeBody body) {
+        return 0.5 * Math.sqrt((double) body.nx * body.nx + (double) body.ny * body.ny + (double) body.nz * body.nz);
+    }
+
+    /** The most any part of a body can have moved in the step. */
+    private static double travel(JudgeBody body, BodyMotion before) {
+        Rotation a = before.rotation();
+        Rotation b = body.motion.rotation();
+        double same = Math.min(1.0, Math.abs(a.x() * b.x() + a.y() * b.y() + a.z() * b.z() + a.w() * b.w()));
+        return middle(body, before).distanceTo(middle(body, body.motion)) + 2.0 * Math.acos(same) * size(body);
+    }
+
+    private static BodyMotion between(BodyMotion from, BodyMotion to, double share) {
+        WorldVector way = to.pivot().minus(from.pivot());
+        return new BodyMotion(from.pivot().plus(way.scaled(share)), Turn.between(from.rotation(), to.rotation(), share),
+                to.velocity(), to.spin());
+    }
+
+    /** Notes a fault. Only the first of each kind is kept: the ones after it mostly follow from it. */
+    private void fault(Fault.Kind kind, String text) {
+        if (told.add(kind)) {
+            faults.add(new Fault(kind, step, text));
+        }
     }
 
     /** What happened, step by step, by the names of the bodies. */
     public Story story() {
-        return new Story(List.of(), new TreeMap<>());
+        return new Story(story, new TreeMap<>(ownStories));
     }
 
     /** Settles what can only be said at the end, and gives the report. */
     public CrashReport finish() {
-        List<MeetingReport> meetings = scene.meetings().stream().map(meeting -> new MeetingReport(meeting, -1, 0, 0,
-                0, 0, 0)).toList();
-        return new CrashReport(scene.title(), scene.table().label(), step, meetings, new TreeMap<>(), List.of(), 0,
-                0, 0, 0, 0, 0, 0, 0, 0, List.of());
+        double worn = 0.0;
+        for (JudgeBody body : bodies.values()) {
+            for (Map.Entry<BlockCell, Double> entry : body.wear.entrySet()) {
+                BlockCell cell = entry.getKey();
+                worn += entry.getValue() * table.row(body.row(cell.x(), cell.y(), cell.z())).crushWork();
+            }
+        }
+        double all = damage + worn;
+        // What thrown blocks took along did not slow anybody, and heat is no damage. The engine's own sum is not
+        // trusted: no more can have been paid than the motion that is gone.
+        double slowed = motionAtStart + outsideWork - takenOut - motionNow - thrown;
+        double paid = Math.max(0.0, Math.min(slowed, paidForBreaking));
+        double unpaidShare = all <= 0.0 ? 0.0 : Math.max(unpaid, all - paid) / all;
+        double stake = outsideGiven;
+        double push = outsidePush;
+        for (Watch watch : watches) {
+            stake += watch.stake;
+            push += watch.push;
+        }
+        double energyError = stake <= 0.0 ? 0.0 : worstEnergy / stake;
+        double momentumError = push <= 0.0 ? 0.0 : worstMomentum / push;
+        if (!told.contains(Fault.Kind.NOT_A_NUMBER)) {
+            for (Watch watch : watches) {
+                if (watch.touchedAt >= 0 && watch.separation > SEPARATION * watch.closing + 1e-9) {
+                    fault(Fault.Kind.BOUNCED, String.format(Locale.ROOT, "%s met at %.2f m/s and came apart at %.2f",
+                            watch.meeting, watch.closing, watch.separation));
+                }
+                if (watch.damage > 0.0 && watch.damageClosing < 0.5 * watch.damage) {
+                    fault(Fault.Kind.BROKE_TOO_LATE, String.format(Locale.ROOT, "%s: only %.0f%% of the damage came"
+                            + " while they were closing", watch.meeting, 100.0 * watch.damageClosing / watch.damage));
+                }
+            }
+            if (unpaidShare > UNPAID) {
+                fault(Fault.Kind.UNPAID_DAMAGE, String.format(Locale.ROOT, "%.1f MJ of damage, and %.1f%% of it slowed"
+                        + " nobody", all / 1e6, 100.0 * unpaidShare));
+            }
+            if (energyError > RESIDUAL) {
+                fault(Fault.Kind.ENERGY, String.format(Locale.ROOT, "%.3f MJ does not add up, of %.3f MJ at stake",
+                        worstEnergy / 1e6, stake / 1e6));
+            }
+            if (momentumError > RESIDUAL) {
+                fault(Fault.Kind.MOMENTUM, String.format(Locale.ROOT, "%.0f N s does not add up, of %.0f at stake",
+                        worstMomentum, push));
+            }
+        }
+        List<MeetingReport> meetings = watches.stream().map(watch -> new MeetingReport(watch.meeting, watch.touchedAt,
+                watch.closing, watch.separation, watch.depth, watch.damage, watch.damageClosing)).toList();
+        return new CrashReport(scene.title(), table.label(), step, meetings, lost, lostByStep, ground.broken(),
+                Math.max(0.0, worstOverlap), mostMarked, stake, all, unpaidShare, stake <= 0.0 ? 0.0 : thrown / stake,
+                energyError, momentumError, faults);
     }
+
 }
