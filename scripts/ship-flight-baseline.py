@@ -32,6 +32,7 @@ import ship_flight as flight  # noqa: E402
 ROOT = planet_live.ROOT
 OUT = ROOT / "verification/ship-engine/flight-baseline"
 WORLD = "ship-flight-baseline"
+MEMORY = pathlib.Path("/proc/meminfo")  # only Linux has one
 
 # (dimension prefix, base x, base y, base z); ships stand in a row along x and all fly south, so none meets another.
 PLACES = {"ATMOSPHERE": ("", 4000, -60, 4000), "SPACE": ("execute in voidcraft:space run ", -6000, 100, -6000)}
@@ -40,8 +41,8 @@ AGAIN = 900.0     # seconds a boot may spend on flying again what a busy server 
 CALM = 3.0        # seconds a server that fell behind has to keep up before anything is flown on it again
 CLEAR = flight.CLEAR
 HIGH = 320.0      # metres a ship is lifted to once she has sunk: a Strake loses 200 m to a turn and to being stopped
-LARGE = 100_000   # blocks, from which a server makes new terrain for no more than PAIR hulls that fly off at once
-PAIR = 2
+LARGE = 100_000   # blocks, from which a server makes new terrain for no more than one hull that flies off
+LEAST = 1500      # MB the machine must have left: a server that falls behind large hulls goes on growing past its heap
 STANDING = 6      # spawned ships a server holds: ShipSpawnService.MAX_SPAWNED, and a copy counts
 HEAVY = 20.0      # seconds of Up after which a ship that has not risen a metre is taken not to lift off
 
@@ -85,6 +86,16 @@ class Server(planet_live.Server):
         with (planet_live.RUN / "server.properties").open("a") as properties:
             # Building a large hull can hold a tick longer than the watchdog allows; that is not a crash.
             properties.write("max-tick-time=-1\n")
+
+    def trouble(self):
+        """What makes it useless to wait for this server any longer, or None."""
+        if self.process.poll() is not None:
+            return "the server stopped by itself"
+        if MEMORY.exists():
+            free = int(re.search(r"MemAvailable:\s+(\d+)", MEMORY.read_text())[1]) // 1024
+            if free < LEAST:
+                return f"{free} MB of memory left"
+        return None
 
     def kill(self):
         ours, waiting = [], [self.process.pid]
@@ -390,6 +401,8 @@ def poll(server, subjects, seconds, watch=None, until=None):
                     all(s.flown(watch.started[s.engine]) >= seconds for s in subjects)
                     or until and all([until(subject) for subject in subjects])):  # asks every one of them
                 return
+        if server.trouble():
+            raise Failed(server.trouble())
         if time.monotonic() > limit:
             raise Failed(f"a leg of {seconds} s was not over after {patience} s")
 
@@ -514,7 +527,7 @@ def fly(server, subjects, run, commit, modules):
     spare, most = AGAIN, len(subjects)  # `most`: how many ships fly at a time
     for group in flight.GROUPS:
         if group[0].name in flight.PUSHES and any(subject.blocks >= LARGE for subject in subjects):
-            most = min(most, PAIR)
+            most = 1
         waiting, tries = list(subjects), 0
         while waiting:
             flying = waiting[:most]
