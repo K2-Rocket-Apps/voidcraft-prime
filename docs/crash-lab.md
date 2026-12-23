@@ -1,0 +1,81 @@
+# The crash lab
+
+The crash lab runs Voidcraft's own ship engine ([rules](ship-engine-rules.md),
+[ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md)) with the real ships of the game and without the game. It
+puts bodies in a region, steps it, and judges every step. No Minecraft world, no server and no Valkyrien Skies take
+part. It is a set of tests and one print; nothing of it is in the jar a player gets.
+
+## How to run it
+
+| Command | What it does |
+|---|---|
+| `./gradlew :voidcraft-engine:test` | The unit tests of the engine, and the tests of the judge itself |
+| `./gradlew :test --tests '*crashlab*'` | **The sample.** A few small ships for every rule. It is part of `./gradlew build` and has to stay under a minute in total |
+| `./gradlew crashLabTest` | **The long runs**, tag `crashlab`, 4 GB heap: all 406 pairs, 200 angles of one pair, 10,000 steps on 2, 4 and 8 threads, ten minutes at rest for all 29 ships, and the capital ships. Not part of `build` |
+| `./gradlew crashLabTest -Pcrashlab.shard=2/8 --tests '*ShipPairCrashTest.everyPair'` | The second eighth of the 406 pairs, to split them over several runs |
+| `./gradlew crashLabPrint` | The print: weight, keel, landing feet and depth in soil of every ship, and beside it the head-on crash of two Endeavours for each version of the block table |
+| `./gradlew crashLabPrint -Pcrashlab.tables=today,B -Pcrashlab.ships=halcyon,strake` | The same for some versions and some ships |
+
+`-Pcrashlab.record=<folder>` with any of the last four writes a recording of every run that keeps one into that
+folder. Recordings of capital ships are big. Do not commit them.
+
+## What a run is
+
+- `Scene` holds everything a run starts from: the material table with its name and version, the limits of the region,
+  the bodies, the ground, the outside forces and which bodies are to meet. The same scene gives the same run.
+- `Approach` places two ships just before they touch: nose to nose, or at an angle chosen by a seed. A seed gives the
+  same start on every machine. `Landing` sets ships down on rock or on soil, alone or on the back of another one.
+- `CrashLab.run` steps the scene, records it and has it judged. `CrashLab.runBothWays` runs it a second time with the
+  ships named in the other order, which must tell the same story.
+- `CrashReport` is the verdict: when they met and how fast, how deep they drove into each other, how fast they came
+  apart, how many blocks were lost and when, and every sum that did not close.
+
+## The judge
+
+`CrashJudge` shares no code with the solver. It gets the start, and after each step the view and the list of changes.
+It keeps its own copy of every cell and does its own sums. It refuses a run when
+
+| Fault | Why |
+|---|---|
+| `WENT_THROUGH` | two blocks that are both still there were as good as in one place, also between two steps |
+| `OVERLAP` | two blocks overlap by more than a quarter of a block beyond what is visibly crushed |
+| `BOUNCED` | two bodies came apart faster than 5% of the speed they met at |
+| `BROKE_TOO_LATE` | less than half of the damage came while they were closing |
+| `UNPAID_DAMAGE` | more than 5% of the damage slowed nobody |
+| `ENERGY`, `MOMENTUM` | more than 1% of what was at stake is missing or came from nowhere |
+| `CELLS_AND_WEIGHT` | the list of changes and the bodies do not say the same |
+| `ORDER` | the other order of the ships gave another crash |
+| `NOT_A_NUMBER` | a number is not finite |
+
+`Overlap` is brute force on purpose: it tries every block of one body against the blocks around it in the other.
+
+Depth is how far both bows together have driven into each other along the line of flight: how far the two hulls reach
+past each other now, less how far they did when they first touched, with their outlines as they were at the start.
+
+## The ships
+
+`LabShips` calls the ship builders of the game, one for each of the 29 different ships, and turns each bow to +z.
+`LabShipsTest` compares them with a list another program made: blocks, weight, size and centre of mass.
+
+A ship is built on a plate of 7 x 7 stone blocks, and what the builder leaves of it is still under her today. The lab
+knows which cells those are, and `LabHull.withoutPlate()` takes off only them. Stone legs and stone ballast are blocks
+of the ship.
+
+`LabKeel` says by hand sum whether her lowest layer carries her on rock with a fifth to spare. A ship that cannot is
+set down on `LabFeet`, and the run prints `FOR THE OWNER`. `Seat` finds where on the back of a ship another one
+stands. Two Endeavours exactly above each other would tip: the blocks that touch are not under the upper one's centre
+of mass. Ten blocks further forward she stands.
+
+## The block table of the lab
+
+`stand-in-materials.csv` beside the lab holds strength, weight and grip for every block the ships and the ground use.
+It is a stand-in: the versions `today`, `A`, `B` and `C` of the real table replace it, and then the file goes.
+
+A miss on `today` fails a test. A miss on `A`, `B` or `C` is printed as `MISSED` and does not fail, because Phase 7
+picks the weights. A run in which nothing hit anything fails with every version.
+
+## Recordings
+
+`RecordingFile` writes a run as packed text (`.crash.gz`): the start, the name, version and rows of the table, and for
+each step the poses, the block changes and the events. Reading it back gives the same bits.
+`RecordingFile.fingerprint` is one short sum over all of it except the title.

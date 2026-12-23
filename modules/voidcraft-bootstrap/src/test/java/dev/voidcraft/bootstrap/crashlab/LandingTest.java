@@ -1,0 +1,258 @@
+package dev.voidcraft.bootstrap.crashlab;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.bootstrap.scenario.LabShips;
+import dev.voidcraft.engine.body.Activity;
+import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.lab.Approach;
+import dev.voidcraft.engine.lab.CrashJudge;
+import dev.voidcraft.engine.lab.CrashLab;
+import dev.voidcraft.engine.lab.CrashReport;
+import dev.voidcraft.engine.lab.CrashRun;
+import dev.voidcraft.engine.lab.Fault;
+import dev.voidcraft.engine.lab.LabFeet;
+import dev.voidcraft.engine.lab.LabGround;
+import dev.voidcraft.engine.lab.LabHull;
+import dev.voidcraft.engine.lab.LabKeel;
+import dev.voidcraft.engine.lab.Landing;
+import dev.voidcraft.engine.lab.Scene;
+import dev.voidcraft.engine.lab.Seat;
+import dev.voidcraft.engine.lab.Turn;
+import dev.voidcraft.engine.record.RecordedStep;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/**
+ * P2-5 and P2-6: a ship that is tipped over, docking, and landing on rock and on soil, alone and stacked. On every
+ * build a few small ships do this for twenty seconds. The long run takes all 29, with and without the stone plate, and
+ * leaves them lying there for ten minutes.
+ */
+class LandingTest {
+
+    private static final int SECOND = 60;
+    private static final int SHORT = 20 * SECOND;
+    private static final int TEN_MINUTES = 600 * SECOND;
+    /** By then a ship that was set down has to lie still. */
+    private static final int SETTLED = 10 * SECOND;
+    /** The most a ship may move once she lies still, in blocks. */
+    private static final double STILL = 1e-3;
+
+    /** Refuses a ship that went through what was to stop her. Every landing test asks this first. */
+    private static void stood(CrashReport report) {
+        System.out.print(report.text());
+        assertFalse(report.has(Fault.Kind.WENT_THROUGH), () -> "she went through what she touched\n"
+                + report.text());
+        assertTrue(report.meeting().touchedAt() >= 0, () -> "she never touched it\n" + report.text());
+    }
+
+    /** Refuses ships that do not lie still from some step on to the end. */
+    private static void lieStill(CrashRun run, int from) {
+        List<RecordedStep> steps = run.recording().steps();
+        for (BodyView body : run.end().bodies().values()) {
+            assertEquals(Activity.RESTING, body.activity(), () -> body.id() + " does not rest\n" + run.report().text());
+            BodyMotion then = steps.get(from).poses().get(body.id());
+            WorldVector moved = body.motion().toRegion(body.mass().centre()).minus(then.toRegion(body.mass().centre()));
+            assertTrue(moved.length() <= STILL, () -> body.id() + " crept " + moved + "\n" + run.report().text());
+        }
+    }
+
+    private static CrashRun leave(Scene scene) {
+        CrashRun run = CrashLab.run(scene, CrashLab.Script.NONE, false);
+        stood(run.report());
+        assertEquals("[]", run.report().faults().toString(), run.report()::text);
+        return run;
+    }
+
+    // P2-5
+
+    static Stream<Arguments> tipped() {
+        return Stream.of("rock", "soil").flatMap(ground -> Stream.of(Arguments.of("endeavour", ground, "rolled"),
+                Arguments.of("endeavour", ground, "pitched"), Arguments.of("halcyon", ground, "rolled")));
+    }
+
+    @ParameterizedTest(name = "{0} {2} by 30 degrees, on {1}")
+    @MethodSource("tipped")
+    void aTippedShipFallsOverAndLiesStill(String name, String ground, String how) {
+        LabHull ship = Crashes.ship(name);
+        Rotation tipped = how.equals("rolled") ? Turn.about(0, 0, 1, 30) : Turn.about(1, 0, 0, 30);
+        CrashRun run = leave(Landing.one(name + " " + how + " by 30 degrees on " + ground, LabFeet.none(ship), tipped,
+                0.0, ground(ground), Crashes.TODAY, 3 * SHORT));
+        BodyView end = run.end().bodies().get(run.end().bodies().firstKey());
+        double fell = Turn.degrees(tipped, end.motion().rotation());
+        assertTrue(fell >= 20.0, () -> "she turned by " + fell + " degrees only\n" + run.report().text());
+        lieStill(run, 2 * SHORT);
+    }
+
+    private static LabGround ground(String name) {
+        return name.equals("rock") ? LabGround.rock(Crashes.TODAY) : LabGround.soil(Crashes.TODAY);
+    }
+
+    // P2-6, docking
+
+    static Stream<Arguments> docking() {
+        return Stream.of("halcyon", "endeavour3", "shuttle").flatMap(name -> Stream.of(0.5, 1.0, 2.0)
+                .map(speed -> Arguments.of(name, speed)));
+    }
+
+    @ParameterizedTest(name = "{0} docks at {1} m/s")
+    @MethodSource("docking")
+    void dockingLosesNoBlock(String name, double speed) {
+        dock(name, speed);
+    }
+
+    static Stream<Arguments> dockingAll() {
+        return LabShips.names().stream().flatMap(name -> Stream.of(0.5, 1.0, 2.0)
+                .map(speed -> Arguments.of(name, speed)));
+    }
+
+    @Tag(Crashes.LONG)
+    @ParameterizedTest(name = "{0} docks at {1} m/s")
+    @MethodSource("dockingAll")
+    void dockingLosesNoBlockForAnyShip(String name, double speed) {
+        dock(name, speed);
+    }
+
+    private static void dock(String name, double speed) {
+        LabHull ship = Crashes.ship(name);
+        Scene scene = Approach.noseToNose(ship, ship, speed, Crashes.TODAY);
+        // Long enough to see a ship that was not stopped go on for two blocks.
+        CrashReport report = CrashLab.run(scene.lasting((int) Math.ceil(SECOND * (Approach.GAP + 2.0) / speed)),
+                CrashLab.Script.NONE, false).report();
+        stood(report);
+        assertEquals(0, report.blocksLost(), () -> "docking broke something\n" + report.text());
+        assertTrue(report.meeting().separationShare() <= CrashJudge.SEPARATION, report::text);
+        assertTrue(report.meeting().depth() <= CrashJudge.OVERLAP, () -> "they went on\n" + report.text());
+        assertEquals("[]", report.faults().toString(), report::text);
+    }
+
+    // P2-6, landing on rock
+
+    static Stream<Arguments> landing() {
+        return Stream.of("shuttle", "survey_skiff", "endeavour3", "shield_gunboat").flatMap(name ->
+                Stream.of(1.0, 2.0).map(speed -> Arguments.of(name, false, speed)));
+    }
+
+    @ParameterizedTest(name = "{0}, plate {1}, set down at {2} m/s")
+    @MethodSource("landing")
+    void aShipSetDownOnRockLiesStillAndLosesNothing(String name, boolean plate, double speed) {
+        setDownOnRock(name, plate, speed, 1, SHORT);
+    }
+
+    static Stream<Arguments> stacks() {
+        return Stream.of("shuttle", "endeavour3", "shield_gunboat").map(name -> Arguments.of(name, false, 1.0));
+    }
+
+    @ParameterizedTest(name = "{0} with another ship on her back, plate {1}, set down at {2} m/s")
+    @MethodSource("stacks")
+    void stackedShipsLieStillAndLoseNothing(String name, boolean plate, double speed) {
+        setDownOnRock(name, plate, speed, 2, SHORT);
+    }
+
+    static Stream<Arguments> everyLanding() {
+        return LabShips.names().stream().flatMap(name -> (Crashes.withPlate(name).plate().count() == 0
+                ? Stream.of(false) : Stream.of(false, true)).flatMap(plate -> Stream.of(0.5, 1.0, 2.0)
+                        .map(speed -> Arguments.of(name, plate, speed))));
+    }
+
+    @Tag(Crashes.LONG)
+    @ParameterizedTest(name = "{0}, plate {1}, set down at {2} m/s, for ten minutes")
+    @MethodSource("everyLanding")
+    void everyShipLiesStillOnRockForTenMinutes(String name, boolean plate, double speed) {
+        setDownOnRock(name, plate, speed, 1, TEN_MINUTES);
+        setDownOnRock(name, plate, speed, 2, TEN_MINUTES);
+    }
+
+    /**
+     * Her keel has to carry her and whatever stands on her. A ship whose keel does not is put on lab feet, and the
+     * owner is told. On her back stands another of her kind, or a small drone where her back has no place for one.
+     */
+    private static void setDownOnRock(String name, boolean plate, double speed, int ships, int steps) {
+        LabHull hull = plate ? Crashes.withPlate(name) : Crashes.ship(name);
+        LabHull small = Crashes.ship("tow_drone");
+        boolean ownKind = Seat.find(hull, hull, Crashes.TODAY).isPresent();
+        LabHull upper = ownKind ? hull : small;
+        LabKeel keel = LabKeel.onRock(hull, Crashes.TODAY);
+        double onHerBack = ships == 1 ? 0 : LabKeel.onRock(upper, Crashes.TODAY).kilograms();
+        LabFeet lowest = LabFeet.none(hull);
+        if (!keel.carries(keel.kilograms() + onHerBack)) {
+            lowest = LabFeet.under(hull, Crashes.TODAY, speed, onHerBack);
+            System.out.printf(Locale.ROOT, "FOR THE OWNER: %s, plate %s, %d in the stack: %d blocks hold %.2f of her"
+                    + " own weight, so she lands on %d lab feet%n", name, plate, ships, keel.cells(), keel.share(),
+                    lowest.feet().size());
+        }
+        String title = name + (plate ? " with her plate" : "") + " on rock at " + speed + " m/s";
+        Scene scene;
+        if (ships == 1) {
+            scene = Landing.one(title, lowest, Rotation.IDENTITY, speed, ground("rock"), Crashes.TODAY, steps);
+        } else {
+            Seat seat = Seat.find(lowest.hull(), upper, Crashes.TODAY).orElseThrow(() -> new AssertionError(name
+                    + " has no place for " + upper.name() + " on her back"));
+            scene = Landing.stack(title + " with " + upper.name() + " on her back", lowest, List.of(upper),
+                    List.of(seat), speed, ground("rock"), Crashes.TODAY, steps);
+        }
+        CrashRun run = leave(scene);
+        assertEquals(0, run.report().blocksLost(), () -> "landing broke something\n" + run.report().text());
+        lieStill(run, SETTLED);
+    }
+
+    // P2-6, landing on soil
+
+    static Stream<Arguments> soil() {
+        return Stream.of(Arguments.of("halcyon", false, 1.0), Arguments.of("endeavour3", false, 1.0),
+                Arguments.of("shield_gunboat", false, 1.0), Arguments.of("shuttle", false, 2.0));
+    }
+
+    @ParameterizedTest(name = "{0}, plate {1}, set down on soil at {2} m/s")
+    @MethodSource("soil")
+    void aShipSetDownOnSoilStopsAndLiesStill(String name, boolean plate, double speed) {
+        setDownOnSoil(name, plate, speed, SHORT);
+    }
+
+    static Stream<Arguments> everySoil() {
+        return everyLanding().filter(landing -> LabShips.small().contains((String) landing.get()[0])
+                || landing.get()[2].equals(1.0));
+    }
+
+    @Tag(Crashes.LONG)
+    @ParameterizedTest(name = "{0}, plate {1}, set down on soil at {2} m/s, for ten minutes")
+    @MethodSource("everySoil")
+    void everyShipLiesStillOnSoilForTenMinutes(String name, boolean plate, double speed) {
+        setDownOnSoil(name, plate, speed, TEN_MINUTES);
+    }
+
+    private static void setDownOnSoil(String name, boolean plate, double speed, int steps) {
+        LabHull hull = plate ? Crashes.withPlate(name) : Crashes.ship(name);
+        LabFeet ship = LabFeet.none(hull);
+        String title = name + (plate ? " with her plate" : "") + " on soil at " + speed + " m/s";
+        if (LabFeet.standsOnStone(hull)) {
+            CrashReport own = CrashLab.run(Landing.one(title + ", on her own stone legs", ship, Rotation.IDENTITY,
+                    speed, ground("soil"), Crashes.TODAY, SHORT), CrashLab.Script.NONE, false).report();
+            System.out.printf(Locale.ROOT, "FOR THE OWNER: %s stands on stone; she loses %d blocks on soil%n", name,
+                    own.blocksLost());
+            ship = LabFeet.under(hull, Crashes.TODAY, speed);
+        }
+        double byHand = LabKeel.onRock(ship.hull(), Crashes.TODAY).depthInSoil(Crashes.TODAY, speed).orElse(
+                Double.NaN);
+        CrashRun run = leave(Landing.one(title, ship, Rotation.IDENTITY, speed, ground("soil"), Crashes.TODAY,
+                steps));
+        BodyView end = run.end().bodies().get(run.end().bodies().firstKey());
+        double start = run.scene().bodies().get(0).motion().pivot().y();
+        System.out.printf(Locale.ROOT, "%s: %.2f blocks deep, by hand %.2f%n", title,
+                start - Landing.GAP - end.motion().pivot().y(), byHand);
+        lieStill(run, SETTLED);
+        if (LabShips.small().contains(name)) {
+            assertEquals(0, run.report().blocksLost(), () -> "she lost blocks\n" + run.report().text());
+        }
+    }
+}

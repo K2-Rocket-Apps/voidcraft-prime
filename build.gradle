@@ -417,6 +417,16 @@ tasks.register("crashLabTest", Test) {
     shouldRunAfter(tasks.named("test"))
 }
 
+tasks.register("crashLabPrint", JavaExec) {
+    description = "Prints what every ship weighs and stands on, and the head-on crash for each block table."
+    group = "verification"
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = "dev.voidcraft.bootstrap.crashlab.CrashLabPrint"
+    maxHeapSize = "4g"
+    systemProperties crashLabOptions()
+    args project.findProperty("crashlab.tables") ?: "", project.findProperty("crashlab.ships") ?: ""
+}
+
 configurations {
     // The inward modules ship inside the mod jar. They are ordinary libraries,
     // not nested mods, so they are bundled rather than jar-in-jar'd.

@@ -170,6 +170,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`verification/issue-626-adaptive-viewscreens/README.md`](verification/issue-626-adaptive-viewscreens/README.md);
   the owner deferred real GPU qualification to a local laptop agent, so #626 remains open for it.
 
+- **The crash lab** ([`docs/crash-lab.md`](docs/crash-lab.md), Issue #1049, ADR-0183): the real ships in our own ship
+  engine, without the game, judged step by step. A small sample runs on every build; `./gradlew crashLabTest` runs the
+  long ones (`-Pcrashlab.shard=2/8`, `-Pcrashlab.record=<folder>`), and `./gradlew crashLabPrint` prints weight, keel,
+  landing feet and soil depth of every ship and the head-on crash for each version of the block table.
 - **Ship engine inventories** ([`docs/ship-engine-inventory.md`](docs/ship-engine-inventory.md), ADR-0183): every VS
   patch, Voidcraft mixin and crash source has a row that says keep, rework, drop or scrap. `ShipEngineInventoryTest` and
   `VsPatchInventoryTest` (part of `build`) fail when a new mixin, or a source that uses the collision or contact types,

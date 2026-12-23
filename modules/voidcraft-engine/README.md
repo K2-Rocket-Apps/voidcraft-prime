@@ -36,3 +36,6 @@ comes in the next steps of issue #1049.
 | `engine.record` | A recording of a crash: start, table, poses, block changes and events |
 
 Many of these types are shapes that nothing fills yet. Each says so.
+
+`src/lab` is [the crash lab](../../docs/crash-lab.md): test code that puts ships in a region and judges what happens. This
+module's tests and those of the root project, which has the ship builders, both compile it.
