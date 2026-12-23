@@ -205,14 +205,18 @@ class WarpSkyShaderResourceTest {
         assertEquals("0", blend.get("dstrgb").getAsString(), "it writes the picture back, lit");
     }
 
-    /** The three places the game itself is touched: the light map, the view's tilt and the field of view. */
+    /**
+     * The four places the game itself is touched: the light map, the view's tilt, the field of view and the far plane.
+     * That the hooks in them are reached is {@link WarpHooksTest}'s.
+     */
     @Test
     @DisplayName("the mixins that sink the rooms and move the view are packed with the client")
     void hooks() throws IOException {
         try (InputStream in = WarpSkyShaderResourceTest.class.getResourceAsStream("/voidcraft.client.mixins.json")) {
             assertNotNull(in);
             String mixins = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            for (String mixin : List.of("LightTextureWarpMixin", "GameRendererFlakKickMixin", "GameRendererFovMixin")) {
+            for (String mixin : List.of("LightTextureWarpMixin", "GameRendererFlakKickMixin", "GameRendererFovMixin",
+                    "GameRendererFarPlaneMixin")) {
                 assertTrue(mixins.contains("\"" + mixin + "\""), mixin);
             }
         }
