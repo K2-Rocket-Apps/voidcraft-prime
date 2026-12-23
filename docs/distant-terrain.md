@@ -11,12 +11,13 @@ local resource budgets.
 
 | Field | Default | Range |
 | --- | ---: | ---: |
-| `chunks` | 0 (off) | 0–192 |
+| `chunks` | 0 (off) | 0–512 |
 | `gpuMiB` | 32 | 8–128 |
 | `uploadsPerFrame` | 2 | 1–6 |
 | `pendingMeshes` | 16 | 4–32 |
 | `drawsPerFrame` | 640 | 128–1536 |
 | `samplingDutyPercent` | 35 | 10–75 |
+| `targetFps` | 0 (off) | 0, 60, 120, 144 |
 
 The GPU budget accounts for vertex and index payload bytes. Driver allocation overhead, Minecraft's own buffers,
 textures and framebuffer targets require separate VRAM telemetry. A budget that cannot fit fine tiles retains
@@ -70,6 +71,11 @@ use two triangles. Terrain coverage expands in altitude bands up to the configur
 high flights preserve a wider view with coarser distant detail. The native overlap still draws behind opaque
 vanilla and ship depth. The terrain shader uses the installed Minecraft block atlas and biome tints.
 
+Settings above 192 chunks use 1,024 m outer coverage tiles. Their edges use the same height and material samples
+as the normal 512 m tiles. Near fallback tiles only give way when all four ordinary coverage tiles are ready and
+fit the draw budget. The configured distance is a maximum. Coverage can be shorter during cold loads or when the
+draw or GPU memory budget cannot hold every needed tile. Hardware qualification for the largest settings is pending.
+
 ## Predictive streaming
 
 [Phase 3](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1000) samples the carrying ship's world position
@@ -94,14 +100,41 @@ two already-loaded edited surfaces per tick. The scan checks up to 64 dirty entr
 captures after 1 ms. Speculation pauses after a tick spends 40 ms of its 50 ms target, and resumes after 20
 healthy ticks. No extra chunk tickets, simulation distance, or generator calls on the server thread are used.
 
+## Adaptive frame budget
+
+The optional frame target in **Voidcraft → Graphics → Distant Terrain** measures CPU time within the main world
+pass before frame pacing. A three-slot OpenGL timestamp ring samples GPU time where supported. The renderer only
+reads completed queries. When timestamps are unavailable, the menu reports unresolved GPU timing.
+
+Sustained CPU pressure reduces sampling duty and pending work, with speculative requests paused at higher pressure.
+GPU pressure reduces uploads and distant refinement draws. The draw policy reserves a coarse draw for each region
+within the configured ceiling. Recovery waits for six consecutive healthy half-second windows and restores one step
+at a time. This is an opt-in terrain adapter for the frame budget. Ship meshes and network streaming have separate
+qualification requirements under the epic.
+
 ## Limitations
 
 The terrain pass summarizes block columns rather than building complete distant block models. Overhangs,
 caves, thin structures, and individual block shapes can be simplified or missed between samples. The main
 singleplayer Overworld view is supported. Remote servers, other dimensions, unsupported generators,
 Fabulous, and active Iris shader packs keep their existing paths. Cold teleports and travel beyond the prediction
-and worker limits use the existing fog fallback as coarse tiles finish. Ship LOD, multiplayer terrain streaming,
-and adaptive performance are tracked in the epic.
+and worker limits use the existing fog fallback as coarse tiles finish.
+
+## Ship and multiplayer integration
+
+Ship LOD needs a backend-neutral client handoff that reports whether a full-detail renderer owns the hull for
+this view. The renderer must distinguish ship incarnations, secondary cameras, and disappearance from lost
+tracking. Reuse immutable resident sections and stable ship-local origins for meshing, and observe authoritative
+damage commits alongside ordinary structure edits. A distant hull that lacks resident sections needs a saved
+visual projection. The native ship-engine rollout is tracked in #1048, with world and fleet rendering in its
+Phase 6. Coordinate the renderer handoff with that phase through #999.
+
+Dedicated server terrain needs server-owned visual disclosure. The existing terrain source is an integrated-world
+reader that can sample by seed and inspect local region files. A separate remote source needs bounded, revisioned
+surface messages with server-approved coordinates, dimension and publication epochs. Its saved-column access must
+exclude shipyard backing regions and other restricted data. The server should authorize each player before admitting
+work and again before sending it. Ship proxies must also be fenced by visible hull incarnation and revoked as
+soon as disclosure ends. Track these integration and two-client qualification requirements in #1002 and #1053.
 
 [LOD epic #997](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/997) ·
 [Persistent terrain #1001](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1001)
@@ -110,3 +143,13 @@ and adaptive performance are tracked in the epic.
 
 [`verification/terrain-lod/`](../verification/terrain-lod/) runs the existing Endeavour flight fixture with a
 seeded normal Overworld, a fixed observation interval, vanilla distance and LOD distance controls.
+
+On Linux with Mesa software rendering, the 11-chunk cold ascent averaged 4.81 FPS on merged Phase 3 and
+4.84 FPS on the adaptive build. P95 frame time increased from 318 to 369 ms and mean terrain radius fell
+from 2,043 to 1,687 m. The copied-cache replay recorded 31 mesh hits, 6.41 FPS, 214 ms p95, and a mean radius
+of 1,810 m. The same build with fixed budgets averaged 4.35 FPS, 378 ms p95, and a mean radius of 2,046 m.
+The control with the terrain pass disabled averaged 9.14 FPS. Each result is one ascent.
+
+The separate 8-chunk recording used a 512-chunk setting and showed terrain through Y 5,098 with a measured
+flight radius of up to 3,605 m. These measurements use the integrated server and software rendering. Reference
+GPU and Windows qualification remain open. [PR #1054](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/1054)

@@ -4,11 +4,16 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** World-aligned quadtree leaves, ordered with distant coverage and the vanilla handoff first. */
 public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int overlap) {
     public static final int CHUNK = 16;
     static final int ROOT = 512;
+    static final int WIDE_ROOT = ROOT * 2;
+    private static final int NEAR_COVERAGE_ROOTS = 16;
+    public static final int STANDARD_CHUNKS = 192;
 
     public TerrainLodPlan {
         regions = List.copyOf(regions);
@@ -31,40 +36,107 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
     }
 
     public static TerrainLodPlan around(int chunkX, int chunkZ, int vanillaChunks, int visualChunks, int minimumTile) {
+        return around(chunkX, chunkZ, vanillaChunks, visualChunks, minimumTile,
+                visualChunks > STANDARD_CHUNKS, Integer.MAX_VALUE);
+    }
+
+    public static TerrainLodPlan around(int chunkX, int chunkZ, int vanillaChunks, int visualChunks, int minimumTile,
+            boolean wide, int drawCeiling) {
         int x = chunkX * CHUNK + CHUNK / 2;
         int z = chunkZ * CHUNK + CHUNK / 2;
         int radius = visualChunks * CHUNK;
         int core = Math.max(0, vanillaChunks - 3) * CHUNK;
         int overlap = (vanillaChunks + 1) * CHUNK;
         List<Region> regions = new ArrayList<>();
-        for (int i = Math.floorDiv(x - radius, ROOT) * ROOT; i <= x + radius; i += ROOT) {
-            for (int j = Math.floorDiv(z - radius, ROOT) * ROOT; j <= z + radius; j += ROOT) {
-                Tile root = new Tile(i, j, ROOT, true);
-                Tile detail = new Tile(i, j, ROOT);
-                List<Tile> leaves = new ArrayList<>();
-                select(detail, x, z, core, overlap, radius, minimumTile, leaves);
-                if (!leaves.isEmpty()) {
-                    leaves.sort(Comparator.comparingInt(tile -> tile.distance(x, z)));
-                    regions.add(new Region(root, leaves, sections(detail, leaves, x, z, radius)));
+        List<Region> detail = new ArrayList<>();
+        int width = wide ? WIDE_ROOT : ROOT;
+        int extent = radius + CHUNK;
+        int bounds = wide ? extent : radius;
+        Comparator<Region> nearFirst = Comparator.comparingDouble(region -> region.root().radialDistanceSquared(x, z));
+        for (int i = Math.floorDiv(x - bounds, width) * width; i <= x + bounds; i += width) {
+            for (int j = Math.floorDiv(z - bounds, width) * width; j <= z + bounds; j += width) {
+                Tile root = new Tile(i, j, width, true);
+                if (root.outsideRadius(x, z, extent)) {
+                    continue;
                 }
+                if (!wide) {
+                    Region region = detailed(root, x, z, core, overlap, radius, minimumTile);
+                    regions.add(region);
+                    detail.add(region);
+                    continue;
+                }
+                List<Region> children = new ArrayList<>(4);
+                if (root.distance(x, z) <= WIDE_ROOT) {
+                    for (int dx = 0; dx < WIDE_ROOT; dx += ROOT) {
+                        for (int dz = 0; dz < WIDE_ROOT; dz += ROOT) {
+                            Tile child = new Tile(i + dx, j + dz, ROOT, true);
+                            // A parent can be fully replaced only if each quadrant also has coverage.
+                            Region region = child.outsideRadius(x, z, extent) ? new Region(child, List.of(), List.of(),
+                                    List.of()) : detailed(child, x, z, core, overlap, radius, minimumTile);
+                            children.add(region);
+                            detail.add(region);
+                        }
+                    }
+                    children.sort(nearFirst);
+                }
+                regions.add(new Region(root, List.of(), List.of(), children));
             }
         }
-        regions.sort(Comparator.comparingDouble(region -> region.root().radialDistanceSquared(x, z)));
+        regions.sort(nearFirst);
+        detail.sort(nearFirst);
+        return new TerrainLodPlan(regions, requests(regions, detail, wide, drawCeiling), overlap);
+    }
+
+    private static List<Tile> requests(List<Region> regions, List<Region> detail, boolean wide, int drawCeiling) {
         // Keep each parent resident until all of its selected children can replace it together.
         // Stable aligned parents keep the view filled during a camera move or a budget refusal.
         var requests = new LinkedHashSet<Tile>();
-        for (Region region : regions) {
+        int roots = Math.min(drawCeiling, regions.size());
+        boolean canRefine = drawCeiling - roots >= (wide ? 3 : 1);
+        if (wide && canRefine && roots > 0) {
+            // Fill a nearby area first, then give the camera's own coarse region priority at the vanilla handoff.
+            regions.subList(0, Math.min(NEAR_COVERAGE_ROOTS, roots)).forEach(region -> requests.add(region.root()));
+            regions.get(0).children().forEach(child -> requests.add(child.root()));
+        }
+        for (Region region : regions.subList(0, roots)) {
             requests.add(region.root());
         }
-        for (Region region : regions) {
+        if (!canRefine) {
+            return List.copyOf(requests);
+        }
+        for (Region region : detail) {
+            requests.add(region.root());
+        }
+        for (Region region : detail) {
             for (Section section : region.sections()) {
                 requests.add(section.parent());
             }
         }
-        for (Region region : regions) {
+        for (Region region : detail) {
             requests.addAll(region.leaves());
         }
-        return new TerrainLodPlan(regions, List.copyOf(requests), overlap);
+        return List.copyOf(requests);
+    }
+
+    private static Region detailed(Tile root, int x, int z, int core, int overlap, int radius, int minimumTile) {
+        Tile tile = new Tile(root.x(), root.z(), ROOT);
+        List<Tile> leaves = new ArrayList<>();
+        select(tile, x, z, core, overlap, radius, minimumTile, leaves);
+        leaves.sort(Comparator.comparingInt(leaf -> leaf.distance(x, z)));
+        return new Region(root, leaves, sections(tile, leaves, x, z, radius), List.of());
+    }
+
+    /** Select a complete replacement for a parent, or retain the parent under upload or draw pressure. */
+    public void selectReady(int drawBudget, Predicate<Tile> ready, Consumer<Tile> draw, Consumer<Tile> uncovered) {
+        int extra = Math.max(0, drawBudget - regions.size());
+        for (int i = 0; i < regions.size(); i++) {
+            Region region = regions.get(i);
+            if (i < drawBudget) {
+                extra = region.selectReady(extra, ready, draw, uncovered);
+            } else {
+                uncovered.accept(region.root());
+            }
+        }
     }
 
     private static List<Section> sections(Tile root, List<Tile> leaves, int x, int z, int radius) {
@@ -85,10 +157,39 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
         return List.copyOf(sections);
     }
 
-    public record Region(Tile root, List<Tile> leaves, List<Section> sections) {
+    public record Region(Tile root, List<Tile> leaves, List<Section> sections, List<Region> children) {
         public Region {
             leaves = List.copyOf(leaves);
             sections = List.copyOf(sections);
+            children = List.copyOf(children);
+        }
+
+        private int selectReady(int extra, Predicate<Tile> ready, Consumer<Tile> draw, Consumer<Tile> uncovered) {
+            int childCost = children.size() - 1;
+            int sectionCost = sections.size() - 1;
+            if (childCost >= 0 && childCost <= extra && children.stream().allMatch(child -> ready.test(child.root))) {
+                extra -= childCost;
+                for (Region child : children) {
+                    extra = child.selectReady(extra, ready, draw, uncovered);
+                }
+            } else if (sectionCost >= 0 && sectionCost <= extra
+                    && sections.stream().allMatch(section -> ready.test(section.parent()))) {
+                extra -= sectionCost;
+                for (Section section : sections) {
+                    int cost = section.leaves().size() - 1;
+                    if (cost <= extra && section.leaves().stream().allMatch(ready)) {
+                        section.leaves().forEach(draw);
+                        extra -= cost;
+                    } else {
+                        draw.accept(section.parent());
+                    }
+                }
+            } else if (ready.test(root)) {
+                draw.accept(root);
+            } else {
+                uncovered.accept(root);
+            }
+            return extra;
         }
     }
 

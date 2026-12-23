@@ -2,12 +2,18 @@ package dev.voidcraft.client.graphics;
 
 /** Client-local terrain presentation limits. Zero distance disables the pass. */
 public record TerrainLodSettings(
-        int chunks, int gpuMiB, int uploadsPerFrame, int pendingMeshes, int drawsPerFrame, int samplingDutyPercent) {
-    public static final int MAX_CHUNKS = 192;
+        int chunks, int gpuMiB, int uploadsPerFrame, int pendingMeshes, int drawsPerFrame, int samplingDutyPercent,
+        int targetFps) {
+    public static final int MAX_CHUNKS = 512;
     public static final int DEFAULT_SAMPLING_DUTY = 35;
 
     public TerrainLodSettings(int chunks, int gpuMiB, int uploadsPerFrame, int pendingMeshes, int drawsPerFrame) {
         this(chunks, gpuMiB, uploadsPerFrame, pendingMeshes, drawsPerFrame, DEFAULT_SAMPLING_DUTY);
+    }
+
+    public TerrainLodSettings(int chunks, int gpuMiB, int uploadsPerFrame, int pendingMeshes, int drawsPerFrame,
+            int samplingDutyPercent) {
+        this(chunks, gpuMiB, uploadsPerFrame, pendingMeshes, drawsPerFrame, samplingDutyPercent, 0);
     }
 
     public TerrainLodSettings {
@@ -17,6 +23,9 @@ public record TerrainLodSettings(
         pendingMeshes = clamp(pendingMeshes, 4, 32);
         drawsPerFrame = clamp(drawsPerFrame, 128, 1536);
         samplingDutyPercent = clamp(samplingDutyPercent, 10, 75);
+        if (targetFps != 60 && targetFps != 120 && targetFps != 144) {
+            targetFps = 0;
+        }
     }
 
     public static TerrainLodSettings defaults() {
@@ -25,7 +34,12 @@ public record TerrainLodSettings(
 
     public TerrainLodSettings withChunks(int distance) {
         return new TerrainLodSettings(distance, gpuMiB, uploadsPerFrame, pendingMeshes, drawsPerFrame,
-                samplingDutyPercent);
+                samplingDutyPercent, targetFps);
+    }
+
+    public TerrainLodSettings withTargetFps(int fps) {
+        return new TerrainLodSettings(chunks, gpuMiB, uploadsPerFrame, pendingMeshes, drawsPerFrame,
+                samplingDutyPercent, fps);
     }
 
     private static int clamp(int value, int minimum, int maximum) {

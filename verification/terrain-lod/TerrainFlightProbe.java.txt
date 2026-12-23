@@ -7,6 +7,7 @@ import dev.voidcraft.adapter.fabric.client.terrain.TerrainLodPass;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.helm.ChaseCamera;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -50,6 +51,8 @@ final class TerrainFlightProbe {
     private static volatile StressResult stressResult;
     private static volatile boolean stressEscaped;
     private static final long[] TIMES = new long[20_000];
+    private static final com.sun.management.OperatingSystemMXBean PROCESS =
+            (com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
     private static long started;
     private static long firstServerTick;
     private static long lastFrame;
@@ -60,6 +63,11 @@ final class TerrainFlightProbe {
     private static float largestRadius;
     private static int measuredFrames;
     private static int noCoverage;
+    private static long firstProcessCpu;
+    private static int peakTerrainDraws;
+    private static int peakMeshPending;
+    private static int peakCpuPressure;
+    private static int peakGpuPressure;
     private static int leg;
     private static long legStarted;
     private static double peakSpeed;
@@ -187,6 +195,7 @@ final class TerrainFlightProbe {
     private static void start(double y, long now) {
         started = now;
         firstServerTick = SERVER_TICKS.get();
+        firstProcessCpu = PROCESS.getProcessCpuTime();
         lastFrame = 0;
         count = 0;
         rssHighKiB = 0;
@@ -195,6 +204,7 @@ final class TerrainFlightProbe {
         largestRadius = 0;
         measuredFrames = 0;
         noCoverage = 0;
+        peakTerrainDraws = peakMeshPending = peakCpuPressure = peakGpuPressure = 0;
         firstY = lastY = highestY = y;
     }
 
@@ -219,6 +229,14 @@ final class TerrainFlightProbe {
                 radiusSum / measuredFrames, largestRadius, noCoverage, measuredFrames,
                 peakSpeed, peakHorizontal, reverseSpeed, sampledEast, sampledWest,
                 eastTravel, westTravel, downTravel, descentSpeed, cameraEastTravel(), cameraWestTravel));
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        var adaptive = TerrainLodPass.adaptiveBudget();
+        LOG.info(String.format(Locale.ROOT,
+                "TERRAIN FLIGHT PROFILE %s cpuCores=%.2f recentServerMSPT=%.2f "
+                + "peakTerrainDraws=%d peakPendingMeshes=%d peakCpuPressure=%d peakGpuPressure=%d bottleneck=%s",
+                label, (PROCESS.getProcessCpuTime() - firstProcessCpu) / (seconds * 1e9),
+                server == null ? Double.NaN : server.getAverageTickTime(), peakTerrainDraws, peakMeshPending,
+                peakCpuPressure, peakGpuPressure, adaptive.bottleneck()));
     }
 
     private static boolean nextLeg(Minecraft client, long now) {
@@ -389,7 +407,13 @@ final class TerrainFlightProbe {
             largestRadius = Math.max(largestRadius, radius);
             measuredFrames++;
             int overlap = (Minecraft.getInstance().options.getEffectiveRenderDistance() + 1) * 16;
-            if (radius <= overlap || ((java.util.List<?>) VISIBLE.get(pass)).isEmpty()) noCoverage++;
+            int drawn = radius > overlap ? ((java.util.List<?>) VISIBLE.get(pass)).size() : 0;
+            if (drawn == 0) noCoverage++;
+            peakTerrainDraws = Math.max(peakTerrainDraws, drawn);
+            peakMeshPending = Math.max(peakMeshPending, ((Map<?, ?>) PENDING.get(pass)).size());
+            var budget = TerrainLodPass.adaptiveBudget();
+            peakCpuPressure = Math.max(peakCpuPressure, budget.cpuPressure());
+            peakGpuPressure = Math.max(peakGpuPressure, budget.gpuPressure());
             rssHighKiB = Math.max(rssHighKiB, rssKiB());
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Could not measure terrain state", failure);
