@@ -189,7 +189,8 @@ public final class EngineRegion {
 
     /** What this class remembers of a body. */
     private void write(MemoryWriter out, BodyId id) {
-        out.about(id).flag("has to wait", waiting.contains(id)).flag("changed by the caller", changed.contains(id));
+        out.about(id).one("has to wait", waiting.getOrDefault(id, HeldReason.NONE))
+                .flag("changed by the caller", changed.contains(id));
         taken.getOrDefault(id, Set.of()).stream().sorted(Comparator.comparingInt(BlockCell::y)
                 .thenComparingInt(BlockCell::z).thenComparingInt(BlockCell::x)).forEach(cell ->
                 out.in(cell).flag("taken by the caller", true));
@@ -218,7 +219,7 @@ public final class EngineRegion {
     }
 
     private void read(MemoryReader in, BodyId id, List<Runnable> deeds) {
-        boolean waits = in.flag("has to wait");
+        HeldReason waits = in.one("has to wait", HeldReason.values());
         boolean byCaller = in.flag("changed by the caller");
         Set<BlockCell> gone = new HashSet<>();
         while (in.comes("taken by the caller")) {
@@ -241,8 +242,14 @@ public final class EngineRegion {
             return;
         }
         deeds.add(() -> {
-            put(waiting, id, waits);
-            put(changed, id, byCaller);
+            Map<BodyId, HeldReason> wait = new HashMap<>(waiting);
+            wait.put(id, waits);
+            waiting = wait;
+            if (byCaller) {
+                changed.add(id);
+            } else {
+                changed.remove(id);
+            }
             engines.put(id, pushed);
             if (!gone.isEmpty()) {
                 taken.computeIfAbsent(id, missing -> new HashSet<>()).addAll(gone);
@@ -269,14 +276,6 @@ public final class EngineRegion {
         WorldVector due = in.comes("push to give") ? in.direction("push to give") : null;
         return new HeldFrame(frame, stepsLeft, due == null ? null
                 : new Outside.Kick(AT_ONCE, due, in.direction("twist to give")));
-    }
-
-    private static void put(Set<BodyId> set, BodyId id, boolean in) {
-        if (in) {
-            set.add(id);
-        } else {
-            set.remove(id);
-        }
     }
 
     /** Takes a body out between two steps. */

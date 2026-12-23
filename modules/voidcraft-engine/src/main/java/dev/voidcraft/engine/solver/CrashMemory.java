@@ -214,6 +214,7 @@ final class CrashMemory {
         });
         damaged.forEach((cell, damage) -> out.about(new BodyId(damage.by())).ground("ground cell", cell)
                 .flag("broken ground", damage.gone()).plain("ground wear", damage.wear())
+                .plain("packed ground above it", damage.packed())
                 .plain("ground pushed in by quarters", damage.depth().quarters())
                 .direction("ground pushed in from", damage.depth().face().map(face -> new WorldVector(face.stepX(),
                         face.stepY(), face.stepZ())).orElse(WorldVector.ZERO)));
@@ -271,9 +272,11 @@ final class CrashMemory {
             long by = in.body().value();
             boolean gone = in.flag("broken ground");
             double wear = in.plain("ground wear");
+            int packed = in.small("packed ground above it");
             int quarters = in.small("ground pushed in by quarters");
             CellDepth depth = CellDepth.of(facing(in.direction("ground pushed in from")), quarters);
-            deeds.add(() -> ground.merge(cell, new GroundCells.Damage(gone, wear, depth, by), RegionSolver::worse));
+            deeds.add(() -> ground.merge(cell, new GroundCells.Damage(gone, wear, depth, by, packed),
+                    RegionSolver::worse));
         }
     }
 

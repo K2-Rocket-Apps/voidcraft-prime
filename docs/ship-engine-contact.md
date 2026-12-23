@@ -355,7 +355,7 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | The ground cells a body stands on, and steps since it last touched each | `Stands` | cells of the ground |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |
-| Wear and depth of ground cells | `RegionSolver` | cells of the ground |
+| Wear and depth of ground cells, who did it, and how many cells above were packed into each | `RegionSolver` | cells of the ground, plain |
 | Which bodies the caller added or changed since the last step, and which blocks he took out | `EngineRegion` | plain |
 | What a body carries besides her blocks | `EngineBody.loads` | in her own axes |
 
