@@ -597,8 +597,11 @@ def keep(out, flights):
     return refused
 
 
-def recordings(out):
-    """One recording a ship from every flight kept there, each with the scatter of all of them."""
+def recordings(out, scatter=None):
+    """One recording a ship from every flight kept there, each with the scatter of all of them.
+
+    :param scatter: a folder of recordings whose repeats count as well
+    """
     flown = {}
     for path in sorted((out / "raw").glob("*.csv.gz")):
         found = flight.read_raw(path)
@@ -608,13 +611,13 @@ def recordings(out):
          "ticks_a_second": flight.ticks_a_second(found), "flown_again": list(found.again),
          "set_level_for": list(found.levelled)} for path, found in flights], least=1)
         for ship, flights in flown.items()]
-    flight.pool_tolerances(made)
+    flight.pool_tolerances(made, [flight.load(path) for path in sorted(scatter.glob("*.json"))] if scatter else ())
     return [flight.check(each) for each in made]
 
 
-def write(out):
+def write(out, scatter=None):
     """Turn every kept flight into one recording a ship, and return the ships written."""
-    made = recordings(out)
+    made = recordings(out, scatter)
     for each in made:
         text = json.dumps(each, indent=1, allow_nan=False)
         (out / f"{each['ship']}.json").write_text(text + "\n", encoding="utf-8", newline="\n")
@@ -673,11 +676,13 @@ def main():
     parser.add_argument("--boots", type=int, default=0, help="stop after this many servers; 0 records everything")
     parser.add_argument("--heap", default="3G")
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
+    parser.add_argument("--scatter", type=pathlib.Path, help="with write: recordings, such as the baseline, whose"
+                        " repeats say how much a ship scatters that was flown only once in --out")
     parser.add_argument("--logs", type=pathlib.Path, default=ROOT / "build/ship-flight")
     options = parser.parse_args()
     try:
         if options.what == "write":
-            print("wrote " + ", ".join(write(options.out)))
+            print("wrote " + ", ".join(write(options.out, options.scatter)))
             return 0
         if options.what == "table":
             print(table(recordings(options.out)))

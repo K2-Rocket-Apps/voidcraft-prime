@@ -648,7 +648,7 @@ def keeps_level(here):
             and here["measurements"].get("keeps_level", {"values": [1]})["values"][0] == 1)
 
 
-def pool_tolerances(recordings):
+def pool_tolerances(recordings, others=()):
     """Give every ship the scatter of the whole fleet, in place, where it is wider than her own.
 
     Two repeats that happen to agree say little about how far a third would land. Every ship is flown by the same
@@ -656,10 +656,11 @@ def pool_tolerances(recordings):
     A ship that does not keep level never flies the same way twice, which is hers and not the recorder's: she counts
     only for what no other ship does, and for a ship like her that was flown only once.
 
+    :param others: recordings whose repeats count as well, and which are left as they are
     :raises BadRecording: when a ship was flown once and nobody's repeats say how much one of her numbers scatters
     """
     groups, wild = collections.defaultdict(list), collections.defaultdict(list)
-    for made in recordings:
+    for made in (*recordings, *others):
         for env, here in made["environments"].items():
             for name, m in here["measurements"].items():
                 (groups if keeps_level(here) else wild)[env, name].append((here["boots"], m["values"]))
