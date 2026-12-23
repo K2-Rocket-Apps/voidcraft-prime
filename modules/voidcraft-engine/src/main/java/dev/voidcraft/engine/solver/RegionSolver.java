@@ -11,6 +11,7 @@ import dev.voidcraft.engine.body.CellUse;
 import dev.voidcraft.engine.body.Coast;
 import dev.voidcraft.engine.body.ContactSpeedChange;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.ContactGroup;
 import dev.voidcraft.engine.event.Change;
@@ -105,12 +106,12 @@ public final class RegionSolver {
      * @param groups       the groups that were solved together
      * @param outside      what the outside forces gave each body
      * @param fromContacts what contacts did to the speed of each body that touched something
-     * @param left         how much of a step is still to be done for each body that took part, 0 when it finished one.
-     *                     A body that is not here had to wait: it is as it was, and so is all that was said of it
+     * @param left         how much of a step is still to be done for each body that took part, 0 when it finished one
+     * @param held         the bodies that had to wait, and why: each is as it was, and so is all that was said of it
      */
     public record Outcome(Map<BodyId, EngineBody> bodies, List<Change> changes, List<ContactGroup> groups,
             Map<BodyId, List<OutsideTotal>> outside, Map<BodyId, List<ContactSpeedChange>> fromContacts,
-            Map<BodyId, Double> left) {
+            Map<BodyId, Double> left, Map<BodyId, HeldReason> held) {
     }
 
     /** A body and all others of its crash, in the order of their numbers. */
@@ -220,8 +221,9 @@ public final class RegionSolver {
         boolean rests;
         /** Bodies with the same number belong to one crash: they wait together, and go equally far. */
         int crash;
-        /** Whether it has to wait for the next tick. */
+        /** Whether it does not take this step, and why. */
         boolean held;
+        HeldReason why = HeldReason.NONE;
         /** How much of its step was left when this one began, and how much of a step it does now. */
         double due;
         double share;
@@ -242,6 +244,12 @@ public final class RegionSolver {
             // Somebody has to look whether she still hangs together.
             this.solved = !taken.isEmpty();
             this.idle = body.fixed() || body.activity() != Activity.AWAKE;
+        }
+
+        void hold(HeldReason reason) {
+            held = true;
+            why = reason;
+            rests = false;
         }
 
         void wake(WakeCause cause) {
@@ -279,7 +287,7 @@ public final class RegionSolver {
 
         /** The body after some seconds of this step, when nothing touches it. */
         BodyMotion at(double seconds) {
-            return body.fixed() || seconds == 0.0 ? body.motion()
+            return body.fixed() || held || seconds == 0.0 ? body.motion()
                     : new FreeMotion(body.motion(), body.mass(), seconds, outside, true).finish();
         }
 
@@ -354,7 +362,7 @@ public final class RegionSolver {
             for (int at = 0; at < groups.size(); at++) {
                 done.put(groups.get(at), solved.get(at));
             }
-            again = evened(starts, done) || joinWhatMet(starts, done);
+            again = evened(starts, done) || joinWhatMet(starts, done) || holdBeforeUnknown(starts, done, cells);
         }
         return outcome(input, starts, done);
     }
@@ -379,7 +387,8 @@ public final class RegionSolver {
         }
         if (limited) {
             shares.choose(crashes.values());
-            starts.forEach(start -> start.held = crashes.get(start.crash).held);
+            starts.stream().filter(start -> crashes.get(start.crash).held)
+                    .forEach(start -> start.hold(HeldReason.WORK_LIMIT));
         }
     }
 
@@ -387,13 +396,15 @@ public final class RegionSolver {
     private static void unite(List<Start> starts, Start one, Start other) {
         int from = Math.max(one.crash, other.crash);
         int to = Math.min(one.crash, other.crash);
-        boolean held = one.held || other.held;
+        HeldReason why = one.held ? one.why : other.why;
         double due = Math.min(one.due, other.due);
         double share = Math.min(one.share, other.share);
         for (Start start : starts) {
             if (start.crash == from || start.crash == to) {
                 start.crash = to;
-                start.held = held;
+                if (why != HeldReason.NONE) {
+                    start.hold(why);
+                }
                 start.due = due;
                 start.alone = start.share == share ? start.alone : null;
                 start.share = share;
@@ -509,7 +520,8 @@ public final class RegionSolver {
      * @param all whether to look at every place on its way when balls and boxes do not settle it
      */
     private static boolean clear(Start one, List<Start> mates, List<Start> starts, GroundCells cells, boolean all) {
-        if (one.way().near(cells) && !(all && misses(one, null, cells))) {
+        if (one.way().near(cells) && !(all && misses(one, null, cells)
+                && (!cells.sawUnknown() || misses(one, null, cells.unknown())))) {
             return false;
         }
         for (Start other : starts) {
@@ -570,6 +582,58 @@ public final class RegionSolver {
         if (one.crash != other.crash) {
             unite(starts, one, other);
         }
+    }
+
+    /**
+     * Ground nobody knows yet is neither solid nor empty. A body that would touch some in this step does not take the
+     * step, and neither does anybody she touches, or who would run into her while she waits. Returns whether there
+     * were any.
+     */
+    private boolean holdBeforeUnknown(List<Start> starts, Map<Integer, GroupStep> done, GroundCells cells) {
+        boolean any = false;
+        for (Start start : starts) {
+            if (!start.idle && !start.held && start.nearGround
+                    && (cells.sawUnknown() || start.solved && done.get(start.group).sawUnknownGround())
+                    && touchesUnknown(start.solved ? done.get(start.group).mover(start.rank)
+                            : start.moved(start.alone), cells.unknown())) {
+                hold(starts, start.crash);
+                any = true;
+            }
+        }
+        for (boolean more = any; more;) {
+            more = false;
+            for (Start held : starts) {
+                for (Start other : starts) {
+                    if (held.why == HeldReason.GROUND_UNKNOWN && !other.held && !other.idle && other.reach.meets(held.reach)
+                            && touches(other, held, cells)) {
+                        hold(starts, other.crash);
+                        more = true;
+                    }
+                }
+            }
+        }
+        return any;
+    }
+
+    private static void hold(List<Start> starts, int crash) {
+        starts.stream().filter(start -> start.crash == crash && !start.idle)
+                .forEach(start -> start.hold(HeldReason.GROUND_UNKNOWN));
+    }
+
+    /** Whether a body touches a cell on its way through the step. */
+    private static boolean touchesUnknown(Mover mover, GroundCells unknown) {
+        if (mover.gone) {
+            return false;
+        }
+        Mover ground = new Mover(unknown, 0);
+        int parts = Math.max(1, (int) Math.ceil(mover.movedSince(mover.started) / GroupStep.TRAVEL));
+        for (int part = 0; part <= parts; part++) {
+            mover.look(mover.onTheWay((double) part / parts));
+            if (inEachOther(mover, ground)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether two bodies, or a body and the ground, touch in this step if they fly on freely. */
@@ -691,6 +755,7 @@ public final class RegionSolver {
                         && ends.containsKey(one)
                         && ends.containsKey(other) && around(one, ends.get(one)).meets(around(other, ends.get(other)))
                         && inEachOther(ends.get(one), ends.get(other))) {
+                    any = true;
                     done.remove(one.group);
                     done.remove(other.group);
                     for (Start start : List.of(one, other)) {
@@ -699,7 +764,6 @@ public final class RegionSolver {
                         }
                     }
                     join(starts, one, other);
-                    any = true;
                 }
             }
         }
@@ -756,9 +820,11 @@ public final class RegionSolver {
             changes.add(piece.told(input.step()));
         }
         Set<Long> idle = new HashSet<>();
+        Map<BodyId, HeldReason> held = new HashMap<>();
         for (Start start : starts) {
             BodyId id = start.body.id();
             if (start.held) {
+                held.put(id, start.why);
                 idle.add(id.value());
                 continue;
             }
@@ -820,7 +886,7 @@ public final class RegionSolver {
             }
         }
         groups.sort(Comparator.comparing(group -> group.bodies().get(0)));
-        return new Outcome(bodies, changes, groups, outside, fromContacts, left);
+        return new Outcome(bodies, changes, groups, outside, fromContacts, left, held);
     }
 
     /** Counts what each crash did, and which pieces belong to it now. */

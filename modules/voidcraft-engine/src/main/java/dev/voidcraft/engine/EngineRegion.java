@@ -76,12 +76,12 @@ public final class EngineRegion {
     private final Map<BodyId, List<OutsideLoad>> restsUnder = new HashMap<>();
     /** Bodies that rested and have to wake in the next step. */
     private final Map<BodyId, WakeCause> woken = new HashMap<>();
-    /** Bodies that had to wait when the others took the last step. */
-    private final Set<BodyId> waiting = new HashSet<>();
     private long step;
     private long goneTwice;
     private long givenBack;
     private long lastId;
+    /** Bodies that had to wait when the others took the last step, and why. */
+    private Map<BodyId, HeldReason> waiting = Map.of();
     private volatile RegionView view = new RegionView(0L, new TreeMap<>());
 
     /**
@@ -462,10 +462,8 @@ public final class EngineRegion {
         }
         RegionSolver.Outcome outcome = solver.step(new RegionSolver.Input(step + 1, bodies.values(), pushes, changed,
                 taken, woken, restless, alone, lastId, input.rules(), limited));
-        waiting.clear();
-        waiting.addAll(bodies.keySet());
-        waiting.removeAll(outcome.left().keySet());
-        if (outcome.left().isEmpty() && !bodies.isEmpty()) {
+        waiting = outcome.held();
+        if (outcome.left().isEmpty() && outcome.held().containsValue(HeldReason.WORK_LIMIT)) {
             publish(outcome);
             return null;
         }
@@ -590,7 +588,7 @@ public final class EngineRegion {
     }
 
     private void publish() {
-        publish(new RegionSolver.Outcome(bodies, List.of(), List.of(), Map.of(), Map.of(), Map.of()));
+        publish(new RegionSolver.Outcome(bodies, List.of(), List.of(), Map.of(), Map.of(), Map.of(), Map.of()));
     }
 
     private void publish(RegionSolver.Outcome outcome) {
@@ -598,7 +596,7 @@ public final class EngineRegion {
         for (EngineBody body : bodies.values()) {
             views.put(body.id(), body.view(outcome.fromContacts().getOrDefault(body.id(), List.of()),
                     outcome.outside().getOrDefault(body.id(), List.of()),
-                    waiting.contains(body.id()) ? HeldReason.WORK_LIMIT : HeldReason.NONE));
+                    waiting.getOrDefault(body.id(), HeldReason.NONE)));
         }
         view = new RegionView(step, views);
     }

@@ -32,6 +32,10 @@ final class GroundCells implements CellGrid {
     private final Map<BlockCell, Damage> kept;
     private final Map<BlockCell, Damage> changed = new HashMap<>();
     private final Map<Long, Part> parts = new HashMap<>();
+    /** Whether only the cells nobody knows yet count, each as if it were solid. */
+    private final boolean onlyUnknown;
+    private boolean sawUnknown;
+    private GroundCells unknown;
     private Part last;
     private int lastX = Integer.MIN_VALUE;
     private int lastY;
@@ -50,10 +54,29 @@ final class GroundCells implements CellGrid {
      * @param group the numbers of the bodies that crash into it together
      */
     GroundCells(GroundSource source, Materials materials, Map<BlockCell, Damage> kept, Set<Long> group) {
+        this(source, materials, kept, group, false);
+    }
+
+    private GroundCells(GroundSource source, Materials materials, Map<BlockCell, Damage> kept, Set<Long> group,
+            boolean onlyUnknown) {
+        this.onlyUnknown = onlyUnknown;
         this.source = source;
         this.materials = materials;
         this.kept = kept;
         this.group = group;
+    }
+
+    /** Whether a cell nobody knows yet was seen near the bodies. */
+    boolean sawUnknown() {
+        return sawUnknown;
+    }
+
+    /** The cells nobody knows yet, and nothing else. */
+    GroundCells unknown() {
+        if (unknown == null) {
+            unknown = new GroundCells(source, materials, Map.of(), Set.of(), true);
+        }
+        return unknown;
     }
 
     /** Whether there can be anything solid in a section. */
@@ -99,7 +122,11 @@ final class GroundCells implements CellGrid {
             for (int z = z0; z < z0 + 4; z++) {
                 for (int x = x0; x < x0 + 4; x++) {
                     GroundState state = source.state(x, y, z);
-                    if (state != GroundState.BREAKABLE && state != GroundState.RIGID) {
+                    sawUnknown |= state == GroundState.UNKNOWN;
+                    if (onlyUnknown && state == GroundState.UNKNOWN) {
+                        part.cells.set(CellSection.index(x, y, z), 1, true);
+                    }
+                    if (onlyUnknown || state != GroundState.BREAKABLE && state != GroundState.RIGID) {
                         continue;
                     }
                     Damage damage = damage(new BlockCell(x, y, z));

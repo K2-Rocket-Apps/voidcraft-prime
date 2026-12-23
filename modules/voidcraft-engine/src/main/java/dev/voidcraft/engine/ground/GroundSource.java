@@ -16,8 +16,8 @@ public interface GroundSource {
     int material(int x, int y, int z);
 
     /**
-     * Whether the section with this number (cell number divided by 16) may hold anything solid. A source that knows of
-     * empty sections says no for them, and none of their cells is asked for.
+     * Whether the section with this number (cell number divided by 16) may hold anything solid, or cells that are not
+     * known yet. A source that knows of empty sections says no for them, and none of their cells is asked for.
      */
     default boolean maybeSolid(int sectionX, int sectionY, int sectionZ) {
         return true;

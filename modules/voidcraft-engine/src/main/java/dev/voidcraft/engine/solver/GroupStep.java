@@ -141,6 +141,10 @@ final class GroupStep {
         return step;
     }
 
+    boolean sawUnknownGround() {
+        return ground != null && ground.sawUnknown();
+    }
+
     /** What the group did to the ground in this step. */
     Map<BlockCell, GroundCells.Damage> groundChanges() {
         return ground == null ? Map.of() : ground.changed();

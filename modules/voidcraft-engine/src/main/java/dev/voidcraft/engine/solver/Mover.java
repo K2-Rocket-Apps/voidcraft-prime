@@ -159,6 +159,25 @@ final class Mover {
                 + 2.0 * Math.asin(Math.min(1.0, half)) * Math.sqrt(far);
     }
 
+    /** Where the body is a part of the way from where it began the step to where it is now. */
+    BodyMotion onTheWay(double part) {
+        if (part == 0.0) {
+            return started;
+        }
+        BodyMotion now = body.motion();
+        WorldPoint from = started.toRegion(body.mass().centre());
+        WorldVector way = now.toRegion(body.mass().centre()).minus(from);
+        Rotation a = started.rotation();
+        Rotation b = now.rotation();
+        double sign = a.x() * b.x() + a.y() * b.y() + a.z() * b.z() + a.w() * b.w() < 0.0 ? -part : part;
+        double rest = 1.0 - part;
+        Rotation turned = Rotation.normalized(rest * a.x() + sign * b.x(), rest * a.y() + sign * b.y(),
+                rest * a.z() + sign * b.z(), rest * a.w() + sign * b.w());
+        WorldVector arm = from.plus(way.scaled(part))
+                .minus(BodyMotion.still(new WorldPoint(0, 0, 0), turned).toRegion(body.mass().centre()));
+        return BodyMotion.still(new WorldPoint(arm.x(), arm.y(), arm.z()), turned);
+    }
+
     /** Its blocks have room where they were looked for last. */
     void roomy() {
         roomy = looked;

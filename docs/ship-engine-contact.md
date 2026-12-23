@@ -195,6 +195,21 @@ cell (`GroundCells.Damage.packed`), and `GroundCells.strength` is the one place 
 
 Broken ground has weight. The body that breaks it brings it to its own speed in the same step (line `BROKEN_GROUND`).
 
+## Ground that is not known yet
+
+A cell of the ground can be `BREAKABLE`, `RIGID` (solid, and nothing breaks it) or `UNKNOWN`. An unknown cell is neither
+solid nor empty. A body that would touch one in the next step does not take that step: she stays where her last finished
+step left her and keeps her speed, and nothing pushes her and nothing breaks. `BodyView.held` says why. The same goes
+for whoever touches her, and for whoever would run into her while she waits. She does not use up the frames of her
+engines meanwhile, and a push at once is kept for her. When the ground is there she goes on with the same bits as if it
+had always been there. Her own count of finished steps stands still while she waits.
+
+A step looks for unknown cells only where it looks at ground anyway, so it costs nothing where all is known
+(`RegionSolver.holdBeforeUnknown`). `GroundSource.maybeSolid` has to say yes for a section with unknown cells in it.
+
+When the world changes a cell of the ground, `EngineRegion.groundChanged` forgets the wear that crashes left there, so a
+new block is whole.
+
 ## Lying still
 
 A body goes to rest (`Activity.RESTING`) when it lies on something solid and no corner of it has come further than 1 mm
