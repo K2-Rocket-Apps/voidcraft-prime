@@ -781,6 +781,7 @@ class FakeServer:
         self.slow = {}  # leg: how many times she is flown on a server at a third of its speed
         self.busy, self.until = {}, 0.0  # leg: for how many seconds from it the server is that slow
         self.most = {}  # leg: how many ships can fly it at once before the server is that slow
+        self.wrong = None  # what has gone wrong with it
 
     def out(self, text):
         self.coming.append(f"[08:10:22] [Server thread/INFO] (Minecraft) {text}")
@@ -961,6 +962,9 @@ class FakeServer:
 
     def alive(self):
         return False
+
+    def trouble(self):
+        return self.wrong
 
 
 def began(sent):
@@ -1228,8 +1232,9 @@ class TheRecorder(unittest.TestCase):
         together = [line for line in server.sent if line.startswith("say FLIGHTBASE LEG roll_right ")]
         self.assertEqual(["say FLIGHTBASE LEG roll_right engines=7,9,11"], together)
 
-    def test_the_largest_hulls_are_pushed_two_at_a_time(self):
+    def test_the_largest_hulls_are_pushed_one_at_a_time(self):
         # Live: four hulls of about 150,000 blocks went ahead together, and one tick took the server over two minutes.
+        # Two of them were still too many: the server fell behind, never caught up, and ran out of memory.
         record = load("ship-flight-baseline")
         server = FakeServer([Ship(engine=engine) for engine in (6, 7, 8, 9)])
         with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
@@ -1240,9 +1245,39 @@ class TheRecorder(unittest.TestCase):
                 subject.blocks = 150_000
             record.fly(server, subjects, 1, COMMIT, MODULES)
         legs = [sent.removeprefix("say FLIGHTBASE LEG ") for sent in server.sent if "FLIGHTBASE LEG" in sent]
-        for leg, together in (("roll_right", ["6,7,8,9"]), ("port", ["6,7", "8,9"]), ("forward", ["6,7", "8,9"])):
+        for leg, together in (("roll_right", ["6,7,8,9"]), ("port", list("6789")), ("forward", list("6789"))):
             self.assertEqual([f"{leg} engines={engines}" for engines in together],
                              [said for said in legs if said.split()[0] == leg])
+
+    def test_nothing_waits_for_a_server_that_is_gone(self):
+        # Live, the kernel killed the server for its memory, and the recorder went on asking it for two minutes.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship(accel=4.0)])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            subject = record.identify(server, record.Subject("endeavour", "SPACE", 1))
+            server.wrong = "the server stopped by itself"
+            began = server.clock
+            with self.assertRaisesRegex(record.Failed, "the server stopped by itself"):
+                record.poll(server, [subject], 60)
+        self.assertLess(server.clock - began, 1.0)
+
+    def test_a_server_that_is_gone_or_leaves_the_machine_no_memory_is_in_trouble(self):
+        # Live, a server with a heap of 6 GB grew to 13 GB on a machine that others were working on.
+        record = load("ship-flight-baseline")
+        server = record.Server("world", pathlib.Path("log"), 1, [])
+        server.process = unittest.mock.Mock()
+        with tempfile.TemporaryDirectory() as folder:
+            table = pathlib.Path(folder) / "meminfo"
+            with unittest.mock.patch.object(record, "MEMORY", table, create=True):
+                for free, ended, wrong in ((9_000, None, None), (1_200, None, "1200 MB of memory left"),
+                                           (9_000, 137, "the server stopped by itself")):
+                    table.write_text(f"MemTotal: 16473000 kB\nMemAvailable: {free * 1024} kB\n")
+                    server.process.poll.return_value = ended
+                    self.assertEqual(wrong, getattr(server, "trouble", lambda: "nobody looks")())
+                table.unlink()  # not every system has one
+                server.process.poll.return_value = None
+                self.assertIsNone(getattr(server, "trouble", lambda: "nobody looks")())
 
     def test_the_server_is_let_catch_up_before_anything_is_flown_again(self):
         # Live, a server that had fallen behind then ran its ticks too fast, and spoilt the next try as well.
