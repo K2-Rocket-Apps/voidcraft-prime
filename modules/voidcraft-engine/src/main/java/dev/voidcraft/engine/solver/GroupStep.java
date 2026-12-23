@@ -2,6 +2,7 @@ package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.CellSection;
 import dev.voidcraft.engine.body.EngineBody;
@@ -125,7 +126,7 @@ final class GroupStep {
             drop();
         }
         for (Mover mover : movers) {
-            if (mover.body != null) {
+            if (mover.body != null && !mover.gone) {
                 mover.look(mover.body.motion());
             }
         }
@@ -427,44 +428,38 @@ final class GroupStep {
             notes.spend(EnergyLine.HEAT, pressed);
             return;
         }
-        double own = pressed / patch.extra;
         LiveContact contact = patch.pair.contact;
-        owe(contact, own - pressed);
         if (giver.owner == patch.pair.first()) {
-            contact.firstGave += own;
+            contact.firstGave += pressed;
         } else {
-            contact.secondGave += own;
+            contact.secondGave += pressed;
         }
         notes.crushed(spot, giver.owner, giver.x, giver.y, giver.z, pressed);
-        giver.worked += own;
-        if (own > giver.mostWork) {
-            giver.mostWork = own;
+        giver.worked += pressed;
+        if (pressed > giver.mostWork) {
+            giver.mostWork = pressed;
             giver.most = patch;
         }
-    }
-
-    /** Adds to what a contact owes, or takes off when it is below zero, and counts it as unpaid until it is paid. */
-    private void owe(LiveContact contact, double joules) {
-        double before = contact.owed;
-        contact.owed = Math.max(0.0, before + joules);
-        notes.unpaid += contact.owed - before;
     }
 
     private void move(Mover mover) {
         mover.free.report(mover.outsideSum);
         WorldVector own = mover.free.ownChange();
-        WorldVector start = mover.body.motion().velocity();
-        Given given = new Given(mover.body.given(), start);
-        WorldVector left = mover.free.finish().velocity().minus(start).minus(own);
-        given.own(own);
+        WorldVector ownTurning = mover.free.ownTurning();
+        BodyMotion start = mover.body.motion();
+        Given given = new Given(mover.body);
+        WorldVector left = mover.free.finish().velocity().minus(start.velocity()).minus(own);
+        WorldVector turned = mover.free.finish().spin().minus(start.spin()).minus(ownTurning);
+        given.own(own, ownTurning);
         // What the contacts of this part did comes last. The rest was weight, air or water.
         List<Mover.Push> pushes = mover.takePushes();
         for (Mover.Push push : pushes) {
             left = left.minus(push.velocity());
+            turned = turned.minus(push.spin());
         }
-        given.nature(left);
+        given.nature(left, turned);
         for (Mover.Push push : pushes) {
-            given.push(push.other(), push.velocity());
+            given.push(push.other(), push.velocity(), push.spin());
         }
         mover.body.given(given.parts());
         mover.body.motion(mover.free.finish());
@@ -537,8 +532,9 @@ final class GroupStep {
 
     /**
      * A block goes. It leaves with the speed it had on its ship, and what broke it brings it to its own speed. Both
-     * pay for that: the one with the weight it loses, the other with a push at that place. Of a block of ground only
-     * what is not crushed yet is left to bring along.
+     * pay for that: the one with the weight it loses, the other with a push at that place. A crushed block of ground
+     * has been brought along as it was crushed, but for the last bit. When one is torn off the edge of a hole, what is
+     * not crushed of it falls back into the hole.
      */
     private void lose(Touching pair, Mover owner, int x, int y, int z, LossCause cause, Mover breaker, int breakerRow) {
         int row = owner.cells.materialAt(x, y, z);
@@ -556,8 +552,8 @@ final class GroupStep {
         WorldVector speed = owner.speedAt(middle);
         double motion = motion(owner);
         WorldVector momentum = momentum(owner);
-        double kilograms = materials.kilograms[row]
-                * (owner.ground != null ? 1.0 - owner.cells.wearAt(x, y, z) : 1.0);
+        double kilograms = owner.ground == null ? materials.kilograms[row]
+                : cause == LossCause.TORN ? 0.0 : materials.kilograms[row] * (1.0 - owner.cells.wearAt(x, y, z));
         if (owner.ground != null) {
             owner.ground.remove(x, y, z, breaker.number());
         } else {
@@ -610,6 +606,7 @@ final class GroupStep {
     /** Makes room where blocks are too deep in each other, and brings what came loose up to speed. */
     private void settle() {
         makeRoom();
+        movers.forEach(Mover::roomy);
         for (Mover mover : movers) {
             for (Mover.Brought brought : mover.bring()) {
                 notes.away = notes.away.minus(brought.push());
@@ -617,6 +614,29 @@ final class GroupStep {
                         brought.joules());
             }
         }
+    }
+
+    /**
+     * A block that has to go before its work is used up costs the rest of it now: one blow against the way the two
+     * still move past each other there. When that stops them at that place and is not enough, the rest comes off the
+     * whole of their motion against each other. Only when they move as one body is anything left unpaid.
+     */
+    private void pay(Touching pair, Pressed cell, Notes.Spot spot, boolean tearing, double owed) {
+        Mover.Blow blow = Mover.blow(pair.one, pair.other, cell.owner.middle(cell.x, cell.y, cell.z), owed);
+        double paid = blow.joules();
+        WorldVector push = blow.push();
+        if (paid < owed) {
+            blow = Mover.brake(pair.one, pair.other, owed - paid);
+            paid += blow.joules();
+            push = push.plus(blow.push());
+        }
+        if (pair.one.still) {
+            notes.away = notes.away.plus(push);
+        } else if (pair.other.still) {
+            notes.away = notes.away.minus(push);
+        }
+        notes.unpaid += Math.max(0.0, owed - paid);
+        notes.paid(spot, tearing, paid);
     }
 
     /** Makes room until no two blocks of the last look are too deep in each other. */
@@ -689,16 +709,14 @@ final class GroupStep {
         int best = 0;
         double bestDeep = 0.0;
         if (!last) {
-            for (int face = 0; face < 6; face++) {
-                boolean same = now != 0 && now >> 3 == face;
-                for (int quarters = same ? (now & 7) + 1 : 1; quarters <= 3; quarters++) {
+            // A face that is in already goes further. It cannot come out again, so no other face can go in then.
+            for (int face = now == 0 ? 0 : now >> 3; face < (now == 0 ? 6 : (now >> 3) + 1); face++) {
+                for (int quarters = now == 0 ? 1 : (now & 7) + 1; quarters <= 3; quarters++) {
                     int depth = face << 3 | quarters;
                     double deepest = deepest(cell, depth);
                     if (deepest <= DEEP) {
-                        // A face that is in already goes further before another one is pushed in.
-                        boolean better = best == 0 || same || now >> 3 != best >> 3 && (quarters < (best & 7)
-                                || quarters == (best & 7) && deepest < bestDeep - 1e-9);
-                        if (better) {
+                        if (best == 0 || quarters < (best & 7)
+                                || quarters == (best & 7) && deepest < bestDeep - 1e-9) {
                             best = depth;
                             bestDeep = deepest;
                         }
@@ -716,12 +734,38 @@ final class GroupStep {
         }
         int row = cell.owner.cells.materialAt(cell.x, cell.y, cell.z);
         boolean crushed = wear >= NEARLY;
-        owe(pair.contact, crushed ? (1.0 - wear) * materials.crush[row]
-                : Math.max(0.0, materials.tear[row] - wear * materials.crush[row]));
+        double owed = crushed ? (1.0 - wear) * materials.crush[row]
+                : Math.max(0.0, materials.tear[row] - wear * materials.crush[row]);
         Mover breaker = pair.against(cell.owner);
         int from = 6 * worst.at() + (worst.oneGives() ? 3 : 0);
+        if (deep(worst, now) <= DEEP) {
+            return;
+        }
+        int breakerRow = breaker.cells.materialAt(pair.cells[from], pair.cells[from + 1], pair.cells[from + 2]);
+        if (owed > 0.0) {
+            Notes.Spot spot = notes.named(pair, cell.owner, cell.x, cell.y, cell.z, row, breaker, breakerRow);
+            if (owed > Mover.left(pair.one, pair.other) && !pair.one.gone && !pair.other.gone) {
+                stop(pair, cell, spot, wear, row);
+                return;
+            }
+            pay(pair, cell, spot, !crushed, owed);
+        }
         lose(pair, cell.owner, cell.x, cell.y, cell.z, crushed ? LossCause.CRUSHED : LossCause.TORN, breaker,
-                breaker.cells.materialAt(pair.cells[from], pair.cells[from + 1], pair.cells[from + 2]));
+                breakerRow);
+    }
+
+    /**
+     * The two have not enough motion left to break a block that is in the way. So they never got as far as this: the
+     * block takes what is left as wear, and the two lie as they did when the blocks last had room.
+     */
+    private void stop(Touching pair, Pressed cell, Notes.Spot spot, double wear, int row) {
+        double left = Mover.left(pair.one, pair.other);
+        pay(pair, cell, spot, false, left);
+        damage(pair, cell.owner, cell.x, cell.y, cell.z, Math.min(1.0 - 1e-6, wear + left / materials.crush[row]),
+                depth(cell.owner, cell.x, cell.y, cell.z));
+        Mover.putBack(pair.one, pair.other);
+        pair.putBack = true;
+        pair.count = 0;
     }
 
     private double deepest(Pressed cell, int depth) {
@@ -752,7 +796,7 @@ final class GroupStep {
         int x = pair.cells[from];
         int y = pair.cells[from + 1];
         int z = pair.cells[from + 2];
-        if (!there(other, x, y, z)) {
+        if (pair.putBack || !there(other, x, y, z)) {
             return 0.0;
         }
         return against.oneGives() ? deep(pair, against.at(), depth, depth(other, x, y, z))

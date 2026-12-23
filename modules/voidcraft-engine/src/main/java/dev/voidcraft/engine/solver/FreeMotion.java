@@ -278,6 +278,17 @@ public final class FreeMotion {
         return own;
     }
 
+    /** What the body did herself to her spin in this part of the step. */
+    WorldVector ownTurning() {
+        WorldVector own = first ? kickedSpin.minus(before.spin()) : WorldVector.ZERO;
+        for (Outside.Load load : outside.loads()) {
+            if (load.own()) {
+                own = own.plus(turned(before.rotation(), load.load().turning(), true).scaled(dt));
+            }
+        }
+        return own;
+    }
+
     /** Spin to turning momentum, or back, for a body with this attitude. */
     private WorldVector turned(Rotation rotation, WorldVector value, boolean back) {
         ModelVector inBody = rotation.unrotate(value);

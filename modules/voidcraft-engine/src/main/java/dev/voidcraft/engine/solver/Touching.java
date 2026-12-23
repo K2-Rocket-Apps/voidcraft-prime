@@ -17,6 +17,8 @@ final class Touching {
     /** Null until the first touch. */
     LiveContact contact;
     boolean touched;
+    /** Whether the two were put back since the last look, to where they were not too deep in each other. */
+    boolean putBack;
 
     /** The pairs of blocks that were in each other at the last look: six cell numbers and three distances a pair. */
     int count;
@@ -47,6 +49,7 @@ final class Touching {
      */
     void look(Marks marks, double near) {
         count = 0;
+        putBack = false;
         skipped.clear();
         r = PairLook.turn(one, other);
         boolean marked = marks.between(one, other);

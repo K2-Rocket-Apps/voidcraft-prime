@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.body.CellSection;
+import dev.voidcraft.engine.body.GivenSpeed;
 import dev.voidcraft.engine.rule.ContactAnswer;
 import dev.voidcraft.engine.rule.PairRule;
 import dev.voidcraft.model.space.WorldVector;
@@ -87,8 +88,6 @@ final class Patches {
         /** The shares of this time at which the face comes into the block and leaves it. */
         double enters;
         double leaves;
-        /** How much harder it pushes to pay for blocks that went before their work was used up: 1 for not at all. */
-        double extra;
         int number;
     }
 
@@ -259,7 +258,8 @@ final class Patches {
     /**
      * The part of the block that gives in which a face with this direction is held. Along the push it reaches a
      * quarter further than what is visibly left, so that a face that crushes the block goes on being held while the
-     * dent grows by whole quarters. Across the push only what is visibly there counts.
+     * dent grows by whole quarters. Across the push a side that is pushed in counts until the wear has caught up with
+     * it, because nobody has paid for it before that. Then only what is visibly there counts.
      */
     private void room(Giver giver, double nx, double ny, double nz) {
         for (int axis = 0; axis < 3; axis++) {
@@ -268,7 +268,7 @@ final class Patches {
             boolean front = Math.abs(axis == 0 ? nx : axis == 1 ? ny : nz) >= 0.5;
             if (giver.depth != 0 && Boxes.AXIS[giver.depth >> 3] == axis) {
                 int quarters = giver.depth & 7;
-                double gone = 0.25 * (front ? Math.max(0, quarters - 1) : quarters);
+                double gone = 0.25 * (front ? Math.max(0, quarters - 1) : giver.wear >= 0.25 * quarters ? quarters : 0);
                 if (Boxes.SIDE[giver.depth >> 3] > 0) {
                     high[axis] -= gone;
                 } else {
@@ -324,7 +324,6 @@ final class Patches {
         double ry = r[3] * nx + r[4] * ny + r[5] * nz;
         double rz = r[6] * nx + r[7] * ny + r[8] * nz;
         patch.push = giving.materials.push[giver.row] * patch.area * dt;
-        patch.extra = 1.0;
         patch.number = solve.patch(holder.index, owner.index, rx, ry, rz,
                 giver.holds ? Double.POSITIVE_INFINITY : patch.push);
         solve.arm(solve.armOne, patch.number, patch.x - holder.centre[0], patch.y - holder.centre[1],
@@ -383,23 +382,11 @@ final class Patches {
                 giver.share = (left + more * (giver.planned - left)) / giver.planned;
             }
         }
-        Map<Touching, double[]> planned = new HashMap<>();
         for (Patch patch : list) {
             patch.push *= patch.giver.share;
             if (!patch.giver.holds) {
-                planned.computeIfAbsent(patch.pair, missing -> new double[1])[0]
-                        += patch.push * Math.max(0.0, patch.closing);
+                solve.most[patch.number] = patch.push;
             }
-        }
-        for (Patch patch : list) {
-            if (patch.giver.holds) {
-                continue;
-            }
-            double sum = planned.get(patch.pair)[0];
-            if (patch.pair.contact.owed > 0.0 && sum > 0.0) {
-                patch.extra = 1.0 + Math.min(1.0, patch.pair.contact.owed / sum);
-            }
-            solve.most[patch.number] = patch.push * patch.extra;
         }
     }
 
@@ -475,23 +462,28 @@ final class Patches {
         return Math.min(1.0, Math.max(0.0, value));
     }
 
-    /** The speed a body brings by herself, with what she gave the other one counted as hers. */
+    /** The speed and spin a body brings by herself, with what she gave the other one counted as hers. */
     private static double[] own(Mover mover, Mover other) {
         double[] own = mover.before.clone();
         if (mover.body == null) {
             return own;
         }
-        less(own, Given.sum(mover.body.given()));
+        WorldVector[] given = Given.sum(mover.body.given());
+        less(own, given[0], given[1]);
         if (other.body != null && other.body.given().containsKey(mover.body.id())) {
-            less(own, other.body.given().get(mover.body.id()));
+            GivenSpeed hers = other.body.given().get(mover.body.id());
+            less(own, hers.velocity(), hers.spin());
         }
         return own;
     }
 
-    private static void less(double[] own, WorldVector given) {
-        own[0] -= given.x();
-        own[1] -= given.y();
-        own[2] -= given.z();
+    private static void less(double[] own, WorldVector speed, WorldVector spin) {
+        own[0] -= speed.x();
+        own[1] -= speed.y();
+        own[2] -= speed.z();
+        own[3] -= spin.x();
+        own[4] -= spin.y();
+        own[5] -= spin.z();
     }
 
     private static double lightness(Mover mover, double[] middle, double weight, double[] way, double size) {

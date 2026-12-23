@@ -21,8 +21,6 @@ final class LiveContact {
     /** Joules the blocks of the first and of the second body have given so far. */
     double firstGave;
     double secondGave;
-    /** Joules of damage nobody was slowed for yet: blocks that had to go before their work was used up. */
-    double owed;
 
     LiveContact(ContactId id, ContactAnswer answer) {
         this.id = id;
@@ -34,7 +32,6 @@ final class LiveContact {
         copy.quiet = quiet;
         copy.firstGave = firstGave;
         copy.secondGave = secondGave;
-        copy.owed = owed;
         return copy;
     }
 

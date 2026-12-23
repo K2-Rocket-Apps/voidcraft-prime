@@ -44,7 +44,7 @@ public final class EngineBody implements CellGrid {
     private int sizeZ;
     private final PlaneCounts[] planes;
     private SortedMap<String, CarriedLoad> loads = new TreeMap<>();
-    private SortedMap<BodyId, WorldVector> given = new TreeMap<>();
+    private SortedMap<BodyId, GivenSpeed> given = new TreeMap<>();
     private BodyMotion motion;
     private Activity activity = Activity.AWAKE;
     private long finishedSteps;
@@ -160,11 +160,11 @@ public final class EngineBody implements CellGrid {
     }
 
     /** The part of her speed that came from others, and from whom. */
-    public SortedMap<BodyId, WorldVector> given() {
+    public SortedMap<BodyId, GivenSpeed> given() {
         return Collections.unmodifiableSortedMap(given);
     }
 
-    public void given(SortedMap<BodyId, WorldVector> speeds) {
+    public void given(SortedMap<BodyId, GivenSpeed> speeds) {
         this.given = new TreeMap<>(speeds);
     }
 
@@ -420,9 +420,8 @@ public final class EngineBody implements CellGrid {
 
     /** What another thread may read of this body once a step is finished. */
     public BodyView view(List<ContactSpeedChange> fromContacts, List<OutsideTotal> outside) {
-        List<GivenSpeed> speeds = new ArrayList<>();
-        given.forEach((from, velocity) -> speeds.add(new GivenSpeed(from, velocity, WorldVector.ZERO)));
-        return new BodyView(id, kind, motion, mass(), cellCount, activity, finishedSteps, speeds, fromContacts,
+        return new BodyView(id, kind, motion, mass(), cellCount, activity, finishedSteps,
+                List.copyOf(given.values()), fromContacts,
                 outside, HeldReason.NONE);
     }
 }

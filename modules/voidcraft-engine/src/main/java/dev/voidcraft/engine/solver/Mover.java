@@ -6,6 +6,7 @@ import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.CellGrid;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
@@ -46,6 +47,9 @@ final class Mover {
     /** Speed and spin it would have at the end without contacts and without drag. */
     final double[] drift = new double[6];
     FreeMotion free;
+    /** Where it was when the blocks last had room, and where the contacts are looked for now. */
+    private BodyMotion roomy;
+    private BodyMotion looked;
     /** Whether its last block is gone. */
     boolean gone;
     /** Whether the caller added it or changed its cells since the last step. */
@@ -54,7 +58,7 @@ final class Mover {
     private final List<Push> pushes = new ArrayList<>();
 
     /** What a contact with one other body did to the speed in one part of a step. */
-    record Push(Mover other, WorldVector velocity) {
+    record Push(Mover other, WorldVector velocity, WorldVector spin) {
     }
 
     /** What contacts did to its speed in this step, for each other body by its number; the ground is 0. */
@@ -72,6 +76,7 @@ final class Mover {
         this.baseY = body.low(1) - 64;
         this.baseZ = body.low(2) - 64;
         look(body.motion());
+        roomy();
     }
 
     Mover(GroundCells ground, int rank) {
@@ -107,6 +112,7 @@ final class Mover {
         if (body == null) {
             return;
         }
+        looked = at;
         Vec.matrix(at.rotation(), r);
         pivot[0] = at.pivot().x();
         pivot[1] = at.pivot().y();
@@ -118,6 +124,49 @@ final class Mover {
         centre[0] = pivot[0] + r[0] * cx + r[1] * cy + r[2] * cz;
         centre[1] = pivot[1] + r[3] * cx + r[4] * cy + r[5] * cz;
         centre[2] = pivot[2] + r[6] * cx + r[7] * cy + r[8] * cz;
+    }
+
+    /** Its blocks have room where they were looked for last. */
+    void roomy() {
+        roomy = looked;
+    }
+
+    /**
+     * Puts two bodies that move as one now back to how they lay when their blocks last had room. Their common centre
+     * of mass stays where it is, unless one of the two never moves.
+     */
+    static void putBack(Mover one, Mover two) {
+        Mover moves = two.still ? one : two;
+        Mover stays = two.still ? two : one;
+        WorldPoint from = moves.middle();
+        moves.lie(stays);
+        if (!stays.still) {
+            double weight = moves.body.mass().kilograms();
+            WorldVector back = moves.middle().minus(from)
+                    .scaled(-weight / (weight + stays.body.mass().kilograms()));
+            moves.shift(back);
+            stays.shift(back);
+        }
+    }
+
+    /** Lies against another body, wherever that is now, as it did when the blocks last had room. */
+    private void lie(Mover other) {
+        BodyMotion motion = body.motion();
+        if (other.still) {
+            body.motion(new BodyMotion(roomy.pivot(), roomy.rotation(), motion.velocity(), motion.spin()));
+            return;
+        }
+        BodyMotion now = other.body.motion();
+        Rotation back = other.roomy.rotation();
+        Rotation turned = Vec.times(now.rotation(), new Rotation(-back.x(), -back.y(), -back.z(), back.w()));
+        WorldVector apart = roomy.pivot().minus(other.roomy.pivot());
+        WorldPoint pivot = now.pivot().plus(turned.rotate(new ModelVector(apart.x(), apart.y(), apart.z())));
+        body.motion(new BodyMotion(pivot, Vec.times(turned, roomy.rotation()), motion.velocity(), motion.spin()));
+    }
+
+    private void shift(WorldVector way) {
+        BodyMotion motion = body.motion();
+        body.motion(new BodyMotion(motion.pivot().plus(way), motion.rotation(), motion.velocity(), motion.spin()));
     }
 
     /** Where the middle of a cell is now. */
@@ -139,7 +188,7 @@ final class Mover {
 
     /** Notes what a contact with another body did to this one's speed in this part of the step. */
     void pushed(Mover other, WorldVector velocity, WorldVector spin) {
-        pushes.add(new Push(other, velocity));
+        pushes.add(new Push(other, velocity, spin));
         told(other, velocity, spin);
     }
 
@@ -179,9 +228,7 @@ final class Mover {
         }
         BodyMotion motion = body.motion();
         BodyMass mass = body.mass();
-        double[] turned = new double[9];
-        Vec.matrix(motion.rotation(), turned);
-        double[] own = Vec.inertia(turned, mass);
+        double[] own = inertia();
         double[] heavy = own.clone();
         WorldPoint centre = motion.toRegion(mass.centre());
         double all = mass.kilograms();
@@ -216,17 +263,159 @@ final class Mover {
         }
         loose.clear();
         List<Brought> brought = new ArrayList<>();
-        Given given = new Given(body.given(), motion.velocity());
+        Given given = new Given(body);
         sums.forEach((from, sum) -> {
             WorldVector faster = sum[0].scaled(1.0 / mass.kilograms());
-            given.push(from, faster);
-            told(from, faster, times(light, sum[1]));
+            WorldVector turned = times(light, sum[1]);
+            given.push(from, faster, turned);
+            told(from, faster, turned);
             brought.add(new Brought(from, sum[0], sum[2].x()));
         });
         body.given(given.parts());
         body.motion(new BodyMotion(motion.pivot(), motion.rotation(), motion.velocity().plus(velocity),
                 motion.spin().plus(spin)));
         return brought;
+    }
+
+    /**
+     * What a blow between two bodies did.
+     *
+     * @param push   on the first
+     * @param joules it took off the two
+     * @param left   the energy that their motion against each other had before, as far as this blow could take it
+     */
+    record Blow(WorldVector push, double joules, double left) {
+    }
+
+    /**
+     * Takes energy off the way two bodies move past each other at one place. The blow makes them slower against each
+     * other there, by the same share in every direction, and at the most it stops them.
+     */
+    static Blow blow(Mover one, Mover two, WorldPoint place, double joules) {
+        WorldVector apart = one.speedAt(place).minus(two.speedAt(place));
+        double[] light = new double[9];
+        one.lightness(place, light);
+        two.lightness(place, light);
+        WorldVector stop = times(Vec.inverse(light), apart);
+        double all = 0.5 * apart.dot(stop);
+        if (!(all > 0.0)) {
+            return new Blow(WorldVector.ZERO, 0.0, 0.0);
+        }
+        double share = joules >= all ? 1.0 : 1.0 - Math.sqrt(1.0 - joules / all);
+        WorldVector push = stop.scaled(-share);
+        one.hit(two, push, place.minus(one.middle()).cross(push));
+        two.hit(one, push.scaled(-1.0), place.minus(two.middle()).cross(push.scaled(-1.0)));
+        return new Blow(push, Math.min(joules, all), all);
+    }
+
+    /** The energy of all of the motion of two bodies against each other. */
+    static double left(Mover one, Mover two) {
+        return one.gone || two.gone ? 0.0 : brake(one, two, 0.0).left();
+    }
+
+    /**
+     * Takes energy off all of the motion of two bodies against each other: both come nearer to the motion they would
+     * have as one body, by the same share, and at the most they have it then.
+     */
+    static Blow brake(Mover one, Mover two, double joules) {
+        WorldPoint centre = null;
+        WorldVector velocity = WorldVector.ZERO;
+        WorldVector spin = WorldVector.ZERO;
+        if (!one.still && !two.still) {
+            double other = two.body.mass().kilograms();
+            double kilograms = one.body.mass().kilograms() + other;
+            centre = one.middle().plus(two.middle().minus(one.middle()).scaled(other / kilograms));
+            velocity = one.body.momentum().plus(two.body.momentum()).scaled(1.0 / kilograms);
+            double[] heavy = new double[9];
+            WorldVector turning = one.about(centre, velocity, heavy).plus(two.about(centre, velocity, heavy));
+            spin = times(Vec.inverse(heavy), turning);
+        }
+        WorldVector[] first = one.needs(centre, velocity, spin);
+        WorldVector[] second = two.needs(centre, velocity, spin);
+        double all = one.takes(first) + two.takes(second);
+        if (!(all > 0.0) || joules == 0.0) {
+            return new Blow(WorldVector.ZERO, 0.0, all);
+        }
+        double share = joules >= all ? 1.0 : 1.0 - Math.sqrt(1.0 - joules / all);
+        one.hit(two, first[0].scaled(share), first[1].scaled(share));
+        two.hit(one, second[0].scaled(share), second[1].scaled(share));
+        return new Blow(one.still ? second[0].scaled(-share) : first[0].scaled(share), Math.min(joules, all),
+                all);
+    }
+
+    /** Where the centre of mass is, or the pivot of what never moves. */
+    private WorldPoint middle() {
+        return still || gone ? WorldPoint.ORIGIN : body.motion().toRegion(body.mass().centre());
+    }
+
+    private double[] inertia() {
+        double[] turned = new double[9];
+        Vec.matrix(body.motion().rotation(), turned);
+        return Vec.inertia(turned, body.mass());
+    }
+
+    /** Adds this body's inertia about a point, and gives its turning about a point that moves. */
+    private WorldVector about(WorldPoint centre, WorldVector velocity, double[] heavy) {
+        double[] own = inertia();
+        WorldVector turning = times(own, body.motion().spin());
+        for (int at = 0; at < 9; at++) {
+            heavy[at] += own[at];
+        }
+        WorldVector arm = middle().minus(centre);
+        around(heavy, arm, body.mass().kilograms());
+        return turning.plus(arm.cross(body.motion().velocity().minus(velocity).scaled(body.mass().kilograms())));
+    }
+
+    /** The push and the turning that give this body the motion of a bigger one it would be a part of. */
+    private WorldVector[] needs(WorldPoint centre, WorldVector velocity, WorldVector spin) {
+        if (still) {
+            return new WorldVector[] {WorldVector.ZERO, WorldVector.ZERO};
+        }
+        WorldVector wanted = centre == null ? velocity : velocity.plus(spin.cross(middle().minus(centre)));
+        return new WorldVector[] {wanted.minus(body.motion().velocity()).scaled(body.mass().kilograms()),
+            times(inertia(), spin.minus(body.motion().spin()))};
+    }
+
+    /** The energy of the motion that such a push and turning take off. */
+    private double takes(WorldVector[] needs) {
+        if (still) {
+            return 0.0;
+        }
+        return 0.5 * needs[0].dot(needs[0]) / body.mass().kilograms()
+                + 0.5 * needs[1].dot(times(Vec.inverse(inertia()), needs[1]));
+    }
+
+    /** Adds how much speed a push at a place gives this body there. */
+    private void lightness(WorldPoint place, double[] light) {
+        if (still || gone) {
+            return;
+        }
+        BodyMass mass = body.mass();
+        double[] i = Vec.inverse(inertia());
+        WorldVector arm = place.minus(middle());
+        for (int column = 0; column < 3; column++) {
+            WorldVector push = new WorldVector(column == 0 ? 1 : 0, column == 1 ? 1 : 0, column == 2 ? 1 : 0);
+            WorldVector faster = push.scaled(1.0 / mass.kilograms()).plus(times(i, arm.cross(push)).cross(arm));
+            light[column] += faster.x();
+            light[3 + column] += faster.y();
+            light[6 + column] += faster.z();
+        }
+    }
+
+    /** Hands this body a push at its centre of mass and a turning. */
+    private void hit(Mover other, WorldVector push, WorldVector turning) {
+        if (still || gone) {
+            return;
+        }
+        BodyMotion motion = body.motion();
+        WorldVector velocity = push.scaled(1.0 / body.mass().kilograms());
+        WorldVector spin = times(Vec.inverse(inertia()), turning);
+        Given given = new Given(body);
+        given.push(other, velocity, spin);
+        body.given(given.parts());
+        told(other, velocity, spin);
+        body.motion(new BodyMotion(motion.pivot(), motion.rotation(), motion.velocity().plus(velocity),
+                motion.spin().plus(spin)));
     }
 
     /** Adds to an inertia what some weight has at the end of an arm. */

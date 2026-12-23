@@ -27,6 +27,14 @@ final class Vec {
         r[8] = 1.0 - 2.0 * (x * x + y * y);
     }
 
+    /** The turn a after the turn b. */
+    static Rotation times(Rotation a, Rotation b) {
+        return Rotation.normalized(a.w() * b.x() + a.x() * b.w() + a.y() * b.z() - a.z() * b.y(),
+                a.w() * b.y() - a.x() * b.z() + a.y() * b.w() + a.z() * b.x(),
+                a.w() * b.z() + a.x() * b.y() - a.y() * b.x() + a.z() * b.w(),
+                a.w() * b.w() - a.x() * b.x() - a.y() * b.y() - a.z() * b.z());
+    }
+
     /** transposed(a) x b. */
     static void transposedTimes(double[] a, double[] b, double[] out) {
         for (int row = 0; row < 3; row++) {

@@ -120,6 +120,16 @@ final class Notes {
         spot.rubbing += joules;
     }
 
+    /** What a block cost that had to go before its work was used up. */
+    void paid(Spot spot, boolean tearing, double joules) {
+        spend(tearing ? EnergyLine.TEARING : EnergyLine.CRUSHING, joules);
+        if (tearing) {
+            spot.tearing += joules;
+        } else {
+            spot.crushing += joules;
+        }
+    }
+
     /** A block that was torn off: what was spent on it in this step was tearing. */
     void torn(Mover owner, int x, int y, int z) {
         Worked cell = worked.remove(new Cell(owner, owner.key(x, y, z)));
@@ -132,9 +142,14 @@ final class Notes {
     }
 
     void lost(Touching pair, Mover owner, int x, int y, int z, int row, Mover breaker, int breakerRow, Change change) {
-        Spot spot = spot(pair, owner, x, y, z);
+        Spot spot = named(pair, owner, x, y, z, row, breaker, breakerRow);
         spot.lost++;
         lost.add(change);
+    }
+
+    /** The spot of a block that goes or is held although no patch pushed it. */
+    Spot named(Touching pair, Mover owner, int x, int y, int z, int row, Mover breaker, int breakerRow) {
+        Spot spot = spot(pair, owner, x, y, z);
         if (spot.weight == 0.0) {
             WorldPoint middle = owner.middle(x, y, z);
             WorldVector way = owner.speedAt(middle).minus(breaker.speedAt(middle));
@@ -143,6 +158,7 @@ final class Notes {
             spot.push(1e-9, middle.x(), middle.y(), middle.z(), size > 0 ? -way.x() / size : 0,
                     size > 0 ? -way.y() / size : 1, size > 0 ? -way.z() / size : 0, 0.0, row, breakerRow);
         }
+        return spot;
     }
 
     /** The spots as patches, the one with the most work first, and the sum of those that are not in the list. */

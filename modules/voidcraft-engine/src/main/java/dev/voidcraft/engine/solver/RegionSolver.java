@@ -241,10 +241,12 @@ public final class RegionSolver {
         EngineBody body = start.body.fork();
         FreeMotion motion = new FreeMotion(body.motion(), body.mass(), RegionConfig.STEP, start.outside, true);
         if (!body.given().isEmpty()) {
-            Given given = new Given(body.given(), body.motion().velocity());
+            Given given = new Given(body);
             WorldVector own = motion.ownChange();
-            given.own(own);
-            given.nature(motion.finish().velocity().minus(body.motion().velocity()).minus(own));
+            WorldVector ownTurning = motion.ownTurning();
+            given.own(own, ownTurning);
+            given.nature(motion.finish().velocity().minus(body.motion().velocity()).minus(own),
+                    motion.finish().spin().minus(body.motion().spin()).minus(ownTurning));
             body.given(given.parts());
         }
         body.motion(motion.finish());
