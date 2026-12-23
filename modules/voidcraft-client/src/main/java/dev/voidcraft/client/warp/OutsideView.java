@@ -14,6 +14,12 @@ public final class OutsideView {
 
     /** How far off a block of the cage may be before the coarse cage does: the pixels it is wide. */
     private static final double FINE_PIXELS = 3;
+    /**
+     * The furthest the far plane is believed, metres. The engine moves it out to the furthest ship it holds, and one
+     * that has just gone is held in the corridor, millions of blocks off, for a frame or two. No depth buffer tells
+     * anything apart that far off, and a float not even the plane from the end of the world.
+     */
+    private static final double FURTHEST = 8_192;
 
     /** {@code uEye}: the eye in the ship's frame. */
     public final float[] eye = new float[3];
@@ -77,9 +83,9 @@ public final class OutsideView {
         // The game's far plane, out of the projection itself: a mod may have moved it.
         double a = (clip[2] * clip[3] + clip[6] * clip[7] + clip[10] * clip[11]) / square(ahead);
         double b = clip[14] - a * clip[15];
-        double far = b / (1 - a);
-        if (!(scale > 0) || !(ahead > 1e-9) || !(wide > 1e-9) || !(high > 1e-9) || !(far > 1) || height <= 0
-                || !Double.isFinite(far) || !Double.isFinite(dx + dy + dz)) {
+        double far = a - 1 > -b / FURTHEST ? b / (1 - a) : FURTHEST;
+        if (!(scale > 0) || !(ahead > 1e-9) || !(wide > 1e-9) || !(high > 1e-9) || !(b < 0) || !(far > 1)
+                || height <= 0 || !Double.isFinite(a) || !Double.isFinite(far) || !Double.isFinite(dx + dy + dz)) {
             return false;
         }
         for (int i = 0; i < 3; i++) {

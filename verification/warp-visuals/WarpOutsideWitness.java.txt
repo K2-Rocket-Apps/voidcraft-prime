@@ -295,8 +295,8 @@ public final class WarpOutsideWitness {
                 frame.arriving > .5f ? "arrive" : "depart", frame.seconds);
         Path to = client.gameDirectory.toPath().resolve("outside").resolve(list).resolve(name + ".png");
         NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
-        LOGGER.info("{} KEPT {} built={} fade={} cards={} light={} pixels={}", TAG, name, frame.built, frame.fade,
-                frame.cardCount, frame.light[0], drewPixels);
+        LOGGER.info("{} KEPT {} built={} fade={} cards={} light={} pixels={} far={}", TAG, name, frame.built,
+                frame.fade, frame.cardCount, frame.light[0], drewPixels, client.gameRenderer.getDepthFar());
         if (drewPixels == 0) {
             LOGGER.error("{} EMPTY {} {}", TAG, name, found);
         }
