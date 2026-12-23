@@ -7,6 +7,7 @@ import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
 import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
+import dev.voidcraft.client.warp.AcrossTheJump;
 import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.gravity.DeckSupport;
 import dev.voidcraft.model.space.BlockCell;
@@ -107,6 +108,9 @@ public final class CrewGravityClient {
     private static boolean onGround;
     private static int jumpCooldown;
     private static boolean cameraPlaced;
+    /** When the server's own move ended the hold, and whether nothing has taken its place since. */
+    private static long movedAt;
+    private static boolean moved;
     /** Diagnostics for evidence harnesses: server moves seen, and boardings made. */
     private static long serverMoves;
     private static long boardings;
@@ -168,6 +172,10 @@ public final class CrewGravityClient {
     }
 
     private static void dropHold() {
+        if (active) {
+            moved = true;
+            movedAt = System.nanoTime();
+        }
         active = false;
         cameraPlaced = false;
     }
@@ -212,6 +220,7 @@ public final class CrewGravityClient {
         active = false;
         cameraPlaced = false;
         placedAt = Optional.empty();
+        moved = false;
         positionPackets = 0L;
     }
 
@@ -426,10 +435,20 @@ public final class CrewGravityClient {
         return Optional.of(new CameraPose(eye, (float) yaw, (float) pitch, rotation, shipRotation));
     }
 
-    /** Rendering stops on the release packet, even before the next travel tick hands velocity back. */
+    /**
+     * Rendering stops on the release packet, even before the next travel tick hands velocity back. It goes on through
+     * a jump (ADR-0171 Amendment 8): the server has placed them aboard, and until the hull is there too, they are
+     * drawn and look out from where they stood on her deck, not from empty space.
+     */
     private static boolean renders(Entity entity) {
-        return holds(entity) && serverHeld && ship == serverShip && !entity.isPassenger()
+        return (holds(entity) || stillStands(entity)) && serverHeld && ship == serverShip && !entity.isPassenger()
                 && !((LocalPlayer) entity).isSleeping();
+    }
+
+    private static boolean stillStands(Entity entity) {
+        return moved && entity instanceof LocalPlayer && VsClientShipTransforms.renderShipToWorld(entity.level(), ship)
+                .filter(hull -> AcrossTheJump.stillStanding(hull, feet, new Vector3d(entity.getX(), entity.getY(),
+                        entity.getZ()), System.nanoTime() - movedAt)).isPresent();
     }
 
     /** The local avatar's real feet and orientation; never changes the simulated entity pose. */
@@ -520,6 +539,7 @@ public final class CrewGravityClient {
         onGround = false;
         jumpCooldown = 0;
         active = true;
+        moved = false;
         boardings++;
         return true;
     }
@@ -563,6 +583,7 @@ public final class CrewGravityClient {
 
     private static void release(LocalPlayer player, String cause) {
         active = false;
+        moved = false;
         cameraPlaced = false;
         releases++;
         lastRelease = String.format(java.util.Locale.ROOT, "%s from ship %d at feet (%.2f, %.2f, %.2f)", cause, ship,

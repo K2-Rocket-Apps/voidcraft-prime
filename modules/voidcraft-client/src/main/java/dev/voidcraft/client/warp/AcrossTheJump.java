@@ -1,5 +1,6 @@
 package dev.voidcraft.client.warp;
 
+import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -19,8 +20,11 @@ public final class AcrossTheJump {
     /** How long the two may be apart before it is the truth, in nanoseconds. */
     public static final long LONGEST = 2_000_000_000L;
 
-    private final Vector3d local = new Vector3d();
-    private final Vector3d world = new Vector3d();
+    private final Matrix4d inverse = new Matrix4d();
+    private final Vector3d stood = new Vector3d();
+    private final Vector3d place = new Vector3d();
+    private long together;
+    private boolean known;
 
     /**
      * Where the viewer stands in the world, as far as anything of hers is concerned.
@@ -31,7 +35,14 @@ public final class AcrossTheJump {
      * @return the place, good until the next call
      */
     public Vector3dc place(Matrix4dc hull, Vector3dc viewer, long now) {
-        return world.set(viewer);
+        hull.invert(inverse).transformPosition(viewer, place);
+        if (known && now - together <= LONGEST && place.distanceSquared(stood) > APART * APART) {
+            return hull.transformPosition(stood, place);
+        }
+        stood.set(place);
+        together = now;
+        known = true;
+        return place.set(viewer);
     }
 
     /**
@@ -43,6 +54,6 @@ public final class AcrossTheJump {
      * @param since the time since the server moved them, in nanoseconds
      */
     public static boolean stillStanding(Matrix4dc hull, Vector3dc stood, Vector3dc viewer, long since) {
-        return false;
+        return since <= LONGEST && hull.transformPosition(stood, new Vector3d()).distance(viewer) > APART;
     }
 }

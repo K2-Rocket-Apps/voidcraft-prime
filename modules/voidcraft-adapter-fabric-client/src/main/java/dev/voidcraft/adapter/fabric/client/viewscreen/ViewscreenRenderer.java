@@ -13,12 +13,15 @@ import dev.voidcraft.client.viewscreen.ViewscreenPassTimings;
 import dev.voidcraft.client.viewscreen.ViewscreenPose;
 import dev.voidcraft.client.viewscreen.ViewscreenPresentation;
 import dev.voidcraft.client.viewscreen.ViewscreenRenderPlan;
+import dev.voidcraft.client.warp.AcrossTheJump;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.sensor.TacticalPictureProjection;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.viewscreen.ViewerView;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -35,6 +38,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
  * Client-local coordinator for the bounded viewscreen target pool.
@@ -62,6 +66,8 @@ public final class ViewscreenRenderer {
     private static ScienceProjection decodedPicture;
     private static OverlayContacts decodedContacts = OverlayContacts.EMPTY;
     private static final double[] TARGET = new double[3];
+    /** Where the player stands on each ship whose panels are drawn, through a jump too (ADR-0171 Amendment 8). */
+    private static final Map<Long, AcrossTheJump> STANDING = new HashMap<>();
     /** Panels already drawn this frame, by their detection key. */
     private static final Set<Long> DRAWN = new HashSet<>();
 
@@ -196,7 +202,10 @@ public final class ViewscreenRenderer {
         if (shipToWorld.isEmpty()) {
             return Optional.empty();
         }
-        Vec3 observer = observer();
+        Vec3 player = observer();
+        Vector3dc stands = STANDING.computeIfAbsent(shipId.get(), ship -> new AcrossTheJump()).place(
+                shipToWorld.get(), new Vector3d(player.x, player.y, player.z), System.nanoTime());
+        Vec3 observer = new Vec3(stands.x(), stands.y(), stands.z());
         Vector3d centre = shipToWorld.get().transformPosition(panelCentre(panel));
         double distance = distanceToPanel(shipToWorld.get(), panel, observer);
         boolean visible = facesPlayer(shipToWorld.get(), screenFacing, centre, observer);
@@ -448,6 +457,7 @@ public final class ViewscreenRenderer {
         if (observedLevel != context.world()) {
             TARGETS.close();
             ViewscreenPanelFinder.clear();
+            STANDING.clear();
             observedLevel = context.world();
         }
         DRAWN.clear();
