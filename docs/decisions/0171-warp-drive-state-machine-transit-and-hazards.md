@@ -381,9 +381,14 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   where they get in: `WindowLight` reads a box of 48 by 24 by 48 of her cells round the viewer a few floors a tick and
   spreads light in from outside through windows and open doors, and from a viewscreen that shows a picture as from a
   window ahead, which is how the Endeavour's bridge is lit. Nothing is written to any block or chunk. When the warp
-  ends the light map is worked out as before, to the same numbers. For a tick after the jump and the drop-out her hull is
-  at the new place and the view still at the old one, millions of blocks off; that tick is passed over, or her rooms
-  would go dark for a second or two.
+  ends the light map is worked out as before, to the same numbers.
+- **The jump and the drop-out are seen from her deck.** Both move the hull thousands of kilometres and turn her on to
+  her lane. The hull and her crew reach a client by different ways, so for a tick or two it has the one at the new place
+  and the other at the old. For those frames, two seconds at the most, `AcrossTheJump` takes whoever is aboard to stand
+  where they stood in her own frame: the viewscreen keeps its picture, and an eye that artificial gravity held stays on
+  her bridge. `WindowLight` passes those ticks over, or her rooms would go dark for a second or two. The server turns
+  her crew, and everything else she carries, with her (`ShipCrewCarrier.Look`): whoever watched the viewscreen when she
+  jumped still does.
 - **The view** is shaken and its field of view kicked through the path weapon shocks already use
   (`GameRendererFlakKickMixin`, `GameRendererFovMixin`), and never on a viewscreen's pass.
 - **The settings each have their own look**, all in the conductor. Reduced motion: no rush, no stretch, no roll, no
@@ -488,7 +493,7 @@ What still falls short, plainly.
   `WarpHazardHookTest`, `WarpHazardCatalogTest`, `NavMapCodecTest`, `CelestialSightingTest`, `WarpEmergencyTest`,
   Amendment 7's `WarpAudienceTest`, `WarpCrewTest`, `WarpHullsTest` and `WarpLeavingTest`, and Amendment 8's
   `WarpConductorTest`, `BoreViewTest`, `WarpSkyLookTest`, `BorePlainTest`, `WindowLightTest`, `WarpRoomLightTest`,
-  `WarpSkyShaderResourceTest` and `WarpRoomPassTest`.
+  `AcrossTheJumpTest`, `ShipCrewCarrierTest`, `WarpSkyShaderResourceTest` and `WarpRoomPassTest`.
 - Unit, Amendment 9: `WarpOnlookersTest`, `WarpCodecTest`, `WarpOutsideConductorTest`, `OutsideCubesTest`,
   `OutsideViewTest`, `OutsidePlainTest`, `ShotAwayHullsTest` and `WarpOutsideShaderResourceTest`. Live:
   `verification/warp-visuals/outside.py`.

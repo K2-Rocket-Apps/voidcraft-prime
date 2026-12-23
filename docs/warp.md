@@ -119,6 +119,7 @@ beats lock it, the light goes out of the walls and the room, and it fires. In tr
 bars of light pass fast; the colours follow how far along the lane she is, so a long warp changes slowly. She leaves
 through the square of light at the far end. It is fixed to the ship, so it can be watched from a glass canopy, on a
 viewscreen, from outside on her hull or in third person.
+The jump turns the ship on to her lane, and her crew with her: whatever you faced aboard you still face.
 
 The accessibility settings (the Voidcraft menu, or `config/voidcraft-accessibility.json`) each change it: **reduced
 motion** has no rush, stretch, roll, shake or view kick; **reduced flash** has no flash, and the picture comes up slowly after the hush;
