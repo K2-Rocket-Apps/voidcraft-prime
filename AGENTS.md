@@ -1088,7 +1088,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   and tells whoever leaves that they have. `python3 verification/warp-crew/leave.py <name>` is its two-client live check.
   The emergency override (ADR-0171 Amendment 5) is `/warp emergency`, the panels' held EMERGENCY WARP key, Lumen's
   `warp_emergency` and `/voidcraftdev warp <ship> emergency`. What the crew see (Amendment 8, "Boreshot") is
-  `WarpConductor`'s numbers drawn by `WarpSkyPass` and `WarpRoomPass`; its approved prototype is
+  `WarpConductor`'s numbers drawn by `WarpSkyPass` and `WarpRoomPass`. Her walls and everything else in her rooms have a
+  light map each (`WarpLightMap`), and neither pass may free a buffer or make an object while a frame is drawn
+  (`WarpSkyBufferTest`, `WarpFrameObjectsTest`). Its approved prototype is
   `verification/warp-visuals/prototype/index.html`, which opens in a browser, and
   `node verification/warp-visuals/boreshot/golden.mjs --check` checks the numbers the Java is tested against.
   `capture.sh` holds the clock at exact moments and photographs each from five places in every setting

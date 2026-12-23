@@ -97,6 +97,7 @@ visibility or tracking.
 | near picture rate (≤16 m) | at most 20 a second |
 | distant picture rate (>16–48 m) | at most 8 a second, and only on every third frame |
 | adaptive rate | slowed just far enough that every leased picture's passes take at most **10%** of the time, from their mean cost: a 5 ms pass keeps 20 a second, 8 ms gives 12.5, 20 ms gives 5; never below 2 a second ([ADR-0092](decisions/0092-hull-camera-pass-budgets-its-share-of-the-time.md)) |
+| a warp's change of sky | when she fires, jumps, comes out or stands down, every leased picture is due at once, one a frame: a waiting picture would go on showing a sky that is gone ([ADR-0171](decisions/0171-warp-drive-state-machine-transit-and-hazards.md) Amendment 8) |
 | maximum player distance | 48 m from the panel's **nearest point** — so from anywhere on a bridge the size of its wall |
 | panel bound | 48×27 tiles |
 | panel detection | one flood per panel per change of shape (a screen placed, broken, rotated or changing view), never per frame |

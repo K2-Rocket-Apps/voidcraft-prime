@@ -118,7 +118,8 @@ Charging builds the bore round her, block by block, with the light in its groove
 beats lock it, the light goes out of the walls and the room, and it fires. In transit the walls pass slowly and thin
 bars of light pass fast; the colours follow how far along the lane she is, so a long warp changes slowly. She leaves
 through the square of light at the far end. It is fixed to the ship, so it can be watched from a glass canopy, on a
-viewscreen, from outside on her hull or in third person.
+viewscreen, from outside on her hull or in third person. Its light brightens the walls it reaches, in their own
+colours, and lies evenly on the crew. When it ends, the view and the shake go back with it, before it is gone.
 The jump turns the ship on to her lane, and her crew with her: whatever you faced aboard you still face.
 
 The accessibility settings (the Voidcraft menu, or `config/voidcraft-accessibility.json`) each change it: **reduced
@@ -128,7 +129,8 @@ shader pack a version made of quads is drawn: the same blocks, edges and light, 
 loose blocks. In both, the rooms take a little of its colour all over, and not more at the windows.
 
 A viewport panel (the window most hulls have) is an opaque block: the light comes in at it, but the bore is not seen
-through it. See ADR-0171 Amendment 8.
+through it. After a login in the middle of a warp, or a change from Fast graphics, the light at the windows takes a
+second or two to be worked out and then comes on over half a second. See ADR-0171 Amendment 8.
 
 ## What it looks like from outside
 

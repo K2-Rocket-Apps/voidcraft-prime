@@ -378,10 +378,15 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   lit, sinks (`LightTextureWarpMixin`, `WarpRoomLight`): in transit a little over a quarter of a room's own light is
   left, two fifths under a lamp, and what is always at full brightness (screens, what glows) stays there. Then one pass
   over the opaque blocks (`warp_room`, `WarpRoomPass`) adds the bore's two colours, the light ahead and the light abeam,
-  where they get in: `WindowLight` reads a box of 48 by 24 by 48 of her cells round the viewer a few floors a tick and
-  spreads light in from outside through windows and open doors, and from a viewscreen that shows a picture as from a
-  window ahead, which is how the Endeavour's bridge is lit. Nothing is written to any block or chunk. When the warp
-  ends the light map is worked out as before, to the same numbers.
+  where they get in. It makes a wall's own colours brighter and adds nothing else, so the seams between lit plates stay
+  dark. Only her walls are lit by it, and only they are drawn by the light map that sinks so far: `WarpLightMap` keeps
+  two, and crew, the player's own hand, glass and seats are drawn by the other, which carries a little of the bore's two
+  colours itself. The pass, and the sinking for it, come in together over ten ticks once it is known where the light
+  gets to; until then her walls have that other map too. Where it gets to: `WindowLight` reads a box of 48 by 24 by 48
+  of her cells round the viewer a few floors a tick and spreads light in from outside through windows and open doors,
+  and from a viewscreen that shows a picture as from a window ahead, which is how the Endeavour's bridge is lit.
+  Nothing is written to any block or chunk. When the warp ends the light map is worked out as before, to the same
+  numbers.
 - **The jump and the drop-out are seen from her deck.** Both move the hull thousands of kilometres and turn her on to
   her lane. The hull and her crew reach a client by different ways, so for a tick or two it has the one at the new place
   and the other at the old. For those frames, two seconds at the most, `AcrossTheJump` takes whoever is aboard to stand
@@ -395,7 +400,8 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   `FarPlane` keeps it within 65,536 blocks, for whoever watches her go as well. And a ship that has been moved has no
   power until the next solve: her viewer keeps the picture it had until then, a second at the most.
 - **The view** is shaken and its field of view kicked through the path weapon shocks already use
-  (`GameRendererFlakKickMixin`, `GameRendererFovMixin`), and never on a viewscreen's pass.
+  (`GameRendererFlakKickMixin`, `GameRendererFovMixin`), and never on a viewscreen's pass. The kick and the shake fade
+  with the bore's own cover, so at the end the field of view is back where it was when the bore is gone.
 - **The settings each have their own look**, all in the conductor. Reduced motion: no rush, no stretch, no roll, no
   shake and no kick; the bore is lit and built round her and fades away. Reduced flash: no flash at all; the picture
   comes up over 1.3 s. Colour-safe: blue and yellow, and an emergency is told by its shape too. Fast graphics, and
@@ -412,9 +418,11 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   black while one was in view. Fabulous graphics are the same case, and show the same.
 - **What it costs is bounded.** One full-screen pass, 46 wall steps a pixel at the most, 18 with Fast; the smoothing
   of slow slanted edges is a second pass of at most nine reads a pixel, only in transit, and not with Fast. The plain
-  bore is at most 4,000 quads, worked out on the processor for each picture. No object is made per frame. Buffers, the
+  bore is at most 4,000 quads, worked out on the processor for each picture. The bore, the room
+  pass and the hooks in the game make no object of their own per frame (`WarpFrameObjectsTest`). Buffers, the
   light volume and the targets are freed on a resource reload and on disconnect, and every OpenGL state a pass changes
-  is put back. Nobody has measured it on a graphics card yet.
+  is put back. The bore's own picture is freed two seconds after its last use, between two frames: freeing one in the
+  middle of a frame leaves the game drawing into no window. Nobody has measured it on a graphics card yet.
 - **The strip keeps clear.** On a small window the strip at the top was printed over the ship's alerts. `WarpStripPlace`
   moves it left of them, and under them when the contact picture has the left side.
 - **The switches stay.** `-Dvoidcraft.warp.tunnel=off` turns the bore, its light, the shake and the kick off and leaves
@@ -423,8 +431,20 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
 
 What still falls short, plainly. A `voidcraft:viewport_panel`, the window of most hulls, is an opaque block: the light
 comes in at it and nobody sees out of it. From the bridge of such a ship the bore is seen on her main viewscreen. The
-Halcyon's canopy, vanilla glass and an open door show it directly. People, seats and other entities in the room are
-dimmed with it but not lit by it.
+Halcyon's canopy, vanilla glass and an open door show it directly. People, seats and other entities in the room have
+the bore's light evenly, from the light map, and not more of it at a window. A viewscreen's picture is made at the end
+of the frame before the one it is seen in, so at the jump it shows the tunnel one frame after the windows do.
+
+**Corrected 2026-12-23.** Two checkers played it and read it. What was wrong inside, each with a test that failed first:
+every inside view ended with one frame without any blocks (its buffer was freed in the middle of that frame); the view
+stayed 8 degrees wide until the bore was gone, then snapped back; the room light lay over the walls like fog; crew and
+the player's hand were black shapes in the lit room; the bridge went nearly black until the room light was ready, then
+came on in one frame; the main viewscreen still showed the dark before the shot after she had jumped (a new sky now has
+every picture taken again in that frame, `ViewscreenPassScheduler.allDue`); and the bore's buffer stayed for good in
+another dimension. A login in the middle of a warp could also lose and take back the crew's gravity every 1.2 seconds
+(ADR-0079 Amendment 1). Tests: `WarpConductorTest`, `WarpLightMapTest`, `WarpLightOrderTest`, `WarpSkyBufferTest`,
+`WarpSkyShaderResourceTest`, `WarpHooksTest`, `WarpFrameObjectsTest`, `ViewscreenPassSchedulerTest`,
+`ViewscreenRenderTargetsTest`, `CrewGravityLoginTest`.
 
 ## Amendment 9 (2026-12-22): Boreshot, a warp seen from outside
 

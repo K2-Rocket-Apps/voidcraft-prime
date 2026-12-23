@@ -237,7 +237,11 @@ Voidcraft's own.
 - **D8. A server move names the point in her frame.** After any position packet the server sends a held player
   (`ServerGamePacketListenerGravityMixin`), their client is also told the point in her frame where they were put.
   A turbolift's arrival already did this. Without it, the client re-boarded from the world point through its lagging
-  transform.
+  transform. Both sides count these packets, so that a report made before one is not believed after it. Both counts
+  start from nothing at a login: the client's is put back as the login is handled (`CrewGravityLoginTest`, 2026-12-23).
+  It used to be put back only by a task queued on disconnecting, which the game may throw away as it clears the world.
+  Then no report was believed after the next login, and in the middle of a warp the crew's gravity was lost and taken
+  back every 1.2 seconds.
 - **D9. Unknown is not empty.** `CrewGravityService` answers a `Verdict`. A frame or deck that cannot be read is
   `FRAME_UNAVAILABLE` or `DECK_UNREADABLE` (and, since ADR-0171 Amendment 8, `FIELD_UNKNOWN`: her power is not
   worked out yet after a load or a move), and a hold already in place is kept through ten such evaluations in a row
