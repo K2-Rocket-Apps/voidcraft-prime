@@ -135,6 +135,17 @@ class WarpSkyShaderResourceTest {
     }
 
     @Test
+    @DisplayName("past the end of the bore its colour goes with its cover: what is left would glow over the stars")
+    void pastTheEnd() throws IOException {
+        // The blend adds the colour whatever the cover is, so a pixel with no cover has to have no colour.
+        Matcher end = Pattern.compile("if \\(rd\\.z < 0\\.0 && uEnd < 0\\) \\{(.*?)\\n        \\}", Pattern.DOTALL)
+                .matcher(read("warp_sky.fsh"));
+        assertTrue(end.find(), "the way out has a case for what lies abeam and astern");
+        assertTrue(end.group(1).contains("cover = uDeep * here;") && end.group(1).contains("col *= here;"),
+                "cover and colour both go:" + end.group(1));
+    }
+
+    @Test
     @DisplayName("the wall march has a fixed ceiling, whatever number it is sent")
     void bounded() throws IOException {
         Matcher loop = Pattern.compile("for \\(int \\w+ = 0; \\w+ < (\\d+); \\w+\\+\\+\\)").matcher(
