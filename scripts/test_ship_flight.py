@@ -39,7 +39,7 @@ class Ship:
 
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
-                 slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=()):
+                 slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=(), swing=(4.0, 4.0)):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -53,6 +53,7 @@ class Ship:
         self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
         self.falls, self.rocking = falls, None  # orders after which she rocks and falls until told Up; for how long now
         self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
+        self.swing = swing  # how hard she is turned to the angle she holds, and how much of the swing is taken off
         self.power, self.vertical = True, "FULL"
 
     def advance(self, dt):
@@ -80,7 +81,8 @@ class Ship:
             else:
                 if self.told in turn and turn[self.told][0] == axis:
                     wanted = math.radians(self.tilt) * turn[self.told][1]
-                self.w[axis] += (4.0 * (wanted - self.angle[axis]) - 4.0 * self.w[axis]) * dt
+                pull, drag = self.swing
+                self.w[axis] += (pull * (wanted - self.angle[axis]) - drag * self.w[axis]) * dt
                 # A tilted ship is pushed sideways by her own lift, and in the air All Stop leaves her that way.
                 self.v[2 - axis] += self.slip * self.angle[axis] * dt
             self.tumbling = self.tumbling or self.told in self.tumbles
@@ -121,10 +123,11 @@ class Ship:
         ]
 
 
-def fly(*ships, run=1, steps_per_tick=3, every=4, skip=(), stop_after=None, hole=None):
+def fly(*ships, run=1, steps_per_tick=3, every=4, skip=(), stop_after=None, hole=None, waits=None):
     """Flies the whole programme and writes the server's log of it.
 
     :param skip: legs never flown; :param stop_after: the last leg written before the log is cut
+    :param waits: {leg: seconds} the recorder looked after another ship first, while hers followed their last order
     :param hole: (leg, seconds) with that many seconds of samples lost from the middle of a leg
     """
     lines, step, tick = [], 1000, 5000
@@ -138,6 +141,11 @@ def fly(*ships, run=1, steps_per_tick=3, every=4, skip=(), stop_after=None, hole
     for leg in flight.PROGRAMME:
         if leg.name in skip:
             continue
+        for _ in range(round((waits or {}).get(leg.name, 0) / STEP / steps_per_tick)):
+            for ship in ships:
+                for _ in range(steps_per_tick):
+                    ship.advance(STEP)
+            step, tick = step + steps_per_tick, tick + 1
         out(f"[Server] FLIGHTBASE LEG {leg.name}")
         count = round((leg.seconds or flight.PATIENCE) / STEP / steps_per_tick)
         before = []
@@ -180,6 +188,24 @@ def _recorded(runs, jitter, ship):
 def recording(runs=2, jitter=0.002, **ship):
     """A ship's recording from `runs` flights that differ by `jitter` of her acceleration, as real ones do."""
     return json.loads(_recorded(runs, jitter, tuple(sorted(ship.items()))))
+
+
+@functools.lru_cache(maxsize=None)
+def _swinging(late):
+    flights = []
+    for run, seconds in enumerate(late, 1):
+        for env in ("ATMOSPHERE", "SPACE"):
+            ship = Ship(env=env, tilt=30.0, swing=(0.45, 0.45), accel=4.0 + 0.004 * run)
+            flights += flight.read_log(fly(ship, run=run, waits={"port": 60, "roll_right": seconds}))
+    return json.dumps(flight.recording("endeavour", flights))
+
+
+def swinging(*late):
+    """A ship that swings 13 degrees past level after each turn, as the Endeavours do in space.
+
+    :param late: for each flight, the seconds the recorder looked after another ship before it told her to roll right
+    """
+    return json.loads(_swinging(late or (0, 0)))
 
 
 def flown_once(**ship):
@@ -451,6 +477,18 @@ class MakingARecording(unittest.TestCase):
         with self.assertRaisesRegex(flight.BadRecording, "helm"):
             flight.recording("endeavour", flights)
 
+    def test_a_turn_begun_in_two_ways_is_not_one_number(self):
+        # Live: an Endeavour told to roll right while she swings back from the left reaches 7 deg/s, and from rest 13.
+        here = swinging(0, 30)["environments"]["space"]
+        self.assertIn("roll_left.rate", here["measurements"])
+        self.assertNotIn("roll_right.rate", here["measurements"])
+        self.assertEqual(2, len(here["unrepeatable"]["roll_right.rate"]))
+
+    def test_a_swing_is_not_a_tumble(self):
+        # Live: a Strake beside her was set level first, so the Endeavour's turn began at the middle of her swing.
+        here = swinging(0, 0.9)["environments"]["space"]
+        self.assertEqual([1, 1], here["measurements"].get("keeps_level", {}).get("values"))
+
     def test_a_hull_that_should_not_fly_and_does_differs(self):
         still = recording(engines=0)
         flown = recording()
@@ -546,6 +584,18 @@ class ComparingTwoRecordings(unittest.TestCase):
         self.assertIn(("overworld", "forward.acceleration"), found)
         self.assertNotIn(("space", "yaw_left.rate"), found)
         self.assertNotIn(("space", "mass"), found)
+
+    def test_a_turn_begun_from_elsewhere_is_not_held_against_her(self):
+        base = fleet(swinging())[0]
+        self.assertIn("roll_right.rate", base["environments"]["space"]["measurements"])
+        for late in ((0, 30), (30, 30), (0.9, 0.9)):
+            with self.subTest(late):
+                self.assertEqual({}, self.differences(fleet(swinging(*late))[0], base))
+
+    def test_a_ship_that_comes_level_later_after_a_turn(self):
+        found = self.differences(fleet(swinging())[0])
+        self.assertIn(("space", "roll_left.all_stop_lean"), found)
+        self.assertRegex(str(found[("space", "roll_left.all_stop_lean")]), r"0\.\d+ -> 1[0-9]\.\d+ deg ")
 
     def test_a_ship_that_turns_differently(self):
         found = self.differences(recording(yaw=0.22))
@@ -1689,6 +1739,11 @@ class TheCompareCommand(unittest.TestCase):
         code, said = self.run_it(fleet(made)[0], recording())
         self.assertEqual(0, code, said)
         self.assertRegex(said, r"(?m)^MATCH endeavour: \d+ measurements, 1 too scattered to tell: space up\.speed$")
+
+    def test_it_names_what_it_did_not_compare(self):
+        code, said = self.run_it(fleet(swinging())[0], fleet(swinging(30, 30))[0])
+        self.assertEqual(0, code, said)
+        self.assertRegex(said, r"(?m)^MATCH endeavour: .*not compared: overworld roll_right, space roll_right$")
 
     def test_it_says_of_a_ship_flown_once_that_she_was(self):
         once = DerivingTolerances().pool(flown_once(), *fleet(recording()))
