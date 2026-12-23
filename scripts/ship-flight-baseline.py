@@ -39,7 +39,7 @@ APART = 1500
 AGAIN = 900.0     # seconds a boot may spend on flying again what a busy server spoilt
 CALM = 3.0        # seconds a server that fell behind has to keep up before anything is flown on it again
 CLEAR = 60.0      # metres every ship is lifted off her pad
-HIGH = 180.0      # metres a ship is lifted to once she has sunk: a Strake loses 85 m to one turn
+HIGH = 320.0      # metres a ship is lifted to once she has sunk: a Strake loses 200 m to a turn and to being stopped
 STANDING = 6      # spawned ships a server holds: ShipSpawnService.MAX_SPAWNED, and a copy counts
 HEAVY = 20.0      # seconds of Up after which a ship that has not risen a metre is taken not to lift off
 
@@ -415,7 +415,7 @@ def settle(server, subjects):
 def take_up(server, subjects):
     """Lift the ships that have sunk since they were lifted, so that no push is flown into the ground."""
     low = [subject for subject in subjects
-           if subject.env == "ATMOSPHERE" and subject.lifted and subject.height < subject.floor + 0.75 * subject.clear]
+           if subject.env == "ATMOSPHERE" and subject.lifted and subject.height < subject.floor + 0.85 * subject.clear]
     if low:
         for subject in low:
             subject.clear = HIGH
