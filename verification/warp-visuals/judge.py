@@ -55,6 +55,12 @@ def judge(report, shots, evidence, control, pattern, live):
             got = drawn.get(tag)
             check(f"{tag}: she is shown {' or '.join(stages)}", got and got[2] in stages,
                   got and f"{got[2]} alpha {got[3]}")
+        seen = {m[1]: m for m in re.finditer(r"EYES (\S+) frames=(\d+) off=(\d+) turned=(\d+) blank=(\d+)", client)}
+        # Ordered through the warp panel, the jump is watched over a console's screen, not from the bridge.
+        for tag in ("drop-out",) if "shot 22-warp-panel" in client else ("jump", "drop-out"):
+            m = seen.get(tag)
+            check(f"{tag}: the pilot's eyes stay on her deck and on a viewscreen that is never blank",
+                  m and int(m[2]) > 0 and m.group(3, 4, 5) == ("0", "0", "0"), m and m[0])
         for m in re.finditer(r"VISUALS-WITNESS PIXELS (\S+) .*?litFraction=([0-9.]+) meanRgb=([0-9.,]+)", client):
             check(f"frame {m[1]} is not blank", float(m[2]) > .0005, f"lit {float(m[2]):.4f}, mean rgb {m[3]}")
     away = report / "poses"

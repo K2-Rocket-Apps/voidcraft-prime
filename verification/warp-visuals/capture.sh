@@ -443,13 +443,14 @@ drive() {
         echo "voidcraftdev warp ${ship} confirm"
         sleep 3
         start_film 10-sol-to-centauri
+        witness hidegui on || true
+        # The jump is seen, and filmed, by the player's own eyes on her bridge: they must stay on her deck, keep
+        # looking at the main viewscreen, and never see it blank.
+        boreshot eyes jump "${ship}" || true
         echo "voidcraftdev warp ${ship} engage"
         sleep 1.6
     fi
     witness hidegui on || true
-    # Aboard, the player's own view keeps to the ship's frame and a harness cannot turn it, so from here the witness's
-    # own camera looks; the records are the server's and the clock is the client's.
-    boreshot camera "${ship}" 0.5 4.0 10.8 0 0 || true
     witness warp spin-up || true
     shot 04-spin-up
     wait_for "${log_file}" "WARP-DEPART ship=ship#${ship}" 60 || true
@@ -463,6 +464,9 @@ drive() {
     sleep 1
     witness warp transit || true
     shot 05-transit-viewscreen
+    boreshot eyes off || true
+    # Aboard, the player's own view keeps to the ship's frame and a harness cannot turn it, so for these three the
+    # witness's own camera looks; the records are the server's and the clock is the client's.
     boreshot camera "${ship}" 3.4 3.7 11.2 68 4 || true
     shot 06-transit-bridge-side
     boreshot camera "${ship}" 5.5 13.5 -14 -8 4 || true
@@ -476,7 +480,8 @@ drive() {
     witness warp transit-last-still || true
     witness report transit-late || true
     witness hidegui on || true
-    boreshot camera "${ship}" 5.5 13.5 -14 -8 4 || true
+    # The drop-out too is the player's own.
+    boreshot eyes drop-out "${ship}" || true
     wait_for "${log_file}" "WARP-ARRIVE ship=ship#${ship}" 120 || true
     # Who holds the space level's chunks after an arrival (Issue #43's post-arrival stalls).
     echo "voidcraftdev residency"
@@ -487,7 +492,8 @@ drive() {
     shot 08-drop-out
     sleep 3
     witness warp arrived || true
-    boreshot camera "${ship}" 0.5 4.0 10.8 0 0 || true
+    boreshot eyes off || true
+    boreshot camera "${ship}" 5.5 13.5 -14 -8 4 || true
     shot 09-arrived-centauri
     boreshot camera player || true
     stop_film

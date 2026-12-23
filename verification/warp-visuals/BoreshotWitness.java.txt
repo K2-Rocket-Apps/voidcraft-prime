@@ -62,6 +62,9 @@ import org.slf4j.LoggerFactory;
  *   pack on|off                   Iris's shaders, with the pack its configuration names
  *   shot name                     once the light has been worked out and two of the game's ticks have gone by
  *   command words...              a command typed by the player, with no slash
+ *   eyes name ship                count, frame by frame, what the player's own eyes see of the real warp: frames in all,
+ *                                 with the eye off the deck, turned from where it looked, and with no viewscreen picture
+ *   eyes off                      log the count
  *   lightmap tag                  log the light map's own 256 numbers as a sum and a hash
  *   reload                        read the resource packs again, shaders and all, as F3+T does
  * </pre>
@@ -89,6 +92,11 @@ public final class BoreshotWitness {
     /** The warp's number, from which the bore's blocks are drawn: this one gives the prototype's own pattern. */
     private static final long REQUEST = 2455;
     private static CompletableFuture<Void> reloading;
+    /** The count of {@code eyes}: its name, where the eye stood and looked in her frame, and the four numbers. */
+    private static String eyes;
+    private static final Vector3d EYE = new Vector3d();
+    private static final Vector3d LOOK = new Vector3d();
+    private static final int[] SEEN = new int[4];
 
     private BoreshotWitness() {
     }
@@ -100,6 +108,7 @@ public final class BoreshotWitness {
         WorldRenderEvents.START.register(context -> stand(Minecraft.getInstance()));
         WorldRenderEvents.END.register(context -> {
             framesSince++;
+            lookOut(Minecraft.getInstance());
             int error = GL11.glGetError();
             if (error != 0) {
                 LOGGER.info("{} GLERROR {} at {}", TAG, error, posed == null ? "live" : String.join(" ", posed));
@@ -290,6 +299,17 @@ public final class BoreshotWitness {
                 }
                 return "LIGHTMAP " + parts[2] + " sum=" + sum + " hash=" + Arrays.hashCode(all);
             }
+            case "eyes": {
+                String was = eyes;
+                eyes = "off".equals(parts[2]) ? null : parts[2];
+                String count = String.format(Locale.ROOT, "EYES %s frames=%d off=%d turned=%d blank=%d", was, SEEN[0],
+                        SEEN[1], SEEN[2], SEEN[3]);
+                Arrays.fill(SEEN, 0);
+                if (eyes != null) {
+                    aboard = KNOWN_AS.getOrDefault(Long.parseLong(parts[3]), 0L);
+                }
+                return was == null ? "counting" : count;
+            }
             case "reload":
                 if (reloading == null) {
                     reloading = client.reloadResourcePacks();
@@ -303,6 +323,37 @@ public final class BoreshotWitness {
                 return "read again";
             default:
                 return "UNKNOWN";
+        }
+    }
+
+    /** One frame of the real warp as the player saw it, against the first one, in the frame of the ship they are on. */
+    private static void lookOut(Minecraft client) {
+        if (eyes == null || client.level == null || client.getCameraEntity() != client.player) {
+            return;
+        }
+        Matrix4dc hull = VsClientShipTransforms.renderShipToWorld(client.level, aboard).orElse(null);
+        net.minecraft.client.Camera view = client.gameRenderer.getMainCamera();
+        Vector3d eye = new Vector3d(view.getPosition().x, view.getPosition().y, view.getPosition().z);
+        Vector3d look = new Vector3d(view.getLookVector());
+        if (hull != null) {
+            Matrix4dc in = hull.invert(new org.joml.Matrix4d());
+            in.transformPosition(eye);
+            in.transformDirection(look).normalize();
+        }
+        if (SEEN[0]++ == 0) {
+            EYE.set(eye);
+            LOOK.set(look);
+        }
+        boolean off = hull == null || eye.distance(EYE) > 4;
+        boolean turned = look.dot(LOOK) < Math.cos(Math.toRadians(20));
+        boolean blank = dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer.targetStatus().stream()
+                .noneMatch(dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderTargets.TargetStatus::ready);
+        SEEN[1] += off ? 1 : 0;
+        SEEN[2] += turned ? 1 : 0;
+        SEEN[3] += blank ? 1 : 0;
+        if (off || turned || blank) {
+            LOGGER.info("{} EYES {} frame {}: off={} turned={} blank={} stage={} eye {} blocks from where it stood", TAG,
+                    eyes, SEEN[0], off, turned, blank, WarpClient.frame().stage, Math.round(eye.distance(EYE)));
         }
     }
 
