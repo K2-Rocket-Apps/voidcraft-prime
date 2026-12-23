@@ -13,6 +13,8 @@
     "LevelRendererAccessor",
     "LevelRendererSecondaryPassMixin",
     "LevelRendererTerrainLodMixin",
+    "LevelRendererWeatherMixin",
+    "LevelRendererPlanetSkyMixin",
     "MinecraftMainTargetMixin",
     "MinecraftProfilerAccessor",
     "RenderSystemAccessor",
@@ -54,9 +56,7 @@
     "EntityRenderDispatcherDissolveMixin",
     "ItemInHandRendererDissolveMixin",
     "ClientLevelHullSkinMixin",
-    "GameRendererFlakKickMixin",
-    "LevelRendererWeatherMixin",
-    "LevelRendererPlanetSkyMixin"
+    "GameRendererFlakKickMixin"
   ],
   "injectors": {
     "defaultRequire": 1
