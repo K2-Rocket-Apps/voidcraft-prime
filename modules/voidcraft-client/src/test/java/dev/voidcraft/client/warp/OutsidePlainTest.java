@@ -41,10 +41,14 @@ class OutsidePlainTest {
     }
 
     private static float[] clip() {
+        return clip(FAR);
+    }
+
+    private static float[] clip(double far) {
         double g = 1 / Math.tan(Math.toRadians(35));
         double near = .05;
         return new float[] {(float) (g * 9 / 16), 0, 0, 0, 0, (float) g, 0, 0, 0, 0,
-            (float) ((FAR + near) / (near - FAR)), -1, 0, 0, (float) (2 * FAR * near / (near - FAR)), 0};
+            (float) ((far + near) / (near - far)), -1, 0, 0, (float) (2 * far * near / (near - far)), 0};
     }
 
     private static WarpOutsideConductor going(EventKind kind, float half, int moment) {
@@ -188,7 +192,8 @@ class OutsidePlainTest {
         outside.count(now);
         Frame frame = outside.frame(0, now, AccessibilityConfig.defaults());
         OutsideView view = new OutsideView();
-        assertTrue(view.look(frame, clip(), 300, 60, 420, 720));
+        // It reaches so far that nothing is drawn nearer than it is.
+        assertTrue(view.look(frame, clip(1e5), 300, 60, 420, 720));
         view.light(0, 1, 0);
         Kept kept = new Kept(300, 60, 420);
         OutsidePlain plain = new OutsidePlain();
