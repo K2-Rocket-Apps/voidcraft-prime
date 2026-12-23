@@ -1219,6 +1219,22 @@ class TheRecorder(unittest.TestCase):
         together = [line for line in server.sent if line.startswith("say FLIGHTBASE LEG roll_right ")]
         self.assertEqual(["say FLIGHTBASE LEG roll_right engines=7,9,11"], together)
 
+    def test_the_largest_hulls_are_pushed_two_at_a_time(self):
+        # Live: four hulls of about 150,000 blocks went ahead together, and one tick took the server over two minutes.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship(engine=engine) for engine in (6, 7, 8, 9)])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            subjects = [record.identify(server, record.Subject(name, "SPACE", number)) for number, name in
+                        enumerate(("bastion", "thessaly", "concordance", "aeternum"), 1)]
+            for subject in subjects:
+                subject.blocks = 150_000
+            record.fly(server, subjects, 1, COMMIT, MODULES)
+        legs = [sent.removeprefix("say FLIGHTBASE LEG ") for sent in server.sent if "FLIGHTBASE LEG" in sent]
+        for leg, together in (("roll_right", ["6,7,8,9"]), ("port", ["6,7", "8,9"]), ("forward", ["6,7", "8,9"])):
+            self.assertEqual([f"{leg} engines={engines}" for engines in together],
+                             [said for said in legs if said.split()[0] == leg])
+
     def test_the_server_is_let_catch_up_before_anything_is_flown_again(self):
         # Live, a server that had fallen behind then ran its ticks too fast, and spoilt the next try as well.
         self.assertEqual(("port",), self.flown_on({}, {"port": 60.0})[1].again)
