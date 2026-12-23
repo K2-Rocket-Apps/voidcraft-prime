@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.bootstrap.scenario.LabShips;
 import dev.voidcraft.engine.body.Activity;
+import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.lab.Approach;
@@ -24,7 +25,9 @@ import dev.voidcraft.engine.lab.Seat;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.engine.record.RecordedStep;
 import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
@@ -45,6 +48,8 @@ class LandingTest {
     private static final int TEN_MINUTES = 600 * SECOND;
     /** By then a ship that was set down has to lie still. */
     private static final int SETTLED = 10 * SECOND;
+    /** By then two ships that dock have stopped each other. */
+    private static final int STOPPED = 2 * SECOND;
     /** The most a ship may move once she lies still, in blocks. */
     private static final double STILL = 1e-3;
 
@@ -123,17 +128,34 @@ class LandingTest {
         dock(name, speed);
     }
 
+    /**
+     * Docking may dent both, and how deep is printed for the owner. It may not break a block, and once the two have
+     * stopped they go no further into each other.
+     */
     private static void dock(String name, double speed) {
         LabHull ship = Crashes.ship(name);
         Scene scene = Approach.noseToNose(ship, ship, speed, Crashes.TODAY);
         // Long enough to see a ship that was not stopped go on for two blocks.
-        CrashReport report = CrashLab.run(scene.lasting((int) Math.ceil(SECOND * (Approach.GAP + 2.0) / speed)),
-                CrashLab.Script.NONE, false).report();
+        int steps = (int) Math.ceil(SECOND * (Approach.GAP + 2.0) / speed);
+        CrashRun run = CrashLab.run(scene.lasting(steps + 3 * STOPPED), CrashLab.Script.NONE, false);
+        CrashReport report = run.report();
         stood(report);
+        System.out.printf(Locale.ROOT, "FOR THE OWNER: %s docks at %.1f m/s, dents of %.2f blocks, both together%n",
+                name, speed, report.meeting().depth());
         assertEquals(0, report.blocksLost(), () -> "docking broke something\n" + report.text());
         assertTrue(report.meeting().separationShare() <= CrashJudge.SEPARATION, report::text);
-        assertTrue(report.meeting().depth() <= CrashJudge.OVERLAP, () -> "they went on\n" + report.text());
+        double[] apart = run.recording().steps().stream().mapToDouble(step -> centre(run, step, 2).minus(
+                centre(run, step, 1)).dot(report.meeting().meeting().along())).toArray();
+        int stopped = (int) report.meeting().touchedAt() + STOPPED;
+        double closest = Arrays.stream(apart, stopped, apart.length).min().orElseThrow();
+        assertTrue(apart[stopped] - closest <= STILL, () -> "they went on by " + (apart[stopped] - closest) + "\n"
+                + report.text());
         assertEquals("[]", report.faults().toString(), report::text);
+    }
+
+    private static WorldPoint centre(CrashRun run, RecordedStep step, long body) {
+        BodyId id = new BodyId(body);
+        return step.poses().get(id).toRegion(run.end().body(id).mass().centre());
     }
 
     // P2-6, landing on rock
