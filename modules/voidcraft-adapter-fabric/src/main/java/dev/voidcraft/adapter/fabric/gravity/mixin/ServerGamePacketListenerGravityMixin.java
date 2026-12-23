@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.gravity.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves;
@@ -31,6 +32,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * drop between the two is her motion, not a fall (Issue #513). ADR-0079 already clears a held player's fall distance
  * every tick.
  *
+ * <p>A move the handler answers a movement packet with goes to where their ship has them now, not to where the packet
+ * before it had them. That is Valkyrien Skies' answer to every packet while the deck they stand on is not loaded, and
+ * vanilla's to one it does not believe or to a move the client has not acknowledged for a second.
+ *
  * <p>And it measures hunger and travel statistics by what the player walked, not by what the ship flew
  * ({@link CrewTravel}).
  */
@@ -42,6 +47,9 @@ public abstract class ServerGamePacketListenerGravityMixin {
 
     @Unique
     private final CrewTravel voidcraft$travel = new CrewTravel();
+    /** Whether a movement packet is being handled. Server thread only. */
+    @Unique
+    private boolean voidcraft$answering;
 
     @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
             at = @At("TAIL"))
@@ -50,6 +58,31 @@ public abstract class ServerGamePacketListenerGravityMixin {
         if (packet instanceof ClientboundPlayerPositionPacket) {
             CrewGravityServerMoves.moved(player);
         }
+    }
+
+    @WrapMethod(method = "handleMovePlayer")
+    private void voidcraft$answerAMove(ServerboundMovePlayerPacket packet, Operation<Void> handle) {
+        if (!player.server.isSameThread()) {
+            // The network thread, which only hands the packet over.
+            handle.call(packet);
+            return;
+        }
+        voidcraft$answering = true;
+        try {
+            handle.call(packet);
+        } finally {
+            voidcraft$answering = false;
+        }
+    }
+
+    @WrapMethod(method = "teleport(DDDFF)V")
+    private void voidcraft$correctThemToWhereSheIs(double x, double y, double z, float yaw, float pitch,
+            Operation<Void> teleport) {
+        Vec3 to = new Vec3(x, y, z);
+        if (voidcraft$answering) {
+            to = CrewGravityServerMoves.standing(player).orElse(to);
+        }
+        teleport.call(to.x, to.y, to.z, yaw, pitch);
     }
 
     @WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE",
