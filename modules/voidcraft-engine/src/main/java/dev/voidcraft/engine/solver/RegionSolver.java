@@ -329,6 +329,7 @@ public final class RegionSolver {
         Map<BlockCell, GroundCells.Damage> groundNow = new HashMap<>();
         for (GroupStep group : done.values()) {
             changes.addAll(group.told());
+            Heirs.handOn(group, book);
             for (Mover mover : group.bodies()) {
                 BodyId id = mover.body.id();
                 if (mover.gone) {

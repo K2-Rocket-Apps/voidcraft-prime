@@ -118,6 +118,10 @@ are looked at in the same way, in the next step.
   live contact of a group carries the count, and two groups that join go on with the higher one, so a pile does not get
   32 for every touch. When nothing in the group has broken for a second, that crash is over and the count starts again.
 
+**A piece is still in the crash that broke it off.** `Heirs` hands the live contacts of her on to it: the same answer,
+so a block that may not break on her may not break on the piece either; the hooks and the marks of its own blocks; and
+the count of wrecks.
+
 `Change.Split` names the parent, the new body, who broke it off (the body that broke most of the lost blocks it hung on;
 nobody when that was the ground or the caller), its cells, the empty cells that are shut in by it, its speed and spin.
 
@@ -184,8 +188,7 @@ none behind it, it holds nothing until its other block is worn again.
 No wear, no hook: docking, resting and gentle landings never hook. A block that HOLDS, a pair marked "no shield
 contact" and natural ground never hook either. Shield faces and landing gear are not built yet, and must not hook.
 Hooked hulls are solved together also while no block of one is in the other, so engines, tractors and a third ship can
-pull them free when they are strong enough. When a hull splits, a hook has to go with the piece its block is on; until
-splitting is built, a hook ends when its block is not on the hull any more.
+pull them free when they are strong enough. When a hull splits, a hook goes with the piece its block is on.
 
 What a hook can hold back is small next to a crash: 0.18 MN and at most 1.6 MJ for a square metre of plating, against
 4 MN and 4 MJ to crush it.

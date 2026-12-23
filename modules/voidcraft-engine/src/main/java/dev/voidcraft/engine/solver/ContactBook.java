@@ -40,7 +40,15 @@ final class ContactBook {
 
     /** The id the next contact of two bodies gets. */
     ContactId next(Mover one, Mover other) {
-        Two two = Two.of(one, other);
+        return next(Two.of(one, other));
+    }
+
+    /** The same by number; the ground is 0. */
+    ContactId next(long one, long other) {
+        return next(other == 0 || one != 0 && one < other ? new Two(one, other) : new Two(other, one));
+    }
+
+    private ContactId next(Two two) {
         return new ContactId(new BodyId(two.first()), two.second() == 0 ? Optional.empty()
                 : Optional.of(new BodyId(two.second())), counts.getOrDefault(two, 0) + 1);
     }

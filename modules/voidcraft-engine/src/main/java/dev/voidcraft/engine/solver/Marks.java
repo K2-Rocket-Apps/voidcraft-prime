@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Blocks that are inside something no motion put them in. A marked block has no contact with the body it is marked
@@ -66,6 +67,26 @@ final class Marks {
 
     private static boolean among(Set<Long> numbers, Driven pair) {
         return numbers.contains(pair.one()) && numbers.contains(pair.other());
+    }
+
+    /** Hands the marks of a body on to a piece that came off it, for the blocks the piece has. */
+    void handOn(long parent, long piece, Predicate<BlockCell> has) {
+        Map<Mark, Long> before = new HashMap<>(marks);
+        marks.clear();
+        before.forEach((mark, since) -> {
+            boolean moved = mark.owner() == parent && has.test(mark.cell());
+            marks.put(moved ? new Mark(piece, mark.cell(), mark.against()) : mark, since);
+            if (mark.against() == parent) {
+                // Nobody looked which of its blocks the other one is in. The mark that is not needed ends by itself.
+                marks.put(new Mark(mark.owner(), mark.cell(), piece), since);
+            }
+        });
+        Set<Driven> pairs = new HashSet<>(driven);
+        driven.clear();
+        for (Driven pair : pairs) {
+            driven.add(new Driven(pair.one() == parent && has.test(pair.a()) ? piece : pair.one(), pair.a(),
+                    pair.other() == parent && has.test(pair.b()) ? piece : pair.other(), pair.b()));
+        }
     }
 
     void forget(long body) {

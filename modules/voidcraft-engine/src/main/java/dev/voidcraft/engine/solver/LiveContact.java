@@ -56,6 +56,24 @@ final class LiveContact {
         calm = wrecks == 0 ? 0 : calm;
     }
 
+    /**
+     * This contact handed on to a piece of one of the two, or of both. It goes on with the same rule.
+     *
+     * @param swapped whether the piece of the second body has the lower number and goes first
+     */
+    LiveContact of(ContactId pieces, boolean swapped, List<Hook> theirs) {
+        LiveContact contact = new LiveContact(pieces, swapped ? new ContactAnswer(new PairRule(answer.rule().second(),
+                answer.rule().first(), answer.rule().noShieldContact()), answer.secondShare(), answer.firstShare())
+                : answer);
+        contact.quiet = quiet;
+        contact.firstGave = swapped ? secondGave : firstGave;
+        contact.secondGave = swapped ? firstGave : secondGave;
+        contact.wrecks = wrecks;
+        contact.calm = calm;
+        theirs.forEach(hook -> contact.hooks.add(swapped ? hook.swapped() : hook));
+        return contact;
+    }
+
     /** Whether the two are hooked in each other. */
     boolean hooked() {
         return hooks.stream().anyMatch(Hook::holds);

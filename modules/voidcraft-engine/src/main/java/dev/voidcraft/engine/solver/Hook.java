@@ -39,6 +39,15 @@ final class Hook {
         return copy;
     }
 
+    /** The same hook when the second body goes first. */
+    Hook swapped() {
+        Hook other = copy();
+        other.first = second;
+        other.second = first;
+        other.firstDrives = !firstDrives;
+        return other;
+    }
+
     /** Whether there is a block on both sides, so that it can pull. */
     boolean holds() {
         return first != null && second != null;
