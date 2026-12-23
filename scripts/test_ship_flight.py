@@ -1287,6 +1287,22 @@ class TheRecorder(unittest.TestCase):
         self.assertIn("capture-corvette's scenario is not built", refused[0])
         self.assertLess(server.sent.index("voidcraftdev scenario stop"), server.sent.index(TOW2))
 
+    def test_no_star_heats_or_burns_a_ship_while_she_is_recorded(self):
+        # The first flights are from before stars did (ADR-0180), and a hot ship is not the one they show.
+        record = load("ship-flight-baseline")
+        server, given = FakeServer([Ship()]), []
+
+        def started(world, log, port, properties):
+            given.extend(properties)
+            return server
+        with tempfile.TemporaryDirectory() as folder, \
+                unittest.mock.patch.object(record, "Server", started), \
+                unittest.mock.patch.object(record, "code", lambda: (COMMIT, MODULES)), \
+                unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            record.boot([("endeavour", "SPACE")], 1, "3G", pathlib.Path(folder) / "log")
+        self.assertIn("-Dvoidcraft.environment=off", given)
+
     def test_a_hull_too_large_to_count_is_recorded_with_the_blocks_her_builder_laid(self):
         record = load("ship-flight-baseline")
         server = FakeServer([Ship("bastion", blocks=203_411)])
