@@ -669,11 +669,11 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
 
     /**
      * What a planetary interception can count on (ADR-0181): the acceleration her stick can ask along her bow at the
-     * throttle, bounded by what the thrusters her last propulsion solve found feasible can push that way over her
-     * mass. Damage, starved power, heat and a closed throttle all show here the tick they bite.
+     * throttle, bounded by what her committed thrusters, admitted as for a burn along the bow, can push that way over
+     * her mass. Damage, starved power, heat and a closed throttle all show here the tick they bite.
      *
      * @param ship the ship
-     * @return m/s^2, empty before her first bound view and propulsion solve
+     * @return m/s^2, empty before her first bound view
      */
     public java.util.OptionalDouble interceptAcceleration(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
@@ -682,15 +682,23 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         if (bound == null) {
             return java.util.OptionalDouble.empty();
         }
-        var solution = propulsion.solutionOf(ship);
-        if (solution.isEmpty() || !solution.get().ship().equals(bound.kinematics().ship())) {
-            return java.util.OptionalDouble.empty();
-        }
         AssistGains gains = session == null ? AssistGains.STANDARD : session.gains;
         HelmThrottle throttle = session == null ? HelmThrottle.FULL : stickOf(session);
         double stick = gains.stickLinearMetresPerSecondSquared() * throttle.fraction();
-        double thrust = AutopilotGuidance.achievableAcceleration(solution.get(), FlightController.FORWARD,
-                bound.kinematics().mass().massKg());
+        double massKg = bound.kinematics().mass().massKg();
+        // Not her last solve's feasible set: at rest her demand is nil, and a spinal main engine is admitted only for a
+        // demand along its axis, so the solve leaves her mains out. Her committed actuators are admitted as they would
+        // be for a burn along the bow, the one the interception flies: health, power, heat lock and engine pips count.
+        var feasibility = dev.voidcraft.model.propulsion.ActuatorFeasibility.reduce(
+                propulsion.readOnlySamplesOf(ship), FlightController.FORWARD.scaled(massKg));
+        double push = 0.0;
+        for (var actuator : feasibility.feasible()) {
+            double along = actuator.descriptor().thrustDirection().dot(FlightController.FORWARD);
+            if (along > 0.0) {
+                push += actuator.effectiveMaxThrustNewtons() * along;
+            }
+        }
+        double thrust = massKg > 0.0 ? push / massKg : 0.0;
         return java.util.OptionalDouble.of(Math.max(0.0, Math.min(stick, thrust)));
     }
 

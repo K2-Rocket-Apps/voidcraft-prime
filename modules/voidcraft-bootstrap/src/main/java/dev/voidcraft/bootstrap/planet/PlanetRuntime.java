@@ -2857,7 +2857,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 case "compat" -> compat(words);
                 default -> List.of("usage: planet bind-earth | bind <luna|mars>"
                         + " | park <ship> <face> <u> <v> <height> [body=<earth|luna|mars>] | approach <ship>"
-                        + " | ahead <ship> <metres> [body=<earth|luna|mars>]"
+                        + " | ahead <ship> <seconds> [<outside-metres>] [body=<earth|luna|mars>]"
                         + " | board <ship> <player> <dx> <dy> <dz>"
                         + " | request <ship> enter-orbit [<face> <u> <v>] [body=<earth|luna|mars>]"
                         + " | request <ship> leave-orbit | request <ship> cancel | compat <ship> | where <ship>"
@@ -2932,16 +2932,18 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      * holds station under thrust; normal flight to that point is #41's approach controller, not this issue's.
      */
     /**
-     * A rig placement (ADR-0181's live runs): sets a hull at rest on the body's predicted track, {@code metres} of its
-     * travel ahead of its centre now, at y 128 in space, as a warp drop-out would. A developer fixture move, like
-     * {@code park}; the interception that follows is flown.
+     * A rig placement (ADR-0181's live runs): sets a hull at rest where the body's centre will be {@code seconds} from
+     * now, then {@code outside} metres beyond its capture line sideways (horizontal, square to its velocity), at
+     * y 128 in space. A developer fixture move, like {@code park}; the body then comes to her and passes her by unless
+     * she flies the interception onto its track.
      */
     private List<String> ahead(String[] all, TickStamp tick) {
         if (transfer != null) { throw new IllegalStateException("a transfer is in flight"); }
         PlanetBinding binding = bindingNamed(all);
         String[] words = withoutBody(all);
         ShipKey ship = new ShipKey(Long.parseLong(words[1]));
-        double metres = Double.parseDouble(words[2]);
+        double seconds = Double.parseDouble(words[2]);
+        double outside = words.length > 3 ? Double.parseDouble(words[3]) : 0;
         ShipHandle handle = ships.directory().resolve(ship).value().orElseThrow(
                 () -> new IllegalStateException("no such ship"));
         ShipFrame current = ships.state().frameOf(handle).value().orElseThrow(
@@ -2950,18 +2952,24 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (!crewAboard(handle, current).isEmpty()) {
             throw new IllegalStateException("crew are aboard ship " + ship.value() + "; move them off first");
         }
-        BodyFrame body = geometry.apply(binding.body(), tick.tick()).orElseThrow(
+        long lead = Math.round(seconds * 20);
+        BodyFrame body = geometry.apply(binding.body(), tick.tick() + lead).orElseThrow(
                 () -> new IllegalStateException("the body has no pose")).frame();
-        double speed = body.linearVelocity().length();
-        long lead = speed < 1e-3 ? 0 : Math.round(metres / speed * 20);
-        WorldPoint centre = geometry.apply(binding.body(), tick.tick() + lead).orElseThrow().frame().centre();
-        WorldPoint spot = new WorldPoint(centre.x(), 128.5, centre.z());
+        WorldVector v = body.linearVelocity();
+        double across = Math.hypot(v.x(), v.z());
+        WorldVector side = across < 1e-6 ? new WorldVector(1, 0, 0) : new WorldVector(-v.z() / across, 0,
+                v.x() / across);
+        double radius = PlanetIntercept.captureRadius(binding);
+        WorldPoint centre = body.centre();
+        WorldPoint spot = new WorldPoint(centre.x() + side.x() * (radius + outside), 128.5,
+                centre.z() + side.z() * (radius + outside));
         ShipFrame target = new ShipFrame(SPACE, current.modelAnchor(), spot, current.rotation(), current.scale());
         ships.placeForFixture(handle, new Motion(target, WorldVector.ZERO, WorldVector.ZERO));
-        return List.of("ahead: ship " + ship.value() + " set at " + point(spot) + ", " + Math.round(metres) + " m of "
-                + binding.body().path() + "'s travel (" + lead + " ticks) ahead; body now at "
-                + point(body.centre()) + " moving " + Math.round(speed) + " m/s; capture radius "
-                + Math.round(PlanetIntercept.captureRadius(binding)) + " m");
+        WorldPoint now = geometry.apply(binding.body(), tick.tick()).orElseThrow().frame().centre();
+        return List.of("ahead: ship " + ship.value() + " set at " + point(spot) + ", " + Math.round(outside)
+                + " m outside " + binding.body().path() + "'s capture line (radius " + Math.round(radius)
+                + " m) where it will be in " + Math.round(seconds) + " s; body now at " + point(now) + " moving "
+                + Math.round(v.length()) + " m/s");
     }
 
     private List<String> park(String[] all, TickStamp tick) {
