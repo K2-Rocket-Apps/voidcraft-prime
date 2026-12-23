@@ -10,7 +10,8 @@
 #     climb    rain over Earth photographed at y 250, 300, 350, 400, 450, 500 and 5,000: the fraction of pixels that
 #              move between two frames of a still sky is the snow or rain being drawn
 #     ship     a real ship held still in snow at y 200 gathers snow on her deck, and at y 700 gathers none; at y 450
-#              in rain nothing splashes on her
+#              in rain nothing splashes on her, and a burning survival player on her deck burns on there and is put out
+#              at y 250
 #     dust     no space mote is drawn in a black room, once in a ship and once in world blocks; the control is a black
 #              wall seen from open space, where the same measure has to find them
 #   second boot, started while it rains on Earth
@@ -240,6 +241,23 @@ start_client() {
         > "${client_log}" 2>&1 < /dev/null &
 }
 
+# Sets the player on fire on the deck they stand on, and asks how many ticks they still burn three seconds later. Lava
+# lights a fire of 300 ticks; fire resistance keeps them alive and puts nothing out.
+burn() {
+    echo "effect give ${player} minecraft:fire_resistance 60 0 true"
+    echo "gamemode survival ${player}"
+    sleep 2
+    echo "execute at ${player} run setblock ~ ~ ~ lava"
+    sleep 2
+    echo "execute at ${player} run fill ~-4 ~-6 ~-4 ~4 ~2 ~4 air replace lava"
+    sleep 3
+    mark "burn-$1"
+    echo "data get entity ${player} Fire"
+    echo "data get entity ${player} Pos[1]"
+    sleep 1
+    echo "gamemode creative ${player}"
+}
+
 leak() {
     local world="$1" tag="$2" y="$3"
     stand "${world}" 200 "${y}" 200 12
@@ -325,12 +343,14 @@ first_boot() {
     witness rain-start
     sleep 8
     witness rain splash-450
+    burn 450
     # The same ship below the clouds' reach: the rain that does splash.
     echo "execute in minecraft:overworld run vs teleport @v[id=${engine_id}] 408 250 408"
     stand minecraft:overworld 408 253 408 8
     witness rain-start
     sleep 8
     witness rain splash-250
+    burn 250
 
     # Dust: a black room round the player, first a ship's, then world blocks.
     stand voidcraft:space 2000 500 2000 8

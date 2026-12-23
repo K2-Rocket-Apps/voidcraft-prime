@@ -79,6 +79,12 @@ class WeatherMixinRegistrationTest {
     }
 
     @Test
+    @DisplayName("rain wets a player and a deck below y 400 and nobody from there up")
+    void rainWetsNothingAboveTheClouds() throws Throwable {
+        ask("rainWetsNothingAboveTheClouds");
+    }
+
+    @Test
     @DisplayName("a ship at y 200 gathers snow and rain, a ship at y 700 neither")
     void aShipAboveTheCloudsStaysClean() throws Throwable {
         ask("aShipAboveTheCloudsStaysClean");

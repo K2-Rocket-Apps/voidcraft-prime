@@ -34,6 +34,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.resources.ResourceKey;
@@ -49,6 +50,9 @@ import net.minecraft.util.valueproviders.ConstantInt;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeGenerationSettings;
+import net.minecraft.world.level.biome.BiomeSpecialEffects;
+import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -80,6 +84,12 @@ public final class WovenWeather {
 
     /** A block of the ship's, far out in the shipyard, 128 up in it. */
     private static final BlockPos ON_DECK = new BlockPos(28_672_005, 128, 12_290_005);
+
+    /** So warm that what falls is still rain, not snow, at y 1,000. */
+    private static final Biome WARM_RAIN = new Biome.BiomeBuilder().hasPrecipitation(true).temperature(2.0f)
+            .downfall(1.0f).mobSpawnSettings(MobSpawnSettings.EMPTY)
+            .generationSettings(BiomeGenerationSettings.EMPTY).specialEffects(new BiomeSpecialEffects.Builder()
+                    .fogColor(0).waterColor(0).waterFogColor(0).skyColor(0).build()).build();
 
     /** Above y 400 nothing falls over Earth. */
     private static final int[] ABOVE_THE_CLOUDS = {400, 450, 500, 1_000, 5_000};
@@ -162,6 +172,22 @@ public final class WovenWeather {
         shipOver(earth, 700);
         assertFalse(snowsAt(earth, ON_DECK), "snow on her deck at y 700");
         assertFalse(rainsAt(earth, ON_DECK), "rain on her deck at y 700");
+    }
+
+    /** What puts out a fire, soaks a wolf and lets a trident fly: rain on a block that sees the sky. */
+    public static void rainWetsNothingAboveTheClouds() throws ReflectiveOperationException {
+        ServerWorld earth = serverWorld(EARTH, null);
+        earth.rain(1.0f);
+        for (int y : new int[] {100, 250, 300, 399}) {
+            assertTrue(earth.isRainingAt(new BlockPos(8, y, 8)), "it rains on a player at y " + y);
+        }
+        for (int y : ABOVE_THE_CLOUDS) {
+            assertFalse(earth.isRainingAt(new BlockPos(8, y, 8)), "it rains on a player at y " + y);
+        }
+        shipOver(earth, 200);
+        assertTrue(earth.isRainingAt(ON_DECK), "it rains on her deck at y 200");
+        shipOver(earth, 700);
+        assertFalse(earth.isRainingAt(ON_DECK), "it rains on her deck at y 700");
     }
 
     /** The two numbers Minecraft draws the Sun and its moon with. */
@@ -465,6 +491,21 @@ public final class WovenWeather {
         @Override
         public GameRules getGameRules() {
             return rules;
+        }
+
+        @Override
+        public boolean canSeeSky(BlockPos pos) {
+            return true;
+        }
+
+        @Override
+        public BlockPos getHeightmapPos(Heightmap.Types types, BlockPos pos) {
+            return pos;
+        }
+
+        @Override
+        public Holder<Biome> getBiome(BlockPos pos) {
+            return Holder.direct(WARM_RAIN);
         }
     }
 

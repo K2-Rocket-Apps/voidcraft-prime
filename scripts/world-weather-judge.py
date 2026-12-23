@@ -58,6 +58,13 @@ def height(tag):
     return int(found[-1]) if found else None
 
 
+def burning(tag):
+    """How many ticks the player still burned, and at what height, or none when the server did not answer."""
+    at = servers.find(f"WX MARK burn-{tag}\n")
+    found = re.findall(r"has the following entity data: (-?[0-9.]+)", servers[at:at + 2000]) if at >= 0 else []
+    return (int(float(found[0])), float(found[1])) if len(found) > 1 else (None, None)
+
+
 print("## Earth's weather stays on Earth")
 earth = witness("RAIN", "leak-earth")
 check(number(earth, "maxRain") == 1.0 and number(earth, "maxThunder") == 1.0 and number(earth, "rainNow") == 0.0,
@@ -97,6 +104,12 @@ low = number(witness("RAIN", "splash-250"), "maxParticles")
 high = number(witness("RAIN", "splash-450"), "maxParticles")
 check(low is not None and low > 0, f"rain splashes on a ship's deck at y 250 (most splashes at once: {low})")
 check(high == 0, f"nothing splashes on her deck at y 450 (most splashes at once: {high})")
+fire, y = burning("250")
+check(fire is not None and fire <= 0 and 245 < y < 260,
+      f"rain puts out a burning player on her deck at y {y} ({fire} ticks of fire left)")
+fire, y = burning("450")
+check(fire is not None and fire > 100 and 445 < y < 460,
+      f"a burning player on her deck at y {y} burns on ({fire} ticks of fire left)")
 
 print("## Snow blocks")
 settled = snow("ship-low")
