@@ -324,6 +324,15 @@ public final class AutopilotGuidance {
             port /= largest;
             bow /= largest;
         }
+        boolean pass = leg.arriveInSeconds().isPresent();
+        if (pass) {
+            // A pass is flown as a hull with spinal mains must fly it (ADR-0181, found live): thrust along her bow,
+            // with the trim across it held inside the mains' cone so the allocator keeps them, and her bow turned onto
+            // the acceleration she needs (below). Asked for 15 degrees or more off her bow, the allocator excludes
+            // every main engine and she crawls on her small thrusters: at Luna, 25 m/s on 0.7 m/s^2 of a rated 3.97.
+            double trim = Math.tan(PASS_TRIM_RADIANS) * Math.abs(bow);
+            port = Math.max(-trim, Math.min(trim, port));
+        }
 
         // Vertical: the same curve on the climb rate hover's Up and Down keys command.
         double climbAuthority = FlightController.HOVER_CLIMB_METRES_PER_SECOND * scale;
@@ -335,7 +344,10 @@ public final class AutopilotGuidance {
 
         // Heading: a turn rate onto the point to face, or onto the course while she is far out.
         Optional<WorldVector> face = leg.face().map(point -> point.minus(here));
-        if (face.isEmpty() && leg.faceTravel() && horizontalDistance > FACE_TRAVEL_BEYOND_METRES) {
+        if (face.isEmpty() && pass && acceleration.length() > PASS_FACE_METRES_PER_SECOND_SQUARED) {
+            // Onto the acceleration she needs, which is a flip to brake on her mains when she must shed speed.
+            face = Optional.of(acceleration);
+        } else if (face.isEmpty() && leg.faceTravel() && horizontalDistance > FACE_TRAVEL_BEYOND_METRES) {
             face = Optional.of(horizontal);
         }
         double yaw = 0.0;
@@ -356,16 +368,6 @@ public final class AutopilotGuidance {
     }
 
     /**
-     * The speed to close a distance at: the least of a limit, a braking curve that stops on the
-     * point at a planned deceleration, and a linear approach that settles without ringing.
-     *
-     * @param distance the distance to go, non-negative
-     * @param limit the fastest allowed
-     * @param braking the planned deceleration
-     * @param gain the linear approach gain, 1/s
-     * @return the speed, non-negative
-     */
-    /**
      * The speed to pass a point by a time at (ADR-0181): the distance over the time left, less a share of it so she is
      * early rather than late, never under a second, and never over the limit. Being early is free: as the time runs
      * down with her at the point the speed asked falls to nothing and she waits on it. Being late is a miss. No braking
@@ -382,12 +384,31 @@ public final class AutopilotGuidance {
         return Math.max(0.0, Math.min(limit, distance / left));
     }
 
+    /**
+     * The most a pass trims across her bow (ADR-0181): inside the 15 degree cone a spinal main engine fires in
+     * ({@code ThrusterDiscoveryRules.MAIN_ENGINE_CONE_RADIANS}), with margin for the vertical channel.
+     */
+    public static final double PASS_TRIM_RADIANS = Math.toRadians(12);
+
+    /** Below this wanted acceleration a pass keeps her heading rather than chase noise round the compass. */
+    public static final double PASS_FACE_METRES_PER_SECOND_SQUARED = 0.2;
+
     /** The share of the time left a pass is planned to be early by (ADR-0181). */
     public static final double PASS_EARLY_SHARE = 0.25;
 
     /** The least time a pass is paced over, so a point reached or overdue is closed at once, not divided by zero. */
     static final double PASS_MIN_SECONDS = 1.0;
 
+    /**
+     * The speed to close a distance at: the least of a limit, a braking curve that stops on the
+     * point at a planned deceleration, and a linear approach that settles without ringing.
+     *
+     * @param distance the distance to go, non-negative
+     * @param limit the fastest allowed
+     * @param braking the planned deceleration
+     * @param gain the linear approach gain, 1/s
+     * @return the speed, non-negative
+     */
     static double approachSpeed(double distance, double limit, double braking, double gain) {
         return Math.max(0.0, Math.min(limit, Math.min(Math.sqrt(2.0 * braking * distance), gain * distance)));
     }

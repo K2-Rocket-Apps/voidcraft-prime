@@ -100,17 +100,18 @@ class AutopilotGuidanceTest {
     /**
      * ADR-0181, found live at Luna: a hull with strong engines aft and weak reverse thrusters, told to be at a point
      * 2,000 m ahead in 90 s. Braked to stop on it (a GOTO), her speed is held to the braking curve on her reverse
-     * thrusters and she is not there in time; paced to pass it, she is there early and then waits on it.
+     * thrusters and she is not there in time; paced to pass it, she is there early and still near it at the time.
      */
     @Test
     @DisplayName("ADR-0181: a point to pass by a time is reached in time on weak reverse thrust, where a stop on it is"
-            + " late, and she waits on it once there")
+            + " late, and she is still near it when the time comes")
     void aPassIsPacedToItsTimeNotBrakedToAStop() {
         WorldPoint point = new WorldPoint(0, 100, 2_000);
         double seconds = 90;
         double stopAt = Double.NaN;
         double passAt = Double.NaN;
         double passFastest = 0;
+        double atDeadline = Double.NaN;
         Hull stop = new Hull(new WorldPoint(0, 100, 0), 0.0, 4.0);
         stop.brakingCapacity = 0.12;
         Hull pass = new Hull(new WorldPoint(0, 100, 0), 0.0, 4.0);
@@ -124,14 +125,37 @@ class AutopilotGuidanceTest {
             stop.fly(goTo, HelmThrottle.FULL);
             pass.fly(leg, HelmThrottle.FULL);
             passFastest = Math.max(passFastest, pass.velocity.length());
+            if (step == steps) { atDeadline = pass.position.distanceTo(point); }
             if (Double.isNaN(stopAt) && stop.position.distanceTo(point) < 50) { stopAt = step * STEP_SECONDS; }
             if (Double.isNaN(passAt) && pass.position.distanceTo(point) < 50) { passAt = step * STEP_SECONDS; }
         }
         assertTrue(passAt <= seconds, "the pass is there in time: " + passAt + " s");
         assertTrue(Double.isNaN(stopAt) || stopAt > seconds, "a stop braked on 0.12 m/s^2 is late: " + stopAt + " s");
         assertTrue(passFastest <= 100.0 + 1e-6, "never over the cruise: " + passFastest);
-        assertTrue(pass.position.distanceTo(point) < 150, "and she waits near it afterwards: " + pass.position);
+        assertTrue(atDeadline < 150, "and is still near it when the time comes: " + atDeadline + " m");
         assertTrue(pass.worstStick <= 1.0, "never more stick than a key has");
+    }
+
+    @Test
+    @DisplayName("ADR-0181: a pass 40 degrees off her bow trims inside the main engines' cone and turns her onto it,"
+            + " where a stop on the same point asks for thrust far across her bow")
+    void aPassKeepsItsThrustInsideTheMainEnginesCone() {
+        Hull hull = new Hull(new WorldPoint(0, 100, 0), 0.0, 4.0);
+        WorldPoint point = new WorldPoint(-Math.sin(Math.toRadians(40)) * 3_000, 100,
+                Math.cos(Math.toRadians(40)) * 3_000);
+        AutopilotGuidance.Leg pass = new AutopilotGuidance.Leg(point, WorldVector.ZERO, Optional.empty(), true, 100,
+                java.util.OptionalDouble.of(60));
+        AutopilotGuidance.Leg stop = new AutopilotGuidance.Leg(point, WorldVector.ZERO, Optional.empty(), true, 100);
+        HelmIntent passed = AutopilotGuidance.steer(pass, hull.frame(), WorldVector.ZERO, HelmThrottle.FULL,
+                4.0, GAINS).intent();
+        HelmIntent stopped = AutopilotGuidance.steer(stop, hull.frame(), WorldVector.ZERO, HelmThrottle.FULL,
+                4.0, GAINS).intent();
+        double cone = Math.tan(AutopilotGuidance.PASS_TRIM_RADIANS) * Math.abs(passed.translation().z()) + 1e-9;
+        assertTrue(Math.abs(passed.translation().x()) <= cone, "trim inside the cone: " + passed.translation());
+        assertTrue(passed.translation().z() > 0.5, "and a burn along her bow: " + passed.translation());
+        assertTrue(Math.abs(passed.rotation().y()) > 0.0, "while she turns onto it: " + passed.rotation());
+        assertTrue(Math.abs(stopped.translation().x()) > Math.tan(Math.toRadians(15)) * stopped.translation().z(),
+                "the stop asks for thrust outside a 15 degree cone: " + stopped.translation());
     }
 
     @Test

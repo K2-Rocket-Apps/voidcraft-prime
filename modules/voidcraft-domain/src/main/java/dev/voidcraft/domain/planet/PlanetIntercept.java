@@ -40,6 +40,12 @@ public final class PlanetIntercept {
     public static final double INTERCEPT_CRUISE_METRES_PER_SECOND = 100.0;
     /** The share of the hull's achievable acceleration a plan counts on (the guidance law's own braking share). */
     public static final double PLANNING_SHARE = 0.5;
+
+    /** How far past the earliest reachable crossing the solver looks for one with more slack (30 s). */
+    static final long SLACK_WINDOW_TICKS = 600;
+
+    /** Its step: 1 s, so at most 30 more evaluations a solve. */
+    static final long SLACK_STEP_TICKS = 20;
     /**
      * How deep inside the capture cube's surface, along her ray from the centre, the aim point lies, as a share of the
      * inscribed radius, at most {@link #AIM_DEPTH_METRES}: past the line by a margin, not deep into a body 190 km in
@@ -215,8 +221,28 @@ public final class PlanetIntercept {
             double gap = aim.isEmpty() ? aimRadius
                     : aim.orElseThrow().distanceTo(position) - reachFrom(seconds, speed, acceleration, cruise);
             if (aim.isPresent() && gap <= 0) {
-                return new Plan(Verdict.INTERCEPTING, tick, aim, boundary, closing, relativeSpeed,
-                        OptionalDouble.of(seconds), acceleration);
+                // The earliest crossing she can reach leaves her no slack at all: a turn, or a burn that comes up short
+                // of the plan, and the line passes her (seen live at Luna). Of the crossings in the next half minute
+                // she can also reach, the one asking the smallest share of her reach is flown.
+                long best = tick;
+                Optional<WorldPoint> bestAim = aim;
+                double bestShare = aim.orElseThrow().distanceTo(position)
+                        / Math.max(1e-9, reachFrom(seconds, speed, acceleration, cruise));
+                for (long later = tick + SLACK_STEP_TICKS; later <= tick + SLACK_WINDOW_TICKS
+                        && later - now <= HORIZON_TICKS && evaluations < MAX_EVALUATIONS; later += SLACK_STEP_TICKS) {
+                    evaluations++;
+                    Optional<BodyFrame> then = track.at(later);
+                    if (then.isEmpty()) { break; }
+                    double after = (later - now) / TICKS_PER_SECOND;
+                    Optional<WorldPoint> other = aimPoint(then.orElseThrow().centre(), position,
+                            surfaceRange(binding, then.orElseThrow(), position, radius) - depth, band);
+                    if (other.isEmpty()) { continue; }
+                    double share = other.orElseThrow().distanceTo(position)
+                            / Math.max(1e-9, reachFrom(after, speed, acceleration, cruise));
+                    if (share < bestShare) { best = later; bestAim = other; bestShare = share; }
+                }
+                return new Plan(Verdict.INTERCEPTING, best, bestAim, boundary, closing, relativeSpeed,
+                        OptionalDouble.of((best - now) / TICKS_PER_SECOND), acceleration);
             }
             // Stepping by gap / rate therefore cannot skip a window.
             long step = Math.max(1, (long) Math.floor(TICKS_PER_SECOND * gap / rate));
@@ -228,10 +254,15 @@ public final class PlanetIntercept {
 
     /**
      * The point she flies to for a body centred at {@code centre}: on the line from the centre toward her, {@code
-     * radius} from it, at a height inside the dimension's band. Empty when the band cannot reach the sphere at all.
+     * radius} from it, at her own height or the band's nearest the centre. Empty when the band cannot reach the sphere
+     * at all.
      */
     static Optional<WorldPoint> aimPoint(WorldPoint centre, WorldPoint from, double radius, Band band) {
-        double y = Math.max(band.minY(), Math.min(band.maxY(), centre.y()));
+        // At her own height when the sphere reaches it there (no climb or descent to fly: a vertical leg is off her bow
+        // and keeps her mains out of the burn, ADR-0181), else the band's height nearest the centre.
+        double own = Math.max(band.minY(), Math.min(band.maxY(), from.y()));
+        double y = Math.abs(own - centre.y()) < 0.5 * radius ? own
+                : Math.max(band.minY(), Math.min(band.maxY(), centre.y()));
         double dy = y - centre.y();
         if (Math.abs(dy) >= radius) { return Optional.empty(); }
         double horizontal = Math.sqrt(radius * radius - dy * dy);

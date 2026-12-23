@@ -78,8 +78,16 @@ no plan as `UNAVAILABLE`. A hull that physically cannot complete the maneuver is
 ### D4. The INTERCEPT autopilot mode
 
 A new `AutopilotMode.INTERCEPT` flies the aim point the planet runtime last solved (`AutopilotTargetFixes.interceptOf`)
-as a GOTO leg with her bow on the course, at the interception's cruise, through the same guidance, allocator and
-actuator frame every other autopilot mode uses. No position is set and no velocity is written. With no aim it holds
+with her bow on the course, at the interception's cruise, through the same guidance, allocator and actuator frame
+every other autopilot mode uses. No position is set and no velocity is written.
+
+The leg is a *pass*, not a stop: the aim carries the tick of the crossing it was solved for (`InterceptAim.arriveByTick`)
+and the guidance asks for the distance over the time left, a quarter early, within the cruise
+(`AutopilotGuidance.passSpeed`), with no braking curve. That is what the solver plans (she must be inside the capture
+line when it comes, at any speed), and being early costs nothing: as the time runs down with her at the aim the speed
+asked falls to nothing and she waits on the track. It was found live at Luna. Flown as a GOTO, the leg braked to stop on
+the aim on the Endeavour's reverse thrusters alone (about 0.1 m/s², against nearly 4 m/s² from her mains), which held
+her to 25 m/s; Luna's 1.3 km line passed 600 m from her. Earth's 191 km line had hidden it. With no aim it holds
 where it lost it and reports `TARGET_LOST`. A bare `nav.set_autopilot` INTERCEPT is refused as `WRONG_CONTEXT`: only
 an accepted orbit entry engages it, under the pilot's own lease (`PlanetTransitionHandler`). Every existing release
 applies: a manual stick input, All Stop, Emergency Stop, OFF and the lease ending each let go, and combat, damage,
