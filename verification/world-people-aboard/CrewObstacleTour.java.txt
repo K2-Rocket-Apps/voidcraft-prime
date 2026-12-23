@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -23,6 +24,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -181,7 +183,7 @@ public final class CrewObstacleTour {
             return null;
         });
         List<Solid> solids = rock.stream().map(at -> new Solid(new Matrix4d(), new AABB(at))).toList();
-        walkInto(client, hull, "a-boulder", solids);
+        walkInto(client, hull, "a-boulder", () -> solids);
         rig.on(() -> {
             rock.forEach(at -> hull.level().setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL));
             return null;
@@ -209,7 +211,7 @@ public final class CrewObstacleTour {
             }
             return null;
         });
-        walkInto(client, hull, "another-ship", solids);
+        walkInto(client, hull, "another-ship", () -> solids);
         rig.on(() -> wall.place(new Vector3d(wall.home).add(0, 100, 0), new Quaterniond(), new Vector3d()));
         waitTicks(20);
     }
@@ -223,8 +225,9 @@ public final class CrewObstacleTour {
             return made;
         });
         waitTicks(20);
-        List<Solid> solids = List.of(new Solid(new Matrix4d(), rig.on(boat::getBoundingBox)));
-        walkInto(client, hull, "a-boat", solids);
+        // Whoever walks into a boat pushes it along: it is where this client has it, tick by tick.
+        Entity seen = client.submit(() -> client.level.getEntity(boat.getId())).get();
+        walkInto(client, hull, "a-boat", () -> List.of(new Solid(new Matrix4d(), seen.getBoundingBox())));
         rig.on(() -> {
             boat.discard();
             return null;
@@ -232,8 +235,8 @@ public final class CrewObstacleTour {
     }
 
     /** Walks the length of the deck at them with the forward key held, and judges every tick of it. */
-    private static void walkInto(Minecraft client, PeopleAboardWitness.Hull hull, String name, List<Solid> solids)
-            throws Exception {
+    private static void walkInto(Minecraft client, PeopleAboardWitness.Hull hull, String name,
+            Supplier<List<Solid>> solids) throws Exception {
         put(client, hull, new Vector3d(0.5, 1, -3.5));
         Matrix4dc toShip = rig.on(() -> new Matrix4d(hull.ship().getWorldToShip()));
         int[] seen = new int[3];
@@ -246,7 +249,7 @@ public final class CrewObstacleTour {
             Vector3d at = local(hull);
             far[0] = Math.max(far[0], at.z);
             AABB body = body(client.player, hull.yard(at));
-            seen[1] += solids.stream().anyMatch(solid -> inside(toShip, solid, body)) ? 1 : 0;
+            seen[1] += solids.get().stream().anyMatch(solid -> inside(toShip, solid, body)) ? 1 : 0;
             seen[2] += client.player.horizontalCollision ? 1 : 0;
         };
         hold(client, client.options.keyUp, 45);
@@ -425,15 +428,28 @@ public final class CrewObstacleTour {
     private static void put(Minecraft client, PeopleAboardWitness.Hull hull, Vector3d from) throws Exception {
         ground(client);
         Vector3d at = hull.yard(from);
-        command(client, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f 0 0", at.x, at.y + 0.01, at.z));
-        for (int waited = 0; waited < 200; waited += 5) {
-            waitTicks(5);
-            if (CrewGravityClient.status().isPresent() && waited >= 10) {
-                break;
+        boolean there = false;
+        for (int go = 0; go < 5 && !there; go++) {
+            command(client, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f 0 0", at.x, at.y + 0.01, at.z));
+            for (int waited = 0; waited < 200; waited += 5) {
+                waitTicks(5);
+                if (CrewGravityClient.status().isPresent() && waited >= 10) {
+                    break;
+                }
+            }
+            if (CrewGravityClient.status().isEmpty()) {
+                throw new IllegalStateException("her gravity did not take the player at " + from);
+            }
+            // Now and then the server has them back where they were: a ship motion packet their client sent before the
+            // move arrives after it, and Valkyrien Skies believes it. Not what this harness is about, so ask again.
+            Vector3d now = client.submit(() -> new Vector3d(field("feet", Vector3d.class))).get();
+            there = now.distance(at) < 1.5;
+            if (!there) {
+                LOG.info("PEOPLE 16 the /tp was undone, {} blocks off: again", now.distance(at));
             }
         }
-        if (CrewGravityClient.status().isEmpty()) {
-            throw new IllegalStateException("her gravity did not take the player at " + from);
+        if (!there) {
+            throw new IllegalStateException("no /tp put the player at " + from);
         }
         client.submit(() -> {
             // The same spot every time: the wait let them drop to the deck, or settle on it, by a tick or two.
