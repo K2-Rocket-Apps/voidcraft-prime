@@ -644,6 +644,34 @@ public final class SpaceSkyService {
     }
 
     /**
+     * An upper bound on how fast a body's centre moves through the space dimension, in world metres a second
+     * (ADR-0181): the sum of the circular-orbit speeds along its parent chain down to an anchored body. Every orbit is
+     * circular, so each term is that orbit's exact speed and their sum bounds the vector sum at every tick. The
+     * interception solver steps its scan by this bound, so it can never step over the moment a body reaches a point.
+     * Empty for an unknown or unplaced body.
+     *
+     * @param key the body
+     * @return the bound
+     */
+    public java.util.OptionalDouble centreSpeedBound(CelestialKey key) {
+        Objects.requireNonNull(key, "key");
+        Optional<CelestialBody> found = registry.body(key);
+        double bound = 0;
+        for (int depth = 0; found.isPresent() && depth <= 4; depth++) {
+            CelestialBody body = found.orElseThrow();
+            if (body.isAnchored()) { return java.util.OptionalDouble.of(bound); }
+            if (body.orbit().isEmpty()) { return java.util.OptionalDouble.empty(); }
+            OrbitElements orbit = body.orbit().orElseThrow();
+            Optional<SystemDescriptor> system = registry.system(body.system());
+            if (system.isEmpty()) { return java.util.OptionalDouble.empty(); }
+            bound += ((double) orbit.radiusMetres() / system.orElseThrow().metresPerWorldMetre())
+                    * (2 * StrictMath.PI * 20 / orbit.periodTicks());
+            found = registry.body(orbit.parent());
+        }
+        return java.util.OptionalDouble.empty();
+    }
+
+    /**
      * A body's analytic velocity in world metres a second: its own orbit's plus its parent's, down to an anchored body
      * (ADR-0176 D5a: a moon's frame follows its planet). Empty for an unknown or unplaced parent, or a chain deeper
      * than any real system's.
