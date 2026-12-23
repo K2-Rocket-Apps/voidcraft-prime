@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -35,6 +36,10 @@ import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.storage.ChunkStorage;
 import net.minecraft.world.level.chunk.storage.IOWorker;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -168,6 +173,53 @@ class ChunkMapUnloadPaceContractTest {
         }
         chunks.flush();
         assertEquals(0, chunks.left(), "chunks a flush left unsaved");
+    }
+
+    @InTheGame(with = "unloads-replaced")
+    @DisplayName("with a mod that unloads its own way the game starts, that mod has its way, and one line says so")
+    void anotherModHasReplacedIt() throws Exception {
+        theGameStarts();
+        List<String> log = logOf("voidcraft/chunk-unload");
+        for (int level = 0; level < 3; level++) {
+            thatModHasItsWay();
+        }
+        assertEquals(1, log.size(), () -> "lines in the log: " + log);
+        assertTrue(log.get(0).contains("ReplacedUnloadsMixin"), () -> "it names what replaced it: " + log);
+    }
+
+    @InTheGame(with = "unloads-replaced-last")
+    @DisplayName("the same with a mod that lets no other mod touch what it has replaced")
+    void anotherModHasReplacedItForGood() throws Exception {
+        theGameStarts();
+        thatModHasItsWay();
+    }
+
+    private static void theGameStarts() {
+        assertDoesNotThrow(() -> Class.forName("net.minecraft.server.level.ChunkMap"), "the game starts");
+    }
+
+    /** It takes all chunks up at once, which the pace would not have. */
+    private static void thatModHasItsWay() throws Exception {
+        Chunks chunks = new Chunks();
+        for (int i = 0; i < 5_000; i++) {
+            chunks.letGoOf(i, finished());
+        }
+        chunks.tick(LATE);
+        assertEquals(5_000, chunks.takenUp().size());
+    }
+
+    /** What is written to one of the game's logs from now on. */
+    private static List<String> logOf(String name) {
+        List<String> lines = new ArrayList<>();
+        var appender = new AbstractAppender("test", null, null, false, Property.EMPTY_ARRAY) {
+            @Override
+            public void append(LogEvent event) {
+                lines.add(event.getMessage().getFormattedMessage());
+            }
+        };
+        appender.start();
+        ((org.apache.logging.log4j.core.Logger) LogManager.getLogger(name)).addAppender(appender);
+        return lines;
     }
 
     private static final BooleanSupplier IN_TIME = () -> true;

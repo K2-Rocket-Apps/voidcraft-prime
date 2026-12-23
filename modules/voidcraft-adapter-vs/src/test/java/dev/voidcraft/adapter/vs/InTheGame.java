@@ -36,6 +36,9 @@ import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
 @ExtendWith(InTheGame.Runner.class)
 @interface InTheGame {
 
+    /** One more mod to start the game with: a folder of {@code mods} in the test resources. */
+    String with() default "";
+
     /** Starts the game and runs the test in it. */
     final class Runner implements InvocationInterceptor {
 
@@ -43,8 +46,9 @@ import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
         public void interceptTestMethod(Invocation<Void> invocation, ReflectiveInvocationContext<Method> test,
                 ExtensionContext context) throws Throwable {
             invocation.skip();
+            String with = test.getExecutable().getAnnotation(InTheGame.class).with();
             Game game = context.getParent().orElseThrow().getStore(ExtensionContext.Namespace.create(Runner.class))
-                    .getOrComputeIfAbsent(Game.class, any -> Game.start(), Game.class);
+                    .getOrComputeIfAbsent(with, Game::start, Game.class);
             ClassLoader before = Thread.currentThread().getContextClassLoader();
             Thread.currentThread().setContextClassLoader(game.classes());
             try {
@@ -70,7 +74,7 @@ import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
      */
     record Game(ClassLoader classes, URLClassLoader around) implements ExtensionContext.Store.CloseableResource {
 
-        private static Game start() {
+        private static Game start(String with) {
             List<Path> path = new ArrayList<>();
             for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
                 Path at = Path.of(entry).toAbsolutePath();
@@ -83,6 +87,9 @@ import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
                     .collect(Collectors.joining(File.pathSeparator));
             ClassLoader before = Thread.currentThread().getContextClassLoader();
             try {
+                if (!with.isEmpty()) {
+                    path.add(Path.of(InTheGame.class.getResource("/mods/" + with).toURI()));
+                }
                 List<URL> urls = new ArrayList<>();
                 for (Path entry : path) {
                     urls.add(entry.toUri().toURL());
@@ -100,7 +107,7 @@ import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
                 init.setAccessible(true);
                 return new Game((ClassLoader) init.invoke(launcher,
                         (Object) new String[] {"--gameDir", folder.toString()}), around);
-            } catch (ReflectiveOperationException | IOException failed) {
+            } catch (ReflectiveOperationException | IOException | java.net.URISyntaxException failed) {
                 throw new IllegalStateException("the game did not start", failed);
             } finally {
                 System.clearProperty("fabric.development");
