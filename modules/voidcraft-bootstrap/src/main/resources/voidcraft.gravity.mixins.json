@@ -14,7 +14,8 @@
     "ThrowableProjectilePlanetGravityMixin",
     "LlamaSpitPlanetGravityMixin",
     "SquidPlanetGravityMixin",
-    "PlayerHeldCrewTravelMixin"
+    "PlayerHeldCrewTravelMixin",
+    "ServerPlayerDeckHurtMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -39,6 +39,7 @@ final class StagedCrew extends ServerPlayer implements EntityDeckFrameAccessor {
     }
 
     List<Harm> harms;
+    Runnable whenHurt;
 
     private StagedCrew() {
         super(null, null, null);
@@ -47,6 +48,7 @@ final class StagedCrew extends ServerPlayer implements EntityDeckFrameAccessor {
     static StagedCrew in(World world, Vec3 at) {
         StagedCrew crew = unmade(StagedCrew.class);
         crew.harms = new ArrayList<>();
+        crew.whenHurt = () -> { };
         set(crew, "level", world);
         set(Player.class, crew, "abilities", new Abilities());
         set(crew, "dimensions", EntityDimensions.scalable(0.6F, 1.8F));
@@ -60,10 +62,14 @@ final class StagedCrew extends ServerPlayer implements EntityDeckFrameAccessor {
         return crew;
     }
 
+    /** As the game runs it: through {@code ServerPlayerDeckHurtMixin}. */
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        harms.add(new Harm("hurt " + amount, position()));
-        return true;
+        return DeckFrame.outside(this, () -> {
+            harms.add(new Harm("hurt " + amount, position()));
+            whenHurt.run();
+            return true;
+        });
     }
 
     @Override

@@ -85,6 +85,26 @@ class HeldCrewTravelTest {
     }
 
     @Test
+    void theBlowAndWhateverTheyDropDyingOfItAreWhereTheyAreInTheWorld() {
+        world.put(IN.below(), Blocks.MAGMA_BLOCK);
+        world.put(IN, Blocks.WITHER_ROSE);
+        crew.whenHurt = () -> crew.setDeltaMovement(0.3, 0, 0);
+        travel.travel(crew);
+        assertEquals(List.of("hurt 1.0", "effect.minecraft.wither"), harms(), "her other blocks are asked after it");
+        assertEquals(WORLD, crew.harms.get(0).at());
+        assertEquals(new Vec3(0.3, 0, 0), crew.getDeltaMovement(), "what the blow left them with");
+    }
+
+    @Test
+    void somebodyMovedMeanwhileIsNotPutBack() {
+        world.put(IN.below(), Blocks.MAGMA_BLOCK);
+        Vec3 elsewhere = new Vec3(0.5, 70, 0.5);
+        crew.whenHurt = () -> crew.voidcraft$position(elsewhere);
+        travel.travel(crew);
+        assertEquals(elsewhere, crew.position());
+    }
+
+    @Test
     void aWitherRoseWithersThem() {
         world.put(IN, Blocks.WITHER_ROSE);
         travel.travel(crew);

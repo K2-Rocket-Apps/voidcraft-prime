@@ -67,4 +67,17 @@ public final class DeckFrame {
             entity.mainSupportingBlockPos = support;
         }
     }
+
+    /**
+     * Runs something that happens to an entity where they are in the world: a block of hers may hurt them while its
+     * question is asked, and the sound, the blow and what they drop on dying belong there, not in her shipyard.
+     *
+     * @param entity who it happens to
+     * @param happening what happens
+     * @param <T> its outcome
+     * @return the outcome
+     */
+    public static <T> T outside(Entity entity, Supplier<T> happening) {
+        return happening.get();
+    }
 }
