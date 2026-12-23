@@ -81,7 +81,7 @@ public final class MaterialTable {
      * without one, its row in a hull; and else the named default {@link #ANY_OTHER}.
      */
     public int numberOrDefault(BlockTypeId block, Place place) {
-        return find(block, place).orElse(0);
+        return find(block, place).or(() -> find(block, Place.HULL)).orElseGet(() -> number(ANY_OTHER, place));
     }
 
     @Override

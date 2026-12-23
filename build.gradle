@@ -212,7 +212,6 @@ project(":voidcraft-engine") {
     dependencies { api project(":voidcraft-model") }
     sourceSets.test {
         java.srcDir("src/lab/java")
-        resources.srcDir("src/lab/resources")
     }
 }
 
@@ -288,7 +287,6 @@ sourceSets {
         ])
         // Adapter fixtures must accompany the platform tests compiled by this root project.
         resources.srcDir(file("modules/voidcraft-adapter-vs/src/test/resources"))
-        resources.srcDir(file("modules/voidcraft-engine/src/lab/resources"))
     }
 }
 

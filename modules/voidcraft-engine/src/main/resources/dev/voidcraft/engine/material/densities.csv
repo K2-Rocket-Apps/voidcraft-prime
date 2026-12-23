@@ -1,0 +1,111 @@
+# What one cubic metre of each stuff weighs, and where the number is from. materials.csv names them. The
+# stuffs called today are no real stuffs: each is a whole block with the weight the game gives it now.
+stuff,kg for each cubic metre,source
+alu,2700,NIST tables of X-ray mass coefficients, aluminium 2.70
+alumina,4000,engineeringtoolbox.com, alumina 3.95 to 4.1
+basalt,2800,engineeringtoolbox.com, basalt 2.4 to 3.1
+concrete,2300,NIST, ordinary concrete 2.3
+copper,8960,NIST, copper 8.96
+glass,2500,engineeringtoolbox.com, common glass 2.4 to 2.8
+iron,7874,NIST, iron 7.874
+light stuff,300,a guess for blocks the game gives no weight of its own
+poly,930,NIST, polyethylene 0.93
+quartz,2650,engineeringtoolbox.com, quartz 2.65
+sand,1500,engineeringtoolbox.com, dry sand 1.4 to 1.6
+soil,1600,engineeringtoolbox.com, rammed earth 1.6
+steel,7820,engineeringtoolbox.com, steel 7.82
+stone,2700,engineeringtoolbox.com, granite 2.6 to 2.8
+today 0.1,0.1,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1,1,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 10,10,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 100,100,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1000,1000,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 105,105,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1050,1050,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1120.5,1120.5,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1125,1125,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1150,1150,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1180,1180,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 12,12,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 120,120,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1200,1200,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 12000,12000,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1250,1250,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1350,1350,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1375,1375,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 15,15,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 150,150,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1500,1500,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1600,1600,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1687.5,1687.5,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1750,1750,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1800,1800,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1875,1875,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1900,1900,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 19300,19300,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 1950,1950,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2,2,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2.5,2.5,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 20,20,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 200,200,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2000,2000,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2060.25,2060.25,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2062.5,2062.5,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2200,2200,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2225,2225,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2250,2250,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2400,2400,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2450,2450,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 25,25,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 250,250,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2500,2500,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2600,2600,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2625,2625,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2650,2650,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2700,2700,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2715,2715,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2750,2750,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2800,2800,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2855,2855,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2900,2900,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 2950,2950,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 3,3,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 30,30,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 300,300,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 3000,3000,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 3050,3050,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 3150,3150,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 3250,3250,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 3450,3450,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 350,350,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 3500,3500,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 3550,3550,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 3600,3600,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 375,375,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 4,4,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 40,40,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 400,400,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 4000,4000,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 4450,4450,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 4700,4700,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 5,5,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 50,50,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 500,500,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 5000,5000,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 5400,5400,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 5900,5900,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 60,60,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 600,600,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 6000,6000,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 7000,7000,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 75,75,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 750,750,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 7850,7850,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 8,8,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 800,800,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 89680,89680,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 900,900,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 9000,9000,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+today 950,950,what one whole block weighs in the game now: the weight files of Valkyrien Skies 2.4.11 and our own two under data/valkyrienskies/vs_mass, or 1000 kg for a block in none of them
+wood,720,engineeringtoolbox.com, oak 0.72
+wood box,350,a guess: oak boards with things between them

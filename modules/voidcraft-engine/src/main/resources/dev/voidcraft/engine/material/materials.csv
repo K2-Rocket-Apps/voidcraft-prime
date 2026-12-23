@@ -1,0 +1,1297 @@
+# Strength, work, grip and weight of every block the ship engine knows. MaterialTables reads it; docs/ship-engine-contact.md
+# explains it. One row for a block in a HULL and, for natural ground, one more in the GROUND. Pressures are pascals, works are
+# joules for one whole block. HULL rows are ADR-0175 version 1; a block it never lets break has the largest numbers it allows.
+# GROUND rows are a start for Phase 7: soil, sand and gravel 0.3 MJ, stone and deep stone 8 MJ. any_other_block is the named
+# default. The seven columns after grip are empty until something uses them.
+# Weight is never typed here. It is the density of a stuff in densities.csv x fill x solid share. The table called today takes
+# "today" with fill and solid share 1. A (light), B (middle) and C (heavy) take "stuff" with fill and their own solid share.
+block,place,touches,static Pa,impact Pa,shear Pa,crush J,tear J,grip,after touch,after break,far look,floats,leaves water,fluid density,water drag,today,stuff,fill,solid A,solid B,solid C
+voidcraft:any_other_block,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+voidcraft:ablative_plate,HULL,yes,400000,280000,95000,1800000,500000,0.6,,,,,,,,today 1000,alumina,1,0.1,0.16,0.3
+voidcraft:airlock_controller,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:atmosphere_vent,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:automation_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:beam_mount,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:beam_mount_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:beam_mount_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:beam_mount_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:beam_mount_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:belt_armor,HULL,yes,2000000,1500000,500000,20000000,8000000,0.5,,,,,,,,today 1000,steel,1,0.12,0.2,0.4
+voidcraft:blast_door,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.35
+voidcraft:breach_field,HULL,no,0,0,0,0,0,0,,,,,,,,today 1,alu,1,0,0,0
+voidcraft:brig_field,HULL,yes,1000000000,1000000000,1000000000,1000000000000,1000000000000,0.55,,,,,,,,today 1000,alu,1,0,0,0
+voidcraft:brig_receiver,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:bulkhead_plating,HULL,yes,1500000,850000,260000,6500000,2300000,0.5,,,,,,,,today 1000,steel,1,0.08,0.12,0.2
+voidcraft:canopy_glass,HULL,yes,180000,120000,55000,850000,240000,0.25,,,,,,,,today 1000,glass,1,0.1,0.16,0.3
+voidcraft:canopy_slope,HULL,yes,180000,120000,55000,850000,240000,0.25,,,,,,,,today 1000,glass,0.5,0.1,0.16,0.3
+voidcraft:capital_armor,HULL,yes,9000000,6500000,2300000,80000000,32000000,0.5,,,,,,,,today 1000,steel,1,0.16,0.28,0.6
+voidcraft:capital_hull_plate,HULL,yes,1800000,1100000,390000,12000000,4600000,0.45,,,,,,,,today 1000,steel,1,0.07,0.12,0.2
+voidcraft:captain_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:catwalk,HULL,yes,160000,100000,45000,550000,180000,0.45,,,,,,,,today 1000,steel,1,0.01,0.015,0.03
+voidcraft:cloaking_device,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:cloaking_device_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:cloaking_device_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:cloaking_device_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:cloaking_device_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:command_chair,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:command_chair_back,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:computer_core,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:computer_station,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:conn_seat,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:conn_seat_back,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:coolant_conduit,HULL,yes,141280,105960,40320,358000,117400,0.55,,,,,,,,today 1000,copper,1,0.03,0.05,0.1
+voidcraft:damage_control_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:decoy_launcher,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:decoy_launcher_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:decoy_launcher_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:decoy_launcher_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:decoy_launcher_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:defense_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:drone_bay_controller,HULL,yes,165920,124440,46480,512000,163600,0.55,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:drone_bay_feed,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:drone_bay_leaf,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.05,0.08,0.15
+voidcraft:emergency_cable,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,copper,1,0.03,0.05,0.1
+voidcraft:engineering_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:flak_cannon,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:flak_cannon_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:flak_cannon_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:flak_cannon_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:flak_cannon_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:grate,HULL,yes,160000,100000,45000,550000,180000,0.45,,,,,,,,today 1000,steel,1,0.01,0.015,0.03
+voidcraft:gravity_generator,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:gravity_generator_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:gravity_generator_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:gravity_generator_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:hangar_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:helm_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:holo_projector,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:holo_projector_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:holo_projector_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:holo_projector_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:hull_camera,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:hull_field_emitter,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:hull_field_emitter_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:hull_field_emitter_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:hull_field_emitter_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:hull_field_emitter_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:hull_marking,HULL,yes,750000,500000,180000,4000000,1600000,0.45,,,,,,,,today 1000,steel,1,0.06,0.1,0.15
+voidcraft:hull_marking_light,HULL,yes,750000,500000,180000,4000000,1600000,0.45,,,,,,,,today 1000,steel,1,0.06,0.1,0.15
+voidcraft:hull_plate,HULL,yes,750000,500000,180000,4000000,1600000,0.45,,,,,,,,today 1000,steel,1,0.06,0.1,0.15
+voidcraft:hull_plating,HULL,yes,750000,500000,180000,4000000,1600000,0.45,,,,,,,,today 1000,steel,1,0.06,0.1,0.15
+voidcraft:hull_slope,HULL,yes,750000,500000,180000,4000000,1600000,0.45,,,,,,,,today 1000,steel,0.5,0.06,0.1,0.15
+voidcraft:hull_slope_inverted,HULL,yes,750000,500000,180000,4000000,1600000,0.45,,,,,,,,today 1000,steel,0.5,0.06,0.1,0.15
+voidcraft:jammer_array,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:jammer_array_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:jammer_array_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:jammer_array_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:jammer_array_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:launcher_magazine,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:launcher_magazine_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:launcher_magazine_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:launcher_magazine_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:launcher_magazine_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:launcher_mount,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:launcher_mount_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:launcher_mount_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:launcher_mount_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:launcher_mount_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:life_support_unit,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:life_support_unit_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:life_support_unit_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:life_support_unit_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:life_support_unit_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:lift_engine,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:lift_engine_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:lift_engine_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:lift_engine_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:lift_engine_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:light_strip,HULL,yes,160000,100000,45000,550000,180000,0.45,,,,,,,,today 1000,alu,1,0.03,0.05,0.1
+voidcraft:main_engine,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:main_engine_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:main_engine_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:main_engine_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:main_engine_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:nullstar_launcher,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:nullstar_launcher_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:nullstar_launcher_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:nullstar_launcher_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:nullstar_launcher_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:operations_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:pattern_buffer,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:pattern_buffer_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:pattern_buffer_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:pattern_buffer_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:phaser_armory,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:phaser_array,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:phaser_array_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:phaser_array_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:phaser_array_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:phaser_array_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:pointdefense_mount,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:pointdefense_mount_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:pointdefense_mount_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:pointdefense_mount_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:pointdefense_mount_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:power_breaker,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:power_conduit,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,copper,1,0.03,0.05,0.1
+voidcraft:power_conduit_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 3000,copper,1,0.06,0.1,0.2
+voidcraft:power_conduit_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 2000,copper,1,0.05,0.08,0.15
+voidcraft:power_consumer,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:power_generator,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:power_storage,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:power_storage_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:power_storage_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:power_storage_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:power_storage_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:pressure_door,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.05,0.08,0.15
+voidcraft:reactive_plate,HULL,yes,380000,270000,105000,1700000,550000,0.5,,,,,,,,today 1000,steel,1,0.08,0.12,0.2
+voidcraft:reactor_core,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:reactor_core_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:reactor_core_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:reactor_core_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:reactor_core_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:repair_drone_poc,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:science_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:search_array,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:search_array_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:search_array_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:search_array_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:search_array_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:shield_emitter,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:shield_emitter_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:shield_emitter_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:shield_emitter_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:shield_emitter_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:ship_assembly_core,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:slag,HULL,yes,140000,100000,55000,720000,300000,0.7,,,,,,,,today 1000,steel,1,0.15,0.25,0.4
+voidcraft:spall_liner,HULL,yes,250000,170000,90000,950000,450000,0.6,,,,,,,,today 1000,poly,1,0.2,0.3,0.5
+voidcraft:spinal_mount,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:spinal_mount_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:spinal_mount_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:spinal_mount_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:strategic_armor,HULL,yes,22000000,16000000,5600000,320000000,128000000,0.5,,,,,,,,today 6000,steel,1,0.2,0.36,0.8
+voidcraft:strategic_hull_plate,HULL,yes,5000000,3500000,1200000,48000000,18000000,0.45,,,,,,,,today 3000,steel,1,0.09,0.16,0.3
+voidcraft:structural_rib,HULL,yes,1500000,850000,260000,6500000,2300000,0.5,,,,,,,,today 1000,steel,1,0.08,0.12,0.2
+voidcraft:supercapital_armor,HULL,yes,14000000,10000000,3500000,160000000,64000000,0.5,,,,,,,,today 4000,steel,1,0.18,0.32,0.7
+voidcraft:supercapital_hull_plate,HULL,yes,3000000,2000000,700000,24000000,9000000,0.45,,,,,,,,today 2000,steel,1,0.08,0.14,0.25
+voidcraft:survey_array,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:survey_array_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:survey_array_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:survey_array_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:survey_array_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:tactical_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:thruster,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:thruster_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:thruster_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:thruster_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:thruster_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:tractor_emitter,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:tractor_emitter_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:tractor_emitter_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:tractor_emitter_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:tractor_emitter_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:transport_beacon,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:transporter_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:transporter_core,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:transporter_core_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:transporter_core_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:transporter_core_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:transporter_core_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:transporter_emitter,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:transporter_inhibitor,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:transporter_inhibitor_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:transporter_inhibitor_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:transporter_inhibitor_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:transporter_inhibitor_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:transporter_pad,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:turbolift,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:viewport,HULL,yes,180000,120000,55000,850000,240000,0.25,,,,,,,,today 1000,glass,1,0.1,0.16,0.3
+voidcraft:viewport_panel,HULL,yes,180000,120000,55000,850000,240000,0.25,,,,,,,,today 1000,glass,1,0.1,0.16,0.3
+voidcraft:viewscreen,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:viewscreen_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:wall_panel,HULL,yes,160000,100000,45000,550000,180000,0.45,,,,,,,,today 1000,alu,1,0.03,0.05,0.1
+voidcraft:warp_coil,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:warp_coil_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:warp_coil_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:warp_coil_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:warp_coil_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:landing_gear,HULL,yes,7000000,4000000,200000,800000,350000,0.85,,,,,,,,today 1000,today 1000,1,1,1,1
+voidcraft:landing_pad,HULL,yes,7000000,4000000,200000,800000,350000,0.85,,,,,,,,today 1000,today 1000,1,1,1,1
+minecraft:acacia_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:acacia_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:acacia_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:acacia_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:acacia_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:acacia_leaves,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:acacia_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:acacia_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 500,wood,1,1,1,1
+minecraft:acacia_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:acacia_sapling,HULL,no,0,0,0,0,0,0,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:acacia_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:acacia_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:acacia_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 375,today 375,1,1,1,1
+minecraft:acacia_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:acacia_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:acacia_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:acacia_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:activator_rail,HULL,no,0,0,0,0,0,0,,,,,,,,today 350,today 350,1,1,1,1
+minecraft:allium,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:amethyst_block,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 2650,today 2650,1,1,1,1
+minecraft:amethyst_cluster,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 900,today 900,1,1,1,1
+minecraft:ancient_debris,HULL,yes,772000,579000,198000,4300000,1300000,0.55,,,,,,,,today 3150,today 3150,1,1,1,1
+minecraft:andesite,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:andesite_slab,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.5,1,1,1
+minecraft:andesite_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1875,stone,0.75,1,1,1
+minecraft:andesite_wall,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.375,1,1,1
+minecraft:anvil,HULL,yes,372000,279000,98000,1800000,550000,0.55,,,,,,,,today 7000,iron,0.4336,1,1,1
+minecraft:attached_melon_stem,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:attached_pumpkin_stem,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:azalea,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 120,today 120,1,1,1,1
+minecraft:azalea_leaves,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:azure_bluet,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:bamboo,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:bamboo_block,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:bamboo_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:bamboo_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:bamboo_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:bamboo_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:bamboo_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:bamboo_mosaic,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 400,today 400,1,1,1,1
+minecraft:bamboo_mosaic_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:bamboo_mosaic_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 300,today 300,1,1,1,1
+minecraft:bamboo_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 400,wood,1,1,1,1
+minecraft:bamboo_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:bamboo_sapling,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:bamboo_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:bamboo_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:bamboo_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 300,today 300,1,1,1,1
+minecraft:bamboo_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:bamboo_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:bamboo_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:barrel,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 400,wood box,1,1,1,1
+minecraft:barrier,HULL,yes,1000000000,1000000000,1000000000,1000000000000,1000000000000,0.55,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:basalt,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 3000,basalt,1,1,1,1
+minecraft:beacon,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 4000,today 4000,1,1,1,1
+minecraft:bedrock,HULL,yes,1000000000,1000000000,1000000000,1000000000000,1000000000000,0.55,,,,,,,,today 3000,today 3000,1,1,1,1
+minecraft:bee_nest,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 400,today 400,1,1,1,1
+minecraft:beehive,HULL,yes,109696,82272,32424,160600,58180,0.55,,,,,,,,today 400,today 400,1,1,1,1
+minecraft:beetroots,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:bell,HULL,yes,180800,135600,50200,605000,191500,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:big_dripleaf,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 8,today 8,1,1,1,1
+minecraft:big_dripleaf_stem,HULL,no,0,0,0,0,0,0,,,,,,,,today 4,today 4,1,1,1,1
+minecraft:birch_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:birch_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:birch_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:birch_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:birch_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:birch_leaves,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:birch_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:birch_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 500,wood,1,1,1,1
+minecraft:birch_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:birch_sapling,HULL,no,0,0,0,0,0,0,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:birch_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:birch_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:birch_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 375,today 375,1,1,1,1
+minecraft:birch_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:birch_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:birch_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:birch_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:black_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:black_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:black_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:black_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:black_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:black_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:black_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:black_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:black_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:black_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:black_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:black_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:black_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:black_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:blackstone,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 3500,basalt,1,1,1,1
+minecraft:blackstone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1750,basalt,0.5,1,1,1
+minecraft:blackstone_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2625,basalt,0.75,1,1,1
+minecraft:blackstone_wall,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1750,basalt,0.375,1,1,1
+minecraft:blast_furnace,HULL,yes,156560,117420,44140,453500,146050,0.55,,,,,,,,today 3000,today 3000,1,1,1,1
+minecraft:blue_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:blue_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:blue_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:blue_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:blue_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:blue_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:blue_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:blue_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:blue_ice,HULL,yes,145248,108936,41312,382800,124840,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:blue_orchid,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:blue_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:blue_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:blue_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:blue_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:blue_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:blue_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:bone_block,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:bookshelf,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 800,wood box,1,1,1,1
+minecraft:brain_coral,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:brain_coral_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:brain_coral_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:brain_coral_wall_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:brewing_stand,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:brick_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1000,light stuff,0.5,1,1,1
+minecraft:brick_stairs,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1500,today 1500,1,1,1,1
+minecraft:brick_wall,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1000,light stuff,0.375,1,1,1
+minecraft:bricks,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2000,stone,1,1,1,1
+minecraft:brown_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:brown_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:brown_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:brown_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:brown_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:brown_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:brown_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:brown_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:brown_mushroom,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:brown_mushroom_block,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 400,today 400,1,1,1,1
+minecraft:brown_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:brown_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:brown_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:brown_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:brown_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:brown_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:bubble_coral,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:bubble_coral_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:bubble_coral_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:bubble_coral_wall_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:budding_amethyst,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 2650,today 2650,1,1,1,1
+minecraft:cactus,HULL,yes,106464,79848,31616,140400,52120,0.55,,,,,,,,today 600,today 600,1,1,1,1
+minecraft:cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:calcite,HULL,yes,112128,84096,33032,175800,62740,0.55,,,,,,,,today 2700,today 2700,1,1,1,1
+minecraft:calibrated_sculk_sensor,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:campfire,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 600,today 600,1,1,1,1
+minecraft:candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:carrots,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:cartography_table,HULL,yes,140400,105300,40100,352500,115750,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:carved_pumpkin,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:cauldron,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 5400,iron,0.4258,1,1,1
+minecraft:cave_vines,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:cave_vines_plant,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:chain,HULL,yes,180960,135720,50240,606000,191800,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:chain_command_block,HULL,yes,1000000000,1000000000,1000000000,1000000000000,1000000000000,0.55,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:cherry_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:cherry_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:cherry_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:cherry_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:cherry_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:cherry_leaves,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:cherry_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:cherry_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 500,wood,1,1,1,1
+minecraft:cherry_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:cherry_sapling,HULL,no,0,0,0,0,0,0,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:cherry_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:cherry_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:cherry_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 375,today 375,1,1,1,1
+minecraft:cherry_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:cherry_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:cherry_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:cherry_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:chest,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,wood box,0.6699,1,1,1
+minecraft:chipped_anvil,HULL,yes,372000,279000,98000,1800000,550000,0.55,,,,,,,,today 7000,iron,0.4336,1,1,1
+minecraft:chiseled_bookshelf,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 800,wood box,1,1,1,1
+minecraft:chiseled_deepslate,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2750,basalt,1,1,1,1
+minecraft:chiseled_nether_bricks,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2000,stone,1,1,1,1
+minecraft:chiseled_polished_blackstone,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 3500,basalt,1,1,1,1
+minecraft:chiseled_quartz_block,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 2400,quartz,1,1,1,1
+minecraft:chiseled_red_sandstone,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:chiseled_sandstone,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:chiseled_stone_bricks,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:chorus_flower,HULL,yes,106464,79848,31616,140400,52120,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:chorus_plant,HULL,yes,106464,79848,31616,140400,52120,0.55,,,,,,,,today 300,today 300,1,1,1,1
+minecraft:clay,HULL,yes,109696,82272,32424,160600,58180,0.55,,,,,,,,today 1500,today 1500,1,1,1,1
+minecraft:coal_block,HULL,yes,180960,135720,50240,606000,191800,0.55,,,,,,,,today 1500,today 1500,1,1,1,1
+minecraft:coal_ore,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 2450,today 2450,1,1,1,1
+minecraft:coarse_dirt,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 1500,soil,1,1,1,1
+minecraft:cobbled_deepslate,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2750,basalt,1,1,1,1
+minecraft:cobbled_deepslate_slab,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 1375,basalt,0.5,1,1,1
+minecraft:cobbled_deepslate_stairs,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2060.25,basalt,0.75,1,1,1
+minecraft:cobbled_deepslate_wall,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 1350,basalt,0.375,1,1,1
+minecraft:cobblestone,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:cobblestone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,stone,0.5,1,1,1
+minecraft:cobblestone_stairs,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1800,stone,0.75,1,1,1
+minecraft:cobblestone_wall,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,stone,0.375,1,1,1
+minecraft:cobweb,HULL,no,0,0,0,0,0,0,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:cocoa,HULL,yes,103680,77760,30920,123000,46900,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:command_block,HULL,yes,1000000000,1000000000,1000000000,1000000000000,1000000000000,0.55,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:comparator,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:composter,HULL,yes,109696,82272,32424,160600,58180,0.55,,,,,,,,today 350,wood box,0.5078,1,1,1
+minecraft:conduit,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 750,today 750,1,1,1,1
+minecraft:copper_block,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 9000,today 9000,1,1,1,1
+minecraft:copper_ore,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 3250,today 3250,1,1,1,1
+minecraft:cornflower,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:cracked_deepslate_bricks,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2750,basalt,1,1,1,1
+minecraft:cracked_deepslate_tiles,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2750,basalt,1,1,1,1
+minecraft:cracked_nether_bricks,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2000,stone,1,1,1,1
+minecraft:cracked_polished_blackstone_bricks,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,basalt,1,1,1,1
+minecraft:cracked_stone_bricks,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:crafting_table,HULL,yes,140400,105300,40100,352500,115750,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:creeper_head,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:creeper_wall_head,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:crimson_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:crimson_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:crimson_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:crimson_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:crimson_fungus,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:crimson_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:crimson_hyphae,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:crimson_nylium,HULL,yes,106464,79848,31616,140400,52120,0.55,,,,,,,,today 1180,today 1180,1,1,1,1
+minecraft:crimson_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 500,wood,1,1,1,1
+minecraft:crimson_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:crimson_roots,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:crimson_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:crimson_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:crimson_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 375,today 375,1,1,1,1
+minecraft:crimson_stem,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:crimson_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:crimson_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:crimson_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:crying_obsidian,HULL,yes,1092000,819000,278000,6300000,1900000,0.55,,,,,,,,today 5000,basalt,1,1,1,1
+minecraft:cut_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 2250,today 2250,1,1,1,1
+minecraft:cut_copper_slab,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1125,today 1125,1,1,1,1
+minecraft:cut_copper_stairs,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1687.5,today 1687.5,1,1,1,1
+minecraft:cut_red_sandstone,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:cut_red_sandstone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,stone,0.5,1,1,1
+minecraft:cut_sandstone,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:cut_sandstone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,stone,0.5,1,1,1
+minecraft:cyan_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:cyan_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:cyan_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:cyan_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:cyan_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:cyan_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:cyan_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:cyan_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:cyan_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:cyan_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:cyan_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:cyan_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:cyan_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:cyan_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:damaged_anvil,HULL,yes,372000,279000,98000,1800000,550000,0.55,,,,,,,,today 7000,iron,0.4336,1,1,1
+minecraft:dandelion,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:dark_oak_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:dark_oak_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:dark_oak_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:dark_oak_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:dark_oak_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:dark_oak_leaves,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:dark_oak_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:dark_oak_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 500,wood,1,1,1,1
+minecraft:dark_oak_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:dark_oak_sapling,HULL,no,0,0,0,0,0,0,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:dark_oak_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:dark_oak_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:dark_oak_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 375,today 375,1,1,1,1
+minecraft:dark_oak_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:dark_oak_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:dark_oak_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:dark_oak_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:dark_prismarine,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 3000,stone,1,1,1,1
+minecraft:dark_prismarine_slab,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1500,stone,0.5,1,1,1
+minecraft:dark_prismarine_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2250,stone,0.75,1,1,1
+minecraft:daylight_detector,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 1250,today 1250,1,1,1,1
+minecraft:dead_brain_coral,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_brain_coral_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:dead_brain_coral_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_brain_coral_wall_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_bubble_coral,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_bubble_coral_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:dead_bubble_coral_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_bubble_coral_wall_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_bush,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:dead_fire_coral,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_fire_coral_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:dead_fire_coral_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_fire_coral_wall_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_horn_coral,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_horn_coral_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:dead_horn_coral_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_horn_coral_wall_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_tube_coral,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_tube_coral_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:dead_tube_coral_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:dead_tube_coral_wall_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:decorated_pot,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:deepslate,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 2900,basalt,1,1,1,1
+minecraft:deepslate_brick_slab,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 1375,basalt,0.5,1,1,1
+minecraft:deepslate_brick_stairs,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2062.5,basalt,0.75,1,1,1
+minecraft:deepslate_brick_wall,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 1350,basalt,0.375,1,1,1
+minecraft:deepslate_bricks,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2750,basalt,1,1,1,1
+minecraft:deepslate_coal_ore,HULL,yes,172480,129360,48120,553000,175900,0.55,,,,,,,,today 2715,basalt,1,1,1,1
+minecraft:deepslate_copper_ore,HULL,yes,172480,129360,48120,553000,175900,0.55,,,,,,,,today 3550,basalt,1,1,1,1
+minecraft:deepslate_diamond_ore,HULL,yes,172480,129360,48120,553000,175900,0.55,,,,,,,,today 2950,basalt,1,1,1,1
+minecraft:deepslate_emerald_ore,HULL,yes,172480,129360,48120,553000,175900,0.55,,,,,,,,today 2855,basalt,1,1,1,1
+minecraft:deepslate_gold_ore,HULL,yes,172480,129360,48120,553000,175900,0.55,,,,,,,,today 4700,basalt,1,1,1,1
+minecraft:deepslate_iron_ore,HULL,yes,172480,129360,48120,553000,175900,0.55,,,,,,,,today 3450,basalt,1,1,1,1
+minecraft:deepslate_lapis_ore,HULL,yes,172480,129360,48120,553000,175900,0.55,,,,,,,,today 2950,basalt,1,1,1,1
+minecraft:deepslate_redstone_ore,HULL,yes,172480,129360,48120,553000,175900,0.55,,,,,,,,today 2225,basalt,1,1,1,1
+minecraft:deepslate_tile_slab,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 1375,basalt,0.5,1,1,1
+minecraft:deepslate_tile_stairs,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2062.5,basalt,0.75,1,1,1
+minecraft:deepslate_tile_wall,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 1350,basalt,0.375,1,1,1
+minecraft:deepslate_tiles,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2750,basalt,1,1,1,1
+minecraft:detector_rail,HULL,no,0,0,0,0,0,0,,,,,,,,today 400,today 400,1,1,1,1
+minecraft:diamond_block,HULL,yes,180960,135720,50240,606000,191800,0.55,,,,,,,,today 3500,today 3500,1,1,1,1
+minecraft:diamond_ore,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 2700,today 2700,1,1,1,1
+minecraft:diorite,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:diorite_slab,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.5,1,1,1
+minecraft:diorite_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1875,stone,0.75,1,1,1
+minecraft:diorite_wall,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.375,1,1,1
+minecraft:dirt,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 1250,soil,1,1,1,1
+minecraft:dirt_path,HULL,yes,110496,82872,32624,165600,59680,0.55,,,,,,,,today 1150,soil,0.9375,1,1,1
+minecraft:dispenser,HULL,yes,156560,117420,44140,453500,146050,0.55,,,,,,,,today 2500,today 2500,1,1,1,1
+minecraft:dragon_egg,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 5000,today 5000,1,1,1,1
+minecraft:dragon_head,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 75,today 75,1,1,1,1
+minecraft:dragon_wall_head,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 75,today 75,1,1,1,1
+minecraft:dried_kelp_block,HULL,yes,108400,81300,32100,152500,55750,0.55,,,,,,,,today 400,today 400,1,1,1,1
+minecraft:dripstone_block,HULL,yes,124160,93120,36040,251000,85300,0.55,,,,,,,,today 2700,stone,1,1,1,1
+minecraft:dropper,HULL,yes,156560,117420,44140,453500,146050,0.55,,,,,,,,today 2500,today 2500,1,1,1,1
+minecraft:emerald_block,HULL,yes,180960,135720,50240,606000,191800,0.55,,,,,,,,today 2750,today 2750,1,1,1,1
+minecraft:emerald_ore,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 2600,today 2600,1,1,1,1
+minecraft:enchanting_table,HULL,yes,372000,279000,98000,1800000,550000,0.55,,,,,,,,today 1600,today 1600,1,1,1,1
+minecraft:end_gateway,HULL,no,0,0,0,0,0,0,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:end_portal,HULL,no,0,0,0,0,0,0,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:end_portal_frame,HULL,yes,1000000000,1000000000,1000000000,1000000000000,1000000000000,0.55,,,,,,,,today 3000,today 3000,1,1,1,1
+minecraft:end_rod,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:end_stone,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 1000,stone,1,1,1,1
+minecraft:end_stone_brick_slab,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 500,stone,0.5,1,1,1
+minecraft:end_stone_brick_stairs,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 750,stone,0.75,1,1,1
+minecraft:end_stone_brick_wall,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 500,stone,0.375,1,1,1
+minecraft:end_stone_bricks,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 1000,stone,1,1,1,1
+minecraft:ender_chest,HULL,yes,556000,417000,144000,2950000,895000,0.55,,,,,,,,today 1000,wood box,0.6699,1,1,1
+minecraft:exposed_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 9000,today 9000,1,1,1,1
+minecraft:exposed_cut_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 2250,today 2250,1,1,1,1
+minecraft:exposed_cut_copper_slab,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1125,today 1125,1,1,1,1
+minecraft:exposed_cut_copper_stairs,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1687.5,today 1687.5,1,1,1,1
+minecraft:farmland,HULL,yes,109696,82272,32424,160600,58180,0.55,,,,,,,,today 1250,soil,0.9375,1,1,1
+minecraft:fern,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:fire,HULL,no,0,0,0,0,0,0,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:fire_coral,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:fire_coral_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:fire_coral_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:fire_coral_wall_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:fletching_table,HULL,yes,140400,105300,40100,352500,115750,0.55,,,,,,,,today 900,today 900,1,1,1,1
+minecraft:flower_pot,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:flowering_azalea,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 120,today 120,1,1,1,1
+minecraft:flowering_azalea_leaves,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:frogspawn,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:frosted_ice,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:furnace,HULL,yes,156560,117420,44140,453500,146050,0.55,,,,,,,,today 2800,today 2800,1,1,1,1
+minecraft:gilded_blackstone,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 3600,basalt,1,1,1,1
+minecraft:glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:glow_lichen,HULL,no,0,0,0,0,0,0,,,,,,,,today 1,today 1,1,1,1,1
+minecraft:glowstone,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 1000,stone,1,1,1,1
+minecraft:gold_block,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 19300,today 19300,1,1,1,1
+minecraft:gold_ore,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 4450,today 4450,1,1,1,1
+minecraft:granite,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:granite_slab,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.5,1,1,1
+minecraft:granite_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1875,stone,0.75,1,1,1
+minecraft:granite_wall,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.375,1,1,1
+minecraft:grass,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:grass_block,HULL,yes,109696,82272,32424,160600,58180,0.55,,,,,,,,today 1250,soil,1,1,1,1
+minecraft:gravel,HULL,yes,109696,82272,32424,160600,58180,0.55,,,,,,,,today 1500,sand,1,1,1,1
+minecraft:gray_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:gray_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:gray_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:gray_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:gray_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:gray_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:gray_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:gray_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:gray_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:gray_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:gray_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:gray_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:gray_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:gray_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:green_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:green_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:green_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:green_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:green_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:green_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:green_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:green_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:green_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:green_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:green_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:green_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:green_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:green_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:grindstone,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1500,stone,0.3438,1,1,1
+minecraft:hanging_roots,HULL,no,0,0,0,0,0,0,,,,,,,,today 4,today 4,1,1,1,1
+minecraft:hay_block,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:heavy_weighted_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:honey_block,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:honeycomb_block,HULL,yes,109696,82272,32424,160600,58180,0.55,,,,,,,,today 900,today 900,1,1,1,1
+minecraft:hopper,HULL,yes,148768,111576,42192,404800,131440,0.55,,,,,,,,today 1000,today 1000,1,1,1,1
+minecraft:horn_coral,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:horn_coral_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:horn_coral_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:horn_coral_wall_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:ice,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:infested_chiseled_stone_bricks,HULL,yes,112128,84096,33032,175800,62740,0.55,,,,,,,,today 2750,stone,1,1,1,1
+minecraft:infested_cobblestone,HULL,yes,116128,87096,34032,200800,70240,0.55,,,,,,,,today 2750,stone,1,1,1,1
+minecraft:infested_cracked_stone_bricks,HULL,yes,112128,84096,33032,175800,62740,0.55,,,,,,,,today 2750,stone,1,1,1,1
+minecraft:infested_deepslate,HULL,yes,124128,93096,36032,250800,85240,0.55,,,,,,,,today 3050,basalt,1,1,1,1
+minecraft:infested_mossy_stone_bricks,HULL,yes,112128,84096,33032,175800,62740,0.55,,,,,,,,today 2750,stone,1,1,1,1
+minecraft:infested_stone,HULL,yes,112128,84096,33032,175800,62740,0.55,,,,,,,,today 2750,stone,1,1,1,1
+minecraft:infested_stone_bricks,HULL,yes,112128,84096,33032,175800,62740,0.55,,,,,,,,today 2750,stone,1,1,1,1
+minecraft:iron_bars,HULL,yes,180960,135720,50240,606000,191800,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:iron_block,HULL,yes,180960,135720,50240,606000,191800,0.55,,,,,,,,today 7850,iron,1,1,1,1
+minecraft:iron_door,HULL,yes,180800,135600,50200,605000,191500,0.55,,,,,,,,today 750,wood,0.1875,1,1,1
+minecraft:iron_ore,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 3150,today 3150,1,1,1,1
+minecraft:iron_trapdoor,HULL,yes,180800,135600,50200,605000,191500,0.55,,,,,,,,today 1000,wood,0.1875,1,1,1
+minecraft:jack_o_lantern,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 105,today 105,1,1,1,1
+minecraft:jigsaw,HULL,yes,1000000000,1000000000,1000000000,1000000000000,1000000000000,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:jukebox,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:jungle_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:jungle_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:jungle_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:jungle_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:jungle_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:jungle_leaves,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:jungle_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:jungle_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 500,wood,1,1,1,1
+minecraft:jungle_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:jungle_sapling,HULL,no,0,0,0,0,0,0,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:jungle_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:jungle_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:jungle_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 375,today 375,1,1,1,1
+minecraft:jungle_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:jungle_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:jungle_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:jungle_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:kelp,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:kelp_plant,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:ladder,HULL,yes,106464,79848,31616,140400,52120,0.55,,,,,,,,today 50,wood,0.1875,1,1,1
+minecraft:lantern,HULL,yes,156560,117420,44140,453500,146050,0.55,,,,,,,,today 25,today 25,1,1,1,1
+minecraft:lapis_block,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 2750,today 2750,1,1,1,1
+minecraft:lapis_ore,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 2700,today 2700,1,1,1,1
+minecraft:large_amethyst_bud,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 600,today 600,1,1,1,1
+minecraft:large_fern,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:lava_cauldron,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 1000,iron,0.4258,1,1,1
+minecraft:lectern,HULL,yes,140400,105300,40100,352500,115750,0.55,,,,,,,,today 150,wood box,0.3125,1,1,1
+minecraft:lever,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:light,HULL,no,0,0,0,0,0,0,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:light_blue_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:light_blue_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:light_blue_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:light_blue_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:light_blue_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:light_blue_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:light_blue_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:light_blue_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:light_blue_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:light_blue_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:light_blue_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:light_blue_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:light_blue_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:light_blue_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:light_gray_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:light_gray_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:light_gray_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:light_gray_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:light_gray_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:light_gray_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:light_gray_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:light_gray_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:light_gray_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:light_gray_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:light_gray_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:light_gray_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:light_gray_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:light_gray_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:light_weighted_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:lightning_rod,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1800,today 1800,1,1,1,1
+minecraft:lilac,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:lily_of_the_valley,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:lily_pad,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:lime_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:lime_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:lime_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:lime_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:lime_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:lime_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:lime_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:lime_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:lime_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:lime_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:lime_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:lime_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:lime_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:lime_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:lodestone,HULL,yes,156560,117420,44140,453500,146050,0.55,,,,,,,,today 4450,stone,1,1,1,1
+minecraft:loom,HULL,yes,140400,105300,40100,352500,115750,0.55,,,,,,,,today 400,wood box,1,1,1,1
+minecraft:magenta_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:magenta_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:magenta_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:magenta_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:magenta_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:magenta_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:magenta_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:magenta_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:magenta_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:magenta_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:magenta_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:magenta_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:magenta_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:magenta_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:magma_block,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 3000,today 3000,1,1,1,1
+minecraft:mangrove_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:mangrove_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:mangrove_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:mangrove_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:mangrove_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:mangrove_leaves,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:mangrove_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:mangrove_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 500,wood,1,1,1,1
+minecraft:mangrove_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:mangrove_propagule,HULL,no,0,0,0,0,0,0,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:mangrove_roots,HULL,yes,111312,83484,32828,170700,61210,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:mangrove_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:mangrove_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:mangrove_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 375,today 375,1,1,1,1
+minecraft:mangrove_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:mangrove_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:mangrove_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:mangrove_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:medium_amethyst_bud,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 300,today 300,1,1,1,1
+minecraft:melon,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:melon_stem,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:moss_block,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 250,soil,1,1,1,1
+minecraft:moss_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 15,soil,0.0625,1,1,1
+minecraft:mossy_cobblestone,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:mossy_cobblestone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,stone,0.5,1,1,1
+minecraft:mossy_cobblestone_stairs,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1800,stone,0.75,1,1,1
+minecraft:mossy_cobblestone_wall,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,stone,0.375,1,1,1
+minecraft:mossy_stone_brick_slab,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.5,1,1,1
+minecraft:mossy_stone_brick_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1875,stone,0.75,1,1,1
+minecraft:mossy_stone_brick_wall,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.375,1,1,1
+minecraft:mossy_stone_bricks,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:mud,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 1250,today 1250,1,1,1,1
+minecraft:mud_brick_slab,HULL,yes,124480,93360,36120,253000,85900,0.55,,,,,,,,today 750,today 750,1,1,1,1
+minecraft:mud_brick_stairs,HULL,yes,124480,93360,36120,253000,85900,0.55,,,,,,,,today 1120.5,today 1120.5,1,1,1,1
+minecraft:mud_brick_wall,HULL,yes,124480,93360,36120,253000,85900,0.55,,,,,,,,today 750,today 750,1,1,1,1
+minecraft:mud_bricks,HULL,yes,124480,93360,36120,253000,85900,0.55,,,,,,,,today 1500,stone,1,1,1,1
+minecraft:muddy_mangrove_roots,HULL,yes,111312,83484,32828,170700,61210,0.55,,,,,,,,today 1500,today 1500,1,1,1,1
+minecraft:mushroom_stem,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 600,today 600,1,1,1,1
+minecraft:mycelium,HULL,yes,109696,82272,32424,160600,58180,0.55,,,,,,,,today 1250,today 1250,1,1,1,1
+minecraft:nether_brick_fence,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 500,wood,0.0938,1,1,1
+minecraft:nether_brick_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1000,light stuff,0.5,1,1,1
+minecraft:nether_brick_stairs,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1500,today 1500,1,1,1,1
+minecraft:nether_brick_wall,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1000,light stuff,0.375,1,1,1
+minecraft:nether_bricks,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2000,stone,1,1,1,1
+minecraft:nether_gold_ore,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 2250,today 2250,1,1,1,1
+minecraft:nether_portal,HULL,no,0,0,0,0,0,0,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:nether_quartz_ore,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 1500,quartz,1,1,1,1
+minecraft:nether_sprouts,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:nether_wart,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:nether_wart_block,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 600,today 600,1,1,1,1
+minecraft:netherite_block,HULL,yes,1092000,819000,278000,6300000,1900000,0.55,,,,,,,,today 89680,today 89680,1,1,1,1
+minecraft:netherrack,HULL,yes,106464,79848,31616,140400,52120,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:note_block,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 1000,wood,1,1,1,1
+minecraft:oak_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:oak_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:oak_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:oak_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:oak_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:oak_leaves,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:oak_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:oak_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 500,wood,1,1,1,1
+minecraft:oak_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:oak_sapling,HULL,no,0,0,0,0,0,0,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:oak_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:oak_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:oak_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 375,today 375,1,1,1,1
+minecraft:oak_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:oak_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:oak_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:oak_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:observer,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 2500,today 2500,1,1,1,1
+minecraft:obsidian,HULL,yes,1092000,819000,278000,6300000,1900000,0.55,,,,,,,,today 5000,basalt,1,1,1,1
+minecraft:ochre_froglight,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:orange_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:orange_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:orange_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:orange_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:orange_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:orange_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:orange_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:orange_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:orange_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:orange_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:orange_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:orange_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:orange_tulip,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:orange_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:orange_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:oxeye_daisy,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:oxidized_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 9000,today 9000,1,1,1,1
+minecraft:oxidized_cut_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 2250,today 2250,1,1,1,1
+minecraft:oxidized_cut_copper_slab,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1125,today 1125,1,1,1,1
+minecraft:oxidized_cut_copper_stairs,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1687.5,today 1687.5,1,1,1,1
+minecraft:packed_ice,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 900,today 900,1,1,1,1
+minecraft:packed_mud,HULL,yes,116480,87360,34120,203000,70900,0.55,,,,,,,,today 1500,today 1500,1,1,1,1
+minecraft:pearlescent_froglight,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:peony,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:petrified_oak_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1000,light stuff,0.5,1,1,1
+minecraft:piglin_head,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:piglin_wall_head,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:pink_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:pink_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:pink_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:pink_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:pink_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:pink_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:pink_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:pink_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:pink_petals,HULL,no,0,0,0,0,0,0,,,,,,,,today 1,today 1,1,1,1,1
+minecraft:pink_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:pink_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:pink_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:pink_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:pink_tulip,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:pink_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:pink_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:piston,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 2500,today 2500,1,1,1,1
+minecraft:piston_head,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 1,today 1,1,1,1,1
+minecraft:pitcher_crop,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:pitcher_plant,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:player_head,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:player_wall_head,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:podzol,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 1250,soil,1,1,1,1
+minecraft:pointed_dripstone,HULL,yes,124480,93360,36120,253000,85900,0.55,,,,,,,,today 1900,stone,0.0967,1,1,1
+minecraft:polished_andesite,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:polished_andesite_slab,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.5,1,1,1
+minecraft:polished_andesite_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1875,stone,0.75,1,1,1
+minecraft:polished_basalt,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 3000,basalt,1,1,1,1
+minecraft:polished_blackstone,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 3500,basalt,1,1,1,1
+minecraft:polished_blackstone_brick_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1750,basalt,0.5,1,1,1
+minecraft:polished_blackstone_brick_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2625,basalt,0.75,1,1,1
+minecraft:polished_blackstone_brick_wall,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1750,basalt,0.375,1,1,1
+minecraft:polished_blackstone_bricks,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,basalt,1,1,1,1
+minecraft:polished_blackstone_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 40,today 40,1,1,1,1
+minecraft:polished_blackstone_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:polished_blackstone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1750,basalt,0.5,1,1,1
+minecraft:polished_blackstone_stairs,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2625,basalt,0.75,1,1,1
+minecraft:polished_blackstone_wall,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1750,basalt,0.375,1,1,1
+minecraft:polished_deepslate,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2750,basalt,1,1,1,1
+minecraft:polished_deepslate_slab,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 1375,basalt,0.5,1,1,1
+minecraft:polished_deepslate_stairs,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 2062.5,basalt,0.75,1,1,1
+minecraft:polished_deepslate_wall,HULL,yes,156960,117720,44240,456000,146800,0.55,,,,,,,,today 1350,basalt,0.375,1,1,1
+minecraft:polished_diorite,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:polished_diorite_slab,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.5,1,1,1
+minecraft:polished_diorite_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1875,stone,0.75,1,1,1
+minecraft:polished_granite,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:polished_granite_slab,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.5,1,1,1
+minecraft:polished_granite_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1875,stone,0.75,1,1,1
+minecraft:poppy,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:potatoes,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:potted_acacia_sapling,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_allium,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_azalea_bush,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_azure_bluet,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_bamboo,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_birch_sapling,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_blue_orchid,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_brown_mushroom,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_cactus,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_cherry_sapling,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_cornflower,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_crimson_fungus,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_crimson_roots,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_dandelion,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_dark_oak_sapling,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_dead_bush,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_fern,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_flowering_azalea_bush,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_jungle_sapling,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_lily_of_the_valley,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_mangrove_propagule,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_oak_sapling,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_orange_tulip,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_oxeye_daisy,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_pink_tulip,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_poppy,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_red_mushroom,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_red_tulip,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_spruce_sapling,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_torchflower,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_warped_fungus,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_warped_roots,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_white_tulip,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:potted_wither_rose,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:powder_snow,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:powder_snow_cauldron,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 1000,iron,0.4258,1,1,1
+minecraft:powered_rail,HULL,no,0,0,0,0,0,0,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:prismarine,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2000,stone,1,1,1,1
+minecraft:prismarine_brick_slab,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1500,stone,0.5,1,1,1
+minecraft:prismarine_brick_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2250,stone,0.75,1,1,1
+minecraft:prismarine_bricks,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 3000,stone,1,1,1,1
+minecraft:prismarine_slab,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1000,stone,0.5,1,1,1
+minecraft:prismarine_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1500,stone,0.75,1,1,1
+minecraft:prismarine_wall,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1000,stone,0.375,1,1,1
+minecraft:pumpkin,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:pumpkin_stem,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:purple_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:purple_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:purple_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:purple_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:purple_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:purple_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:purple_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:purple_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:purple_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:purple_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:purple_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:purple_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:purple_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:purple_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:purpur_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:purpur_pillar,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:purpur_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:purpur_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 75,today 75,1,1,1,1
+minecraft:quartz_block,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 2400,quartz,1,1,1,1
+minecraft:quartz_bricks,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 2400,quartz,1,1,1,1
+minecraft:quartz_pillar,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 2400,quartz,1,1,1,1
+minecraft:quartz_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,quartz,0.5,1,1,1
+minecraft:quartz_stairs,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 1800,quartz,0.75,1,1,1
+minecraft:rail,HULL,no,0,0,0,0,0,0,,,,,,,,today 350,today 350,1,1,1,1
+minecraft:raw_copper_block,HULL,yes,180960,135720,50240,606000,191800,0.55,,,,,,,,today 9000,today 9000,1,1,1,1
+minecraft:raw_gold_block,HULL,yes,180960,135720,50240,606000,191800,0.55,,,,,,,,today 19300,today 19300,1,1,1,1
+minecraft:raw_iron_block,HULL,yes,180960,135720,50240,606000,191800,0.55,,,,,,,,today 7850,iron,1,1,1,1
+minecraft:red_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:red_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:red_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:red_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:red_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:red_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:red_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:red_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:red_mushroom,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:red_mushroom_block,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 400,today 400,1,1,1,1
+minecraft:red_nether_brick_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1000,light stuff,0.5,1,1,1
+minecraft:red_nether_brick_stairs,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1500,today 1500,1,1,1,1
+minecraft:red_nether_brick_wall,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1000,light stuff,0.375,1,1,1
+minecraft:red_nether_bricks,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2000,stone,1,1,1,1
+minecraft:red_sand,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 1500,sand,1,1,1,1
+minecraft:red_sandstone,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:red_sandstone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,stone,0.5,1,1,1
+minecraft:red_sandstone_stairs,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 1800,stone,0.75,1,1,1
+minecraft:red_sandstone_wall,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 1200,stone,0.375,1,1,1
+minecraft:red_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:red_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:red_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:red_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:red_tulip,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:red_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:red_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:redstone_block,HULL,yes,180960,135720,50240,606000,191800,0.55,,,,,,,,today 3000,stone,1,1,1,1
+minecraft:redstone_lamp,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 1250,stone,1,1,1,1
+minecraft:redstone_ore,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 1950,stone,1,1,1,1
+minecraft:redstone_torch,HULL,no,0,0,0,0,0,0,,,,,,,,today 5,today 5,1,1,1,1
+minecraft:redstone_wall_torch,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:redstone_wire,HULL,no,0,0,0,0,0,0,,,,,,,,today 5,today 5,1,1,1,1
+minecraft:reinforced_deepslate,HULL,yes,1092000,819000,278000,6300000,1900000,0.55,,,,,,,,today 4000,basalt,1,1,1,1
+minecraft:repeater,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:repeating_command_block,HULL,yes,1000000000,1000000000,1000000000,1000000000000,1000000000000,0.55,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:respawn_anchor,HULL,yes,1092000,819000,278000,6300000,1900000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:rooted_dirt,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 1200,soil,1,1,1,1
+minecraft:rose_bush,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:sand,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 1500,sand,1,1,1,1
+minecraft:sandstone,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:sandstone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,stone,0.5,1,1,1
+minecraft:sandstone_stairs,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 1800,stone,0.75,1,1,1
+minecraft:sandstone_wall,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 1200,stone,0.375,1,1,1
+minecraft:scaffolding,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:sculk,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:sculk_catalyst,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:sculk_sensor,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 1000,light stuff,0.5,1,1,1
+minecraft:sculk_shrieker,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:sculk_vein,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:sea_lantern,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2500,today 2500,1,1,1,1
+minecraft:sea_pickle,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:seagrass,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:shroomlight,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:skeleton_skull,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 25,today 25,1,1,1,1
+minecraft:skeleton_wall_skull,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 25,today 25,1,1,1,1
+minecraft:slime_block,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:small_amethyst_bud,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:small_dripleaf,HULL,no,0,0,0,0,0,0,,,,,,,,today 3,today 3,1,1,1,1
+minecraft:smithing_table,HULL,yes,140400,105300,40100,352500,115750,0.55,,,,,,,,today 1800,today 1800,1,1,1,1
+minecraft:smoker,HULL,yes,156560,117420,44140,453500,146050,0.55,,,,,,,,today 2800,today 2800,1,1,1,1
+minecraft:smooth_basalt,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 3000,basalt,1,1,1,1
+minecraft:smooth_quartz,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2400,quartz,1,1,1,1
+minecraft:smooth_quartz_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,quartz,0.5,1,1,1
+minecraft:smooth_quartz_stairs,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1800,quartz,0.75,1,1,1
+minecraft:smooth_red_sandstone,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:smooth_red_sandstone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,stone,0.5,1,1,1
+minecraft:smooth_red_sandstone_stairs,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1800,stone,0.75,1,1,1
+minecraft:smooth_sandstone,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:smooth_sandstone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1200,stone,0.5,1,1,1
+minecraft:smooth_sandstone_stairs,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1800,stone,0.75,1,1,1
+minecraft:smooth_stone,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:smooth_stone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1250,stone,0.5,1,1,1
+minecraft:sniffer_egg,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 950,today 950,1,1,1,1
+minecraft:snow,HULL,no,0,0,0,0,0,0,,,,,,,,today 25,today 25,1,1,1,1
+minecraft:snow_block,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:soul_campfire,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 600,today 600,1,1,1,1
+minecraft:soul_fire,HULL,no,0,0,0,0,0,0,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:soul_lantern,HULL,yes,156560,117420,44140,453500,146050,0.55,,,,,,,,today 25,today 25,1,1,1,1
+minecraft:soul_sand,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 1000,sand,0.875,1,1,1
+minecraft:soul_soil,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:soul_torch,HULL,no,0,0,0,0,0,0,,,,,,,,today 5,today 5,1,1,1,1
+minecraft:soul_wall_torch,HULL,no,0,0,0,0,0,0,,,,,,,,today 5,today 5,1,1,1,1
+minecraft:spawner,HULL,yes,180800,135600,50200,605000,191500,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:sponge,HULL,yes,109696,82272,32424,160600,58180,0.55,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:spore_blossom,HULL,no,0,0,0,0,0,0,,,,,,,,today 12,today 12,1,1,1,1
+minecraft:spruce_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:spruce_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:spruce_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:spruce_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:spruce_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:spruce_leaves,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:spruce_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:spruce_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 500,wood,1,1,1,1
+minecraft:spruce_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:spruce_sapling,HULL,no,0,0,0,0,0,0,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:spruce_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:spruce_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:spruce_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 375,today 375,1,1,1,1
+minecraft:spruce_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:spruce_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:spruce_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:spruce_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:sticky_piston,HULL,yes,124240,93180,36060,251500,85450,0.55,,,,,,,,today 2500,today 2500,1,1,1,1
+minecraft:stone,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:stone_brick_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1250,stone,0.5,1,1,1
+minecraft:stone_brick_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1875,stone,0.75,1,1,1
+minecraft:stone_brick_wall,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1250,stone,0.375,1,1,1
+minecraft:stone_bricks,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:stone_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:stone_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:stone_slab,HULL,yes,132960,99720,38240,306000,101800,0.55,,,,,,,,today 1250,stone,0.5,1,1,1
+minecraft:stone_stairs,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1875,stone,0.75,1,1,1
+minecraft:stonecutter,HULL,yes,156560,117420,44140,453500,146050,0.55,,,,,,,,today 2000,stone,0.5625,1,1,1
+minecraft:stripped_acacia_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_acacia_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_bamboo_block,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:stripped_birch_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_birch_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_cherry_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_cherry_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_crimson_hyphae,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:stripped_crimson_stem,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:stripped_dark_oak_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_dark_oak_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_jungle_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_jungle_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_mangrove_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_mangrove_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_oak_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_oak_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_spruce_log,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_spruce_wood,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,wood,1,1,1,1
+minecraft:stripped_warped_hyphae,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:stripped_warped_stem,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:structure_block,HULL,yes,1000000000,1000000000,1000000000,1000000000000,1000000000000,0.55,,,,,,,,today 0.1,today 0.1,1,1,1,1
+minecraft:structure_void,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:sugar_cane,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:sunflower,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:suspicious_gravel,HULL,yes,104048,78036,31012,125300,47590,0.55,,,,,,,,today 1600,sand,1,1,1,1
+minecraft:suspicious_sand,HULL,yes,104048,78036,31012,125300,47590,0.55,,,,,,,,today 1600,sand,1,1,1,1
+minecraft:sweet_berry_bush,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:tall_grass,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:tall_seagrass,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:target,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 200,today 200,1,1,1,1
+minecraft:terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:tinted_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2200,glass,1,1,1,1
+minecraft:tnt,HULL,yes,100000,75000,30000,100000,40000,0.55,,,,,,,,today 1250,today 1250,1,1,1,1
+minecraft:torch,HULL,no,0,0,0,0,0,0,,,,,,,,today 5,today 5,1,1,1,1
+minecraft:torchflower,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:torchflower_crop,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:trapped_chest,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1050,wood box,0.6699,1,1,1
+minecraft:tripwire,HULL,no,0,0,0,0,0,0,,,,,,,,today 1,today 1,1,1,1,1
+minecraft:tripwire_hook,HULL,no,0,0,0,0,0,0,,,,,,,,today 5,today 5,1,1,1,1
+minecraft:tube_coral,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:tube_coral_block,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 150,today 150,1,1,1,1
+minecraft:tube_coral_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:tube_coral_wall_fan,HULL,no,0,0,0,0,0,0,,,,,,,,today 1000,light stuff,0,1,1,1
+minecraft:tuff,HULL,yes,124960,93720,36240,256000,86800,0.55,,,,,,,,today 1800,today 1800,1,1,1,1
+minecraft:turtle_egg,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:twisting_vines,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:twisting_vines_plant,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:verdant_froglight,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:vine,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:wall_torch,HULL,no,0,0,0,0,0,0,,,,,,,,today 5,today 5,1,1,1,1
+minecraft:warped_button,HULL,no,0,0,0,0,0,0,,,,,,,,today 2.5,today 2.5,1,1,1,1
+minecraft:warped_door,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:warped_fence,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.0938,1,1,1
+minecraft:warped_fence_gate,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 100,wood,0.375,1,1,1
+minecraft:warped_fungus,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:warped_hanging_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 100,today 100,1,1,1,1
+minecraft:warped_hyphae,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:warped_nylium,HULL,yes,106464,79848,31616,140400,52120,0.55,,,,,,,,today 1180,today 1180,1,1,1,1
+minecraft:warped_planks,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 500,wood,1,1,1,1
+minecraft:warped_pressure_plate,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:warped_roots,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:warped_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:warped_slab,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:warped_stairs,HULL,yes,132480,99360,38120,303000,100900,0.55,,,,,,,,today 375,today 375,1,1,1,1
+minecraft:warped_stem,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 800,today 800,1,1,1,1
+minecraft:warped_trapdoor,HULL,yes,148480,111360,42120,403000,130900,0.55,,,,,,,,today 100,wood,0.1875,1,1,1
+minecraft:warped_wall_hanging_sign,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 100,wood,0.0313,1,1,1
+minecraft:warped_wall_sign,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:warped_wart_block,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 600,today 600,1,1,1,1
+minecraft:water_cauldron,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 5900,iron,0.4258,1,1,1
+minecraft:waxed_copper_block,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 9000,today 9000,1,1,1,1
+minecraft:waxed_cut_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 2250,today 2250,1,1,1,1
+minecraft:waxed_cut_copper_slab,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1125,today 1125,1,1,1,1
+minecraft:waxed_cut_copper_stairs,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1687.5,today 1687.5,1,1,1,1
+minecraft:waxed_exposed_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 9000,today 9000,1,1,1,1
+minecraft:waxed_exposed_cut_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 2250,today 2250,1,1,1,1
+minecraft:waxed_exposed_cut_copper_slab,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1125,today 1125,1,1,1,1
+minecraft:waxed_exposed_cut_copper_stairs,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1687.5,today 1687.5,1,1,1,1
+minecraft:waxed_oxidized_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 9000,today 9000,1,1,1,1
+minecraft:waxed_oxidized_cut_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 2250,today 2250,1,1,1,1
+minecraft:waxed_oxidized_cut_copper_slab,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1125,today 1125,1,1,1,1
+minecraft:waxed_oxidized_cut_copper_stairs,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1687.5,today 1687.5,1,1,1,1
+minecraft:waxed_weathered_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 9000,today 9000,1,1,1,1
+minecraft:waxed_weathered_cut_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 2250,today 2250,1,1,1,1
+minecraft:waxed_weathered_cut_copper_slab,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1125,today 1125,1,1,1,1
+minecraft:waxed_weathered_cut_copper_stairs,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1687.5,today 1687.5,1,1,1,1
+minecraft:weathered_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 9000,today 9000,1,1,1,1
+minecraft:weathered_cut_copper,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 2250,today 2250,1,1,1,1
+minecraft:weathered_cut_copper_slab,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1125,today 1125,1,1,1,1
+minecraft:weathered_cut_copper_stairs,HULL,yes,148960,111720,42240,406000,131800,0.55,,,,,,,,today 1687.5,today 1687.5,1,1,1,1
+minecraft:weeping_vines,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:weeping_vines_plant,HULL,no,0,0,0,0,0,0,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:wet_sponge,HULL,yes,109696,82272,32424,160600,58180,0.55,,,,,,,,today 1150,today 1150,1,1,1,1
+minecraft:wheat,HULL,no,0,0,0,0,0,0,,,,,,,,today 20,today 20,1,1,1,1
+minecraft:white_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:white_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:white_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:white_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:white_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:white_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:white_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:white_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:white_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:white_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:white_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:white_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:white_tulip,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:white_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:white_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:wither_rose,HULL,no,0,0,0,0,0,0,,,,,,,,today 10,today 10,1,1,1,1
+minecraft:wither_skeleton_skull,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 25,today 25,1,1,1,1
+minecraft:wither_skeleton_wall_skull,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 25,today 25,1,1,1,1
+minecraft:yellow_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:yellow_bed,HULL,yes,103232,77424,30808,120200,46060,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:yellow_candle,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 2,today 2,1,1,1,1
+minecraft:yellow_candle_cake,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 60,today 60,1,1,1,1
+minecraft:yellow_carpet,HULL,yes,101616,76212,30404,110100,43030,0.55,,,,,,,,today 1000,light stuff,0.0625,1,1,1
+minecraft:yellow_concrete,HULL,yes,129088,96816,37272,281800,94540,0.55,,,,,,,,today 2400,concrete,1,1,1,1
+minecraft:yellow_concrete_powder,HULL,yes,108080,81060,32020,150500,55150,0.55,,,,,,,,today 2200,concrete,1,1,1,1
+minecraft:yellow_glazed_terracotta,HULL,yes,122624,91968,35656,241400,82420,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:yellow_shulker_box,HULL,yes,132320,99240,38080,302000,100600,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:yellow_stained_glass,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 2000,glass,1,1,1,1
+minecraft:yellow_stained_glass_pane,HULL,yes,104848,78636,31212,130300,49090,0.55,,,,,,,,today 250,glass,0.0156,1,1,1
+minecraft:yellow_terracotta,HULL,yes,120672,90504,35168,229200,78760,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:yellow_wall_banner,HULL,no,0,0,0,0,0,0,,,,,,,,today 30,today 30,1,1,1,1
+minecraft:yellow_wool,HULL,yes,112928,84696,33232,180800,64240,0.55,,,,,,,,today 500,today 500,1,1,1,1
+minecraft:zombie_head,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:zombie_wall_head,HULL,yes,116160,87120,34040,201000,70300,0.55,,,,,,,,today 50,today 50,1,1,1,1
+minecraft:dirt,GROUND,yes,108080,81060,32020,300000,120000,0.55,,,,,,,,today 1250,soil,1,1,1,1
+minecraft:coarse_dirt,GROUND,yes,108080,81060,32020,300000,120000,0.55,,,,,,,,today 1500,soil,1,1,1,1
+minecraft:rooted_dirt,GROUND,yes,108080,81060,32020,300000,120000,0.55,,,,,,,,today 1200,soil,1,1,1,1
+minecraft:grass_block,GROUND,yes,109696,82272,32424,300000,120000,0.55,,,,,,,,today 1250,soil,1,1,1,1
+minecraft:podzol,GROUND,yes,108080,81060,32020,300000,120000,0.55,,,,,,,,today 1250,soil,1,1,1,1
+minecraft:mycelium,GROUND,yes,109696,82272,32424,300000,120000,0.55,,,,,,,,today 1250,today 1250,1,1,1,1
+minecraft:farmland,GROUND,yes,109696,82272,32424,300000,120000,0.55,,,,,,,,today 1250,soil,0.9375,1,1,1
+minecraft:dirt_path,GROUND,yes,110496,82872,32624,300000,120000,0.55,,,,,,,,today 1150,soil,0.9375,1,1,1
+minecraft:mud,GROUND,yes,108080,81060,32020,300000,120000,0.55,,,,,,,,today 1250,today 1250,1,1,1,1
+minecraft:muddy_mangrove_roots,GROUND,yes,111312,83484,32828,300000,120000,0.55,,,,,,,,today 1500,today 1500,1,1,1,1
+minecraft:clay,GROUND,yes,109696,82272,32424,300000,120000,0.55,,,,,,,,today 1500,today 1500,1,1,1,1
+minecraft:moss_block,GROUND,yes,101616,76212,30404,300000,120000,0.55,,,,,,,,today 250,soil,1,1,1,1
+minecraft:soul_sand,GROUND,yes,108080,81060,32020,300000,120000,0.55,,,,,,,,today 1000,sand,0.875,1,1,1
+minecraft:soul_soil,GROUND,yes,108080,81060,32020,300000,120000,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:snow_block,GROUND,yes,103232,77424,30808,300000,120000,0.55,,,,,,,,today 250,today 250,1,1,1,1
+minecraft:sand,GROUND,yes,108080,81060,32020,300000,120000,0.55,,,,,,,,today 1500,sand,1,1,1,1
+minecraft:red_sand,GROUND,yes,108080,81060,32020,300000,120000,0.55,,,,,,,,today 1500,sand,1,1,1,1
+minecraft:gravel,GROUND,yes,109696,82272,32424,300000,120000,0.55,,,,,,,,today 1500,sand,1,1,1,1
+minecraft:suspicious_sand,GROUND,yes,104048,78036,31012,300000,120000,0.55,,,,,,,,today 1600,sand,1,1,1,1
+minecraft:suspicious_gravel,GROUND,yes,104048,78036,31012,300000,120000,0.55,,,,,,,,today 1600,sand,1,1,1,1
+minecraft:crimson_nylium,GROUND,yes,106464,79848,31616,300000,120000,0.55,,,,,,,,today 1180,today 1180,1,1,1,1
+minecraft:warped_nylium,GROUND,yes,106464,79848,31616,300000,120000,0.55,,,,,,,,today 1180,today 1180,1,1,1,1
+minecraft:netherrack,GROUND,yes,106464,79848,31616,300000,120000,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:amethyst_block,GROUND,yes,124240,93180,36060,8000000,3200000,0.55,,,,,,,,today 2650,today 2650,1,1,1,1
+minecraft:andesite,GROUND,yes,124960,93720,36240,8000000,3200000,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:basalt,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 3000,basalt,1,1,1,1
+minecraft:black_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:blackstone,GROUND,yes,124960,93720,36240,8000000,3200000,0.55,,,,,,,,today 3500,basalt,1,1,1,1
+minecraft:blue_ice,GROUND,yes,145248,108936,41312,8000000,3200000,0.55,,,,,,,,today 1000,light stuff,1,1,1,1
+minecraft:blue_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:brown_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:budding_amethyst,GROUND,yes,124240,93180,36060,8000000,3200000,0.55,,,,,,,,today 2650,today 2650,1,1,1,1
+minecraft:calcite,GROUND,yes,112128,84096,33032,8000000,3200000,0.55,,,,,,,,today 2700,today 2700,1,1,1,1
+minecraft:coal_ore,GROUND,yes,148480,111360,42120,8000000,3200000,0.55,,,,,,,,today 2450,today 2450,1,1,1,1
+minecraft:cobbled_deepslate,GROUND,yes,156960,117720,44240,8000000,3200000,0.55,,,,,,,,today 2750,basalt,1,1,1,1
+minecraft:cobblestone,GROUND,yes,132960,99720,38240,8000000,3200000,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:copper_ore,GROUND,yes,148480,111360,42120,8000000,3200000,0.55,,,,,,,,today 3250,today 3250,1,1,1,1
+minecraft:cyan_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:deepslate,GROUND,yes,148960,111720,42240,8000000,3200000,0.55,,,,,,,,today 2900,basalt,1,1,1,1
+minecraft:deepslate_coal_ore,GROUND,yes,172480,129360,48120,8000000,3200000,0.55,,,,,,,,today 2715,basalt,1,1,1,1
+minecraft:deepslate_copper_ore,GROUND,yes,172480,129360,48120,8000000,3200000,0.55,,,,,,,,today 3550,basalt,1,1,1,1
+minecraft:deepslate_diamond_ore,GROUND,yes,172480,129360,48120,8000000,3200000,0.55,,,,,,,,today 2950,basalt,1,1,1,1
+minecraft:deepslate_emerald_ore,GROUND,yes,172480,129360,48120,8000000,3200000,0.55,,,,,,,,today 2855,basalt,1,1,1,1
+minecraft:deepslate_gold_ore,GROUND,yes,172480,129360,48120,8000000,3200000,0.55,,,,,,,,today 4700,basalt,1,1,1,1
+minecraft:deepslate_iron_ore,GROUND,yes,172480,129360,48120,8000000,3200000,0.55,,,,,,,,today 3450,basalt,1,1,1,1
+minecraft:deepslate_lapis_ore,GROUND,yes,172480,129360,48120,8000000,3200000,0.55,,,,,,,,today 2950,basalt,1,1,1,1
+minecraft:deepslate_redstone_ore,GROUND,yes,172480,129360,48120,8000000,3200000,0.55,,,,,,,,today 2225,basalt,1,1,1,1
+minecraft:diamond_ore,GROUND,yes,148480,111360,42120,8000000,3200000,0.55,,,,,,,,today 2700,today 2700,1,1,1,1
+minecraft:diorite,GROUND,yes,124960,93720,36240,8000000,3200000,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:dripstone_block,GROUND,yes,124160,93120,36040,8000000,3200000,0.55,,,,,,,,today 2700,stone,1,1,1,1
+minecraft:emerald_ore,GROUND,yes,148480,111360,42120,8000000,3200000,0.55,,,,,,,,today 2600,today 2600,1,1,1,1
+minecraft:end_stone,GROUND,yes,149440,112080,42360,8000000,3200000,0.55,,,,,,,,today 1000,stone,1,1,1,1
+minecraft:gold_ore,GROUND,yes,148480,111360,42120,8000000,3200000,0.55,,,,,,,,today 4450,today 4450,1,1,1,1
+minecraft:granite,GROUND,yes,124960,93720,36240,8000000,3200000,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:gray_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:green_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:iron_ore,GROUND,yes,148480,111360,42120,8000000,3200000,0.55,,,,,,,,today 3150,today 3150,1,1,1,1
+minecraft:lapis_ore,GROUND,yes,148480,111360,42120,8000000,3200000,0.55,,,,,,,,today 2700,today 2700,1,1,1,1
+minecraft:light_blue_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:light_gray_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:lime_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:magenta_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:magma_block,GROUND,yes,108080,81060,32020,8000000,3200000,0.55,,,,,,,,today 3000,today 3000,1,1,1,1
+minecraft:mossy_cobblestone,GROUND,yes,132960,99720,38240,8000000,3200000,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:nether_gold_ore,GROUND,yes,148480,111360,42120,8000000,3200000,0.55,,,,,,,,today 2250,today 2250,1,1,1,1
+minecraft:nether_quartz_ore,GROUND,yes,148480,111360,42120,8000000,3200000,0.55,,,,,,,,today 1500,quartz,1,1,1,1
+minecraft:obsidian,GROUND,yes,1092000,819000,278000,8000000,3200000,0.55,,,,,,,,today 5000,basalt,1,1,1,1
+minecraft:orange_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:packed_ice,GROUND,yes,108080,81060,32020,8000000,3200000,0.55,,,,,,,,today 900,today 900,1,1,1,1
+minecraft:pink_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:purple_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:red_sandstone,GROUND,yes,112928,84696,33232,8000000,3200000,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:red_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:redstone_ore,GROUND,yes,148480,111360,42120,8000000,3200000,0.55,,,,,,,,today 1950,stone,1,1,1,1
+minecraft:sandstone,GROUND,yes,112928,84696,33232,8000000,3200000,0.55,,,,,,,,today 2400,stone,1,1,1,1
+minecraft:smooth_basalt,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 3000,basalt,1,1,1,1
+minecraft:stone,GROUND,yes,124960,93720,36240,8000000,3200000,0.55,,,,,,,,today 2500,stone,1,1,1,1
+minecraft:terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:tuff,GROUND,yes,124960,93720,36240,8000000,3200000,0.55,,,,,,,,today 1800,today 1800,1,1,1,1
+minecraft:white_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+minecraft:yellow_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
+voidcraft:any_other_block,GROUND,yes,132960,99720,38240,8000000,3200000,0.55,,,,,,,,today 2500,stone,1,1,1,1

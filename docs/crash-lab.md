@@ -68,8 +68,9 @@ of mass. Ten blocks further forward she stands.
 
 ## The block table of the lab
 
-`stand-in-materials.csv` beside the lab holds strength, weight and grip for every block the ships and the ground use.
-It is a stand-in: the versions `today`, `A`, `B` and `C` of the real table replace it, and then the file goes.
+The lab runs with the real table: `MaterialTables.named("today")`, `A`, `B` or `C`. They differ only in weight. Their
+rows are in `materials.csv` and `densities.csv` in the resources of `modules/voidcraft-engine`, and
+[how a contact works](ship-engine-contact.md) explains the columns.
 
 A miss on `today` fails a test. A miss on `A`, `B` or `C` is printed as `MISSED` and does not fail, because Phase 7
 picks the weights. A run in which nothing hit anything fails with every version.
