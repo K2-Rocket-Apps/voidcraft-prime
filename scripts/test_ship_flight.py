@@ -564,6 +564,24 @@ class ComparingTwoRecordings(unittest.TestCase):
         self.assertIn(("space", "blocks"), self.differences(recording(blocks=2435)))
         self.assertIn(("space", "hover.drift"), self.differences(recording(drift=0.2)))
 
+    def test_what_is_allowed_counts_the_flights_on_both_sides(self):
+        # One new flight against five kept ones lands further off than five would, and against one kept, no closer.
+        for kept, new, share in ((5, 1, math.sqrt(3)), (2, 2, 1.0), (1, 4, math.sqrt(5 / 8))):
+            base = fleet(recording(runs=5))[0]
+            for made, runs in ((base, kept), (other := copy.deepcopy(base), new)):
+                for here in made["environments"].values():
+                    here["boots"] = here["boots"][:1] * runs
+                    for name, m in here["measurements"].items():
+                        here["measurements"][name] = flight._summary(name, [m["mean"]] * runs, m["fleet_scatter"], 24)
+            here, there = (made["environments"]["space"]["measurements"] for made in (base, other))
+            allowed = here["forward.speed"]["tolerance"] * share
+            for much, differs in ((0.97, False), (1.03, True)):
+                there["forward.speed"] = flight._summary(
+                    "forward.speed", [here["forward.speed"]["mean"] + much * allowed] * new,
+                    here["forward.speed"]["fleet_scatter"], 24)
+                found = self.differences(other, base)
+                self.assertEqual(differs, ("space", "forward.speed") in found, (kept, new, much))
+
     def test_a_missing_measurement(self):
         other = copy.deepcopy(self.base)
         del other["environments"]["space"]["measurements"]["roll_left.rate"]
@@ -1370,6 +1388,14 @@ class TheRecorder(unittest.TestCase):
             record.keep(out, flight.read_log(fly(Ship("endeavour", env="ATMOSPHERE"))))
             self.assertEqual([(1, [("halcyon", "ATMOSPHERE"), ("strake", "ATMOSPHERE"), ("strake", "SPACE")])],
                              record.missing(out, ships, envs, (1,), 2))
+
+    def test_the_cosco_has_a_server_to_herself_in_each_dimension(self):
+        # She stands in the scenario that built her, and a server runs one scenario at a time.
+        record = load("ship-flight-baseline")
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual([(1, [("drone", "ATMOSPHERE"), ("drone", "SPACE")]),
+                              (1, [("cosco", "ATMOSPHERE")]), (1, [("cosco", "SPACE")])],
+                             record.missing(pathlib.Path(folder), ("cosco", "drone"), ("ATMOSPHERE", "SPACE"), (1,), 2))
 
     def test_no_server_is_asked_for_more_ships_than_it_holds(self):
         # Live: a seventh spawn is refused, and the recorder waited fifteen minutes for the ship.
