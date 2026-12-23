@@ -94,25 +94,40 @@ started_by_us() {
     age="$(ps -o etimes= -p "$1" | tr -d ' ')"
     [ -n "${age}" ] && [ "${age}" -le "$(( $(date +%s) - script_started ))" ]
 }
-stop_client() {
-    local pid parent
-    [ -n "${client_group:-}" ] && kill -TERM "-${client_group}" 2>/dev/null
-    for pid in $(pgrep -f -- '-Dfabric.dli.env=client' || true); do
-        # Only this run's own client: another harness may have one open beside it.
-        case "$(readlink "/proc/${pid}/cwd" 2>/dev/null)/" in "${repository_root}"/*) ;; *) continue ;; esac
-        started_by_us "${pid}" || continue
+# This run's own programs only: started since it began, and working in this checkout. Another harness may be open beside it.
+ours() {
+    case "$(readlink "/proc/$1/cwd" 2>/dev/null)/" in "${repository_root}"/*) started_by_us "$1" ;; *) return 1 ;; esac
+}
+# What was started, a process or a whole group (-n) a line. "drive" runs in a shell of its own, so a variable would not do.
+note() { printf '%s\n' "$1" >> "${backup_dir}/started"; }
+stop_games() {
+    local pid parent games=""
+    for pid in $(pgrep -f -- "-Dfabric.dli.env=${1}" || true); do
+        ours "${pid}" || continue
+        games="${games} ${pid}"
         parent="$(ps -o ppid= -p "${pid}" | tr -d ' ')"
-        kill -TERM "${pid}" 2>/dev/null
+        kill -TERM "${pid}" 2>/dev/null || true
         if [ -n "${parent}" ] && ps -o args= -p "${parent}" | grep -q GradleDaemon && started_by_us "${parent}"; then
-            kill -TERM "${parent}" 2>/dev/null
+            kill -TERM "${parent}" 2>/dev/null || true
         fi
     done
+    for pid in ${games}; do
+        for _ in $(seq 1 20); do kill -0 "${pid}" 2>/dev/null || break; sleep 1; done
+        kill -KILL "${pid}" 2>/dev/null || true
+    done
+    return 0
 }
+# The client, then the server if it is still there, then the screen, the film and Gradle, however the run ended.
 restore() {
+    local noted
     set +e
-    stop_client
-    [ -n "${film_pid:-}" ] && kill -INT "${film_pid}" 2>/dev/null
-    [ -n "${xvfb_pid:-}" ] && kill "${xvfb_pid}" 2>/dev/null
+    stop_games client
+    stop_games server
+    if [ -f "${backup_dir}/started" ]; then
+        tac "${backup_dir}/started" | while read -r noted; do
+            ours "${noted#-}" && kill -TERM -- "${noted}" 2>/dev/null
+        done
+    fi
     rm -f "${witness_destination}" "${boreshot_destination}"
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
     [ -f "${backup_dir}/warp-client" ] && cp "${backup_dir}/warp-client" "${warp_client}"
@@ -202,6 +217,7 @@ start_film() {
     ffmpeg -loglevel error -y -f x11grab -framerate 20 -video_size "${size}" -i "${display_number}" \
         -c:v libx264 -preset veryfast -pix_fmt yuv420p "${evidence_dir}/$1.mp4" > "${report_dir}/ffmpeg-$1.log" 2>&1 &
     film_pid=$!
+    note "${film_pid}"
 }
 
 stop_film() {
@@ -216,7 +232,8 @@ take_poses() {
     local last halcyon hx hy hz
     [ "${poses}" != "off" ] || return 0
     echo "==> the poses: ${poses}" >&2
-    echo "execute in voidcraft:space run voidcraftdev ship spawn halcyon 720 64 40000"
+    # On the far side of the Endeavour from where the side views look: she would stand in them, black against the bore.
+    echo "execute in voidcraft:space run voidcraftdev ship spawn halcyon 480 64 40000"
     for _ in $(seq 1 120); do
         [ "$(grep -cE "spawned as ship#[0-9]+ at cell" "${log_file}")" -ge 2 ] && break
         sleep 2
@@ -387,13 +404,13 @@ drive() {
 
     echo "==> starting the client on ${display_number}" >&2
     Xvfb "${display_number}" -screen 0 "${size}x24" -nolisten tcp > "${report_dir}/xvfb.log" 2>&1 &
-    xvfb_pid=$!
+    note $!
     sleep 2
     # shellcheck disable=SC2086
     DISPLAY="${display_number}" setsid ./gradlew runClient --no-daemon --console=plain ${props} \
         --args="--gameDir ${repository_root}/${client_dir} --width ${size%x*} --height ${size#*x} --username ${player} --quickPlayMultiplayer 127.0.0.1:${server_port}" \
         > "${client_log}" 2>&1 < /dev/null &
-    client_group="$(ps -o pgid= -p $! | tr -d ' ')"
+    note "-$!"
     wait_for "${client_log}" 'VISUALS-WITNESS JOINED' 900 || { echo "stop"; return 0; }
     echo "op ${player}"
     echo "gamemode creative ${player}"
@@ -524,8 +541,7 @@ set +e
 drive | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true ${props} 2>&1 | tee -a "${log_file}"
 status="${PIPESTATUS[1]}"
 set -e
-stop_film
-stop_client
+stop_games client
 printf 'SERVER_EXIT=%s\n' "${status}" >> "${summary_file}"
 
 python3 -I verification/warp-visuals/judge.py "${report_dir}" "${client_dir}/screenshots" "${evidence_dir}" \
