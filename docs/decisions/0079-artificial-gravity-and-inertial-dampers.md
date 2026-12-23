@@ -428,6 +428,29 @@ from ships, or in a world without them, unless it says so.
   Their place on her deck is now saved with them and given back when they log in, if she is still in that world. It is
   the feet the server last accepted in her frame, not a world position read through her pose, which can be from another
   moment of the tick.
+- **Logging in under way.** That place was a world point again by the time it was used. A client takes a second or more
+  before it can be told of a field and before her deck reaches it, and she flew on: at 3 m/s a returning player slid
+  aft, at 10 m/s they were left behind and fetched again, at 30 m/s they stayed behind in space. The server now keeps
+  the place in her frame (`CrewReturns`): its copy flies with her, her field holds them, and once their client listens
+  it is sent after her. The client keeps the place too until her transform and the blocks under it are there
+  (`PlacedFeet`). The first report of their feet ends it, or 30 s without one, or 5 s of a field that does not reach
+  them.
+- **Which ship.** Somebody not held yet was judged by the smallest ship around them alone. A small ship without a
+  generator a few blocks away therefore hid the field of the ship they stood on. Every ship around them is asked now:
+  the smallest whose field holds them takes them, and one that cannot be read yet is waited for.
+- **The server's copy.** Vanilla moves the server's copy of a player too and keeps the motion. A held one's copy stands
+  upright in the world, so on a deck leaning 60 degrees or more it fell, at up to 2.7 blocks a tick, and the first
+  point of damage sent that to their client and threw them off the ship. `HeldCrewTravel` takes the place of vanilla's
+  `travel` for a held player on the server. It keeps what a blow left in her frame, lets it die away there, and asks
+  the blocks they stand on and in where they really are, so magma, fire, berry bushes and wither roses hurt on a ship
+  that is upside down. The damage itself is done with them at their place in the world (`ServerPlayerDeckHurtMixin`):
+  the sound, the push and what they drop belong there.
+- **Shots under way.** Valkyrien Skies asks what a shot meets with the ships lying still, and they fly on before it
+  asks again. Shot aft at 40 m/s an arrow was asked about one block of every three, and two of six went through a
+  one-block wall. `VsShotPath` asks each ship about the way the shot takes over her, from where she was last asked
+  about to where it will be over her next.
+- **Notches.** Between a deck and a tilted rock, or between two steep faces, a fall came to nothing without counting as
+  standing, so nobody could jump out. A fall that is stopped now counts as standing (`ShipSpaceFooting`).
 - **Where the server has them.** Valkyrien Skies moves its ships at the end of the server's tick, after Fabric's
   end-of-tick event for players (a development game shuffles that order). Held crew were placed in that event, so until
   their client's next report the server had them a tick of flight behind her, 5 m at 100 m/s, and what they dropped or
@@ -440,5 +463,10 @@ from ships, or in a world without them, unless it says so.
   `VsShipObstruction` asks where the block really is, for everyone else and for mobs. Of a player aboard it asks where
   they stand in her frame, for the same reason as at logout, and of a held one along her up.
 - **Limits.** The experience a held player drops on death starts without her speed. A player who logs out on a ship
-  that then changes world is placed by their world position, as before.
-- **Checks.** `scripts/people-aboard-smoke.py server` and `client`.
+  that then changes world is placed by their world position, as before. The push of a blow is worked out in the world's
+  directions. A movement packet still runs vanilla's pass over the blocks around the upright copy, which on a turned
+  ship can be blocks they are not in. Whom a shot hits is still asked at one moment, so on a fast ship it can miss
+  somebody it passes. Pressure plates and tripwires on a turned ship were not checked.
+- **Checks.** `scripts/people-aboard-smoke.py server` and `client`. `HeldCrewWiringTest` runs the bytecode of the
+  mixins that carry all this against stand-ins and looks their hooks up in Minecraft, since the tests of the classes
+  behind them pass with the mixins emptied.

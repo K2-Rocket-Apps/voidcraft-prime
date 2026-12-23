@@ -32,8 +32,10 @@ Design and authority rules are in
 | The ship accelerates | You feel nothing; the dampers absorb it. |
 | F5 rear or front view | Your camera and your own avatar stand along the ship's up. The front view reverses your look within the deck frame. Nearby hull or world blocks shorten the normal four-block camera boom. |
 | A generator is destroyed or unpowered and no other covers you | "Artificial gravity lost" appears. You are back under the world's gravity, with the velocity you had, and slide on a tilted deck. |
-| Rock, another ship or a boat in your way | You are stopped by it and slide along it, whichever way she is turned (ADR-0079 Amendment 6). |
-| Honey, soul sand, slime, cobwebs and other blocks that act on whoever touches them | They act on you as they do anywhere. |
+| Rock, another ship or a boat in your way | You are stopped by it and slide along it, whichever way she is turned (ADR-0079 Amendment 6). Where a tilted rock and the deck stop your fall you stand, and can jump out. |
+| Honey, soul sand, slime, cobwebs and other blocks that act on whoever touches them | They act on you as they do anywhere, also when she is upside down: magma, fire, berry bushes and wither roses hurt. |
+| Something hurts you | You stay where you stand on her deck, whichever way she is turned. |
+| A small ship without a generator lies beside you | It changes nothing: the ship whose field reaches you takes you up. |
 | Walking out an airlock onto open hull | While there is hull under your feet and a field reaches you, you stay on it, like magnetic boots. Step off and you fall normally. |
 
 ## Under way
@@ -44,8 +46,10 @@ own slightly old picture of where she is. Before this fix (Issue #513), walking 
 and flung, from about 40 m/s on the Endeavour. See ADR-0079 Amendment 1.
 
 What you drop, throw or shoot, and what you leave behind when you die, starts with her speed at your feet, so it stays
-aboard. If you log out standing on her deck you come back to the same place on it, wherever she has flown to. A sprint
-costs the hunger of the distance you ran along her deck, not of the distance she flew.
+aboard. An arrow shot aboard hits the walls it reaches, also at speed. If you log out standing on her deck you come back
+to the same place on it, wherever she has flown to, also when she is under way: until your client has loaded her deck
+the server keeps you at your place, for up to half a minute, and you fly with her. A sprint costs the hunger of the
+distance you ran along her deck, not of the distance she flew.
 
 The field still lets you go when you walk off her, when her floor under you is destroyed, when no served generator
 reaches you, and when she is unloaded. A deck or frame that cannot be read for a moment is waited out for about a
@@ -101,6 +105,11 @@ seat as seated.
   their world-space behavior; the simulation hitbox is unchanged.
 - Mobs, dropped items and projectiles are not held by the field: they fall as the world they are in makes them.
 - The experience a crew member drops when they die starts without her speed.
+- The push of a blow is worked out in the directions of the world, not of her deck.
+- What stands within a few blocks of you on the world's side of a turned ship can still act on you: the server's copy of
+  you stands upright in the world, and a movement packet asks the blocks around it as well.
+- An arrow aboard a fast ship is asked about her walls all along its way, but about people only where they are at that
+  moment, so it can miss somebody.
 
 ## Third-person rendering
 

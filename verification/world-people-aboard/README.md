@@ -32,14 +32,16 @@ the ship is.
 | 19 | Turns a ship and has one player build into another and into a cow, and beside them. Again at 100 m/s, twenty times. |
 | 17 | Puts one crash pulse through the crew effects hook with a cow aboard and a cow outside. |
 | 12 | Sprints for 10 s at 0 and at 100 m/s, held by a field and not. |
-| 15 | At 100 m/s: drops an item, shoots an arrow, dies. Six times: logs out, has the ship flown 5 km away and rolled, logs in. |
+| 15 | At 100 m/s: drops an item, shoots an arrow, dies. Six times: logs out, has the ship flown 5 km away and rolled, logs in. Then logs out and in while she flies on at 3, 30 and 100 m/s, with a client that says nothing for two seconds. |
 | 9 | Crosses down to the Overworld and back up to space, with a snow layer laid on the deck at every stage. |
 
 ## Client: `CrewObstacleTour.java.txt`
 
 One real client with its own world. A player her gravity holds walks with the forward key into a stone boulder, the
 wall of another ship and a boat, on a deck turned 30 degrees and rolled 10. Every tick a separate box test (JOML's)
-asks whether they are inside it. Then they walk and jump on iron, soul sand, honey, slime and through cobwebs.
+asks whether they are inside it. Then they walk and jump on iron, soul sand, honey, slime and through cobwebs. Last she
+is rolled 75 and 180 degrees, and they take one point of damage and stand on magma: both must hurt, and neither may move
+them.
 
 The cost is the time of the client's whole step for one held player, replayed 4,000 times from one place.
 
