@@ -532,8 +532,11 @@ def read_raw(path):
 # ------------------------------------------------------------------------------------ recordings and comparing them
 
 def _scatter(name, values):
-    """The standard deviation of repeats: a share of the mean for most, an amount for what should be nothing."""
-    deviation = statistics.stdev(values)
+    """The standard deviation of repeats: a share of the mean for most, an amount for what should be nothing.
+
+    One value alone shows none, and the fleet's stands in for it.
+    """
+    deviation = statistics.stdev(values) if len(values) > 1 else 0.0
     if name in ABSOLUTE:
         return deviation
     mean = abs(statistics.fmean(values))
@@ -564,6 +567,8 @@ def students_t(chance, freedom):
 
 def _tolerance(name, values, fleet_scatter, freedom):
     """How far another recording's mean may be from this one's. See the README for the arithmetic."""
+    if freedom < 1:
+        return 0.0  # nothing to work it out from yet; `check` refuses it if nothing ever comes
     size = 1.0 if name in ABSOLUTE else abs(statistics.fmean(values))
     deviation = max(_scatter(name, values), fleet_scatter) * size
     return students_t(CHANCE, freedom) * deviation * math.sqrt(2.0 / len(values)) + KINDS[MEASURES[name]][1]
@@ -586,7 +591,7 @@ def ticks_a_second(flight):
     return [round(min(paces), 2), round(max(paces), 2)]
 
 
-def recording(ship, flights, sources=()):
+def recording(ship, flights, sources=(), least=2):
     """One ship's recording from two or more flights in each environment.
 
     A measurement only some repeats could make, such as the time to stop of a ship that stopped once, is not a
@@ -594,6 +599,8 @@ def recording(ship, flights, sources=()):
     nothing is compared with them.
 
     :param sources: what to say of where each flight's samples are kept
+    :param least: how many flights in each environment are enough. With one there is no scatter, and nothing may be
+        done with the recording before `pool_tolerances` gave her the others'
     """
     if len({flight.modules for flight in flights}) != 1:
         raise BadRecording(f"{ship} was flown on different code: {sorted({f.modules for f in flights})}")
@@ -601,8 +608,8 @@ def recording(ship, flights, sources=()):
             "programme": programme_digest(), "flights": list(sources), "environments": {}}
     for env in sorted({flight.env for flight in flights}):
         measured = [measure(f) for f in sorted((f for f in flights if f.env == env), key=lambda f: f.run)]
-        if len(measured) < 2:
-            raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: {len(measured)} repeat, not at least 2")
+        if len(measured) < least:
+            raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: {len(measured)} repeat, not at least {least}")
         boots = [f.boot for f in sorted((f for f in flights if f.env == env), key=lambda f: f.run)]
         if len(set(boots)) != len(boots):
             raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: two repeats on one server: {boots}")
@@ -619,7 +626,7 @@ def recording(ship, flights, sources=()):
                 here["measurements"][name] = _summary(name, values, 0.0, len(boots) - 1)
             elif values:
                 here["unrepeatable"][name] = values
-    return check(made)
+    return check(made) if least > 1 else made
 
 
 def _freedom(repeats):
@@ -647,7 +654,9 @@ def pool_tolerances(recordings):
     Two repeats that happen to agree say little about how far a third would land. Every ship is flown by the same
     recorder on the same machine, so the fleet's repeats together say how much a measurement of this kind scatters.
     A ship that does not keep level never flies the same way twice, which is hers and not the recorder's: she counts
-    only for what no other ship does.
+    only for what no other ship does, and for a ship like her that was flown only once.
+
+    :raises BadRecording: when a ship was flown once and nobody's repeats say how much one of her numbers scatters
     """
     groups, wild = collections.defaultdict(list), collections.defaultdict(list)
     for made in recordings:
@@ -657,7 +666,13 @@ def pool_tolerances(recordings):
     for made in recordings:
         for env, here in made["environments"].items():
             for name, m in here["measurements"].items():
-                group = groups.get((env, name)) or wild[env, name]
+                kinds = groups[env, name], wild[env, name]
+                if len(m["values"]) == 1 and not keeps_level(here):
+                    kinds = reversed(kinds)
+                group = next((kind for kind in kinds if any(len(values) > 1 for _, values in kind)), None)
+                if not group:
+                    raise BadRecording(f"{made['ship']} in {env}: 1 repeat, not at least 2, and no other ship says how"
+                                       f" much {name} scatters")
                 variance = (sum((len(values) - 1) * _scatter(name, values) ** 2 for _, values in group)
                             / sum(len(values) - 1 for _, values in group))
                 here["measurements"][name] = _summary(name, m["values"], round(math.sqrt(variance), 9),
@@ -686,8 +701,8 @@ def check(made):
             for value in values + [m.get("fleet_scatter"), m.get("fleet_freedom")]:
                 if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
                     raise BadRecording(f"{what}: {value!r} is not a number")
-            if len(values) < 2:
-                raise BadRecording(f"{what}: {len(values)} values, and a spread needs at least 2")
+            if len(values) != len(here.get("boots") or []):
+                raise BadRecording(f"{what}: {len(values)} values from {len(here.get('boots') or [])} flights")
             if not isinstance(m["fleet_freedom"], int) or m["fleet_freedom"] < 1:
                 raise BadRecording(f"{what}: a spread cannot rest on {m['fleet_freedom']} repeats")
             for field, right in _summary(name, values, m["fleet_scatter"], m["fleet_freedom"]).items():
@@ -725,6 +740,11 @@ class Difference:
             return f"{where} not in the baseline -> {self.other:.3f} {unit}"
         return (f"{where} {self.base:.3f} -> {self.other:.3f} {unit}"
                 f" ({self.other - self.base:+.3f}, allowed {self.tolerance:.3f})")
+
+
+def flown_once(made):
+    """Whether any of a recording's numbers is a single flight's, whose scatter only other ships can tell."""
+    return any(len(here["boots"]) == 1 for here in made["environments"].values())
 
 
 def too_scattered(made):

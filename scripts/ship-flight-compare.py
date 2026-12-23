@@ -36,8 +36,9 @@ def main(arguments):
                 print(f"UNUSABLE {bad}")
                 worst = 2
                 continue
+            once = ", and the baseline flew her once" if flight.flown_once(ours) else ""
             if found:
-                print(f"DIFFERS {ours['ship']}: {len(found)} beyond the measured scatter")
+                print(f"DIFFERS {ours['ship']}: {len(found)} beyond the measured scatter{once}")
                 for difference in found:
                     print(f"  {difference}")
                 worst = max(worst, 1)
@@ -45,7 +46,7 @@ def main(arguments):
                 count = sum(len(here["measurements"]) for here in ours["environments"].values())
                 vague = [" ".join(each) for each in flight.too_scattered(ours)]
                 print(f"MATCH {ours['ship']}: {count} measurements"
-                      + (f", {len(vague)} too scattered to tell: {', '.join(vague)}" if vague else ""))
+                      + (f", {len(vague)} too scattered to tell: {', '.join(vague)}" if vague else "") + once)
     except flight.BadRecording as bad:
         print(f"UNUSABLE {bad}")
         return 2

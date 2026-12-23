@@ -473,7 +473,7 @@ class MakingARecording(unittest.TestCase):
         for each in made["environments"].values():
             for name, m in each["measurements"].items():
                 each["measurements"][name] = flight._summary(name, m["values"][:2], m["fleet_scatter"], 48)
-        with self.assertRaisesRegex(flight.BadRecording, "2 values.* 3 flights"):
+        with self.assertRaisesRegex(flight.BadRecording, "2 values from 3 flights"):
             flight.check(made)
 
     def test_a_file_cut_short_is_refused(self):

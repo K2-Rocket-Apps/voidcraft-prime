@@ -604,7 +604,7 @@ def recordings(out):
     made = [flight.recording(ship, [found for _, found in flights], [
         {"raw": str(path.relative_to(out)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
          "ticks_a_second": flight.ticks_a_second(found), "flown_again": list(found.again),
-         "set_level_for": list(found.levelled)} for path, found in flights])
+         "set_level_for": list(found.levelled)} for path, found in flights], least=1)
         for ship, flights in flown.items()]
     flight.pool_tolerances(made)
     return [flight.check(each) for each in made]
