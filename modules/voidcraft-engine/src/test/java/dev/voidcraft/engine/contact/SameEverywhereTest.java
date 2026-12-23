@@ -23,6 +23,7 @@ import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.Meeting;
 import dev.voidcraft.engine.lab.Scene;
 import dev.voidcraft.engine.lab.Turn;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.HashSet;
@@ -91,6 +92,26 @@ class SameEverywhereTest {
     void thirtyMillionBlocksOutACrashIsTheSame(Scene scene) {
         CrashRun near = Small.fault(CrashLab.run(scene));
         same(near, Small.fault(CrashLab.run(scene.renamed("far ", new WorldVector(3e7, 250, -3e7)))));
+    }
+
+    static Stream<Scene> turnable() {
+        return Stream.of(ram(), into("a corner of armor through a beam", box(ARMOR, 6, 6, 6),
+                new BodyMotion(new WorldPoint(0.31, 0.17, -11.7), Turn.about(1, 2, 0.4, 40),
+                        new WorldVector(0, 0, 70), new WorldVector(0.3, 0, 1)), BodyKind.HULL, box(PLATE, 33, 3, 3),
+                at(-12, 1, 0, -10)).lasting(240), pile());
+    }
+
+    /** The axes of the region mean nothing to two ships. Their crash is the same whichever way it faces. */
+    @ParameterizedTest
+    @MethodSource("turnable")
+    void aCrashDoesNotCareWhichWayItFaces(Scene scene) {
+        CrashRun still = Small.fault(CrashLab.run(scene));
+        for (Rotation by : List.of(Turn.about(0, 0, 1, 30), Turn.about(1, 2, -1, 73), Turn.about(3, -1, 1, 200))) {
+            CrashRun other = Small.fault(CrashLab.run(scene.turned(by)));
+            same(still, other);
+            assertEquals(still.report().blocksLost(), other.report().blocksLost());
+            assertEquals(still.report().damage(), other.report().damage(), 1e-4 * still.report().damage());
+        }
     }
 
     /** Two boxes dig into the same soil a hand apart. The ground is one, and still they are two crashes. */

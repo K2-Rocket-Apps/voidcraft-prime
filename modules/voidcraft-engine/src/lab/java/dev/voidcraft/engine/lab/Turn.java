@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.lab;
 
 import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.Random;
 
 /** Attitudes for the lab, worked out by its own code. */
@@ -32,6 +33,21 @@ public final class Turn {
     public static Rotation any(Random random) {
         return Rotation.normalized(random.nextGaussian(), random.nextGaussian(), random.nextGaussian(),
                 random.nextGaussian());
+    }
+
+    /** A direction in the region, turned. */
+    public static WorldVector turned(Rotation by, WorldVector way) {
+        double[] r = matrix(by);
+        return new WorldVector(r[0] * way.x() + r[1] * way.y() + r[2] * way.z(),
+                r[3] * way.x() + r[4] * way.y() + r[5] * way.z(), r[6] * way.x() + r[7] * way.y() + r[8] * way.z());
+    }
+
+    /** An attitude in the region, turned. */
+    static Rotation turned(Rotation by, Rotation q) {
+        return Rotation.normalized(by.w() * q.x() + by.x() * q.w() + by.y() * q.z() - by.z() * q.y(),
+                by.w() * q.y() - by.x() * q.z() + by.y() * q.w() + by.z() * q.x(),
+                by.w() * q.z() + by.x() * q.y() - by.y() * q.x() + by.z() * q.w(),
+                by.w() * q.w() - by.x() * q.x() - by.y() * q.y() - by.z() * q.z());
     }
 
     /** How many degrees one attitude is turned from another. */

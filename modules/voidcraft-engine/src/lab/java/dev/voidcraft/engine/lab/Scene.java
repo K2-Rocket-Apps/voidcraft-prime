@@ -5,6 +5,8 @@ import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.force.OutsideForce;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -87,6 +89,20 @@ public record Scene(String title, MaterialTable table, RegionConfig config, List
                 .map(body -> new LabBody(body.name(), body.kind(), body.hull(), body.motion().moving(
                         body.motion().velocity().plus(speed)), body.struts())).toList(),
                 meetings, ground, groundTop, outside, steps);
+    }
+
+    /** The same scene, with everything in it turned about the origin. It must be in open space. */
+    public Scene turned(Rotation by) {
+        if (groundTop != Integer.MIN_VALUE || !outside.isEmpty()) {
+            throw new IllegalArgumentException(title + " is not in open space");
+        }
+        return new Scene(title + ", turned", table, config, bodies.stream().map(body -> {
+            BodyMotion motion = body.motion();
+            return new LabBody(body.name(), body.kind(), body.hull(), new BodyMotion(WorldPoint.ORIGIN.plus(
+                    Turn.turned(by, motion.pivot().minus(WorldPoint.ORIGIN))), Turn.turned(by, motion.rotation()),
+                    Turn.turned(by, motion.velocity()), Turn.turned(by, motion.spin())), body.struts());
+        }).toList(), meetings.stream().map(meeting -> new Meeting(meeting.first(), meeting.second(),
+                Turn.turned(by, meeting.along()))).toList(), ground, groundTop, outside, steps);
     }
 
     /**
