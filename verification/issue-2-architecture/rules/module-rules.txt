@@ -274,10 +274,12 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreCon
 signature-forbid * org.valkyrienskies         VS_IN_PUBLIC_SIGNATURE
 # The composition root may build on the ship engine's adapter, but only one small package of it may know which engine
 # that is. Every other class there asks dev.voidcraft.bootstrap.engine for its ships, so another engine is a second
-# binding rather than an edit to every hook. The first prefix covers the adapter's client half too. The mixin config is
-# here because the mod ships the adapter's mixins from this module's resources.
+# binding rather than an edit to every hook. The first prefix covers the adapter's client half too. The two
+# mixin configs are here because the mod ships the adapter's mixins from this module's resources. The second holds the
+# one mixin that may be missing beside another mod.
 confine voidcraft-bootstrap dev.voidcraft.adapter.vs dev.voidcraft.bootstrap.engine.vs SHIP_ENGINE_OUTSIDE_BINDING
 confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraft.mixins.json SHIP_ENGINE_OUTSIDE_BINDING
+confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraft.unload-pace.mixins.json SHIP_ENGINE_OUTSIDE_BINDING
 # Only the selector class names the binding, and the binding's own classes name each other.
 confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine.ShipEngines SHIP_ENGINE_OUTSIDE_BINDING
 confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine.vs SHIP_ENGINE_OUTSIDE_BINDING
