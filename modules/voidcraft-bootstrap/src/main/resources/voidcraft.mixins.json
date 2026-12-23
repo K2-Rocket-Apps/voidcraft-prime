@@ -5,6 +5,7 @@
   "mixins": [
     "LevelBlockChangeMixin",
     "ServerLevelEntityGetterAccessor",
+    "LevelRainHeightMixin",
     "VsPacketServerThreadMixin",
     "VsActiveChunksSerializationMixin",
     "MinecraftPlayerIdentityMixin",

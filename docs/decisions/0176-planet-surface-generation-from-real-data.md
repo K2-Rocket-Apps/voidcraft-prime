@@ -215,6 +215,7 @@ world keeps its own.
 | `ServerLevelWeatherMixin` | Rain starting or stopping is sent to the players in that world, not to every player on the server |
 | `LevelRendererWeatherMixin` | Rain, snow, their splashes and their sound thin out from 20 m below a world's build top to 80 m above it: y 300 to y 400 over Earth |
 | `ServerLevelWeatherHeightMixin` | A ship above that gathers no snow layers and fills no cauldrons |
+| `LevelRainHeightMixin` | Nothing above that is rained on either: a burning player burns on, and fires and campfires are not put out. Added on 2026-12-23: until then rain that nobody saw or heard still did all of it |
 
 Space's biome is not changed: with no weather there, whether it is cold enough for snow no longer matters.
 
