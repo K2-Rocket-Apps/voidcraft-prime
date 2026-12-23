@@ -1,0 +1,73 @@
+# People and things aboard ships, and on Luna and Mars
+
+`scripts/people-aboard-smoke.py` is the live check for ADR-0079 Amendment 6, ADR-0107 D4, ADR-0170 A8 and ADR-0176 D6.
+It copies a harness into the source tree for one run, takes it out again, and prints PASS or FAIL for each check. A run
+counts only when it exits 0. Run nothing else under Gradle in the same checkout meanwhile.
+
+The game is started with `-Dfabric.debug.disableModShuffle=true`. A development game otherwise shuffles its mods, and
+whether Fabric's end of tick or Valkyrien Skies' comes first decides where the server has a held player. The order used
+is the one players get.
+
+```bash
+python3 scripts/people-aboard-smoke.py server                 # about 4 minutes
+python3 scripts/people-aboard-smoke.py server --cases 9       # one case
+python3 scripts/people-aboard-smoke.py client                 # one real client under Xvfb
+python3 scripts/people-aboard-smoke.py client --largest-ship  # and one held player's step timed aboard the USS Cosco
+```
+
+## Server: `PeopleAboardWitness.java.txt`
+
+A dedicated server. Its players are real `ServerPlayer`s on in-memory connections. They join through the player list,
+answer keep-alives and teleports, and send the packets a client sends, from where a client three ticks behind thinks
+the ship is.
+
+| Case | What it does |
+|---|---|
+| 14 | Times a 10-block fall of an item, an arrow, TNT, a boat, a minecart, a snowball, an experience orb and a falling block in the Overworld, on Luna and on Mars. |
+| 10 | Uses a bed on Luna, on Mars, in space and in the Overworld, and reads what the player is told. |
+| 19 | Turns a ship and has one player build into another and into a cow, and beside them. Again at 100 m/s, twenty times. |
+| 17 | Puts one crash pulse through the crew effects hook with a cow aboard and a cow outside. |
+| 12 | Sprints for 10 s at 0 and at 100 m/s, held by a field and not. |
+| 15 | At 100 m/s: drops an item, shoots an arrow, dies. Six times: logs out, has the ship flown 5 km away and rolled, logs in. |
+| 9 | Crosses down to the Overworld and back up to space, with a snow layer laid on the deck at every stage. |
+
+## Client: `CrewObstacleTour.java.txt`
+
+One real client with its own world. A player her gravity holds walks with the forward key into a stone boulder, the
+wall of another ship and a boat, on a deck turned 30 degrees and rolled 10. Every tick a separate box test (JOML's)
+asks whether they are inside it. Then they walk and jump on iron, soul sand, honey, slime and through cobwebs.
+
+The cost is the time of the client's whole step for one held player, replayed 4,000 times from one place.
+
+## Results, server (2026-12-22, Linux, dedicated server)
+
+After: `server` gives 52 passed, 0 failed.
+
+| Case | Before | After |
+|---|---|---|
+| 14 | An item falls 10 blocks in 24 ticks on Earth, on Luna and on Mars; every kind the same as on Earth | 24, 67 and 41 ticks; every kind slower on Luna and Mars |
+| 10 | Luna and Mars: nothing said | "You can't sleep on this world" |
+| 19 | Built into the player, their head and the cow | Refused; beside them still allowed; the same at 100 m/s |
+| 17 | The cow aboard: no effect, full health | Knocked down, 7.5 of 10 health; the cow outside: nothing |
+| 12 | Exhaustion of 10 s of sprint: 5.60 at rest, 195.83 held and 295.68 not held at 100 m/s | 5.57 in all four |
+| 15 | After a second at 100 m/s the item is 95 blocks away and the dead player's 97; logged in 4,836 blocks from their place | 3.0 and 5.1 blocks; 0.00 blocks at worst in six |
+| 9 | Snow at `PREPARING`: quarantined, server stopped | Completes both ways; her blocks do not change from `FENCED` to `DESTINATION_READY`, and do again after |
+
+Two causes were found only by these runs. Snow laid before the fence moved her centre of mass, and the crossing was
+quarantined for that. Held crew were placed before Valkyrien Skies moved its ships, so the server had them 5.00 blocks
+behind her at 100 m/s.
+
+## Results, client (2026-12-22, Linux, Xvfb, software rendering)
+
+| Check | Before | After |
+|---|---|---|
+| Walks at a boulder for 45 ticks | Inside it for 19, stopped by nothing | Inside it for 0, stopped for 21 |
+| Walks at another ship's wall | Inside it for 8 | Inside it for 0, stopped for 16 |
+| Walks at a boat | Inside it for 3 | Inside it for 0; the boat is pushed along |
+| Walks on iron, soul sand, honey, through a cobweb | 0.216 blocks a tick on all of them | 0.203, 0.125, 0.125, 0.025 |
+| Jumps on iron and on honey | 1.25 blocks from both | 1.25 and 0.38 |
+| Falls 2.9 blocks onto slime and onto iron | 0.00 blocks up again from both | 2.10 and 0.00 |
+
+A `/tp` onto a deck is undone now and then: a ship motion packet the client sent before it arrives after it, Valkyrien
+Skies puts the server's copy of the player back where the packet says, and the field takes them there. The harness logs
+that and asks again. It was so before these changes and is not fixed here.
