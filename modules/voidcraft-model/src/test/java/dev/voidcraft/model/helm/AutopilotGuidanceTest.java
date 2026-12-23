@@ -46,6 +46,8 @@ class AutopilotGuidanceTest {
         double yaw;
         double yawRate;
         final double maxManeuver;
+        /** How hard the guidance is told she can brake; her full maneuver unless a test says otherwise. */
+        double brakingCapacity = Double.NaN;
         double worstStick;
 
         Hull(WorldPoint position, double yawRadians, double maxManeuverMetresPerSecondSquared) {
@@ -68,7 +70,8 @@ class AutopilotGuidanceTest {
 
         AutopilotGuidance.Steer fly(AutopilotGuidance.Leg leg, HelmThrottle throttle) {
             AutopilotGuidance.Steer steer =
-                    AutopilotGuidance.steer(leg, frame(), velocity, throttle, maxManeuver, GAINS);
+                    AutopilotGuidance.steer(leg, frame(), velocity, throttle,
+                            Double.isNaN(brakingCapacity) ? maxManeuver : brakingCapacity, GAINS);
             HelmIntent intent = steer.intent();
             worstStick = Math.max(worstStick, Math.max(Math.abs(intent.translation().x()),
                     Math.max(Math.abs(intent.translation().y()), Math.abs(intent.translation().z()))));
@@ -92,6 +95,52 @@ class AutopilotGuidanceTest {
         double headingDegrees() {
             return WaypointGeometry.compassBearingDegrees(frame().toWorld(FlightController.FORWARD)).orElseThrow();
         }
+    }
+
+    /**
+     * ADR-0181, found live at Luna: a hull with strong engines aft and weak reverse thrusters, told to be at a point
+     * 2,000 m ahead in 90 s. Braked to stop on it (a GOTO), her speed is held to the braking curve on her reverse
+     * thrusters and she is not there in time; paced to pass it, she is there early and then waits on it.
+     */
+    @Test
+    @DisplayName("ADR-0181: a point to pass by a time is reached in time on weak reverse thrust, where a stop on it is"
+            + " late, and she waits on it once there")
+    void aPassIsPacedToItsTimeNotBrakedToAStop() {
+        WorldPoint point = new WorldPoint(0, 100, 2_000);
+        double seconds = 90;
+        double stopAt = Double.NaN;
+        double passAt = Double.NaN;
+        double passFastest = 0;
+        Hull stop = new Hull(new WorldPoint(0, 100, 0), 0.0, 4.0);
+        stop.brakingCapacity = 0.12;
+        Hull pass = new Hull(new WorldPoint(0, 100, 0), 0.0, 4.0);
+        pass.brakingCapacity = 0.12;
+        AutopilotGuidance.Leg goTo = new AutopilotGuidance.Leg(point, WorldVector.ZERO, Optional.empty(), true, 100);
+        int steps = (int) Math.round(seconds * 60);
+        for (int step = 0; step <= 2 * steps; step++) {
+            double left = seconds - step * STEP_SECONDS;
+            AutopilotGuidance.Leg leg = new AutopilotGuidance.Leg(point, WorldVector.ZERO, Optional.empty(), true,
+                    100, java.util.OptionalDouble.of(left));
+            stop.fly(goTo, HelmThrottle.FULL);
+            pass.fly(leg, HelmThrottle.FULL);
+            passFastest = Math.max(passFastest, pass.velocity.length());
+            if (Double.isNaN(stopAt) && stop.position.distanceTo(point) < 50) { stopAt = step * STEP_SECONDS; }
+            if (Double.isNaN(passAt) && pass.position.distanceTo(point) < 50) { passAt = step * STEP_SECONDS; }
+        }
+        assertTrue(passAt <= seconds, "the pass is there in time: " + passAt + " s");
+        assertTrue(Double.isNaN(stopAt) || stopAt > seconds, "a stop braked on 0.12 m/s^2 is late: " + stopAt + " s");
+        assertTrue(passFastest <= 100.0 + 1e-6, "never over the cruise: " + passFastest);
+        assertTrue(pass.position.distanceTo(point) < 150, "and she waits near it afterwards: " + pass.position);
+        assertTrue(pass.worstStick <= 1.0, "never more stick than a key has");
+    }
+
+    @Test
+    @DisplayName("ADR-0181: the pass speed is the distance over the time left, early by a quarter, within the cruise")
+    void passSpeedIsPacedEarly() {
+        assertEquals(2_000 / 67.5, AutopilotGuidance.passSpeed(2_000, 100, 90), 1e-9);
+        assertEquals(100, AutopilotGuidance.passSpeed(20_000, 100, 90), 1e-9, "capped at the cruise");
+        assertEquals(30, AutopilotGuidance.passSpeed(30, 100, -5), 1e-9, "overdue: closed over a second");
+        assertEquals(0, AutopilotGuidance.passSpeed(0, 100, 40), 1e-9, "there: she waits");
     }
 
     @Test

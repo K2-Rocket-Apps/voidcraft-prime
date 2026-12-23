@@ -37,17 +37,17 @@ collision-shortened camera booms and gravity loss/reactivation. Remote avatars r
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
 File counts reflect `develop` at `2b3aef32e` plus the warp hull visibility fix (#791) and the Luna and Mars arrival fix (#870),
-from tracked tree paths. The commit count names that base.
+plus ADR-0181's physical orbit entry, from tracked tree paths. The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
 | Commits on the `develop` base | **1,758** through `2b3aef32e` |
-| ADR Markdown files in `docs/decisions/` | **185** |
-| Java files under `modules/` | **3,547 production** (`src/main`) and **1,725 test-source** (`src/test`) |
+| ADR Markdown files in `docs/decisions/` | **187** |
+| Java files under `modules/` | **3,607 production** (`src/main`) and **1,760 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **177**, including collision and assembly-core verification |
-| Tracked files under `scripts/` | **191**, including nested files |
+| Top-level directories under `verification/` | **180**, including collision and assembly-core verification |
+| Tracked files under `scripts/` | **194**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|

@@ -287,6 +287,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         long tokenId;
         PlanetIntercept.Plan plan;
         Optional<WorldPoint> aim = Optional.empty();
+        /** The tick the aim's crossing was solved for: she passes the aim by then (ADR-0181). */
+        OptionalLong arriveBy = OptionalLong.empty();
         long solvedAt = -1;
         long feasibleAt;
         OptionalLong crossing = OptionalLong.empty();
@@ -297,6 +299,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         Approach(ShipKey ship, PlanetBinding binding, Ask ask, long number, long tick, PlanetIntercept.Plan plan) {
             this.ship = ship; this.binding = binding; this.ask = ask; this.number = number; this.startedAt = tick;
             this.plan = plan; this.aim = plan.aim(); this.solvedAt = tick; this.feasibleAt = tick; this.seenAt = tick;
+            if (plan.aim().isPresent()) { this.arriveBy = OptionalLong.of(plan.interceptTick()); }
         }
     }
 
@@ -968,7 +971,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         // would brake her off the crossing she armed for.
         if (flown == null || flown.aim.isEmpty()) { return Optional.empty(); }
         return Optional.of(new dev.voidcraft.model.helm.InterceptAim(flown.aim.orElseThrow(),
-                PlanetIntercept.INTERCEPT_CRUISE_METRES_PER_SECOND));
+                PlanetIntercept.INTERCEPT_CRUISE_METRES_PER_SECOND, flown.arriveBy));
     }
 
     /** The interception a crew member's Helm reads, as last published. */
@@ -1078,7 +1081,10 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (due) {
             flown.plan = solve(ship, flown.binding, at, velocity, tick.tick());
             flown.solvedAt = tick.tick();
-            if (flown.plan.aim().isPresent()) { flown.aim = flown.plan.aim(); }
+            if (flown.plan.aim().isPresent()) {
+                flown.aim = flown.plan.aim();
+                flown.arriveBy = OptionalLong.of(flown.plan.interceptTick());
+            }
             if (flown.plan.feasible()) { flown.feasibleAt = tick.tick(); }
             LOGGER.info("PLANET-INTERCEPT ship={} body={} verdict={} boundaryM={} closingMps={} relativeMps={} "
                     + "etaS={} accel={} aim={} flying={} at={} speedMps={} bodyAt={}", ship.value(),

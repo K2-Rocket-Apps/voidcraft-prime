@@ -150,8 +150,8 @@ final class AutopilotRun {
             }
             case GOTO -> leg = AutopilotGuidance.Leg.toPoint(order.waypoint().orElseThrow());
             case INTERCEPT -> {
-                // ADR-0181: the planet runtime's solved aim point on the body's predicted track, flown like a GOTO with
-                // her bow on the course, at the interception's cruise. With no aim she holds and says so.
+                // ADR-0181: the planet runtime's solved aim point on the body's predicted track, flown with her bow on
+                // the course at the interception's cruise. With no aim she holds and says so.
                 Optional<InterceptAim> aim = fixes.interceptOf(kinematics.ship().ship(), now);
                 if (aim.isEmpty()) {
                     lost = true;
@@ -161,8 +161,12 @@ final class AutopilotRun {
                     leg = AutopilotGuidance.Leg.holding(lostPoint.orElseThrow());
                 } else {
                     lostPoint = Optional.empty();
+                    // Passed by the solved crossing's time, not stopped on: the line sweeps over her at any speed.
+                    java.util.OptionalDouble left = aim.get().arriveByTick().isPresent()
+                            ? java.util.OptionalDouble.of((aim.get().arriveByTick().getAsLong() - now.tick()) / 20.0)
+                            : java.util.OptionalDouble.empty();
                     leg = new AutopilotGuidance.Leg(aim.get().aim(), WorldVector.ZERO, Optional.empty(), true,
-                            aim.get().cruiseMetresPerSecond());
+                            aim.get().cruiseMetresPerSecond(), left);
                 }
             }
             case CRUISE -> {
