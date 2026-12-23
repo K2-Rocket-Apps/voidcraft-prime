@@ -48,7 +48,11 @@ final class WarpSkyPass {
     private static final float[] COLUMNS = new float[16];
     private static final int[] PORT = new int[4];
     private static final ToShader UNIFORMS = new ToShader();
-    private static RenderTarget picture;
+    /** How long the buffer is kept after it was last drawn into, ticks. */
+    static final int KEPT_TICKS = 40;
+    static RenderTarget picture;
+    /** Ticks since the buffer was drawn into. */
+    static int idle;
 
     private WarpSkyPass() {
     }
@@ -172,6 +176,11 @@ final class WarpSkyPass {
                     .color(colours[i * 4], colours[i * 4 + 1], colours[i * 4 + 2], colours[i * 4 + 3]).endVertex();
         }
     };
+
+    /** One client tick, between two frames. */
+    static void tick() {
+        idle++;
+    }
 
     /** Frees the buffer: a resource reload, a disconnect, another window size, or a warp that is over. */
     static void release() {
