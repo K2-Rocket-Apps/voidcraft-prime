@@ -33,11 +33,26 @@ class AtmosphereHeatingTest {
         assertEquals(tuning.comfortCelsius(), settle(200.0, Optional.empty()), 0.1);
     }
 
+    @Test
+    @DisplayName("issue #1055: re-entry heat arrives from the direction she is moving, so her bow takes it")
+    void reentryComesFromAhead() {
+        EnvironmentRuntime runtime = new EnvironmentRuntime(new ShipEnvironmentBook(), tuning,
+                StellarCatalog.builtIn(), false, dev.voidcraft.model.environment.ExposureAttenuator.NONE, worlds);
+        ShipKey ship = new ShipKey(2);
+        var pose = new EnvironmentRuntime.ShipPose(ship, 0, 100, 0, false)
+                .onSurface(Optional.of(EnvironmentSourcesTest.PLANET), 0.0, -60.0, 180.0);
+        runtime.tick(List.of(pose), EnvironmentSourcesTest.registry(), 20, 20, EnvironmentSourcesTest.LAYOUT);
+        var context = runtime.book().reading(ship).orElseThrow().exposure().context();
+        double speed = Math.hypot(60.0, 180.0);
+        assertEquals(180.0 / speed, context.towardZ(), 1e-9);
+        assertEquals(-60.0 / speed, context.towardY(), 1e-9);
+    }
+
     private double settle(double speed, Optional<dev.voidcraft.model.celestial.CelestialKey> surface) {
         EnvironmentRuntime runtime = new EnvironmentRuntime(new ShipEnvironmentBook(), tuning,
                 StellarCatalog.builtIn(), false, dev.voidcraft.model.environment.ExposureAttenuator.NONE, worlds);
         ShipKey ship = new ShipKey(1);
-        var pose = new EnvironmentRuntime.ShipPose(ship, 0, 100, 0, false).onSurface(surface, speed);
+        var pose = new EnvironmentRuntime.ShipPose(ship, 0, 100, 0, false).onSurface(surface, 0.0, 0.0, speed);
         for (long tick = 20; tick <= 12_000; tick += 20) {
             runtime.tick(List.of(pose), EnvironmentSourcesTest.registry(), tick, tick, EnvironmentSourcesTest.LAYOUT);
         }

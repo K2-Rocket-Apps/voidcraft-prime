@@ -24,6 +24,11 @@ import java.util.Optional;
  * @param flare a flare on the brightest flaring star, warned or erupting
  * @param shadowPermille how much starlight a planet blocks
  * @param hottestCelsius the hottest compartment, or the interior when there are none
+ * @param shieldSharePermille of the energy that arrived, the share the shield faces took
+ * @param fieldSharePermille of the energy that arrived, the share the polarized hull took
+ * @param hullStopPermille the ionizing share the lit side's armour stops for crew inside
+ * @param sunwardFace the face meeting the source most squarely, {@code ordinal + 1}; zero for none
+ * @param arrivingPerSecond environmental energy arriving on the hull each second, all faces
  */
 public record EnvironmentReadout(
         double solarMultiples,
@@ -42,7 +47,24 @@ public record EnvironmentReadout(
         Optional<ShelterStatus> shelter,
         Optional<FlareStatus> flare,
         int shadowPermille,
-        double hottestCelsius) {
+        double hottestCelsius,
+        int shieldSharePermille,
+        int fieldSharePermille,
+        int hullStopPermille,
+        int sunwardFace,
+        double arrivingPerSecond) {
+
+    /** A readout with no equipment ledger yet. */
+    public EnvironmentReadout(double solarMultiples, double unshelteredSolar, int radiationIndexPermille,
+            double externalNanoGrayPerSecond, double crewNanoGrayPerSecond, long doseNanoGray, boolean irradiating,
+            double hullCelsius, double interiorCelsius, int thermalBlockPermille, int radiationBlockPermille,
+            ThermalBand hullBand, RadiationBand radiationBand, Optional<ShelterStatus> shelter,
+            Optional<FlareStatus> flare, int shadowPermille, double hottestCelsius) {
+        this(solarMultiples, unshelteredSolar, radiationIndexPermille, externalNanoGrayPerSecond,
+                crewNanoGrayPerSecond, doseNanoGray, irradiating, hullCelsius, interiorCelsius, thermalBlockPermille,
+                radiationBlockPermille, hullBand, radiationBand, shelter, flare, shadowPermille, hottestCelsius,
+                0, 0, 0, 0, 0.0);
+    }
 
     /** A readout with no flare, shadow or separate compartment temperature. */
     public EnvironmentReadout(double solarMultiples, double unshelteredSolar, int radiationIndexPermille,
@@ -82,8 +104,18 @@ public record EnvironmentReadout(
     public static final int WORD_FLARE_SECONDS = 12;
     public static final int WORD_SHADOW_PERMILLE = 13;
     public static final int WORD_HOTTEST_CELSIUS = 14;
+    /** Of the energy that arrived, the permille the shield faces took (issue #1055). */
+    public static final int WORD_SHIELD_SHARE = 15;
+    /** Of the energy that arrived, the permille the polarized hull took. */
+    public static final int WORD_FIELD_SHARE = 16;
+    /** The ionizing permille the lit side's armour stops for crew inside. */
+    public static final int WORD_HULL_STOP = 17;
+    /** The face meeting the source most squarely, {@code ordinal + 1}; zero for none. */
+    public static final int WORD_SUNWARD_FACE = 18;
+    /** Environmental energy arriving on the hull each second. */
+    public static final int WORD_ARRIVING = 19;
     /** How many console words a readout takes. */
-    public static final int WORDS = 15;
+    public static final int WORDS = 20;
 
     public EnvironmentReadout {
         Objects.requireNonNull(hullBand, "hullBand");
@@ -170,7 +202,36 @@ public record EnvironmentReadout(
         return new EnvironmentReadout(solarMultiples, unshelteredSolar, radiationIndexPermille,
                 externalNanoGrayPerSecond, crewNanoGrayPerSecond, doseNanoGray, irradiating, hullCelsius,
                 interiorCelsius, thermalBlockPermille, radiationBlockPermille, hullBand, radiationBand, shelter, flare,
-                shadowPermille, celsius);
+                shadowPermille, celsius, shieldSharePermille, fieldSharePermille, hullStopPermille, sunwardFace,
+                arrivingPerSecond);
+    }
+
+    /**
+     * This readout with what the ship's own equipment did with the last ledger.
+     *
+     * @param load the last ledger
+     * @param hullStop the lit side's ionizing stop
+     * @return the readout
+     */
+    public EnvironmentReadout withEquipment(EnvironmentLoad load, int hullStop) {
+        Objects.requireNonNull(load, "load");
+        long arrived = 0;
+        long shield = 0;
+        long field = 0;
+        for (EnvironmentLoad.FaceLoad face : load.faces()) {
+            arrived += face.incoming();
+            shield += face.shieldAbsorbed();
+            field += face.fieldAbsorbed();
+        }
+        int sunward = load.heaviest().map(face -> face.face().ordinal() + 1).orElse(0);
+        double perSecond = load.seconds() > 0.0 ? arrived / load.seconds() : 0.0;
+        return new EnvironmentReadout(solarMultiples, unshelteredSolar, radiationIndexPermille,
+                externalNanoGrayPerSecond, crewNanoGrayPerSecond, doseNanoGray, irradiating, hullCelsius,
+                interiorCelsius, thermalBlockPermille, radiationBlockPermille, hullBand, radiationBand, shelter, flare,
+                shadowPermille, hottestCelsius,
+                arrived == 0 ? 0 : (int) (shield * 1_000L / arrived),
+                arrived == 0 ? 0 : (int) (field * 1_000L / arrived),
+                Math.max(0, Math.min(1_000, hullStop)), sunward, perSecond);
     }
 
     /**
@@ -204,6 +265,11 @@ public record EnvironmentReadout(
         words[WORD_FLARE_SECONDS] = flare.map(status -> word(status.ticksRemaining() / 20.0)).orElse(0);
         words[WORD_SHADOW_PERMILLE] = shadowPermille;
         words[WORD_HOTTEST_CELSIUS] = word(hottestCelsius);
+        words[WORD_SHIELD_SHARE] = shieldSharePermille;
+        words[WORD_FIELD_SHARE] = fieldSharePermille;
+        words[WORD_HULL_STOP] = hullStopPermille;
+        words[WORD_SUNWARD_FACE] = sunwardFace;
+        words[WORD_ARRIVING] = word(arrivingPerSecond);
         return words;
     }
 

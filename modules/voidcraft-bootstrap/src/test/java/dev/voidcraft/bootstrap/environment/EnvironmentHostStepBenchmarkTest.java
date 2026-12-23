@@ -81,14 +81,14 @@ class EnvironmentHostStepBenchmarkTest {
             List<EnvironmentRuntime.ShipPose> poses = new ArrayList<>(ships.size());
             for (ShipHandle ship : ships) {
                 host.surveyHull(ship, world.blocks(), materials, tick);
-                host.measure(ship, Optional.empty(), world.state()).ifPresent(poses::add);
+                host.measure(ship, world.state()).ifPresent(poses::add);
             }
             host.sample(poses, stars, tick, tick, SectorLayout.standard());
             host.conduct(poses, tick, ship -> Optional.empty());
             TickStamp now = new TickStamp(tick);
             for (ShipHandle ship : ships) {
-                host.claimHarm(ship, now);
-                host.harm(ship, registry, now);
+                host.absorb(ship, world.state(), (handle, face, energy, at) -> energy / 2,
+                        (handle, face, energy) -> energy / 2, now);
                 ShipKey key = ship.ship();
                 host.crewStrike(new UUID(0L, key.value()), Optional.of(key), tick);
             }

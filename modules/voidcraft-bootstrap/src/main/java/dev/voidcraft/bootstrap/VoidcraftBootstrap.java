@@ -531,6 +531,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** Issue #681 (D5): each hull's crash pulses reach her crew after P8; null until the dampers exist. */
     private volatile dev.voidcraft.bootstrap.collision.CrewEffectsHook crewEffects;
     private volatile dev.voidcraft.bootstrap.presentation.CollisionEventProjection collisionEvents;
+    /** Issue #1055: the environment's looks (heat glow, scorch, re-entry sheath) and each player's dose and flare. */
+    private volatile dev.voidcraft.bootstrap.presentation.EnvironmentLookProjection environmentLooks;
     /** Issue #716: the flak turrets' shots and lay, for the client's turret renderer; presentation only. */
     private volatile dev.voidcraft.bootstrap.weapon.FlakTurretPresentation flakTurrets;
     private volatile dev.voidcraft.bootstrap.weapon.FlakImpactPresentation flakImpacts;
@@ -566,6 +568,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.domain.automation.ShipAutomationBook automationBooks;
     /** ADR-0148: hull polarization, breach fields, camouflage and the cloak; the exterior scans; their saves. */
     private volatile dev.voidcraft.domain.hullfield.HullFieldSystem hullFields;
+    /** Issue #1055: the shield faces the environment's load is spent against. */
+    private volatile ShieldPowerSystem environmentShields;
     /** ADR-0149: handheld phaser fire, resolved in P7. */
     private volatile dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem personalWeapons;
     /** ADR-0149: the armory racks' charging from ship power. */
@@ -1271,8 +1275,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(shieldPower);
         shieldPower.useDistribution(helm);
         ShieldTickDriver shieldDriver = new ShieldTickDriver(shieldPower);
+        // Issue #1055: the environment spends its load against the shield faces through the shields' own accounting.
+        environmentShields = shieldPower;
         DamageState damageState = new DamageState(DamageRuntimeConfig.defaults());
-        ships.onBlockReplacement(damageState::replaced);
+        ships.onBlockReplacement((replacedShip, replacedCell) -> {
+            damageState.replaced(replacedShip, replacedCell);
+            // Issue #1055: a replaced block carries no scorch.
+            dev.voidcraft.bootstrap.environment.EnvironmentHost unscorched = environment;
+            if (unscorched != null) {
+                unscorched.clearScorch(replacedShip, replacedCell);
+            }
+        });
         // ADR-0067 D6: a ship no claim names can be fought unless the operator says otherwise
         // (-Dvoidcraft.damage.unclaimed=protected). A claim always decides for the ship it names.
         // Issue #314, ADR-0123: the side of every match ship and who crews each, written only by the match runtime.
@@ -1380,6 +1393,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // before sampling. The resident view adds structural and material validation.
         damage.useContactView(ContactCrushView.resident(ships.directory(), surfaceIndex, collisionGeometry, registry,
                 (ship, cell) -> true), new MechanicalMaterialCatalog(discoveryCatalog));
+        damage.addCommitObserver((plan, tick) -> {
+            // Issue #1055: the hull cells an environmental strike damaged, for the scorch the clients draw.
+            dev.voidcraft.bootstrap.environment.EnvironmentHost scorching = environment;
+            if (scorching != null) {
+                scorching.onDamageCommitted(plan, tick);
+            }
+        });
         damage.addCommitObserver(new DamageCommitObserver() {
             @Override
             public void onDamageCommitted(DamagePlan plan, TickStamp tick) {
@@ -3433,6 +3453,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         collisionEvents = cueBook == null ? null
                 : new dev.voidcraft.bootstrap.presentation.CollisionEventProjection(server, ships, cueBook,
                         hiddenFromPlayer);
+        environmentLooks = new dev.voidcraft.bootstrap.presentation.EnvironmentLookProjection(server, ships,
+                () -> environment, hiddenFromPlayer, ships::shipCarrying, (aboardShip, player) -> {
+                    RuntimeState live = runtime;
+                    return live != null && crewExposed(live, aboardShip, player);
+                });
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
                 glowProjection.forget(transition.after().ship());
@@ -4553,11 +4578,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.hullfield.HullFieldSystem demandingFields = hullFields;
         for (var ship : active.ships().directory().activeShips()) {
             active.shieldDriver().declareDemand(ship, active.ships().tick());
-            dev.voidcraft.bootstrap.environment.EnvironmentHost demandingEnvironment = environment;
-            if (demandingEnvironment != null) {
-                // P3, before P5: a raised shield face reserves the watts its thermal block costs.
-                demandingEnvironment.reserve(ship, active.shields(), active.allocation(), active.registry());
-            }
             if (demandingFields != null) {
                 // P3, before P5: hull field emitters and cloaking devices reserve this tick's watts (ADR-0148).
                 demandingFields.declareDemand(ship, active.ships().tick());
@@ -4662,6 +4682,27 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
     }
 
+    /**
+     * Issue #1055: whether no sealed hull stands between a player aboard and the sky: they stand outside every room
+     * of the ship carrying them, or in a breached one.
+     */
+    private static boolean crewExposed(RuntimeState active, ShipKey ship,
+            net.minecraft.server.level.ServerPlayer player) {
+        var handle = active.ships().directory().resolve(ship);
+        if (!handle.isAvailable()) {
+            return false;
+        }
+        var frame = active.ships().state().frameOf(handle.orElseThrow());
+        if (!frame.isAvailable()) {
+            return false;
+        }
+        dev.voidcraft.model.space.BlockCell cell = frame.orElseThrow()
+                .toModel(new dev.voidcraft.model.space.WorldPoint(player.getX(), player.getY() + 0.1, player.getZ()))
+                .containingCell();
+        return dev.voidcraft.bootstrap.environment.EnvironmentHost.exposedAt(
+                active.atmosphereDriver().published(ship), cell);
+    }
+
     private void runEndTick(MinecraftServer server) {
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
@@ -4732,6 +4773,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (collisionEventSender != null) {
             collisionEventSender.tick();
         }
+        dev.voidcraft.bootstrap.presentation.EnvironmentLookProjection environmentLookSender = environmentLooks;
+        if (environmentLookSender != null) {
+            environmentLookSender.tick(server.getTickCount());
+        }
         SimulationClock clock = simulationClock;
         if (clock != null && !clock.steppedThisTick()) {
             return;
@@ -4763,7 +4808,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 dev.voidcraft.bootstrap.planet.PlanetRuntime surfaces = planet;
                 heatingPose.surveyHull(
                         ship, active.ships().blocks(), environmentMaterials, active.ships().tick().tick());
-                heatingPose.measure(ship, environmentAllocation, active.ships().state(),
+                heatingPose.measure(ship, active.ships().state(),
                                 (dimension, height) -> surfaces == null ? java.util.Optional.empty()
                                         : surfaces.bodyOfAir(dimension, height))
                         .map(pose -> dev.voidcraft.bootstrap.environment.EnvironmentHost.cooled(
@@ -4917,9 +4962,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         dev.voidcraft.bootstrap.environment.EnvironmentHost hullHeat = environment;
         if (hullHeat != null) {
-            // P7, before the damage queue resolves: a damage-band hull takes one environmental ray.
+            // P7, before the damage queue resolves: what reached the lit plating is struck onto real hull cells, and
+            // equipment in a room past the damage line takes a point strike, through the damage pipeline (#1055).
             for (var ship : active.ships().directory().activeShips()) {
-                hullHeat.submitHull(ship, active.ships().state(), active.damageDriver(), active.ships().tick());
+                hullHeat.submitStrikes(ship, active.ships().state(), active.damageDriver(), active.registry(),
+                        published -> active.atmosphereDriver().published(published), active.ships().tick());
             }
         }
         active.damageDriver().resolve();
@@ -5036,8 +5083,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
             active.shieldDriver().commit(ship, active.ships().tick());
             dev.voidcraft.bootstrap.environment.EnvironmentHost striking = environment;
             if (striking != null) {
-                // P8: a due thermal band takes health from sensors, computers, then life support.
-                striking.harm(ship, active.registry(), active.ships().tick());
+                // P8, after the shields commit: the sample's energy is spent against her own shield face on each side,
+                // then the polarized hull behind it; what got through heats her and is struck next sample (#1055).
+                ShieldPowerSystem faces = environmentShields;
+                dev.voidcraft.domain.hullfield.HullFieldSystem polarized = hullFields;
+                striking.absorb(ship, active.ships().state(),
+                        faces == null ? dev.voidcraft.bootstrap.environment.EnvironmentHost.ShieldSink.NONE
+                                : faces::absorbEnvironment,
+                        polarized == null ? dev.voidcraft.bootstrap.environment.EnvironmentHost.FieldSink.NONE
+                                : polarized::absorbEnvironment,
+                        active.ships().tick());
             }
         }
         dev.voidcraft.bootstrap.environment.EnvironmentHost radiating = environment;
@@ -5047,7 +5102,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 if (player.isSpectator()) {
                     continue;
                 }
-                float amount = radiating.crewStrike(player.getUUID(), active.ships().shipCarrying(player), simulation);
+                java.util.Optional<ShipKey> aboard = active.ships().shipCarrying(player);
+                float amount = radiating.crewStrike(player.getUUID(), aboard,
+                        aboard.map(ship -> crewExposed(active, ship, player)).orElse(false), simulation);
                 if (amount > 0.0f) {
                     player.hurt(player.damageSources().generic(), amount);
                 }
@@ -5240,6 +5297,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             emissive = null;
             dents = null;
             collisionEvents = null;
+        environmentLooks = null;
             flakTurrets = null;
             flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
@@ -5274,6 +5332,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             automationEngines = null;
             automationPersister = null;
             hullFields = null;
+        environmentShields = null;
             hullFieldReplication = null;
             inhibitorFieldNotices = null;
             appearanceShells = null;
@@ -5550,6 +5609,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             emissive = null;
             dents = null;
             collisionEvents = null;
+        environmentLooks = null;
             flakTurrets = null;
             flakImpacts = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
@@ -5584,6 +5644,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             automationEngines = null;
             automationPersister = null;
             hullFields = null;
+        environmentShields = null;
             hullFieldReplication = null;
             inhibitorFieldNotices = null;
             appearanceShells = null;

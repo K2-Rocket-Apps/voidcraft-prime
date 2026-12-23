@@ -117,6 +117,11 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #683 (E1): committed collisions drawn as bounded particle bursts on the struck hull.
         dev.voidcraft.adapter.fabric.client.collision.CollisionEffectsClient.registerAll();
         dev.voidcraft.adapter.fabric.client.audio.CollisionAudioClient.registerAll();
+        // Issue #1055: the environment's looks: heat glow, haze, scorch, re-entry sheath, flare glare and the dose
+        // effect on this player's own screen, all from what the server committed.
+        dev.voidcraft.adapter.fabric.client.environment.EnvironmentLookClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.environment.EnvironmentEffectsRenderer.registerAll();
+        dev.voidcraft.adapter.fabric.client.environment.RadiationScreenHud.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
         // ADR-0136: Lumen, the ship computer: its channel, the Computer Station screen, the overlay and push-to-talk.
         dev.voidcraft.adapter.fabric.client.computer.LumenClientRegistrations.registerAll();

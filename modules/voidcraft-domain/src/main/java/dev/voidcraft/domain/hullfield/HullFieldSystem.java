@@ -1474,6 +1474,51 @@ public final class HullFieldSystem
         }
     }
 
+    /**
+     * Spends one polarized section's charge against the environment's sustained load (issue #1055): what got past
+     * the shield face on that side.
+     *
+     * <p>A section takes what its charge holds, and its covering emitters take the heat of it by their class, as they
+     * do from a hit. Unlike a hit it starts no regeneration pause and no impact presentation: a sustained load is met
+     * by the section's regeneration (its emitters' class, coverage, served power, the crew's power level and the
+     * pips), so a section either keeps up or runs down to {@code DEPLETED}, which its shimmer shows.
+     *
+     * @param ship the incarnation
+     * @param region the section
+     * @param energy what reached it
+     * @return the energy it took; zero when the hull is not polarized there or the section is empty
+     */
+    public int absorbEnvironment(ShipHandle ship, ShieldRegion region, int energy) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(region, "region");
+        if (energy <= 0) {
+            return 0;
+        }
+        Ship state = ships.get(ship.ship());
+        if (state == null || !state.handle.epoch().equals(ship.epoch()) || !state.polarize) {
+            return 0;
+        }
+        Section section = state.sections.get(region);
+        if (section == null || section.capacity <= 0 || section.state == SectionState.OFF
+                || section.state == SectionState.FAILING) {
+            return 0;
+        }
+        int absorbed = PolarizationMath.absorb(section.charge, energy);
+        if (absorbed <= 0) {
+            return 0;
+        }
+        section.charge = Math.max(0.0, section.charge - absorbed);
+        List<Emitter> covering = state.emitters.values().stream()
+                .filter(e -> e.online() && e.sectionCells.getOrDefault(region, 0) > 0).toList();
+        for (Emitter emitter : covering) {
+            int heat = absorbed / emitter.tuning.impactHeatDivisor();
+            emitter.extraHeat += Math.max(heat > 0 ? 1 : 0, heat / covering.size());
+        }
+        state.revision++;
+        touch(state);
+        return absorbed;
+    }
+
     private static void requireActive(ImpactTransaction transaction) {
         if (!Objects.requireNonNull(transaction, "transaction").active) {
             throw new IllegalStateException("hull field transaction is no longer active");

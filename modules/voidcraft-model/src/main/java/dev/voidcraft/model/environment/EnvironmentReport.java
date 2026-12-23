@@ -63,4 +63,45 @@ public final class EnvironmentReport {
                                 shelter.id(), shelter.coveragePermille(), shelter.unshelteredSolar()))
                         .orElse("none"));
     }
+
+    /**
+     * What the ship's own equipment did with the last ledger (issue #1055): each lit face's energy and what its shield
+     * face and polarized section took, the surveyed hull, the lit side's ionizing stop, strikes and scorch.
+     *
+     * @param load the last ledger
+     * @param hull the surveyed faces
+     * @param hullStop the lit side's ionizing stop, empty before a survey
+     * @param strikes strikes submitted since this run began
+     * @param scorched hull cells environmental strikes have damaged
+     * @param hottestRoom the hottest room, NaN when none
+     * @return the text
+     */
+    public static String equipment(EnvironmentLoad load, HullFaces hull, java.util.OptionalInt hullStop,
+            long strikes, int scorched, double hottestRoom) {
+        Objects.requireNonNull(load, "load");
+        Objects.requireNonNull(hull, "hull");
+        Objects.requireNonNull(hullStop, "hullStop");
+        StringBuilder faces = new StringBuilder();
+        for (EnvironmentLoad.FaceLoad face : load.faces()) {
+            if (faces.length() > 0) {
+                faces.append(',');
+            }
+            faces.append(String.format(Locale.ROOT, "%s:%d/s:shield%d:field%d:hull%d",
+                    face.face(),
+                    load.seconds() > 0.0 ? Math.round(face.incoming() / load.seconds()) : 0L,
+                    Math.round(face.shieldFraction() * 1_000.0),
+                    Math.round(face.fieldFraction() * 1_000.0),
+                    Math.round(face.passFraction() * 1_000.0)));
+        }
+        long patches = hull.faces().values().stream().mapToLong(face -> face.patches().size()).sum();
+        return String.format(Locale.ROOT,
+                "faces=[%s] surveyed=%s patches=%d hullStop=%s strikes=%d scorched=%d hottestRoom=%s",
+                faces.length() == 0 ? "none" : faces,
+                hull.surveyed() ? "gen" + hull.generation() : "no",
+                patches,
+                hullStop.isPresent() ? Integer.toString(hullStop.getAsInt()) : "unsurveyed",
+                strikes,
+                scorched,
+                Double.isNaN(hottestRoom) ? "none" : String.format(Locale.ROOT, "%.1fC", hottestRoom));
+    }
 }

@@ -1,27 +1,27 @@
 package dev.voidcraft.model.environment;
 
 /**
- * Every threshold the environmental engine enforces.
+ * Every threshold and conversion the environmental engine uses.
  *
- * <p>Nothing in the step reads a constant the operator cannot replace. A value outside its
- * ceiling is refused at construction. The built-in defaults keep a packed Earth orbit
- * comfortable, put an unshielded ship at Mercury's packed orbit on the warning ladder, and let
- * raised shields hold that orbit.
+ * <p>Nothing in the step reads a constant the operator cannot replace. A value outside its ceiling is refused at
+ * construction. The engine no longer decides how much a shield, a polarized hull or an armour plate stops: those come
+ * from the ship's own equipment. What stays here is how much energy the sky delivers to one hull cell, how a ship's
+ * temperature follows what got through, and the crew's dose bands.
+ *
+ * <p>The defaults keep a packed Earth orbit comfortable, put an unshielded ship at Mercury's packed orbit on the
+ * warning ladder, and leave whether a shield face holds to its emitters (schema 2, issue #1055).
  *
  * @param enabled whether a loaded file wants the engine on; the process kill switch is separate
- * @param degreesPerSolar Celsius added to comfort per unblocked solar constant
+ * @param degreesPerSolar Celsius added to comfort per solar constant that reaches the hull
  * @param comfortCelsius the temperature a ship sheds toward in free space
  * @param hullTimeConstantSeconds seconds for the hull to close 63 percent of the gap
  * @param interiorTimeConstantSeconds seconds for the interior to follow the hull
  * @param warmCelsius display band; no harm
- * @param warningCelsius slow system wear
- * @param strainCelsius faster system wear
- * @param damageCelsius system wear plus hull energy
+ * @param warningCelsius heat warning; the reactors start carrying the hull's heat here
+ * @param strainCelsius heat warning
+ * @param damageCelsius heat warning; a room above it damages the equipment in it
  * @param maxCelsius clamp for a computed temperature
- * @param shieldWattsAtOneSolar game watts to stop one solar constant completely
- * @param shieldThermalPermille thermal block a fully powered raised shield provides
- * @param shieldRadiationPermille radiation block a fully powered raised shield provides
- * @param hullAttenuationPermille ionizing fraction the hull itself stops for crew inside
+ * @param hullAttenuationPermille ionizing fraction a hull not yet surveyed stops for crew inside
  * @param doseNanoGrayPerSolarSecond unattenuated dose rate at one solar constant and index 1000
  * @param noticeDoseNanoGray accumulated dose where the crew is told
  * @param strainDoseNanoGray accumulated dose where strain begins
@@ -29,18 +29,18 @@ package dev.voidcraft.model.environment;
  * @param acuteNanoGrayPerSecond rate that harms before the integral catches up
  * @param sampleIntervalTicks minimum ticks between samples of one ship
  * @param shipsPerTick most ships sampled in one tick
- * @param warningIntervalTicks ticks between warning harm intents
- * @param strainIntervalTicks ticks between strain harm intents
- * @param damageIntervalTicks ticks between damage harm intents
- * @param warningHealth health removed by one warning strike
- * @param strainHealth health removed by one strain strike
- * @param damageHealth health removed by one damage strike
- * @param strikesPerInterval components a damage interval may touch
- * @param hullEnergy damage-pipeline energy in a damage interval
- * @param recoveryBelowNanoGrayPerSecond transmitted rate under which a body heals and old dose stops
- *     hurting
+ * @param recoveryBelowNanoGrayPerSecond transmitted rate under which a body heals and old dose stops hurting
  * @param doseRecoveryHalfLifeSeconds seconds for an old dose to halve while healing
  * @param sheltersEnabled whether sheltered zones screen the ships inside them
+ * @param thermalEnergyPerCellSolarSecond damage-pipeline energy one solar constant delivers to one hull cell squarely
+ *     facing the star, per second
+ * @param ionizingEnergyPerCellSolarSecond the same for the ionizing part, per solar constant at index 1000
+ * @param exposureWindowSeconds the exposure one environmental strike carries: a hull cell is struck at most once a
+ *     window, with what reached it over one window
+ * @param raysPerSample the most environmental strikes one ship submits per sample
+ * @param radiationHalvingCost a material's destroy cost that halves the ionizing flux through one layer of it
+ * @param roomEnergyPerDegree strike energy for each degree a room is above {@code damageCelsius}
+ * @param surveyReadsPerTick hull cells the face survey reads in one tick, across every ship
  */
 public record EnvironmentTuning(
         boolean enabled,
@@ -53,9 +53,6 @@ public record EnvironmentTuning(
         double strainCelsius,
         double damageCelsius,
         double maxCelsius,
-        int shieldWattsAtOneSolar,
-        int shieldThermalPermille,
-        int shieldRadiationPermille,
         int hullAttenuationPermille,
         int doseNanoGrayPerSolarSecond,
         long noticeDoseNanoGray,
@@ -64,20 +61,19 @@ public record EnvironmentTuning(
         int acuteNanoGrayPerSecond,
         int sampleIntervalTicks,
         int shipsPerTick,
-        int warningIntervalTicks,
-        int strainIntervalTicks,
-        int damageIntervalTicks,
-        int warningHealth,
-        int strainHealth,
-        int damageHealth,
-        int strikesPerInterval,
-        int hullEnergy,
         int recoveryBelowNanoGrayPerSecond,
         double doseRecoveryHalfLifeSeconds,
-        boolean sheltersEnabled) {
+        boolean sheltersEnabled,
+        double thermalEnergyPerCellSolarSecond,
+        double ionizingEnergyPerCellSolarSecond,
+        double exposureWindowSeconds,
+        int raysPerSample,
+        double radiationHalvingCost,
+        double roomEnergyPerDegree,
+        int surveyReadsPerTick) {
 
     /** Schema of {@code voidcraft-environment.properties}. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     /** The file an operator puts in the config directory. */
     public static final String FILE_NAME = "voidcraft-environment.properties";
@@ -96,9 +92,6 @@ public record EnvironmentTuning(
             throw new IllegalArgumentException(
                     "temperature bands must increase: comfort < warm < warning < strain < damage < max");
         }
-        requireRange(shieldWattsAtOneSolar, 0, 100_000, "shieldWattsAtOneSolar");
-        EnvironmentProtection.requirePermille(shieldThermalPermille, "shieldThermalPermille");
-        EnvironmentProtection.requirePermille(shieldRadiationPermille, "shieldRadiationPermille");
         EnvironmentProtection.requirePermille(hullAttenuationPermille, "hullAttenuationPermille");
         requireRange(doseNanoGrayPerSolarSecond, 0, 1_000_000_000, "doseNanoGrayPerSolarSecond");
         if (noticeDoseNanoGray < 0
@@ -109,20 +102,26 @@ public record EnvironmentTuning(
         requireRange(acuteNanoGrayPerSecond, 0, 1_000_000_000, "acuteNanoGrayPerSecond");
         requireRange(sampleIntervalTicks, 1, 1_200, "sampleIntervalTicks");
         requireRange(shipsPerTick, 1, 256, "shipsPerTick");
-        requireRange(warningIntervalTicks, 1, 20_000, "warningIntervalTicks");
-        requireRange(strainIntervalTicks, 1, 20_000, "strainIntervalTicks");
-        requireRange(damageIntervalTicks, 1, 20_000, "damageIntervalTicks");
-        requireRange(warningHealth, 0, 1_000, "warningHealth");
-        requireRange(strainHealth, 0, 1_000, "strainHealth");
-        requireRange(damageHealth, 0, 1_000, "damageHealth");
-        requireRange(strikesPerInterval, 0, 8, "strikesPerInterval");
-        requireRange(hullEnergy, 0, 10_000, "hullEnergy");
         requireRange(recoveryBelowNanoGrayPerSecond, 0, 1_000_000_000, "recoveryBelowNanoGrayPerSecond");
         requirePositive(doseRecoveryHalfLifeSeconds, 604_800.0, "doseRecoveryHalfLifeSeconds");
+        requireRange(thermalEnergyPerCellSolarSecond, 0.0, 100.0, "thermalEnergyPerCellSolarSecond");
+        requireRange(ionizingEnergyPerCellSolarSecond, 0.0, 100.0, "ionizingEnergyPerCellSolarSecond");
+        requirePositive(exposureWindowSeconds, 600.0, "exposureWindowSeconds");
+        requireRange(raysPerSample, 0, 256, "raysPerSample");
+        requirePositive(radiationHalvingCost, 1_000_000.0, "radiationHalvingCost");
+        requireRange(roomEnergyPerDegree, 0.0, 1_000.0, "roomEnergyPerDegree");
+        requireRange(surveyReadsPerTick, 64, 1_000_000, "surveyReadsPerTick");
     }
 
     /**
      * The shipped balance described on the record.
+     *
+     * <p>One solar constant gives a hull cell 0.0175 heat energy a second and 0.005 ionizing energy at Sol's index,
+     * so a strike carrying a 30-second window gives about half an energy per solar constant: nothing even against
+     * exposed machinery (armour 4) at Mercury's 6.7 solar constants, plating and ablative skin burning near 55, capital
+     * plate going deep inside, strategic plate holding. A face showing the sky 330 cells (an Endeavour's beam) takes
+     * about 7 energy a second at Earth and 50 at Mercury: one standard emitter (80 a second) holds Mercury, one light
+     * emitter (40) does not, and a capital face (320) holds four times as close.
      *
      * @return the default tuning
      */
@@ -138,9 +137,6 @@ public record EnvironmentTuning(
                 100.0,
                 140.0,
                 2_000.0,
-                2,
-                850,
-                700,
                 400,
                 20,
                 5_000_000L,
@@ -150,16 +146,15 @@ public record EnvironmentTuning(
                 20,
                 8,
                 100,
-                20,
-                20,
-                1,
-                2,
-                4,
-                1,
-                30,
-                100,
                 1_200.0,
-                true);
+                true,
+                0.0175,
+                0.005,
+                30.0,
+                24,
+                98.0,
+                0.25,
+                4_096);
     }
 
     /**
@@ -170,40 +165,23 @@ public record EnvironmentTuning(
      * @return defaults with {@code enabled} false
      */
     public static EnvironmentTuning disabled() {
-        EnvironmentTuning defaults = defaults();
-        return new EnvironmentTuning(
-                false,
-                defaults.degreesPerSolar(),
-                defaults.comfortCelsius(),
-                defaults.hullTimeConstantSeconds(),
-                defaults.interiorTimeConstantSeconds(),
-                defaults.warmCelsius(),
-                defaults.warningCelsius(),
-                defaults.strainCelsius(),
-                defaults.damageCelsius(),
-                defaults.maxCelsius(),
-                defaults.shieldWattsAtOneSolar(),
-                defaults.shieldThermalPermille(),
-                defaults.shieldRadiationPermille(),
-                defaults.hullAttenuationPermille(),
-                defaults.doseNanoGrayPerSolarSecond(),
-                defaults.noticeDoseNanoGray(),
-                defaults.strainDoseNanoGray(),
-                defaults.harmDoseNanoGray(),
-                defaults.acuteNanoGrayPerSecond(),
-                defaults.sampleIntervalTicks(),
-                defaults.shipsPerTick(),
-                defaults.warningIntervalTicks(),
-                defaults.strainIntervalTicks(),
-                defaults.damageIntervalTicks(),
-                defaults.warningHealth(),
-                defaults.strainHealth(),
-                defaults.damageHealth(),
-                defaults.strikesPerInterval(),
-                defaults.hullEnergy(),
-                defaults.recoveryBelowNanoGrayPerSecond(),
-                defaults.doseRecoveryHalfLifeSeconds(),
-                defaults.sheltersEnabled());
+        return defaults().withEnabled(false);
+    }
+
+    /**
+     * This tuning with the engine on or off.
+     *
+     * @param on whether it runs
+     * @return the tuning
+     */
+    public EnvironmentTuning withEnabled(boolean on) {
+        return new EnvironmentTuning(on, degreesPerSolar, comfortCelsius, hullTimeConstantSeconds,
+                interiorTimeConstantSeconds, warmCelsius, warningCelsius, strainCelsius, damageCelsius, maxCelsius,
+                hullAttenuationPermille, doseNanoGrayPerSolarSecond, noticeDoseNanoGray, strainDoseNanoGray,
+                harmDoseNanoGray, acuteNanoGrayPerSecond, sampleIntervalTicks, shipsPerTick,
+                recoveryBelowNanoGrayPerSecond, doseRecoveryHalfLifeSeconds, sheltersEnabled,
+                thermalEnergyPerCellSolarSecond, ionizingEnergyPerCellSolarSecond, exposureWindowSeconds,
+                raysPerSample, radiationHalvingCost, roomEnergyPerDegree, surveyReadsPerTick);
     }
 
     private static void requirePositive(double value, double max, String name) {

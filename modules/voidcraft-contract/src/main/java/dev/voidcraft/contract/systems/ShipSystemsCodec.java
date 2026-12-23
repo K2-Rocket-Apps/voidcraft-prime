@@ -43,11 +43,12 @@ import java.util.Optional;
 public final class ShipSystemsCodec {
 
     /**
-     * The format version this build writes, and the only one it reads. Version 5 (ADR-0180) appends the
+     * The format version this build writes, and the only one it reads. Version 6 (issue #1055) carries twenty
+     * environment words: what the shields, the polarized hull and the lit armour took. Version 5 (ADR-0180) appends the
      * environment. Version 4 (ADR-0174) appends each component row's class as its stable wire code, so the consoles
      * can name a supercapital or strategic part.
      */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
 
     /** The largest offset from the origin one cell may sit at, on any axis. */
     public static final int MAXIMUM_SPAN = 65_535;

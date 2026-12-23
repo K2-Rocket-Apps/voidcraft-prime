@@ -581,6 +581,60 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
     }
 
     /**
+     * Spends one face's charge against the environment's sustained load: starlight, a flare, re-entry (issue #1055).
+     *
+     * <p>The face meets the load as it meets an unmatched weapon (frequency matching is a weapon's, so nothing bypasses
+     * it here), through the same {@link ShieldFrequencyMath#resolveImpact} accounting: it takes what its charge
+     * holds, and when the load is more than the charge it collapses by the rule a weapon hit follows, with its
+     * recovery. Its emitters recharge it through their own demand on the next ticks, so how long a face holds is what
+     * its emitters' count, class, power and pips can recharge against the load. Unlike a hit this is not an impact:
+     * no impact event, no hit alert, no flash; a collapse is published as the failure it is.
+     *
+     * @param ship the incarnation
+     * @param region the face meeting the load
+     * @param energy the energy that arrived on that face this interval
+     * @param tick the committing tick
+     * @return the energy the face took; zero for a face that is down, disabled or absent
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    public int absorbEnvironment(ShipHandle ship, ShieldRegion region, int energy, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(region, "region");
+        Objects.requireNonNull(tick, "tick");
+        if (energy <= 0) {
+            return 0;
+        }
+        ShieldResult<ShieldRegionState> state = liveRegion(ship, region);
+        if (!state.isAvailable()) {
+            return 0;
+        }
+        ShieldRegionState current = state.orElseThrow();
+        if (!current.enabled() || current.collapsed() || current.charge() < 1.0) {
+            return 0;
+        }
+        int own = ShieldFrequencyMath.clampDeciGhz(ShieldFrequencyMath.toDeciGhz(current.frequency()));
+        int unmatched = own - ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ
+                > ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ - own
+                ? ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ : ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ;
+        ShieldImpactOutcome outcome = ShieldFrequencyMath.resolveImpact(
+                current, tuning, frequencyTuning, energy, unmatched);
+        ShieldResult<ShieldBankSnapshot> bank = shields.snapshot(ship.ship());
+        if (!bank.isAvailable()) {
+            return 0;
+        }
+        ShieldResult<ShieldBankSnapshot> replaced = shields.replaceRegions(
+                ship.ship(), bank.orElseThrow().revision(), Map.of(region, outcome.next()));
+        if (!replaced.isAvailable()) {
+            return 0;
+        }
+        if (outcome.collapsedThisImpact()) {
+            notifyFailure(new ShieldFailureEvent(
+                    ship.ship(), region, ShieldFailureEvent.Kind.COLLAPSE, Optional.empty(), Optional.empty(), tick));
+        }
+        return outcome.absorbedEnergy();
+    }
+
+    /**
      * Commands one region's frequency target. Tactical's frequency-warfare control; the
      * commanded value only changes what the field oscillates around, not the radiated frequency
      * itself, which the next {@link #step} advances toward it.
