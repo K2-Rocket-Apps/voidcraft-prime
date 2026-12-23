@@ -665,11 +665,16 @@ def pool_tolerances(recordings, others=()):
     Two repeats that happen to agree say little about how far a third would land. Every ship is flown by the same
     recorder on the same machine, so the fleet's repeats together say how much a measurement of this kind scatters.
     A ship that does not keep level never flies the same way twice, which is hers and not the recorder's: she counts
-    only for what no other ship does, and for a ship like her that was flown only once.
+    only for what no other ship does, and for a ship like her that was flown only once, where hers is wider. Few of
+    them are flown twice, so how sure the spread is still rests on the ships that keep level.
 
     :param others: recordings whose repeats count as well, and which are left as they are
     :raises BadRecording: when a ship was flown once and nobody's repeats say how much one of her numbers scatters
     """
+    def pooled(name, group):
+        return math.sqrt(sum((len(values) - 1) * _scatter(name, values) ** 2 for _, values in group)
+                         / sum(len(values) - 1 for _, values in group))
+
     groups, wild = collections.defaultdict(list), collections.defaultdict(list)
     for made in (*recordings, *others):
         for env, here in made["environments"].items():
@@ -678,17 +683,15 @@ def pool_tolerances(recordings, others=()):
     for made in recordings:
         for env, here in made["environments"].items():
             for name, m in here["measurements"].items():
-                kinds = groups[env, name], wild[env, name]
-                if len(m["values"]) == 1 and not keeps_level(here):
-                    kinds = reversed(kinds)
-                group = next((kind for kind in kinds if any(len(values) > 1 for _, values in kind)), None)
-                if not group:
+                kinds = [kind for kind in (groups[env, name], wild[env, name])
+                         if any(len(values) > 1 for _, values in kind)]
+                if not kinds:
                     raise BadRecording(f"{made['ship']} in {env}: 1 repeat, not at least 2, and no other ship says how"
                                        f" much {name} scatters")
-                variance = (sum((len(values) - 1) * _scatter(name, values) ** 2 for _, values in group)
-                            / sum(len(values) - 1 for _, values in group))
-                here["measurements"][name] = _summary(name, m["values"], round(math.sqrt(variance), 9),
-                                                      _freedom(boots for boots, _ in group))
+                alone = len(m["values"]) == 1 and not keeps_level(here)
+                scatter = max(pooled(name, kind) for kind in (kinds if alone else kinds[:1]))
+                here["measurements"][name] = _summary(name, m["values"], round(scatter, 9),
+                                                      _freedom(boots for boots, _ in kinds[0]))
 
 
 def check(made):
