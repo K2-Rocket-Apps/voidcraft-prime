@@ -1,5 +1,6 @@
 package dev.voidcraft.engine.body;
 
+import dev.voidcraft.engine.contact.Strut;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.space.BlockCell;
@@ -8,11 +9,15 @@ import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.ToDoubleFunction;
 
 /**
  * One body while a region works on it: a hull, a wreck or a fixed shape. Its cells lie in sections of 16 x 16 x 16.
@@ -47,6 +52,8 @@ public final class EngineBody implements CellGrid {
     private final PlaneCounts[] planes;
     private SortedMap<String, CarriedLoad> loads = new TreeMap<>();
     private SortedMap<BodyId, GivenSpeed> given = new TreeMap<>();
+    /** Her landing feet and pads that are still there. The map is copied before it is written to. */
+    private Map<BlockCell, Foot> feet = Map.of();
     private BodyMotion motion;
     private Activity activity = Activity.AWAKE;
     /** How she coasts, or null while she does not. */
@@ -87,6 +94,14 @@ public final class EngineBody implements CellGrid {
             }
         }
         start.loads().forEach(load -> loads.put(load.id(), load));
+        Map<BlockCell, Foot> all = new HashMap<>();
+        for (Strut strut : start.struts()) {
+            if (materialAt(strut.cell().x(), strut.cell().y(), strut.cell().z()) == 0) {
+                throw new IllegalArgumentException(id + " has no block for the foot at " + strut.cell());
+            }
+            all.put(strut.cell(), new Foot(strut, 0.0));
+        }
+        feet = all;
     }
 
     private EngineBody(EngineBody from, BodyId id) {
@@ -104,6 +119,7 @@ public final class EngineBody implements CellGrid {
             new PlaneCounts(from.planes[2])};
         this.loads = from.loads;
         this.given = from.given;
+        this.feet = from.feet;
         this.motion = from.motion;
         this.activity = from.activity;
         this.coast = from.coast;
@@ -267,6 +283,66 @@ public final class EngineBody implements CellGrid {
         this.given = new TreeMap<>(speeds);
     }
 
+    /** Her landing feet and pads, by their cells. */
+    public Map<BlockCell, Foot> feet() {
+        return Collections.unmodifiableMap(feet);
+    }
+
+    /** The foot in a cell, or null. */
+    public Foot foot(int x, int y, int z) {
+        return feet.isEmpty() ? null : feet.get(new BlockCell(x, y, z));
+    }
+
+    /** Sets how far the foot in a cell has given way, or takes the foot away for null. */
+    public void foot(BlockCell cell, Foot next) {
+        if (!Objects.equals(feet.get(cell), next)) {
+            Map<BlockCell, Foot> all = new HashMap<>(feet);
+            if (next == null) {
+                all.remove(cell);
+            } else {
+                all.put(cell, next);
+            }
+            feet = all;
+        }
+    }
+
+    /**
+     * Lets her feet come out again for a while. They follow what goes away from them and do not push it.
+     *
+     * @param against how far what stands against a foot is in its cell, in blocks
+     * @return the feet that look different now
+     */
+    public List<BlockCell> feetOut(double seconds, ToDoubleFunction<BlockCell> against) {
+        List<BlockCell> changed = new ArrayList<>();
+        for (Map.Entry<BlockCell, Foot> entry : Map.copyOf(feet).entrySet()) {
+            Foot foot = entry.getValue();
+            BlockCell cell = entry.getKey();
+            if (foot.in() > 0.0) {
+                double out = Math.max(against.applyAsDouble(cell),
+                        foot.in() - foot.strut().returnSpeed() * seconds);
+                if (out < foot.in() && footIn(cell, out)) {
+                    changed.add(cell);
+                }
+            }
+        }
+        return changed;
+    }
+
+    /** Sets how far a foot has given way. Returns whether it looks different now. */
+    public boolean footIn(BlockCell cell, double in) {
+        Foot foot = new Foot(feet.get(cell).strut(), in);
+        foot(cell, foot);
+        int before = depthAt(cell.x(), cell.y(), cell.z()).packed();
+        double wear = wearAt(cell.x(), cell.y(), cell.z());
+        int dent = foot.dent(wear);
+        // A crash may have pushed in another side of it. Then that is what one sees.
+        if (dent == before || before != 0 && before >> 3 != foot.strut().toward().ordinal()) {
+            return false;
+        }
+        damage(cell.x(), cell.y(), cell.z(), wear, dent);
+        return true;
+    }
+
     /** The loads she carries, in the order of their names. */
     public List<CarriedLoad> loads() {
         return List.copyOf(loads.values());
@@ -353,6 +429,7 @@ public final class EngineBody implements CellGrid {
             return false;
         }
         BodyMass before = mass();
+        foot(cell, null);
         CellSection section = own(cell.x() >> 4, cell.y() >> 4, cell.z() >> 4);
         section.clear(CellSection.index(cell.x(), cell.y(), cell.z()));
         if (section.count == 0) {
@@ -397,6 +474,8 @@ public final class EngineBody implements CellGrid {
             if (from.wear(index) != 0.0 || from.depth(index) != 0) {
                 to.damage(index, from.wear(index), (byte) from.depth(index));
             }
+            piece.foot(cell, feet.get(cell));
+            foot(cell, null);
             from.clear(index);
             if (from.count == 0) {
                 put(x, y, z, null);

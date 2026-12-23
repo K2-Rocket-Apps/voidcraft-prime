@@ -1,5 +1,6 @@
 package dev.voidcraft.engine.solver;
 
+import dev.voidcraft.engine.body.Foot;
 import dev.voidcraft.engine.rule.BodyPair;
 import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.engine.rule.BreakRules;
@@ -68,10 +69,61 @@ final class Giving {
         return dy > 0.0 && Patches.front(dx, dy, dz) == 1;
     }
 
-    /** What a block holds when it is pushed this way. */
-    Strength strength(Mover owner, int x, int y, int z, int row, boolean down) {
-        return owner.ground == null ? materials.strength[row]
-                : owner.ground.strength(x, y, z, row, down, down ? owner.ground.packed(x, y, z) : 0);
+    /**
+     * What a block holds when it is pushed this way.
+     *
+     * @param in whether it is ground that is pushed down, or a landing foot that is pushed in
+     */
+    Strength strength(Mover owner, int x, int y, int z, int row, boolean in) {
+        if (owner.ground != null) {
+            return owner.ground.strength(x, y, z, row, in, in ? owner.ground.packed(x, y, z) : 0);
+        }
+        Foot foot = in ? foot(owner, x, y, z) : null;
+        return foot == null ? materials.strength[row] : materials.strength[row].pushing(foot.strut().push());
+    }
+
+    /** The foot in a cell that can still give way, or null. */
+    static Foot foot(Mover owner, int x, int y, int z) {
+        Foot foot = owner.body == null ? null : owner.body.foot(x, y, z);
+        return foot == null || foot.left() < 1e-9 ? null : foot;
+    }
+
+    /** Whether something that lies this way from a foot, in the axes of the foot's body, pushes it in. */
+    static boolean in(Foot foot, double dx, double dy, double dz) {
+        int face = foot.strut().toward().ordinal();
+        int axis = Patches.front(dx, dy, dz);
+        return axis == Boxes.AXIS[face] && (axis == 0 ? dx : axis == 1 ? dy : dz) * Boxes.SIDE[face] > 0.0;
+    }
+
+    /** What the first block of a pair holds against the second one. */
+    Strength one(Touching pair, int at) {
+        int x = pair.cells[6 * at];
+        int y = pair.cells[6 * at + 1];
+        int z = pair.cells[6 * at + 2];
+        Foot foot = foot(pair.one, x, y, z);
+        boolean in = false;
+        if (foot != null) {
+            double dx = pair.apart[3 * at];
+            double dy = pair.apart[3 * at + 1];
+            double dz = pair.apart[3 * at + 2];
+            double[] r = pair.r;
+            in = in(foot, -(r[0] * dx + r[3] * dy + r[6] * dz), -(r[1] * dx + r[4] * dy + r[7] * dz),
+                    -(r[2] * dx + r[5] * dy + r[8] * dz));
+        }
+        return strength(pair.one, x, y, z, pair.one.cells.materialAt(x, y, z), in);
+    }
+
+    /** What the second block of a pair holds against the first one. */
+    Strength other(Touching pair, int at) {
+        int x = pair.cells[6 * at + 3];
+        int y = pair.cells[6 * at + 4];
+        int z = pair.cells[6 * at + 5];
+        double dx = pair.apart[3 * at];
+        double dy = pair.apart[3 * at + 1];
+        double dz = pair.apart[3 * at + 2];
+        Foot foot = foot(pair.other, x, y, z);
+        return strength(pair.other, x, y, z, pair.other.cells.materialAt(x, y, z),
+                foot == null ? pair.other.ground != null && down(dx, dy, dz) : in(foot, dx, dy, dz));
     }
 
     /**

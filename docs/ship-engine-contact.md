@@ -195,6 +195,19 @@ cell (`GroundCells.Damage.packed`), and `GroundCells.strength` is the one place 
 
 Broken ground has weight. The body that breaks it brings it to its own speed in the same step (line `BROKEN_GROUND`).
 
+## Landing feet and pads
+
+A foot or a pad (`Strut`) is a cell that gives way before it is crushed. Pushed in from the side it points to, within 45
+degrees, it holds with a steady push, 7 MN for landing gear, for up to half a block. That work is heat (`FOOT_OR_PAD`)
+and wears nothing. A foot that is all the way in is a block like any other and is crushed. From any other side it is one
+from the start. `EngineBody.feet` keeps how far each foot is in, and its `depth` shows that in quarters.
+
+A foot comes out again by itself, at most 0.1 m a second and only as far as there is room. What stands on it keeps it
+in. So it follows a ship that takes off, and never pushes her up or throws her back.
+
+A foot never pushes harder than what stops the two at the place where they touch, like every other push. When a load is
+lighter than the feet can hold she stops in them and rests there.
+
 ## Ground that is not known yet
 
 A cell of the ground can be `BREAKABLE`, `RIGID` (solid, and nothing breaks it) or `UNKNOWN`. An unknown cell is neither
@@ -250,6 +263,7 @@ A body begins to coast when all of this holds:
 - nothing pushes it, and no drag would: no engines, no weight, no air;
 - it does not touch the ground and has no marked overlap, and its crash is over (two seconds without a change, nothing
   owed);
+- its landing feet are all the way out;
 - its way is clear for the next two seconds: no body and no ground is on it, as everybody moves now.
 
 It wakes when one of the first three ends (`ASKED`, `FORCE`, `CHANGED`), and with `CONTACT` before anything can touch
@@ -310,7 +324,8 @@ block behind it and keeps what it was driven in by and what it has taken, so one
 none behind it, it holds nothing until its other block is worn again.
 
 No wear, no hook: docking, resting and gentle landings never hook. A block that HOLDS, a pair marked "no shield
-contact" and natural ground never hook either. Shield faces and landing gear are not built yet, and must not hook.
+contact" and natural ground never hook either, and a foot that gives way does not. Shield faces are not built yet, and
+must not hook.
 Hooked hulls are solved together also while no block of one is in the other, so engines, tractors and a third ship can
 pull them free when they are strong enough. When a hull splits, a hook goes with the piece its block is on.
 
@@ -359,6 +374,7 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | Whether a body rests, and what pushed it when it went to rest | `EngineBody`, `EngineRegion` | plain, directions |
 | Where a body began to coast and how it moved then, the middle it turns round and its speed, the steps since, and the steps to the next look | `EngineBody.coast` | point, turn, directions, plain |
 | The ground cells a body stands on, and steps since it last touched each | `Stands` | cells of the ground |
+| How far each landing foot is in | `EngineBody.feet` | plain |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |
 | Wear and depth of ground cells, and who did it | `RegionSolver` | cells of the ground |

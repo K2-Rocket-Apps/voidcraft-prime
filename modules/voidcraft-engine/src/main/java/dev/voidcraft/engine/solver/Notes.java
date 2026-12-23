@@ -37,6 +37,8 @@ final class Notes {
         private double strongest = -1.0;
         private int giverRow;
         private int holderRow;
+        /** Whether a landing foot gave way here. */
+        boolean gear;
 
         Spot(Touching pair, boolean firstGives) {
             this.pair = pair;
@@ -193,7 +195,9 @@ final class Notes {
         BlockTypeId giver = materials.table.row(spot.giverRow).block();
         BlockTypeId holder = materials.table.row(spot.holderRow).block();
         LiveContact contact = spot.pair.contact;
-        return new ContactPatch(step, contact.id, contact.id.second().isEmpty() ? PatchKind.GROUND : PatchKind.HULL,
+        PatchKind kind = spot.gear ? PatchKind.GEAR
+                : contact.id.second().isEmpty() ? PatchKind.GROUND : PatchKind.HULL;
+        return new ContactPatch(step, contact.id, kind,
                 new WorldPoint(spot.place[0] / spot.weight, spot.place[1] / spot.weight, spot.place[2] / spot.weight),
                 way, spot.sliding / spot.weight, spot.crushing, spot.tearing, spot.rubbing,
                 spot.firstGives ? giver : holder, spot.firstGives ? holder : giver, spot.lost, contact.answer);

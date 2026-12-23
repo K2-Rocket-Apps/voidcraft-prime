@@ -8,7 +8,7 @@ import java.util.Objects;
  * Everything a region is told about a body when it is added.
  *
  * @param loads  what she carries that is not a cell
- * @param struts the cells that are landing feet or landing pads; the solver does not use them yet
+ * @param struts the cells that are landing feet or landing pads
  */
 public record BodyStart(BodyId id, BodyKind kind, BodyCells cells, BodyMotion motion, List<CarriedLoad> loads,
         List<Strut> struts) {

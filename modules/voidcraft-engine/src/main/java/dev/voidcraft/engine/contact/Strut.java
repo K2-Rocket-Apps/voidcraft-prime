@@ -6,8 +6,8 @@ import java.util.Objects;
 
 /**
  * A cell that gives way at a steady push before it is crushed: a landing foot or a landing pad. Going down, the work
- * becomes heat. Coming back it pushes no harder than its share of her weight and no faster than its return speed. It is
- * not used by the solver yet.
+ * becomes heat. It comes out again by itself as far as there is room, no faster than its return speed, and never pushes
+ * her.
  *
  * @param toward      the way the foot points
  * @param give        how far it gives way, in blocks, at most a half
