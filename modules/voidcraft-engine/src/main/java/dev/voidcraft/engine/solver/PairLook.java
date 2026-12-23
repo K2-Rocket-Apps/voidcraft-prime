@@ -24,6 +24,8 @@ final class PairLook {
     /** Two blocks must be in each other by more than this to count. */
     private static final double LEAST = 1e-7;
 
+    /** What two blocks must be in each other by along every axis; below zero to find those that are only near. */
+    private final double least;
     private final Mover one;
     private final Mover other;
     /** Turns the first body's axes into the second's. */
@@ -34,7 +36,8 @@ final class PairLook {
     private final Found found;
     private boolean stopped;
 
-    private PairLook(Mover one, Mover other, Found found) {
+    private PairLook(Mover one, Mover other, double near, Found found) {
+        this.least = LEAST - near;
         this.one = one;
         this.other = other;
         this.found = found;
@@ -57,7 +60,12 @@ final class PairLook {
 
     /** Looks at every pair. The ground, if it is one of the two, is the second. */
     static void at(Mover one, Mover other, Found found) {
-        new PairLook(one, other, found).sections();
+        at(one, other, 0.0, found);
+    }
+
+    /** Looks at every pair, and at those that are no further apart than this. */
+    static void at(Mover one, Mover other, double near, Found found) {
+        new PairLook(one, other, near, found).sections();
     }
 
     private void sections() {
@@ -90,8 +98,8 @@ final class PairLook {
         int[] high = new int[3];
         for (int axis = 0; axis < 3; axis++) {
             double middle = at(axis, 16 * x + 8.0, 16 * y + 8.0, 16 * z + 8.0);
-            double from = middle - 16.0 * reach[axis];
-            double to = middle + 16.0 * reach[axis];
+            double from = middle - 16.0 * reach[axis] + least;
+            double to = middle + 16.0 * reach[axis] - least;
             if (other.body != null) {
                 from = Math.max(from, other.body.low(axis));
                 to = Math.min(to, other.body.end(axis));
@@ -138,17 +146,18 @@ final class PairLook {
     }
 
     private void cell(int x, int y, int z, double cx, double cy, double cz) {
-        if (other.body != null && (cx + reach[0] <= other.body.low(0) || cx - reach[0] >= other.body.end(0)
-                || cy + reach[1] <= other.body.low(1) || cy - reach[1] >= other.body.end(1)
-                || cz + reach[2] <= other.body.low(2) || cz - reach[2] >= other.body.end(2))) {
+        if (other.body != null && (cx + reach[0] - least <= other.body.low(0)
+                || cx - reach[0] + least >= other.body.end(0) || cy + reach[1] - least <= other.body.low(1)
+                || cy - reach[1] + least >= other.body.end(1) || cz + reach[2] - least <= other.body.low(2)
+                || cz - reach[2] + least >= other.body.end(2))) {
             return;
         }
-        int x0 = (int) Math.floor(cx - reach[0] + LEAST);
-        int x1 = (int) Math.floor(cx + reach[0] - LEAST);
-        int y0 = (int) Math.floor(cy - reach[1] + LEAST);
-        int y1 = (int) Math.floor(cy + reach[1] - LEAST);
-        int z0 = (int) Math.floor(cz - reach[2] + LEAST);
-        int z1 = (int) Math.floor(cz + reach[2] - LEAST);
+        int x0 = (int) Math.floor(cx - reach[0] + least);
+        int x1 = (int) Math.floor(cx + reach[0] - least);
+        int y0 = (int) Math.floor(cy - reach[1] + least);
+        int y1 = (int) Math.floor(cy + reach[1] - least);
+        int z0 = (int) Math.floor(cz - reach[2] + least);
+        int z1 = (int) Math.floor(cz + reach[2] - least);
         if (other.ground != null) {
             if (!other.ground.maybe(x0 >> 4, y0 >> 4, z0 >> 4) && !other.ground.maybe(x1 >> 4, y0 >> 4, z0 >> 4)
                     && !other.ground.maybe(x0 >> 4, y0 >> 4, z1 >> 4)
@@ -185,6 +194,6 @@ final class PairLook {
         double ny = r[3 + axis];
         double nz = r[6 + axis];
         return Math.abs(dx * nx + dy * ny + dz * nz)
-                < 0.5 + 0.5 * (Math.abs(nx) + Math.abs(ny) + Math.abs(nz)) - LEAST;
+                < 0.5 + 0.5 * (Math.abs(nx) + Math.abs(ny) + Math.abs(nz)) - least;
     }
 }

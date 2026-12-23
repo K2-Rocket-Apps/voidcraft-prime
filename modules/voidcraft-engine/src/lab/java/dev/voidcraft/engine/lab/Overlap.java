@@ -201,13 +201,12 @@ final class Overlap {
         return reach - Math.abs(x * nx + y * ny + z * nz);
     }
 
-    /** How deep a body is in the ground. Ground cells are whole blocks that lie square to the region's axes. */
+    /** How deep a body is in the ground. Ground cells lie square to the region's axes. */
     static Found ground(JudgeBody body, BodyMotion at, JudgeGround ground, double allowed, Marked marked) {
         double[] r = Turn.matrix(at.rotation());
         Found found = new Found();
         Box box = new Box();
-        Box whole = new Box();
-        whole.set(null);
+        Box cell = new Box();
         for (int y = body.y0; y < body.y0 + body.ny; y++) {
             for (int z = body.z0; z < body.z0 + body.nz; z++) {
                 for (int x = body.x0; x < body.x0 + body.nx; x++) {
@@ -224,7 +223,8 @@ final class Overlap {
                                 if (!ground.solid(gx, gy, gz)) {
                                     continue;
                                 }
-                                double depth = deep(box, whole, cx - gx - 0.5, cy - gy - 0.5, cz - gz - 0.5, r);
+                                cell.set(ground.depth(gx, gy, gz));
+                                double depth = deep(box, cell, cx - gx - 0.5, cy - gy - 0.5, cz - gz - 0.5, r);
                                 if (depth > 0.0 && !marked.pair(new BlockCell(x, y, z), new BlockCell(gx, gy, gz))) {
                                     found.add(depth, allowed, new int[] {x, y, z}, new int[] {gx, gy, gz});
                                 }

@@ -84,6 +84,9 @@ final class Patches {
         double push;
         /** How fast the two close here at the start. */
         double closing;
+        /** The shares of this time at which the face comes into the block and leaves it. */
+        double enters;
+        double leaves;
         /** How much harder it pushes to pay for blocks that went before their work was used up: 1 for not at all. */
         double extra;
         int number;
@@ -173,7 +176,10 @@ final class Patches {
         });
     }
 
-    /** The faces of the block that holds, cut to the block that gives. The middle of the first is at c in the second. */
+    /**
+     * The faces of the block that holds, cut to the block that gives. The middle of the first one is at c in the axes
+     * of the second.
+     */
     private void faces(Touching pair, Giver giver, Mover holder, int hx, int hy, int hz, int holderRow, double cx,
             double cy, double cz, double dt) {
         int open = open(holder, hx, hy, hz);
@@ -203,10 +209,51 @@ final class Patches {
                         cz + turn[6] * corner[0] + turn[7] * corner[1] + turn[8] * corner[2]);
             }
             room(giver, nx, ny, nz);
+            int axis = front(nx, ny, nz);
+            double along = axis == 0 ? nx : axis == 1 ? ny : nz;
+            double from = low[axis];
+            double to = high[axis];
+            // Half of how far the face goes into the block in this time.
+            double way = 0.5 * dt * Math.max(0.0, closing(holder, giver, hx + 0.5, hy + 0.5, hz + 0.5, k, side))
+                    / Math.abs(along);
+            low[axis] -= way;
+            high[axis] += way;
             if (clip.cut(low, high)) {
-                patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, dt);
+                double at = axis == 0 ? clip.x : axis == 1 ? clip.y : clip.z;
+                double deep = along > 0.0 ? at - from : to - at;
+                low[axis] = from;
+                high[axis] = to;
+                double enters = way < 1e-9 ? deep >= 0.0 ? 0.0 : 1.0 : Math.max(0.0, 0.5 - deep / (2.0 * way));
+                double leaves = way < 1e-9 ? 1.0 : Math.min(1.0, 0.5 + (to - from - deep) / (2.0 * way));
+                if (leaves > enters) {
+                    patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, enters, leaves, dt);
+                }
             }
         }
+    }
+
+    /** The axis of a block along which a direction points most. */
+    static int front(double x, double y, double z) {
+        return Math.abs(y) >= Math.abs(x) && Math.abs(y) >= Math.abs(z) ? 1 : Math.abs(z) >= Math.abs(x) ? 2 : 0;
+    }
+
+    /** How fast a face of a block of one body goes into the other body at the start. */
+    private static double closing(Mover holder, Giver giver, double x, double y, double z, int axis, int side) {
+        double[] r = holder.r;
+        double px = holder.pivot[0] + r[0] * x + r[1] * y + r[2] * z;
+        double py = holder.pivot[1] + r[3] * x + r[4] * y + r[5] * z;
+        double pz = holder.pivot[2] + r[6] * x + r[7] * y + r[8] * z;
+        return side * (r[axis] * (speed(holder, 0, px, py, pz) - speed(giver.owner, 0, px, py, pz))
+                + r[3 + axis] * (speed(holder, 1, px, py, pz) - speed(giver.owner, 1, px, py, pz))
+                + r[6 + axis] * (speed(holder, 2, px, py, pz) - speed(giver.owner, 2, px, py, pz)));
+    }
+
+    private static double speed(Mover mover, int axis, double x, double y, double z) {
+        double[] v = mover.before;
+        double[] c = mover.centre;
+        return axis == 0 ? v[0] + v[4] * (z - c[2]) - v[5] * (y - c[1])
+                : axis == 1 ? v[1] + v[5] * (x - c[0]) - v[3] * (z - c[2])
+                : v[2] + v[3] * (y - c[1]) - v[4] * (x - c[0]);
     }
 
     /**
@@ -216,10 +263,9 @@ final class Patches {
      */
     private void room(Giver giver, double nx, double ny, double nz) {
         for (int axis = 0; axis < 3; axis++) {
-            double along = Math.abs(axis == 0 ? nx : axis == 1 ? ny : nz);
             low[axis] = -0.5;
             high[axis] = 0.5;
-            boolean front = along >= 0.5;
+            boolean front = Math.abs(axis == 0 ? nx : axis == 1 ? ny : nz) >= 0.5;
             if (giver.depth != 0 && Boxes.AXIS[giver.depth >> 3] == axis) {
                 int quarters = giver.depth & 7;
                 double gone = 0.25 * (front ? Math.max(0, quarters - 1) : quarters);
@@ -237,7 +283,7 @@ final class Patches {
         double caught = 1.0;
         for (int axis = 0; axis < 3; axis++) {
             if (Math.abs(axis == 0 ? nx : axis == 1 ? ny : nz) < 0.5) {
-                int below = axis == 0 ? 4 : axis == 1 ? 0 : 2;
+                int below = Boxes.LOW[axis];
                 if ((giver.open >> below & 1) != 0) {
                     caught = Math.min(caught, (clip.most(axis) - low[axis]) / SCRATCH - 1.0);
                 }
@@ -250,7 +296,7 @@ final class Patches {
     }
 
     private void patch(Touching pair, Giver giver, Mover holder, int hx, int hy, int hz, int holderRow, double nx,
-            double ny, double nz, double dt) {
+            double ny, double nz, double enters, double leaves, double dt) {
         double caught = caught(giver, nx, ny, nz);
         if (caught <= 0.0) {
             return;
@@ -264,7 +310,9 @@ final class Patches {
         patch.holderY = hy;
         patch.holderZ = hz;
         patch.holderRow = holderRow;
-        patch.area = clip.area * caught;
+        patch.area = clip.area * caught * (leaves - enters);
+        patch.enters = enters;
+        patch.leaves = leaves;
         double[] r = owner.r;
         double x = giver.x + 0.5 + clip.x;
         double y = giver.y + 0.5 + clip.y;
@@ -297,6 +345,20 @@ final class Patches {
     double closing(Patch patch, double[] holder, double[] owner) {
         int at = 3 * patch.number;
         return along(holder, solve.armOne, at) - along(owner, solve.armTwo, at);
+    }
+
+    /**
+     * The middle of the time in which a patch pushed, as a share of the whole time. A patch that could push harder than
+     * it had to stopped the two as soon as they met, and pushed no more than the outside forces did from then on.
+     *
+     * @param rest what counts for the part of the push that only bears up against outside forces
+     */
+    double when(Patch patch, double[] freeHolder, double[] freeOwner, double rest) {
+        double most = solve.most[patch.number];
+        double full = most == Double.POSITIVE_INFINITY ? 0.0 : Math.min(1.0, solve.push[patch.number] / most);
+        double stopping = patch.closing <= 0.0 ? 0.0
+                : patch.closing / Math.max(patch.closing, closing(patch, freeHolder, freeOwner));
+        return stopping * (patch.enters + 0.5 * (patch.leaves - patch.enters) * full) + (1.0 - stopping) * rest;
     }
 
     private double along(double[] v, double[] arms, int at) {
@@ -343,10 +405,7 @@ final class Patches {
 
     private void next(Giver giver) {
         double[] way = giver.way;
-        double x = Math.abs(way[0]);
-        double y = Math.abs(way[1]);
-        double z = Math.abs(way[2]);
-        int axis = y >= x && y >= z ? 1 : z >= x ? 2 : 0;
+        int axis = front(way[0], way[1], way[2]);
         if (way[axis] == 0.0) {
             return;
         }

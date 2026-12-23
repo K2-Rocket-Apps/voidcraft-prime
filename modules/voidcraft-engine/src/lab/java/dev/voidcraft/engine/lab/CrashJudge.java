@@ -55,6 +55,9 @@ public final class CrashJudge {
     /** The most energy or momentum that may be missing, as a share of what is at stake. */
     public static final double RESIDUAL = 0.01;
 
+    /** A step of the engine, in seconds. */
+    private static final double STEP = 1.0 / 60.0;
+
     private final Scene scene;
     private final MaterialTable table;
     private final SortedMap<BodyId, JudgeBody> bodies = new TreeMap<>();
@@ -100,6 +103,8 @@ public final class CrashJudge {
         double separation;
         double reachAtTouch;
         double lastReach;
+        /** How far the two were apart along the line of flight before the step they touched in. */
+        double gap = Double.NaN;
         double depth;
         double damage;
         double damageClosing;
@@ -166,6 +171,11 @@ public final class CrashJudge {
         }
         Map<BodyId, BodyMotion> before = new HashMap<>();
         bodies.forEach((id, body) -> before.put(id, body.motion));
+        for (Watch watch : watches) {
+            if (!watch.closed && watch.touchedAt < 0) {
+                watch.gap = signOfTouch(watch.meeting, result) ? gap(watch.meeting) : Double.NaN;
+            }
+        }
         SortedMap<String, List<String>> told = new TreeMap<>();
         int lostNow = 0;
         Map<Watch, Double> damageNow = new HashMap<>();
@@ -231,6 +241,12 @@ public final class CrashJudge {
             damaged(nameOf(gone.by()), Optional.of(new ContactId(gone.by(), Optional.empty(), 1)), gone.cause(),
                     table.row(row), damageNow);
             return 1;
+        } else if (change instanceof Change.GroundDamaged worn) {
+            if (!ground.damage(worn.cell(), worn.wear(), worn.depth())) {
+                fault(Fault.Kind.CELLS_AND_WEIGHT, "ground " + worn.cell() + " wore, and there was none that may");
+                return 0;
+            }
+            tell(told, nameOf(worn.by()), "wore ground " + worn.cell() + " " + worn.wear() + " " + worn.depth());
         } else if (change instanceof Change.CellDamaged worn) {
             JudgeBody body = bodies.get(worn.body());
             int row = body == null ? 0 : body.row(worn.cell().x(), worn.cell().y(), worn.cell().z());
@@ -492,7 +508,7 @@ public final class CrashJudge {
 
     /** Whether nothing about two bodies changed since they were looked at last, so that the answer is the same. */
     private boolean same(String key, JudgeBody one, BodyMotion oneBefore, JudgeBody other, BodyMotion otherBefore) {
-        long changes = one.changed * 31 + other.changed + ground.broken() * 961L;
+        long changes = one.changed * 31 + other.changed + ground.changed * 961L;
         boolean still = one.motion.pivot().equals(oneBefore.pivot()) && one.motion.rotation().equals(
                 oneBefore.rotation()) && other.motion.pivot().equals(otherBefore.pivot())
                 && other.motion.rotation().equals(otherBefore.rotation());
@@ -542,7 +558,8 @@ public final class CrashJudge {
             if (met || damageNow > 0.0 || slowed) {
                 watch.touchedAt = step;
                 watch.closing = watch.rate;
-                watch.reachAtTouch = watch.lastReach;
+                watch.reachAtTouch = Double.isNaN(watch.gap) ? Math.max(watch.lastReach, reach)
+                        : watch.lastReach + watch.gap;
             } else {
                 stake(watch);
             }
@@ -557,6 +574,54 @@ public final class CrashJudge {
         }
         watch.rate = rate;
         watch.lastReach = reach;
+    }
+
+    /** Whether the engine says that anything happened to one of the two in this step. */
+    private boolean signOfTouch(Meeting meeting, StepResult result) {
+        if (!result.changes().isEmpty()) {
+            return true;
+        }
+        BodyView first = result.view().bodies().get(ids.get(meeting.first()));
+        BodyView second = meeting.second().map(ids::get).map(result.view().bodies()::get).orElse(null);
+        return first != null && !first.fromContacts().isEmpty() || second != null && !second.fromContacts().isEmpty();
+    }
+
+    /** How far the two still fly along the line of flight in this step before their blocks touch. */
+    private double gap(Meeting meeting) {
+        double way = Math.max(0.0, rate(meeting) * STEP);
+        int parts = (int) Math.ceil(way / 0.1);
+        double free = 0.0;
+        for (int part = 1; part <= parts; part++) {
+            double met = part / (double) parts;
+            if (meets(meeting, met)) {
+                for (int half = 0; half < 12; half++) {
+                    double middle = 0.5 * (free + met);
+                    if (meets(meeting, middle)) {
+                        met = middle;
+                    } else {
+                        free = middle;
+                    }
+                }
+                return free * way;
+            }
+            free = met;
+        }
+        return way;
+    }
+
+    /** Whether blocks of the two are in each other after a share of the step, if nothing slows them. */
+    private boolean meets(Meeting meeting, double share) {
+        JudgeBody first = body(meeting.first());
+        BodyMotion at = later(first, share);
+        Overlap.Marked none = (one, other) -> false;
+        return meeting.second().map(this::body).map(second -> Overlap.bodies(first, at, second, later(second, share),
+                0.0, none)).orElseGet(() -> Overlap.ground(first, at, ground, 0.0, none)).deepest > 0.0;
+    }
+
+    private static BodyMotion later(JudgeBody body, double share) {
+        BodyMotion motion = body.motion;
+        return body.fixed ? motion : new BodyMotion(motion.pivot().plus(motion.velocity().scaled(STEP * share)),
+                motion.rotation(), motion.velocity(), motion.spin());
     }
 
     /** How fast the two close along the line of flight. */
@@ -640,6 +705,9 @@ public final class CrashJudge {
                 BlockCell cell = entry.getKey();
                 worn += entry.getValue() * table.row(body.row(cell.x(), cell.y(), cell.z())).crushWork();
             }
+        }
+        for (Map.Entry<BlockCell, Double> entry : ground.wear.entrySet()) {
+            worn += entry.getValue() * table.row(ground.row(entry.getKey())).crushWork();
         }
         double all = damage + worn;
         // What thrown blocks took along did not slow anybody, and heat is no damage. The engine's own sum is not

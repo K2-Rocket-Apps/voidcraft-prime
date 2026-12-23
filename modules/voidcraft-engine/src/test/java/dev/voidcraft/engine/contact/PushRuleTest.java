@@ -44,8 +44,9 @@ class PushRuleTest {
     }
 
     /**
-     * Nine plates abreast push with 36 MN. The hull gets lighter as she loses them: 1800 = 4000 ln(10 / (10 - x)),
-     * so she stops after x = 3.62 of her ten layers, wherever her blocks lie across the wall's.
+     * Nine plates abreast take 36 MJ a layer, and each layer that is gone takes its share of her motion along. Of 162
+     * MJ she has 113.4, 68.8 and 28.7 left after one, two and three layers, and that is 0.80 of the fourth, wherever
+     * her blocks lie across the wall's.
      */
     @ParameterizedTest
     @CsvSource({"0, 0, 0", "0.5, 0.3, 0", "0, 0, 45", "0.2, 0.7, 20"})
@@ -54,21 +55,22 @@ class PushRuleTest {
                 Rotation.ofAxisAngle(0, 0, 1, Math.toRadians(turned)), new WorldVector(0, 0, 60), WorldVector.ZERO);
         CrashRun run = clean(Small.into("a box into a wall, turned by " + turned, box(PLATE, 3, 3, 10), motion,
                 BodyKind.FIXED, box(ARMOR, 12, 12, 2), at(0, 0, 0, 0)));
-        assertEquals(3.62, run.report().meeting().depth(), 0.25, run.report()::text);
+        assertEquals(3.80, run.report().meeting().depth(), 0.1, run.report()::text);
         assertEquals(27, run.report().blocksLost(), run.report()::text);
     }
 
     /**
-     * Four plates abreast, 48 t on each side, 80 m/s. Each block of depth costs 16 MJ and one side four blocks, which
-     * the other side has to bring to its own speed: ln((32000 + 8 x 3200) / 32000) / 8 = ln(48 / (48 - 2x)) / 2, so
-     * they stop 3.28 blocks deep. Without the thrown blocks it would be 4.8.
+     * Four plates abreast, 48 t on each side, 80 m/s: 76.8 MJ. A layer takes 16 MJ and is gone from one side, and the
+     * other side has to bring its 4 t to her own speed. So 49.6, 27.0 and 8.8 MJ are left after one, two and three
+     * layers, and that is 0.55 of the fourth.
+     * Without the thrown blocks it would be 4.8.
      */
     @ParameterizedTest
     @ValueSource(doubles = {0, 40, 1_000})
     void twoHullsGoIntoEachOther(double own) {
         CrashRun run = clean(Small.into("two boxes, the second at " + own, box(PLATE, 2, 2, 12), at(0, 0, -12.3,
                 80 - own), BodyKind.HULL, box(PLATE, 2, 2, 12), at(0, 0, 0, -own)));
-        assertEquals(3.28, run.report().meeting().depth(), 0.3, run.report()::text);
+        assertEquals(3.55, run.report().meeting().depth(), 0.1, run.report()::text);
         assertTrue(run.report().lost().values().stream().allMatch(lost -> lost >= 4), run.report()::text);
     }
 

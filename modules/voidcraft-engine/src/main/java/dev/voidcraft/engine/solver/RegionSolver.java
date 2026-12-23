@@ -4,6 +4,7 @@ import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMass;
 import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.CellUse;
 import dev.voidcraft.engine.body.ContactSpeedChange;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.OutsideTotal;
@@ -67,6 +68,25 @@ public final class RegionSolver {
     public void forget(BodyId body) {
         book.forget(body.value());
         marks.forget(body.value());
+    }
+
+    /** What is in a cell of a body, now that nothing moves. */
+    public CellUse cellUse(EngineBody body, BlockCell cell, Collection<EngineBody> bodies) {
+        int x = cell.x();
+        int y = cell.y();
+        int z = cell.z();
+        if (body.solid(x, y, z)) {
+            return new CellUse(CellUse.Kind.BLOCK, Optional.of(body.id()));
+        }
+        List<EngineBody> others = new ArrayList<>(bodies);
+        others.sort(BY_STATE);
+        for (EngineBody other : others) {
+            if (other != body && Probe.taken(body, cell, new Mover(other, 0, Outside.NONE, false))) {
+                return new CellUse(CellUse.Kind.OTHER_BODY, Optional.of(other.id()));
+            }
+        }
+        return Probe.taken(body, cell, new Mover(new GroundCells(source, materials.table, ground), 0))
+                ? new CellUse(CellUse.Kind.GROUND, Optional.empty()) : CellUse.FREE;
     }
 
     /** One body before the step. */

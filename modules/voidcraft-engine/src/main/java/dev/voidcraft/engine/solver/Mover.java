@@ -9,7 +9,9 @@ import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -41,11 +43,14 @@ final class Mover {
     /** Speed and spin at the start of this part of the step, kicks included, and at its end. */
     final double[] before = new double[6];
     final double[] after = new double[6];
+    /** Speed and spin it would have at the end without contacts and without drag. */
+    final double[] drift = new double[6];
     FreeMotion free;
     /** Whether its last block is gone. */
     boolean gone;
     /** Whether the caller added it or changed its cells since the last step. */
     final boolean changed;
+    private final List<Loose> loose = new ArrayList<>();
     private final List<Push> pushes = new ArrayList<>();
 
     /** What a contact with one other body did to the speed in one part of a step. */
@@ -145,53 +150,99 @@ final class Mover {
         return taken;
     }
 
+    /** A block, or a part of one, that this body broke loose and has to bring to its own speed. */
+    private record Loose(Mover from, WorldPoint place, WorldVector speed, double kilograms) {
+    }
+
+    /** What bringing along the blocks of one other body, or of the ground, took. */
+    record Brought(Mover from, WorldVector push, double joules) {
+    }
+
     /**
-     * Brings a loose block to this body's own speed at the place where it is.
+     * Gives this body a loose block to bring along.
      *
      * @param from  the body it came off, or the ground
      * @param speed of the block
-     * @return the push that took, on this body
      */
-    WorldVector pickUp(Mover from, WorldPoint place, WorldVector speed, double kilograms) {
+    void load(Mover from, WorldPoint place, WorldVector speed, double kilograms) {
+        loose.add(new Loose(from, place, speed, kilograms));
+    }
+
+    /**
+     * Brings all loose blocks to this body's speed where they are, together and in one blow, so that it makes no
+     * difference which of them came loose first.
+     */
+    List<Brought> bring() {
+        if (loose.isEmpty() || gone) {
+            loose.clear();
+            return List.of();
+        }
         BodyMotion motion = body.motion();
         BodyMass mass = body.mass();
         double[] turned = new double[9];
         Vec.matrix(motion.rotation(), turned);
-        double[] i = Vec.inverse(Vec.inertia(turned, mass));
-        WorldVector arm = place.minus(motion.toRegion(mass.centre()));
-        double x = arm.x();
-        double y = arm.y();
-        double z = arm.z();
-        double light = 1.0 / mass.kilograms() + 1.0 / kilograms;
-        // How much speed a push at that place gives the two, against each other, for the three axes.
-        double[] give = {
-            light + z * z * i[4] + y * y * i[8] - y * z * (i[5] + i[7]),
-            y * z * i[6] + x * z * i[5] - z * z * i[3] - x * y * i[8],
-            y * z * i[3] + x * y * i[7] - y * y * i[6] - x * z * i[4],
-            0, light + z * z * i[0] + x * x * i[8] - x * z * (i[2] + i[6]),
-            x * z * i[1] + x * y * i[2] - x * x * i[5] - y * z * i[0],
-            0, 0, light + y * y * i[0] + x * x * i[4] - x * y * (i[1] + i[3])};
-        give[3] = give[1];
-        give[6] = give[2];
-        give[7] = give[5];
-        double[] back = Vec.inverse(give);
-        WorldVector apart = speed.minus(speedAt(place));
-        WorldVector push = new WorldVector(
-                back[0] * apart.x() + back[1] * apart.y() + back[2] * apart.z(),
-                back[3] * apart.x() + back[4] * apart.y() + back[5] * apart.z(),
-                back[6] * apart.x() + back[7] * apart.y() + back[8] * apart.z());
-        WorldVector turning = arm.cross(push);
-        WorldVector velocity = push.scaled(1.0 / mass.kilograms());
-        WorldVector spin = new WorldVector(i[0] * turning.x() + i[1] * turning.y() + i[2] * turning.z(),
-                i[3] * turning.x() + i[4] * turning.y() + i[5] * turning.z(),
-                i[6] * turning.x() + i[7] * turning.y() + i[8] * turning.z());
+        double[] own = Vec.inertia(turned, mass);
+        double[] heavy = own.clone();
+        WorldPoint centre = motion.toRegion(mass.centre());
+        double all = mass.kilograms();
+        WorldVector lever = WorldVector.ZERO;
+        WorldVector push = WorldVector.ZERO;
+        WorldVector twist = WorldVector.ZERO;
+        for (Loose block : loose) {
+            WorldVector arm = block.place().minus(centre);
+            all += block.kilograms();
+            lever = lever.plus(arm.scaled(block.kilograms()));
+            WorldVector needs = block.speed().minus(speedAt(block.place())).scaled(block.kilograms());
+            push = push.plus(needs);
+            twist = twist.plus(arm.cross(needs));
+            around(heavy, arm, block.kilograms());
+        }
+        // The change of speed is (push - spin x lever) / all, and that leaves three numbers to find: the spin.
+        around(heavy, lever, -1.0 / all);
+        WorldVector spin = times(Vec.inverse(heavy), twist.minus(lever.cross(push).scaled(1.0 / all)));
+        WorldVector velocity = push.minus(spin.cross(lever)).scaled(1.0 / all);
+        Map<Mover, WorldVector[]> sums = new LinkedHashMap<>();
+        double[] light = Vec.inverse(own);
+        for (Loose block : loose) {
+            WorldVector arm = block.place().minus(centre);
+            WorldVector start = speedAt(block.place());
+            WorldVector more = velocity.plus(spin.cross(arm));
+            WorldVector one = block.speed().minus(start).minus(more).scaled(block.kilograms());
+            WorldVector[] sum = sums.computeIfAbsent(block.from(), missing -> new WorldVector[] {WorldVector.ZERO,
+                WorldVector.ZERO, WorldVector.ZERO});
+            sum[0] = sum[0].plus(one);
+            sum[1] = sum[1].plus(arm.cross(one));
+            sum[2] = sum[2].plus(new WorldVector(-one.dot(start.plus(more.scaled(0.5))), 0, 0));
+        }
+        loose.clear();
+        List<Brought> brought = new ArrayList<>();
         Given given = new Given(body.given(), motion.velocity());
-        given.push(from, velocity);
+        sums.forEach((from, sum) -> {
+            WorldVector faster = sum[0].scaled(1.0 / mass.kilograms());
+            given.push(from, faster);
+            told(from, faster, times(light, sum[1]));
+            brought.add(new Brought(from, sum[0], sum[2].x()));
+        });
         body.given(given.parts());
         body.motion(new BodyMotion(motion.pivot(), motion.rotation(), motion.velocity().plus(velocity),
                 motion.spin().plus(spin)));
-        told(from, velocity, spin);
-        return push;
+        return brought;
+    }
+
+    /** Adds to an inertia what some weight has at the end of an arm. */
+    private static void around(double[] inertia, WorldVector arm, double kilograms) {
+        double[] a = {arm.x(), arm.y(), arm.z()};
+        double squared = arm.dot(arm);
+        for (int row = 0; row < 3; row++) {
+            for (int column = 0; column < 3; column++) {
+                inertia[3 * row + column] += kilograms * ((row == column ? squared : 0.0) - a[row] * a[column]);
+            }
+        }
+    }
+
+    private static WorldVector times(double[] m, WorldVector v) {
+        return new WorldVector(m[0] * v.x() + m[1] * v.y() + m[2] * v.z(), m[3] * v.x() + m[4] * v.y() + m[5] * v.z(),
+                m[6] * v.x() + m[7] * v.y() + m[8] * v.z());
     }
 
     private void told(Mover other, WorldVector velocity, WorldVector spin) {

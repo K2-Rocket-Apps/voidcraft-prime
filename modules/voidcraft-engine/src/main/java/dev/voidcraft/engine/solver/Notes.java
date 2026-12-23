@@ -20,7 +20,7 @@ import java.util.Map;
 /** What one group did in one step, written down while it is solved. */
 final class Notes {
 
-    /** The pushes on one side of a contact within 4 x 4 x 4 cells of the body that gives. They are told as one patch. */
+    /** The pushes on one side of a contact within 4 x 4 x 4 cells of the body that gives, told as one patch. */
     static final class Spot {
 
         private final Touching pair;

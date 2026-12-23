@@ -40,13 +40,17 @@ final class Touching {
         this.contact = contact;
     }
 
-    /** Finds the pairs of blocks that are in each other where the two were told to look, the marked ones apart. */
-    void look(Marks marks) {
+    /**
+     * Finds the pairs of blocks that are in each other where the two were told to look, the marked ones apart.
+     *
+     * @param near finds blocks as well that are no further apart than this
+     */
+    void look(Marks marks, double near) {
         count = 0;
         skipped.clear();
         r = PairLook.turn(one, other);
         boolean marked = marks.between(one, other);
-        PairLook.at(one, other, (ax, ay, az, bx, by, bz, dx, dy, dz) -> {
+        PairLook.at(one, other, near, (ax, ay, az, bx, by, bz, dx, dy, dz) -> {
             if (marked && marks.skips(one, ax, ay, az, other, bx, by, bz)) {
                 skipped.add(new Skipped(new BlockCell(ax, ay, az), new BlockCell(bx, by, bz), dx, dy, dz));
             } else {

@@ -40,7 +40,8 @@ import java.util.TreeMap;
  *
  * <p>One thread at a time may add, change and step. Any thread may read {@link #view()}.
  *
- * <p>How bodies push each other and break is worked out by {@link RegionSolver}; docs/ship-engine-contact.md explains it.
+ * <p>How bodies push each other and break is worked out by {@link RegionSolver}. docs/ship-engine-contact.md explains
+ * it.
  */
 public final class EngineRegion {
 
@@ -149,7 +150,7 @@ public final class EngineRegion {
 
     /** What is in a cell of a body: a block of her own, another body, ground, or nothing. */
     public CellUse cellUse(BodyId id, BlockCell cell) {
-        return CellUse.FREE;
+        return solver.cellUse(body(id), cell, bodies.values());
     }
 
     /**

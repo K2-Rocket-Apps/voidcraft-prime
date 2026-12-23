@@ -13,8 +13,8 @@ import java.util.Optional;
 
 /**
  * One thing that changed in a step. What the caller did since the last step comes first, in the order he did it. What
- * the step itself did follows in the order the kinds are listed here, and in each kind by body and then by cell, so that
- * every reader sees the same story.
+ * the step itself did follows in the order the kinds are listed here, and in each kind by body and then by cell, so
+ * that every reader sees the same story.
  */
 public sealed interface Change permits Change.Added, Change.CellPlaced, Change.CellDamaged, Change.CellLost,
         Change.GroundDamaged, Change.GroundLost, Change.Removed, Change.Split, Change.Joined, Change.Woke,

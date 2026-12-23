@@ -34,6 +34,8 @@ public final class FreeMotion {
     private final WorldVector momentum;
     private WorldVector contactPush = WorldVector.ZERO;
     private WorldVector contactTwist = WorldVector.ZERO;
+    private WorldVector contactMove = WorldVector.ZERO;
+    private WorldVector contactTurn = WorldVector.ZERO;
     private BodyMotion after;
 
     /** @param first whether this is the first part of the step, the one the kicks belong to */
@@ -70,6 +72,19 @@ public final class FreeMotion {
     void contacts(WorldVector newtonSeconds, WorldVector newtonMetreSeconds) {
         contactPush = newtonSeconds;
         contactTwist = newtonMetreSeconds;
+        after = null;
+    }
+
+    /**
+     * When the contacts pushed. Without this a push counts as spread evenly over the time, and one that turns a body as
+     * done at the start of it.
+     *
+     * @param move how much further the pushes moved the body than that, in kilogram metres
+     * @param turn how much more they turned it, in newton metre seconds over the whole time
+     */
+    void when(WorldVector move, WorldVector turn) {
+        contactMove = move;
+        contactTurn = turn;
         after = null;
     }
 
@@ -205,7 +220,8 @@ public final class FreeMotion {
             return after;
         }
         WorldVector velocity = velocity();
-        WorldPoint centre = before.toRegion(mass.centre()).plus(kicked.plus(velocity).scaled(dt / 2.0));
+        WorldPoint centre = before.toRegion(mass.centre()).plus(kicked.plus(velocity).scaled(dt / 2.0))
+                .plus(contactMove.scaled(1.0 / mass.kilograms()));
         WorldVector turning = momentum.plus(contactTwist);
         ModelVector drag = turningDrag();
         if (!nothing(drag)) {
@@ -214,10 +230,11 @@ public final class FreeMotion {
                     own.iyx(), own.iyy() + drag.y(), own.iyz(), own.izx(), own.izy(), own.izz() + drag.z());
             turning = before.rotation().rotate(own.times(slowed.inverseTimes(before.rotation().unrotate(turning))));
         }
-        WorldVector spinNow = turned(before.rotation(), turning, true);
+        WorldVector swing = turning.plus(contactTurn);
+        WorldVector spinNow = turned(before.rotation(), swing, true);
         // Half a step first: the axis of an uneven hull moves in the step, and the middle one is the fair one.
         Rotation middle = rotate(before.rotation(), spinNow, dt / 2.0);
-        Rotation rotation = rotate(before.rotation(), turned(middle, turning, true), dt);
+        Rotation rotation = rotate(before.rotation(), turned(middle, swing, true), dt);
         WorldVector spin = turned(rotation, turning, true);
         WorldVector arm = rotation.rotate(new ModelVector(mass.centre().x(), mass.centre().y(), mass.centre().z()));
         after = new BodyMotion(centre.plus(arm.scaled(-1.0)), rotation, velocity, spin);

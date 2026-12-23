@@ -10,6 +10,8 @@ final class Boxes {
     static final int[] AXIS = {1, 1, 2, 2, 0, 0};
     /** Which way each face looks along its axis. */
     static final int[] SIDE = {-1, 1, -1, 1, -1, 1};
+    /** The face that looks down each axis. The one that looks up it is the next one. */
+    static final int[] LOW = {4, 0, 2};
 
     private Boxes() {
     }

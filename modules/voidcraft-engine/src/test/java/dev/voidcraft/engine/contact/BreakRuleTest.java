@@ -69,7 +69,8 @@ class BreakRuleTest {
     @Test
     void whatIsSaidOfAPairWinsOverWhatIsSaidOfABody() {
         EngineRegion region = Small.region(GroundSource.space());
-        Small.add(region, ONE, BodyKind.HULL, box(PLATE, 2, 2, 6), at(0, 0, -6.4, 40));
+        // 24 t against 24 t at 60 m/s is 21.6 MJ, and a layer of four plates takes 16.
+        Small.add(region, ONE, BodyKind.HULL, box(PLATE, 2, 2, 6), at(0, 0, -6.4, 60));
         Small.add(region, TWO, BodyKind.HULL, box(PLATE, 2, 2, 6), at(0, 0, 0, 0));
         var results = Small.run(region, Small.rules(Map.of(TWO, BreakRule.HOLDS), Map.of(BodyPair.of(ONE, TWO),
                 new PairRule(BreakRule.HOLDS, BreakRule.BREAKS, false))), 60);

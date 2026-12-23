@@ -41,7 +41,8 @@ class BrokenGroundTest {
 
     /**
      * 24 t on four square metres at 40 m/s, with nothing pulling. Soil holds 1.2 MN, and each block of depth is 5 t
-     * that has to come along: ln((50 + 0.4167 x 800) / 50) / 0.4167 = 4.89 blocks.
+     * that has to come along: ln((50 + 0.4167 x 800) / 50) / 0.4167 = 4.89 blocks, however she lies across the blocks
+     * of the ground.
      */
     @Test
     void soilIsCrushedAndCarriedAlong() {
@@ -58,7 +59,8 @@ class BrokenGroundTest {
     @Test
     void groundThatIsPushedInSaysSo() {
         EngineRegion region = Small.region(LabGround.soil(Small.TABLE));
-        // 4 t at 10 m/s is 0.2 MJ: a sixth of what the four blocks under her hold.
+        // 4 t at 17 m/s on four blocks that hold 1.2 MN, and 5 t a block of depth to bring along: she stops after
+        // 0.4 x ln(1 + 5 x 289 / 1200) = 0.316 of a block.
         Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 2, 1, 2), new BodyMotion(new WorldPoint(0, 0.1, 0),
                 Rotation.IDENTITY, DOWN.scaled(17), WorldVector.ZERO));
         List<StepResult> results = Small.run(region, StepInput.NONE, 60);
@@ -71,7 +73,7 @@ class BrokenGroundTest {
             }
         });
         assertEquals(4, wear.size());
-        assertEquals(0.5 * 4_000 * 17 * 17 / 0.3e6, wear.values().stream().mapToDouble(d -> d).sum(), 0.1);
+        wear.values().forEach(worn -> assertEquals(0.316, worn, 0.05));
         assertTrue(results.get(59).groups().stream().allMatch(group -> group.ground().packed().size() == 4));
     }
 
