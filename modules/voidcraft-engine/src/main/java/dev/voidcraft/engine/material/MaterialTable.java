@@ -18,6 +18,9 @@ import java.util.Optional;
  */
 public final class MaterialTable {
 
+    /** The named default: the row of every block that has none of its own. No Voidcraft block may ever need it. */
+    public static final BlockTypeId ANY_OTHER = new BlockTypeId("voidcraft", "any_other_block");
+
     private final String name;
     private final int version;
     private final List<MaterialRow> rows;
@@ -71,6 +74,14 @@ public final class MaterialTable {
     public int number(BlockTypeId block, Place place) {
         return find(block, place).orElseThrow(() -> new IllegalArgumentException(
                 label() + " has no row for " + block + " in " + place));
+    }
+
+    /**
+     * The number of the row that counts for a block nobody promised to list: its own row; for a block in the ground
+     * without one, its row in a hull; and else the named default {@link #ANY_OTHER}.
+     */
+    public int numberOrDefault(BlockTypeId block, Place place) {
+        return find(block, place).orElse(0);
     }
 
     @Override

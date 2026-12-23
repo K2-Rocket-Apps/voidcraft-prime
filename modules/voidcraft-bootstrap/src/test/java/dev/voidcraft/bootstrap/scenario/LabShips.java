@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.scenario;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
 import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.bootstrap.space.LabSkiff;
+import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -40,6 +41,11 @@ public final class LabShips {
 
     /** How one ship is built, which way her builder puts the bow, and where the middle of the plate is, if any. */
     private record Ship(Consumer<HullSource.Sink> builder, BlockFacing bow, BlockCell plate) {
+    }
+
+    /** Which blocks are ship parts, as the game finds them. */
+    public static ComponentDiscoveryCatalog components() {
+        return OriginalHulls.catalog();
     }
 
     /** The names of all 29, the smallest ships first. */
