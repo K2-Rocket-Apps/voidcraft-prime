@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
 import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.voidcraft.client.gravity.PlacedFeet;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
 import dev.voidcraft.client.gravity.ShipSpaceObstacles;
 import dev.voidcraft.model.block.BlockCollisionBox;
@@ -116,8 +117,7 @@ public final class CrewGravityClient {
     private static long serverMoves;
     private static long boardings;
     /** Where the server last put the player's feet in a ship's own frame, until they board there. */
-    private static Optional<ModelPoint> placedAt = Optional.empty();
-    private static long placedOn;
+    private static final PlacedFeet placed = new PlacedFeet();
     /** Ticks in a row her transform has been missing while a hold was wanted. */
     private static int transformMissing;
     /** Ticks in a row the shipyard chunk under the held feet has been absent from this client. */
@@ -143,10 +143,9 @@ public final class CrewGravityClient {
         if (payload.placedAt().isPresent()) {
             // A turbolift's move packet arrives before this one, so the placement is the latest word.
             dropHold();
-            placedAt = payload.placedAt();
-            placedOn = payload.shipId();
+            placed.put(payload.shipId(), payload.placedAt().get());
         } else if (!payload.held()) {
-            placedAt = Optional.empty();
+            placed.forget();
         }
     }
 
@@ -168,7 +167,7 @@ public final class CrewGravityClient {
     public static void onServerTeleport() {
         serverMoves++;
         // A placement named before this move no longer describes where they are.
-        placedAt = Optional.empty();
+        placed.forget();
         dropHold();
     }
 
@@ -216,7 +215,7 @@ public final class CrewGravityClient {
         serverShip = 0L;
         active = false;
         cameraPlaced = false;
-        placedAt = Optional.empty();
+        placed.forget();
         positionPackets = 0L;
     }
 
@@ -305,12 +304,19 @@ public final class CrewGravityClient {
      */
     public static boolean travel(LocalPlayer player, Vec3 input) {
         Level level = player.level();
-        // The server's own gates (CrewGravityHook.mayBeHeld): a sleeper is not stood on the deck.
-        boolean wanted = serverHeld && !player.isPassenger() && !player.isSpectator() && !player.isFallFlying()
-                && !player.isSleeping();
+        boolean wanted = serverHeld && mayBeHeld(player);
         Optional<Matrix4dc> transform = wanted
                 ? VsClientShipTransforms.tickShipToWorld(level, serverShip)
                 : Optional.empty();
+        if (wanted && !active) {
+            PlacedFeet.Step step = placed.step(serverShip, transform.isPresent(),
+                    placed.on(serverShip).map(at -> deckChunksPresent(level, vector(at))).orElse(false));
+            if (step == PlacedFeet.Step.WAIT || step == PlacedFeet.Step.CARRY) {
+                // She is on her way here. carryToPlace has them where she is; the server ends the wait.
+                player.setDeltaMovement(Vec3.ZERO);
+                return true;
+            }
+        }
         if (transform.isEmpty()) {
             if (active && wanted && ship == serverShip && transformMissing < TRANSFORM_GRACE_TICKS) {
                 // Her transform is missing this tick: held where they stand until it is back, for a few ticks.
@@ -349,6 +355,33 @@ public final class CrewGravityClient {
         }
         place(player, shipToWorld);
         return true;
+    }
+
+    /**
+     * Before the level's tick: a player the server put on a ship whose deck is not here yet flies with her. Left
+     * where the server's last word put them, they would be out of the chunks it sends them once she has flown on, and
+     * a player in no chunk is not ticked at all.
+     *
+     * @param player the local player, null when there is none
+     */
+    public static void carryToPlace(LocalPlayer player) {
+        if (player == null || active || !serverHeld || !mayBeHeld(player)) {
+            return;
+        }
+        placed.on(serverShip).ifPresent(at -> VsClientShipTransforms.tickShipToWorld(player.level(), serverShip)
+                .ifPresent(shipToWorld -> {
+                    Vector3d eye = ShipSpaceMotion.eye(shipToWorld, vector(at), player.getEyeHeight());
+                    player.setPos(eye.x(), eye.y() - player.getEyeHeight(), eye.z());
+                }));
+    }
+
+    /** The server's own gates (CrewGravityHook.mayBeHeld), as far as this client knows them. */
+    private static boolean mayBeHeld(LocalPlayer player) {
+        return !player.isPassenger() && !player.isSpectator() && !player.isFallFlying() && !player.isSleeping();
+    }
+
+    private static Vector3d vector(ModelPoint at) {
+        return new Vector3d(at.x(), at.y(), at.z());
     }
 
     /**
@@ -490,16 +523,10 @@ public final class CrewGravityClient {
      * it; a ship under way has since carried her deck on past it.
      */
     private static boolean board(LocalPlayer player, Matrix4dc shipToWorld) {
-        Vector3d boarding;
-        if (placedAt.isPresent() && placedOn == serverShip) {
-            ModelPoint placed = placedAt.get();
-            boarding = new Vector3d(placed.x(), placed.y(), placed.z());
-        } else {
-            Vector3d worldEye = new Vector3d(player.getX(), player.getEyeY(), player.getZ());
-            Vector3d localEye = ShipSpaceMotion.toLocalPoint(shipToWorld, worldEye);
-            boarding = new Vector3d(localEye.x(), localEye.y() - player.getEyeHeight(), localEye.z());
-        }
-        placedAt = Optional.empty();
+        Vector3d boarding = placed.on(serverShip).map(CrewGravityClient::vector).orElseGet(() ->
+                ShipSpaceMotion.toLocalPoint(shipToWorld, new Vector3d(player.getX(), player.getEyeY(),
+                        player.getZ())).sub(0, player.getEyeHeight(), 0));
+        placed.forget();
         Level level = player.level();
         for (double lift = 0; lift <= BOARDING_LIFT_LIMIT; lift += 0.125) {
             if (level.noCollision(box(player, boarding.x(), boarding.y() + lift, boarding.z()))) {
