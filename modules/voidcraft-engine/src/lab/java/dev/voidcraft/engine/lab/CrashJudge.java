@@ -516,8 +516,8 @@ public final class CrashJudge {
         int parts = (int) Math.min(12, Math.ceil(travel / 0.4));
         for (int part = 1; part < parts && !hopeless(); part++) {
             double share = part / (double) parts;
-            onTheWay(key, Overlap.bodies(one, between(oneBefore, one.motion, share), other,
-                    between(otherBefore, other.motion, share), OVERLAP_ON_THE_WAY, skip));
+            onTheWay(key, Overlap.bodies(one, between(one, oneBefore, share), other,
+                    between(other, otherBefore, share), OVERLAP_ON_THE_WAY, skip));
         }
     }
 
@@ -542,7 +542,7 @@ public final class CrashJudge {
         judge(key, Overlap.ground(body, body.motion, ground, OVERLAP, skip));
         int parts = (int) Math.min(12, Math.ceil(travel / 0.4));
         for (int part = 1; part < parts && !hopeless(); part++) {
-            Overlap.Found found = Overlap.ground(body, between(before, body.motion, part / (double) parts), ground,
+            Overlap.Found found = Overlap.ground(body, between(body, before, part / (double) parts), ground,
                     OVERLAP_ON_THE_WAY, skip);
             onTheWay(key, found);
             if (found.deepest > 0.0) {
@@ -747,10 +747,19 @@ public final class CrashJudge {
         return middle(body, before).distanceTo(middle(body, body.motion)) + 2.0 * Math.acos(same) * size(body);
     }
 
-    private static BodyMotion between(BodyMotion from, BodyMotion to, double share) {
-        WorldVector way = to.pivot().minus(from.pivot());
-        return new BodyMotion(from.pivot().plus(way.scaled(share)), Turn.between(from.rotation(), to.rotation(), share),
-                to.velocity(), to.spin());
+    /**
+     * Where a body was in the middle of a step, as well as can be told from outside: its centre of mass went straight
+     * and it turned evenly. The zero point of its cells did not go straight, and a wreck can be far away from its own.
+     */
+    private static BodyMotion between(JudgeBody body, BodyMotion from, double share) {
+        BodyMotion to = body.motion;
+        ModelPoint centre = body.bulk().centre();
+        Rotation turn = Turn.between(from.rotation(), to.rotation(), share);
+        WorldPoint start = from.toRegion(centre);
+        WorldPoint at = start.plus(to.toRegion(centre).minus(start).scaled(share));
+        WorldVector arm = new BodyMotion(WorldPoint.ORIGIN, turn, to.velocity(), to.spin()).toRegion(centre)
+                .minus(WorldPoint.ORIGIN);
+        return new BodyMotion(at.plus(arm.scaled(-1)), turn, to.velocity(), to.spin());
     }
 
     /** Notes a fault. Only the first of each kind is kept: the ones after it mostly follow from it. */
