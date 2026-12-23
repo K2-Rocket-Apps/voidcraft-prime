@@ -20,7 +20,8 @@ Steps (--steps, a comma list; the default is all of them, and one that fails doe
   cloak      a Strake cloaks with her field full: whoever watched is told it is over, and nobody of her shot
   fabulous   a few pictures with Fabulous graphics of the first ship going and coming; the Endeavour when there is none
   sodium     the same with the jars of --mods, which should be Sodium and Iris
-  pack       the same with them, under a shader pack of one pass that changes nothing
+  pack       the same with them, under the shader pack whose zip lies beside the jars, or else under one of one pass
+             that changes nothing
 
 Usage: python3 verification/warp-visuals/outside.py <name> [--steps ...] [--display :84]
                                                     [--mods <directory of jars>]
@@ -218,7 +219,11 @@ def with_client(graphics=1, mods=False, pack=False):
     if mods:
         for jar in options.mods.glob("*.jar"):
             shutil.copy(jar, game / "mods")
-    if pack:
+    zipped = next(iter(sorted(options.mods.glob("*.zip"))), None) if pack else None
+    if zipped:
+        (game / "shaderpacks").mkdir(exist_ok=True)
+        shutil.copy(zipped, game / "shaderpacks")
+    elif pack:
         shaders = game / "shaderpacks/nothing/shaders"
         shaders.mkdir(parents=True, exist_ok=True)
         head = "#version 120\nvarying vec2 at;\n"
@@ -228,7 +233,8 @@ def with_client(graphics=1, mods=False, pack=False):
             head + "uniform sampler2D colortex0;\nvoid main() {\n    gl_FragColor = texture2D(colortex0, at);\n}\n")
     (game / "config").mkdir(exist_ok=True)
     (game / "config/iris.properties").write_text(
-        f"enableShaders={'true' if pack else 'false'}\nshaderPack={'nothing' if pack else ''}\n")
+        f"enableShaders={'true' if pack else 'false'}\n"
+        f"shaderPack={zipped.name if zipped else 'nothing' if pack else ''}\n")
     start_client()
     time.sleep(10)
 
@@ -473,6 +479,9 @@ def cloak():
     seen = size(client_log)
     send(f"voidcraftdev defense {ship} stealth cloak")
     wait(client_log, "WARP-CLIENT event=OVER", 60, seen)
+    # Her cloak draws on the same reactors: her field sinks, and has to fill again.
+    if until(ship, "READY") != "READY":
+        raise RuntimeError("her field does not fill while she is cloaked")
     since, seen = size(server_log), size(client_log)
     order(ship, "engage")
     wait(server_log, rf"WARP-EVENT ship=ship#{ship} kind=ARRIVE", 240, since)

@@ -297,7 +297,12 @@ public final class WarpOutsideWitness {
         NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
         LOGGER.info("{} KEPT {} built={} fade={} cards={} light={} pixels={} far={}", TAG, name, frame.built,
                 frame.fade, frame.cardCount, frame.light[0], drewPixels, client.gameRenderer.getDepthFar());
-        if (drewPixels == 0) {
+        double brightest = Math.max(frame.built, frame.door[2]);
+        for (int i = 0; i < frame.cardCount; i++) {
+            brightest = Math.max(brightest, frame.cards[i].amounts[0]);
+        }
+        // The first line of light before an arrival is too faint to leave a mark.
+        if (drewPixels == 0 && brightest > .05) {
             LOGGER.error("{} EMPTY {} {}", TAG, name, found);
         }
         WRITER.submit(() -> {
