@@ -7,7 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.projectile.ProjectilePose;
 import dev.voidcraft.client.weapon.FlakBurstPlan.Lod;
 import dev.voidcraft.client.weapon.FlakBurstPlan;
@@ -442,7 +442,7 @@ public final class FlakFxRenderer {
             if (age < 0.0 || hit.plan().finished(age)) {
                 continue;
             }
-            Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(context.world(), hit.shipId());
+            Optional<Matrix4dc> toWorld = ClientShips.engine().renderShipToWorld(context.world(), hit.shipId());
             double[] world;
             double[] n;
             double[] u;

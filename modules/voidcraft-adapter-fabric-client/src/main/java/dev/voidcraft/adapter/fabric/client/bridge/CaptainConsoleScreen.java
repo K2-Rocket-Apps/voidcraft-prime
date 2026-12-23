@@ -4,9 +4,9 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewerControlPanel;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.AlertPalette;
 import dev.voidcraft.client.bridge.ConsolePalette;
@@ -364,6 +364,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         super.render(graphics, mouseX, mouseY, partialTick);
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
         drawWarpLine(graphics);
+        drawEnvironmentLines(graphics);
         if (!viewerPage && !crewPage && inHologram(mouseX, mouseY)) {
             var selected = droneAt(mouseX, mouseY);
             if (selected.isPresent()) {
@@ -377,6 +378,25 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 schematic.hoverAt(mouseX, mouseY)
                         .ifPresent(lines -> graphics.renderComponentTooltip(font, lines, mouseX, mouseY));
             }
+        }
+    }
+
+    /** ADR-0180: the same environment lines Engineering reads, under the warp line, right-aligned. */
+    private void drawEnvironmentLines(GuiGraphics graphics) {
+        var around = currentShip().flatMap(ShipSystemsClientState::projection)
+                .flatMap(ShipSystemsProjection::environment);
+        if (around.isEmpty()) {
+            return;
+        }
+        int y = topPos + imageHeight + 16;
+        for (var environment : dev.voidcraft.client.environment.EnvironmentConsoleLines.of(around.get().toArray())) {
+            String line = Component.translatable(environment.key(), environment.args().toArray()).getString();
+            int colour = environment.severity() >= 3 ? 0xFFFF4040
+                    : environment.severity() >= 1 ? 0xFFFFB000 : 0xFF7FE6FF;
+            int x = leftPos + imageWidth - font.width(line) - 4;
+            graphics.fill(x - 3, y - 2, x + font.width(line) + 3, y + font.lineHeight + 1, 0xC0001020);
+            graphics.drawString(font, line, x, y, colour);
+            y += font.lineHeight + 3;
         }
     }
 
@@ -1242,7 +1262,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             return Optional.empty();
         }
         Optional<Long> seat = ShipSystemsClientState.latestShip();
-        return seat.isPresent() ? seat : VsClientShipTransforms.shipCarrying(minecraft.player);
+        return seat.isPresent() ? seat : ClientShips.engine().shipCarrying(minecraft.player);
     }
 
     private static Component conditionLine(int shipAlert) {

@@ -11,7 +11,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloButton;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
 import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.hud.ViewZoom;
@@ -222,7 +222,7 @@ public final class ViewscreenFullscreenScreen extends AbstractContainerScreen<Vi
             }
             Optional<TargetStatus.Viewpoint> viewpoint = ViewscreenRenderer.poseForView(menu.viewKey())
                     .map(pose -> {
-                        Optional<Vector3d> velocity = VsClientShipTransforms.worldVelocityAt(minecraft.level,
+                        Optional<Vector3d> velocity = ClientShips.engine().worldVelocityAt(minecraft.level,
                                 ship.orElseThrow(), pose.eye().x(), pose.eye().y(), pose.eye().z());
                         return new TargetStatus.Viewpoint(pose.eye().x(), pose.eye().y(), pose.eye().z(),
                                 velocity.isPresent(), velocity.map(v -> v.x).orElse(0.0),

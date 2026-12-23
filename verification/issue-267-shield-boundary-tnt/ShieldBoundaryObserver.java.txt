@@ -43,6 +43,8 @@ public final class ShieldBoundaryObserver {
     private static long liveDeadlineMillis;
     /** Frames that must have drawn the impact disc since arming: the ripple is on screen, not merely decoded. */
     private static final int LIVE_FRAMES = 3;
+    /** The ripple lives about 1.5 s; the last frame that surely still shows it is one drawn by this age. */
+    private static final long LIVE_RIPPLE_MILLIS = 1_200L;
     private static final long LIVE_TIMEOUT_MILLIS = 20_000L;
 
     private ShieldBoundaryObserver() {
@@ -95,15 +97,17 @@ public final class ShieldBoundaryObserver {
 
     /**
      * Takes the armed capture when the renderer has drawn the impact disc in {@link #LIVE_FRAMES} frames since it
-     * was armed, so the frame grabbed is one with the ripple in it whatever the machine's speed (a fixed delay
-     * after the TNT captured a frame without it on a slower runner). If it never draws, it captures at the
-     * deadline anyway and says so, and the pixel oracle then fails on what the framebuffer really shows.
+     * was armed, or in fewer when the next one could come after the ripple is over, so the frame grabbed is one with
+     * the ripple in it whatever the machine's speed (a fixed delay after the TNT captured a frame without it on a
+     * slower runner). If it never draws, it captures at the deadline anyway and says so, and the pixel oracle then
+     * fails on what the framebuffer really shows.
      */
     private static void pollLiveCapture(Minecraft client) {
         if (liveCapture == null) {
             return;
         }
-        boolean drawn = ShieldBoundaryRenderProbe.flareDraws() >= liveFlareBaseline + LIVE_FRAMES;
+        long frames = ShieldBoundaryRenderProbe.flareDraws() - liveFlareBaseline;
+        boolean drawn = frames >= LIVE_FRAMES || frames > 0 && nextFrameMayBeTooLate(client, frames);
         if (drawn || System.currentTimeMillis() >= liveDeadlineMillis) {
             String name = liveCapture;
             liveCapture = null;
@@ -111,6 +115,15 @@ public final class ShieldBoundaryObserver {
                     ShieldBoundaryRenderProbe.flareDraws() - liveFlareBaseline, drawn ? "" : " (TIMED OUT)");
             capture(client, name);
         }
+    }
+
+    /**
+     * Whether a client this slow may draw its next frame after the ripple is over. At two frames a second the
+     * third frame comes up to 1.5 s after the impact, so waiting for it photographed a shield without a ripple.
+     */
+    private static boolean nextFrameMayBeTooLate(Minecraft client, long frames) {
+        long frameMillis = Math.max(1_000L / Math.max(1, client.getFps()), client.getFrameTimeNs() / 1_000_000L);
+        return (frames + 1) * frameMillis > LIVE_RIPPLE_MILLIS;
     }
 
     private static void readControlFile() {

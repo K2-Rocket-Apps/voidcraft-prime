@@ -26,6 +26,9 @@ follow-up work is in PR #541. The normal Method #2 choice and no-boost constrain
 
 - **Keep Valkyrien Skies behind Voidcraft's Ship API.** Gameplay code must not scatter direct VS types, lookups, transforms, attachments, or force calls across subsystems for convenience. VS-specific code belongs in the adapter/integration boundary. Exceptions require an architecture decision and targeted tests.
 - Treat Valkyrien Skies as the moving-structure and physics foundation, not as Voidcraft's gameplay architecture. Do not reimplement reliable VS behavior, and do not delegate Voidcraft's power, atmosphere, shields, damage, sensors, weapons, navigation, warp, or crew semantics to VS.
+- **Voidcraft's own ship engine replaces Valkyrien Skies in Phase 8** ([ADR-0183](docs/decisions/0183-voidcraft-owns-its-ship-engine.md)).
+  Until then the game runs on VS and the two rules above still apply. Follow [the engine rules](docs/ship-engine-rules.md)
+  for anything the engine will own, and add no new crash features to the VS path.
 - Ship-local space is explicit. Never mix world, ship, block, render, or physics coordinates without named conversion boundaries and tests.
 - Critical simulation state is server authoritative. Clients may predict, interpolate, cache, and render; they do not decide hits, damage, shield state, atmosphere, power, inventory cost, or ship-system outcomes.
 - Scale work with active or changed state. Avoid whole-ship or all-block work on every tick. Use cached topology, dirty regions, graphs, spatial indexes, event queues, bounded budgets, and measured degradation.
@@ -74,7 +77,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/vessel-spawn-smoke.sh` | Issue #414's live acceptance for production vessel spawning ([ADR-0111](docs/decisions/0111-production-vessel-spawning-from-content.md)), on a dedicated server with one real client under Xvfb (display `:100`), judged by `scripts/vessel-spawn-oracle.py` with PASS/FAIL per assertion across ten boots: a declared vessel appears once at its place holding the template's block count and the plate's; a graceful restart builds nothing and leaves the ledger byte for byte; a hit's holes stay open across a restart; a `kill -KILL` the moment a second vessel's intent is written ends with two ships (one each, none duplicated) and the first untouched; the keys survive a hard stop; five malformed declarations are refused by name beside two good ones; a despawn is refused with a player aboard and works once they leave. |
   | `scripts/solo-shuttle-smoke.sh` | Master plan Phase 9's live acceptance for the single-seat Halcyon ([ADR-0129](docs/decisions/0129-command-seats-seat-entity-and-seated-lifecycle.md) to [ADR-0131](docs/decisions/0131-seat-hologram-rig-and-display-classes.md)): a dedicated server and one real client under Xvfb (`:94`) whose harness only presses the seat's keys. Judged by `scripts/solo-shuttle-judge.py` with PASS/FAIL per assertion from the server's own `inspect` output and seat and fire-result logs: sitting takes the Conn lease; all twelve stick axes; throttle, pips and shield focus; a lock, a bank salvo and a torpedo; a shield hit seen on the server and on the pilot's client; release and retake; standing up within 20 ticks with her plant dead; and a dimension change, a death and a kick each freeing the station. See [`verification/solo-shuttle/README.md`](verification/solo-shuttle/README.md) |
   | `scripts/solo-skirmish-measure.sh <2-6>` | plan Phase 11a ([ADR-0133](docs/decisions/0133-adr-0120-amendment-1-solo-skirmish-proposed.md)): what N Halcyon solo craft cost a headless dedicated server. It reports per-spawn setup and, for the build, idle, fire, fly and despawn windows, tick p50/p95/p99/max, ticks over 1 s, G1 pauses per window and the heap peak, and prints ADR-0133's gates as MET or NOT MET; they are decided only on the R710 and in a real-client run. Not part of `build`. `SKIRMISH_REPORT_ONLY=1` rewrites a summary from a finished run. Container numbers and caveats are in `verification/alpha-roster/solo/` |
-  | `scripts/match-loop-smoke.sh` | Issue #313's live acceptance for the production match runtime ([ADR-0122](docs/decisions/0122-production-match-runtime.md)): a dedicated server started **without** `-Dvoidcraft.devCommands`, two consecutive matches started with `vcadmin match start` at the console, using the operator config file, each going STAGING -> COUNTDOWN -> LIVE -> ENDED (a time-limit DRAW) -> RESETTING -> IDLE by itself, with no reset problem, no ship active and `forceload query` back to its baseline after each; PASS/FAIL per assertion in `build/reports/runtime/match-loop-smoke.txt` |
+  | `scripts/match-loop-smoke.sh` | Issue #313's live acceptance for the production match runtime ([ADR-0122](docs/decisions/0122-production-match-runtime.md)): a dedicated server started **without** `-Dvoidcraft.devCommands`, two consecutive matches started with `vcadmin match start` at the console, using the operator config file, each going STAGING -> COUNTDOWN -> LIVE -> ENDED (a time-limit DRAW) -> RESETTING -> IDLE by itself, with no reset problem, no ship active and `forceload query` back to its baseline after each, and every whole server tick under 1,000 ms while it stages (but for the engine's own plate assembly, a NOTE line) and from its reset to the next match, or for 600 ticks after the second (Issue #473: when the deleted ships' chunks unload). A failing tick is named with its step, server thread time and garbage collection time, and the worst LIVE tick of each match is a NOTE line too; PASS/FAIL per assertion in `build/reports/runtime/match-loop-smoke.txt` |
   | `scripts/match-block-guard-smoke.sh` | Issue #314's live check of the match block guard ([ADR-0123](docs/decisions/0123-match-sides-crew-gated-consoles-and-side-claims.md) D5), on a dedicated server with `-Dvoidcraft.devCommands`: `/voidcraftdev match guardprobe` has a server-side Fabric `FakePlayer` in Survival break, place stone, pour water and light fire through `ServerPlayerGameMode.destroyBlock`, `useItemOn` and `BucketItem.emptyContents`, so the real callbacks and mixins decide. With no match an arena cell and a control cell outside it take all four; while a match is LIVE all four are refused in the arena and on both match ships, and the control still takes them; after the reset the arena takes them again. PASS/FAIL per assertion in `build/reports/runtime/match-block-guard-smoke.txt` |
   | `scripts/arena-crash-recovery-smoke.sh` | Issue #315's live acceptance for the fixed match arena ([ADR-0124](docs/decisions/0124-fixed-match-arena-reset-and-crash-sweep.md)), judged by `scripts/arena-crash-recovery-judge.py`: a match in `voidcraft:space` (no pads, side B turned bow-to-bow by `/vs teleport`) killed with `kill -KILL` mid-match after tagged crew stand-ins were summoned; on the next boot the crash sweep's line names both ships, the forced chunks and both stand-ins, and `forceload query`, the engine's `voidcraft-match-*` ships and the crew count are all empty; then ten matches each reset "verified clean" with the world folder's growth recorded; then (`fly`, developer flag) a ship flown out of a small play volume is warned, counted out after 10 s and the match ends on it, and #294 is re-run for a spawned Endeavour. `ARENA_PHASES` picks `crash`, `recover`, `fly`; `ARENA_CLIENT=1` adds one real client under Xvfb to the `fly` boot |
   | `scripts/crew-speed-smoke.sh` | Issue #513's live check ([ADR-0079](docs/decisions/0079-artificial-gravity-and-inertial-dampers.md) Amendment 1) on a dedicated server with one real client under Xvfb (`:84`), judged by `scripts/crew-speed-judge.py` with PASS/FAIL per hull: each hull in `CREW_SPEED_SHIPS` is spawned in `voidcraft:space`, the client boards her beside a gravity generator and walks her deck with the movement keys while the Helm drives her through `CREW_SPEED_SPEEDS` (25 to 250 m/s, with a turn), and no release may happen until every generator is removed under way, which must release with `NO_FIELD`. `CREW_SPEED_POSE=off` is the before half. Shares Gradle's build outputs: run nothing else meanwhile ([`verification/issue-513-crew-speed/`](verification/issue-513-crew-speed/README.md)) |
@@ -148,6 +151,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- **One ship engine binding** ([`modules/voidcraft-bootstrap/README.md`](modules/voidcraft-bootstrap/README.md)): in
+  `voidcraft-bootstrap` only `dev.voidcraft.bootstrap.engine.vs` may name `dev.voidcraft.adapter.vs`, and only
+  `ShipEngines` may name that binding. Everything else takes the smallest of the engine package's interfaces
+  (`ShipApi`, `ReplicatedShips`, `ShipMoves` and the rest). The `confine` and `forbid-text` lines in
+  `module-rules.txt` enforce it in both architecture gates, in types, strings and resources
+  (`SHIP_ENGINE_OUTSIDE_BINDING`, `SHIP_ENGINE_NAMESPACE`), and `ShipEngineBindingTest` and
+  `ShipEngineBindingBytecodeTest` in `build-tools` prove they bite.
+
 - **Repair drone navigation** (#803): [the runtime contract and live matrix](docs/drone-navigation.md) describes
   bounded planning, shape/world collision, retained jobs, traffic and console diagnostics. Use
   [`verification/repair-drone-live/bastion/README.md`](verification/repair-drone-live/bastion/README.md) for the
@@ -158,6 +169,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   client copy. Generate normal client launch metadata first and run no Gradle work during capture. See
   [`verification/issue-626-adaptive-viewscreens/README.md`](verification/issue-626-adaptive-viewscreens/README.md);
   the owner deferred real GPU qualification to a local laptop agent, so #626 remains open for it.
+
+- **Ship engine inventories** ([`docs/ship-engine-inventory.md`](docs/ship-engine-inventory.md), ADR-0183): every VS
+  patch, Voidcraft mixin and crash source has a row that says keep, rework, drop or scrap. `ShipEngineInventoryTest` and
+  `VsPatchInventoryTest` (part of `build`) fail when a new mixin, or a source that uses the collision or contact types,
+  has none; add the row in the same change. A crash source that uses none of those types is not seen: add its row
+  yourself.
 
 - **Hull surface index** (#661/A8, [ADR-0164](docs/decisions/0164-hull-surface-index.md)): `HullSurfaceIndex` answers
   which cells of a demanded hull near a ship-local box are occupied and exterior, exact on every hull (Cosco included),
@@ -354,7 +371,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   fingerprinted by `ScenarioDefaultCastSnapshotTest`; `TowCastIntegrationTest`, `CaptureCastIntegrationTest`,
   `DogfightCastIntegrationTest` and the capital `DogfightTempestCastTest` run every option, and
   `verification/scenario-cast-picker/capture.sh` is the real-client check of the picker.
-- `/voidcraftdev ship spawn <endeavour|drone|strake|halcyon|tempest> [x y z]` builds a whole Endeavour, the
+- `/voidcraftdev ship spawn <endeavour|endeavour2|endeavour3|endeavour4|endeavour5|drone|strake|halcyon|tempest|bastion|horizon|thessaly|concordance|aeternum>
+  [x y z]` builds a whole Endeavour, the
   target drone, the *USS Strake* (STANDARD ~10k blade escort; [`docs/uss-strake.md`](docs/uss-strake.md)),
   or the Tempest beside the player without starting, stopping or touching a running scenario or any
   ship it holds; `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad
@@ -834,6 +852,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `<game dir>/voidcraft/bug-reports/`, and Replay Latest (or `-Dvoidcraft.bugReplay=<file>`) plays a recording back
   through the client's own paths and writes `replay-comparison.md`, never claiming determinism. When the owner
   reports a hard-to-reproduce bug, ask for that ZIP first.
+- **Distant terrain** ([terrain LOD](docs/distant-terrain.md)): `verification/terrain-lod/flight.sh` flies the
+  Endeavour on the same seeded terrain at a chosen vanilla and visual distance. It needs an X11 display and optional
+  FFmpeg for capture. The fixture temporarily installs a witness in the client build, so run Gradle tasks sequentially.
 - **Obfuscation inventory** (Issue #702, [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md),
   [`docs/obfuscation.md`](docs/obfuscation.md)): `obfuscation/voidcraft.pro` and the generated
   `obfuscation/compatibility-inventory.pro` are the ProGuard rules for the protected jar. `ObfuscationInventoryTest`

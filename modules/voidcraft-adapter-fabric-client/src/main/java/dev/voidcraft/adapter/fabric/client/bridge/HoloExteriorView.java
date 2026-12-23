@@ -1,12 +1,12 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.camera.ChaseCameraCollision;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewerControlPanel;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderTargets;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
-import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.helm.SeatExteriorCamera;
 import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.tactical.holo.ExteriorViewRules;
@@ -437,8 +437,8 @@ final class HoloExteriorView {
             return;
         }
         long ship = f.ship.get();
-        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(level, ship);
-        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
+        Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(level, ship);
+        Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, ship);
         Optional<ViewscreenPose> pose;
         if (transform.isEmpty() || extent.isEmpty()) {
             pose = Optional.empty();
@@ -461,7 +461,7 @@ final class HoloExteriorView {
         // tested for clearance: its eye is flush with her plating by design.
         double limit = minecraft.options.getEffectiveRenderDistance() * 16.0 * 0.75;
         boolean standsOff = trackRequest || wanted == Source.CHASE;
-        double clear = standsOff ? VsChaseCameraCollision.clearFraction(level, eye, eye, 0.2) : 1.0;
+        double clear = standsOff ? ChaseCameraCollision.clearFraction(level, eye, eye, 0.2) : 1.0;
         if (eye.distanceToSqr(minecraft.player.position()) > limit * limit || !Double.isFinite(clear)
                 || clear != 1.0) {
             refuse();

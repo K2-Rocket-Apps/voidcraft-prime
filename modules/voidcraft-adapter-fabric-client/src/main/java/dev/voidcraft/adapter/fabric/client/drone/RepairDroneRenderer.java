@@ -4,9 +4,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.drone.RepairDroneEntity;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.model.drone.DroneState;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
@@ -49,10 +48,10 @@ final class RepairDroneRenderer extends GeoEntityRenderer<RepairDroneEntity> {
     @Override
     public void render(RepairDroneEntity drone, float yaw, float partial, PoseStack poses,
             MultiBufferSource buffers, int light) {
-        if (VsShipHide.hides(drone.ship())) {
+        if (ClientShips.engine().hides(drone.ship())) {
             return;
         }
-        var transform = VsClientShipTransforms.renderShipToWorld(drone.level(), drone.ship());
+        var transform = ClientShips.engine().renderShipToWorld(drone.level(), drone.ship());
         if (transform.isEmpty()) {
             return;
         }

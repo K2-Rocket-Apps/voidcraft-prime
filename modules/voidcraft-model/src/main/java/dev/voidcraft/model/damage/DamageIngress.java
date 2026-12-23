@@ -39,5 +39,14 @@ public enum DamageIngress {
      * follows the ship-local face if resolution is deferred while the ship moves; its blast centre
      * remains the physical world point where Minecraft detonated it.
      */
-    PRIMED_TNT_SHIELD_CONTACT
+    PRIMED_TNT_SHIELD_CONTACT,
+
+    /**
+     * Heat the environmental engine has already attenuated through the thermal shield.
+     *
+     * <p>The weapon shield boundary is not asked again: the heat that produced the damage band
+     * already passed that block. Hull-field polarization still applies. Appended so persisted
+     * ordinals of the earlier ingresses stay valid.</p>
+     */
+    ENVIRONMENT
 }

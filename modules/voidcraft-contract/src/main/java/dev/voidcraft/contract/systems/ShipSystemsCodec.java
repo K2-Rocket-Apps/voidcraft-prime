@@ -43,10 +43,11 @@ import java.util.Optional;
 public final class ShipSystemsCodec {
 
     /**
-     * The format version this build writes, and the only one it reads. Version 4 (ADR-0174) appends each
-     * component row's class as its stable wire code, so the consoles can name a supercapital or strategic part.
+     * The format version this build writes, and the only one it reads. Version 5 (ADR-0180) appends the
+     * environment. Version 4 (ADR-0174) appends each component row's class as its stable wire code, so the consoles
+     * can name a supercapital or strategic part.
      */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
 
     /** The largest offset from the origin one cell may sit at, on any axis. */
     public static final int MAXIMUM_SPAN = 65_535;
@@ -157,6 +158,12 @@ public final class ShipSystemsCodec {
             out.writeByte(projection.defense().isPresent() ? 1 : 0);
             if (projection.defense().isPresent()) {
                 writeDefense(out, origin, projection.defense().get());
+            }
+            out.writeByte(projection.environment().isPresent() ? 1 : 0);
+            if (projection.environment().isPresent()) {
+                for (int word : projection.environment().get().words()) {
+                    out.writeShort(word);
+                }
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -287,13 +294,21 @@ public final class ShipSystemsCodec {
             int destroyedBlocks = in.readUnsignedShort();
             Optional<SystemsHullDefense> defense = readFlag(in) ? Optional.of(readDefense(in, origin))
                     : Optional.empty();
+            Optional<SystemsEnvironment> environment = Optional.empty();
+            if (readFlag(in)) {
+                List<Integer> words = new ArrayList<>(SystemsEnvironment.WORDS);
+                for (int i = 0; i < SystemsEnvironment.WORDS; i++) {
+                    words.add((int) in.readShort());
+                }
+                environment = Optional.of(new SystemsEnvironment(words));
+            }
             if (in.read() != -1) {
                 throw new IllegalArgumentException("payload carries trailing bytes");
             }
             return new ShipSystemsProjection(
                     types, components, omittedComponents, shields, power, reactors, omittedReactors,
                     compartments, omittedCompartments, breaches, omittedBreaches, damage, damagedBlocks,
-                    shieldColour, destroyedBlocks, defense);
+                    shieldColour, destroyedBlocks, defense, environment);
         } catch (IOException | IllegalArgumentException | ArithmeticException failure) {
             throw new MalformedShipSystemsException("ship systems projection is not decodable", failure);
         }

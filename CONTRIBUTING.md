@@ -6,6 +6,11 @@ only the mechanical part: how to build, run, verify, and update the project.
 Every command below is exact. If a command in a pull request description does not
 appear here or in a script under `scripts/`, say why.
 
+> **Engine note (2026-12-22).** The build still needs Valkyrien Skies 2.4.11, which
+> moves every ship. The owner has approved replacing it with Voidcraft's own ship
+> engine. Valkyrien Skies leaves the build only in Phase 8 of that work, so every
+> Valkyrien Skies step below still applies.
+
 ## Prerequisites
 
 | Requirement | Value | Why |
@@ -32,7 +37,8 @@ java -version                                          # must report 17
 ```
 
 That single command is the gate. It compiles every module, runs the unit tests,
-and runs all of the checks below. CI runs exactly this and nothing more.
+and runs all of the checks below that are not marked as outside `build`. CI runs it
+too, and then the live runs listed under [Continuous integration](#continuous-integration).
 
 | Command | What it enforces |
 |---|---|
@@ -76,11 +82,11 @@ scripts/client-smoke.sh                 # launches under Xvfb, asserts startup c
 
 The dedicated-server smoke accepts the Minecraft EULA in its own `run/` directory
 and picks a free loopback port, so it does not collide with anything else on the
-machine. It runs in CI; the client smoke does not, because CI has no display.
+machine. Both run in CI, the client smoke under Xvfb.
 
-Two further runtime smokes exist for claims about Valkyrien Skies' own behaviour,
-which no unit test can settle. Both boot a real dedicated server for a few
-minutes and are run explicitly rather than on every build:
+Further runtime smokes exist for claims no unit test can settle.
+[`AGENTS.md`](AGENTS.md) describes more of them. Each of those below boots a real
+dedicated server for a few minutes and is run by hand rather than on every build:
 
 ```bash
 scripts/dev-ship-spawn-smoke.sh         # /voidcraftdev ship spawnfixture really assembles a VS ship
@@ -133,7 +139,8 @@ Issue #8 evidence whose post-restart ShipKey no longer matches its pre-restart
 one, committed Issue #11 evidence whose through-CoM force added yaw, committed
 Issue #25 evidence whose refused fire attempt was edited to accepted, and a
 `voidcraft:` block missing its blockstate (Issue #126) — and requires each gate
-to fail for the right reason. Eighteen experiments; the three Ship API ones
+to fail for the right reason. Twenty experiments, plus live ones that boot real
+servers when `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` is set; the Ship API ones
 were added by Issue #6 and are described in
 [`verification/issue-6-ship-api/README.md`](verification/issue-6-ship-api/README.md),
 the identity persistence one was added by Issue #8 and is described in
@@ -303,12 +310,13 @@ accepted.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs repository integrity, the full build, and the
-dedicated-server smoke on the self-hosted pool. Internal pull requests and an
-authorized manual workflow dispatch then run the real-client hull evidence and
-Issue #267's live two-ship TNT shield-boundary acceptance in sequence; the
-latter retains its server, client, visual, and accounting evidence as
-`issue-267-shield-boundary-tnt`.
+`.github/workflows/ci.yml` runs on pull requests and by hand, not on pushes. It runs
+repository integrity, the full build, and the dedicated-server smoke on the
+self-hosted pool. Internal pull requests and an authorized manual workflow dispatch
+then run, in sequence, the client smoke and real-client hull evidence, Issue #267's
+live two-ship TNT shield-boundary acceptance, the live collision diagnostics, and the
+protected-jar checks. The TNT run retains its server, client, visual, and accounting
+evidence as `issue-267-shield-boundary-tnt`.
 
 Fork pull requests do not run on this pool, no job uses a repository secret, and
 every job wipes its workspace and its job-local Gradle home before and after

@@ -1,6 +1,6 @@
 package dev.voidcraft.bootstrap.shipmove;
 
-import dev.voidcraft.adapter.vs.VsEntityDragging;
+import dev.voidcraft.bootstrap.engine.CrewCarry;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
@@ -41,7 +41,13 @@ public final class ShipCrewCarrier {
     /** Which way somebody looks, by the game's two angles in degrees: yaw 0 is +z, yaw 90 is -x, pitch 90 is down. */
     public record Look(double yaw, double pitch) { }
 
+    private final CrewCarry carry;
     private final Map<UUID, Integer> settling = new HashMap<>();
+
+    /** @param carry how the engine drags a player with the hull under them, forgotten around every placement */
+    public ShipCrewCarrier(CrewCarry carry) {
+        this.carry = Objects.requireNonNull(carry, "carry");
+    }
 
     /**
      * Whether a ship-local point is aboard: inside the hull's block extent, a block's margin to each side and below,
@@ -65,8 +71,8 @@ public final class ShipCrewCarrier {
     }
 
     /** Forgets a player's drag state and stops her, before her ship is moved under her. */
-    public static void release(ServerPlayer player) {
-        VsEntityDragging.forget(player);
+    public void release(ServerPlayer player) {
+        carry.forgetCarrier(player);
         player.setDeltaMovement(0, 0, 0);
     }
 
@@ -94,10 +100,10 @@ public final class ShipCrewCarrier {
     private void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local, float yaw,
             float pitch) {
         WorldPoint at = standingAt(frame, local, player.getEyeHeight());
-        VsEntityDragging.forget(player);
+        carry.forgetCarrier(player);
         player.teleportTo(level, at.x(), at.y(), at.z(), yaw, pitch);
         player.setDeltaMovement(0, 0, 0);
-        VsEntityDragging.forget(player);
+        carry.forgetCarrier(player);
         settling.put(player.getUUID(), SETTLE_TICKS);
     }
 
@@ -164,7 +170,7 @@ public final class ShipCrewCarrier {
         while (entries.hasNext()) {
             var entry = entries.next();
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-            if (player != null) { VsEntityDragging.forget(player); }
+            if (player != null) { carry.forgetCarrier(player); }
             if (player == null || entry.getValue() <= 1) {
                 entries.remove();
             } else {

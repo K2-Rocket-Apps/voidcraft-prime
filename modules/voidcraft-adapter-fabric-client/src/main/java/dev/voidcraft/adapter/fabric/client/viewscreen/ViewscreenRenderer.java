@@ -3,8 +3,8 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.hud.OverlayContacts;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
 import dev.voidcraft.client.viewscreen.ViewscreenImage;
@@ -196,11 +196,11 @@ public final class ViewscreenRenderer {
             return Optional.empty();
         }
         long viewKey = screen.viewKey();
-        Optional<Long> shipId = VsClientShipTransforms.shipOwningPlacedBlock(level, position);
+        Optional<Long> shipId = ClientShips.engine().shipOwningPlacedBlock(level, position);
         if (shipId.isEmpty()) {
             return Optional.empty();
         }
-        Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(level, shipId.get());
+        Optional<Matrix4dc> shipToWorld = ClientShips.engine().renderShipToWorld(level, shipId.get());
         if (shipToWorld.isEmpty()) {
             return Optional.empty();
         }
@@ -245,7 +245,7 @@ public final class ViewscreenRenderer {
             Optional<BlockCell> cameraCell, ViewscreenBlockEntity screen) {
         boolean target = screen.track() && designated(shipId);
         if (view == ViewerView.CHASE) {
-            Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, shipId);
+            Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, shipId);
             if (extent.isEmpty()) {
                 return Optional.empty();
             }

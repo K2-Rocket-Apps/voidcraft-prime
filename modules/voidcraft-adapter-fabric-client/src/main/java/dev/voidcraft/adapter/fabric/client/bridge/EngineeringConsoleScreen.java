@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngineeringConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsoleBar;
 import dev.voidcraft.client.bridge.AlertPalette;
@@ -250,7 +251,28 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS),
                 menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CLOSED),
                 menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OVERRIDES)), leftPos + 8, y + 11);
-        damperReadout(graphics, y + 22);
+        int below = environmentReadout(graphics, y + 22);
+        damperReadout(graphics, below);
+    }
+
+    /** ADR-0180: what is outside the hull and what it is doing to her, from the server's own words. */
+    private int environmentReadout(GuiGraphics graphics, int y) {
+        int[] words = new int[dev.voidcraft.model.environment.EnvironmentReadout.WORDS];
+        for (int i = 0; i < words.length; i++) {
+            words[i] = menu.status(BridgeStationBlockEntity.ENG_IDX_ENVIRONMENT + i);
+        }
+        for (var line : dev.voidcraft.client.environment.EnvironmentConsoleLines.of(words)) {
+            int colour = switch (line.severity()) {
+                case 3 -> 0xFFFF4040;
+                case 2 -> 0xFFFF8000;
+                case 1 -> 0xFFFFB000;
+                default -> HEADING_COLOR;
+            };
+            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
+                    Component.translatable(line.key(), line.args().toArray()), leftPos + 8, y, colour);
+            y += 11;
+        }
+        return y;
     }
 
     /**
@@ -262,7 +284,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
             return;
         }
         List<dev.voidcraft.contract.bridge.DamperRowProjection> rows =
-                dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.shipCarrying(minecraft.player)
+                ClientShips.engine().shipCarrying(minecraft.player)
                         .flatMap(BridgeReadoutClientState::readout)
                         .filter(dev.voidcraft.contract.bridge.BridgeReadoutProjection::available)
                         .map(readout -> readout.engineering().dampers())

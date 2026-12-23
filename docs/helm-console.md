@@ -393,8 +393,8 @@ at all reads `NO SIGNAL` and draws nothing else.
   (`/voidcraftdev inspect flight <ship>`) is where per-actuator detail lives.
 - **Rotational (torque) commanded-versus-achieved.** The thrust gap is the force wrench only.
 - **Navigation beyond the seat's own sensor picture.** The Helm target and the autopilot reach only
-  contacts this seat already knows the position of, and waypoints typed in world coordinates. A
-  galaxy map (**#42**) and warp (**#43**) remain open.
+  contacts this seat already knows the position of, and waypoints typed in world coordinates. The galaxy
+  map (#42, [`navigation.md`](navigation.md)) and warp (#43, [`warp.md`](warp.md)) are built beside them.
 - **Path planning and collision avoidance.** GO TO flies a straight line.
 - **A take-control button.** The station-lease takeover entitlement already exists
   (`StationPermissions.mayTakeOver`); this console shows who holds the stick, but has no flow for

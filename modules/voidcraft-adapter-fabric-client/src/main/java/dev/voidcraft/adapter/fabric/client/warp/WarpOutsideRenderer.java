@@ -13,11 +13,10 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.space.SunVisibility;
 import dev.voidcraft.client.warp.BorePlain;
 import dev.voidcraft.client.warp.BoreUniforms;
@@ -128,7 +127,7 @@ public final class WarpOutsideRenderer {
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(WarpOutsideRenderer::render);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (STANDING.any() && STANDING.tick(WarpClient.now(), ship -> hull(client.level, ship))) {
-                VsShipHide.refresh();
+                ClientShips.engine().refreshHiddenShips();
             }
         });
     }
@@ -167,7 +166,7 @@ public final class WarpOutsideRenderer {
             return;
         }
         List<ShotAwayHulls.Hull> near = new ArrayList<>();
-        for (long ship : VsClientShipTransforms.shipsNear(level, event.x(), event.y(), event.z(), event.radius())) {
+        for (long ship : ClientShips.engine().shipsNear(level, event.x(), event.y(), event.z(), event.radius())) {
             ShotAwayHulls.Hull hull = hull(level, ship);
             if (hull != null) {
                 near.add(hull);
@@ -180,8 +179,8 @@ public final class WarpOutsideRenderer {
 
     /** Where a hull is on this client, by its box; null when it has none of that number. */
     private static ShotAwayHulls.Hull hull(Level level, long ship) {
-        BlockRegion extent = VsClientShipTransforms.blockExtent(level, ship).orElse(null);
-        Matrix4dc place = VsClientShipTransforms.tickShipToWorld(level, ship).orElse(null);
+        BlockRegion extent = ClientShips.engine().blockExtent(level, ship).orElse(null);
+        Matrix4dc place = ClientShips.engine().tickShipToWorld(level, ship).orElse(null);
         if (extent == null || place == null) {
             return null;
         }

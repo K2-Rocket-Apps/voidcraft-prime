@@ -91,6 +91,16 @@ public final class SourceUnit {
         return declaredPackage;
     }
 
+    /**
+     * The class this file is named after. A file can hold a second top-level class; this scan takes it for the first,
+     * and the compiled one has a file and a name of its own for the bytecode gate.
+     */
+    public String className() {
+        String file = relativePath.substring(relativePath.lastIndexOf('/') + 1);
+        String simple = file.substring(0, file.lastIndexOf('.'));
+        return declaredPackage.isEmpty() ? simple : declaredPackage + "." + simple;
+    }
+
     /** 1-based line of the package declaration, or 1 when there is none. */
     public int declaredPackageLine() {
         return declaredPackageLine;

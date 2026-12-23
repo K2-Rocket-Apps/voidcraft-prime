@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 10 mixin configs, 90 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 11 mixin configs, 94 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -26,6 +26,7 @@
 -keep class dev.voidcraft.adapter.fabric.client.mixin.EntityRenderDispatcherTransportMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.EntityTurnGravityMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.FogRendererAccessor { *; }  # voidcraft.client.mixins.json
+-keep class dev.voidcraft.adapter.fabric.client.mixin.FogRendererTerrainLodMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererFarPlaneMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererFlakKickMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererFovMixin { *; }  # voidcraft.client.mixins.json
@@ -33,6 +34,7 @@
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererGravityPickingMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererSeatChaseMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererSeatHandMixin { *; }  # voidcraft.client.mixins.json
+-keep class dev.voidcraft.adapter.fabric.client.mixin.GameRendererTerrainLodMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GuiFlightViewMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GuiPersonalSightMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.GuiSeatMixin { *; }  # voidcraft.client.mixins.json
@@ -47,6 +49,7 @@
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererAccessor { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererGravityAvatarMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererSecondaryPassMixin { *; }  # voidcraft.client.mixins.json
+-keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererTerrainLodMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LightTextureSpaceTintMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LightTextureWarpMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LivingEntityRendererGravityMixin { *; }  # voidcraft.client.mixins.json
@@ -90,6 +93,7 @@
 -keep class dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.AssemblerAttributionMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin { *; }  # voidcraft.unload-pace.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.MinecraftPlayerIdentityMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor { *; }  # voidcraft.mixins.json
@@ -320,6 +324,7 @@
 -keepclassmembernames class dev.voidcraft.contract.systems.ShipSystemsProjection { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.systems.SystemsCompartmentRow { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.systems.SystemsComponentRow { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.systems.SystemsEnvironment { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.systems.SystemsHullDamage { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.systems.SystemsHullDefense { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.systems.SystemsHullDefense$Device { <fields>; <methods>; }

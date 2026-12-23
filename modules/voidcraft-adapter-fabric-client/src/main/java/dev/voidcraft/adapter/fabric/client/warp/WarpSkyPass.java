@@ -9,8 +9,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.warp.BorePlain;
 import dev.voidcraft.client.warp.BoreUniforms;
 import dev.voidcraft.client.warp.BoreView;
@@ -99,7 +99,7 @@ final class WarpSkyPass {
     /** Her own axes when her hull is here; her course on the level when only the record is. */
     private static void pointAlong(WarpConductor.Frame frame, long ship) {
         Level level = Minecraft.getInstance().level;
-        Matrix4dc hull = level == null ? null : VsClientShipTransforms.renderShipToWorld(level, ship).orElse(null);
+        Matrix4dc hull = level == null ? null : ClientShips.engine().renderShipToWorld(level, ship).orElse(null);
         if (hull == null || !VIEW.along(hull.m20(), hull.m21(), hull.m22(), hull.m10(), hull.m11(), hull.m12())) {
             VIEW.along(frame.headingX, 0, frame.headingZ, 0, 1, 0);
         }

@@ -4,8 +4,8 @@ import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.damage.HullImpactPacket;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.damage.HullImpactEffects;
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
@@ -79,7 +79,7 @@ public final class HullImpactClientNetworking {
         HullImpactRenderer.spawnBurst(client, payload.shipId(), cell, region.get(), payload.intensity());
         // The hull's own sound, at the centre of the struck cell where the burst is drawn, through the ship's
         // transform. A ship this client is not drawing has no place to sound from, so it is silent.
-        VsClientShipTransforms.renderShipToWorld(client.level, payload.shipId()).ifPresent(transform -> {
+        ClientShips.engine().renderShipToWorld(client.level, payload.shipId()).ifPresent(transform -> {
             Vector3d at = transform.transformPosition(
                     new Vector3d(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5));
             var eye = client.gameRenderer.getMainCamera().getPosition();

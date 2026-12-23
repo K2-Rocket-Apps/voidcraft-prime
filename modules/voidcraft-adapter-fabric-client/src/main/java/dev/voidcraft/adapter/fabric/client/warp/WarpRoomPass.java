@@ -8,9 +8,9 @@ import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlock;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.fabric.hull.HullSlopeBlock;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.warp.WarpConductor;
 import dev.voidcraft.client.warp.WarpLightMap;
 import dev.voidcraft.client.warp.WarpRoomLight;
@@ -107,8 +107,8 @@ final class WarpRoomPass {
             lit = ship;
             level = client.level;
         }
-        Matrix4dc hull = VsClientShipTransforms.renderShipToWorld(level, ship).orElse(null);
-        extent = VsClientShipTransforms.blockExtent(level, ship).orElse(extent);
+        Matrix4dc hull = ClientShips.engine().renderShipToWorld(level, ship).orElse(null);
+        extent = ClientShips.engine().blockExtent(level, ship).orElse(extent);
         if (hull == null || extent == null) {
             return;
         }
@@ -172,7 +172,7 @@ final class WarpRoomPass {
                 || context.matrixStack() == null || !wanted()) {
             return;
         }
-        Matrix4dc hull = VsClientShipTransforms.renderShipToWorld(level, lit).orElse(null);
+        Matrix4dc hull = ClientShips.engine().renderShipToWorld(level, lit).orElse(null);
         if (hull == null || extent == null) {
             return;
         }
