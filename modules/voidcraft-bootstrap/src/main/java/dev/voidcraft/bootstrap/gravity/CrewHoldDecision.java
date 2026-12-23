@@ -128,14 +128,16 @@ final class CrewHoldDecision {
     }
 
     /**
-     * Whether somebody the server has just put at a point of a ship is held there.
+     * Whether somebody the server has just put at a point of a ship is held there. A ship that held them, and that
+     * nothing can be read of yet, still does: a warp moves her and her crew in one tick, and her power is worked out
+     * again in the next (ADR-0171 Amendment 8). {@link #decide} lets them go if it never is.
      *
      * @param told the ship their client was last told holds them
      * @param ship the engine id of the ship they were put aboard
      * @param there what her field says at that point
      */
     static boolean placed(Optional<Long> told, long ship, CrewGravityService.Verdict there) {
-        return there.held();
+        return there.held() || there.transientUnknown() && told.isPresent() && told.get() == ship;
     }
 
     private static Outcome released(Optional<Long> told, Release why) {

@@ -388,7 +388,9 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   where they stood in her own frame: the viewscreen keeps its picture, and an eye that artificial gravity held stays on
   her bridge. `WindowLight` passes those ticks over, or her rooms would go dark for a second or two. The server turns
   her crew, and everything else she carries, with her (`ShipCrewCarrier.Look`): whoever watched the viewscreen when she
-  jumped still does. Two more things made her bridge blink there. A ship left behind is held by the client for a frame
+  jumped still does. In the tick of the move her power is not worked out yet, and her gravity used to read as gone and
+  let everyone go: now that is `FIELD_UNKNOWN`, whoever it held stays held (`CrewHoldDecision.placed`), and their client
+  waits for the hull before it takes them back aboard. Two more things made her bridge blink there. A ship left behind is held by the client for a frame
   or more, and Valkyrien Skies moves the far plane out to her, where a float loses it and nothing is in view:
   `FarPlane` keeps it within 65,536 blocks, for whoever watches her go as well. And a ship that has been moved has no
   power until the next solve: her viewer keeps the picture it had until then, a second at the most.

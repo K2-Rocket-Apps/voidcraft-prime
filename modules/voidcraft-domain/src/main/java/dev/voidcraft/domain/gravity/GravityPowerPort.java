@@ -23,6 +23,15 @@ public interface GravityPowerPort {
     boolean powered(ShipKey ship, ComponentKey generator);
 
     /**
+     * @param ship a ship
+     * @return whether her power has been worked out since she was last loaded or moved; until then
+     *     {@link #powered} answers false of every generator, and means nothing by it
+     */
+    default boolean known(ShipKey ship) {
+        return true;
+    }
+
+    /**
      * How much of its demand the generator was served (Issue #682): its damper scales with it.
      *
      * @param ship the generator's ship
@@ -46,6 +55,11 @@ public interface GravityPowerPort {
             public boolean powered(ShipKey ship, ComponentKey generator) {
                 Optional<PowerConsumerShare> share = share(ship, generator);
                 return share.isPresent() && share.get().served() > 0;
+            }
+
+            @Override
+            public boolean known(ShipKey ship) {
+                return allocation.last(ship).isPresent();
             }
 
             @Override

@@ -58,7 +58,8 @@ public final class AcrossTheJump {
     }
 
     /**
-     * Whether somebody the server has just moved may be taken onto her deck from where this client has her now.
+     * Whether somebody the server has just moved may be taken onto her deck from where this client has her now. Not
+     * while she has yet to come: they would be put back where she was, and tell the server so.
      *
      * @param hull her frame to the world, as this client has her
      * @param stood where they stood in her frame
@@ -66,6 +67,6 @@ public final class AcrossTheJump {
      * @param since the time since the server moved them, in nanoseconds
      */
     public static boolean boards(Matrix4dc hull, Vector3dc stood, Vector3dc viewer, long since) {
-        return true;
+        return !stillStanding(hull, stood, viewer, since);
     }
 }

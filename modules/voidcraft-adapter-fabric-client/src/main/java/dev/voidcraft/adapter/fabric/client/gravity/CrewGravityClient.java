@@ -329,6 +329,11 @@ public final class CrewGravityClient {
         }
         transformMissing = 0;
         Matrix4dc shipToWorld = transform.get();
+        if (!active && moved && ship == serverShip && !AcrossTheJump.boards(shipToWorld, feet,
+                new Vector3d(player.getX(), player.getY(), player.getZ()), System.nanoTime() - movedAt)) {
+            // A jump whose hull has yet to come (ADR-0171 Amendment 8): they wait for her where the server put them.
+            return true;
+        }
         if ((!active || ship != serverShip) && !board(player, shipToWorld)) {
             return false;
         }

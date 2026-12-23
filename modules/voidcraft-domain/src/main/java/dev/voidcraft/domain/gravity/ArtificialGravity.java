@@ -49,6 +49,15 @@ public final class ArtificialGravity {
     }
 
     /**
+     * @param ship a ship
+     * @return whether an empty {@link #sourceAt} means that no field is there, not that her power has yet to be
+     *     worked out since she was loaded or moved
+     */
+    public boolean known(ShipKey ship) {
+        return power.known(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
      * The generator whose field holds a ship-local point, the nearest when several do.
      *
      * @param ship the ship

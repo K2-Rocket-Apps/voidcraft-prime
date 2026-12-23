@@ -70,6 +70,8 @@ public final class CrewGravityService {
         NO_FIELD,
         /** Every cell under the footprint was read, and no collision top supports it. */
         NO_DECK,
+        /** Her power has not been worked out since she was loaded or moved, so no field can be read. Transient. */
+        FIELD_UNKNOWN,
         /** Her frame could not be read this tick. Transient. */
         FRAME_UNAVAILABLE,
         /** No support was found under the footprint, and at least one cell was unreadable. Transient. */
@@ -82,7 +84,7 @@ public final class CrewGravityService {
 
         /** @return whether the answer is "not known this tick" rather than a confirmed release */
         public boolean transientUnknown() {
-            return this == FRAME_UNAVAILABLE || this == DECK_UNREADABLE;
+            return this == FIELD_UNKNOWN || this == FRAME_UNAVAILABLE || this == DECK_UNREADABLE;
         }
     }
 
@@ -194,7 +196,7 @@ public final class CrewGravityService {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(feet, "feet");
         if (gravity.sourceAt(ship.ship(), feet).isEmpty()) {
-            return Verdict.NO_FIELD;
+            return gravity.known(ship.ship()) ? Verdict.NO_FIELD : Verdict.FIELD_UNKNOWN;
         }
         return overDeck(ship, feet);
     }
