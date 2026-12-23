@@ -26,6 +26,9 @@ public final class ViewscreenFeedMemo {
     private record Entry(long tick, ViewerSelection selection, ViewscreenFeed feed) {
     }
 
+    /** How long a ship whose power has not been worked out again keeps the picture she had, in ticks. */
+    public static final int LONGEST_HOLD = 20;
+
     private final Map<ShipKey, Entry> entries = new HashMap<>();
     private long newestTick = Long.MIN_VALUE;
     private long resolutions;
@@ -55,6 +58,21 @@ public final class ViewscreenFeedMemo {
         resolutions++;
         entries.put(ship, new Entry(tick, selection, feed));
         return feed;
+    }
+
+    /**
+     * The ship's feed for a tick.
+     *
+     * @param ship the ship
+     * @param selection its viewer selection now
+     * @param tick the server tick
+     * @param powerKnown whether her power has been worked out since she was last loaded or moved
+     * @param resolve what resolves the feed when this tick has none yet
+     * @return the feed
+     */
+    public ViewscreenFeed feed(ShipKey ship, ViewerSelection selection, long tick, boolean powerKnown,
+            Supplier<ViewscreenFeed> resolve) {
+        return feed(ship, selection, tick, resolve);
     }
 
     /** @return how many feeds have been resolved: one per ship per tick, not one per tile */

@@ -25,6 +25,7 @@ import dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
 import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.viewscreen.ViewscreenCameraResolver;
+import dev.voidcraft.domain.viewscreen.ViewscreenFeedMemo;
 import dev.voidcraft.model.viewscreen.ViewerSelection;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
@@ -162,6 +163,38 @@ class ViewscreenLifecycleIntegrationTest {
      * not a registry health edit: the production material profile, component strike, P7 resolve,
      * and P8 commit decide whether the camera survives damaged.
      */
+    @Test
+    @DisplayName("a ship moved between two ticks, as a warp moves her, keeps the picture on her screens")
+    void aMoveDoesNotBlankTheScreens() {
+        commit(
+                new BlockMutation.SetBlock(GENERATOR, PowerTypes.GENERATOR_BLOCK),
+                new BlockMutation.SetBlock(CONDUIT, PowerTypes.CONDUIT_BLOCK),
+                new BlockMutation.SetBlock(CAMERA, HullCameraTypes.HULL_CAMERA_BLOCK));
+        drainDiscovery();
+        solvePower();
+        ViewscreenFeedMemo screens = new ViewscreenFeedMemo();
+        assertEquals(ViewscreenSignalState.LIVE, onScreen(screens, 100));
+
+        world.suspend(ship);
+        world.reload(ship);
+        assertEquals(ViewscreenSignalState.LIVE, onScreen(screens, 101), "moved, her power not worked out yet");
+        assertEquals(ViewscreenSignalState.LIVE, onScreen(screens, 102), "nor in the tick after");
+        assertEquals(ViewscreenSignalState.UNPOWERED, onScreen(screens, 100 + ViewscreenFeedMemo.LONGEST_HOLD + 1),
+                "a ship whose power never comes back is not shown as if it had");
+
+        solvePower();
+        assertEquals(ViewscreenSignalState.LIVE, onScreen(screens, 130));
+        commit(new BlockMutation.SetBlock(GENERATOR, PowerTypes.CONDUIT_BLOCK));
+        drainDiscovery();
+        solvePower();
+        assertEquals(ViewscreenSignalState.UNPOWERED, onScreen(screens, 131), "a plant that is gone is told at once");
+    }
+
+    private ViewscreenSignalState onScreen(ViewscreenFeedMemo screens, long tick) {
+        return screens.feed(ship, ViewerSelection.DEFAULT, tick, viewscreens.powerKnown(ship),
+                () -> viewscreens.feed(ship, ViewerSelection.DEFAULT)).signal();
+    }
+
     private void damageCameraThroughPipeline(ComponentRecord camera) {
         var handle = world.handleOf(ship);
         shields.bindActiveFrames(world.directory(), world.state(), world.tick());

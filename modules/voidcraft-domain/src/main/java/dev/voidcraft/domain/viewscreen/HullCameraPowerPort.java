@@ -25,6 +25,17 @@ public interface HullCameraPowerPort {
     boolean powered(ShipKey ship, ComponentKey camera);
 
     /**
+     * Whether this ship's power has been worked out since she was last loaded or moved: until then nothing is served,
+     * and that says nothing about her plant.
+     *
+     * @param ship the ship
+     * @return false while the first allocation is still to come
+     */
+    default boolean known(ShipKey ship) {
+        return true;
+    }
+
+    /**
      * Builds a read-only adapter over the latest authoritative allocation.
      *
      * @param allocation power allocator whose P5 result is the source of truth

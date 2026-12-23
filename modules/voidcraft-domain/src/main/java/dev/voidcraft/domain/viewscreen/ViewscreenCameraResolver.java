@@ -51,6 +51,14 @@ public final class ViewscreenCameraResolver {
     }
 
     /**
+     * @param ship the ship
+     * @return whether her power has been worked out since she was last loaded or moved
+     */
+    public boolean powerKnown(ShipKey ship) {
+        return power.known(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
      * Resolves one ship's viewer for a selection.
      *
      * @param ship the ship the screens are on
