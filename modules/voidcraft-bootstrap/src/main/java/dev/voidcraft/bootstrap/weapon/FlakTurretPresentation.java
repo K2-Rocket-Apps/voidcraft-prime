@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.weapon;
 
 import dev.voidcraft.adapter.fabric.weapon.FlakTurretBroadcast;
 import dev.voidcraft.adapter.fabric.weapon.FlakTurretPackets;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.projectile.FlakBurstEvent;
 import dev.voidcraft.domain.projectile.FlakShotEvent;
@@ -50,7 +50,7 @@ public final class FlakTurretPresentation implements ProjectileEffectHook {
     public static final int REFRESH_TICKS = 40;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final ComponentRegistry registry;
     private final NullstarLaunch.LockLookup locks;
     private final Map<ShipKey, FlakTurretPackets.Status> lastSent = new HashMap<>();
@@ -62,7 +62,7 @@ public final class FlakTurretPresentation implements ProjectileEffectHook {
      * @param registry where the mounts and their capacitors are
      * @param locks each firing ship's guiding lock
      */
-    public FlakTurretPresentation(MinecraftServer server, VsShipAdapter ships, ComponentRegistry registry,
+    public FlakTurretPresentation(MinecraftServer server, ReplicatedShips ships, ComponentRegistry registry,
             NullstarLaunch.LockLookup locks) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");

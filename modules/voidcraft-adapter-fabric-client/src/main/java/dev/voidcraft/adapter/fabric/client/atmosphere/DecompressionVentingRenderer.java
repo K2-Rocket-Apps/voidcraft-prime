@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.atmosphere;
 
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.atmosphere.DecompressionVentBudget;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.contract.atmosphere.DecompressionSourceProjection;
@@ -25,7 +26,7 @@ import org.joml.Vector3d;
  *
  * <p><b>Position.</b> A source's {@code cellX}/{@code cellY}/{@code cellZ} are ship-local; the
  * world position is resolved through the struck ship's own {@link
- * VsClientShipTransforms#renderShipToWorld} render transform, the identical pattern {@code
+ * ClientShipEngine#renderShipToWorld} render transform, the identical pattern {@code
  * HullImpactRenderer#spawnBurst} uses, so a breach's stream lands on the hull the server actually
  * named rather than a stale ship-local guess and follows the hull as it moves or turns.
  *
@@ -80,7 +81,7 @@ public final class DecompressionVentingRenderer {
             if (state.isEmpty() || !state.get().available()) {
                 continue;
             }
-            Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
+            Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(client.level, shipId);
             if (transform.isEmpty()) {
                 continue;
             }

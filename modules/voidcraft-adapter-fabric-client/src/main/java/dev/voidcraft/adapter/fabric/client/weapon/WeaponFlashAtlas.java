@@ -3,7 +3,7 @@ package dev.voidcraft.adapter.fabric.client.weapon;
 /**
  * The layout of the {@code voidcraft:textures/effect/weapon_flash.png} texture
  * {@link WeaponBeamRenderer} samples for the muzzle and impact billboards, and the mapping from a
- * {@code dev.voidcraft.adapter.vs.client.weapon.WeaponTracerGeometry.Billboard} corner into it.
+ * {@code dev.voidcraft.client.weapon.WeaponTracerGeometry.Billboard} corner into it.
  *
  * <p>Plain constants and arithmetic with no Minecraft type, so the test that opens the committed
  * PNG can pin the same layout the renderer assumes without a client. The texture is authored by

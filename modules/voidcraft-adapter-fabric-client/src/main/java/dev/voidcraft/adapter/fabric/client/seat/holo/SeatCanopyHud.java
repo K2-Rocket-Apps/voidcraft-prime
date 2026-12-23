@@ -7,9 +7,9 @@ import dev.voidcraft.adapter.fabric.client.hud.TacticalOverlayView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatInput;
 import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
@@ -99,7 +99,7 @@ public final class SeatCanopyHud {
         String controls = minecraft.font.plainSubstrByWidth(FighterFlightInput.hint().getString(), width - 12);
         graphics.fill(3, height - 14, Math.min(width - 3, minecraft.font.width(controls) + 9), height - 1, 0xB0000000);
         graphics.drawString(minecraft.font, controls, 6, height - 12, 0xFFBDEEF2);
-        if (!SeatHoloRenderer.lit() || noPower(VsClientShipTransforms.shipCarrying(minecraft.player))) {
+        if (!SeatHoloRenderer.lit() || noPower(ClientShips.engine().shipCarrying(minecraft.player))) {
             hint(graphics, minecraft, width, height, accessibility, cockpit);
         }
     }
@@ -116,7 +116,7 @@ public final class SeatCanopyHud {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
-        Optional<Long> ship = VsClientShipTransforms.shipCarrying(minecraft.player);
+        Optional<Long> ship = ClientShips.engine().shipCarrying(minecraft.player);
         if (!SeatHoloRenderer.visible()) {
             return false;
         }

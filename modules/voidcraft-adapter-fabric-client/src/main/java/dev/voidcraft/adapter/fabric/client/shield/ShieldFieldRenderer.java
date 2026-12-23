@@ -7,8 +7,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import dev.voidcraft.adapter.vs.client.shield.ShieldBubbleGeometry;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.client.shield.ShieldBubbleGeometry;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
@@ -128,9 +128,9 @@ public final class ShieldFieldRenderer {
             if (ship.bubbles().isEmpty()) {
                 continue;
             }
-            Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(
+            Optional<Matrix4dc> shipToWorld = ClientShips.engine().renderShipToWorld(
                     context.world(), ship.shipId());
-            Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(context.world(), ship.shipId());
+            Optional<BlockRegion> extent = ClientShips.engine().blockExtent(context.world(), ship.shipId());
             if (shipToWorld.isEmpty() || extent.isEmpty()) {
                 // Skipped for this frame only: a ship can be absent from the client for a frame —
                 // mid load, or the impact packet beat its spawn — and its events expire on their own.

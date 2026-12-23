@@ -234,6 +234,10 @@ rejects a rule set that makes it cyclic.
 - **The client may reach the client VS adapter but may not name a VS package,**
   and may not name `net.minecraft.server`. Server-side modules symmetrically may
   not name `net.minecraft.client`.
+  *Narrowed since:* the table's `adapter-vs-client` edge of `voidcraft-client` is
+  gone, and in `voidcraft-adapter-fabric-client` only `ship/VsClientShipEngine`
+  may use it. On the server only one package of `voidcraft-bootstrap` may name
+  `voidcraft-adapter-vs`. The `confine` lines in the rules file hold both.
 - **`voidcraft-adapter-fake` may not name a VS package.** A test double that
   needs Valkyrien Skies on the classpath is not a test double.
 

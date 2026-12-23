@@ -45,6 +45,24 @@ public final class ModuleRules {
         }
     }
 
+    /**
+     * A {@code confine} rule: inside {@code moduleId}, only {@code place} may name {@code prefix}. An {@code allow}
+     * edge opens a whole module; this narrows one again. Several rules for one prefix add up, one place each.
+     */
+    public record ConfineRule(String moduleId, String prefix, String place, String code) {
+    }
+
+    /**
+     * A {@code forbid-text} rule, or the {@code permit-text} rule that lifts one in a single place. It is for a name
+     * that is not a package, such as a mod's registry namespace, so it is looked for anywhere and in any letter case.
+     */
+    public record TextRule(String moduleId, String text, boolean allowed, String place, String code) {
+
+        boolean appliesTo(String candidateModuleId) {
+            return "*".equals(moduleId) || moduleId.equals(candidateModuleId);
+        }
+    }
+
     /** Outcome of resolving one reference against the rule set. */
     public record Decision(boolean allowed, String code, String detail) {
 
@@ -63,13 +81,21 @@ public final class ModuleRules {
     private final Map<String, Set<String>> allowedEdges;
     private final List<PrefixRule> prefixRules;
     private final List<PrefixRule> signatureRules;
+    private final List<ConfineRule> confineRules;
+    private final List<TextRule> textRules;
+    private final Set<String> watchedPrefixes;
     private final Set<String> referenceRoots;
 
     private ModuleRules(List<Module> modules,
                         Map<String, Set<String>> allowedEdges,
                         List<PrefixRule> prefixRules,
-                        List<PrefixRule> signatureRules) {
+                        List<PrefixRule> signatureRules,
+                        List<ConfineRule> confineRules,
+                        List<TextRule> textRules) {
         this.signatureRules = signatureRules;
+        this.confineRules = confineRules;
+        this.textRules = textRules;
+        this.watchedPrefixes = watchedPrefixes(prefixRules, signatureRules, confineRules);
         this.byId = new LinkedHashMap<>();
         for (Module module : modules) {
             this.byId.put(module.id(), module);
@@ -115,8 +141,9 @@ public final class ModuleRules {
         return Decision.ok();
     }
 
-    /** Every prefix any rule mentions, for scanning non-source resources. */
-    public Set<String> allRulePrefixes() {
+    /** Every prefix some rule refuses somewhere, which is what a text without Java's grammar is searched for. */
+    private static Set<String> watchedPrefixes(List<PrefixRule> prefixRules, List<PrefixRule> signatureRules,
+                                               List<ConfineRule> confineRules) {
         Set<String> prefixes = new TreeSet<>();
         for (PrefixRule rule : prefixRules) {
             if (!rule.allowed()) {
@@ -128,7 +155,39 @@ public final class ModuleRules {
                 prefixes.add(rule.prefix());
             }
         }
-        return Set.copyOf(prefixes);
+        for (ConfineRule rule : confineRules) {
+            prefixes.add(rule.prefix());
+        }
+        return prefixes;
+    }
+
+    /**
+     * The dotted names in a text that start with a prefix some rule refuses: a line of a resource, or a string in a
+     * compiled class. A name may also be written the way a class file and a mixin target write it, with slashes, so
+     * both forms are read as the dotted one. A name that matches several prefixes is returned once.
+     */
+    public Set<String> namesIn(String text) {
+        String dotted = text.replace('/', '.');
+        Set<String> names = new TreeSet<>();
+        for (String prefix : watchedPrefixes) {
+            for (int at = dotted.indexOf(prefix); at >= 0; at = dotted.indexOf(prefix, at + 1)) {
+                names.add(nameAt(dotted, at));
+            }
+        }
+        return names;
+    }
+
+    private static String nameAt(String text, int start) {
+        int end = start;
+        while (end < text.length()) {
+            char current = text.charAt(end);
+            if (Character.isLetterOrDigit(current) || current == '.' || current == '_' || current == '$') {
+                end++;
+            } else {
+                break;
+            }
+        }
+        return stripTrailingDot(text.substring(start, end));
     }
 
     public List<Module> modules() {
@@ -165,7 +224,62 @@ public final class ModuleRules {
         return null;
     }
 
-    /** Resolves one reference made from {@code from} against the whole rule set. */
+    /**
+     * Resolves one reference made by a class or a resource of {@code from}, the {@code confine} rules included. A test
+     * may name what production code may not: it checks the confined code from outside.
+     *
+     * @param referrer the class's binary name, or the resource's path below the module's source root
+     */
+    public Decision resolveFrom(Module from, String referrer, String reference, boolean testSource) {
+        if (!testSource) {
+            for (ConfineRule rule : confineRules) {
+                if (rule.moduleId().equals(from.id()) && prefixMatches(rule.prefix(), reference)
+                        && confineRules.stream().noneMatch(other -> other.moduleId().equals(from.id())
+                                && other.prefix().equals(rule.prefix()) && isPlaceOf(other.place(), referrer))) {
+                    return Decision.denied(rule.code(), rule.prefix());
+                }
+            }
+        }
+        return resolve(from, reference, testSource);
+    }
+
+    /**
+     * Resolves a whole text against the {@code forbid-text} rules: a line of a resource, a resource's path, or a string
+     * in a compiled class. The denial's detail is the text that was found.
+     */
+    public Decision resolveText(Module from, String referrer, String value, boolean testSource) {
+        if (testSource) {
+            return Decision.ok();
+        }
+        String lower = value.toLowerCase(Locale.ROOT);
+        for (TextRule rule : textRules) {
+            if (!rule.allowed() && rule.appliesTo(from.id()) && lower.contains(rule.text())
+                    && textRules.stream().noneMatch(permit -> permit.allowed() && permit.text().equals(rule.text())
+                            && permit.appliesTo(from.id()) && isPlaceOf(permit.place(), referrer))) {
+                return Decision.denied(rule.code(), rule.text());
+            }
+        }
+        return Decision.ok();
+    }
+
+    /**
+     * Whether a referrer is exactly the place a rule names. A package does not cover the packages below it, and a class
+     * covers only itself and the classes nested in it: a rule that opened a subtree would let a new package in unseen.
+     */
+    private static boolean isPlaceOf(String place, String referrer) {
+        if ("*".equals(place)) {
+            return true;
+        }
+        if (referrer.indexOf('/') >= 0) {
+            return place.endsWith("/") ? referrer.startsWith(place) : referrer.equals(place);
+        }
+        int packageEnd = referrer.lastIndexOf('.');
+        int nested = referrer.indexOf('$', packageEnd + 1);
+        return place.equals(nested < 0 ? referrer : referrer.substring(0, nested))
+                || packageEnd >= 0 && place.equals(referrer.substring(0, packageEnd));
+    }
+
+    /** Resolves one reference against the module's own rules, without the {@code confine} rules on who made it. */
     public Decision resolve(Module from, String reference) {
         return resolve(from, reference, false);
     }
@@ -247,6 +361,8 @@ public final class ModuleRules {
         Map<String, Set<String>> edges = new LinkedHashMap<>();
         List<PrefixRule> prefixRules = new ArrayList<>();
         List<PrefixRule> signatureRules = new ArrayList<>();
+        List<ConfineRule> confineRules = new ArrayList<>();
+        List<TextRule> textRules = new ArrayList<>();
         List<String> lines = Files.readAllLines(rulesFile, StandardCharsets.UTF_8);
 
         for (int index = 0; index < lines.size(); index++) {
@@ -286,6 +402,21 @@ public final class ModuleRules {
                             "signature-forbid <module-id|*> <package-prefix> <code>");
                     signatureRules.add(new PrefixRule(parts[1], stripTrailingDot(parts[2]), false, parts[3], false));
                 }
+                case "confine" -> {
+                    require(parts.length == 5, where,
+                            "confine <module-id> <package-prefix> <place> <code>");
+                    confineRules.add(new ConfineRule(parts[1], stripTrailingDot(parts[2]), stripTrailingDot(parts[3]),
+                            parts[4]));
+                }
+                case "forbid-text" -> {
+                    require(parts.length == 4, where, "forbid-text <module-id|*> <text> <code>");
+                    textRules.add(new TextRule(parts[1], parts[2].toLowerCase(Locale.ROOT), false, "", parts[3]));
+                }
+                case "permit-text" -> {
+                    require(parts.length == 4, where, "permit-text <module-id|*> <text> <place|*>");
+                    textRules.add(new TextRule(parts[1], parts[2].toLowerCase(Locale.ROOT), true,
+                            stripTrailingDot(parts[3]), ""));
+                }
                 default -> throw new IllegalArgumentException(where + ": unknown directive " + parts[0]);
             }
         }
@@ -312,12 +443,20 @@ public final class ModuleRules {
                 requireKnownModule(ids, rule.moduleId());
             }
         }
+        for (ConfineRule rule : confineRules) {
+            requireKnownModule(ids, rule.moduleId());
+        }
+        for (TextRule rule : textRules) {
+            if (!"*".equals(rule.moduleId())) {
+                requireKnownModule(ids, rule.moduleId());
+            }
+        }
         List<String> cycle = findCycle(ids, edges);
         if (cycle != null) {
             throw new IllegalArgumentException("declared module dependency graph contains a cycle: "
                     + String.join(" -> ", cycle));
         }
-        return new ModuleRules(modules, edges, prefixRules, signatureRules);
+        return new ModuleRules(modules, edges, prefixRules, signatureRules, confineRules, textRules);
     }
 
     private static String stripTrailingSlash(String value) {

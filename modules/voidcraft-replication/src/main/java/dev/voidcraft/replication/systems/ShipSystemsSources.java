@@ -7,6 +7,7 @@ import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
+import dev.voidcraft.contract.systems.SystemsEnvironment;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.hullfield.HullFieldPresentation;
 import dev.voidcraft.model.hullfield.HullFieldReport;
@@ -53,7 +54,8 @@ public record ShipSystemsSources(
         BlockSource blocks,
         DamageState damage,
         ToIntFunction<ShipKey> destroyedBlocks,
-        DefenseSource defense) {
+        DefenseSource defense,
+        Function<ShipKey, Optional<SystemsEnvironment>> environment) {
 
     public ShipSystemsSources {
         Objects.requireNonNull(defense, "defense");
@@ -68,6 +70,31 @@ public record ShipSystemsSources(
         Objects.requireNonNull(blocks, "blocks");
         Objects.requireNonNull(damage, "damage");
         Objects.requireNonNull(destroyedBlocks, "destroyedBlocks");
+        Objects.requireNonNull(environment, "environment");
+    }
+
+    /** The sources without the environment: every form before ADR-0180. */
+    public ShipSystemsSources(
+            ComponentRegistry components,
+            ShieldSystem shields,
+            PowerNetworkSystem power,
+            Function<ShipKey, Optional<PowerAllocationView>> allocation,
+            ReactorThermalSystem reactors,
+            CompartmentAtmosphereSystem atmosphere,
+            Function<ShipKey, Optional<CompartmentPublishedView>> topology,
+            BreachSource breaches,
+            BlockSource blocks,
+            DamageState damage,
+            ToIntFunction<ShipKey> destroyedBlocks,
+            DefenseSource defense) {
+        this(components, shields, power, allocation, reactors, atmosphere, topology, breaches, blocks, damage,
+                destroyedBlocks, defense, ship -> Optional.empty());
+    }
+
+    /** These sources with the environment around each hull (ADR-0180). */
+    public ShipSystemsSources withEnvironment(Function<ShipKey, Optional<SystemsEnvironment>> around) {
+        return new ShipSystemsSources(components, shields, power, allocation, reactors, atmosphere, topology, breaches,
+                blocks, damage, destroyedBlocks, defense, around);
     }
 
     /** The sources before ADR-0158, with no hull defense. */

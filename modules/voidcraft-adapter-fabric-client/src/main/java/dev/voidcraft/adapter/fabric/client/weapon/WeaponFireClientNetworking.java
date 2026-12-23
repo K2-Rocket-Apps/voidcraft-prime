@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.weapon;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.BlockPos;
 import dev.voidcraft.model.component.ComponentGrade;
@@ -7,7 +8,6 @@ import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.weapon.WeaponFirePacket;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.weapon.WeaponTracerEffects;
@@ -144,7 +144,7 @@ public final class WeaponFireClientNetworking {
             return;
         }
         Optional<Matrix4dc> transform =
-                VsClientShipTransforms.renderShipToWorld(client.level, payload.shipId());
+                ClientShips.engine().renderShipToWorld(client.level, payload.shipId());
         Vector3d endpoint;
         Vector3d muzzle;
         if (transform.isPresent()) {

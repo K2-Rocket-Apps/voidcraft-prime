@@ -12,9 +12,8 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
-This module is declared, not populated. Issue #4 creates the approved structure
-and its enforcement; it deliberately adds no gameplay type. Code arrives with
-the issue that needs it.
+Issue #4 created the approved structure and its enforcement, with no gameplay
+type. Later issues added the code. The notes below cover some of them, not all.
 
 Issue #19 adds the edge to `voidcraft-adapter-fabric`: physical station content
 (`Block`, `BlockEntityType`, `MenuType`, and `AbstractContainerMenu` subclasses)
@@ -31,3 +30,9 @@ Issue #30 registers the `voidcraft:decompression_state` receiver in the client-o
 It retains only newer server versions, erases state on role removal, and resets on join/disconnect;
 it never derives pressure, entity forces, or door outcomes. See
 [ADR-0035](../../docs/decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md).
+
+`ship/ClientShipEngine` is what this module asks of whichever engine moves and draws ships: transforms, velocities,
+extents, ownership, contact, and hiding a ship from a player. `ship/ClientShips` holds the one in use, and
+`ship/VsClientShipEngine` is the one class here that names `voidcraft-adapter-vs-client`. Both architecture gates
+refuse any other one as `SHIP_ENGINE_OUTSIDE_BINDING`, and `voidcraft-client` may not reach that module at all.
+`ClientShipBoundaryTest` holds the tests and comments of both modules to the same.

@@ -1,0 +1,2 @@
+# Seeded: loads the engine adapter as a service, past the binding.
+dev.voidcraft.adapter.vs.VsShipPhysicsAdapter

@@ -19,24 +19,24 @@ merged; each section says which phase that is. The design is the
 | T8 | #578 | Landing-site catalog, coloured markers, transports to a marker, Cutaway decks (Amendment 7); the vacuum acknowledgement, the generators' room names, the room highlight (Amendment 16) | built; live smokes outstanding |
 | T9 | #579 | Communicators, recall, remote beam-up with consent, emergency extraction (ADR-0152 Amendment 8); the console's CREW SIGNALS tab (Amendment 13); the overlay, the cell and its recharging, revocation, the EMERGENCY profile and a breached or burning room as an emergency (Amendment 15) | built; the transport beacon (Amendment 23, with T15) built; live: `scripts/transporter-recall-smoke.sh` (two clients: from open space onto a flying Endeavour, refused through the Strake's shields, home once they are down) passes |
 | T10–T11 | #580–#581 | Life signs and crew counts by scan; boarding by the server's rules into known rooms; inhibitors; intruder alerts (Amendment 9); transporter scans, life-sign tracks, pattern locks, interior disclosure by visit and scan, the scrambler (Amendment 13); inhibitor classes, rooms and modes, `no_transport` and protected landings, the located intruder alert (Amendment 15) | built, with life-sign markers on a contact's hologram and the inhibitor's wall ripple (Amendments 18 and 19); live smokes outstanding |
-| T12 | #582 | Involuntary transport and the brig receiver, off unless the server's rules turn it on (Amendments 10 and 14) | built; live two-client smoke outstanding |
+| T12 | #582 | Involuntary transport and the brig receiver, off unless the server's rules turn it on (Amendments 10 and 14) | built; live two-client smoke run, 11 of 14 checks: the warning tone and the scrambler abort are not proven live ([record](../verification/transporter-involuntary/README.md)) |
 | T13 | #583 | Lumen's transporter tools (Amendment 10); `transporter_targets` and `transporter_choose`, the console's own rows and keys (Amendment 25) | built; live eval order and lumen-live beat outstanding |
 | T14 | #584 | Hardening (Amendment 11); request limits, a permissioned `inspect transporter`, transporter diagnostics (Amendment 16) | measured in process only; reference server and GPU outstanding |
 | T15 | #585 | Space deployment for suited players: open space 4 to 12 m beside the hull, offered only in space and only to sealed suits (Amendment 21); stations and derelicts as destinations, held realized while chosen, their landing sites read from their blocks (Amendment 22); the transport beacon, on a ship or in the world (Amendment 23) | built; captures outstanding |
 | T16 | #586 | Production gate (Amendment 11) | not met: live smokes and captures outstanding |
-| T17 | #587 | Planets | blocked on #39, #40, #41 |
+| T17 | #587 | Planets | not started; #39, #40 and #41, which it waited for, are done |
 | T18 | #588 | Cargo and relays | future |
 
 ## The machinery (T2)
 
 | Block | Classes | What it does now |
 |---|---|---|
-| `voidcraft:transporter_core` (`_light`, `_capital`) | LIGHT, STANDARD, CAPITAL | Owns an installation. Placed facing you; fed by conduit; draws 20 / 40 / 80 W idle |
+| `voidcraft:transporter_core` (`_light`, `_capital`, `_supercapital`, `_strategic`) | LIGHT to STRATEGIC, five | Owns an installation. Placed facing you; fed by conduit; draws 20 / 40 / 80 / 160 / 320 W idle |
 | `voidcraft:transporter_pad` | one | A full block set into the deck; the passenger stands on it. Draws through its core |
 | `voidcraft:transporter_emitter` | one | Hangs from the ceiling 3 to 6 blocks over a pad, lens down; collides only in its top 6 px |
-| `voidcraft:pattern_buffer` (`_capital`) | STANDARD, CAPITAL | Fed by conduit; draws 30 / 60 W idle |
+| `voidcraft:pattern_buffer` (`_capital`, `_supercapital`, `_strategic`) | STANDARD to STRATEGIC, four | Fed by conduit; draws 30 / 60 / 120 / 240 W idle |
 
-A core binds every pad, emitter and buffer within 8 / 12 / 16 blocks (by class) that no nearer core claims. While the
+A core binds every pad, emitter and buffer within 8 / 12 / 16 / 20 / 24 blocks (by class) that no nearer core claims. While the
 core is intact and served its idle watts the installation is IDLE and its blocks glow; a damaged part shows a red fault
 glow; anything unbound, unpowered or broken is dark. `/voidcraftdev inspect transporter <ship>` lists each
 installation ([`dev-commands.md`](dev-commands.md)). Nothing transports until T3.
@@ -57,8 +57,9 @@ so on. Every transport is written to a journal under `<world>/voidcraft/transpor
 crash never moves anyone again on reboot. `scripts/transporter-crash-recovery-smoke.sh` proves it on a dedicated
 server, killed at each of the journal's five fault points (`verification/transporter-crash-recovery/`).
 
-The Endeavour (one pad, beside her life support), the Strake (two pads in her main hall) and the Bastion (four pads in
-her D4 transporter room) are built with one. A ship built earlier can be fitted with
+The Endeavours (one pad, beside her life support), the Strake (two pads in her main hall), the Bastion (four pads in
+her D4 transporter room), the Horizon, the Thessaly, the Concordance (two transporter rooms) and the Aeternum (six) are
+built with one. A ship built earlier can be fitted with
 `/voidcraftdev transporter <ship> refit <class> <ox> <oy> <oz>` ([`dev-commands.md`](dev-commands.md)).
 
 ## Beaming to another ship (T4)
@@ -226,10 +227,10 @@ side has stood in while she was this ship, or one a held transporter scan has re
 
 ### Inhibitors (plan section 5.8, ADR-0152 Amendment 15)
 
-A **transport inhibitor** is a wall-mounted box in three classes. It protects the room its front looks into and, by
-the ship's compartment topology, the rooms beyond it: none for a LIGHT one, one for a STANDARD, two for a CAPITAL. It
-never covers a sphere and never open deck: a point in no room is covered by nothing. It draws 60, 150 or 400 W while
-on. Its mode is set from the Transporter console's INHIBITORS tab, the Defense console's TRANSPORT INHIBITORS strip or
+A **transport inhibitor** is a wall-mounted box in five classes. It protects the room its front looks into and, by
+the ship's compartment topology, the rooms beyond it: none for a LIGHT one, one for a STANDARD, two for a CAPITAL,
+three for a SUPERCAPITAL, four for a STRATEGIC. It never covers a sphere and never open deck: a point in no room is
+covered by nothing. It draws 60, 150, 400, 800 or 1,600 W while on. Its mode is set from the Transporter console's INHIBITORS tab, the Defense console's TRANSPORT INHIBITORS strip or
 Damage Control's, each press stepping OFF, HOSTILE ONLY and LOCKDOWN:
 
 - **HOSTILE ONLY** (the default): a transport by a ship that is not friendly cannot land in or leave the rooms it

@@ -1,6 +1,6 @@
 package dev.voidcraft.bootstrap.planet;
 
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ShipMoves;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.planet.PlanetApproach;
@@ -126,7 +126,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     private static final int MAX_TICKETS = 64;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ShipMoves ships;
     private final ShipTransferPort transfers;
     private final ComponentRegistry components;
     private final PowerNetworkSystem power;
@@ -145,7 +145,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      */
     private static final int DIGEST_SETTLE_OBSERVATIONS = 40;
     /** ADR-0163's crew placement and drag settling, shared with Issue #745's developer relocation. */
-    private final ShipCrewCarrier crew = new ShipCrewCarrier();
+    private final ShipCrewCarrier crew;
     /**
      * ADR-0170 Amendment 1: each arrived hull held still while the players just placed aboard her finish changing
      * dimension, then let go with her velocity. One a ship; a hold outlives its transfer, so the next ship's crossing
@@ -314,11 +314,12 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         long cellsTick = -1;
     }
 
-    private PlanetRuntime(MinecraftServer server, VsShipAdapter ships, ComponentRegistry components,
+    private PlanetRuntime(MinecraftServer server, ShipMoves ships, ComponentRegistry components,
             PowerNetworkSystem power, BiFunction<CelestialKey, Long, Optional<PlanetGeometry>> geometry, Path world) {
         this.server = server;
         this.ships = ships;
         this.transfers = ships.transfers();
+        this.crew = new ShipCrewCarrier(ships);
         this.components = components;
         this.power = power;
         this.geometry = geometry;
@@ -345,14 +346,14 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      * Composes the runtime and, before any ship can activate, takes over a transfer the last run left unresolved.
      *
      * @param server the server
-     * @param ships the VS adapter
+     * @param ships the ships, and the moves the transfer makes with them
      * @param components the component registry
      * @param power the power networks
      * @param geometry a body's authoritative frame at a tick, from the space runtime
      * @param world the world directory
      * @return the runtime
      */
-    public static PlanetRuntime start(MinecraftServer server, VsShipAdapter ships, ComponentRegistry components,
+    public static PlanetRuntime start(MinecraftServer server, ShipMoves ships, ComponentRegistry components,
             PowerNetworkSystem power, BiFunction<CelestialKey, Long, Optional<PlanetGeometry>> geometry, Path world) {
         PlanetRuntime runtime = new PlanetRuntime(Objects.requireNonNull(server, "server"),
                 Objects.requireNonNull(ships, "ships"), Objects.requireNonNull(components, "components"),
@@ -384,13 +385,13 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     /**
      * After a restart Valkyrien Skies loads a ship only while a player is near her or her own chunks hold tickets,
      * and a hull parked at Earth's distance has neither: recovery's fence would wait for good. Her saved pose and
-     * shipyard extent are read from VS's own save (read-only, {@code VsSavedTransfer}) and exactly her chunks are
-     * ticketed in both worlds the transfer touches, ticking, so the engine loads her wherever she was saved. Bounded by
-     * the manifest's occupied columns ({@code PlanetTransfer.MAX_COLUMNS}, 16 since ADR-0170 Amendment 1, so at most
-     * a few dozen tickets once, at boot); released with the transfer's other tickets.
+     * shipyard extent are read from the engine's own save (read-only, {@link ShipMoves#savedTransfers}) and exactly
+     * her chunks are ticketed in both worlds the transfer touches, ticking, so the engine loads her wherever she was
+     * saved. Bounded by the manifest's occupied columns ({@code PlanetTransfer.MAX_COLUMNS}, 16 since ADR-0170
+     * Amendment 1, so at most a few dozen tickets once, at boot); released with the transfer's other tickets.
      */
     private void loadForRecovery(Path world, Manifest manifest) {
-        var saved = new dev.voidcraft.adapter.vs.VsSavedTransfer().inspect(world, manifest.request().adapterBinding());
+        var saved = ships.savedTransfers().inspect(world, manifest.request().adapterBinding());
         if (saved.ship().isEmpty()) {
             note("recovery could not read the hull's saved pose (" + saved.state() + ", " + saved.diagnostic()
                     + "); it is loaded when a player comes near");
@@ -444,6 +445,19 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                     return size() > LATEST_KEPT;
                 }
             });
+
+    /**
+     * The body whose air a position is in, for the environment's air and re-entry (ADR-0180).
+     *
+     * @param dimension a dimension
+     * @param worldY the height in it
+     * @return the bound body, empty above its atmosphere or when the dimension is no planet's surface
+     */
+    public Optional<CelestialKey> bodyOfAir(dev.voidcraft.model.space.DimensionKey dimension, double worldY) {
+        return bindings.bindings().stream()
+                .filter(binding -> binding.surface().equals(dimension) && binding.inAir(worldY))
+                .map(PlanetBinding::body).findFirst();
+    }
 
     /**
      * @param ship a ship

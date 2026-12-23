@@ -85,7 +85,7 @@ def main():
                 helm = ROOT / ("modules/voidcraft-adapter-fabric-client/src/main/java/"
                                "dev/voidcraft/adapter/fabric/client/bridge/HelmFlightView.java")
                 code = helm.read_text(encoding="utf-8")
-                old = "VsChaseCameraCollision.clearFraction(client.level, anchor, eye, radius)"
+                old = "ChaseCameraCollision.clearFraction(client.level, anchor, eye, radius)"
                 check("negative control changes exactly the collision call", code.count(old) == 1)
                 mutation = temp / "HelmFlightView.java"
                 mutation.write_text(code.replace(old, "1.0"), encoding="utf-8")

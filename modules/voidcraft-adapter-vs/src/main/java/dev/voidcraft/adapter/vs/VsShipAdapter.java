@@ -5,6 +5,7 @@ import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
 import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
 import dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch;
+import dev.voidcraft.domain.gravity.PlayerInteractionPose;
 import dev.voidcraft.domain.ship.PhysicsDrainSummary;
 import dev.voidcraft.domain.ship.PhysicsResultConsumer;
 import dev.voidcraft.domain.ship.ProximityQuery;
@@ -103,6 +104,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -210,6 +212,10 @@ public final class VsShipAdapter {
      * answering a query up to {@value #MAX_INTERSECTION_EDGE_METRES} m across. Nine chunks (144 m) is
      * comfortably past a beam's 128 m reach with room for a mount that is not centred on the ship's
      * own bound; this adapter has no business importing a weapon-tuning constant to compute it exactly.
+     *
+     * <p>Since Issue #473 a new ship reaches this margin over a few ticks rather than in one
+     * ({@link ShipBlockResidency}). Until then a read out in it answers {@code REGION_NOT_RESIDENT}, and
+     * the walks named above take that as open space beyond the ship's own extent.
      */
     static final int BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN = 9;
 
@@ -217,10 +223,9 @@ public final class VsShipAdapter {
      * How long a force-loaded chunk survives after this adapter's last renewal, in ticks.
      * {@link #reconcileLifecycle()} renews every loaded ship's ticket every tick it is still in the
      * loaded set — before this class's own {@code ACTIVE}/{@code DISCOVERED}/etc. gating runs, since a
-     * still-{@code DISCOVERED} ship's index build needs resident chunks too — so this only matters
-     * once a ship actually leaves the loaded set. Five seconds is generous
-     * slack against one missed or slow tick and short enough that a retired ship's chunks do not stay
-     * force-loaded indefinitely with nothing left to release them.
+     * still-{@code DISCOVERED} ship's index build needs resident chunks too — and goes on renewing the
+     * tickets of a ship that left it until {@link ShipBlockResidency} has let them go in steps. So this
+     * only matters when the reconciliation itself stops, and then it is what lets the chunks go.
      */
     private static final int BLOCK_RESIDENCY_TICKET_LIFESPAN_TICKS = 100;
 
@@ -232,8 +237,10 @@ public final class VsShipAdapter {
      * refused a live weapon hit with {@code REGION_NOT_RESIDENT} for exactly this reason, even though
      * the identical cell had answered a {@code vcweapon sample} moments before. Deliberately its own
      * timed ticket type rather than vanilla's persisted {@code TicketType.FORCED}: renewing it every
-     * tick a ship is seen loaded, and simply letting it lapse otherwise, means no unload path has to
-     * remember to release it and nothing here is written into the level's saved forced-chunk state.
+     * tick means that nothing here is written into the level's saved forced-chunk state, and that a path
+     * which forgets to release one leaves nothing behind. {@link ShipBlockResidency} decides which are
+     * held, and lets a gone ship's go in steps, because the tickets of ships deleted together used to
+     * lapse in one tick and every chunk under them was saved in it (Issue #473).
      */
     private static final TicketType<ChunkPos> BLOCK_RESIDENCY_TICKET = TicketType.create(
             "voidcraft_ship_block_residency",
@@ -243,13 +250,35 @@ public final class VsShipAdapter {
     /**
      * Issue #279: one ticket at each chunk Valkyrien Skies' physics has to hold for a ship to keep moving,
      * at the chunk's own position, which is the only kind the engine counts ({@link ShipPhysicsResidency}).
-     * Timed like {@link #BLOCK_RESIDENCY_TICKET}, and for the same reason: renewed while needed, it simply
-     * lapses after, with no release path to forget and nothing written to the saved forced-chunk state.
+     * Timed, so that once it is not renewed it simply lapses, with no release path to forget and nothing
+     * written to the saved forced-chunk state. It lapses before {@link ShipBlockResidency} starts to let go of
+     * the same shipyard, so it never unloads anything by itself.
      */
     private static final TicketType<ChunkPos> PHYSICS_RESIDENCY_TICKET = TicketType.create(
             "voidcraft_ship_physics_residency",
             Comparator.comparingLong(ChunkPos::toLong),
             ShipPhysicsResidency.TICKET_LIFESPAN_TICKS);
+
+    /**
+     * How long before a tick is due to end it has to start for the engine to find time in it to save chunks. It saves
+     * them only until the tick is due to end, so in one that starts late, as they do while the server catches up, it
+     * saves next to none. Half a tick is more than {@link ShipBlockResidency#RELEASE_CHUNKS_PER_TICK} take.
+     */
+    private static final long TIME_TO_SPARE_MILLIS = 25L;
+
+    /** Which shipyard regions {@link #BLOCK_RESIDENCY_TICKET} holds, and how wide. */
+    private final ShipBlockResidency<ServerLevel> blockResidency = new ShipBlockResidency<>(
+            new ShipBlockResidency.Tickets<>() {
+                @Override
+                public void hold(ServerLevel level, ChunkPos centre, int radius) {
+                    level.getChunkSource().addRegionTicket(BLOCK_RESIDENCY_TICKET, centre, radius, centre);
+                }
+
+                @Override
+                public void drop(ServerLevel level, ChunkPos centre, int radius) {
+                    level.getChunkSource().removeRegionTicket(BLOCK_RESIDENCY_TICKET, centre, radius, centre);
+                }
+            });
 
     /**
      * {@code -Dvoidcraft.vs.worldResidency=false} stops the world half of {@link ShipPhysicsResidency} (the
@@ -422,8 +451,8 @@ public final class VsShipAdapter {
     private final Physics physics = new Physics();
     private final Lifecycle lifecycle = new Lifecycle();
     private final Proximity proximity = new Proximity();
-    private BiFunction<ServerPlayer, ShipHandle, VsPlayerInteractionPose> interactionPoses =
-            (player, ship) -> VsPlayerInteractionPose.WORLD;
+    private BiFunction<ServerPlayer, ShipHandle, PlayerInteractionPose> interactionPoses =
+            (player, ship) -> PlayerInteractionPose.WORLD;
     private final EntityEffects entityEffects = new EntityEffects();
     private final VsShipTransfer transfers = new VsShipTransfer(new TransferHost());
 
@@ -801,7 +830,7 @@ public final class VsShipAdapter {
     }
 
     /** Wires the server's local held-player authorization source; queried afresh on every reach check. */
-    public void setPlayerInteractionPoses(BiFunction<ServerPlayer, ShipHandle, VsPlayerInteractionPose> source) {
+    public void setPlayerInteractionPoses(BiFunction<ServerPlayer, ShipHandle, PlayerInteractionPose> source) {
         interactionPoses = Objects.requireNonNull(source, "source");
     }
 
@@ -824,7 +853,7 @@ public final class VsShipAdapter {
         if (record == null) {
             return ordinaryDistance.getAsDouble();
         }
-        VsPlayerInteractionPose pose = adapter.interactionPoses.apply(player, record.handle());
+        PlayerInteractionPose pose = adapter.interactionPoses.apply(player, record.handle());
         ResourceLocation dimension = level.dimension().location();
         if (pose.held() && (record.state() != ShipLifecycleState.ACTIVE
                 || !record.dimension().equals(new DimensionKey(dimension.getNamespace(), dimension.getPath())))) {
@@ -1396,6 +1425,7 @@ public final class VsShipAdapter {
             }
             promote(record);
         }
+        blockResidency.settle(server.getNextTickTime() - Util.getMillis() >= TIME_TO_SPARE_MILLIS);
 
         for (VsShipRecord record : List.copyOf(byEngineId.values())) {
             if (!record.seenThisReconciliation()) { record.capitalDrag().workload().forget(); }
@@ -1566,6 +1596,9 @@ public final class VsShipAdapter {
      * has loaded. A non-square footprint force-loads a little more than its own bound; that is the
      * safe direction to be wrong in, unlike {@link BlockAccess#extentOf}'s treatment of the bound
      * itself.
+     *
+     * <p>Her own chunks are ticketed before this returns. The rest of the margin follows in steps, which
+     * {@link ShipBlockResidency#settle} takes once every ship has been asked for.
      */
     private void keepBlockRegionResident(LoadedServerShip ship, DimensionKey dimension) {
         ServerLevel level = levelOf(dimension);
@@ -1579,10 +1612,8 @@ public final class VsShipAdapter {
             // REGION_NOT_RESIDENT.
             return;
         }
-        ChunkTicketFootprint footprint =
-                chunkTicketFootprintFor(voxels, BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
-        level.getChunkSource().addRegionTicket(
-                BLOCK_RESIDENCY_TICKET, footprint.centre(), footprint.radius(), footprint.centre());
+        ChunkTicketFootprint own = chunkTicketFootprintFor(voxels, 0);
+        blockResidency.keep(level, own.centre(), own.radius());
     }
 
     /**
@@ -3379,6 +3410,7 @@ public final class VsShipAdapter {
                 record.collisionMotionGeneration().incrementAndGet();
                 record.capitalDrag().workload().changed();
                 if (notifyStructure) {
+                    blockResidency.blocksChanged();
                     ShipStructureChange change = new ShipStructureChange(
                             record.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
                             tick, Optional.of(plan.plan()));

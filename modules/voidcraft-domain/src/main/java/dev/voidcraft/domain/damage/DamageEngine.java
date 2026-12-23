@@ -1534,6 +1534,7 @@ public final class DamageEngine implements ShipLifecycleListener {
             case PRIMED_TNT_SHIELD_CONTACT -> "primed TNT shield contact crossed no active field";
             case INTERNAL_SECONDARY -> "internal secondary bypassed shields";
             case LEGACY_EXTERNAL -> "legacy external request bypassed no active shield";
+            case ENVIRONMENT -> "environmental heat already passed the thermal shield";
         };
     }
 

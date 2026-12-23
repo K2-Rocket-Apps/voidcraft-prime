@@ -150,7 +150,8 @@ public final class ShipSystemsProjector {
                 colourOf(sources, ship),
                 Math.min(ShipSystemsProjection.MAXIMUM_COUNT,
                         Math.max(0, sources.destroyedBlocks().applyAsInt(ship))),
-                defenseOf(sources, ship));
+                defenseOf(sources, ship))
+                .withEnvironment(sources.environment().apply(ship));
     }
 
     /**

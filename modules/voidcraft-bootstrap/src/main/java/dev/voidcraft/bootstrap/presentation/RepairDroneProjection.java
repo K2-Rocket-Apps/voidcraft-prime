@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.drone.DroneBayControllerBlockEntity;
 import dev.voidcraft.adapter.fabric.drone.RepairDroneEntity;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.drone.RepairDroneSystem;
 import dev.voidcraft.model.drone.DroneBayDesign;
 import dev.voidcraft.model.drone.DroneBaySite;
@@ -43,7 +43,7 @@ public final class RepairDroneProjection {
         this.hidden = hidden;
     }
 
-    public void tick(MinecraftServer server, VsShipAdapter ships, RepairDroneSystem drones) {
+    public void tick(MinecraftServer server, ReplicatedShips ships, RepairDroneSystem drones) {
         Set<DroneId> present = new HashSet<>();
         for (var handle : ships.directory().activeShips()) {
             if (!drones.fitted(handle.ship())) {

@@ -1,7 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.defense;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.defense.HullFieldNetworking;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.client.hullfield.CloakVisibility;
 import dev.voidcraft.client.hullfield.HullFieldClientStore;
 import dev.voidcraft.contract.hullfield.HullFieldWire;
@@ -23,9 +24,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The client half of ADR-0148's replication: four receivers feeding {@link HullFieldClientStore}, the rule
- * {@link VsShipHide} asks of every ship each frame, and the hooks that keep a hidden ship's selection outline off the
- * screen. It decides nothing the server did not say: whether a ship is stealthed comes from the server's stealth list
- * and states, and whether this player is aboard her from the server's occupancy answer.
+ * {@link ClientShipEngine#hideShips} asks of every ship each frame, and the hooks that keep a hidden ship's selection
+ * outline off the screen. It decides nothing the server did not say: whether a ship is stealthed comes from the
+ * server's stealth list and states, and whether this player is aboard her from the server's occupancy answer.
  *
  * <p>{@code -Dvoidcraft.defense.renderDiagnostics=true} logs which hide path is active and every change of a ship's
  * draw mode for this player.
@@ -56,12 +57,11 @@ public final class HullFieldClient {
                 STORE::onOccupancy);
         // Cloaked: never drawn. Camouflaged: her real hull is kept out of the frame only while her whole ghost stands
         // in for it, so camouflage never reads as a cloak (far away, still building, over the face budget).
-        VsShipHide.install(engineId -> {
+        ClientShips.engine().hideShips(engineId -> {
             CloakVisibility.Mode mode = STORE.mode(engineId, clientTick);
             return mode == CloakVisibility.Mode.HIDDEN
                     || (mode == CloakVisibility.Mode.GHOST && HullFieldRenderer.ghostReady(engineId));
         }, () -> !STORE.stealthed().isEmpty());
-        VsShipHide.registerAll();
         HullFieldRenderer.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
@@ -71,14 +71,14 @@ public final class HullFieldClient {
         }));
         WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, hit) -> {
             if (hit != null && hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult block
-                    && VsShipHide.hidesBlock(context.world(), block.getBlockPos())) {
+                    && ClientShips.engine().hidesBlock(context.world(), block.getBlockPos())) {
                 return false;
             }
             return true;
         });
         if (DIAGNOSTICS) {
             LOG.info("ADR-0148 render diagnostics on: vanilla hide path registered, Sodium path {}",
-                    VsShipHide.sodiumPath());
+                    ClientShips.engine().hidingDiagnostics());
         }
     }
 
@@ -114,14 +114,14 @@ public final class HullFieldClient {
             for (Long ship : now) {
                 if (!HIDDEN.contains(ship)) {
                     LOG.info("ADR-0148 ship {} {} for this player (Sodium path: {})", ship,
-                            STORE.mode(ship, clientTick), VsShipHide.sodiumPath());
+                            STORE.mode(ship, clientTick), ClientShips.engine().hidingDiagnostics());
                 }
             }
         }
         HIDDEN.clear();
         HIDDEN.addAll(now);
         if (returned) {
-            VsShipHide.refresh();
+            ClientShips.engine().refreshHiddenShips();
         }
     }
 
