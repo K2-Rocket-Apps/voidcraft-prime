@@ -472,10 +472,14 @@ the shot comes out of it, and she is there. The numbers are the approved prototy
 - **The settings.** Reduced motion: no shot, no bar and no fronts; she and her cage fade into the light and out of it.
   Reduced flash: no flash and no glare, and the light comes up slowly. Colour-safe: blue and yellow, and an emergency
   keeps its broken, crooked blocks. With an Iris shader pack the blocks and the light are plain coloured faces
-  (`OutsidePlain`, at most 6,000), through the game's own shader. They have the same places, colours and motion as
+  (`OutsidePlain`, at most 6,000), through a shader of the game's own. They have the same places, colours and motion as
   the blocks of `warp_cubes`, drawn out by the shot and tumbling after it, but no bright cut edges; a front is a soft
   ring with 60 squares of light in it instead of many hundreds, and the bar and the door are flat boxes without a glow
-  that reaches round them.
+  that reaches round them. They go to the pack as lightning, as Amendment 8's bore does: a pack lights plain colours and
+  may give a whole face one corner's colour. The blocks write no depth there, because a pack lays its fog over whatever
+  does, and past the view distance that is all fog (with Complementary Reimagined the cage at the shot was dark blue);
+  so they are drawn with the farthest first (`FarFirst`, whose room is made once). The price is that light behind a
+  block shines through it.
 - **Sound.** Only a shot that has just happened is heard (`WarpClient`): someone who comes to see it late, or a wait
   that is told again, plays nothing.
 
@@ -486,10 +490,13 @@ What still falls short, plainly.
 
 - Valkyrien Skies sends a ship to a client only within `shipLoadDistance` (128 m unless the operator raises it). Farther
   off the cage, the shot and the fronts are seen, but not the ship in them. After an arrival her hull comes in as fast
-  as its chunks are sent and built, a piece at a time, which can be after the flash.
+  as its chunks are sent and built, a piece at a time, after the flash: on the slow machine of the pictures the Halcyon
+  was whole after about a second, and of the Bastion only the first pieces stood after three. So she is not lit gold by
+  her own shot, as in the prototype.
 - The side of a hull that is turned from the star is nearly black, as it is everywhere in space. Only the shot itself
   lights it.
 - The shot's light on hulls throws no shadows. A planet does not hide a ship behind it: planets are drawn as sky.
+- A shader pack draws its own clouds across space, in front of a warp too, and only Complementary Reimagined was tried.
 - Nobody has measured it on a graphics card yet.
 
 ## Consequences
