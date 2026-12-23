@@ -12,6 +12,7 @@ import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.fabric.hull.HullSlopeBlock;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.warp.WarpConductor;
+import dev.voidcraft.client.warp.WarpLightMap;
 import dev.voidcraft.client.warp.WarpRoomLight;
 import dev.voidcraft.client.warp.WindowLight;
 import dev.voidcraft.model.space.BlockRegion;
@@ -55,6 +56,8 @@ final class WarpRoomPass {
     private static final int LAMPS = 5;
 
     private static final WindowLight LIGHT = new WindowLight();
+    /** The game's light map as the warp leaves it: her walls are the darker the more of this pass there is. */
+    static final WarpLightMap MAP = new WarpLightMap();
     private static final Reference2ByteOpenHashMap<BlockState> KINDS = new Reference2ByteOpenHashMap<>();
     private static final BlockPos.MutableBlockPos AT = new BlockPos.MutableBlockPos();
     private static final Matrix4d CELLS = new Matrix4d();
@@ -80,15 +83,19 @@ final class WarpRoomPass {
                 && Minecraft.getInstance().options.graphicsMode().get() != GraphicsStatus.FAST;
     }
 
-    /** One tick's share of working out where the light gets to. */
+    /** One tick's share of working out where the light gets to, and how much of it is painted from now on. */
     static void tick(WarpConductor.Frame frame, long ship) {
         Minecraft client = Minecraft.getInstance();
-        if (!frame.shown || client.level == null || !wanted()) {
-            if (lit != Long.MIN_VALUE) {
-                forget();
-            }
-            return;
+        boolean wanted = frame.shown && client.level != null && wanted();
+        if (wanted) {
+            work(client, ship);
+        } else if (lit != Long.MIN_VALUE) {
+            forget();
         }
+        MAP.tick(wanted, LIGHT.ready());
+    }
+
+    private static void work(Minecraft client, long ship) {
         if (lit != ship || level != client.level) {
             forget();
             lit = ship;
@@ -138,7 +145,8 @@ final class WarpRoomPass {
 
     /** Draws it, before the entities. */
     static void render(WorldRenderContext context, WarpConductor.Frame frame) {
-        if (!frame.shown || frame.room <= 0 || RenderPass.secondary() || !LIGHT.ready() || level != context.world()
+        if (!frame.shown || frame.room <= 0 || MAP.share() <= 0 || RenderPass.secondary() || !LIGHT.ready()
+                || level != context.world()
                 || context.matrixStack() == null || !wanted()) {
             return;
         }
@@ -193,7 +201,8 @@ final class WarpRoomPass {
         shader.safeGetUniform("uLast").set(extent.max().x() + 1.5f - LIGHT.cornerX(),
                 extent.max().y() + 1.5f - LIGHT.cornerY(), extent.max().z() + 1.5f - LIGHT.cornerZ());
         shader.safeGetUniform("uBeyond").set(outside ? 1f : 0f);
-        shader.safeGetUniform("uGain").set(GAIN / (float) Math.pow(WarpRoomLight.left(frame, LAMPS), 2.2));
+        shader.safeGetUniform("uGain").set(MAP.share() * GAIN
+                / (float) Math.pow(WarpRoomLight.left(frame, LAMPS, MAP.share()), 2.2));
         shader.safeGetUniform("uTexel").set(1f / main.width, 1f / main.height);
 
         int first = RenderSystem.getShaderTexture(0);

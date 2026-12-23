@@ -53,6 +53,27 @@ public final class WarpRoomLight {
     }
 
     /**
+     * @param frame what the conductor says
+     * @param block the lamp light it is for, 0 to 15
+     * @param painted how much of the bore's light a pass of its own paints, 0 to 1
+     * @return the share of a room's own light that is on the map, over the three colours
+     */
+    public static float left(WarpConductor.Frame frame, int block, float painted) {
+        float left = left(frame, block);
+        float carried = 0;
+        for (int channel = 0; channel < 3; channel++) {
+            carried += carried(frame, left, channel) / 3;
+        }
+        return left + carried * (1 - painted);
+    }
+
+    /** What the map carries of the bore's own light where no pass paints it. */
+    private static float carried(WarpConductor.Frame frame, float left, int channel) {
+        float light = Math.min(1, .6f * frame.roomAhead[channel] + .4f * frame.roomAbeam[channel]);
+        return (1 - left) * CARRIED * (float) Math.sqrt(Math.max(0, light));
+    }
+
+    /**
      * One texel of the game's light map.
      *
      * @param colour the game's own answer: alpha, blue, green, red
@@ -76,8 +97,7 @@ public final class WarpRoomLight {
             float own = .5f + .5f * (float) Math.sqrt(frame.abeam[channel] / strongest);
             float share = left * (1 + (own - 1) * lean);
             if (!painted) {
-                float light = Math.min(1, .6f * frame.roomAhead[channel] + .4f * frame.roomAbeam[channel]);
-                share += (1 - left) * CARRIED * (float) Math.sqrt(Math.max(0, light));
+                share += carried(frame, left, channel);
             }
             float value = (colour >>> channel * 8 & 255) * share;
             answer |= Math.min(255, Math.max(0, Math.round(value))) << channel * 8;
