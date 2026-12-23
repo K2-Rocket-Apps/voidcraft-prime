@@ -213,6 +213,6 @@ public final class HullFaceSurvey {
     }
 
     private static int across(int min, int max, int index, int n) {
-        return min + (int) ((long) (max - min) * (2L * index + 1) / (2L * n));
+        return min + (int) ((long) (max - min + 1) * (2L * index + 1) / (2L * n));
     }
 }

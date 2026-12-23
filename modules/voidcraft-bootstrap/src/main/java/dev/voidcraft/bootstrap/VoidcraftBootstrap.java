@@ -5016,7 +5016,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.environment.EnvironmentHost striking = environment;
             if (striking != null) {
                 // P8, after the shields commit: the sample's energy is spent against her own shield face on each side,
-                // then the polarized hull behind it; what got through heats her and is struck next tick (#1055).
+                // then the polarized hull behind it; what got through heats her and is struck next sample (#1055).
                 ShieldPowerSystem faces = environmentShields;
                 dev.voidcraft.domain.hullfield.HullFieldSystem polarized = hullFields;
                 striking.absorb(ship, active.ships().state(),

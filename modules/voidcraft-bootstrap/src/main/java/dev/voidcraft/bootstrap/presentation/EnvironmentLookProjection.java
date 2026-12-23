@@ -122,6 +122,11 @@ public final class EnvironmentLookProjection {
                 near = near.subList(0, EnvironmentLookWire.MAX_SHIPS);
             }
             Map<ShipKey, Integer> sent = scorchSent.computeIfAbsent(player.getUUID(), id -> new HashMap<>());
+            // A ship this player no longer sees is forgotten here as the client forgets her, so her scorch list
+            // travels again when she is back in sight.
+            java.util.Set<ShipKey> inSight = new java.util.HashSet<>();
+            near.forEach(placed -> inSight.add(placed.ship()));
+            sent.keySet().retainAll(inSight);
             List<EnvironmentLookWire.ShipLook> looks = new ArrayList<>();
             for (Placed placed : near) {
                 boolean withScorch = !Objects.equals(sent.get(placed.ship()), placed.scorchVersion());

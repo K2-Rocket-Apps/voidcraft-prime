@@ -173,6 +173,8 @@ public final class EnvironmentHost {
     /** The last ledger: what arrived on each face and what took it. */
     private final Map<ShipKey, EnvironmentLoad> loads = new HashMap<>();
     private final Map<ShipKey, Long> absorbedAt = new HashMap<>();
+    /** Each ship's fractions of an energy unit carried to her next sample, by face. */
+    private final Map<ShipKey, double[]> carried = new HashMap<>();
     private final Map<ShipKey, OptionalInt> hullStops = new HashMap<>();
 
     /** When each patch of hull was last struck, and where each ship's strikes resume. */
@@ -324,6 +326,7 @@ public final class EnvironmentHost {
         surveyGeneration.remove(ship);
         loads.remove(ship);
         absorbedAt.remove(ship);
+        carried.remove(ship);
         hullStops.remove(ship);
         struckAt.remove(ship);
         strikeCursor.remove(ship);
@@ -668,17 +671,21 @@ public final class EnvironmentHost {
         Optional<ShipEnvironmentBook.Reading> reading = runtime.book().reading(key);
         ShipResult<ShipFrame> frame = state.frameOf(ship);
         if (reading.isEmpty() || !frame.isAvailable()) {
+            // Nothing measured: no stale ledger may stand in for this sample.
+            loads.remove(key);
             return EnvironmentLoad.NONE;
         }
         long last = absorbedAt.getOrDefault(key, tick.tick() - tuning.sampleIntervalTicks());
-        long elapsed = Math.max(1L, Math.min(tick.tick() - last, 10L * tuning.sampleIntervalTicks()));
+        // A ship back from an absence meets one or two intervals' energy, not the whole gap in one lump.
+        long elapsed = Math.max(1L, Math.min(tick.tick() - last, 2L * tuning.sampleIntervalTicks()));
         absorbedAt.put(key, tick.tick());
         StellarExposure exposure = reading.get().exposure();
         Map<ShieldRegion, Double> weights = FaceExposure.weights(towardModel(exposure.context(), frame.orElseThrow()));
         HullFaces hull = faces.getOrDefault(key, HullFaces.NONE);
         hullStops.put(key, hull.stopPermille(weights));
         EnvironmentLoad load = EnvironmentLoad.arriving(hull, weights, exposure.solarMultiples(),
-                exposure.radiationIndexPermille(), elapsed / 20.0, tuning);
+                exposure.radiationIndexPermille(), elapsed / 20.0, tuning,
+                carried.computeIfAbsent(key, ignored -> new double[EnvironmentLoad.CARRY]));
         for (EnvironmentLoad.FaceLoad face : load.faces()) {
             EnvironmentLoad.FaceLoad spent = face.withShield(
                     Math.max(0, shields.absorb(ship, face.face(), face.incoming(), tick)));
@@ -716,7 +723,9 @@ public final class EnvironmentHost {
         Objects.requireNonNull(topology, "topology");
         Objects.requireNonNull(tick, "tick");
         ShipKey key = ship.ship();
-        if (!persist || runtime.book().reading(key).isEmpty()) {
+        // Strikes follow the samples: once a sample, so the per-sample budget is one, and a ship not sampled this
+        // tick costs nothing here.
+        if (!persist || !runtime.book().sampledAt(key, tick.tick())) {
             return 0;
         }
         EnvironmentLoad load = loads.get(key);

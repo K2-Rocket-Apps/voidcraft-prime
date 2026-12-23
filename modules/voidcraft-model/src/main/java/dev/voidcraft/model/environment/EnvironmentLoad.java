@@ -93,7 +93,7 @@ public record EnvironmentLoad(List<FaceLoad> faces, double seconds) {
         /** This load with what the shield face took. */
         public FaceLoad withShield(int absorbed) {
             return new FaceLoad(face, weight, exposedCells, thermalIncoming, ionizingIncoming,
-                    Math.max(0, Math.min(absorbed, incoming())), fieldAbsorbed);
+                    Math.max(0, Math.min(absorbed, incoming() - fieldAbsorbed)), fieldAbsorbed);
         }
 
         /** This load with what the polarized section took. */
@@ -116,6 +116,32 @@ public record EnvironmentLoad(List<FaceLoad> faces, double seconds) {
      */
     public static EnvironmentLoad arriving(HullFaces hull, Map<ShieldRegion, Double> weights, double solarMultiples,
             int radiationIndexPermille, double seconds, EnvironmentTuning tuning) {
+        return arriving(hull, weights, solarMultiples, radiationIndexPermille, seconds, tuning, new double[CARRY]);
+    }
+
+    /** Fractions of energy one ship carries from sample to sample: heat on each face, then ionizing on each. */
+    public static final int CARRY = 12;
+
+    /**
+     * As {@link #arriving(HullFaces, Map, double, int, double, EnvironmentTuning)}, carrying each face's fraction of an
+     * energy unit to the next sample, so faint light on a small face still reaches it over time instead of rounding to
+     * nothing every sample.
+     *
+     * @param hull the surveyed faces
+     * @param weights {@link FaceExposure#weights}
+     * @param solarMultiples flux at the ship
+     * @param radiationIndexPermille the source's ionizing index
+     * @param seconds the interval
+     * @param tuning the energy per cell
+     * @param carry {@link #CARRY} fractions this ship carried, updated in place
+     * @return a load with nothing absorbed yet
+     */
+    public static EnvironmentLoad arriving(HullFaces hull, Map<ShieldRegion, Double> weights, double solarMultiples,
+            int radiationIndexPermille, double seconds, EnvironmentTuning tuning, double[] carry) {
+        Objects.requireNonNull(carry, "carry");
+        if (carry.length != CARRY) {
+            throw new IllegalArgumentException("carry holds " + CARRY + " fractions");
+        }
         Objects.requireNonNull(hull, "hull");
         Objects.requireNonNull(weights, "weights");
         Objects.requireNonNull(tuning, "tuning");
@@ -130,9 +156,14 @@ public record EnvironmentLoad(List<FaceLoad> faces, double seconds) {
                 continue;
             }
             double area = face.exposedCells() * weight * seconds;
-            int thermal = energy(tuning.thermalEnergyPerCellSolarSecond() * solarMultiples * area);
-            int ionizing = energy(tuning.ionizingEnergyPerCellSolarSecond() * solarMultiples
-                    * (radiationIndexPermille / 1_000.0) * area);
+            int slot = region.ordinal();
+            double heat = tuning.thermalEnergyPerCellSolarSecond() * solarMultiples * area + carry[slot];
+            double ion = tuning.ionizingEnergyPerCellSolarSecond() * solarMultiples
+                    * (radiationIndexPermille / 1_000.0) * area + carry[slot + 6];
+            int thermal = energy(Math.floor(heat));
+            int ionizing = energy(Math.floor(ion));
+            carry[slot] = Math.max(0.0, Math.min(1.0, heat - thermal));
+            carry[slot + 6] = Math.max(0.0, Math.min(1.0, ion - ionizing));
             if (thermal + ionizing > 0) {
                 loads.add(new FaceLoad(region, weight, face.exposedCells(), thermal, ionizing, 0, 0));
             }
@@ -158,9 +189,9 @@ public record EnvironmentLoad(List<FaceLoad> faces, double seconds) {
             thermalStopped += face.thermalIncoming() * stopped;
             ionizingStopped += face.ionizingIncoming() * stopped;
         }
-        return new EnvironmentProtection(
-                thermal == 0 ? 0 : permille(thermalStopped / thermal),
-                ionizing == 0 ? 0 : permille(ionizingStopped / ionizing));
+        int heatBlock = thermal == 0 ? 0 : permille(thermalStopped / thermal);
+        // A faint ionizing share that rounded to nothing is stopped as the heat beside it was.
+        return new EnvironmentProtection(heatBlock, ionizing == 0 ? heatBlock : permille(ionizingStopped / ionizing));
     }
 
     /**

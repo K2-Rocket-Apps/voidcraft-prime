@@ -71,7 +71,10 @@ public final class EnvironmentHullStrike {
         }
         ModelVector unit = toward.scaled(1.0 / length);
         ModelPoint centre = target.centreInModel();
-        int reach = Math.min(approachCells, MAX_TRAVEL_CELLS - BURN_DEPTH_CELLS);
+        // The walk counts grid cells, not metres: a diagonal ray crosses up to |ux|+|uy|+|uz| cells a metre.
+        double cellsPerMetre = Math.abs(unit.x()) + Math.abs(unit.y()) + Math.abs(unit.z());
+        int reach = Math.max(1, Math.min(approachCells,
+                (int) ((MAX_TRAVEL_CELLS - BURN_DEPTH_CELLS) / cellsPerMetre - 0.5)));
         ModelPoint start = centre.plus(unit.scaled(reach + 0.5));
         WorldPoint origin = frame.toWorld(start);
         return new DamageRequest(
@@ -85,7 +88,7 @@ public final class EnvironmentHullStrike {
                 DamageKind.ENVIRONMENT,
                 DamageIngress.ENVIRONMENT,
                 0,
-                Math.min(MAX_TRAVEL_CELLS, reach + 1 + BURN_DEPTH_CELLS),
+                Math.min(MAX_TRAVEL_CELLS, (int) Math.ceil((reach + 0.5) * cellsPerMetre) + BURN_DEPTH_CELLS),
                 CAUSE,
                 sequence,
                 Optional.of(DamageProvenance.environment()),

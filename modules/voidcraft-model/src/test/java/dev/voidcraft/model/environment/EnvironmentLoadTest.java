@@ -66,11 +66,19 @@ class EnvironmentLoadTest {
         int largeBow = total(EnvironmentLoad.arriving(large, bow, 6.7, 1_000, 1.0, TUNING));
         assertTrue(largeBeam > smallBeam * 100, smallBeam + " vs " + largeBeam);
         assertTrue(largeBow * 5 < largeBeam, "bow-on she shows far less: " + largeBow + " vs " + largeBeam);
-        // Per cell, the strike is the same whatever her size: armour meets the same energy on both.
-        EnvironmentLoad a = EnvironmentLoad.arriving(small, beam, 6.7, 1_000, 1.0, TUNING);
-        EnvironmentLoad b = EnvironmentLoad.arriving(large, beam, 6.7, 1_000, 1.0, TUNING);
-        assertEquals(a.residualThermalPerCellSecond(ShieldRegion.PORT),
-                b.residualThermalPerCellSecond(ShieldRegion.PORT), 0.01);
+        // Per cell, the strike is the same whatever her size: armour meets the same energy on both. Over a long run
+        // (fractions carried from sample to sample) a small face's per-cell energy matches a large one's exactly.
+        double[] carrySmall = new double[EnvironmentLoad.CARRY];
+        double[] carryLarge = new double[EnvironmentLoad.CARRY];
+        double small30 = 0.0;
+        double large30 = 0.0;
+        for (int second = 0; second < 30; second++) {
+            small30 += EnvironmentLoad.arriving(small, beam, 6.7, 1_000, 1.0, TUNING, carrySmall)
+                    .residualThermalPerCellSecond(ShieldRegion.PORT);
+            large30 += EnvironmentLoad.arriving(large, beam, 6.7, 1_000, 1.0, TUNING, carryLarge)
+                    .residualThermalPerCellSecond(ShieldRegion.PORT);
+        }
+        assertEquals(large30 / 30.0, small30 / 30.0, 0.004);
     }
 
     @Test

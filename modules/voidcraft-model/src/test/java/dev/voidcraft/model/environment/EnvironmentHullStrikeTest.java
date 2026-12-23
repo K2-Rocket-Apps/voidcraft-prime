@@ -44,7 +44,12 @@ class EnvironmentHullStrikeTest {
         assertEquals(100.0 + 2.5 + 6.5, request.impact().x(), 1e-9);
         assertEquals(64.0 + 1.5, request.impact().y(), 1e-9);
         assertEquals(-1.0, request.incoming().orElseThrow().x(), 1e-9);
-        assertEquals(6 + 1 + EnvironmentHullStrike.BURN_DEPTH_CELLS, request.maxTravelCells());
+        assertEquals(7 + EnvironmentHullStrike.BURN_DEPTH_CELLS, request.maxTravelCells());
+        DamageRequest diagonal = EnvironmentHullStrike.ray(SHIP, 3L, FRAME, new BlockCell(2, 1, 3),
+                new ModelVector(1.0, 0.0, 1.0), 44, 41, 10L);
+        int needed = (int) Math.ceil(44.5 * Math.sqrt(2.0)) + EnvironmentHullStrike.BURN_DEPTH_CELLS;
+        assertTrue(diagonal.maxTravelCells() >= needed,
+                "a diagonal walk is long enough to reach its cell: " + diagonal.maxTravelCells());
         assertTrue(request.maxTravelCells() <= EnvironmentHullStrike.MAX_TRAVEL_CELLS);
         assertThrows(IllegalArgumentException.class, () -> EnvironmentHullStrike.ray(SHIP, 3L, FRAME,
                 new BlockCell(0, 0, 0), ModelVector.ZERO, 6, 41, 10L));
