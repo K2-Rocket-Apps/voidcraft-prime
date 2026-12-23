@@ -168,7 +168,9 @@ final class GroupStep {
 
     /** Whether there is nothing to tell of this group: a body that only lost blocks to the caller. */
     boolean idle() {
-        return pairs.isEmpty() && breakup.pieces.isEmpty() && breakup.debris.isEmpty();
+        List<Mover> bodies = bodies();
+        return bodies.size() == 1 && !bodies.get(0).gone && breakup.pieces.isEmpty() && breakup.debris.isEmpty()
+                && pairs.stream().allMatch(pair -> pair.contact == null);
     }
 
     /** What the step changed in the cells of the bodies and of the ground, and the debris. */
