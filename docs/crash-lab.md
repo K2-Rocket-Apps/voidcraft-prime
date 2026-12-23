@@ -13,7 +13,7 @@ part. It is a set of tests and one print; nothing of it is in the jar a player g
 | `./gradlew :test --tests '*crashlab*'` | **The sample.** A few small ships for every rule. It is part of `./gradlew build` and has to stay under a minute in total |
 | `./gradlew crashLabTest` | **The long runs**, tag `crashlab`, 4 GB heap: all 406 pairs, 200 angles of one pair, 10,000 steps on 2, 4 and 8 threads, ten minutes at rest for all 29 ships, and the capital ships. Not part of `build` |
 | `./gradlew crashLabTest -Pcrashlab.shard=2/8 --tests '*ShipPairCrashTest.everyPair'` | The second eighth of the 406 pairs, to split them over several runs |
-| `./gradlew crashLabPrint` | The print: weight, keel, landing feet and depth in soil of every ship, and beside it the head-on crash of two Endeavours for each version of the block table |
+| `./gradlew crashLabPrint` | The print of every ship: weight, whether she floats and how deep she lies, keel, landing feet, depth in soil, lift in g and whether she tips over afloat. Beside it the head-on crash of two Endeavours for each version of the block table |
 | `./gradlew crashLabPrint -Pcrashlab.tables=today,B -Pcrashlab.ships=halcyon,strake` | The same for some versions and some ships |
 
 `-Pcrashlab.record=<folder>` with any of the last four writes a recording of every run that keeps one into that
@@ -65,6 +65,10 @@ of the ship.
 set down on `LabFeet`, and the run prints `FOR THE OWNER`. `Seat` finds where on the back of a ship another one
 stands. Two Endeavours exactly above each other would tip: the blocks that touch are not under the upper one's centre
 of mass. Ten blocks further forward she stands.
+
+`LabFloat` says by hand sum how she swims, upright and with every door shut: what water cannot reach from outside
+keeps the water out. Lift in g is what her engines and thrusters that push up are rated for, divided by her weight. Both
+are printed for any version of the block table, and nobody judges them.
 
 ## The block table of the lab
 

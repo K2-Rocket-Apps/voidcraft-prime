@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.crashlab;
 import dev.voidcraft.bootstrap.scenario.LabShips;
 import dev.voidcraft.engine.lab.CrashReport;
 import dev.voidcraft.engine.lab.LabFeet;
+import dev.voidcraft.engine.lab.LabFloat;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabKeel;
 import dev.voidcraft.engine.lab.LabTables;
@@ -18,9 +19,6 @@ import java.util.OptionalDouble;
  * {@code -Pcrashlab.ships=halcyon,strake} the ships.
  */
 public final class CrashLabPrint {
-
-    /** What stands in a column nobody works out yet. */
-    static final String UNKNOWN = "not known yet";
 
     private CrashLabPrint() {
     }
@@ -41,21 +39,30 @@ public final class CrashLabPrint {
     /** One line for each ship, without the stone plate, for one version of the table. */
     static String ships(MaterialTable table, List<String> names) {
         StringBuilder text = new StringBuilder("Ships with table " + table.label() + ", without the stone plate\n");
-        text.append(String.format("%-19s %9s %10s %-13s %-13s %7s %-8s %6s %6s %6s %9s %-13s %-13s%n", "ship", "blocks",
+        text.append(String.format("%-19s %9s %10s %-13s %7s %7s %-8s %6s %6s %6s %9s %9s  %s%n", "ship", "blocks",
                 "tonnes", "floats sealed", "draught", "keel", "carries", "feet 2", "feet 4", "feet10", "soil 1m/s",
                 "lift in g", "tips afloat"));
         for (String name : names) {
             LabHull ship = Crashes.ship(name);
             LabKeel keel = LabKeel.onRock(ship, table);
+            LabFloat water = LabFloat.sealed(ship, table);
             OptionalDouble soil = keel.depthInSoil(table, 1.0);
-            text.append(String.format(Locale.ROOT, "%-19s %,9d %,10.0f %-13s %-13s %7.2f %-8s %6d %6d %6d %9s %-13s"
-                    + " %-13s%n", name, ship.count(), keel.kilograms() / 1e3, UNKNOWN, UNKNOWN, keel.share(),
+            text.append(String.format(Locale.ROOT, "%-19s %,9d %,10.0f %-13s %7s %7.2f %-8s %6d %6d %6d %9s %9.1f"
+                    + "  %s%n", name, ship.count(), keel.kilograms() / 1e3, water.floats() ? "yes" : "no, sinks",
+                    water.floats() ? String.format(Locale.ROOT, "%.1f", water.draught()) : "-", keel.share(),
                     keel.carriesHer() ? "yes" : "no", LabFeet.needed(keel.kilograms(), 2),
                     LabFeet.needed(keel.kilograms(), 4), LabFeet.needed(keel.kilograms(), 10),
-                    soil.isPresent() ? String.format(Locale.ROOT, "%.1f", soil.getAsDouble()) : "no end", UNKNOWN,
-                    UNKNOWN));
+                    soil.isPresent() ? String.format(Locale.ROOT, "%.1f", soil.getAsDouble()) : "no end",
+                    Crashes.lift(name) / (keel.kilograms() * LabKeel.GRAVITY), afloat(water)));
         }
         return text.toString();
+    }
+
+    private static String afloat(LabFloat water) {
+        if (!water.floats()) {
+            return "she sinks";
+        }
+        return water.tips() ? "yes" : String.format(Locale.ROOT, "no, leans %.1f degrees", water.lean());
     }
 
     /** P2-2 and P2-3 side by side for some versions of the table. */
