@@ -27,6 +27,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.level.ChunkHolder;
+import net.minecraft.server.level.ChunkLevel;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.profiling.InactiveProfiler;
@@ -36,6 +37,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.ChunkStorage;
 import net.minecraft.world.level.chunk.storage.IOWorker;
 import org.apache.logging.log4j.LogManager;
@@ -175,6 +177,31 @@ class ChunkMapUnloadPaceContractTest {
         }
         chunks.flush();
         assertEquals(0, chunks.left(), "chunks a flush left unsaved");
+    }
+
+    @InTheGame
+    @DisplayName("a flush also saves the chunks that were taken up and are wanted back while it runs")
+    void aFlushSavesWhatIsWantedBackMeanwhile() throws Exception {
+        Chunks chunks = new Chunks();
+        for (int i = 0; i < 1_000; i++) {
+            chunks.letGoOf(i, finished());
+        }
+        while (!chunks.toDrop().isEmpty()) {
+            chunks.tick(LATE);
+        }
+        assertTrue(chunks.takenUp().size() > 900, "taken up and not saved: " + chunks.takenUp().size());
+        // A flush waits till every chunk somebody holds is made, and the server goes on meanwhile.
+        CompletableFuture<ChunkAccess> beingMade = new CompletableFuture<>();
+        chunks.hold(1_000, beingMade);
+        List<Long> cameBack = new ArrayList<>();
+        chunks.server.tell(() -> {
+            cameBack.addAll(chunks.wantBackWhatIsTakenUp());
+            beingMade.complete(null);
+        });
+        chunks.flush();
+        // The flush had listed what was loaded before these were, and at its end nobody had let go of them any more.
+        assertEquals(0, cameBack.size(), "wanted back with what they held not saved, which the flush then missed");
+        assertEquals(0, chunks.left());
     }
 
     @InTheGame
@@ -374,6 +401,22 @@ class ChunkMapUnloadPaceContractTest {
             var save = ChunkMap.class.getDeclaredMethod("saveAllChunks", boolean.class);
             save.setAccessible(true);
             save.invoke(map, flush);
+        }
+
+        /** Somebody wants all chunks that were taken up and are not saved yet, which gives them back as they are. */
+        private List<Long> wantBackWhatIsTakenUp() {
+            try {
+                var schedule = ChunkMap.class.getDeclaredMethod("updateChunkScheduling", long.class, int.class,
+                        ChunkHolder.class, int.class);
+                schedule.setAccessible(true);
+                List<Long> all = List.copyOf(takenUp().keySet());
+                for (long each : all) {
+                    schedule.invoke(map, each, ChunkLevel.byStatus(ChunkStatus.FULL), null, ChunkLevel.MAX_LEVEL + 1);
+                }
+                return all;
+            } catch (ReflectiveOperationException broken) {
+                throw new IllegalStateException(broken);
+            }
         }
 
         /** Chunks nobody holds that have not been taken up yet. */
