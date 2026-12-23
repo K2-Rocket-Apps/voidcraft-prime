@@ -31,16 +31,15 @@ class WarpLightMapTest {
         return frame;
     }
 
-    /** The game writes the whole map; @return what it wrote for a wall under a few lamps */
+    /** The game writes the whole map; @return what a wall under a few lamps is drawn by then */
     private int written() {
-        int wall = 0;
         for (int sky = 0; sky < 16; sky++) {
             for (int block = 0; block < 16; block++) {
-                int colour = map.texel(block, sky, GREY, transit);
-                wall = block == LAMPS && sky == 0 ? colour : wall;
+                assertEquals(Integer.toHexString(map.texel(block, sky, GREY, transit)),
+                        Integer.toHexString(map.rest()[sky * 16 + block]), "the game's own map is everybody else's");
             }
         }
-        return wall;
+        return map.walls()[LAMPS];
     }
 
     @Test
@@ -76,6 +75,24 @@ class WarpLightMapTest {
         map.tick(false, true);
         assertEquals(from, green(written()), "Fast graphics, or a shader pack: the pass is off, and so is its dark");
         assertEquals(0, map.share());
+    }
+
+    /** The pass runs before crew, the player's hand and the glass are drawn, and leaves those as they are. */
+    @Test
+    @DisplayName("who stands in a lit room is not drawn by the light its walls have sunk to")
+    void crewAreNoBlackShapes() {
+        for (int tick = 0; tick < WarpLightMap.FADE_TICKS; tick++) {
+            map.tick(true, true);
+        }
+        written();
+        for (int lamps = 0; lamps < 16; lamps++) {
+            int walls = green(map.walls()[lamps]);
+            int rest = green(map.rest()[lamps]);
+            assertEquals(green(WarpRoomLight.texel(GREY, lamps, 0, transit, true)), walls, "the walls have sunk");
+            assertEquals(green(WarpRoomLight.texel(GREY, lamps, 0, transit, false)), rest, "crew, lamps " + lamps);
+            assertTrue(rest > walls + 15, "lamps " + lamps + ": " + rest + " and " + walls);
+        }
+        assertEquals(GREY, map.rest()[15 * 16 + 15], "what always shines does");
     }
 
     /** Behind the pause menu the game leaves its map as it is and the picture goes on. */

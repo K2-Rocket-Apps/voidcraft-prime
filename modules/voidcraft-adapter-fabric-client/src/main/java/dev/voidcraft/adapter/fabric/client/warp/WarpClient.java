@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertHud;
@@ -26,6 +27,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.joml.Matrix4f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -137,7 +139,11 @@ public final class WarpClient {
             WarpRoomPass.tick(frame(), VISUALS.report().ship());
         });
         WarpShaders.register();
-        WorldRenderEvents.BEFORE_ENTITIES.register(context -> WarpRoomPass.render(context, frame()));
+        WorldRenderEvents.START.register(context -> WarpRoomPass.begin());
+        WorldRenderEvents.BEFORE_ENTITIES.register(context -> {
+            WarpRoomPass.render(context, frame());
+            WarpRoomPass.end();
+        });
         HudRenderCallback.EVENT.register(WarpClient::renderHud);
         WarpOutsideRenderer.register();
     }
@@ -236,6 +242,23 @@ public final class WarpClient {
             lightFrame = frame();
         }
         return WarpRoomPass.MAP.texel(block, sky, colour, lightFrame);
+    }
+
+    /**
+     * The game has made its light map.
+     *
+     * @param map its texture, whose pixels {@link #lightTexel} is asked for
+     */
+    public static void lightMap(DynamicTexture map) {
+        WarpRoomPass.lightMap = texels -> {
+            NativeImage pixels = map.getPixels();
+            if (pixels != null) {
+                for (int texel = 0; texel < texels.length; texel++) {
+                    pixels.setPixelRGBA(texel % 16, texel / 16, texels[texel]);
+                }
+                map.upload();
+            }
+        };
     }
 
     /**

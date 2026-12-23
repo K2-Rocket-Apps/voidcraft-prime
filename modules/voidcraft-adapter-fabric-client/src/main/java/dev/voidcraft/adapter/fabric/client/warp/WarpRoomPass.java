@@ -18,6 +18,7 @@ import dev.voidcraft.client.warp.WindowLight;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import it.unimi.dsi.fastutil.objects.Reference2ByteOpenHashMap;
+import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
@@ -58,6 +59,9 @@ final class WarpRoomPass {
     private static final WindowLight LIGHT = new WindowLight();
     /** The game's light map as the warp leaves it: her walls are the darker the more of this pass there is. */
     static final WarpLightMap MAP = new WarpLightMap();
+    /** Writes the game's light map in the middle of a frame; there is none before the game makes it. */
+    static Consumer<int[]> lightMap = texels -> { };
+    private static boolean sunk;
     private static final Reference2ByteOpenHashMap<BlockState> KINDS = new Reference2ByteOpenHashMap<>();
     private static final BlockPos.MutableBlockPos AT = new BlockPos.MutableBlockPos();
     private static final Matrix4d CELLS = new Matrix4d();
@@ -141,6 +145,22 @@ final class WarpRoomPass {
         return viewport || state.isAir() ? WindowLight.OPEN
                 : plate || state.isCollisionShapeFullBlock(around, at) && !clear ? WindowLight.SOLID
                 : clear ? WindowLight.OPEN : WindowLight.PARTIAL;
+    }
+
+    /** The player's own picture begins: until this pass has run, her walls are drawn by the map that sinks for it. */
+    static void begin() {
+        if (MAP.share() > 0 && !RenderPass.secondary()) {
+            sunk = true;
+            lightMap.accept(MAP.walls());
+        }
+    }
+
+    /** Her walls are drawn and lit: crew, glass, the player's hand and every other picture get the map they had. */
+    static void end() {
+        if (sunk) {
+            sunk = false;
+            lightMap.accept(MAP.rest());
+        }
     }
 
     /** Draws it, before the entities. */

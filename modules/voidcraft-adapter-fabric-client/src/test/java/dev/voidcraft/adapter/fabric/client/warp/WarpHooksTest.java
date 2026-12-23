@@ -125,5 +125,6 @@ class WarpHooksTest {
         List<String> game = body(LightTexture.class, "updateLightTexture");
         assertEquals(1, game.stream().filter("NativeImage.setPixelRGBA"::equals).count(), "the one place it writes");
         assertTrue(body(LightTextureWarpMixin.class, hooks.get(0).getName()).contains("WarpClient.lightTexel"));
+        runsEveryTime(LightTexture.class, LightTextureWarpMixin.class, "<init>", "WarpClient.lightMap");
     }
 }

@@ -8,6 +8,10 @@ package dev.voidcraft.client.warp;
  * second or more after a player joins her or turns their graphics up: until then her walls keep the light the map
  * carries for those without the pass, and then go over to the other in {@link #FADE_TICKS}.
  *
+ * <p>The pass lights only what is drawn before it: her walls. Crew, the player's own hand, glass and whatever else
+ * comes after keep the light the map carries, or they would stand in the lit room as black shapes. So there are two
+ * maps while the pass is on: {@link #walls} until it has run, {@link #rest} from then to the next picture.
+ *
  * <p>Asked for each texel as the game writes the map, once a tick; it makes no object. Not thread safe.
  */
 public final class WarpLightMap {
@@ -17,6 +21,7 @@ public final class WarpLightMap {
     private static final int SIDE = 16;
 
     private final int[] walls = new int[SIDE * SIDE];
+    private final int[] rest = new int[SIDE * SIDE];
     private int ticks;
     private float share;
 
@@ -37,7 +42,7 @@ public final class WarpLightMap {
      * @param sky the sky light it is for, 0 to 15
      * @param colour the game's own answer: alpha, blue, green, red
      * @param frame what the conductor says
-     * @return the colour to write; the very same number when the warp has no hold
+     * @return the colour to write, {@link #rest}'s; the very same number when the warp has no hold
      */
     public int texel(int block, int sky, int colour, WarpConductor.Frame frame) {
         if (block == 0 && sky == 0) {
@@ -48,7 +53,18 @@ public final class WarpLightMap {
         int wall = share <= 0 ? carried
                 : mix(carried, WarpRoomLight.texel(colour, block, sky, frame, true), share);
         walls[sky * SIDE + block] = wall;
+        rest[sky * SIDE + block] = wall;
         return wall;
+    }
+
+    /** @return what her walls are drawn by, in the player's own picture: the lamp light's row by row of the sky's */
+    public int[] walls() {
+        return walls;
+    }
+
+    /** @return what everything else is drawn by; the same as {@link #walls} while {@link #share} is 0 */
+    public int[] rest() {
+        return rest;
     }
 
     /** @return how much of its light the pass is to paint, 0 to 1, for the map the game wrote last */
