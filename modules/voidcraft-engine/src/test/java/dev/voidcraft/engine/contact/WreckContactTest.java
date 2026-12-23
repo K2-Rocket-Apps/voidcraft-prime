@@ -1,5 +1,6 @@
 package dev.voidcraft.engine.contact;
 
+import static dev.voidcraft.engine.contact.Small.ARMOR;
 import static dev.voidcraft.engine.contact.Small.ONE;
 import static dev.voidcraft.engine.contact.Small.PLATE;
 import static dev.voidcraft.engine.contact.Small.THREE;
@@ -19,11 +20,14 @@ import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.rule.BreakRule;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
 /** A piece that breaks off in a crash is still in that crash. Hooks, marks and rules go with their blocks. */
@@ -34,8 +38,12 @@ class WreckContactTest {
      * nine blocks, four or five of each.
      */
     private static EngineRegion bars(RegionConfig config, StepInput rules, int steps) {
+        return bars(config, PLATE, rules, steps);
+    }
+
+    private static EngineRegion bars(RegionConfig config, BlockTypeId ram, StepInput rules, int steps) {
         EngineRegion region = new EngineRegion(config, Small.TABLE, GroundSource.space(), List.of());
-        Small.add(region, ONE, BodyKind.HULL, box(PLATE, 1, 1, 40), at(0, 0, -40.2, 60));
+        Small.add(region, ONE, BodyKind.HULL, box(ram, 1, 1, 40), at(0, 0, -40.2, 60));
         Small.add(region, TWO, BodyKind.HULL, box(PLATE, 1, 1, 40), at(0, 0, 0, 0));
         Small.run(region, rules, steps);
         return region;
@@ -83,18 +91,20 @@ class WreckContactTest {
     @Test
     void aPieceGoesOnWithTheRuleOfTheFirstTouch() {
         StepInput holds = Small.rules(Map.of(TWO, BreakRule.HOLDS));
-        EngineRegion region = bars(RegionConfig.STANDARD, holds, 5);
-        assertEquals(40, region.view().body(TWO).cells());
-        int left = region.view().body(ONE).cells();
+        EngineRegion region = bars(RegionConfig.STANDARD, ARMOR, holds, 2);
         // A wide gap, so that the piece does not run into the rest of its own ship.
         for (int z = 13; z < 23; z++) {
             region.removeCell(TWO, new BlockCell(0, 0, z));
         }
         assertEquals(1, count(cut(region, TWO, 12, holds), Change.Split.class));
-        List<StepResult> results = Small.run(region, holds, 10);
+        // The armor pushes the piece ahead with 9 MN. That is twice what crushes a plate, unless it may not break.
+        for (int step = 0; step < 5; step++) {
+            StepResult result = region.step(new StepInput(List.of(ForceFrame.of(ONE, region.view().step() + 1,
+                    new WorldVector(0, 0, 40e6))), holds.rules(), List.of(), Set.of(), new TreeMap<>()));
+            assertEquals(List.of(), result.changes());
+        }
         assertEquals(12, region.view().body(THREE).cells());
-        assertEquals(0, Small.worn(results, THREE));
-        assertTrue(region.view().body(ONE).cells() < left, "the crash went on, and somebody has to pay for it");
+        assertEquals(Small.speed(region, ONE), Small.speed(region, THREE), 0.1);
     }
 
     /** The second bar appears with its end in the first one. Nobody pushes and nothing breaks, also after a cut. */
