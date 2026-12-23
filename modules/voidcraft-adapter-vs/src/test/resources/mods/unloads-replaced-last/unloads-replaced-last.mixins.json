@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.voidcraft.adapter.vs.unloadsreplaced",
+  "compatibilityLevel": "JAVA_17",
+  "mixinPriority": 2147483647,
+  "mixins": ["ReplacedUnloadsMixin"]
+}

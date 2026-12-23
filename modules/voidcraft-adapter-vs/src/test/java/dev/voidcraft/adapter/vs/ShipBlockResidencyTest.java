@@ -29,7 +29,7 @@ class ShipBlockResidencyTest {
     /** The engine drops this many chunks a tick however late it is running, so a tick that loses fewer owes nothing. */
     private static final int ENGINE_DROPS_A_TICK = 200;
 
-    /** The most chunks the engine leaves waiting to be saved. It saves any more at once, however long it takes. */
+    /** The most saves the engine leaves in its queue. It runs any more at once, however long it takes. */
     private static final int ENGINE_LEAVES_WAITING = 2_000;
 
     /** What an Endeavour measures: her own chunks are within one of the centre as a plate, two once she is built. */
@@ -213,7 +213,7 @@ class ShipBlockResidencyTest {
     }
 
     @Test
-    @DisplayName("while the server is behind it saves no chunks, so next to none are let go of and none pile up")
+    @DisplayName("while the server is behind, what is let go of never fills the engine's queue, and no tick saves many")
     void aServerThatIsBehindIsGivenNoMoreToSave() {
         Ship[] ships = IntStream.range(0, 8).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
         ticks(200, ships);
@@ -221,6 +221,8 @@ class ShipBlockResidencyTest {
         for (int i = 0; i < 200; i++) {
             tickBehind();
             assertTrue(engine.waiting <= ENGINE_LEAVES_WAITING, "waiting to be saved: " + engine.waiting);
+            assertTrue(engine.saved <= ChunkUnloadPaceTest.MOST_SAVED_IN_A_LATE_TICK,
+                    "saved in a tick without time for it: " + engine.saved);
         }
         int ticks = 0;
         while (!engine.held().isEmpty()) {
@@ -238,6 +240,25 @@ class ShipBlockResidencyTest {
         while (!engine.held().isEmpty()) {
             tickBehind();
             assertTrue(++ticks < 1_000, "it is let go of in the end");
+        }
+    }
+
+    @Test
+    @DisplayName("a server that is always behind lets go faster the more is held, and still only a ring at a time")
+    void anOverloadedServerLetsGoFasterTheMoreIsHeld() {
+        Ship[] ships = IntStream.range(0, 8).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
+        ticks(200, ships);
+        ticks(ShipBlockResidency.GRACE_TICKS);
+        int before = engine.held().size();
+        int ticks = 0;
+        while (!engine.held().isEmpty()) {
+            tickBehind();
+            ticks++;
+            assertTrue(engine.lost <= ENGINE_DROPS_A_TICK, "chunks let go of in one tick: " + engine.lost);
+            int gone = before - engine.held().size();
+            assertTrue(gone <= ticks * ShipBlockResidency.RELEASE_CHUNKS_PER_TICK,
+                    gone + " chunks in " + ticks + " late ticks is no faster than a server with time to spare");
+            assertTrue(ticks <= 1_000, before + " chunks within 1,000 late ticks, left: " + engine.held().size());
         }
     }
 
@@ -410,7 +431,9 @@ class ShipBlockResidencyTest {
         private long now;
         private int gained;
         int lost;
+        private final ChunkUnloadPaceTest.Unloads unloads = new ChunkUnloadPaceTest.Unloads();
         private int waiting;
+        private int saved;
 
         @Override
         public void hold(String level, ChunkPos centre, int radius) {
@@ -424,11 +447,15 @@ class ShipBlockResidencyTest {
 
         /**
          * What the game does with the tickets once a tick: lapse the old, then load and unload to match the rest. A
-         * tick with time to spare saves chunks, at a pace measured on a busy four-core machine. One without saves none.
+         * tick with time to spare saves chunks, at a pace measured on a busy four-core machine. One without saves only
+         * what {@link ChunkUnloadPace} has every tick save.
          */
         void endTick(boolean timeToSpare) {
             count();
-            waiting = Math.max(0, waiting + lost - (timeToSpare ? SAVES_A_TICK : 0));
+            int before = unloads.saved();
+            unloads.tick(lost, timeToSpare ? SAVES_A_TICK : 0);
+            waiting = unloads.queued();
+            saved = unloads.saved() - before;
         }
 
         private void count() {
