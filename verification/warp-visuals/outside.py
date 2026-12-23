@@ -36,8 +36,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import subprocess
+import sys
 import time
 
 here = Path(__file__).resolve().parent
@@ -63,6 +65,8 @@ WATCHER = "WarpWatcher"
 SOL, CENTAURI = "voidcraft:sol", "voidcraft:centauri"
 started, notes, ships = [], [], {}
 server = client = client_launch = port = None
+# "timeout" and "kill" end it the way a failure does: the server, the client and the screen are stopped below.
+signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped by a signal"))
 
 # The prototype's photographers (src/main.js), whose frame is left-handed: x is turned round for the game's. In units
 # of the ship's frame: half her beam is 43, and +z is her bow.
