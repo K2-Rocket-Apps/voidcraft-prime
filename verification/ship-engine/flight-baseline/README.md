@@ -18,7 +18,9 @@ python3 scripts/ship-flight-baseline.py fly --ships endeavour halcyon --boots 1
 # Hulls of a few hundred blocks: up to six on a server, a dimension at a time, because it holds six ships.
 python3 scripts/ship-flight-baseline.py fly --ships tow-tug tow-drone tow-corvette --together 6 --heap 4G
 # Hulls of 140,000 blocks and more: alone, with a larger heap. The Cosco wants 6G and a server for each dimension.
-python3 scripts/ship-flight-baseline.py fly --ships bastion thessaly concordance aeternum tempest --together 1 --heap 5G
+python3 scripts/ship-flight-baseline.py fly --ships bastion concordance aeternum tempest --together 1 --heap 5G
+# The Endeavours II, IV and V reach 150 m/s. Three of them in both dimensions filled a 4 GB heap: fly them alone too.
+python3 scripts/ship-flight-baseline.py fly --ships endeavour2 endeavour4 endeavour5 --together 1 --heap 4G
 # Work the recordings out again from raw/, and print the table below.
 python3 scripts/ship-flight-baseline.py write
 python3 scripts/ship-flight-baseline.py table
@@ -29,16 +31,32 @@ python3 scripts/ship-flight-baseline.py write --out build/ship-flight/new
 python3 scripts/ship-flight-compare.py verification/ship-engine/flight-baseline build/ship-flight/new
 # One new flight of each ship is enough for that: its scatter is then taken from this folder.
 python3 scripts/ship-flight-baseline.py fly --out build/ship-flight/new --runs 1
-python3 scripts/ship-flight-baseline.py write --out build/ship-flight/new --scatter verification/ship-engine/flight-baseline
+python3 scripts/ship-flight-baseline.py write --out build/ship-flight/new \
+  --scatter verification/ship-engine/flight-baseline
 
 # The tests, which `./gradlew build` runs as checkShipFlightBaseline.
 python3 -m unittest scripts/test_ship_flight.py
 ```
 
 The recorder starts its server with `-Dvoidcraft.environment=off`. The stars' heat and radiation
-([ADR-0180](../../../docs/decisions/0180-environmental-simulation-engine.md)) came after the first flights were flown, and a
-star that shuts a ship's systems down is not how she flies. A recording to compare with these needs the same switch,
+([ADR-0180](../../../docs/decisions/0180-environmental-simulation-engine.md)) came after these flights were flown, and
+a star that shuts a ship's systems down is not how she flies. A recording to compare with these needs the same switch,
 which `fly` always gives.
+
+All flights kept here were flown on one `modules/` tree, `74a55050`, from before that change was merged. The Endeavour,
+the Halcyon, the drone and the Strake were flown once more after the merge (tree `7bef9214`, one server for each
+dimension), with the same switch, and compared with their recordings:
+
+```
+MATCH endeavour: 118 measurements; begun differently, so not compared: space roll_right
+MATCH halcyon: 124 measurements
+MATCH drone: 6 measurements
+MATCH strake: 124 measurements, 5 too scattered to tell: ...
+```
+
+The first comparison of the Endeavour said `DIFFERS`, for that one roll. The Strake beside her had been set level first,
+so hers began 0.6 s late. That is why turns begun differently are no longer compared; see
+[below](#when-two-recordings-differ).
 
 The recorder needs JDK 17, Python 3.10 or later and one earlier online Gradle run of `runServer` in the checkout,
 because it starts Gradle with `--offline`. Run nothing else on the machine meanwhile. The Helm decides once a server
@@ -47,9 +65,9 @@ each second of the ship's own physics and no more than half a second went by wit
 broken off and flown again from a standstill once the server has caught up, for at most 15 minutes a server, and the
 recording names it (`flown_again`). A push spoilt twice is flown by half as many ships at a time from then on: Voidcraft
 keeps the world loaded three seconds ahead of every ship, and six fast hulls going one way need more new terrain than
-one server makes. A hull of 100,000 blocks or more is always pushed by herself, for the same reason. A boot ends at once
-when the server is gone or the machine has less than 1.5 GB of memory left. All of that is decided from the server's ticks and the times of the samples, never from how the ship
-flew.
+one server makes. A hull of 100,000 blocks or more is always pushed by herself, for the same reason. All of that is
+decided from the server's ticks and the times of the samples, never from how the ship flew. A boot ends at once when the
+server is gone or the machine has less than 1.5 GB of memory left.
 
 ## The recordings
 
@@ -63,16 +81,16 @@ coast on.
 | endeavour | space | 5 | 2,516 | 2,436 | 3.98 | 0.20 | 0.74 / 0.74 | 20.27 / 3.91 | 31.5 | 14.3 (2.3) | 14.6 (0.8) | 13.4 (1.0) | 0.16 | 159.4 s, 2604 m | still 12.2 m/s after 20 s |
 | endeavour2 | overworld | 1 | 2,516 | 2,436 | 19.23 | 3.15 | 11.27 / 11.18 | 4.04 / 8.84 | 118.5 | 14.2 (1.8) | 14.4 (0.7) | 14.5 (0.7) | 0.00 | still 24.8 m/s after 20 s | 18.8 s, 578 m |
 | endeavour2 | space | 1 | 2,516 | 2,436 | 19.94 | 3.16 | 11.84 / 11.75 | 37.19 / 50.33 | 155.0 | 14.3 (1.8) | 14.5 (0.8) | 14.5 (0.7) | 0.02 | 50.8 s, 3912 m | still 21.7 m/s after 20 s |
-| endeavour3 | overworld | 1 | 2,516 | 2,436 | 3.95 | 0.20 | 0.74 / 0.74 | 8.95 / 8.80 | 29.4 | 14.1 (2.3) | 14.3 (0.7) | 14.2 (0.8) | 0.01 | still 19.8 m/s after 20 s | still 9.5 m/s after 20 s |
-| endeavour3 | space | 1 | 2,516 | 2,436 | 3.96 | 0.20 | 0.74 / 0.73 | 20.27 / 3.93 | 31.7 | 14.3 (2.4) | 14.4 (0.8) | 13.2 (1.0) | 0.00 | 159.6 s, 2608 m | still 12.1 m/s after 20 s |
+| endeavour3 | overworld | 2 | 2,516 | 2,436 | 3.96 | 0.20 | 0.74 / 0.74 | 9.01 / 8.78 | 29.5 | 14.1 (2.4) | 14.3 (0.7) | 14.2 (0.8) | 0.01 | still 19.8 m/s after 20 s | still 9.5 m/s after 20 s |
+| endeavour3 | space | 2 | 2,516 | 2,436 | 3.99 | 0.20 | 0.74 / 0.74 | 20.19 / 3.92 | 31.6 | 14.3 (2.4) | 14.4 (0.8) | 13.2 (1.0) | 0.08 | 159.2 s, 2598 m | still 12.3 m/s after 20 s |
 | endeavour4 | overworld | 1 | 4,663 | 2,436 | 19.97 | 6.80 | 19.04 / 18.98 | 38.01 / 9.86 | 150.4 | 14.2 (1.8) | 14.5 (0.7) | 14.5 (0.7) | 0.00 | still 103.0 m/s after 20 s | 13.7 s, 479 m |
-| endeavour4 (1) | space | 1 | 4,663 | 2,436 | 19.95 | 6.85 | 19.84 / 19.84 | 49.96 / 50.35 | 159.3 | 14.3 (1.8) | 14.5 (0.8) | 14.5 (0.7) | 0.00 | 25.7 s, 1917 m | 19.3 s, 623 m |
-| endeavour5 | overworld | 1 | 7,265 | 2,436 | 19.88 | 17.39 | 19.48 / 19.38 | 31.99 / 9.78 | 148.5 | 14.3 (1.8) | 14.4 (0.7) | 14.3 (0.7) | 0.00 | still 99.6 m/s after 20 s | 7.7 s, 196 m |
-| endeavour5 | space | 1 | 7,265 | 2,436 | 19.96 | 17.54 | 20.00 / 19.88 | 49.71 / 49.85 | 156.3 | 14.3 (1.8) | 14.4 (0.7) | 14.4 (0.7) | 0.00 | 12.4 s, 771 m | 9.9 s, 260 m |
+| endeavour4 (1) | space | 2 | 4,663 | 2,436 | 19.98 | 6.85 | 19.17 / 19.90 | 49.97 / 50.24 | 159.1 | 14.3 (1.8) | 14.5 (0.8) | 14.5 (0.7) | 0.03 | 25.8 s, 1930 m | 19.5 s, 640 m |
+| endeavour5 | overworld | 2 | 7,265 | 2,436 | 19.84 | 17.34 | 19.21 / 19.11 | 30.54 / 9.81 | 150.1 | 14.3 (1.8) | 14.3 (0.7) | 14.2 (0.7) | 0.01 | still 104.0 m/s after 20 s | 7.8 s, 197 m |
+| endeavour5 | space | 2 | 7,265 | 2,436 | 19.94 | 17.54 | 19.76 / 19.62 | 49.31 / 49.92 | 157.5 | 14.3 (1.8) | 14.3 (0.7) | 14.2 (0.7) | 0.01 | 12.5 s, 768 m | 10.2 s, 260 m |
 | halcyon | overworld | 5 | 691 | 691 | 7.10 | 7.10 | 6.91 / 6.89 | 2.15 / 2.16 | 50.3 | 14.2 (1.8) | 14.6 (0.7) | 14.7 (0.7) | 0.00 | still 17.4 m/s after 20 s | 6.0 s, 59 m |
 | halcyon | space | 5 | 691 | 691 | 7.25 | 7.24 | 7.23 / 7.21 | 2.31 / 2.29 | 57.4 | 14.3 (1.8) | 14.7 (0.7) | 14.8 (0.7) | 0.00 | 10.3 s, 245 m | 6.2 s, 66 m |
-| strake (1) | overworld | 1 | 10,909 | 10,729 | 1.83 | 0.91 | 0.11 / 0.11 | 0.89 / 2.20 | 14.4 | 2.9 (5.0) | 12.4 (1.1) | 3.0 (4.4) | 0.01 | still 14.1 m/s after 20 s | 8.0 s, 32 m |
-| strake (1) | space | 1 | 10,909 | 10,729 | 1.84 | 0.92 | 0.08 / 0.08 | 2.02 / 1.84 | 14.5 | 2.9 (5.0) | 13.0 (1.1) | 4.0 (4.4) | 0.02 | 15.9 s, 120 m | 8.0 s, 32 m |
+| strake (1) | overworld | 2 | 10,909 | 10,729 | 1.83 | 0.91 | 0.11 / 0.11 | 0.89 / 2.19 | 14.4 | 2.9 (5.0) | 12.4 (1.1) | 3.0 (4.4) | 0.02 | still 14.2 m/s after 20 s | 8.0 s, 32 m |
+| strake (1) | space | 2 | 10,909 | 10,729 | 1.84 | 0.92 | 0.10 / 0.10 | 1.96 / 1.85 | 14.5 | 2.9 (5.0) | 12.9 (1.1) | 3.9 (4.4) | 0.03 | 16.0 s, 121 m | 8.1 s, 32 m |
 | drone | overworld | 5 | 1,462 | 966 | no engines | - | - | - | - | - | - | - | - | - | - |
 | drone | space | 5 | 1,462 | 966 | no engines | - | - | - | - | - | - | - | - | - | - |
 | tow-tug | overworld | 1 | 326 | 155 | does not lift off | - | - | - | - | - | - | - | - | - | - |
@@ -80,21 +98,21 @@ coast on.
 | tow-drone | overworld | 1 | 168 | 67 | no engines | - | - | - | - | - | - | - | - | - | - |
 | tow-drone | space | 1 | 168 | 67 | no engines | - | - | - | - | - | - | - | - | - | - |
 | tow-corvette | overworld | 1 | 220 | 98 | does not lift off | - | - | - | - | - | - | - | - | - | - |
-| tow-corvette (1) | space | 1 | 220 | 98 | 0.88 | 2.07 | -0.00 / 0.00 | 0.00 / 0.00 | 11.8 | 10.3 (2.0) | 0.4 (2.2) | 0.1 (0.0) | 0.00 | 12.7 s, 71 m | 16.8 s, 122 m |
+| tow-corvette (1) | space | 2 | 220 | 98 | 1.01 | 1.95 | -0.00 / 0.00 | 0.00 / 0.00 | 11.8 | 10.3 (2.0) | 0.4 (2.2) | 0.1 (0.0) | 0.00 | 13.3 s, 79 m | 16.5 s, 118 m |
 | tow-bastion | overworld | 1 | 2,318 | 1,647 | no engines | - | - | - | - | - | - | - | - | - | - |
 | tow-bastion | space | 1 | 2,318 | 1,647 | no engines | - | - | - | - | - | - | - | - | - | - |
 | tow-endeavour | overworld | 1 | 2,519 | 2,439 | 3.94 | 0.20 | 0.74 / 0.74 | 9.37 / 9.12 | 29.7 | 14.2 (2.4) | 14.2 (0.7) | 14.1 (0.8) | 0.05 | still 20.8 m/s after 20 s | still 9.6 m/s after 20 s |
 | tow-endeavour | space | 1 | 2,519 | 2,439 | 3.99 | 0.20 | 0.74 / 0.74 | 20.24 / 3.89 | 31.6 | 14.3 (2.4) | 14.3 (0.8) | 13.2 (1.0) | 0.16 | 159.2 s, 2594 m | still 12.6 m/s after 20 s |
-| tow-runner-endeavour | overworld | 1 | 2,516 | 2,436 | 3.95 | 0.20 | 0.74 / 0.74 | 9.15 / 9.01 | 29.6 | 14.1 (2.4) | 14.2 (0.7) | 14.0 (0.8) | 0.02 | still 20.1 m/s after 20 s | still 9.7 m/s after 20 s |
-| tow-runner-endeavour | space | 1 | 2,516 | 2,436 | 3.98 | 0.20 | 0.74 / 0.74 | 20.27 / 3.89 | 31.6 | 14.3 (2.3) | 14.3 (0.8) | 13.2 (1.0) | 0.15 | 159.2 s, 2597 m | still 12.6 m/s after 20 s |
+| tow-runner-endeavour | overworld | 2 | 2,516 | 2,436 | 3.96 | 0.20 | 0.74 / 0.74 | 9.15 / 8.91 | 29.6 | 14.1 (2.4) | 14.3 (0.7) | 14.1 (0.8) | 0.01 | still 20.0 m/s after 20 s | still 9.5 m/s after 20 s |
+| tow-runner-endeavour | space | 2 | 2,516 | 2,436 | 4.00 | 0.20 | 0.74 / 0.74 | 20.19 / 3.90 | 31.6 | 14.3 (2.3) | 14.4 (0.8) | 13.2 (1.0) | 0.16 | 159.1 s, 2592 m | still 12.5 m/s after 20 s |
 | capture-corvette | overworld | 1 | 394 | 168 | does not lift off | - | - | - | - | - | - | - | - | - | - |
-| capture-corvette (1) | space | 1 | 394 | 168 | 4.86 | 1.23 | 0.00 / 0.00 | 0.00 / 0.00 | 7.8 | 11.1 (2.3) | 0.0 | -0.0 | 0.00 | 11.9 s, 44 m | 18.1 s, 132 m |
-| capture-endeavour | overworld | 1 | 2,398 | 2,390 | 4.16 | 0.21 | 0.77 / 0.77 | 2.24 / 2.27 | 31.5 | 14.2 (2.4) | 14.2 (0.7) | 14.0 (0.8) | 0.04 | still 23.5 m/s after 20 s | still 10.8 m/s after 20 s |
-| capture-endeavour | space | 1 | 2,398 | 2,390 | 4.17 | 0.21 | 0.77 / 0.76 | 2.27 / 2.88 | 33.1 | 14.3 (2.3) | 14.3 (0.8) | 13.1 (1.0) | 0.02 | 158.3 s, 2693 m | still 12.8 m/s after 20 s |
-| capture-strake (1) | overworld | 1 | 10,912 | 10,732 | 1.83 | 0.92 | 0.11 / 0.11 | 0.88 / 2.14 | 14.4 | 2.9 (5.0) | 12.4 (1.1) | 3.0 (4.4) | 0.03 | still 14.1 m/s after 20 s | 8.1 s, 32 m |
-| capture-strake (1) | space | 1 | 10,912 | 10,732 | 1.84 | 0.92 | 0.08 / 0.08 | 2.32 / 1.84 | 14.5 | 2.9 (5.0) | 12.9 (1.1) | 3.9 (4.4) | 0.02 | 15.9 s, 120 m | 8.0 s, 31 m |
+| capture-corvette (1) | space | 2 | 394 | 168 | 4.92 | 1.14 | 0.00 / 0.00 | 0.00 / 0.00 | 8.0 | 11.1 (2.4) | 0.0 | -0.0 | 0.00 | 12.0 s, 46 m | 18.3 s, 137 m |
+| capture-endeavour | overworld | 2 | 2,398 | 2,390 | 4.17 | 0.21 | 0.77 / 0.77 | 2.27 / 2.26 | 31.8 | 14.2 (2.4) | 14.3 (0.7) | 14.1 (0.8) | 0.04 | still 24.9 m/s after 20 s | still 11.1 m/s after 20 s |
+| capture-endeavour | space | 2 | 2,398 | 2,390 | 4.19 | 0.21 | 0.77 / 0.76 | 2.24 / 2.87 | 33.1 | 14.3 (2.3) | 14.4 (0.8) | 13.2 (1.0) | 0.02 | 158.7 s, 2704 m | still 12.9 m/s after 20 s |
+| capture-strake (1) | overworld | 2 | 10,912 | 10,732 | 1.83 | 0.91 | 0.11 / 0.11 | 0.89 / 2.15 | 14.4 | 2.9 (5.0) | 12.4 (1.1) | 3.0 (4.4) | 0.03 | still 14.1 m/s after 20 s | 8.0 s, 32 m |
+| capture-strake (1) | space | 2 | 10,912 | 10,732 | 1.83 | 0.92 | 0.10 / 0.09 | 2.30 / 1.85 | 14.6 | 2.9 (5.0) | 12.8 (1.1) | 4.0 (4.4) | 0.03 | 15.9 s, 120 m | 8.0 s, 31 m |
 | damage-control-resolute | overworld | 1 | 2,104 | 1,328 | does not lift off | - | - | - | - | - | - | - | - | - | - |
-| damage-control-resolute (1) | space | 1 | 2,104 | 1,328 | 5.19 | 0.00 | 0.00 / 0.00 | 0.00 / 0.00 | 41.5 | 4.5 (3.3) | 5.8 (2.7) | 0.0 | 0.00 | still 42.3 m/s after 20 s | still 63.8 m/s after 20 s |
+| damage-control-resolute (1) | space | 2 | 2,104 | 1,328 | 5.20 | 0.00 | 0.00 / 0.00 | 0.00 / 0.00 | 41.4 | 4.5 (3.3) | 5.8 (2.7) | 0.0 | 0.00 | still 42.3 m/s after 20 s | still 63.8 m/s after 20 s |
 | damage-control-raider | overworld | 1 | 11,088 | 7,418 | no engines | - | - | - | - | - | - | - | - | - | - |
 | damage-control-raider | space | 1 | 11,088 | 7,418 | no engines | - | - | - | - | - | - | - | - | - | - |
 | fleet-corvette | overworld | 1 | 514 | 417 | no engines | - | - | - | - | - | - | - | - | - | - |
@@ -110,27 +128,28 @@ coast on.
 | hangar-escape-pod | overworld | 1 | 49 | 46 | no engines | - | - | - | - | - | - | - | - | - | - |
 | hangar-escape-pod | space | 1 | 49 | 46 | no engines | - | - | - | - | - | - | - | - | - | - |
 | horizon | overworld | 1 | 17,227 | 16,980 | does not lift off | - | - | - | - | - | - | - | - | - | - |
-| horizon (1) | space | 1 | 17,227 | 16,980 | 2.89 | 0.87 | 0.09 / 0.08 | 2.78 / 2.34 | 23.0 | 4.2 (4.1) | 12.1 (1.5) | 8.4 (2.8) | 0.07 | 26.7 s, 318 m | still 6.5 m/s after 20 s |
-| bastion | overworld | 1 | 205,645 | 203,411 | 20.02 | 12.49 | 3.67 / 3.65 | 2.53 / 2.30 | 158.7 | 14.3 (2.1) | 13.5 (1.0) | 9.5 (2.2) | 0.00 | still 160.7 m/s after 20 s | 9.4 s, 277 m |
-| bastion | space | 1 | 205,645 | 203,415 | 19.90 | 12.41 | 3.67 / 3.67 | 2.36 / 3.04 | 157.0 | 14.3 (2.1) | 13.6 (1.0) | 9.4 (2.2) | 0.01 | 15.8 s, 1068 m | 9.5 s, 293 m |
+| horizon (1) | space | 2 | 17,227 | 16,980 | 2.89 | 0.87 | 0.09 / 0.08 | 2.78 / 2.35 | 23.0 | 4.2 (4.4) | 12.0 (1.5) | 8.3 (2.8) | 0.07 | 26.7 s, 318 m | still 6.5 m/s after 20 s |
+| bastion | overworld | 2 | 205,645 | 203,411 | 20.07 | 12.49 | 3.67 / 3.66 | 2.52 / 2.27 | 158.6 | 14.3 (2.1) | 13.6 (1.0) | 9.5 (2.2) | 0.00 | still 161.2 m/s after 20 s | 9.4 s, 279 m |
+| bastion | space | 2 | 205,645 | 203,415 | 19.88 | 12.38 | 3.67 / 3.66 | 2.37 / 3.01 | 158.0 | 14.3 (2.1) | 13.7 (0.9) | 9.4 (2.2) | 0.01 | 15.8 s, 1068 m | 9.5 s, 287 m |
 | thessaly (1) | overworld | 1 | 538,829 | 234,695 | 6.31 | 0.12 | 0.24 / 0.24 | 2.71 / 2.27 | 50.6 | 2.1 (5.0) | 11.5 (1.5) | 7.9 (2.8) | 0.00 | still 51.5 m/s after 20 s | still 51.4 m/s after 20 s |
 | thessaly (1) | space | 1 | 538,829 | 234,695 | 6.35 | 0.12 | 0.22 / 0.20 | 2.30 / 0.15 | 50.6 | 2.1 (5.0) | 10.2 (1.6) | 4.9 (4.0) | 0.00 | still 49.0 m/s after 20 s | still 48.8 m/s after 20 s |
-| concordance (1) | overworld | 1 | 471,867 | 147,271 laid | 19.90 | 1.08 | 1.32 / 1.32 | 2.33 / 2.33 | 159.0 | 6.6 (5.0) | 12.5 (1.3) | 12.4 (1.3) | 0.00 | still 162.7 m/s after 20 s | still 60.1 m/s after 20 s |
-| concordance (1) | space | 1 | 471,867 | 147,271 laid | 20.01 | 1.08 | 1.32 / 1.31 | 2.19 / 2.44 | 158.9 | 9.1 (5.0) | 10.7 (1.4) | 10.9 (1.4) | 0.00 | 149.6 s, 12157 m | still 60.1 m/s after 20 s |
-| aeternum | overworld | 1 | 523,316 | 166,065 laid | 20.12 | 1.96 | 1.20 / 1.03 | 2.30 / 2.25 | 158.9 | 14.1 (4.0) | 13.6 (0.9) | 12.6 (1.3) | 0.00 | still 162.0 m/s after 20 s | still 43.8 m/s after 20 s |
-| aeternum (1) | space | 1 | 523,316 | 166,065 laid | 20.10 | 1.95 | 1.20 / 1.04 | 2.34 / 1.18 | 158.7 | 14.1 (4.0) | 11.8 (1.2) | 10.0 (1.4) | 0.00 | 83.5 s, 6717 m | still 43.1 m/s after 20 s |
-| tempest (1) | overworld | 1 | 250,902 | 243,709 laid | 13.91 | 11.95 | 3.61 / 3.05 | 2.30 / 2.41 | 110.8 | 13.9 (4.4) | 13.2 (1.0) | 11.6 (1.5) | 0.01 | still 112.6 m/s after 20 s | 7.5 s, 146 m |
-| tempest (1) | space | 1 | 250,902 | 243,709 laid | 13.91 | 12.00 | 3.54 / 3.00 | 2.29 / 3.01 | 110.8 | 14.1 (3.8) | 12.7 (1.1) | 10.0 (1.6) | 0.01 | 12.3 s, 543 m | still 3.3 m/s after 20 s |
-| cosco (1) | overworld | 1 | 1,200,570 | 1,180,244 laid | 4.06 | 2.60 | 1.47 / 1.48 | 2.25 / 2.27 | 32.3 | 2.8 (5.0) | 10.9 (1.8) | 7.9 (3.4) | 0.01 | still 32.9 m/s after 20 s | 7.4 s, 55 m |
-| cosco (1) | space | 1 | 1,200,570 | 1,180,244 laid | 4.05 | 2.60 | 1.47 / 1.49 | 1.35 / 0.79 | 32.3 | 4.6 (5.0) | 10.2 (1.7) | 6.7 (3.9) | 0.00 | 14.0 s, 214 m | 9.7 s, 63 m |
+| concordance (1) | overworld | 2 | 471,867 | 147,271 laid | 19.85 | 1.09 | 1.32 / 1.32 | 2.32 / 2.33 | 159.0 | 6.6 (5.0) | 12.5 (1.3) | 12.4 (1.3) | 0.00 | still 163.0 m/s after 20 s | still 60.3 m/s after 20 s |
+| concordance (1) | space | 2 | 471,867 | 147,271 laid | 19.97 | 1.08 | 1.32 / 1.32 | 2.17 / 2.44 | 158.8 | 9.1 (5.0) | 10.7 (1.4) | 10.9 (1.4) | 0.00 | 149.3 s, 12106 m | still 59.6 m/s after 20 s |
+| aeternum | overworld | 2 | 523,316 | 166,065 laid | 20.04 | 1.96 | 1.19 / 1.04 | 2.31 / 2.32 | 158.8 | 14.1 (4.0) | 13.6 (0.9) | 12.6 (1.3) | 0.00 | still 162.0 m/s after 20 s | still 43.7 m/s after 20 s |
+| aeternum (1) | space | 2 | 523,316 | 166,065 laid | 20.09 | 1.95 | 1.19 / 1.04 | 2.35 / 1.18 | 159.0 | 14.1 (4.0) | 11.8 (1.2) | 10.0 (1.4) | 0.00 | 83.4 s, 6702 m | still 43.1 m/s after 20 s |
+| tempest (1) | overworld | 2 | 250,902 | 243,709 laid | 13.94 | 11.96 | 3.60 / 3.04 | 2.30 / 2.33 | 110.4 | 13.9 (4.4) | 13.3 (1.0) | 11.6 (1.5) | 0.01 | still 112.6 m/s after 20 s | 7.6 s, 147 m |
+| tempest (1) | space | 2 | 250,902 | 243,709 laid | 13.90 | 11.99 | 3.55 / 3.02 | 2.28 / 2.97 | 110.6 | 14.1 (3.8) | 12.7 (1.1) | 10.0 (1.6) | 0.01 | 12.3 s, 544 m | still 3.3 m/s after 20 s |
+| cosco (1) | overworld | 2 | 1,200,570 | 1,180,244 laid | 4.06 | 2.60 | 1.47 / 1.49 | 2.28 / 2.29 | 32.4 | 2.8 (5.0) | 10.9 (1.7) | 8.1 (3.6) | 0.01 | still 33.0 m/s after 20 s | 7.4 s, 55 m |
+| cosco (1) | space | 2 | 1,200,570 | 1,180,244 laid | 4.05 | 2.60 | 1.47 / 1.49 | 1.40 / 0.79 | 32.2 | 4.4 (5.0) | 10.2 (1.7) | - | 0.00 | 14.0 s, 216 m | 9.3 s, 64 m |
 
 ## How often each ship was flown
 
 | Flown | Ships |
 |---|---|
 | five times in both dimensions | `endeavour`, `halcyon`, `drone` |
-| twice in both | `hangar-shuttle` |
-| **once in both** | `endeavour2`, `endeavour3`, `endeavour4`, `endeavour5`, `strake`, `tow-tug`, `tow-corvette`, `tow-endeavour`, `tow-runner-endeavour`, `capture-corvette`, `capture-endeavour`, `capture-strake`, `damage-control-resolute`, `horizon`, `bastion`, `thessaly`, `concordance`, `aeternum`, `tempest`, `cosco` |
+| twice in both | `endeavour3`, `endeavour5`, `strake`, `tow-runner-endeavour`, `capture-endeavour`, `capture-strake`, `hangar-shuttle`, `bastion`, `concordance`, `aeternum`, `tempest`, `cosco` |
+| twice in space, once in the overworld | `endeavour4`, `tow-corvette`, `capture-corvette`, `damage-control-resolute`, `horizon` |
+| **once in both** | `endeavour2`, `tow-tug`, `tow-endeavour`, `thessaly` |
 | once in both, and she has no engines | `tow-drone`, `tow-bastion`, `damage-control-raider`, `fleet-corvette`, `fleet-torpedo-boat`, `shield-stress-gunboat`, `hangar-tender`, `hangar-escape-pod` |
 
 One flight says how she flew that day, not how much it would scatter. What is allowed for it comes from the other ships:
@@ -140,13 +159,32 @@ follow for judging a ship flown once:
 
 - A difference is real only as far as she scatters like the ships flown more often. A small one near the limit is a
   reason to fly her again, not proof.
-- The comparison says it in words: `MATCH bastion: 42 measurements, and the baseline flew her once`.
+- The comparison says it in words: `MATCH endeavour2: 122 measurements, ..., and the baseline flew her once`.
 - The ships marked (1) scatter more than the rest, because they tumble. One flown once is given the scatter of the other
-  marked ships that were flown more often in that dimension, where there are any.
+  marked ships that were flown more often in that dimension, where that is wider. In the overworld that hardly matters:
+  the Thessaly is judged there to 4% of her acceleration ahead. In space it does. The two corvettes hardly repeat
+  themselves there, so the Thessaly and the Tug are allowed 56% on the acceleration ahead and 11% on the speed after
+  8 s, and 8 or 9 of the numbers of each say `too scattered to tell`.
+
+How far another recording with as many flights may be from the baseline before it counts as different, in the middle of
+the ships of each kind:
+
+| Measurement | keep level, flown 1 time | keep level, flown 2 times | keep level, flown 5 times | tumble (1), flown 1 time | tumble (1), flown 2 times |
+|---|---|---|---|---|---|
+| forward acceleration | 4% | 3% | 2% | 56% | 3% |
+| speed after 8 s ahead | 6% | 4% | 2% | 11% | 3% |
+| reverse acceleration | 4% | 3% | 2% | 43% | 3% |
+| up acceleration | 23% | 16% | 10% | 22% | 16% |
+| yaw rate | 2% | 1% | 0% | 20% | 1% |
+| pitch rate | 7% | 5% | 3% | 87% | 5% |
+| roll rate | 7% | 5% | 3% | 18% | 4% |
+| time of an Emergency Stop | 12% | 12% | 8% | 41% | 15% |
+| distance of an Emergency Stop | 30% | 24% | 17% | 46% | 26% |
+
+So a comparison finds a wrong thrust, mass or turn rate long before a wrong stopping distance.
 
 A hull without engines and a hull that does not lift off are weighed and counted, and nothing else. Those numbers come
 from her blocks, not from flying, and every repeat so far gave the same ones, so one flight is enough for them.
-
 
 ## Which ships
 
@@ -203,9 +241,9 @@ In the overworld a ship that has sunk below 51 m is lifted again first, to 320 m
 from then on: a Strake loses 200 m to one turn and to being stopped after it. The recordings made before 23 December
 04:30 UTC were lifted to 180 m. The height makes no difference to what is measured, because a push is short.
 
-Being stopped can also go wrong. A Strake still rolling when she is told Emergency Stop is never brought level by it: she
-rocks from side to side, and falls 300 m in half a minute. A ship that has lost half her height that way is set upright
-where she is at once, and the recording names the pushes it was done after (`set_level_for`).
+Being stopped can also go wrong. A Strake still rolling when she is told Emergency Stop is never brought level by it:
+she rocks from side to side, and falls 300 m in half a minute. A ship that has lost half her height that way is set
+upright where she is at once, and the recording names the pushes it was done after (`set_level_for`).
 
 A flight in which the server says the ship hit something, the ground included, is refused. So is one in the overworld in
 which she was ever 60 m lower than she began, because the server does not report every touch, and one of a hull that had
@@ -225,6 +263,7 @@ steps of 1/60 s, not the clock on the wall.
 | `*.all_stop_*`, `forward.emergency_stop_*` | braking fitted 0.5 s to 3.0 s after the order; time and distance until she is under 0.5 m/s along the way she was pushed (in space the Endeavour's brakes leave her creeping at up to 0.32 m/s for good); speed left when the leg ends |
 | `yaw_*.rate`, `pitch_*.rate`, `roll_*.rate` | yaw: mean of the last second. Pitch and roll: the fastest she turned on the way to the angle the Helm holds |
 | `*.time_to_rate`, `*.held_angle` | first time at 90% of that rate; mean angle over the last second |
+| `*.all_stop_lean`, `*.all_stop_rate` | how far she leans and how fast she turns 5 s after All Stop ended the turn |
 
 There is no level speed limit in today's flight controller. A held key asks for 20 m/s² ahead, astern or sideways until
 it is let go, and only the air slows her. Up and Down ask for up to 50 m/s². The strong hulls reach those requests and
@@ -245,7 +284,7 @@ allowed = t x scatter x sqrt(1 / flights here + 1 / flights there) + what a samp
   dimension taken together, whichever is wider. It is a share of the value, except for drift and speed left, which
   should be near nothing and scatter by an amount. The fleet's is used because two repeats can agree by luck. A ship
   that does not keep level never flies quite the same way twice, so she is left out of it and has her own. If she was
-  flown only once, she has that of the other ships like her.
+  flown only once, she has that of the other ships like her where it is wider than the fleet's.
 - The square root makes that the scatter of the difference between two means. The `tolerance` in a recording is for as
   many flights on the other side as it has itself.
 - `t` is Student's factor. It allows one honest number in 30,000 to be called different, which is one false alarm in ten
@@ -266,6 +305,13 @@ only some repeats could make, such as the time to stop of a ship that stopped on
 listed under `unrepeatable` and not compared. Something the baseline did every time and the other recording only
 sometimes is a difference.
 
+A turn is compared only when she began it alike on both sides, within 1.5 degrees of pitch and roll and 2 degrees a
+second; each recording says how she did (`begun`). A turn follows 5 s after the one before was stopped, and some ships
+still swing back then. The recorder may have to lift or set level another ship on the server first, and then she begins
+half a second or half a minute later, somewhere else in her swing. The comparison names such a turn: `begun differently,
+so not compared: space roll_right`. A ship that no longer comes to rest after a turn is not hidden by that, because
+`*.all_stop_lean` and `*.all_stop_rate` of the turn before then differ. Repeats begun differently are `unrepeatable`.
+
 A ship this folder has in only one dimension is never judged: the comparison says `UNUSABLE` and why.
 
 ## Limits
@@ -278,5 +324,13 @@ A ship this folder has in only one dimension is never judged: the comparison say
 - Several ships share one server, 1,500 m apart, so these numbers say nothing about server load. A server holds six
   spawned ships at most, so a group in both dimensions may need two servers.
 - A ship that cannot lift herself clear of her pad has no flight numbers in the overworld. The table says which.
+- Hulls that cannot lift off stay at the height of their pads in `voidcraft:space` too. The Tug tumbles so far that one
+  of her two flights there hit something and was refused.
+- The Thessaly brakes at 0.12 m/s², so she waits the whole 200 s after most pushes and needs a server and 25 minutes for
+  each dimension.
+- How the standard Endeavours roll to starboard in space is judged only when they begin that roll as they did here. The
+  Endeavour's own is recorded out of the swing back from port, at 7 degrees a second. From rest she reaches 13.
+- `lint` counts 203,411 blocks on the Bastion in the overworld and 203,415 in space, both times she was flown, at the
+  same mass. Nobody has looked for the four blocks yet.
 - No recording for ships that players build themselves, for vessels an operator declares (the default pack has none), or
   for `ship copy` of another hull.
