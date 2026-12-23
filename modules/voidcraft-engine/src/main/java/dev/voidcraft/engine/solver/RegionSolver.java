@@ -4,6 +4,7 @@ import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMass;
 import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.CellMask;
 import dev.voidcraft.engine.body.CellUse;
 import dev.voidcraft.engine.body.ContactSpeedChange;
 import dev.voidcraft.engine.body.EngineBody;
@@ -20,6 +21,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,23 +41,35 @@ public final class RegionSolver {
 
     private final Materials materials;
     private final GroundSource source;
-    private final int patches;
+    private final RegionConfig config;
     final ContactBook book = new ContactBook();
     private final Marks marks = new Marks();
     private final Map<BlockCell, GroundCells.Damage> ground = new HashMap<>();
 
-    /** @param patches how many contact patches of a group are told one by one */
-    public RegionSolver(MaterialTable table, GroundSource source, int patches) {
+    public RegionSolver(RegionConfig config, MaterialTable table, GroundSource source) {
         this.materials = new Materials(table);
         this.source = source;
-        this.patches = patches;
+        this.config = config;
+    }
+
+    /**
+     * What one step starts from, besides what is remembered.
+     *
+     * @param outside what pushes on each body besides contacts
+     * @param changed bodies the caller added or gave blocks since the last step
+     * @param taken   blocks the caller took out of each body since the last step
+     * @param lastId  the highest number a body ever had; pieces that break off take the numbers after it
+     */
+    public record Input(long step, Collection<EngineBody> bodies, Map<BodyId, Outside> outside, Set<BodyId> changed,
+            Map<BodyId, Set<BlockCell>> taken, long lastId, BreakRules rules) {
     }
 
     /**
      * What one step did.
      *
-     * @param bodies       every body that is left, moved; a body that changed is another object than before
-     * @param changes      cells and ground that were damaged or broken, and bodies that lost their last block
+     * @param bodies       every body that is left, moved, and every piece that broke off; a body that changed is
+     *                     another object than before
+     * @param changes      cells and ground that were damaged or broken, bodies that lost their last block, and pieces
      * @param groups       the groups that were solved together
      * @param outside      what the outside forces gave each body
      * @param fromContacts what contacts did to the speed of each body that touched something
@@ -95,6 +109,7 @@ public final class RegionSolver {
         final EngineBody body;
         final Outside outside;
         final boolean changed;
+        final Set<BlockCell> taken;
         final int rank;
         final Reach reach;
         final boolean nearGround;
@@ -104,14 +119,17 @@ public final class RegionSolver {
         /** Where it is when nothing touches it. */
         EngineBody alone;
 
-        Start(EngineBody body, Outside outside, boolean changed, int rank, GroundCells ground) {
+        Start(EngineBody body, Input input, int rank, GroundCells ground) {
             this.body = body;
-            this.outside = outside;
-            this.changed = changed;
+            this.outside = input.outside().getOrDefault(body.id(), Outside.NONE);
+            this.changed = input.changed().contains(body.id());
+            this.taken = input.taken().getOrDefault(body.id(), Set.of());
             this.rank = rank;
             this.group = rank;
             this.reach = Reach.of(body, outside, RegionConfig.STEP, true);
             this.nearGround = !body.fixed() && reach.near(ground);
+            // Somebody has to look whether she still hangs together.
+            this.solved = !taken.isEmpty();
         }
 
         Mover mover(EngineBody on) {
@@ -119,21 +137,14 @@ public final class RegionSolver {
         }
     }
 
-    /**
-     * One step for every body.
-     *
-     * @param outside what pushes on each body besides contacts
-     * @param changed bodies the caller added or changed since the last step
-     */
-    public Outcome step(long step, Collection<EngineBody> bodies, Map<BodyId, Outside> outside, Set<BodyId> changed,
-            BreakRules rules) {
+    /** One step for every body. */
+    public Outcome step(Input input) {
         GroundCells cells = new GroundCells(source, materials.table, ground);
-        List<EngineBody> ranked = new ArrayList<>(bodies);
+        List<EngineBody> ranked = new ArrayList<>(input.bodies());
         ranked.sort(BY_STATE);
         List<Start> starts = new ArrayList<>();
         for (EngineBody body : ranked) {
-            starts.add(new Start(body, outside.getOrDefault(body.id(), Outside.NONE), changed.contains(body.id()),
-                    starts.size(), cells));
+            starts.add(new Start(body, input, starts.size(), cells));
         }
         for (int a = 0; a < starts.size(); a++) {
             Start one = starts.get(a);
@@ -149,20 +160,20 @@ public final class RegionSolver {
                 }
             }
         }
-        Giving giving = new Giving(materials, rules);
+        Giving giving = new Giving(materials, input.rules());
         Map<Integer, GroupStep> done = new TreeMap<>();
         boolean again = true;
         while (again) {
             for (Start start : starts) {
                 if (start.solved && !done.containsKey(start.group)) {
-                    done.put(start.group, solve(step, giving, starts, start.group));
+                    done.put(start.group, solve(input.step(), giving, starts, start.group));
                 } else if (!start.solved && start.alone == null) {
                     start.alone = alone(start);
                 }
             }
             again = joinWhatMet(starts, done);
         }
-        return outcome(starts, done);
+        return outcome(input, starts, done);
     }
 
     private static void join(List<Start> starts, Start one, Start other) {
@@ -218,11 +229,14 @@ public final class RegionSolver {
         boolean nearGround = false;
         for (Start start : starts) {
             if (start.group == group) {
-                movers.add(start.mover(start.body.fork()));
+                Mover mover = start.mover(start.body.fork());
+                mover.was = start.body;
+                start.taken.forEach(cell -> mover.lost.put(cell, null));
+                movers.add(mover);
                 nearGround |= start.nearGround;
             }
         }
-        GroupStep one = new GroupStep(step, giving, book, marks.of(numbers(movers)), movers,
+        GroupStep one = new GroupStep(step, config, giving, book, marks.of(numbers(movers)), movers,
                 nearGround ? new GroundCells(source, materials.table, ground) : null);
         one.run();
         return one;
@@ -291,13 +305,11 @@ public final class RegionSolver {
         return Reach.of(one.body, Outside.NONE, 0.0, false).meets(Reach.of(other.body, Outside.NONE, 0.0, false));
     }
 
-    private Outcome outcome(List<Start> starts, Map<Integer, GroupStep> done) {
+    private Outcome outcome(Input input, List<Start> starts, Map<Integer, GroupStep> done) {
         Map<BodyId, EngineBody> bodies = new TreeMap<>();
-        Map<BodyId, EngineBody> before = new HashMap<>();
         Map<BodyId, List<OutsideTotal>> outside = new HashMap<>();
         Map<BodyId, List<ContactSpeedChange>> fromContacts = new HashMap<>();
         for (Start start : starts) {
-            before.put(start.body.id(), start.body);
             if (!start.solved) {
                 bodies.put(start.body.id(), start.alone);
                 if (!start.body.fixed()) {
@@ -309,10 +321,14 @@ public final class RegionSolver {
             }
         }
         List<Change> changes = new ArrayList<>();
+        for (Breakup.Piece piece : named(input.lastId(), done.values())) {
+            bodies.put(piece.body.id(), piece.body);
+            changes.add(piece.told(input.step()));
+        }
         book.age();
         Map<BlockCell, GroundCells.Damage> groundNow = new HashMap<>();
         for (GroupStep group : done.values()) {
-            changes.addAll(group.changes(before, ground));
+            changes.addAll(group.told());
             for (Mover mover : group.bodies()) {
                 BodyId id = mover.body.id();
                 if (mover.gone) {
@@ -337,10 +353,29 @@ public final class RegionSolver {
         changes.sort(IN_ORDER);
         List<ContactGroup> groups = new ArrayList<>();
         for (GroupStep group : done.values()) {
-            groups.add(group.group(work(numbers(group.bodies())), patches));
+            if (!group.idle()) {
+                groups.add(group.group(work(numbers(group.bodies())), config.patchesPerGroup()));
+            }
         }
         groups.sort(Comparator.comparing(group -> group.bodies().get(0)));
         return new Outcome(bodies, changes, groups, outside, fromContacts);
+    }
+
+    /** Gives the pieces that broke off in this step their numbers: by the body they come off, then by their cells. */
+    private static List<Breakup.Piece> named(long lastId, Collection<GroupStep> groups) {
+        List<Breakup.Piece> pieces = new ArrayList<>();
+        groups.forEach(group -> pieces.addAll(group.pieces()));
+        pieces.sort(Comparator.<Breakup.Piece, BodyId>comparing(piece -> piece.parent.body.id())
+                .thenComparing(piece -> first(piece.cells), GroupStep.BY_CELL));
+        long next = lastId;
+        for (Breakup.Piece piece : pieces) {
+            piece.body = piece.body.named(new BodyId(++next));
+        }
+        return pieces;
+    }
+
+    private static BlockCell first(CellMask cells) {
+        return Collections.min(cells.cells(), GroupStep.BY_CELL);
     }
 
     /** Two groups may dig in the same ground in one step. What is left of a cell is what the worse of them left. */
@@ -377,7 +412,8 @@ public final class RegionSolver {
 
     private static int kind(Change change) {
         return change instanceof Change.CellDamaged ? 0 : change instanceof Change.CellLost ? 1
-                : change instanceof Change.GroundDamaged ? 2 : change instanceof Change.GroundLost ? 3 : 4;
+                : change instanceof Change.GroundDamaged ? 2 : change instanceof Change.GroundLost ? 3
+                : change instanceof Change.Removed ? 4 : change instanceof Change.Split ? 5 : 6;
     }
 
     private static BodyId body(Change change) {
@@ -389,6 +425,10 @@ public final class RegionSolver {
             return damaged.by();
         } else if (change instanceof Change.GroundLost lost) {
             return lost.by();
+        } else if (change instanceof Change.Split split) {
+            return split.parent();
+        } else if (change instanceof Change.Debris debris) {
+            return debris.parent();
         }
         return ((Change.Removed) change).body();
     }
@@ -402,6 +442,10 @@ public final class RegionSolver {
             return damaged.cell();
         } else if (change instanceof Change.GroundLost lost) {
             return lost.cell();
+        } else if (change instanceof Change.Split split) {
+            return first(split.cells());
+        } else if (change instanceof Change.Debris debris) {
+            return first(debris.cells());
         }
         return new BlockCell(0, 0, 0);
     }

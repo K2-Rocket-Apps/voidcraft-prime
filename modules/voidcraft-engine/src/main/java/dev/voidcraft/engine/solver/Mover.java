@@ -5,6 +5,7 @@ import dev.voidcraft.engine.body.BodyMass;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.CellGrid;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
@@ -52,6 +53,10 @@ final class Mover {
     private BodyMotion looked;
     /** Whether its last block is gone. */
     boolean gone;
+    /** Its blocks that went, each with who broke it, or null when the caller took it away before the step. */
+    final Map<BlockCell, Mover> lost = new LinkedHashMap<>();
+    /** The body before the step; null for the ground. */
+    EngineBody was;
     /** Whether the caller added it or changed its cells since the last step. */
     final boolean changed;
     private final List<Loose> loose = new ArrayList<>();

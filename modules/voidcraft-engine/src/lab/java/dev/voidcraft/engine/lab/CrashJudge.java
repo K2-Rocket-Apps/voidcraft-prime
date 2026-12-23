@@ -281,6 +281,8 @@ public final class CrashJudge {
             split(split, before);
             tell(told, nameOf(split.parent()), "split off " + split.cells().count() + " as "
                     + Optional.ofNullable(bodies.get(split.child())).map(child -> child.label).orElse("nothing"));
+        } else if (change instanceof Change.Debris debris) {
+            return debris(debris, told);
         } else if (change instanceof Change.Removed removed && bodies.containsKey(removed.body())) {
             takeOut(removed.body());
         }
@@ -333,6 +335,25 @@ public final class CrashJudge {
         }
         add(split.child(), child);
         before.put(split.child(), before.get(split.parent()));
+    }
+
+    /** Blocks that fly off in one piece are lost and are no damage: nothing was spent on breaking them. */
+    private int debris(Change.Debris debris, Map<String, List<String>> told) {
+        JudgeBody parent = bodies.get(debris.parent());
+        int count = 0;
+        for (BlockCell cell : debris.cells().cells()) {
+            if (parent == null || parent.take(cell) == null) {
+                fault(Fault.Kind.CELLS_AND_WEIGHT, debris.parent() + " lost " + cell + " as debris, which was not"
+                        + " there");
+            } else {
+                count++;
+            }
+        }
+        if (count > 0) {
+            tell(told, parent.label, "lost " + debris.cells().cells() + " in one piece, " + debris.velocity());
+            lost.merge(root(parent.label), count, Integer::sum);
+        }
+        return count;
     }
 
     /** The name of the ship a piece came from. */

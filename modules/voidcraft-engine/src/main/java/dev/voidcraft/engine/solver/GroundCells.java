@@ -114,6 +114,11 @@ final class GroundCells implements CellGrid {
         return now != null ? now : kept.get(cell);
     }
 
+    /** What earlier steps did to a cell, or null. */
+    Damage before(BlockCell cell) {
+        return kept.get(cell);
+    }
+
     boolean rigid(int x, int y, int z) {
         return source.state(x, y, z) == GroundState.RIGID;
     }

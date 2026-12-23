@@ -3,6 +3,7 @@ package dev.voidcraft.engine.solver;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
@@ -40,7 +41,7 @@ class HookMemoryTest {
     private LiveContact contact;
 
     private static RegionSolver solver() {
-        return new RegionSolver(TABLE, GroundSource.space(), 0);
+        return new RegionSolver(RegionConfig.STANDARD, TABLE, GroundSource.space());
     }
 
     private static EngineBody box(BodyId id, WorldPoint at, Rotation turn, WorldVector speed) {
@@ -54,7 +55,8 @@ class HookMemoryTest {
         BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
         List<EngineBody> now = bodies;
         for (int at = 0; at < steps; at++) {
-            now = List.copyOf(solver.step(from + at, now, Map.of(), Set.of(), rules).bodies().values());
+            now = List.copyOf(solver.step(new RegionSolver.Input(from + at, now, Map.of(), Set.of(), Map.of(), 2,
+                    rules)).bodies().values());
         }
         return now;
     }

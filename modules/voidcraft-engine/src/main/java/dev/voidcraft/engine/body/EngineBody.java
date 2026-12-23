@@ -9,6 +9,7 @@ import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -81,8 +82,8 @@ public final class EngineBody implements CellGrid {
         start.loads().forEach(load -> loads.put(load.id(), load));
     }
 
-    private EngineBody(EngineBody from) {
-        this.id = from.id;
+    private EngineBody(EngineBody from, BodyId id) {
+        this.id = id;
         this.kind = from.kind;
         this.table = from.table;
         this.grid = from.grid.clone();
@@ -110,7 +111,23 @@ public final class EngineBody implements CellGrid {
      */
     public EngineBody fork() {
         owner = new Object();
-        return new EngineBody(this);
+        return new EngineBody(this, id);
+    }
+
+    /** A wreck without blocks yet, that lies and moves as the body it comes off. */
+    private EngineBody(EngineBody parent) {
+        this.id = parent.id;
+        this.kind = BodyKind.WRECK;
+        this.table = parent.table;
+        this.motion = parent.motion;
+        this.finishedSteps = parent.finishedSteps;
+        this.sums = new long[10];
+        this.planes = new PlaneCounts[] {new PlaneCounts(), new PlaneCounts(), new PlaneCounts()};
+    }
+
+    /** This body under another number. This one must not be used any more. */
+    public EngineBody named(BodyId number) {
+        return new EngineBody(fork(), number);
     }
 
     public BodyId id() {
@@ -267,6 +284,86 @@ public final class EngineBody implements CellGrid {
         return true;
     }
 
+    /**
+     * Takes a piece out as a body of its own. The piece keeps the cell numbers and the pivot, and each of its blocks
+     * keeps its wear, its depth and its speed. So the two together have the weight, the momentum and the spin that
+     * this body had. The piece has the number of this body until it is {@link #named}.
+     *
+     * @param cells   blocks of this body, and not all of them
+     * @param carried the names of the loads that go with the piece
+     */
+    public EngineBody split(List<BlockCell> cells, Set<String> carried) {
+        BodyMass before = mass();
+        EngineBody piece = new EngineBody(this);
+        for (BlockCell cell : cells) {
+            int x = cell.x() >> 4;
+            int y = cell.y() >> 4;
+            int z = cell.z() >> 4;
+            int index = CellSection.index(cell.x(), cell.y(), cell.z());
+            CellSection from = own(x, y, z);
+            int material = from.material(index);
+            if (material == 0) {
+                throw new IllegalArgumentException(id + " has no block at " + cell);
+            }
+            CellSection to = piece.section(x, y, z);
+            if (to == null) {
+                to = new CellSection();
+                to.owner = piece.owner;
+                piece.put(x, y, z, to);
+            }
+            to.put(index, material, table.row(material).touches());
+            if (from.wear(index) != 0.0 || from.depth(index) != 0) {
+                to.damage(index, from.wear(index), (byte) from.depth(index));
+            }
+            from.clear(index);
+            if (from.count == 0) {
+                put(x, y, z, null);
+            }
+            piece.count(cell.x(), cell.y(), cell.z(), material, 1);
+            count(cell.x(), cell.y(), cell.z(), material, -1);
+        }
+        cellCount -= cells.size();
+        piece.cellCount = cells.size();
+        SortedMap<String, CarriedLoad> kept = new TreeMap<>(loads);
+        for (String name : carried) {
+            piece.loads.put(name, kept.remove(name));
+        }
+        loads = kept;
+        mass = null;
+        WorldVector arm = piece.recentre(before);
+        // What others gave her they gave to every block of her.
+        given.forEach((from, part) -> piece.given.put(from, new GivenSpeed(from,
+                part.velocity().plus(part.spin().cross(arm)), part.spin())));
+        recentre(before);
+        return piece;
+    }
+
+    /** The block whose middle is nearest to a point in her axes. Of two as near it is the first in cell order. */
+    public BlockCell nearest(ModelPoint point) {
+        int[] from = {(int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())};
+        BlockCell best = null;
+        double least = Double.POSITIVE_INFINITY;
+        // The middle of a block that is so many blocks off is at least half a block less away.
+        for (int ring = 0; ring - 0.5 <= least; ring++) {
+            for (int y = Math.max(low(1), from[1] - ring); y <= Math.min(end(1) - 1, from[1] + ring); y++) {
+                for (int z = Math.max(low(2), from[2] - ring); z <= Math.min(end(2) - 1, from[2] + ring); z++) {
+                    boolean side = Math.abs(y - from[1]) == ring || Math.abs(z - from[2]) == ring;
+                    for (int x = from[0] - ring; x <= from[0] + ring; x += side || ring == 0 ? 1 : 2 * ring) {
+                        if (materialAt(x, y, z) != 0) {
+                            double away = new ModelVector(x + 0.5 - point.x(), y + 0.5 - point.y(),
+                                    z + 0.5 - point.z()).length();
+                            if (away < least) {
+                                least = away;
+                                best = new BlockCell(x, y, z);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
     /** Every cell in cell order. */
     public void forEachCell(CellVisitor visitor) {
         for (int at = 0; at < grid.length; at++) {
@@ -299,13 +396,17 @@ public final class EngineBody implements CellGrid {
         return motion.velocity().scaled(mass().kilograms());
     }
 
-    /** Tells the speed for the centre she has now, when it was told for the centre she had before. */
-    private void recentre(BodyMass before) {
+    /**
+     * Tells the speed for the centre she has now, when it was told for the centre she had before. Returns the way from
+     * the one to the other.
+     */
+    private WorldVector recentre(BodyMass before) {
         ModelPoint from = before.centre();
         ModelPoint to = mass().centre();
         WorldVector arm = motion.rotation().rotate(new ModelVector(to.x() - from.x(), to.y() - from.y(),
                 to.z() - from.z()));
         motion = motion.moving(motion.velocity().plus(motion.spin().cross(arm)));
+        return arm;
     }
 
     /** The section with this number, ready to be written to. */

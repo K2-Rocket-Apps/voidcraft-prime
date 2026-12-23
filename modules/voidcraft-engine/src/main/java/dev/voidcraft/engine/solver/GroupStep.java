@@ -52,6 +52,7 @@ final class GroupStep {
     private static final int PUT_BACK = 4;
 
     private final long step;
+    private final RegionConfig config;
     private final Materials materials;
     private final Giving giving;
     private final ContactBook book;
@@ -63,9 +64,14 @@ final class GroupStep {
     final List<Touching> pairs = new ArrayList<>();
     final List<MarkedOverlap> marked = new ArrayList<>();
     private StepLedger ledger;
+    private List<Change> changes;
+    /** The pieces that broke off and are bodies now. */
+    private Breakup breakup;
 
-    GroupStep(long step, Giving giving, ContactBook book, Marks marks, List<Mover> movers, GroundCells ground) {
+    GroupStep(long step, RegionConfig config, Giving giving, ContactBook book, Marks marks, List<Mover> movers,
+            GroundCells ground) {
         this.step = step;
+        this.config = config;
         this.materials = giving.materials;
         this.giving = giving;
         this.book = book;
@@ -132,7 +138,42 @@ final class GroupStep {
         look();
         settle();
         endMarks();
+        changes = changes();
+        breakUp();
         report(motionBefore, momentumBefore);
+    }
+
+    /** Takes the pieces that hang on nothing any more out of their bodies, and counts the wrecks of this crash. */
+    private void breakUp() {
+        int made = 0;
+        for (Touching pair : pairs) {
+            made = pair.contact == null ? made : Math.max(made, pair.contact.wrecks);
+        }
+        breakup = new Breakup(step, config, movers, made);
+        changes.addAll(breakup.debris);
+        notes.spend(EnergyLine.DEBRIS, breakup.joules);
+        notes.away = notes.away.plus(breakup.momentum);
+        boolean calm = notes.lost.isEmpty();
+        for (Touching pair : pairs) {
+            if (pair.contact != null) {
+                pair.contact.crash(made + breakup.pieces.size(), calm);
+            }
+        }
+    }
+
+    /** The pieces that broke off and are bodies now. */
+    List<Breakup.Piece> pieces() {
+        return breakup.pieces;
+    }
+
+    /** Whether there is nothing to tell of this group: a body that only lost blocks to the caller. */
+    boolean idle() {
+        return pairs.isEmpty() && breakup.pieces.isEmpty() && breakup.debris.isEmpty();
+    }
+
+    /** What the step changed in the cells of the bodies and of the ground, and the debris. */
+    List<Change> told() {
+        return changes;
     }
 
     /** Finds the blocks that are in each other where the bodies are now. */
@@ -164,6 +205,10 @@ final class GroupStep {
                 }
             }
         }
+        for (Breakup.Piece piece : breakup.pieces) {
+            motion += piece.body.energy();
+            momentum = momentum.plus(piece.body.momentum());
+        }
         ledger = new StepLedger(motionBefore, motion, work, notes.spent(), notes.unpaid, momentumBefore, momentum,
                 impulse, notes.away);
     }
@@ -172,7 +217,13 @@ final class GroupStep {
         List<ContactPatch> list = new ArrayList<>();
         PatchSum rest = notes.patches(step, patches, list);
         List<BodyId> ids = bodies().stream().map(mover -> mover.body.id()).sorted().toList();
-        return new ContactGroup(ids, ledger, list, rest, notes.touches, marked, work);
+        List<MarkedOverlap> overlaps = new ArrayList<>(marked);
+        for (Breakup.Piece piece : breakup.pieces) {
+            overlaps.replaceAll(overlap -> overlap.body().equals(piece.parent.body.id()) && piece.has(overlap.cell())
+                    ? new MarkedOverlap(piece.body.id(), overlap.cell(), overlap.other(), overlap.since()) : overlap);
+        }
+        overlaps.sort(Marks.IN_ORDER);
+        return new ContactGroup(ids, ledger, list, rest, notes.touches, overlaps, work);
     }
 
     /** Bodies that lost their last block take no further part. */
@@ -653,6 +704,7 @@ final class GroupStep {
         } else {
             owner.gone = owner.body.cellCount() == 1;
             owner.body.remove(cell);
+            owner.lost.put(cell, breaker);
             Hooks.lost(pairs, owner, cell);
         }
         if (!breaker.still && !breaker.gone && kilograms > 0.0) {
@@ -948,7 +1000,7 @@ final class GroupStep {
     }
 
     /** What the step changed in the cells of the bodies and of the ground, against what they were before. */
-    List<Change> changes(Map<BodyId, EngineBody> before, Map<BlockCell, GroundCells.Damage> groundBefore) {
+    private List<Change> changes() {
         List<Change> changes = new ArrayList<>();
         notes.damaged.forEach((owner, cells) -> cells.forEach((cell, pair) -> {
             if (!there(owner, cell.x(), cell.y(), cell.z())) {
@@ -957,13 +1009,13 @@ final class GroupStep {
             double wear = owner.cells.wearAt(cell.x(), cell.y(), cell.z());
             CellDepth depth = owner.cells.depthAt(cell.x(), cell.y(), cell.z());
             if (owner.ground != null) {
-                GroundCells.Damage old = groundBefore.get(cell);
+                GroundCells.Damage old = owner.ground.before(cell);
                 if (old == null ? wear != 0.0 || depth.quarters() != 0
                         : old.wear() != wear || !old.depth().equals(depth)) {
                     changes.add(new Change.GroundDamaged(step, pair.one.body.id(), cell, wear, depth));
                 }
             } else {
-                EngineBody old = before.get(owner.body.id());
+                EngineBody old = owner.was;
                 if (old.wearAt(cell.x(), cell.y(), cell.z()) != wear
                         || !old.depthAt(cell.x(), cell.y(), cell.z()).equals(depth)) {
                     changes.add(new Change.CellDamaged(step, owner.body.id(), cell, wear, depth));

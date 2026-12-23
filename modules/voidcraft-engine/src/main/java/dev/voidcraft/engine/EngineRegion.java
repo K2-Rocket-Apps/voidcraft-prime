@@ -55,6 +55,8 @@ public final class EngineRegion {
     private final RegionSolver solver;
     /** Bodies the caller added or changed since the last step. Overlap they have now was not caused by motion. */
     private final Set<BodyId> changed = new HashSet<>();
+    /** Blocks the caller took out since the last step. What hung on them may be loose now. */
+    private final Map<BodyId, Set<BlockCell>> taken = new HashMap<>();
     private final SortedMap<BodyId, EngineBody> bodies = new TreeMap<>();
     private final Map<BodyId, HeldFrame> frames = new TreeMap<>();
     private final List<Change> between = new ArrayList<>();
@@ -73,7 +75,7 @@ public final class EngineRegion {
         this.table = Objects.requireNonNull(table, "table");
         this.ground = Objects.requireNonNull(ground, "ground");
         this.outside = List.copyOf(outside);
-        this.solver = new RegionSolver(table, ground, config.patchesPerGroup());
+        this.solver = new RegionSolver(config, table, ground);
     }
 
     public RegionConfig config() {
@@ -116,6 +118,7 @@ public final class EngineRegion {
         bodies.remove(id);
         frames.remove(id);
         changed.remove(id);
+        taken.remove(id);
         solver.forget(id);
         between.add(new Change.Removed(step + 1, id));
         publish();
@@ -134,7 +137,10 @@ public final class EngineRegion {
         return true;
     }
 
-    /** Takes a block out of a body between two steps. A block that is gone already is counted and changes nothing. */
+    /**
+     * Takes a block out of a body between two steps. A block that is gone already is counted and changes nothing. What
+     * hung on it comes loose at the end of the next step.
+     */
     public boolean removeCell(BodyId id, BlockCell cell) {
         EngineBody body = body(id);
         int material = body.materialAt(cell.x(), cell.y(), cell.z());
@@ -146,6 +152,7 @@ public final class EngineRegion {
             throw new IllegalArgumentException("the last block of " + id + " goes with the body: remove the body");
         }
         body.remove(cell);
+        taken.computeIfAbsent(id, missing -> new HashSet<>()).add(cell);
         body.activity(Activity.AWAKE);
         between.add(new Change.CellLost(step + 1, id, cell, table.row(material).block(), LossCause.TAKEN,
                 Optional.empty(), Optional.empty()));
@@ -223,10 +230,13 @@ public final class EngineRegion {
         for (EngineBody body : bodies.values()) {
             pushes.put(body.id(), outside(body));
         }
-        RegionSolver.Outcome outcome = solver.step(step, bodies.values(), pushes, changed, input.rules());
+        RegionSolver.Outcome outcome = solver.step(new RegionSolver.Input(step, bodies.values(), pushes, changed,
+                taken, lastId, input.rules()));
         changed.clear();
+        taken.clear();
         bodies.clear();
         bodies.putAll(outcome.bodies());
+        lastId = Math.max(lastId, bodies.isEmpty() ? 0 : bodies.lastKey().value());
         frames.keySet().retainAll(bodies.keySet());
         bodies.values().forEach(EngineBody::stepFinished);
         between.addAll(outcome.changes());

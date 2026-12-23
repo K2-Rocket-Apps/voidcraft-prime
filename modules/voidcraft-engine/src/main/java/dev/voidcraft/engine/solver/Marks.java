@@ -116,6 +116,10 @@ final class Marks {
         return new Driven(one.number(), new BlockCell(ax, ay, az), other.number(), new BlockCell(bx, by, bz));
     }
 
+    static final Comparator<MarkedOverlap> IN_ORDER = Comparator.comparing(MarkedOverlap::body)
+            .thenComparing(MarkedOverlap::cell, GroupStep.BY_CELL)
+            .thenComparing(overlap -> overlap.other().map(BodyId::value).orElse(0L));
+
     /** Ends the marks of blocks that are in nothing now, and lists every block that was left out in this step. */
     void end(List<Touching> pairs, List<MarkedOverlap> list) {
         driven.clear();
@@ -134,8 +138,7 @@ final class Marks {
         marks.keySet().retainAll(still);
         seen.forEach((mark, since) -> list.add(new MarkedOverlap(new BodyId(mark.owner()), mark.cell(),
                 mark.against() == 0 ? Optional.empty() : Optional.of(new BodyId(mark.against())), since)));
-        list.sort(Comparator.comparing(MarkedOverlap::body).thenComparing(MarkedOverlap::cell, GroupStep.BY_CELL)
-                .thenComparing(overlap -> overlap.other().map(BodyId::value).orElse(0L)));
+        list.sort(IN_ORDER);
         seen.clear();
     }
 }

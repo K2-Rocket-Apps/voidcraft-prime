@@ -1,5 +1,6 @@
 package dev.voidcraft.engine.solver;
 
+import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.contact.ContactId;
 import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.engine.rule.ContactAnswer;
@@ -25,6 +26,12 @@ final class LiveContact {
     double secondGave;
     /** The places where the two are hooked in each other, the oldest first. */
     final List<Hook> hooks = new ArrayList<>();
+    /**
+     * How many wrecks the crash has made that this contact belongs to, and how many steps it has broken nothing. Every
+     * contact of a group says the same.
+     */
+    int wrecks;
+    private int calm;
 
     LiveContact(ContactId id, ContactAnswer answer) {
         this.id = id;
@@ -36,8 +43,17 @@ final class LiveContact {
         copy.quiet = quiet;
         copy.firstGave = firstGave;
         copy.secondGave = secondGave;
+        copy.wrecks = wrecks;
+        copy.calm = calm;
         hooks.forEach(hook -> copy.hooks.add(hook.copy()));
         return copy;
+    }
+
+    /** Counts the wrecks of the crash. When nothing has broken for a second that crash is over. */
+    void crash(int made, boolean nothingBroke) {
+        calm = nothingBroke && made > 0 ? calm + 1 : 0;
+        wrecks = calm > RegionConfig.STEPS_PER_SECOND ? 0 : made;
+        calm = wrecks == 0 ? 0 : calm;
     }
 
     /** Whether the two are hooked in each other. */

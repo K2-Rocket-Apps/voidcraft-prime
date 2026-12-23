@@ -17,7 +17,8 @@ out afterwards, no list of excused contacts and no limit on how many blocks a cr
    part (an eighth when neither side may break). Slow contacts take one part, a crash at 60 m/s about four to eight.
 4. Each part: find the blocks that are in each other half way through it, make patches, solve the pushes, move the
    bodies, take the work off the blocks that gave way, make room.
-5. The changes of all groups are sorted and handed out: caller's changes first, then by kind, body and cell.
+5. Pieces that hang on nothing any more are taken out of their bodies ([below](#when-a-hull-comes-apart)).
+6. The changes of all groups are sorted and handed out: caller's changes first, then by kind, body and cell.
 
 ## A patch
 
@@ -96,6 +97,29 @@ Ground that breaks has weight too (`BROKEN_GROUND`). It has to get out of the wa
 picked up in step with its wear. When a block is torn off the edge of a hole, what is not crushed of it falls back into
 the hole and nobody has to carry it. The depth in soil then does not depend on how a ship lies across the ground's
 blocks.
+
+## When a hull comes apart
+
+Two blocks hold each other when they share a face; an edge or a corner holds nothing. After the last part of a step
+`LoosePieces` looks whether what went left something hanging on nothing. It starts at every block beside a lost one, and
+those searches take turns, one block each. Searches that meet go on as one. When one search is left round a hole, and it
+has found more than any other found in all, that is the body and nobody looks at the rest of it. So a small hole in a
+big hull costs little, and a part that was loose from the day she was built is left alone. Blocks the caller took out
+are looked at in the same way, in the next step.
+
+- **The biggest piece is still her.** Of two as big it is the one with the first cell in cell order.
+- **A piece of at least `RegionConfig.blocksPerWreck` blocks (8) is a body**, a `WRECK`, with the next free number. It
+  keeps her cell numbers and her pivot, so every block lies where it lay and keeps its wear, its depth and its speed.
+  So the two have together exactly the weight, the momentum and the spin that she had. `given` is told for the new
+  centre in the same way. A load goes with the block nearest to its centre.
+- **A smaller piece is debris** (`Change.Debris`). It leaves the region with its own speed and spin, and its motion goes
+  into the ledger as `DEBRIS` and `momentumAway`. No `CellLost` is told of its blocks.
+- **A crash makes at most `RegionConfig.wrecksPerCrash` wrecks (32)**, the biggest first; the rest is debris too. Every
+  live contact of a group carries the count, and two groups that join go on with the higher one, so a pile does not get
+  32 for every touch. When nothing in the group has broken for a second, that crash is over and the count starts again.
+
+`Change.Split` names the parent, the new body, who broke it off (the body that broke most of the lost blocks it hung on;
+nobody when that was the ground or the caller), its cells, the empty cells that are shut in by it, its speed and spin.
 
 ## Which bodies break
 
@@ -198,11 +222,12 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | `given`, a speed and a spin for each giver | `EngineBody.given` | directions |
 | Live contacts: number, answer, steps since the last touch, work each side gave | `ContactBook` | plain |
 | Hooks of a contact: the two blocks, the place and its way, where it went deepest, its size, how far it was driven in, what it has taken | `LiveContact.hooks`, written by `HookMemory` | plain, and in the axes of the two ships |
+| Wrecks the crash of a contact has made, and steps in which it broke nothing | `LiveContact` | plain |
 | How many contacts two bodies have had | `ContactBook` | plain |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |
 | Wear and depth of ground cells | `RegionSolver` | cells of the ground |
-| Which bodies the caller added or changed since the last step | `EngineRegion` | plain |
+| Which bodies the caller added or changed since the last step, and which blocks he took out | `EngineRegion` | plain |
 | What a body carries besides her blocks | `EngineBody.loads` | in her own axes |
 
 Nothing else is carried over. The solver starts every step without a guess from the one before, so a step can be thrown
