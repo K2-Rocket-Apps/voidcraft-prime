@@ -52,11 +52,14 @@ final class Breakup {
         }
     }
 
-    private record Loose(Mover parent, List<BlockCell> cells) {
+    /** A piece that hangs on nothing, and the body it was part of. */
+    record Loose(Mover parent, List<BlockCell> cells) {
     }
 
     final List<Piece> pieces = new ArrayList<>();
     final List<Change> debris = new ArrayList<>();
+    /** The same pieces with the bodies they were part of. */
+    final List<Loose> crumbs = new ArrayList<>();
     /** How many blocks went with it. */
     int lost;
     /** The motion that went with the debris. */
@@ -87,6 +90,7 @@ final class Breakup {
                 left--;
                 pieces.add(new Piece(parent, breaker(parent, body), cells, body));
             } else {
+                crumbs.add(piece);
                 debris.add(new Change.Debris(step, parent.body.id(), breaker(parent, body), cells,
                         body.motion().velocity(), body.motion().spin()));
                 lost += piece.cells().size();

@@ -23,6 +23,7 @@ import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -283,6 +284,16 @@ final class GroupStep {
         }
         breakup = new Breakup(step, config, movers, made);
         changes.addAll(breakup.debris);
+        for (Breakup.Loose crumb : breakup.crumbs) {
+            crumb.cells().forEach(cell -> Hooks.lost(pairs, crumb.parent(), cell));
+            Set<BlockCell> cells = new HashSet<>(crumb.cells());
+            for (Touching pair : pairs) {
+                if (pair.contact != null) {
+                    pair.contact.waiting.removeIf(block -> cells.contains(block.cell())
+                            && (block.first() ? pair.first() : pair.second()) == crumb.parent());
+                }
+            }
+        }
         blocks += breakup.lost;
         notes.spend(EnergyLine.DEBRIS, breakup.joules);
         notes.away = notes.away.plus(breakup.momentum);
