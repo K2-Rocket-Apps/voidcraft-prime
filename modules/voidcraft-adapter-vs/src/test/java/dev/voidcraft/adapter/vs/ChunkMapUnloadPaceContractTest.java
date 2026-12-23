@@ -195,7 +195,8 @@ class ChunkMapUnloadPaceContractTest {
     }
 
     private static void theGameStarts() {
-        assertDoesNotThrow(() -> Class.forName("net.minecraft.server.level.ChunkMap"), "the game starts");
+        assertDoesNotThrow(() -> Class.forName("net.minecraft.server.level.ChunkMap", false,
+                ChunkMapUnloadPaceContractTest.class.getClassLoader()), "the game starts");
     }
 
     /** It takes all chunks up at once, which the pace would not have. */
@@ -262,6 +263,8 @@ class ChunkMapUnloadPaceContractTest {
             var disk = IOWorker.class.getDeclaredConstructor(Path.class, boolean.class, String.class);
             disk.setAccessible(true);
             field(ChunkStorage.class, "worker").set(map, disk.newInstance(folder, false, "chunks"));
+            // A level ticks before anything in it is let go of.
+            tick(LATE);
         }
 
         /** The last ticket on a chunk is gone. */
