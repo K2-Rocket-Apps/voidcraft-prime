@@ -568,6 +568,13 @@ tasks.register("checkCollisionRangeJudge", Exec) {
 }
 tasks.named("check") { dependsOn tasks.named("checkCollisionRangeJudge") }
 
+tasks.register("checkPeopleAboardJudge", Exec) {
+    group = "verification"
+    description = "Checks that scripts/people-aboard-smoke.py fails a run whose cases could not be played."
+    commandLine "python3", "-m", "unittest", "scripts/test_people_aboard_smoke.py"
+}
+tasks.named("check") { dependsOn tasks.named("checkPeopleAboardJudge") }
+
 // Release CI-reuse gate: exact-tree provenance matching must stay correct, or releases
 // could skip Gradle tests against untested code. Lightweight stdlib unittest only.
 tasks.register("testCheckCiVerification", Exec) {

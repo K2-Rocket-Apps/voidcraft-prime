@@ -34,6 +34,7 @@ class PeopleAboardJudgeTest(unittest.TestCase):
                                                  "PEOPLE DONE"))
         _, problems = judge(cut, wanted("client", []), False)
         self.assertEqual([f"missing: PEOPLE 16 {case} BEGIN" for case in ("ship", "boat", "effects", "cost")], problems)
+        self.assertIn("PEOPLE 16 largest BEGIN", wanted("client", [], True))
 
     def test_a_failed_check_and_a_failed_server_case_fail_the_run(self):
         said = "\n".join(SAYS + line for line in ("PEOPLE 12 BEGIN", "PEOPLE 12 still-held-at-0 FAIL not held",

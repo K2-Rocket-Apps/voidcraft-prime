@@ -35,6 +35,7 @@ WITNESS = ROOT / "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootst
 TOUR = CLIENT / "gravity/CrewObstacleTour.java"
 WORLD = "people-aboard"
 SERVER_CASES = ("14", "10", "19", "17", "12", "15", "9")
+CLIENT_CASES = ("boulder", "ship", "boat", "effects", "cost")
 
 
 def replace_once(text: str, old: str, new: str) -> str:
@@ -83,6 +84,8 @@ def main() -> int:
     parser.add_argument("--heap", default=None, help="the game's heap (default 3G; 6G with --largest-ship)")
     parser.add_argument("--timeout", type=int, default=2700, help="seconds before the run is abandoned")
     options = parser.parse_args()
+    # Stopped from outside, it still takes its game, its screen and its harness away.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("people-aboard-smoke: stopped"))
     server = options.side == "server"
     cases = options.cases.split(",")
     if not set(cases) <= set(SERVER_CASES):
@@ -172,7 +175,8 @@ def main() -> int:
         for path, before in saved.items():
             path.write_bytes(before)
 
-    lines, problems = judge(log.read_text(encoding="utf-8", errors="replace"), wanted(options.side, cases), timed_out)
+    lines, problems = judge(log.read_text(encoding="utf-8", errors="replace"),
+                            wanted(options.side, cases, options.largest_ship), timed_out)
     print("\n".join(lines))
     passed = sum(" PASS " in line for line in lines)
     print(f"{passed} passed, {len(problems)} failed; log {log}")
@@ -181,15 +185,17 @@ def main() -> int:
     return 1 if problems or not passed else 0
 
 
-def wanted(side: str, cases: list[str]) -> list[str]:
+def wanted(side: str, cases: list[str], largest_ship: bool = False) -> list[str]:
     """What a run must have started."""
-    return [f"PEOPLE {case} BEGIN" for case in cases] if side == "server" else ["PEOPLE 16 boulder BEGIN"]
+    if side == "server":
+        return [f"PEOPLE {case} BEGIN" for case in cases]
+    return [f"PEOPLE 16 {case} BEGIN" for case in CLIENT_CASES + (("largest",) if largest_ship else ())]
 
 
 def judge(text: str, wanted: list[str], timed_out: bool) -> tuple[list[str], list[str]]:
     """The harness's own lines in a game's log, and what is wrong with them."""
     lines = [found.group(1) for found in re.finditer(r"(PEOPLE .*)", text)]
-    problems = [line for line in lines if re.match(r"PEOPLE (\S+ )?\S+ FAIL", line)]
+    problems = [line for line in lines if re.match(r"PEOPLE (\S+ ){1,3}FAIL\b", line)]
     problems += [f"missing: {line}" for line in wanted if line not in lines]
     if "PEOPLE DONE" not in lines:
         problems.append("missing: PEOPLE DONE" + (" (timed out)" if timed_out else ""))
