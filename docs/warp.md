@@ -136,8 +136,9 @@ Anyone in the same dimension within 16 km who is not aboard her sees it too. As 
 blocks comes together round her; it fits her, whether she is a runabout or the Cosco. At ENGAGE a square of light opens
 ahead of her, the cage draws in, goes dark for a moment, and she is fired through the square as a bar of light. Two
 square fronts go out from where she was, and her blocks fly off and cool. An arrival is told three seconds ahead: the
-square opens where she will come out, the shot comes through it, and she is there. An emergency is red, and its blocks
-are crooked. Come near halfway, or step off her, and you see it from where it has got to.
+square opens where she will come out, the shot comes through it, and she is there. The shot lights up the hulls near it,
+going and coming. An emergency is red, and its blocks are crooked. Come near halfway, or step off her, and you see it
+from where it has got to.
 
 If the warp is aborted, or she is deleted, the blocks fade. A cloaked or camouflaged ship is never shown, and one that
 hides while her cage stands takes it with her. The accessibility settings change it as they change the inside: **reduced

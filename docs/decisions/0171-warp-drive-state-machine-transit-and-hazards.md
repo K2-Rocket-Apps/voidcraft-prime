@@ -452,8 +452,10 @@ the shot comes out of it, and she is there. The numbers are the approved prototy
   corner and the number of its block; `warp_cubes` works out where each block is from that number and the clock, and
   nothing is made or uploaded per frame. Seen from so far that a block is under three pixels, on a viewscreen
   and with Fast graphics it is 804 blocks. The door, the fronts, the bar of light and the glare are at most eight shapes
-  a ship (`warp_cards`). `warp_shine` adds the shot's light to the hulls near it, for at most two ships at once, only
-  while it is bright; not on viewscreens and not with Fast graphics.
+  a ship (`warp_cards`). `warp_shine` adds the shot's light to the hulls near it, of a ship that comes and of one that
+  goes, for at most two ships at once, only while it is bright; not on viewscreens and not with Fast graphics. (The
+  prototype has no other hull beside a departure, so its numbers do not say this; without it a ship parked beside one
+  stayed black next to the flash.)
 - **It is part of the world.** Drawn after blocks and entities and before glass, with the depth test: a hull in front of
   it hides it, and it can be seen through a window, from the cage itself and on every viewscreen. A big ship's door is
   kilometres ahead; what lies past half of what the game draws is drawn nearer at the same place on the screen, so
@@ -483,8 +485,6 @@ What still falls short, plainly.
 - The side of a hull that is turned from the star is nearly black, as it is everywhere in space. Only the shot itself
   lights it.
 - The shot's light on hulls throws no shadows. A planet does not hide a ship behind it: planets are drawn as sky.
-- With Fabulous graphics the mark that tells the sunlight pass "this is lit already" may be lost, and the blocks are
-  then shaded once more by the sun.
 - Nobody has measured it on a graphics card yet.
 
 ## Consequences

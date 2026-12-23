@@ -23,14 +23,15 @@ python3 verification/warp-visuals/sheets.py build/reports/warp-visuals/poses <fo
 
 ## A warp seen from outside
 
-`outside.py <name>` runs a dedicated server and one real client under Xvfb (display `:84`) and photographs departures and
-arrivals from outside the ship (ADR-0171 Amendment 9): an Endeavour, the Bastion and the Halcyon from several distances,
-two ships at once, one with a planet beside her, from inside the cage, and one whose watcher logs in halfway. It cloaks
-a Strake whose field is full and fails if anybody is told of her after that. Then it starts the client again with
-Fabulous graphics and, with `--mods <folder of jars>`, with Sodium and Iris and under a shader pack that changes
-nothing. `WarpOutsideWitness.java.txt` is its camera: it holds the clock of the outside view at exact moments and takes
-each in the settings asked for. The evidence goes to `build/reports/warp-outside/<name>/`; whether the pictures are any
-good is judged by looking at them.
+`outside.py <name>` runs a dedicated server and one real client under Xvfb (display `:84`) and photographs departures
+and arrivals from outside the ship (ADR-0171 Amendment 9): an Endeavour, the Bastion and the Halcyon from several
+distances, two ships at once, one with a planet beside her, from inside the cage, and one whose watcher logs in halfway.
+It cloaks a Strake whose field is full and fails if anybody is told of her after that. Then it starts the client again
+with Fabulous graphics and, with `--mods <folder of jars>`, with Sodium and Iris and under the shader pack whose zip
+lies beside the jars (without a zip, under one that changes nothing). `WarpOutsideWitness.java.txt` is its camera: it
+holds the clock of the outside view at exact moments and takes each in the settings asked for; it counts what the
+outside view drew, and a picture with nothing in it fails the step. The evidence goes to
+`build/reports/warp-outside/<name>/`; whether the pictures are any good is judged by looking at them.
 
 `prototype/index.html` is the approved prototype; open it in a browser. `boreshot/` holds the numbers the Java is tested
 against. `captures/` holds contact sheets of the last full run, and its stills of the real warp.
