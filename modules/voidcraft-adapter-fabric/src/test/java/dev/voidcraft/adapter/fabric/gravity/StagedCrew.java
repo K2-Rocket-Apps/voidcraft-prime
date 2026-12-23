@@ -17,6 +17,8 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Abilities;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
@@ -46,6 +48,7 @@ final class StagedCrew extends ServerPlayer implements EntityDeckFrameAccessor {
         StagedCrew crew = unmade(StagedCrew.class);
         crew.harms = new ArrayList<>();
         set(crew, "level", world);
+        set(Player.class, crew, "abilities", new Abilities());
         set(crew, "dimensions", EntityDimensions.scalable(0.6F, 1.8F));
         crew.mainSupportingBlockPos = Optional.empty();
         crew.voidcraft$position(at);
@@ -53,6 +56,7 @@ final class StagedCrew extends ServerPlayer implements EntityDeckFrameAccessor {
         crew.voidcraft$box(new AABB(at.x - 0.3, at.y, at.z - 0.3, at.x + 0.3, at.y + 1.8, at.z + 0.3));
         crew.voidcraft$stuck(Vec3.ZERO);
         crew.setDeltaMovement(Vec3.ZERO);
+        crew.setRemainingFireTicks(-20);
         return crew;
     }
 
@@ -76,6 +80,11 @@ final class StagedCrew extends ServerPlayer implements EntityDeckFrameAccessor {
     @Override
     public boolean fireImmune() {
         return false;
+    }
+
+    @Override
+    public float getHealth() {
+        return 20;
     }
 
     @Override
@@ -182,6 +191,16 @@ final class StagedCrew extends ServerPlayer implements EntityDeckFrameAccessor {
         }
 
         @Override
+        public int getMinBuildHeight() {
+            return -64;
+        }
+
+        @Override
+        public int getHeight() {
+            return 384;
+        }
+
+        @Override
         public Difficulty getDifficulty() {
             return Difficulty.NORMAL;
         }
@@ -205,22 +224,26 @@ final class StagedCrew extends ServerPlayer implements EntityDeckFrameAccessor {
 
     private static Object get(Entity entity, String field) {
         try {
-            return field(field).get(entity);
+            return field(Entity.class, field).get(entity);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
     }
 
     private static void set(Entity entity, String field, Object value) {
+        set(Entity.class, entity, field, value);
+    }
+
+    private static void set(Class<?> owner, Entity entity, String field, Object value) {
         try {
-            field(field).set(entity, value);
+            field(owner, field).set(entity, value);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
     }
 
-    private static Field field(String name) throws ReflectiveOperationException {
-        Field field = Entity.class.getDeclaredField(name);
+    private static Field field(Class<?> owner, String name) throws ReflectiveOperationException {
+        Field field = owner.getDeclaredField(name);
         field.setAccessible(true);
         return field;
     }

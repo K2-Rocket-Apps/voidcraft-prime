@@ -1,9 +1,15 @@
 package dev.voidcraft.adapter.fabric.gravity;
 
+import dev.voidcraft.adapter.fabric.gravity.mixin.EntityDeckFrameAccessor;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.BaseFireBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
@@ -16,7 +22,10 @@ import org.joml.Quaterniondc;
  * and falls, at up to 2.7 blocks a tick, and the next thing that hurt them sent that to their client, which threw them
  * off the ship.
  *
- * <p>One instance per player. Server thread only; the port is set once by the composition root.
+ * <p>For the same reason her blocks are asked where the player really stands, in her frame: upside down, that copy
+ * hangs above her deck, and magma, fire, a berry bush or a wither rose did not touch it.
+ *
+ * <p>One instance per player on the server. Server thread only; the port is set once by the composition root.
  */
 public final class HeldCrewTravel {
 
@@ -35,7 +44,15 @@ public final class HeldCrewTravel {
         }
     }
 
+    private static final int UNLIT = Integer.MIN_VALUE;
+
     private static volatile Function<ServerPlayer, Optional<Footing>> footings = player -> Optional.empty();
+
+    /** Where they stood the last time her blocks were asked, on which ship. */
+    private Optional<Footing> last = Optional.empty();
+    private Optional<BlockPos> supporting = Optional.empty();
+    /** How far the fire they stand in has got with them; vanilla forgets it when their copy stands in none. */
+    private int kindled = UNLIT;
 
     /** @param standing where a player a field holds stands, empty when none does */
     public static void standingAt(Function<ServerPlayer, Optional<Footing>> standing) {
@@ -48,8 +65,54 @@ public final class HeldCrewTravel {
      */
     public boolean travel(ServerPlayer player) {
         Optional<Footing> footing = footings.apply(player);
-        footing.ifPresent(at ->
-                player.setDeltaMovement(HeldCrewMotion.after(player.getDeltaMovement(), at.attitude())));
-        return footing.isPresent();
+        if (footing.isEmpty()) {
+            last = Optional.empty();
+            supporting = Optional.empty();
+            kindled = UNLIT;
+            return false;
+        }
+        Footing now = footing.get();
+        player.setDeltaMovement(HeldCrewMotion.after(player.getDeltaMovement(), now.attitude()));
+        touch(player, now);
+        last = footing;
+        return true;
+    }
+
+    /** The end of vanilla's {@code Entity.move}: the block under them, and every block they are in. */
+    private void touch(ServerPlayer player, Footing now) {
+        Vec3 feet = now.feet();
+        Vec3 before = last.filter(was -> was.ship() == now.ship()).map(Footing::feet).orElse(feet);
+        Vec3 step = feet.subtract(before);
+        double half = player.getBbWidth() / 2.0;
+        AABB box = new AABB(feet.x - half, feet.y, feet.z - half, feet.x + half, feet.y + player.getBbHeight(),
+                feet.z + half);
+        boolean grounded = player.onGround();
+        boolean alight = player.level().getBlockStatesIfLoaded(box.deflate(1.0E-6))
+                .anyMatch(state -> state.getBlock() instanceof BaseFireBlock || state.is(Blocks.LAVA));
+        if (alight && player.getRemainingFireTicks() < kindled && kindled <= 0) {
+            player.setRemainingFireTicks(kindled);
+        }
+        Vec3 old = new Vec3(player.xOld, player.yOld, player.zOld);
+        DeckFrame.ask(player, new DeckFrame.Stance(box, step, grounded, supporting), () -> {
+            // A bush pricks whoever moves in it, by how far they came this tick.
+            old(player, before);
+            player.setOnGroundWithKnownMovement(grounded, step);
+            supporting = player.mainSupportingBlockPos;
+            if (grounded) {
+                BlockPos under = player.getOnPosLegacy();
+                BlockState state = player.level().getBlockState(under);
+                state.getBlock().stepOn(player.level(), under, state, player);
+            }
+            ((EntityDeckFrameAccessor) player).voidcraft$checkInsideBlocks();
+            old(player, old);
+            return null;
+        });
+        kindled = alight ? player.getRemainingFireTicks() : UNLIT;
+    }
+
+    private static void old(ServerPlayer player, Vec3 at) {
+        player.xOld = at.x;
+        player.yOld = at.y;
+        player.zOld = at.z;
     }
 }
