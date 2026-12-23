@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.gravity;
 
 import dev.voidcraft.adapter.vs.client.gravity.VsCrewSurroundings;
+import dev.voidcraft.client.gravity.ShipSpaceFooting;
 import dev.voidcraft.client.gravity.ShipSpaceObstacles;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,14 +14,10 @@ import org.joml.Vector3dc;
 
 /**
  * What stops somebody a ship's gravity holds: her own blocks, by Minecraft's own collision where they are stored, and
- * everything else in the world, turned into her frame ({@link ShipSpaceObstacles}). With nothing else about, the
- * answer is Minecraft's alone.
+ * everything else in the world, turned into her frame ({@link ShipSpaceObstacles}), one step at a time by
+ * {@link ShipSpaceFooting}. With nothing else about, the answer is Minecraft's alone.
  */
 final class CrewDeckCollision {
-
-    /** Two answers closer than this are the same answer. */
-    private static final double SAME = 1e-14;
-    private static final int ROUNDS = 3;
 
     /**
      * How somebody moved.
@@ -74,43 +71,16 @@ final class CrewDeckCollision {
      * @return how it moved
      */
     static Moved move(Level level, AABB box, Vec3 wanted, boolean grounded, ShipSpaceObstacles obstacles) {
-        Moved plain = settle(level, box, wanted, grounded, obstacles);
-        if (!plain.turnedAside() || !(grounded || plain.grounded())
-                || plain.step().horizontalDistanceSqr() >= wanted.horizontalDistanceSqr() - SAME) {
-            return plain;
-        }
-        // Vanilla's step, over something that is not hers: up, across, and down again.
-        Vec3 up = settle(level, box, new Vec3(0, CrewGravityClient.STEP_HEIGHT, 0), false, obstacles).step();
-        Vec3 over = up.add(settle(level, box.move(up), new Vec3(wanted.x, 0, wanted.z), false, obstacles).step());
-        Moved down = settle(level, box.move(over), new Vec3(0, Math.min(wanted.y, 0) - over.y, 0), false, obstacles);
-        return down.grounded() && over.horizontalDistanceSqr() > plain.step().horizontalDistanceSqr() + SAME
-                ? new Moved(over.add(down.step()), true, true) : plain;
+        ShipSpaceFooting.Deck deck = (from, by, stood) -> joml(CrewGravityClient.collide(level,
+                box.move(from.x(), from.y(), from.z()), new Vec3(by.x(), by.y(), by.z()), stood));
+        ShipSpaceFooting.Moved moved = new ShipSpaceFooting(deck, obstacles, CrewGravityClient.STEP_HEIGHT)
+                .move(body(box), joml(wanted), grounded);
+        Vector3dc step = moved.step();
+        return new Moved(new Vec3(step.x(), step.y(), step.z()), moved.grounded(), moved.turnedAside());
     }
 
-    private static Moved settle(Level level, AABB box, Vec3 wanted, boolean grounded, ShipSpaceObstacles obstacles) {
-        Vec3 step = CrewGravityClient.collide(level, box, wanted, grounded);
-        boolean landed = step.y != wanted.y && wanted.y < 0;
-        if (obstacles.isEmpty()) {
-            return new Moved(step, landed, false);
-        }
-        boolean aside = false;
-        for (int round = 0; round < ROUNDS; round++) {
-            ShipSpaceObstacles.Step slid = obstacles.slide(body(box), new Vector3d(step.x, step.y, step.z));
-            if (!slid.hit()) {
-                return new Moved(step, landed, aside);
-            }
-            aside = true;
-            landed |= slid.standing();
-            Vector3dc went = slid.moved();
-            Vec3 along = new Vec3(went.x(), went.y(), went.z());
-            step = CrewGravityClient.collide(level, box, along, false);
-            landed |= step.y != along.y && along.y < 0;
-            if (step.distanceToSqr(along) < SAME) {
-                return new Moved(step, landed, true);
-            }
-        }
-        // Her wall and the rock never agreed on a way: wedged between the two.
-        return new Moved(Vec3.ZERO, landed, true);
+    private static Vector3d joml(Vec3 vector) {
+        return new Vector3d(vector.x, vector.y, vector.z);
     }
 
     static ShipSpaceObstacles.Body body(AABB box) {
