@@ -452,7 +452,9 @@ the shot comes out of it, and she is there. The numbers are the approved prototy
 - **It is part of the world.** Drawn after blocks and entities and before glass, with the depth test: a hull in front of
   it hides it, and it can be seen through a window, from the cage itself and on every viewscreen. A big ship's door is
   kilometres ahead; what lies past half of what the game draws is drawn nearer at the same place on the screen, so
-  nothing is cut off.
+  nothing is cut off. The engine moves the game's far plane out to the furthest ship it holds, and for a frame or two
+  after a shot that is the one in the corridor, millions of blocks off, where a depth buffer tells nothing apart. So
+  the far plane is believed up to 8,192 m and no further.
 - **A shot near by shakes the view**, a third of a degree at the most, less with distance, through the same hook as
   weapon shocks. Not with reduced motion or reduced shake.
 - **The settings.** Reduced motion: no shot, no bar and no fronts; she and her cage fade into the light and out of it.
@@ -472,7 +474,9 @@ What still falls short, plainly.
 
 - Valkyrien Skies sends a ship to a client only within `shipLoadDistance` (128 m unless the operator raises it). Farther
   off the cage, the shot and the fronts are seen, but not the ship in them. After an arrival her hull comes in as fast
-  as its chunks are sent and built, which can be after the flash.
+  as its chunks are sent and built, a piece at a time, which can be after the flash.
+- The side of a hull that is turned from the star is nearly black, as it is everywhere in space. Only the shot itself
+  lights it.
 - The shot's light on hulls throws no shadows. A planet does not hide a ship behind it: planets are drawn as sky.
 - With Fabulous graphics the mark that tells the sunlight pass "this is lit already" may be lost, and the blocks are
   then shaded once more by the sun.
