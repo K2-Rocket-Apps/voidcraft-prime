@@ -16,18 +16,25 @@ import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
+import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.space.SunVisibility;
 import dev.voidcraft.client.warp.BoreUniforms;
 import dev.voidcraft.client.warp.OutsideCubes;
 import dev.voidcraft.client.warp.OutsidePlain;
 import dev.voidcraft.client.warp.OutsideUniforms;
 import dev.voidcraft.client.warp.OutsideView;
+import dev.voidcraft.client.warp.ShotAwayHulls;
 import dev.voidcraft.client.warp.WarpOutsideConductor;
 import dev.voidcraft.client.warp.WarpOutsideConductor.Card;
 import dev.voidcraft.client.warp.WarpOutsideConductor.Frame;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.warp.Warp;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
@@ -36,8 +43,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 import org.slf4j.Logger;
@@ -69,6 +79,7 @@ public final class WarpOutsideRenderer {
     private static final float DIMMEST = .02f;
 
     private static final WarpOutsideConductor OUTSIDE = new WarpOutsideConductor();
+    private static final ShotAwayHulls STANDING = new ShotAwayHulls();
     private static final OutsidePlain FACES = new OutsidePlain();
     private static final OutsideView[] VIEWS = new OutsideView[WarpOutsideConductor.MAX_SEEN];
     private static final Frame[] FRAMES = new Frame[WarpOutsideConductor.MAX_SEEN];
@@ -112,6 +123,11 @@ public final class WarpOutsideRenderer {
             load(context, "warp_shine", DefaultVertexFormat.POSITION, shader -> shine = shader);
         });
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(WarpOutsideRenderer::render);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (STANDING.any() && STANDING.tick(WarpClient.now(), ship -> hull(client.level, ship))) {
+                VsShipHide.refresh();
+            }
+        });
     }
 
     private static void load(CoreShaderRegistrationCallback.RegistrationContext context, String name,
@@ -136,8 +152,60 @@ public final class WarpOutsideRenderer {
         return news;
     }
 
+    /**
+     * A ship was fired away: the hull this client still has standing there is not drawn any more.
+     *
+     * @param event the event of it, any but turbulence
+     * @param now {@link WarpClient#now}
+     */
+    static void fired(Warp.Event event, long now) {
+        Level level = Minecraft.getInstance().level;
+        if (!SHOWN || level == null || event.kind() != Warp.EventKind.DEPART) {
+            return;
+        }
+        List<ShotAwayHulls.Hull> near = new ArrayList<>();
+        for (long ship : VsClientShipTransforms.shipsNear(level, event.x(), event.y(), event.z(), event.radius())) {
+            ShotAwayHulls.Hull hull = hull(level, ship);
+            if (hull != null) {
+                near.add(hull);
+            }
+        }
+        if (STANDING.shot(event, now, near) && DIAGNOSTICS) {
+            LOGGER.info("WARP-OUTSIDE her hull is still here: hidden until it is taken away");
+        }
+    }
+
+    /** Where a hull is on this client, by its box; null when it has none of that number. */
+    private static ShotAwayHulls.Hull hull(Level level, long ship) {
+        BlockRegion extent = VsClientShipTransforms.blockExtent(level, ship).orElse(null);
+        Matrix4dc place = VsClientShipTransforms.tickShipToWorld(level, ship).orElse(null);
+        if (extent == null || place == null) {
+            return null;
+        }
+        double halfX = (extent.max().x() - extent.min().x() + 1) / 2.0;
+        double halfY = (extent.max().y() - extent.min().y() + 1) / 2.0;
+        double halfZ = (extent.max().z() - extent.min().z() + 1) / 2.0;
+        Vector3d middle = place.transformPosition(new Vector3d(extent.min().x() + halfX, extent.min().y() + halfY,
+                extent.min().z() + halfZ));
+        return new ShotAwayHulls.Hull(ship, middle.x, middle.y, middle.z, halfX, halfY, halfZ);
+    }
+
+    /**
+     * @param ship a ship's engine id
+     * @return whether she was fired away a moment ago and only the engine still has her standing here
+     */
+    public static boolean shotAway(long ship) {
+        return STANDING.hides(ship);
+    }
+
+    /** @return whether any ship was */
+    public static boolean anyShotAway() {
+        return STANDING.any();
+    }
+
     /** Forgets every ship and frees the buffers: a join or a disconnect. */
     static void forget() {
+        STANDING.clear();
         OUTSIDE.clear();
         release();
     }

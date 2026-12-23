@@ -108,6 +108,10 @@ public final class WarpClient {
                 } else if (news && event.kind().shot() && event.moment() < SOUND_TICKS) {
                     WarpAudio.onEvent(event);
                 }
+                if (news) {
+                    // After its sound, which would not be heard from a hull that is hidden.
+                    WarpOutsideRenderer.fired(event, now());
+                }
             });
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::forget));

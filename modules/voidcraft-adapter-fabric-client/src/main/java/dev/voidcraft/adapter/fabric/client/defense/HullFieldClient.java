@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.defense;
 
+import dev.voidcraft.adapter.fabric.client.warp.WarpOutsideRenderer;
 import dev.voidcraft.adapter.fabric.defense.HullFieldNetworking;
 import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.client.hullfield.CloakVisibility;
@@ -56,11 +57,16 @@ public final class HullFieldClient {
                 STORE::onOccupancy);
         // Cloaked: never drawn. Camouflaged: her real hull is kept out of the frame only while her whole ghost stands
         // in for it, so camouflage never reads as a cloak (far away, still building, over the face budget).
+        // And a hull that was just fired away to warp, until the engine takes it off this client (ADR-0171
+        // Amendment 9).
         VsShipHide.install(engineId -> {
+            if (WarpOutsideRenderer.shotAway(engineId)) {
+                return true;
+            }
             CloakVisibility.Mode mode = STORE.mode(engineId, clientTick);
             return mode == CloakVisibility.Mode.HIDDEN
                     || (mode == CloakVisibility.Mode.GHOST && HullFieldRenderer.ghostReady(engineId));
-        }, () -> !STORE.stealthed().isEmpty());
+        }, () -> WarpOutsideRenderer.anyShotAway() || !STORE.stealthed().isEmpty());
         VsShipHide.registerAll();
         HullFieldRenderer.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick());

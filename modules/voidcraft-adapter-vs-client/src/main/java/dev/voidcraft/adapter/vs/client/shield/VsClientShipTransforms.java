@@ -133,6 +133,27 @@ public final class VsClientShipTransforms {
     }
 
     /**
+     * The loaded client ships whose world boxes come within reach of a point.
+     *
+     * @param level the client level
+     * @param x the point
+     * @param y the point
+     * @param z the point
+     * @param reach how far off, in metres along each axis
+     * @return their Valkyrien Skies ship ids
+     */
+    public static java.util.List<Long> shipsNear(Level level, double x, double y, double z, double reach) {
+        java.util.List<Long> near = new java.util.ArrayList<>();
+        if (level != null) {
+            for (Ship ship : ValkyrienSkies.getShipsIntersecting(level, new org.joml.primitives.AABBd(
+                    x - reach, y - reach, z - reach, x + reach, y + reach, z + reach))) {
+                near.add(ship.getId());
+            }
+        }
+        return near;
+    }
+
+    /**
      * Whether a ship with this id is currently loaded on the client.
      *
      * @param level the client level
