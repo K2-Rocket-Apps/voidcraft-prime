@@ -13,6 +13,10 @@ scripts/world-weather-smoke.sh
 WORLD_WEATHER_EVIDENCE=after-sodium-iris WORLD_WEATHER_MODS=<folder of client mod jars> scripts/world-weather-smoke.sh
 ```
 
+`WeatherMixinRegistrationTest` asks the same rules on every build (`./gradlew registryTest`): it starts Fabric's own
+loader and calls Minecraft's own methods with every mixin in them, so a rule nothing uses any more fails there. It draws
+nothing and runs no server, which is what this check is for.
+
 `scripts/world-weather-judge.py` prints PASS or FAIL per assertion, and the script exits 0 only when all of them hold.
 Logs go to `build/reports/runtime/world-weather/`. `WORLD_WEATHER_EVIDENCE=<tag>` keeps the frames and the verdict in a
 folder of that name here. A run takes about 17 minutes. Run no other Gradle work meanwhile.

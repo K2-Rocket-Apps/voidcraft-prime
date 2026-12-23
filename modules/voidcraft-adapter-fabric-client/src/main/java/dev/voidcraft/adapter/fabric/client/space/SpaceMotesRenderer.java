@@ -77,15 +77,8 @@ public final class SpaceMotesRenderer {
         lastPosition = position;
         lastNanos = nanos;
 
-        ClientLevel level = context.world();
-        List<HullBox> hulls = HullBox.near(level, position, SpaceMotes.FAR_FADE_METRES + SpaceMotes.MAX_STREAK);
-        SpaceMotes.Indoors roofs = SpaceMotes.underRoofs(
-                (x, z) -> level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
-        List<SpaceMotes.Mote> motes = SpaceMotes.outdoors(
-                SpaceMotes.around(position.x, position.y, position.z, velocityX, velocityY, velocityZ,
-                        AccessibilityHolder.get().motionReduced()),
-                position.x, position.y, position.z, (ax, ay, az, bx, by, bz) -> roofs.covers(ax, ay, az, bx, by, bz)
-                        || hulls.stream().anyMatch(hull -> hull.crosses(ax, ay, az, bx, by, bz)));
+        List<SpaceMotes.Mote> motes = outdoors(context.world(), position, velocityX, velocityY, velocityZ,
+                AccessibilityHolder.get().motionReduced());
         if (motes.isEmpty()) {
             return;
         }
@@ -112,6 +105,26 @@ public final class SpaceMotesRenderer {
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
         }
+    }
+
+    /**
+     * @param level the client's world
+     * @param position the camera in it
+     * @param velocityX the camera's velocity in metres a second
+     * @param velocityY the camera's velocity
+     * @param velocityZ the camera's velocity
+     * @param motionReduced whether to draw dots rather than streaks
+     * @return the motes to draw: none inside a ship's box, none under a roof
+     */
+    public static List<SpaceMotes.Mote> outdoors(ClientLevel level, Vec3 position, double velocityX, double velocityY,
+            double velocityZ, boolean motionReduced) {
+        List<HullBox> hulls = HullBox.near(level, position, SpaceMotes.FAR_FADE_METRES + SpaceMotes.MAX_STREAK);
+        SpaceMotes.Indoors roofs = SpaceMotes.underRoofs(
+                (x, z) -> level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
+        return SpaceMotes.outdoors(
+                SpaceMotes.around(position.x, position.y, position.z, velocityX, velocityY, velocityZ, motionReduced),
+                position.x, position.y, position.z, (ax, ay, az, bx, by, bz) -> roofs.covers(ax, ay, az, bx, by, bz)
+                        || hulls.stream().anyMatch(hull -> hull.crosses(ax, ay, az, bx, by, bz)));
     }
 
     /** One mote: a thin quad from the mote back along the streak, widened across it toward the camera. */
