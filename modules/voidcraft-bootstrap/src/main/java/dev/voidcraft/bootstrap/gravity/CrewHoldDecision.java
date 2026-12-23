@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.gravity;
 
 import dev.voidcraft.application.gravity.CrewGravityService;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -68,6 +69,16 @@ final class CrewHoldDecision {
         /** Missing client pose is unknown, while live power and floor failures remain decisive. */
         static Evaluation awaitingPose(long ship, CrewGravityService.Verdict atLastFeet) {
             return judged(ship, atLastFeet.held() ? CrewGravityService.Verdict.FRAME_UNAVAILABLE : atLastFeet);
+        }
+
+        /**
+         * Somebody no field holds yet, near more than one ship.
+         *
+         * @param tightestFirst what each ship around them answers, the smallest ship first
+         * @return the answer to act on, empty when no ship is around them
+         */
+        static Optional<Evaluation> nearShips(List<Evaluation> tightestFirst) {
+            return tightestFirst.stream().findFirst();
         }
 
         static Evaluation none(Release why) {

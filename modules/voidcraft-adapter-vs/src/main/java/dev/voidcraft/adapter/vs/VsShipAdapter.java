@@ -1081,6 +1081,36 @@ public final class VsShipAdapter {
     }
 
     /**
+     * Every ship {@link #shipCarrying} would accept for a player, the one it answers first. Aboard is one ship, but
+     * a field reaches past the ship a player is closest to: somebody on a capital's deck beside a parked shuttle is
+     * aboard the shuttle by that rule, and in the capital's gravity.
+     *
+     * @param player the player
+     * @return the ships' keys, the smallest voxel bound first
+     */
+    public List<ShipKey> shipsCarrying(ServerPlayer player) {
+        Optional<ShipKey> closest = shipCarrying(player);
+        if (closest.isEmpty()) {
+            return List.of();
+        }
+        WorldPoint position = new WorldPoint(player.getX(), player.getY(), player.getZ());
+        net.minecraft.world.phys.AABB body = player.getBoundingBox().inflate(ABOARD_MARGIN_METRES);
+        Map<ShipKey, Double> volumes = new HashMap<>();
+        for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(player.level(),
+                new AABBd(body.minX, body.minY, body.minZ, body.maxX, body.maxY, body.maxZ))) {
+            double volume = aboardVolume(intersecting, position);
+            if (volume >= 0.0) {
+                volumes.put(byEngineId.get(intersecting.getId()).handle().ship(), volume);
+            }
+        }
+        volumes.remove(closest.get());
+        List<ShipKey> all = new ArrayList<>();
+        all.add(closest.get());
+        volumes.entrySet().stream().sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).forEach(all::add);
+        return List.copyOf(all);
+    }
+
+    /**
      * A ship the spatial index missed whose transform still puts this point inside its voxel bound.
      *
      * @param level the player's level

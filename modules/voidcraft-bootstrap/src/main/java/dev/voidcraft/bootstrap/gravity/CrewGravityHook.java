@@ -37,7 +37,7 @@ import org.slf4j.LoggerFactory;
  * Composition-root bridge from ADR-0079's artificial gravity to each player's client.
  *
  * <p>The rule is {@link CrewGravityService}'s. What this owns is what needs a server: which players
- * are online, which ship each is aboard ({@link VsShipAdapter#shipCarrying}), which engine id their
+ * are online, which ships each may be aboard ({@link VsShipAdapter#shipsCarrying}), which engine id their
  * client knows that ship by, and the one server-side effect of the field, which is that ship motion
  * never deals fall damage to anyone it holds.
  *
@@ -537,13 +537,17 @@ public final class CrewGravityHook {
                         service.judgeAt(handle.get(), lastFeet.get())), lastFeet, "waiting for report");
             }
         }
-        Optional<ShipKey> aboard = ships.shipCarrying(player);
-        if (aboard.isEmpty()) {
-            return new Evaluated(CrewHoldDecision.Evaluation.none(CrewHoldDecision.Release.NOT_ABOARD),
-                    Optional.empty(), "world");
-        }
-        ShipResult<ShipHandle> handle = ships.directory().resolve(aboard.get());
-        Optional<Long> engineId = ships.engineIdFor(aboard.get());
+        List<Evaluated> around = ships.shipsCarrying(player).stream().map(ship -> aboard(player, ship)).toList();
+        return CrewHoldDecision.Evaluation.nearShips(around.stream().map(Evaluated::evaluation).toList())
+                .map(chosen -> around.stream().filter(one -> one.evaluation() == chosen).findFirst().orElseThrow())
+                .orElseGet(() -> new Evaluated(CrewHoldDecision.Evaluation.none(CrewHoldDecision.Release.NOT_ABOARD),
+                        Optional.empty(), "world"));
+    }
+
+    /** What one ship's field makes of a player, from where the server has them in the world. */
+    private Evaluated aboard(ServerPlayer player, ShipKey ship) {
+        ShipResult<ShipHandle> handle = ships.directory().resolve(ship);
+        Optional<Long> engineId = ships.engineIdFor(ship);
         if (!handle.isAvailable() || engineId.isEmpty()) {
             return new Evaluated(CrewHoldDecision.Evaluation.none(CrewHoldDecision.Release.SHIP_GONE),
                     Optional.empty(), "world");
