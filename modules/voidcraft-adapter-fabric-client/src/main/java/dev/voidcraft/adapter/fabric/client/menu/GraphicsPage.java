@@ -33,7 +33,8 @@ final class GraphicsPage implements MenuPage {
                 GraphicsPreset selected = GraphicsPreset.values()[index];
                 GraphicsSettingsHolder.set(selected == GraphicsPreset.CUSTOM
                         ? GraphicsSettingsHolder.get().asCustom() : GraphicsSettings.forPreset(selected)
-                                .withLegacyShieldEffects(GraphicsSettingsHolder.get().legacyShieldEffects()));
+                                .withLegacyShieldEffects(GraphicsSettingsHolder.get().legacyShieldEffects())
+                                .withTerrainLod(GraphicsSettingsHolder.get().terrainLod()));
                 screen.rebuild();
             }));
             form.help(text("preset.detail." + settings.selected().id()));
@@ -89,6 +90,22 @@ final class GraphicsPage implements MenuPage {
                     value -> currentTargets().withShieldEffects(value));
             targetChoice(form, "hull", targets.hullSparksPerTick(), new int[] {12, 24, 36}, " / tick",
                     value -> currentTargets().withHullSparksPerTick(value));
+        });
+        form.card(text("terrain.card"), () -> {
+            TreeSet<Integer> distances = new TreeSet<>(List.of(0, 32, 64, 96, 128, 192));
+            distances.add(settings.terrainLod().chunks());
+            List<Integer> values = List.copyOf(distances);
+            List<Component> options = values.stream()
+                    .map(value -> value == 0 ? text("off") : Component.translatable("options.chunks", value))
+                    .toList();
+            form.row(text("terrain.distance"), box -> MenuPage.choice(box, options,
+                    values.indexOf(settings.terrainLod().chunks()), index -> {
+                        GraphicsSettings current = GraphicsSettingsHolder.get();
+                        GraphicsSettingsHolder.set(current.withTerrainLod(
+                                current.terrainLod().withChunks(values.get(index))));
+                        screen.rebuild();
+                    }));
+            form.help(text("terrain.distance.help"));
         });
         form.card(text("effects.card"), () -> {
             form.row(text("shield.style"), box -> MenuPage.choice(box,

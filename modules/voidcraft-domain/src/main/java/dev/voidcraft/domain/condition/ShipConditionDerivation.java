@@ -10,6 +10,7 @@ import dev.voidcraft.model.combat.LostEquipment;
 import dev.voidcraft.model.combat.ShipCombatRecord;
 import dev.voidcraft.model.combat.ShipCombatStatus;
 import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.environment.EnvironmentReadout;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.condition.ShipCondition;
 import dev.voidcraft.model.condition.SystemFamily;
@@ -121,6 +122,7 @@ public final class ShipConditionDerivation {
             causes.add(new ShipAlertCondition(ShipAlertKind.JAMMING_DETECTED, Optional.empty(),
                     inputs.jamming() == InterferenceBand.LIGHT ? AlertLevel.CAUTION : AlertLevel.WARNING));
         }
+        inputs.environment().ifPresent(readout -> environment(readout, causes));
         List<ShipAlertCondition> bounded = causes.size() > ShipCondition.MAX_CAUSES
                 ? worstFirst(causes).subList(0, ShipCondition.MAX_CAUSES)
                 : causes;
@@ -133,6 +135,23 @@ public final class ShipConditionDerivation {
      * cause (none, when only power is lost), and a destroyed one is {@code SHIP_DESTROYED}. Both are
      * critical, and they are her own crew's: an enemy learns only the one bit a scan discloses.
      */
+    private static void environment(EnvironmentReadout readout, List<ShipAlertCondition> out) {
+        readout.heatSeverity().ifPresent(severity -> out.add(
+                new ShipAlertCondition(ShipAlertKind.HULL_HEAT, Optional.empty(), level(severity))));
+        readout.radiationSeverity().ifPresent(severity -> out.add(
+                new ShipAlertCondition(ShipAlertKind.RADIATION_EXPOSURE, Optional.empty(), level(severity))));
+        readout.flareSeverity().ifPresent(severity -> out.add(
+                new ShipAlertCondition(ShipAlertKind.SOLAR_FLARE, Optional.empty(), level(severity))));
+    }
+
+    private static AlertLevel level(EnvironmentReadout.Severity severity) {
+        return switch (severity) {
+            case CAUTION -> AlertLevel.CAUTION;
+            case WARNING -> AlertLevel.WARNING;
+            case CRITICAL -> AlertLevel.CRITICAL;
+        };
+    }
+
     private static void combat(ShipCombatRecord record, List<ShipAlertCondition> out) {
         if (record.status() == ShipCombatStatus.DESTROYED) {
             out.add(new ShipAlertCondition(ShipAlertKind.SHIP_DESTROYED, Optional.empty(), AlertLevel.CRITICAL));
@@ -360,9 +379,11 @@ public final class ShipConditionDerivation {
             List<ComponentKey> overheatedWeapons,
             InterferenceBand jamming,
             Optional<Double> tractorHeldStrain,
-            Optional<ShipCombatRecord> combat) {
+            Optional<ShipCombatRecord> combat,
+            Optional<EnvironmentReadout> environment) {
 
         public Inputs {
+            Objects.requireNonNull(environment, "environment");
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(bridge, "bridge");
             Objects.requireNonNull(propulsion, "propulsion");
@@ -380,6 +401,36 @@ public final class ShipConditionDerivation {
             if (breachCount < breachCells.size()) {
                 throw new IllegalArgumentException("breach count must cover the listed cells");
             }
+        }
+
+        /** The inputs of a ship with no environmental sample: every input before ADR-0180. */
+        public Inputs(
+                ShipKey ship,
+                long tick,
+                BridgeAlertView bridge,
+                Optional<PropulsionSolution> propulsion,
+                Map<SystemFamily, ComponentConditionLedger.FamilyCondition> families,
+                Optional<PowerAllocationView> allocation,
+                Function<ComponentKey, Optional<ComponentRecord>> components,
+                List<BlockCell> breachCells,
+                int breachCount,
+                Optional<ShieldPowerView> shields,
+                Optional<ReactorThermalView> reactors,
+                List<BlockCell> destroyedBlocks,
+                List<ComponentKey> overheatedWeapons,
+                InterferenceBand jamming,
+                Optional<Double> tractorHeldStrain,
+                Optional<ShipCombatRecord> combat) {
+            this(ship, tick, bridge, propulsion, families, allocation, components, breachCells, breachCount, shields,
+                    reactors, destroyedBlocks, overheatedWeapons, jamming, tractorHeldStrain, combat,
+                    Optional.empty());
+        }
+
+        /** These inputs with the ship's environmental readout. */
+        public Inputs withEnvironment(Optional<EnvironmentReadout> readout) {
+            return new Inputs(ship, tick, bridge, propulsion, families, allocation, components, breachCells,
+                    breachCount, shields, reactors, destroyedBlocks, overheatedWeapons, jamming, tractorHeldStrain,
+                    combat, readout);
         }
 
         /**

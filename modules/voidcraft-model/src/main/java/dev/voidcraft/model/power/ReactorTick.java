@@ -11,7 +11,7 @@ import java.util.Objects;
  *
  * @param next the successor state
  * @param requestedWatts the resolved output request this tick ramped toward
- * @param heatIn heat generated this tick: utilized, idle, and decay terms
+ * @param heatIn heat generated this tick: utilized, idle, decay, and external ambient terms
  * @param heatRemoved heat the cooling loop removed this tick
  * @param heatFlushed heat a coolant flush removed this tick
  * @param flushApplied whether a requested flush was actually performed

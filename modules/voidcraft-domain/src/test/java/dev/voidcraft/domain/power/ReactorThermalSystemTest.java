@@ -111,6 +111,28 @@ class ReactorThermalSystemTest {
     }
 
     @Test
+    @DisplayName("the hull's heat is one load on the ship, shared among her reactors, not charged to each")
+    void externalHeatIsShared() {
+        ShipKey ship = admit(9);
+        register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        register(ship, PowerTypes.GENERATOR, cell(1), 64, 16);
+        drain(ship);
+        int quiet = heatIn(runTicks(ship, 8));
+
+        thermal.setExternalHeat(ship, 41);
+        ReactorThermalView hot = tickShip(ship);
+
+        assertEquals(quiet + 41, heatIn(hot));
+        for (ReactorStatus status : hot.reactors().values()) {
+            assertTrue(status.heatIn() <= quiet / 2 + 22, "each takes about half, got " + status.heatIn());
+        }
+    }
+
+    private static int heatIn(ReactorThermalView view) {
+        return view.reactors().values().stream().mapToInt(ReactorStatus::heatIn).sum();
+    }
+
+    @Test
     @DisplayName("scram cuts generation to zero and a cool reactor restarts through the sequence")
     void scramThenRestartRecovers() {
         ShipKey ship = admit(2);
