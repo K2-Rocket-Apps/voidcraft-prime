@@ -22,8 +22,8 @@
 #   WARP_VISUALS_POSES    a pattern for the poses' names (default: all; "off" for none)
 #   WARP_VISUALS_LIVE     0 to leave the real warp out (default 1)
 #   WARP_VISUALS_SIZE     the client's window (default 1280x720, the prototype's)
-#   WARP_VISUALS_MODS     a folder of mod jars to play with (Sodium, Iris), and maybe one shader pack (.zip), which is
-#                         switched on for the poses called pack.* alone (default none)
+#   WARP_VISUALS_MODS     a folder of mod jars to play with (Sodium, Iris), and maybe one shader pack (.zip) with its
+#                         settings (.zip.txt), which is switched on for the poses called pack.* alone (default none)
 #   WARP_VISUALS_HOLD     seconds to stay open after the poses for lines written into the client's
 #                         boreshot-witness-control.txt by hand; ends early when boreshot-done is put beside it (default 0)
 #   WARP_VISUALS_PROPS    extra -D properties for both JVMs (e.g. "-Dvoidcraft.warp.tunnel=off")
@@ -83,7 +83,7 @@ if [ -n "${WARP_VISUALS_MODS:-}" ]; then
     mkdir -p "${client_dir}/mods" "${client_dir}/shaderpacks" "${client_dir}/config"
     cp "${WARP_VISUALS_MODS}"/*.jar "${client_dir}/mods/"
     pack="$(cd "${WARP_VISUALS_MODS}" && ls ./*.zip 2>/dev/null | head -1 || true)"
-    [ -z "${pack}" ] || cp "${WARP_VISUALS_MODS}/${pack}" "${client_dir}/shaderpacks/"
+    [ -z "${pack}" ] || cp "${WARP_VISUALS_MODS}/${pack}"* "${client_dir}/shaderpacks/"
     printf 'enableShaders=false\nshaderPack=%s\n' "${pack#./}" > "${client_dir}/config/iris.properties"
 fi
 
