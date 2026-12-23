@@ -39,7 +39,7 @@ class Ship:
 
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
-                 slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=(), swing=(4.0, 4.0)):
+                 slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=(), swing=(4.0, 4.0), yaw_stop=2.0):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -53,6 +53,7 @@ class Ship:
         self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
         self.falls, self.rocking = falls, None  # orders after which she rocks and falls until told Up; for how long now
         self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
+        self.yaw_stop = yaw_stop  # how fast she takes up a yaw rate and loses it
         self.swing = swing  # how hard she is turned to the angle she holds, and how much of the swing is taken off
         self.power, self.vertical = True, "FULL"
 
@@ -77,7 +78,7 @@ class Ship:
             if axis == 1:
                 if self.told in turn and turn[self.told][0] == 1:
                     wanted = self.yaw * turn[self.told][1]
-                self.w[1] += (wanted - self.w[1]) * 2.0 * dt
+                self.w[1] += (wanted - self.w[1]) * self.yaw_stop * dt
             else:
                 if self.told in turn and turn[self.told][0] == axis:
                     wanted = math.radians(self.tilt) * turn[self.told][1]
@@ -594,8 +595,14 @@ class ComparingTwoRecordings(unittest.TestCase):
 
     def test_a_ship_that_comes_level_later_after_a_turn(self):
         found = self.differences(fleet(swinging())[0])
-        self.assertIn(("space", "roll_left.all_stop_lean"), found)
-        self.assertRegex(str(found[("space", "roll_left.all_stop_lean")]), r"0\.\d+ -> 1[0-9]\.\d+ deg ")
+        # The turns after it begin elsewhere and cannot be compared, so the first one that leaves her leaning must say so.
+        self.assertIn(("space", "pitch_up.all_stop_lean"), found)
+        self.assertRegex(str(found[("space", "pitch_up.all_stop_lean")]), r"0\.\d+ -> 1[0-9]\.\d+ deg ")
+
+    def test_a_ship_that_goes_on_turning_after_all_stop(self):
+        found = self.differences(recording(yaw_stop=0.3))
+        self.assertIn(("space", "yaw_left.all_stop_rate"), found)
+        self.assertRegex(str(found[("space", "yaw_left.all_stop_rate")]), r"0\.\d+ -> [23]\.\d+ deg/s ")
 
     def test_a_ship_that_turns_differently(self):
         found = self.differences(recording(yaw=0.22))
