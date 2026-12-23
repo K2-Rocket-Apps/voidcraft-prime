@@ -332,7 +332,8 @@ def endeavour():
 def bastion():
     spawn("bastion", 6000, 64, 40000)
     x, y, z = ships["bastion"]["at"]
-    spawn("halcyon", x + 150, y, z - 30)
+    # Within the 128 m of the watcher over the Bastion at which the engine sends a hull; she is laid 40 m on along z.
+    spawn("halcyon", x + 95, y, z - 80)
     hx, hy, hz = ships["halcyon"]["at"]
     watch(ships["bastion"]["at"])
     lit = f"camera other world:{hx + 26},{hy + 14},{hz - 24} 0,0,40 70\n"
