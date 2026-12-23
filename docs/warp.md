@@ -129,8 +129,8 @@ shader pack a version made of quads is drawn: the same blocks, edges and light, 
 loose blocks. In both, the rooms take a little of its colour all over, and not more at the windows.
 
 A viewport panel (the window most hulls have) is an opaque block: the light comes in at it, but the bore is not seen
-through it. After a login in the middle of a warp, or a change from Fast graphics, the light at the windows takes a
-second or two to be worked out and then comes on over half a second. See ADR-0171 Amendment 8.
+through it. After a login in the middle of a warp, or a change from Fast graphics, the light at the windows takes up
+to about three seconds to be worked out and then comes on over half a second. See ADR-0171 Amendment 8.
 
 ## What it looks like from outside
 

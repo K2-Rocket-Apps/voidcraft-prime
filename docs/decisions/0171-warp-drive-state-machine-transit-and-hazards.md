@@ -379,14 +379,15 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   left, two fifths under a lamp, and what is always at full brightness (screens, what glows) stays there. Then one pass
   over the opaque blocks (`warp_room`, `WarpRoomPass`) adds the bore's two colours, the light ahead and the light abeam,
   where they get in. It makes a wall's own colours brighter and adds nothing else, so the seams between lit plates stay
-  dark. Only her walls are lit by it, and only they are drawn by the light map that sinks so far: `WarpLightMap` keeps
-  two, and crew, the player's own hand, glass and seats are drawn by the other, which carries a little of the bore's two
-  colours itself. The pass, and the sinking for it, come in together over ten ticks once it is known where the light
-  gets to; until then her walls have that other map too. Where it gets to: `WindowLight` reads a box of 48 by 24 by 48
-  of her cells round the viewer a few floors a tick and spreads light in from outside through windows and open doors,
-  and from a viewscreen that shows a picture as from a window ahead, which is how the Endeavour's bridge is lit.
-  Nothing is written to any block or chunk. When the warp ends the light map is worked out as before, to the same
-  numbers.
+  dark. Hull plates are nearly black themselves, so indoors a dark colour is made brighter by more than a light one, by
+  up to about four times (`LIFT` and `DARK` in `warp_room.fsh`), or the light would hardly be seen on them. Only her
+  walls are lit by it, and only they are drawn by the light map that sinks so far: `WarpLightMap` keeps two, and crew,
+  the player's own hand, glass and seats are drawn by the other, which carries a little of the bore's two colours
+  itself. The pass, and the sinking for it, come in together over ten ticks once it is known where the light gets to;
+  until then her walls have that other map too. Where it gets to: `WindowLight` reads a box of 48 by 24 by 48 of her
+  cells round the viewer a few floors a tick and spreads light in from outside through windows and open doors, and from
+  a viewscreen that shows a picture as from a window ahead, which is how the Endeavour's bridge is lit. Nothing is
+  written to any block or chunk. When the warp ends the light map is worked out as before, to the same numbers.
 - **The jump and the drop-out are seen from her deck.** Both move the hull thousands of kilometres and turn her on to
   her lane. The hull and her crew reach a client by different ways, so for a tick or two it has the one at the new place
   and the other at the old. For those frames, two seconds at the most, `AcrossTheJump` takes whoever is aboard to stand
