@@ -29,6 +29,9 @@ import org.junit.jupiter.params.provider.MethodSource;
  * The ships the crash lab loads are the ships of the game. The list below was written from another program that read
  * the same builders, before this loader was: blocks with the stone plate, stone left of the plate, size, tonnes as the
  * game weighs her now, and centre of mass. When a ship is changed on purpose, change her line with her.
+ *
+ * <p>That program left out blocks nothing can touch. They and their weight are added here by hand: 4 breach fields of
+ * 1 kg on the Bastion, and 21 flowers of 10 kg on the Tempest and 29 on the Cosco.
  */
 class LabShipsTest {
 
@@ -58,10 +61,10 @@ class LabShipsTest {
             horizon 16980 49 41x23x83 17226.800 0.472 11.048 -5.082
             concordance 147283 0 164x84x188 471867.250 -0.058 13.951 -0.047
             aeternum 166138 49 164x62x238 523315.500 0.023 31.314 -14.247
-            bastion 203415 0 80x40x190 205644.800 -0.004 19.542 -19.295
+            bastion 203415 0 80x40x190 205644.804 -0.004 19.542 -19.295
             thessaly 234695 49 60x42x240 538829.300 -0.001 16.857 -10.310
-            tempest 243758 49 134x86x259 250901.855 -0.102 51.214 58.987
-            cosco 1180293 49 266x157x523 1200569.735 -0.071 101.411 120.997
+            tempest 243758 49 134x86x259 250902.065 -0.102 51.214 58.987
+            cosco 1180293 49 266x157x523 1200570.025 -0.071 101.411 120.997
             """;
 
     static Stream<String> small() {
