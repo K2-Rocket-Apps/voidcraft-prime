@@ -12,6 +12,8 @@ public final class WarpRoomLight {
     private static final float LAMPLIT = .60f;
     /** How far what is left leans to the bore's own colour. */
     private static final float LEAN = .30f;
+    /** How much of the light the warp took the bore's own may give back, where no pass paints it into the rooms. */
+    private static final float CARRIED = .42f;
     /** The hold a charge reaches: the lights sink a little as the walls are placed, and fail in the spin-up. */
     private static final float CHARGED = .60f;
     /** Light map rows from here up are full brightness: screens, what glows, items in a menu. */
@@ -67,12 +69,17 @@ public final class WarpRoomLight {
         }
         float left = left(frame, block);
         float strongest = Math.max(1e-3f, Math.max(frame.abeam[0], Math.max(frame.abeam[1], frame.abeam[2])));
-        float lean = hold * LEAN * (1 - block / 30f);
+        float lean = painted ? hold * LEAN * (1 - block / 30f) : 0;
         int answer = colour & 0xFF000000;
         for (int channel = 0; channel < 3; channel++) {
             // The bore's colour as the screen shows it, and never darker than half: a room stays a room.
             float own = .5f + .5f * (float) Math.sqrt(frame.abeam[channel] / strongest);
-            float value = (colour >>> channel * 8 & 255) * left * (1 + (own - 1) * lean);
+            float share = left * (1 + (own - 1) * lean);
+            if (!painted) {
+                float light = Math.min(1, .6f * frame.roomAhead[channel] + .4f * frame.roomAbeam[channel]);
+                share += (1 - left) * CARRIED * (float) Math.sqrt(Math.max(0, light));
+            }
+            float value = (colour >>> channel * 8 & 255) * share;
             answer |= Math.min(255, Math.max(0, Math.round(value))) << channel * 8;
         }
         return answer;

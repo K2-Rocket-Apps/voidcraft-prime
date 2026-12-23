@@ -75,7 +75,7 @@ final class WarpRoomPass {
     }
 
     /** Whether this client draws the room light at all just now. */
-    private static boolean wanted() {
+    static boolean wanted() {
         return WarpShaders.room() != null && !SpaceVisualSettings.shaderPackActive()
                 && Minecraft.getInstance().options.graphicsMode().get() != GraphicsStatus.FAST;
     }

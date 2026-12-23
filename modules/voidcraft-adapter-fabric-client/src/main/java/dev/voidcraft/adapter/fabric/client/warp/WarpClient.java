@@ -51,6 +51,7 @@ public final class WarpClient {
     private static final WarpConductor CONDUCTOR = new WarpConductor();
     /** What the light map is being written from: read once at its first texel, not 256 times. */
     private static WarpConductor.Frame lightFrame = new WarpConductor.Frame();
+    private static boolean lightPainted = true;
     private static final WarpConductor.Frame NOTHING = new WarpConductor.Frame();
     private static final boolean VISUALS_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.visuals"));
     private static final boolean TUNNEL_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.tunnel"));
@@ -230,8 +231,9 @@ public final class WarpClient {
     public static int lightTexel(int block, int sky, int colour) {
         if (block == 0 && sky == 0) {
             lightFrame = frame();
+            lightPainted = WarpRoomPass.wanted();
         }
-        return WarpRoomLight.texel(colour, block, sky, lightFrame, true);
+        return WarpRoomLight.texel(colour, block, sky, lightFrame, lightPainted);
     }
 
     /**
