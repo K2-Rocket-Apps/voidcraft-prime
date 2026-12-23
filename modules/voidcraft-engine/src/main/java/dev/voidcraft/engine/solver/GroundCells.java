@@ -152,7 +152,16 @@ final class GroundCells implements CellGrid {
      * @param packed how many cells above it are packed into it
      */
     Strength strength(int x, int y, int z, int row, boolean down, int packed) {
-        return materials.strength[row];
+        Strength own = materials.strength[row];
+        if (!down || !soft(row)) {
+            return own;
+        }
+        int sides = (full(x - 1, y, z) ? 1 : 0) + (full(x + 1, y, z) ? 1 : 0) + (full(x, y, z - 1) ? 1 : 0)
+                + (full(x, y, z + 1) ? 1 : 0);
+        boolean stands = full(x, y - 1, z);
+        // A lone block that stands on something is not nothing: it takes what one side would carry.
+        return sides == 4 && stands ? own.times(1.0 + packed, materials.rock)
+                : own.hung(stands ? Math.max(1, sides) : sides);
     }
 
     /** Whether a block is soil, sand or the like: ground that holds less than rock. */

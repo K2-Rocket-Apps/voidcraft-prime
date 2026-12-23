@@ -130,7 +130,7 @@ class SeveralThreadsTest {
             EngineRegion region = new EngineRegion(threads(workers), TABLE, new Soil(), List.of());
             List<List<Object>> run = new ArrayList<>();
             long changes = 0;
-            for (int round = 0; round < 10; round++) {
+            for (int round = 0; round < 12; round++) {
                 region.view().bodies().keySet().forEach(region::remove);
                 addCrashes(region, 1 + 1_000L * round, 0);
                 for (int tick = 0; tick < 10; tick++) {

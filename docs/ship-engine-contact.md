@@ -179,6 +179,22 @@ into a wall counts for the one who set her spinning.
 
 The speeds are those of the region. A region that flies along with two ships would give another answer about who drove.
 
+## Soil
+
+Soil, sand and everything else in the ground that holds less than rock gets harder as it is packed. When it is pushed
+within 45 degrees of straight down, a cell holds its row `1 + n` times: its push, its crush work, its tear work and its
+shear. `n` is how many cells right above it this crash group has broken or pushed in already. It never holds more than
+the row of stone in the ground. So a small ship digs a little, and a big one comes to a stop as well.
+
+That takes soil or rubble on all four sides and below. Where somebody else dug, or where there is a cave below, a cell
+holds only what the sides it has carry by shear, and it gives after one block. A lone block that stands on something
+holds what one side would. Pushed from the side, soil always holds its plain row.
+
+`n` belongs to the group: a ship that comes down in the hole of somebody else starts at 0. The count is kept with each
+cell (`GroundCells.Damage.packed`), and `GroundCells.strength` is the one place that asks for it.
+
+Broken ground has weight. The body that breaks it brings it to its own speed in the same step (line `BROKEN_GROUND`).
+
 ## Lying still
 
 A body goes to rest (`Activity.RESTING`) when it lies on something solid and no corner of it has come further than 1 mm
@@ -318,6 +334,7 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | Work a crash did beyond its share, world blocks still to write, steps since anything changed, and which bodies are one crash | `WorkShares` | plain |
 | How many contacts two bodies have had | `ContactBook` | plain |
 | Steps in which a body has not moved, and how far it crept in them | `EngineBody` | plain |
+| How many cells above a broken or pushed in cell of the ground were packed into it | `GroundCells.Damage` | plain |
 | Whether a body rests, and what pushed it when it went to rest | `EngineBody`, `EngineRegion` | plain, directions |
 | Where a body began to coast and how it moved then, the middle it turns round and its speed, the steps since, and the steps to the next look | `EngineBody.coast` | point, turn, directions, plain |
 | The ground cells a body stands on, and steps since it last touched each | `Stands` | cells of the ground |
