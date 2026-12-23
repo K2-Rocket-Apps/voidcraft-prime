@@ -1,0 +1,147 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import dev.voidcraft.adapter.fabric.client.terrain.TerrainLodPass;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.opengl.GL11;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for the warp beside distant terrain, and for whoever stepped off (ADR-0171). It is never
+ * part of the mod: it lives in {@code verification/warp-visuals/} as a {@code .java.txt}, and {@code ground.py} copies
+ * it in for the compile and removes it before anything is launched.
+ *
+ * <p>Distant terrain is drawn in a player's own world alone, so this one makes that world: singleplayer, hills, always
+ * the same seed. It types the commands the script gives it, says what the distant terrain drew in the last frame and
+ * how far that frame could see, writes down every sound of the warp the moment it starts, and says which still sound.
+ *
+ * <p>Control file lines are {@code <sequence> <verb> [args...]}, once each, in order:
+ *
+ * <pre>
+ *   command words...   a command typed by the player, with no slash
+ *   terrain tag        what the distant terrain drew, and the far plane of the frame
+ *   sounds tag         the warp's sounds that sound now
+ * </pre>
+ */
+public final class WarpGroundWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-ground-witness");
+    private static final String TAG = "GROUND-WITNESS";
+    private static final List<SoundInstance> HEARD = new ArrayList<>();
+    private static boolean made;
+    private static boolean joined;
+    private static long done;
+    private static float far;
+
+    private WarpGroundWitness() {
+    }
+
+    /** Called from VoidcraftClientBootstrap.onInitializeClient while the harness is installed. */
+    public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(WarpGroundWitness::tick);
+        WorldRenderEvents.END.register(context -> {
+            far = context.projectionMatrix().perspectiveFar();
+            int error = GL11.glGetError();
+            if (error != 0) {
+                LOGGER.info("{} GLERROR {}", TAG, error);
+            }
+        });
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.level == null || client.player == null) {
+            if (!made && client.screen instanceof TitleScreen) {
+                made = true;
+                client.createWorldOpenFlows().createFreshLevel("warp-ground",
+                        new LevelSettings("warp-ground", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                                new GameRules(), WorldDataConfiguration.DEFAULT),
+                        new WorldOptions(151L, false, false),
+                        registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                                .getOrThrow(WorldPresets.NORMAL).createWorldDimensions());
+            }
+            return;
+        }
+        if (!joined) {
+            joined = true;
+            client.getSoundManager().addListener((sound, events) -> {
+                String path = sound.getLocation().getPath();
+                if (path.startsWith("combat.warp_")) {
+                    HEARD.add(sound);
+                    LOGGER.info("{} SOUND {} {}", TAG, path, sound.isRelative() ? "inside" : "outside");
+                }
+            });
+            LOGGER.info("{} IN THE WORLD", TAG);
+        }
+        Path file = client.gameDirectory.toPath().resolve("ground-control.txt");
+        try {
+            if (!Files.isRegularFile(file)) {
+                return;
+            }
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                String[] parts = line.trim().split(" ", 3);
+                if (parts.length < 3 || Long.parseLong(parts[0]) <= done) {
+                    continue;
+                }
+                done = Long.parseLong(parts[0]);
+                String answer;
+                try {
+                    answer = execute(client, parts[1], parts[2]);
+                } catch (ReflectiveOperationException | RuntimeException failed) {
+                    answer = "FAILED " + failed;
+                }
+                LOGGER.info("{} {} {} {} -> {}", TAG, done, parts[1], parts[2], answer);
+            }
+        } catch (IOException | NumberFormatException ignored) {
+            // A half-written file is read again on the next tick.
+        }
+    }
+
+    private static String execute(Minecraft client, String verb, String rest) throws ReflectiveOperationException {
+        switch (verb) {
+            case "command":
+                client.player.connection.sendCommand(rest);
+                return "sent";
+            case "terrain": {
+                Object pass = field(null, "PASS");
+                return String.format(Locale.ROOT, "TERRAIN reading=%s tiles=%d waiting=%d far=%.0f dimension=%s",
+                        field(pass, "source") != null, ((Collection<?>) field(pass, "visible")).size(),
+                        ((Map<?, ?>) field(pass, "pending")).size(), far, client.level.dimension().location());
+            }
+            case "sounds":
+                return "SOUNDING " + HEARD.stream().filter(client.getSoundManager()::isActive)
+                        .map(sound -> sound.getLocation().getPath() + (sound.isRelative() ? "=inside" : "=outside"))
+                        .collect(Collectors.joining(",", "[", "]"));
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    private static Object field(Object pass, String name) throws ReflectiveOperationException {
+        Field field = TerrainLodPass.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(pass);
+    }
+}
