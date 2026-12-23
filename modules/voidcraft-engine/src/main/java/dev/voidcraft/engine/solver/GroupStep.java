@@ -201,7 +201,7 @@ final class GroupStep {
     boolean idle() {
         List<Mover> bodies = bodies();
         return bodies.size() == 1 && !bodies.get(0).gone && breakup.pieces.isEmpty() && breakup.debris.isEmpty()
-                && pairs.stream().allMatch(pair -> pair.contact == null);
+                && marked.isEmpty() && pairs.stream().allMatch(pair -> pair.contact == null);
     }
 
     /** What the step changed in the cells of the bodies and of the ground, and the debris. */
