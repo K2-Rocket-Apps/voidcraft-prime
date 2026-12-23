@@ -66,9 +66,9 @@ import org.joml.primitives.AABBi;
  * it names has all mixins in it.
  *
  * <p>No server or client runs. The worlds, the server and the renderer are the real classes, made without their
- * constructors and given only what the asked method reads; what a method would do to a screen or a player it reaches
- * instead as a {@link Reached}. The one ship is a stand-in for Valkyrien Skies' own ship list, whose blocks lie in the
- * shipyard and are drawn at the height each question gives.
+ * constructors and given only what the asked method reads. A method that gets as far as drawing throws {@link Reached}.
+ * The one ship is a stand-in in Valkyrien Skies' own ship list: her blocks lie in the shipyard, and each question puts
+ * her at a height.
  */
 public final class WovenWeather {
 
