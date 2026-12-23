@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class ChunkUnloadPaceTest {
 
     /** At the 0.4 to 1 ms a chunk takes to save, this many are 13 to 32 ms. */
-    private static final int MOST_SAVED_IN_A_LATE_TICK = 32;
+    static final int MOST_SAVED_IN_A_LATE_TICK = 32;
 
     /** How long a match lasts from its first ship to its reset, in the run that stalled. */
     private static final int MATCH_TICKS = 740;
@@ -89,6 +89,20 @@ class ChunkUnloadPaceTest {
     }
 
     @Test
+    @DisplayName("2,000 chunks still being made and finished ones behind them, on a server that is always late: the"
+            + " finished ones are saved as if they were alone")
+    void chunksStillBeingMadeDoNotStopTheOthers() {
+        Unloads alone = new Unloads();
+        unloads.beingMade(2_000);
+        for (int tick = 0; tick < 1_000; tick++) {
+            late(tick == 0 ? 10_000 : 0);
+            alone.tick(tick == 0 ? 10_000 : 0, 0);
+            assertEquals(alone.saved, unloads.saved, "saved by late tick " + tick);
+        }
+        assertTrue(worst <= 50, "chunks saved in one late tick: " + worst);
+    }
+
+    @Test
     @DisplayName("a server that is always behind saves what waits in the end, and faster the more there is")
     void anOverloadedServerStillSaves() {
         late(10_000);
@@ -123,7 +137,8 @@ class ChunkUnloadPaceTest {
     }
 
     /** The game's rule for a tick, {@code ChunkMap.processUnloads}, with {@link ChunkUnloadPace} asked where it is. */
-    private static final class Unloads {
+    static final class Unloads {
+        private final ChunkUnloadPace pace = new ChunkUnloadPace();
         /** Chunks nobody holds that are not queued yet; the game's own set of them has the same name. */
         private int toDrop;
         /** The queue of saves, each true while its chunk still waits for it. Oldest first. */
@@ -131,6 +146,11 @@ class ChunkUnloadPaceTest {
         /** Chunks that wait for their save; {@code pendingUnloads}. One that is wanted back leaves its save behind. */
         private int chunks;
         private int saved;
+
+        /** So many chunks that are still being made have been taken up. Such a chunk has no save till it is made. */
+        private void beingMade(int count) {
+            chunks += count;
+        }
 
         /** Somebody wants the last so many chunks back that were queued. */
         private void wantedBack(int count) {
@@ -143,18 +163,24 @@ class ChunkUnloadPaceTest {
             chunks -= count;
         }
 
+        int queued() {
+            return saves.size();
+        }
+
+        int saved() {
+            return saved;
+        }
+
         /** @param time how many chunks there is time to save this tick, none if it started late */
-        private void tick(int lost, int time) {
+        void tick(int lost, int time) {
             toDrop += lost;
-            int takenBack = ChunkUnloadPace.forChunksTakenBack(saves.size(), chunks);
-            for (int i = 0; ChunkUnloadPace.room(chunks + takenBack) > 0 && toDrop > 0
-                    && (time > 0 || i < 200 || toDrop > 2_000); i++) {
+            pace.startTick(saves.size(), chunks);
+            for (int i = 0; toDrop > 0 && pace.hasRoom(chunks) && (time > 0 || i < 200 || toDrop > 2_000); i++) {
                 toDrop--;
                 chunks++;
                 saves.addLast(true);
             }
-            int must = Math.max(Math.max(0, saves.size() - 2_000),
-                    ChunkUnloadPace.savedWhateverTheTime(chunks + takenBack, toDrop));
+            int must = Math.max(Math.max(0, saves.size() - 2_000), pace.savedWhateverTheTime(chunks, toDrop));
             for (int now = Math.min(saves.size(), Math.max(time, must)); now > 0; now--) {
                 if (saves.removeFirst()) {
                     chunks--;

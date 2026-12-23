@@ -35,6 +35,7 @@
     "voidcraft.seat.mixins.json",
     "voidcraft.appearance.mixins.json",
     "voidcraft.gravity.mixins.json",
+    "voidcraft.unload-pace.mixins.json",
     {
       "config": "voidcraft.client.mixins.json",
       "environment": "client"
