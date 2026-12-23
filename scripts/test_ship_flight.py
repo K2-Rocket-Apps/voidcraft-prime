@@ -1363,6 +1363,25 @@ class TheRecorder(unittest.TestCase):
         self.assertEqual(1, len(hers["values"]))
         self.assertGreater(hers["tolerance"], 0.01)
 
+    def test_a_single_new_flight_is_written_with_the_baselines_scatter_to_be_compared_with_it(self):
+        record = load("ship-flight-baseline")
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as said:
+            old, new = pathlib.Path(folder, "old"), pathlib.Path(folder, "new")
+            for run, scatter in enumerate((0.99, 1.0, 1.01, 1.0, 0.99, 1.01), 1):
+                record.keep(old, flight.read_log(fly(Ship(accel=4.0 * scatter), run=run)))
+            record.keep(new, flight.read_log(fly(Ship(accel=4.02), run=7)))
+            record.write(old)
+            before = (old / "endeavour.json").read_bytes()
+            with unittest.mock.patch.object(sys, "argv", ["", "write", "--out", str(new), "--scatter", str(old)]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    code = record.main()
+                except SystemExit as bad:
+                    code = bad.code
+            self.assertEqual(0, code, said.getvalue())
+            self.assertEqual(before, (old / "endeavour.json").read_bytes())
+            self.assertEqual([], flight.compare(*(flight.load(each / "endeavour.json") for each in (old, new))))
+
     def test_a_flight_that_cannot_be_used_does_not_cost_the_others(self):
         record = load("ship-flight-baseline")
         flown = [*flight.read_log(fly(Ship("halcyon"))), *flight.read_log(fly(Ship(), steps_per_tick=2, every=3))]
