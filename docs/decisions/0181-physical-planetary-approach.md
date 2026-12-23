@@ -97,7 +97,10 @@ transfer itself follows ADR-0163's stages unchanged, gated on the physics:
    the hull coasts) lasts at most about 0.6 s.
 3. READY passes only when she is physically inside the capture volume. If the crossing slips past
    `READY_WAIT_TICKS` (60), or is lost for `LOST_TICKS` (40), the transfer is cancelled before the move, cleanly, and the
-   approach is re-armed and the interception re-engaged.
+   approach is re-armed and the interception re-engaged under whichever token holds her Helm now (the course keeper's
+   handover changes it). If nobody holds the Helm then (the fence ended the lease), or the crew had let go of the
+   interception themselves, the entry ends `MISSED` by name rather than leaving her drifting with nobody flying.
+   While armed and not yet fenced she keeps flying the aim.
 4. The move places her by `PlanetTransforms.captureAssisted` at her actual pose on the capture line: her position, her
    attitude to the local vertical, and her own velocity rotated into the chart. Crew, passengers, cargo and systems
    cross exactly as ADR-0163 and ADR-0170 D4 already guarantee, and are judged by the same census and digests.
@@ -107,13 +110,17 @@ horizon plus 600 ticks, and `SHIP_DESTROYED`, `SHIP_NOT_ACTIVE` or `WRONG_DIMENS
 it, and lets go of the autopilot. A manual stick input keeps the approach (its status reads `MANUAL`) and the pilot can
 fly it by hand or press ENTER ORBIT again to hand it back to the autopilot; pressing it for another body is `BUSY`.
 
+A landing target (`/helm orbit enter <face> <u> <v>`) is still checked against the chart, but is not used: she arrives
+where she crosses the capture line, and the accept is logged saying so. An accepted answer replayed from the desk after
+its approach ended engages nothing.
+
 ### D6. Warp arrival uses the same approach
 
 An in-system jump to a body bound to a surface world drops out on the body's predicted track ahead of it, at the larger
-of the chart's arrival distance (0.9 of `arrival_radius_m`) and the capture radius plus
-`max(2 km, 20 s of the body's travel)`. For Earth that is the chart's 180 km; for Mars 117 km; for Luna about 35 km
-instead of the chart's 7.2 km, because Luna's capture line is only 1.3 km out and closes at up to 1.7 km/s, and 7.2 km
-would leave about 3.5 s to arm and fence. The orbit entry the arrival hook asks for (ADR-0170 A7) is then exactly the
+of the chart's arrival distance (0.9 of `arrival_radius_m`) and the capture cube's corner distance (`sqrt(3)` times
+its inscribed radius) plus `max(2 km, 20 s of the body's travel)`, so she never drops out already inside the turning
+cube. For Earth that is about 336 km; for Luna about 37 km instead of the chart's 7.2 km, because Luna's capture line
+is only 1.3 km out and closes at up to 1.7 km/s, and 7.2 km would leave about 3.5 s to arm and fence. The orbit entry the arrival hook asks for (ADR-0170 A7) is then exactly the
 pilot's: the INTERCEPT autopilot flies it and the capture line reaches her. The one native move of the jump itself is
 warp's, unchanged.
 
@@ -131,6 +138,28 @@ per solve.
 Lumen's `ship_system_status` `planet` already read the latest transition; it now includes the approach block. No new
 action tool is added: ENTER ORBIT, cancel and the stick are the same station commands the Helm already sends and Lumen
 already sends through `ConsoleActionTool`, and the INTERCEPT mode is deliberately not orderable on its own.
+
+## Independent review
+
+One code-review agent (authorized by the owner's request) read the change and found six real defects, all fixed in the
+same pull request and re-verified by execution:
+
+1. A slipped crossing resumed the interception only under the token the order was given under, which the course
+   keeper's handover and the fence both end; she was left with nobody flying. Now it resumes under the live Helm token,
+   or ends `MISSED` (D5).
+2. Arming took the aim away, so she braked for up to 100 ticks off the crossing she armed for. Now she flies it until
+   fenced.
+3. The solver's Lipschitz rate missed the cube surface's sweep from the body's own motion across her ray (up to
+   `sqrt(3)` times the body's speed), so a step could pass a short grazing window. Now included.
+4. Warp dropped out at the inscribed radius plus the lead, which a turning cube's corner overreaches; now beyond the
+   corners (D6).
+5. A landing target was silently ignored; now logged as not used (D5).
+6. A capture begun by the developer watch left its approach to be "abandoned" on the surface; an arrival now closes
+   every approach of hers.
+
+Smaller points it raised and that were taken: an accepted answer replayed from the desk engaged an INTERCEPT with
+nothing to fly. Points not taken: the bow-only thrust estimate ignores torque balance (the solver plans with half of
+it, `PLANNING_SHARE`); the version-2 progress codec needs matching client and server jars, as every Voidcraft wire does.
 
 ## Owner decision recorded here
 

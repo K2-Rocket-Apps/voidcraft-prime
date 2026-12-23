@@ -802,7 +802,10 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         } else {
             releaseBackoff.put(done.ship, tick.tick() + RELEASE_BACKOFF_TICKS);
         }
-        Approach flown = done.approach ? approaches.get(done.ship) : null;
+        // Any approach of hers, not only the one this transfer was armed for: a capture begun some other way (the
+        // developer watch) that arrives must not leave an approach to be "abandoned" on the surface (found by review).
+        Approach flown = done.approach || outcome == PlanetTransfer.Outcome.DESTINATION
+                ? approaches.get(done.ship) : null;
         if (flown != null && outcome != PlanetTransfer.Outcome.DESTINATION && done.rearm
                 && outcome != PlanetTransfer.Outcome.QUARANTINED) {
             // ADR-0181: the crossing slipped before the native move (she was not where her momentum said she would be
@@ -810,9 +813,14 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             flown.armed = false;
             flown.crossing = OptionalLong.empty();
             flown.solvedAt = -1;
-            boolean resumed = interception.resume(done.ship, flown.tokenId, tick);
-            interceptLog(flown, "crossing slipped (" + lastDiagnostic + "); flying the interception again"
-                    + (resumed ? "" : " by hand"));
+            if (!interception.resume(done.ship, flown.tokenId, tick)) {
+                // Nobody holds her Helm any more (the fence ended the lease), or the crew took the stick back: an
+                // entry nobody is flying is ended by name rather than left to drift until the cap.
+                endApproach(flown, Phase.REFUSED, Refusal.MISSED, "the crossing slipped (" + lastDiagnostic
+                        + ") and no one is flying the interception now; ask again from the Helm");
+                return;
+            }
+            interceptLog(flown, "crossing slipped (" + lastDiagnostic + "); flying the interception again");
             publish(done.ship, done.passengers, approachProgress(flown, "the crossing slipped: " + lastDiagnostic));
             return;
         }
@@ -934,6 +942,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     }
 
     @Override
+    public boolean approaching(ShipKey ship) {
+        return approaches.containsKey(ship);
+    }
+
+    @Override
     public void interceptEngaged(ShipKey ship, long tokenId, boolean engaged) {
         Approach flown = approaches.get(ship);
         if (flown == null) { return; }
@@ -951,7 +964,9 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      */
     public Optional<dev.voidcraft.model.helm.InterceptAim> interceptAim(ShipKey ship) {
         Approach flown = approaches.get(ship);
-        if (flown == null || flown.armed || flown.aim.isEmpty()) { return Optional.empty(); }
+        // Armed she still flies it: the fence takes the stick when it comes, and holding still for up to 100 ticks
+        // would brake her off the crossing she armed for.
+        if (flown == null || flown.aim.isEmpty()) { return Optional.empty(); }
         return Optional.of(new dev.voidcraft.model.helm.InterceptAim(flown.aim.orElseThrow(),
                 PlanetIntercept.INTERCEPT_CRUISE_METRES_PER_SECOND));
     }
@@ -1112,7 +1127,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
     }
 
-    /** Begins the crossing's transfer, when the slot is free; she keeps flying until her hull is fenced. */
+    /** Begins the crossing's transfer, when the slot is free; she keeps flying it until her hull is fenced. */
     private void arm(Approach flown, ShipHandle handle, TickStamp tick) {
         if (transfer != null || allocationToken != 0 || quarantined || !journal.usable() || haltRequested) { return; }
         if (heldForCrew(flown.ship)) { return; }
@@ -2411,7 +2426,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 Approach started = new Approach(ship, binding, ask, number, now.tick(),
                         facts.intercept().orElseThrow());
                 approaches.put(ship, started);
-                interceptLog(started, "accepted for " + ask.requester());
+                interceptLog(started, "accepted for " + ask.requester() + ask.target().map(t -> "; the landing target "
+                        + t + " is not used: she arrives where she crosses the capture line (ADR-0181)").orElse(""));
                 publish(ship, List.of(), approachProgress(started, "interception plotted"));
                 remember(ask, answer);
                 return answer;

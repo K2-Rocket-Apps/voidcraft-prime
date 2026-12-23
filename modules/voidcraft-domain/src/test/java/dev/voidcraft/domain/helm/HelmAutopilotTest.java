@@ -343,10 +343,31 @@ class HelmAutopilotTest {
         assertTrue(helm.intentOf(key).rotation().y() < 0.0, "turning to starboard: " + helm.intentOf(key));
     }
 
+    @Test
+    @DisplayName("ADR-0181 review: a slipped crossing resumes under whoever holds the Helm now (the course keeper's"
+            + " handover changes the token), and not at all while nobody holds it")
+    void aSlippedCrossingResumesUnderTheLiveToken() {
+        ControlToken first = grant(1L);
+        intercept = Optional.of(new InterceptAim(new WorldPoint(1000, 70, 2600), 100.0));
+        order(first, AutopilotOrder.INTERCEPT, Optional.empty());
+        solve();
+        commands.revoke(HelmCommandOrigin.SERVER, ship, tick).orElseThrow();
+        assertEquals(Optional.of(AutopilotRelease.CONTROL_LOST), helm.autopilotOf(key).lastRelease());
+        assertFalse(helm.resumeIntercept(key, first.id(), tick), "nobody holds her Helm: nothing to fly it under");
+        ControlToken keeper = grant(2L);
+        assertTrue(helm.resumeIntercept(key, first.id(), tick), "the keeper's new lease flies it on");
+        solve();
+        assertEquals(AutopilotMode.INTERCEPT, helm.autopilotOf(key).mode());
+        assertEquals(AutopilotStatus.EN_ROUTE, helm.autopilotOf(key).status());
+        press(keeper, key(new ModelVector(0, 0, 1), false));
+        solve();
+        assertFalse(helm.resumeIntercept(key, keeper.id(), tick), "a pilot who took the stick keeps it");
+    }
+
     /** One ship, always active, at a position the test moves. */
     @Test
     @DisplayName("ADR-0181: INTERCEPT flies the planet runtime's aim at its cruise, holds with no aim, and a manual key"
-            + " or the end of the entry lets go; a resume re-engages only under the same live token")
+            + " or the end of the entry lets go; a resume re-engages only when the entry was not let go of")
     void interceptFliesTheSolvedAimAndLetsGo() {
         ControlToken token = grant(1L);
         intercept = Optional.of(new InterceptAim(new WorldPoint(1000, 70, 2600), 100.0));
@@ -365,8 +386,8 @@ class HelmAutopilotTest {
         assertTrue(helm.releaseIntercept(key, tick));
         assertFalse(helm.autopilotOf(key).engaged());
         assertFalse(helm.releaseIntercept(key, tick), "nothing left to release");
-        assertFalse(helm.resumeIntercept(key, token.id() + 1, tick), "a different token is not hers");
-        assertTrue(helm.resumeIntercept(key, token.id(), tick));
+        assertFalse(helm.resumeIntercept(key, token.id(), tick), "an entry the runtime ended is not taken up again");
+        order(token, AutopilotOrder.INTERCEPT, Optional.empty());
         assertEquals(AutopilotMode.INTERCEPT, helm.autopilotOf(key).mode());
 
         press(token, key(new ModelVector(0, 0, 1), false));

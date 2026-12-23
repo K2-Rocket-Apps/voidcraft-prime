@@ -192,10 +192,13 @@ public final class PlanetIntercept {
         double cruise = capability.cruiseMetresPerSecond();
         double radius = captureRadius(binding);
         double depth = Math.min(AIM_SHARE * radius, AIM_DEPTH_METRES);
-        // The gap shrinks no faster than the body moves, she flies, and the spinning cube's surface sweeps along her
-        // ray: H / |u|max changes by at most H |du| / |u|max^2, and |u|max is never under 1 / sqrt(3).
+        // The gap shrinks no faster than the body moves, she flies, and the cube's surface sweeps along her ray.
+        // That surface stands at H / |u|max for the body-frame direction u of her ray, which changes by at most
+        // H |du| / |u|max^2 (|u|max is never under 1 / sqrt(3)); u turns with the spin (|du| <= w dt) and as the
+        // centre moves across her ray (|du| <= v dt / range, with H / |u|max <= range and <= sqrt(3) H): at most
+        // 3 H w plus sqrt(3) v. Found by independent review: the second term was missing.
         double spin = SURFACE_SWEEP * radius * body.angularVelocity().length();
-        double rate = Math.max(1e-3, track.speedBound() + cruise + spin);
+        double rate = Math.max(1e-3, track.speedBound() * (1 + Math.sqrt(3)) + cruise + spin);
         double speed = velocity.length();
         long tick = now;
         for (int evaluations = 0; evaluations < MAX_EVALUATIONS && tick - now <= HORIZON_TICKS; evaluations++) {

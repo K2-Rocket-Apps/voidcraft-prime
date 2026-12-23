@@ -73,7 +73,8 @@ public final class PlanetTransitionHandler implements StationCommandHandler {
         var answer = runtime.orElseThrow().request(new PlanetTransitionRequests.Ask(envelope.ship(), payload.intent(),
                 payload.body(), payload.target(), String.valueOf(command.session().actor()), key, command.tick()));
         if (answer.accepted()) {
-            if (payload.intent() == PlanetTransition.Intent.ENTER_ORBIT && helm.isPresent()) {
+            if (payload.intent() == PlanetTransition.Intent.ENTER_ORBIT && helm.isPresent()
+                    && runtime.orElseThrow().approaching(envelope.ship().ship())) {
                 // ADR-0181: the orbit is entered by flying there. The interception autopilot moves the stick under this
                 // seat's own lease, as a nav.set_autopilot from it would; a lease that does not hold flight control
                 // leaves the pilot to fly the solved course by hand, and the crossing still happens if she gets there.

@@ -66,10 +66,12 @@ def judge_body(body: str, rig: list[str], server: list[str], clients: dict[str, 
     request = next((l for l in lines if l.startswith("REQUEST ")), "")
     check("accepted" in request.lower() and "refused" not in request.lower(),
           f"{body}: ENTER ORBIT accepted from the Helm seat", request[8:260])
+    key = "sol/earth" if body == "earth" else f"sol/{'earth/' if body == 'luna' else ''}{body}"
+    check(f"enter-orbit {key} " in request, f"{body}: the request named {key}, not another body", request[8:200])
 
     # Every solve the server made for her during the approach.
     solves = [m for l in server if (m := re.search(
-        rf"PLANET-INTERCEPT ship={ship} body=\S+ verdict=(\w+) boundaryM=(-?\d+) closingMps=(-?\d+) "
+        rf"PLANET-INTERCEPT ship={ship} body={re.escape(key)} verdict=(\w+) boundaryM=(-?\d+) closingMps=(-?\d+) "
         rf"relativeMps=(-?\d+) etaS=(-?\d+) accel=([0-9.]+) aim=\S+ flying=(\w+) at=(\S+) speedMps=([0-9.]+) "
         rf"bodyAt=(\S+)", l))]
     check(len(solves) >= 5, f"{body}: the interception was re-solved as the body moved", f"{len(solves)} solves")
@@ -114,12 +116,20 @@ def judge_body(body: str, rig: list[str], server: list[str], clients: dict[str, 
     arrived = next((w for w in wheres if w[2] != "voidcraft:space"), None)
     check(arrived is not None and arrived[2] == SURFACE[body], f"{body}: she arrived in {SURFACE[body]}",
           arrived[2] if arrived else "never left space")
-    captured = [m for m in solves if int(m.group(2)) <= 0]
-    near = min(boundaries)
-    check(near <= 1_500, f"{body}: the handoff happened at the capture line",
-          f"closest solve {near} m from it")
-    moves = [l for l in server if re.search(r"native move", l) and f"ship {ship}" in l]
-    check(len(moves) <= 1, f"{body}: one native move", f"{len(moves)} logged")
+    # Moved inside the capture line (not before it), from where she was: her arrival chart height is under the
+    # capture height, and above the low-orbit line, by no more than the body's sweep in the transfer's own time.
+    radius = next((float(m.group(1)) for l in server if (m := re.search(
+        rf"autobind: {'Earth' if body == 'earth' else body} bound: revision \d+, half-extent (\d+) m", l))), 0.0)
+    capture = 46_400 * radius / 145_000
+    low = 23_200 * radius / 145_000
+    cost = next((m for l in server if (m := re.search(r"PLANET-COST transfer=\d+ direction=DESCEND "
+                                                    r"outcome=DESTINATION admitToInvokeTicks=(\d+)", l))), None)
+    height = arrived[1][1] - 64 if arrived else -1.0
+    check(low < height <= capture, f"{body}: handed over inside the capture line, from her own pose",
+          f"chart height {height:.0f} m against a capture line at {capture:.0f} m"
+          + (f", {cost.group(1)} ticks from admission to the native move" if cost else ""))
+    moves = [l for l in server if "planet native transfer ship=ship#" + str(ship) + " " in l]
+    check(len(moves) == 1, f"{body}: one native move", f"{len(moves)} logged")
     crew = next((l for l in lines if l.startswith(f"CREW {body}-arrived")), "")
     check(f"dim={SURFACE[body]}" in crew, f"{body}: her crew arrived with her", crew[5:200])
     before = next((l for l in lines if l.startswith(f"INVENTORY {body}-before")), "x")

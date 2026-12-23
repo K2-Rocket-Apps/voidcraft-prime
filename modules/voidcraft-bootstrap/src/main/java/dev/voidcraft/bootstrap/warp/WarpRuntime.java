@@ -2277,8 +2277,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         java.util.OptionalDouble capture = captureRadius.apply(leg.to());
         double speed = later.map(l -> Math.hypot(l.x() - now.get().x(), l.z() - now.get().z())).orElse(0.0);
         if (capture.isPresent()) {
-            // ADR-0181: outside the capture line, on the body's own predicted track, so it sweeps over her.
-            distance = Math.max(distance, capture.getAsDouble()
+            // ADR-0181: outside the capture line, on the body's own predicted track, so it sweeps over her. The line
+            // is a turning cube whose corners stand sqrt(3) times its inscribed radius from the centre: beyond them
+            // she cannot drop out already inside it, whichever way the body has turned (found by review).
+            distance = Math.max(distance, capture.getAsDouble() * Math.sqrt(3)
                     + Math.max(CAPTURE_LEAD_METRES, CAPTURE_LEAD_SECONDS * speed));
             if (speed > 1e-3) {
                 long ahead = Math.round(distance / speed * 20);

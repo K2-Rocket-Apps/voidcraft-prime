@@ -727,25 +727,31 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
     }
 
     /**
-     * Re-engages a planetary interception under the control token the pilot ordered it under (ADR-0181), after a
-     * crossing that was prepared and then not made gave her the stick back. Only that same live token: a pilot who
-     * has since taken the Helm, or a pilot who took the stick back by hand, keeps it.
+     * Re-engages a planetary interception (ADR-0181) after a crossing that was prepared and then not made gave her the
+     * stick back, under whichever token holds her Helm now: the course keeper's handover and a re-seated pilot both
+     * change the token, and the order was the crew's. Not when nobody holds the Helm, and not when the crew let go of
+     * the interception themselves (a key, All Stop, an emergency stop or switching it off): their stick is theirs.
      *
      * @param ship the ship
-     * @param tokenId the token the orbit entry was ordered under
+     * @param tokenId the token the orbit entry was ordered under, for the journal only
      * @param tick the tick
      * @return whether it is engaged now
      */
     public boolean resumeIntercept(ShipKey ship, long tokenId, TickStamp tick) {
         Objects.requireNonNull(ship, "ship");
         Session session = sessions.get(ship);
-        if (session == null || session.token.isEmpty() || session.token.get().id() != tokenId) {
+        if (session == null || session.token.isEmpty()) {
             return false;
         }
         if (session.autopilot.isPresent()) {
             return session.autopilot.get().order().mode() == AutopilotMode.INTERCEPT;
         }
-        session.autopilot = Optional.of(new AutopilotRun(AutopilotOrder.INTERCEPT, tokenId, Optional.empty()));
+        if (session.lastRelease.filter(cause -> cause != AutopilotRelease.CONTROL_LOST
+                && cause != AutopilotRelease.SHIP_UNLOADED).isPresent()) {
+            return false;
+        }
+        long live = session.token.get().id();
+        session.autopilot = Optional.of(new AutopilotRun(AutopilotOrder.INTERCEPT, live, Optional.empty()));
         session.lockedHeading = Optional.empty();
         session.intent = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
                 Optional.empty(), 0.0, AssistFlags.HOVER, false);

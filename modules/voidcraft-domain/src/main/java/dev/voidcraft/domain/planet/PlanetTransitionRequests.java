@@ -68,4 +68,15 @@ public interface PlanetTransitionRequests {
      * @param engaged whether the interception autopilot took the stick
      */
     default void interceptEngaged(dev.voidcraft.model.ship.ShipKey ship, long tokenId, boolean engaged) { }
+
+    /**
+     * ADR-0181: whether the ship has an orbit entry being flown now. An accepted answer replayed from the desk after
+     * its approach ended has none, and engages no interception (it would hold her on nothing).
+     *
+     * @param ship the ship
+     * @return whether an approach is in hand
+     */
+    default boolean approaching(dev.voidcraft.model.ship.ShipKey ship) {
+        return true;
+    }
 }

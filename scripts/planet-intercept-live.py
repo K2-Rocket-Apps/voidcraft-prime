@@ -210,10 +210,12 @@ def main() -> int:
         time.sleep(4)
         return bool(found and found.group(0).startswith("ahead:"))
 
-    def request(ship: Ship, label: str) -> str:
+    def request(ship: Ship, label: str, body: str = "earth") -> str:
         mark = server.mark()
-        submitted = reply(f"voidcraftdev planet request {ship.number} enter-orbit", r"ACCEPTED .*|refused.*|planet: .*",
-                          20)
+        # The body is named on every request: without it the command means Earth (found live: Luna's first run asked
+        # for Earth and flew towards it).
+        submitted = reply(f"voidcraftdev planet request {ship.number} enter-orbit body={body}",
+                          r"ACCEPTED .*|refused.*|planet: .*", 20)
         answered = server.wait(r"PLANET-REQUEST .*", 30, mark)
         text = answered.group(0) if answered else "no answer"
         record(f"REQUEST {label} submit={submitted.group(0)[:160] if submitted else 'no reply'} answer={text[:300]}")
@@ -324,6 +326,8 @@ def main() -> int:
                 ship = spawn(BASE_X + i * 600)
                 if not ship:
                     return 2
+                server.send("clear PlanetA")
+                server.send(f"give PlanetA minecraft:emerald {7 + i}")
                 server.send("gamemode spectator PlanetA")
                 if not ahead(ship, body, seconds, outside):
                     record(f"FAIL {body}: could not set her ahead")
@@ -337,7 +341,7 @@ def main() -> int:
                 power(ship, f"{body}-before")
                 flight(ship, f"{body}-before")
                 say(f"{body}-request")
-                answer = request(ship, body)
+                answer = request(ship, body, body)
                 if "accepted" not in answer.lower():
                     record(f"FAIL {body}: the entry was not accepted")
                     continue
