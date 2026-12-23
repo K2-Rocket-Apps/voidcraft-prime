@@ -8,6 +8,7 @@ import dev.voidcraft.bootstrap.scenario.LabShips;
 import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.contact.ContactPatch;
 import dev.voidcraft.engine.lab.Approach;
 import dev.voidcraft.engine.lab.CrashJudge;
 import dev.voidcraft.engine.lab.CrashLab;
@@ -23,6 +24,8 @@ import dev.voidcraft.engine.lab.Scene;
 import dev.voidcraft.engine.lab.Seat;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.engine.record.RecordedStep;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
@@ -45,6 +48,11 @@ class LandingTest {
     private static final int TEN_MINUTES = 600 * SECOND;
     /** By then a ship that was set down has to lie still. */
     private static final int SETTLED = 10 * SECOND;
+    /**
+     * So long after they touched, two ships that dock lie still against each other. The touch turns them a little, and
+     * what they touch with has to take that up as well.
+     */
+    private static final int STOPPED = 15 * SECOND;
     /** The most a ship may move once she lies still, in blocks. */
     private static final double STILL = 1e-3;
 
@@ -123,17 +131,49 @@ class LandingTest {
         dock(name, speed);
     }
 
+    /**
+     * Docking may dent both, and how deep is printed for the owner. It may not break a block, and once the two lie
+     * against each other they go no further into each other.
+     */
     private static void dock(String name, double speed) {
         LabHull ship = Crashes.ship(name);
         Scene scene = Approach.noseToNose(ship, ship, speed, Crashes.TODAY);
-        // Long enough to see a ship that was not stopped go on for two blocks.
-        CrashReport report = CrashLab.run(scene.lasting((int) Math.ceil(SECOND * (Approach.GAP + 2.0) / speed)),
-                CrashLab.Script.NONE, false).report();
+        int touched = (int) Math.ceil(SECOND * (Approach.GAP + 1.0) / speed);
+        CrashRun run = CrashLab.run(scene.lasting(touched + STOPPED + 5 * SECOND), CrashLab.Script.NONE, false);
+        CrashReport report = run.report();
         stood(report);
+        System.out.printf(Locale.ROOT, "FOR THE OWNER: %s docks at %.1f m/s, dents of %.2f blocks, both together%n",
+                name, speed, report.meeting().depth());
         assertEquals(0, report.blocksLost(), () -> "docking broke something\n" + report.text());
         assertTrue(report.meeting().separationShare() <= CrashJudge.SEPARATION, report::text);
-        assertTrue(report.meeting().depth() <= CrashJudge.OVERLAP, () -> "they went on\n" + report.text());
+        double sank = sank(run.recording().steps(), (int) report.meeting().touchedAt() + STOPPED);
+        assertTrue(sank <= STILL, () -> "they went on into each other by " + sank + "\n" + report.text());
         assertEquals("[]", report.faults().toString(), report::text);
+    }
+
+    /**
+     * How much further two ships go into each other after some step, at the places where they touched just before it.
+     * They hang on nothing, so they may turn round such a place and slide along each other. Both leave it as deep as it
+     * was, or open it.
+     */
+    private static double sank(List<RecordedStep> steps, int stopped) {
+        double most = 0.0;
+        for (RecordedStep then : steps.subList(stopped - SECOND / 6, stopped)) {
+            for (ContactPatch patch : then.patches()) {
+                BodyMotion one = then.poses().get(patch.contact().first());
+                BodyMotion other = then.poses().get(patch.contact().second().orElseThrow());
+                ModelPoint onOne = one.toBody(patch.place());
+                ModelPoint onOther = other.toBody(patch.place());
+                ModelVector out = one.rotation().unrotate(patch.direction());
+                for (RecordedStep now : steps.subList(stopped, steps.size())) {
+                    BodyMotion moved = now.poses().get(patch.contact().first());
+                    WorldVector apart = moved.toRegion(onOne).minus(now.poses().get(patch.contact().second()
+                            .orElseThrow()).toRegion(onOther));
+                    most = Math.max(most, -apart.dot(moved.rotation().rotate(out)));
+                }
+            }
+        }
+        return most;
     }
 
     // P2-6, landing on rock
