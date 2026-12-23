@@ -1058,10 +1058,13 @@ public final class DamageEngine implements ShipLifecycleListener {
             absorbCap = shieldImpact.orElseThrow().outcome().absorbedEnergy();
             bypassPermille = shieldImpact.orElseThrow().outcome().bypassPermille();
         }
-        // ADR-0148: what got past the shield may meet a polarized hull section or a breach field.
+        // ADR-0148: what got past the shield may meet a polarized hull section or a breach field. An environmental
+        // strike carries only what the polarized section already passed in the environmental ledger (issue #1055),
+        // so it is not drained a second time.
         Optional<dev.voidcraft.domain.hullfield.PlannedFieldImpact> fieldImpact = Optional.empty();
         int fieldCap = 0;
-        if (hullFields.isPresent() && queued.request().ingress() != DamageIngress.INTERNAL_SECONDARY) {
+        if (hullFields.isPresent() && queued.request().ingress() != DamageIngress.INTERNAL_SECONDARY
+                && queued.request().ingress() != DamageIngress.ENVIRONMENT) {
             int residual = EnergyAccount.afterShield(queued.request().energy(), absorbCap, bypassPermille).residual();
             // ADR-0149: a ray fired from inside one of her rooms passes her exterior layers by, as a charge set off
             // there does: a crewman's shot at the inside of her plating does not drain the polarization outside it.

@@ -320,7 +320,7 @@ public final class SandboxScenario implements ScenarioDefinition {
             for (String name : List.of(commandShip, DRONE)) {
                 try {
                     ctx.systems().protection().scoped().grant(ctx.scope(), ctx.ship(name).key(),
-                            new DamageClaim(actor, Set.of()), ctx.systems().protection().fileClaims());
+                            new DamageClaim(actor, SKY), ctx.systems().protection().fileClaims());
                 } catch (IllegalStateException refused) {
                     throw new ScenarioException(refused.getMessage());
                 }
@@ -328,6 +328,12 @@ public final class SandboxScenario implements ScenarioDefinition {
             r.note("damage claims scoped to " + ctx.scope() + " for " + actor);
         });
     }
+
+    /**
+     * Issue #1055: a sandbox ship is the player's to test, the environment included, so the server-world
+     * environmental actor is her claim's one ally: the sky burns her as it burns an unclaimed ship.
+     */
+    static final Set<ActorKey> SKY = Set.of(dev.voidcraft.model.damage.DamageProvenance.ENVIRONMENT_ACTOR);
 
     /** Damage claims for a lone command ship (Strake sandbox has no target drone). */
     static ScenarioStep claimsShipOnly(String commandShip) {
@@ -341,7 +347,7 @@ public final class SandboxScenario implements ScenarioDefinition {
             ActorKey actor = ActorKeys.fromUuid(player.orElseThrow());
             try {
                 ctx.systems().protection().scoped().grant(ctx.scope(), ctx.ship(commandShip).key(),
-                        new DamageClaim(actor, Set.of()), ctx.systems().protection().fileClaims());
+                        new DamageClaim(actor, SKY), ctx.systems().protection().fileClaims());
             } catch (IllegalStateException refused) {
                 throw new ScenarioException(refused.getMessage());
             }
