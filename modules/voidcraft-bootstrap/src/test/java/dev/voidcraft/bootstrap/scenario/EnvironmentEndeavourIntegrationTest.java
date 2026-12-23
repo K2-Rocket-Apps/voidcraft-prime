@@ -53,7 +53,8 @@ class EnvironmentEndeavourIntegrationTest {
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-00000000e6e6");
     private static final DimensionKey SPACE = new DimensionKey("voidcraft", "space");
     private static final WorldPoint MERCURY_ORBIT = new WorldPoint(579_090.5, 128.0, 0.5);
-    private static final WorldPoint DIVE = new WorldPoint(90_000.5, 128.0, 0.5);
+    // Deep enough that the rate through her lit armour (about 60% stopped) is past the acute line by a margin.
+    private static final WorldPoint DIVE = new WorldPoint(60_000.5, 128.0, 0.5);
     private static final WorldPoint EARTH_ORBIT = new WorldPoint(1_495_979.5, 128.0, 0.5);
 
     @TempDir
