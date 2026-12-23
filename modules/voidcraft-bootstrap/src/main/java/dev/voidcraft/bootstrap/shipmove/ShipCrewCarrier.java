@@ -36,6 +36,9 @@ public final class ShipCrewCarrier {
         }
     }
 
+    /** Which way somebody looks, by the game's own two angles in degrees: yaw 0 is +z and 90 is -x, pitch 90 is down. */
+    public record Look(double yaw, double pitch) { }
+
     private final Map<UUID, Integer> settling = new HashMap<>();
 
     /**
@@ -113,6 +116,16 @@ public final class ShipCrewCarrier {
     public static ModelPoint feetOf(ShipFrame frame, WorldPoint position, double eyeHeight) {
         ModelPoint eye = frame.toModel(new WorldPoint(position.x(), position.y() + eyeHeight, position.z()));
         return new ModelPoint(eye.x(), eye.y() - eyeHeight / frame.scale(), eye.z());
+    }
+
+    /** Somebody's look in the world, as a look in a ship's own frame. */
+    public static Look lookAboard(ShipFrame frame, double yaw, double pitch) {
+        return new Look(yaw, pitch);
+    }
+
+    /** A look in a ship's own frame, as a look in the world: {@link #lookAboard}'s inverse. */
+    public static Look lookOut(ShipFrame frame, Look aboard) {
+        return aboard;
     }
 
     /** Once a tick: a placed player's drag state is forgotten until the hull's teleport is behind her. */

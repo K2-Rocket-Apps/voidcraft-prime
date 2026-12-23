@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -57,6 +59,44 @@ class ShipCrewCarrierTest {
             ModelPoint old = feetReadBack(tilted, tilted.toWorld(FEET));
             double off = Math.hypot(Math.hypot(old.x() - FEET.x(), old.y() - FEET.y()), old.z() - FEET.z());
             assertTrue(off > 0.5, "the old placement read back " + off + " m from her feet");
+        }
+    }
+
+    /** What the game's two angles look along: yaw 0 is +z, yaw 90 is -x, pitch 90 is down. */
+    private static WorldVector along(ShipCrewCarrier.Look look) {
+        double yaw = Math.toRadians(look.yaw());
+        double pitch = Math.toRadians(look.pitch());
+        return new WorldVector(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    }
+
+    @Test
+    void whoLooksAheadStillLooksAheadWhenAJumpHasTurnedHer() {
+        // Sol to Alpha Centauri: she lay along +z and is put on her lane along +x -z, 135 degrees round.
+        ShipFrame before = frame(Rotation.IDENTITY);
+        for (double turn : new double[] {135, -90, 180, 20}) {
+            ShipFrame after = frame(Rotation.ofAxisAngle(0, 1, 0, Math.toRadians(turn)));
+            ShipCrewCarrier.Look now = ShipCrewCarrier.lookOut(after, ShipCrewCarrier.lookAboard(before, 0, 10));
+            ModelVector seen = after.toModel(along(now));
+            assertEquals(0, seen.x(), 1e-6, "turned " + turn + ": to her side");
+            assertEquals(Math.cos(Math.toRadians(10)), seen.z(), 1e-6, "turned " + turn + ": ahead");
+            assertEquals(10, now.pitch(), 1e-6, "turned " + turn + ": as far down as before");
+        }
+    }
+
+    @Test
+    void aLookIsTheSameOneAfterGoingAboardAndOut() {
+        ShipFrame tilted = frame(Rotation.ofAxisAngle(0.3, 0.2, 0.93, 2.1));
+        for (double yaw : new double[] {-170, -40, 0, 75, 160}) {
+            for (double pitch : new double[] {-80, 0, 35}) {
+                ShipCrewCarrier.Look aboard = ShipCrewCarrier.lookAboard(tilted, yaw, pitch);
+                ShipCrewCarrier.Look out = ShipCrewCarrier.lookOut(tilted, aboard);
+                assertEquals(yaw, out.yaw(), 1e-6);
+                assertEquals(pitch, out.pitch(), 1e-6);
+                ModelVector seen = tilted.toModel(along(new ShipCrewCarrier.Look(yaw, pitch)));
+                WorldVector meant = along(aboard);
+                assertEquals(0, Math.hypot(Math.hypot(seen.x() - meant.x(), seen.y() - meant.y()),
+                        seen.z() - meant.z()), 1e-6, "the same direction, in her frame");
+            }
         }
     }
 }
