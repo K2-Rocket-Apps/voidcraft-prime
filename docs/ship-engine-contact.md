@@ -166,6 +166,19 @@ splitting is built, a hook ends when its block is not on the hull any more.
 What a hook can hold back is small next to a crash: 0.18 MN and at most 1.6 MJ for a square metre of plating, against
 4 MN and 4 MJ to crush it.
 
+**So this does not hold every pair.** Of the 406 pairs at 60 m/s, 17 came apart faster than 5% without hooks and 13 do
+with them. The crash lab counts them as `BOUNCED`. In all of them the hit is off the middle, and the energy comes out of
+the spin; none is made.
+
+- Eleven tear loose. When `endeavour4` and `aeternum` begin to part, their hooks can take about 14 MJ, and the two still
+  have over 800 MJ of spin. They come apart at 10.7 m/s, which is about 200 MJ.
+- Two never come apart: `endeavour` with `endeavour3`, and `fleet_torpedo_boat` with `halcyon`. They stay hooked and
+  turn round each other as one body. The lab measures the speed along the line on which they met, and that speed
+  changes as the two turn, while their middles part with less than 1 m/s.
+
+`endeavour` with `endeavour3` passed at 60 m/s without hooks, with 3.4%, and has 17.4% now. It was close before as well:
+without hooks it failed at 59, 61 and 62 m/s.
+
 ## The sums
 
 `StepLedger` closes for every group and step: motion before, plus the work of weight, engines, air and water, less
