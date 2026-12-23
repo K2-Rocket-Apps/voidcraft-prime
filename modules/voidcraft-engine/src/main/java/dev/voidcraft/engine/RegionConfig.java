@@ -1,0 +1,42 @@
+package dev.voidcraft.engine;
+
+/**
+ * The numbers one region works with. They belong to the region and are never shared by the program: one server may run
+ * several regions, and a shared limit would change a crash when a region moves.
+ *
+ * @param workers            how many threads may solve groups at the same time; it never changes a result
+ * @param stepsPerTick       how many steps make one server tick when nothing is slowed
+ * @param forceFrameSteps    how many steps a force frame is held
+ * @param cellsPerGroupStep  the most cells one step may take off in one group
+ * @param workPerGroupTick   how much solver work one group may do in one tick, in contacts and changed cells
+ * @param workPerTick        how much solver work the whole region may do in one tick
+ * @param worldBlocksPerTick how many world blocks all groups together may have written in one tick
+ * @param patchesPerGroup    how many contact patches are reported one by one
+ */
+public record RegionConfig(int workers, int stepsPerTick, int forceFrameSteps, int cellsPerGroupStep,
+        long workPerGroupTick, long workPerTick, int worldBlocksPerTick, int patchesPerGroup) {
+
+    /** Steps in one second. */
+    public static final int STEPS_PER_SECOND = 60;
+
+    /** One step, in seconds. */
+    public static final double STEP = 1.0 / STEPS_PER_SECOND;
+
+    /**
+     * The numbers a region starts with. The three work limits are only starting numbers: they are set for good when the
+     * worst crash has been measured.
+     */
+    public static final RegionConfig STANDARD = new RegionConfig(1, 3, 15, 2_000, 200_000L, 800_000L, 4_000, 24);
+
+    public RegionConfig {
+        if (workers < 1 || stepsPerTick < 1 || forceFrameSteps < 1 || cellsPerGroupStep < 1 || workPerGroupTick < 1
+                || workPerTick < 1 || worldBlocksPerTick < 1 || patchesPerGroup < 0) {
+            throw new IllegalArgumentException("every limit of a region is at least 1");
+        }
+    }
+
+    public RegionConfig withWorkers(int count) {
+        return new RegionConfig(count, stepsPerTick, forceFrameSteps, cellsPerGroupStep, workPerGroupTick,
+                workPerTick, worldBlocksPerTick, patchesPerGroup);
+    }
+}

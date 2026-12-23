@@ -37,7 +37,8 @@ final class ShipEngineBindingTest {
     /** The modules the server side is made of. The two engine adapters and the two client modules are not here. */
     private static final List<String> SERVER_MODULES = List.of("voidcraft-model", "voidcraft-contract",
             "voidcraft-domain", "voidcraft-application", "voidcraft-persistence", "voidcraft-replication",
-            "voidcraft-diagnostics", "voidcraft-adapter-fake", "voidcraft-adapter-fabric", "voidcraft-bootstrap");
+            "voidcraft-diagnostics", "voidcraft-engine", "voidcraft-adapter-fake", "voidcraft-adapter-fabric",
+            "voidcraft-bootstrap");
 
     /**
      * A string that carries the engine's registry namespace: an item id, a data path, a mod id. This reads one source

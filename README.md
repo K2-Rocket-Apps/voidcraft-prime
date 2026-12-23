@@ -325,7 +325,7 @@ flowchart TD
 
 ## Architecture and modules
 
-ADR-0002 D1 approves fourteen modules under `modules/`, each with a `README.md` stating what it owns and what it
+ADR-0002 D1 approves fourteen modules under `modules/` and ADR-0183 adds one, each with a `README.md` stating what it owns and what it
 may depend on. The machine-readable rule set is
 [`verification/issue-2-architecture/rules/module-rules.txt`](verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read it, and a CI job fails if the directories on disk ever drift from it.
@@ -333,6 +333,8 @@ both architecture gates read it, and a CI job fails if the directories on disk e
 - **Eight inward modules** with no Minecraft on their classpath: `model`, `contract`, `domain`, `application`,
   `persistence`, `replication`, `diagnostics`, `adapter-fake`. Their approved edges are their Gradle `api`
   dependencies, so a forbidden edge fails in the compiler before any checker runs.
+- **The ship engine**, `voidcraft-engine`: plain Java like those eight, and only tests use it so far. It is not in the
+  mod jar.
 - **Six platform modules** that are source roots of the one Fabric Loom project: `adapter-vs`,
   `adapter-vs-client`, `adapter-fabric`, `adapter-fabric-client`, `client`, `bootstrap`. One Loom project
   produces one remapped mod jar. Server-side code is in the `main` source set and client-side code in `client`,

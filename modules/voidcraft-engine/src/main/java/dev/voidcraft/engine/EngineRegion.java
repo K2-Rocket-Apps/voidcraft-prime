@@ -1,0 +1,162 @@
+package dev.voidcraft.engine;
+
+import dev.voidcraft.engine.body.Activity;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.body.OutsideTotal;
+import dev.voidcraft.engine.contact.LossCause;
+import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.force.OutsideForce;
+import dev.voidcraft.engine.ground.GroundSource;
+import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.material.Place;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.space.BlockCell;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
+
+/**
+ * A piece of space with bodies in it. It steps them 60 times a second and says what changed. It has no static state:
+ * the same input gives the same result in any program, on any number of threads.
+ *
+ * <p>One thread at a time may add, change and step. Any thread may read {@link #view()}.
+ *
+ * <p>Bodies hold still so far: nothing moves them, and they never touch each other or the ground.
+ */
+public final class EngineRegion {
+
+    /** The name the totals of force frames are reported under. */
+    public static final String ENGINES = "engines";
+
+    private final RegionConfig config;
+    private final MaterialTable table;
+    private final GroundSource ground;
+    private final List<OutsideForce> outside;
+    private final SortedMap<BodyId, EngineBody> bodies = new TreeMap<>();
+    private final List<Change> between = new ArrayList<>();
+    private long step;
+    private long goneTwice;
+    private long lastId;
+    private volatile RegionView view = new RegionView(0L, new TreeMap<>());
+
+    public EngineRegion(RegionConfig config, MaterialTable table, GroundSource ground, List<OutsideForce> outside) {
+        this.config = Objects.requireNonNull(config, "config");
+        this.table = Objects.requireNonNull(table, "table");
+        this.ground = Objects.requireNonNull(ground, "ground");
+        this.outside = List.copyOf(outside);
+    }
+
+    public RegionConfig config() {
+        return config;
+    }
+
+    public MaterialTable table() {
+        return table;
+    }
+
+    public GroundSource ground() {
+        return ground;
+    }
+
+    /** Every body as the last finished step left it. */
+    public RegionView view() {
+        return view;
+    }
+
+    /** Adds a body between two steps. Its number must be higher than every number used before. */
+    public void add(BodyStart start) {
+        if (start.id().value() <= lastId) {
+            throw new IllegalArgumentException(start.id() + " comes after body " + lastId + " was used");
+        }
+        bodies.put(start.id(), new EngineBody(start, table));
+        lastId = start.id().value();
+        between.add(new Change.Added(step + 1, start.id()));
+        publish(new TreeMap<>());
+    }
+
+    /** Takes a body out between two steps. */
+    public void remove(BodyId id) {
+        body(id);
+        bodies.remove(id);
+        between.add(new Change.Removed(step + 1, id));
+        publish(new TreeMap<>());
+    }
+
+    /** Puts a block in a body between two steps. Returns false when a block is there already. */
+    public boolean placeCell(BodyId id, BlockCell cell, BlockTypeId block) {
+        EngineBody body = body(id);
+        if (!body.place(cell, table.number(block, Place.HULL))) {
+            return false;
+        }
+        body.activity(Activity.AWAKE);
+        between.add(new Change.CellPlaced(step + 1, id, cell, block));
+        publish(new TreeMap<>());
+        return true;
+    }
+
+    /** Takes a block out of a body between two steps. A block that is gone already is counted and changes nothing. */
+    public boolean removeCell(BodyId id, BlockCell cell) {
+        EngineBody body = body(id);
+        int material = body.materialAt(cell.x(), cell.y(), cell.z());
+        if (material == 0) {
+            goneTwice++;
+            return false;
+        }
+        if (body.cellCount() == 1) {
+            throw new IllegalArgumentException("the last block of " + id + " goes with the body: remove the body");
+        }
+        body.remove(cell);
+        body.activity(Activity.AWAKE);
+        between.add(new Change.CellLost(step + 1, id, cell, table.row(material).block(), LossCause.TAKEN,
+                Optional.empty(), Optional.empty()));
+        publish(new TreeMap<>());
+        return true;
+    }
+
+    /** How often a caller took away a cell that was gone already. */
+    public long goneTwice() {
+        return goneTwice;
+    }
+
+    /** One step of a sixtieth of a second for every body. */
+    public StepResult step(StepInput input) {
+        input.forces().forEach(frame -> body(frame.body()));
+        step++;
+        bodies.values().forEach(EngineBody::stepFinished);
+        List<Change> changes = List.copyOf(between);
+        between.clear();
+        publish(new TreeMap<>());
+        return new StepResult(view, changes, List.of(), List.of());
+    }
+
+    /** One server tick: as many steps as the config says. */
+    public TickResult tick(StepInput input) {
+        List<StepResult> steps = new ArrayList<>();
+        for (int count = 0; count < config.stepsPerTick(); count++) {
+            steps.add(step(input));
+        }
+        return new TickResult(steps, List.of());
+    }
+
+    private EngineBody body(BodyId id) {
+        EngineBody body = bodies.get(id);
+        if (body == null) {
+            throw new IllegalArgumentException("there is no " + id);
+        }
+        return body;
+    }
+
+    private void publish(SortedMap<BodyId, List<OutsideTotal>> totals) {
+        SortedMap<BodyId, BodyView> views = new TreeMap<>();
+        for (EngineBody body : bodies.values()) {
+            views.put(body.id(), body.view(List.of(), totals.getOrDefault(body.id(), List.of())));
+        }
+        view = new RegionView(step, views);
+    }
+}

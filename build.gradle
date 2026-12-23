@@ -116,7 +116,7 @@ allprojects {
 }
 
 // ---------------------------------------------------------------------------
-// The eight inward modules (ADR-0002 D1)
+// The nine inward modules (ADR-0002 D1, and ADR-0183 for the engine)
 //
 // These name no Minecraft, Fabric, or Valkyrien Skies type. Their compile
 // classpaths are the approved dependency edges, so the boundary is enforced by
@@ -204,6 +204,18 @@ project(":voidcraft-adapter-fake") {
     }
 }
 
+// ADR-0183: Voidcraft's own ship engine. In Phase 2 only tests use it: it is not in `voidcraftBundle` below, so it is
+// in no jar a player gets. The crash lab beside it (`src/lab`) holds what its own tests and the root project's tests
+// share: it places two ships, runs the engine and judges the run. It is compiled into both test source sets and is in
+// no jar either.
+project(":voidcraft-engine") {
+    dependencies { api project(":voidcraft-model") }
+    sourceSets.test {
+        java.srcDir("src/lab/java")
+        resources.srcDir("src/lab/resources")
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The Fabric platform project
 // ---------------------------------------------------------------------------
@@ -270,10 +282,13 @@ sourceSets {
             file("modules/voidcraft-adapter-fabric/src/test/java"),
             file("modules/voidcraft-adapter-fabric-client/src/test/java"),
             file("modules/voidcraft-bootstrap/src/test/java"),
-            file("modules/voidcraft-client/src/test/java")
+            file("modules/voidcraft-client/src/test/java"),
+            // The crash lab of our own ship engine: the tests with the real ships need the builders, which are here.
+            file("modules/voidcraft-engine/src/lab/java")
         ])
         // Adapter fixtures must accompany the platform tests compiled by this root project.
         resources.srcDir(file("modules/voidcraft-adapter-vs/src/test/resources"))
+        resources.srcDir(file("modules/voidcraft-engine/src/lab/resources"))
     }
 }
 
@@ -423,6 +438,9 @@ dependencies {
     voidcraftBundle project(":voidcraft-replication")
     voidcraftBundle project(":voidcraft-diagnostics")
     voidcraftBundle project(":voidcraft-adapter-fake")
+
+    // Tests only (ADR-0183): the game does not use our own ship engine yet.
+    testImplementation project(":voidcraft-engine")
 
     testImplementation(platform("org.junit:junit-bom:5.10.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")

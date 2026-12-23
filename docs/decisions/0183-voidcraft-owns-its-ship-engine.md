@@ -9,7 +9,8 @@
   [#1049](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1049). Every later phase gets its own issue before it
   starts.
 - **Verification so far:** `ShipEngineInventoryTest`, `ShipEngineInventoryRulesTest` and `VsPatchInventoryTest`, which
-  every `./gradlew build` runs. No engine code exists yet, so nothing here is evidence that the engine works.
+  every `./gradlew build` runs. Phase 2 has begun, and the engine does not
+  crash ships yet, so nothing here is evidence that it works.
 - **Read with:** [the engine rules](../ship-engine-rules.md), [the inventories](../ship-engine-inventory.md).
 
 ## Context
@@ -218,6 +219,22 @@ The owner can change these at any time. They are recorded so that nobody mistake
   one.
 - Work already in progress may meet this one: terrain LOD (#1004) touches drawing, and #1016 makes parked ships cheaper
   on VS. Each is decided on its own.
+
+## Amendment 1: the engine module and how it is kept apart (#1049)
+
+`voidcraft-engine` (`dev.voidcraft.engine`) is the fifteenth module, and the ninth that has no Minecraft on its classpath.
+
+- It may use `voidcraft-model` and plain Java. It may not name Minecraft, Fabric, VS, another Voidcraft module or a
+  library. The rules are lines in `verification/issue-2-architecture/rules/module-rules.txt`, so both gates of ADR-0002
+  check them, in the source and in the compiled classes.
+- Only `voidcraft-bootstrap` has an edge to it, because the crash lab's tests need the ship builders that live there.
+  Main code there may name the engine only inside `dev.voidcraft.bootstrap.engine.own`, a package that does not exist
+  yet. Anywhere else it is refused as `OWN_ENGINE_NOT_IN_USE`. Phase 3 makes that package, together with the two adapter
+  modules of D2.
+- It is not in `voidcraftBundle`, so it is in no jar a player gets.
+- `EngineModuleBoundaryTest` seeds each forbidden reference and expects it to be refused.
+- The crash lab is in `modules/voidcraft-engine/src/lab`. It is compiled into the tests of the engine module and of the
+  root project and never into main code.
 
 ## Rejected options
 

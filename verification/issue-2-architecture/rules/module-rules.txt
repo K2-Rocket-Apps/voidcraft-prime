@@ -62,6 +62,8 @@ module voidcraft-persistence          voidcraft-persistence          dev.voidcra
 module voidcraft-replication          voidcraft-replication          dev.voidcraft.replication            allowlist
 module voidcraft-diagnostics          voidcraft-diagnostics          dev.voidcraft.diagnostics            allowlist
 module voidcraft-adapter-fake         voidcraft-adapter-fake         dev.voidcraft.adapter.fake           allowlist
+# ADR-0183: Voidcraft's own ship engine, in plain Java.
+module voidcraft-engine               voidcraft-engine               dev.voidcraft.engine                 allowlist
 module voidcraft-adapter-vs           voidcraft-adapter-vs           dev.voidcraft.adapter.vs             open
 module voidcraft-adapter-vs-client    voidcraft-adapter-vs-client    dev.voidcraft.adapter.vs.client      open
 module voidcraft-adapter-fabric       voidcraft-adapter-fabric       dev.voidcraft.adapter.fabric         open
@@ -98,6 +100,9 @@ allow voidcraft-diagnostics           voidcraft-domain
 allow voidcraft-adapter-fake          voidcraft-model
 allow voidcraft-adapter-fake          voidcraft-contract
 allow voidcraft-adapter-fake          voidcraft-domain
+
+# ADR-0183: the engine knows the shared values and nothing of the game: no damage catalog, no port, no ship system.
+allow voidcraft-engine                voidcraft-model
 
 allow voidcraft-adapter-vs            voidcraft-model
 allow voidcraft-adapter-vs            voidcraft-contract
@@ -150,6 +155,10 @@ allow voidcraft-bootstrap             voidcraft-adapter-vs-client
 allow voidcraft-bootstrap             voidcraft-adapter-fabric
 allow voidcraft-bootstrap             voidcraft-adapter-fabric-client
 allow voidcraft-bootstrap             voidcraft-client
+# ADR-0183: only the crash lab's tests use our own engine so far, and they need the ship builders of this module. The one
+# package that main code may use it from does not exist yet; it comes with the engine's first flight in the game.
+allow voidcraft-bootstrap             voidcraft-engine
+confine voidcraft-bootstrap           dev.voidcraft.engine           dev.voidcraft.bootstrap.engine.own OWN_ENGINE_NOT_IN_USE
 
 # --------------------------------------------------------------------------
 # External allowlist for inward modules
