@@ -14,8 +14,8 @@ Steps (--steps, a comma list; the default is all of them, and one that fails doe
   endeavour  five warps between Sol and Alpha Centauri: emergency departure, departure, arrival held, arrival live
   bastion    departure and arrival of a 190 m hull; a Halcyon parked beside her is photographed as she goes
   halcyon    the same for a 23 m hull; she has no coils of her own, so two are set under her with /setblock
-  pair       the Endeavour and the Halcyon go within half a second of each other
-  planet     the Endeavour leaves from beside a planet
+  pair       two ships of the steps before it go within a second of each other
+  planet     the first ship there is leaves from beside a planet
   rejoin     the client is closed and started again beside a ship that is ready to go
   cloak      a Strake cloaks with her field full: whoever watched is told it is over, and nobody of her shot
   fabulous   a few pictures with Fabulous graphics of the first ship going and coming; the Endeavour when there is none
@@ -405,16 +405,24 @@ def halcyon():
 
 
 def pair():
-    a, b = ships["endeavour"], ships["halcyon"]
+    """Two ships that lie side by side at one star, fired within a second of each other."""
+    one, two = [kind for kind in ("halcyon", "bastion", "endeavour") if kind in ships][:2]
+    a, b = ships[one], ships[two]
     ax, ay, az = a["at"]
     bx, by, bz = b["at"]
-    note(f"the two are {((ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2) ** .5:.0f} m apart")
-    watch(((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2))
-    shots("pair-departure", "camera both world:" + f"{(ax + bx) / 2 + 60},{(ay + by) / 2 + 60},{(az + bz) / 2 - 150} "
-          "0,0,0 90\nlive both plain\n" + held("both", (.04, .1, .3, .8)))
-    star = other("endeavour")
-    charge("endeavour", star)
-    charge("halcyon", star)
+    dx, dz = bx - ax, bz - az
+    apart = (dx ** 2 + dz ** 2) ** .5
+    note(f"the {one} and the {two} are {apart:.0f} m apart")
+    x, y, z = (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2
+    # The engine sends a hull within 128 m, so only the larger one's is seen before the shot.
+    watch(b["at"])
+    # Square to the line between them and behind them: both point along +z.
+    behind = -.7 if dx > 0 else .7
+    shots("pair-departure", f"camera both world:{x - behind * dz},{y + .25 * apart},{z + behind * dx} "
+          f"world:{x},{y},{z} 80\nlive both plain\n" + held("both", (.04, .1, .3, .8)))
+    star = other(one)
+    charge(two, star)
+    charge(one, star)
     since, seen = size(server_log), size(client_log)
     for hull in (a, b):
         # One after the other's answer: the developer's seat is one, and a second order takes it from the first.
@@ -427,10 +435,11 @@ def pair():
 def planet():
     send("voidcraftdev planet bind-earth")
     time.sleep(8)
-    if ships["endeavour"]["at"] == ships["endeavour"].get(CENTAURI):
-        go("endeavour", SOL)
-    go("endeavour", "voidcraft:sol/earth/site/home")
-    go("endeavour", CENTAURI, "planet-departure", "camera orbit from:voidcraft:sol/earth:330 0,0,40 60\n"
+    kind = next(iter(ships))
+    if ships[kind]["at"] == ships[kind].get(CENTAURI):
+        go(kind, SOL)
+    go(kind, "voidcraft:sol/earth/site/home")
+    go(kind, CENTAURI, "planet-departure", "camera orbit from:voidcraft:sol/earth:330 0,0,40 60\n"
        "live orbit plain\n" + held("orbit", (.03, .1, .4, .8, 1.7)))
 
 
