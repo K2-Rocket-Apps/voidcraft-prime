@@ -8,11 +8,20 @@ import dev.voidcraft.model.space.WorldVector;
 /** The box of space a body sweeps in some time, and how fast its points move. */
 final class Reach {
 
+    private static final double[] NO_TURN = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+
     final double[] low = new double[3];
     final double[] high = new double[3];
     /** Its centre of mass at the start, and the bigger of its speeds at the start and at the end. */
     private final double[] centre = new double[3];
     private final double[] speed = new double[6];
+    /** Her box in her own axes: how she lies, its middle in the region and half its size. Null for a ball. */
+    private double[] r;
+    private final double[] middle = new double[3];
+    private final double[] half = new double[3];
+    /** How far her centre goes, and how far her farthest corner may turn. */
+    private final double[] way = new double[3];
+    private double turned;
 
     private Reach() {
     }
@@ -23,8 +32,9 @@ final class Reach {
         BodyMotion motion = body.motion();
         double[] r = new double[9];
         Vec.matrix(motion.rotation(), r);
+        reach.r = r;
         double[] middle = new double[3];
-        double[] half = new double[3];
+        double[] half = reach.half;
         for (int axis = 0; axis < 3; axis++) {
             middle[axis] = 0.5 * (body.low(axis) + body.end(axis));
             half[axis] = 0.5 * (body.end(axis) - body.low(axis));
@@ -41,6 +51,7 @@ final class Reach {
                 size += Math.abs(r[3 * axis + k]) * half[k];
                 reach.centre[axis] += r[3 * axis + k] * from[k];
             }
+            reach.middle[axis] = at;
             reach.low[axis] = at - size;
             reach.high[axis] = at + size;
             double most = Math.abs(from[axis] - middle[axis]) + half[axis];
@@ -52,11 +63,12 @@ final class Reach {
             double[] end = new double[6];
             Mover.put(start, free.startVelocity(), free.startSpin());
             Mover.put(end, free.finish().velocity(), free.finish().spin());
-            double turned = Math.max(size(start, 3), size(end, 3)) * seconds * Math.sqrt(far);
+            reach.turned = Math.max(size(start, 3), size(end, 3)) * seconds * Math.sqrt(far);
             for (int axis = 0; axis < 3; axis++) {
                 double moved = 0.5 * (start[axis] + end[axis]) * seconds;
-                reach.low[axis] += Math.min(0.0, moved) - turned;
-                reach.high[axis] += Math.max(0.0, moved) + turned;
+                reach.way[axis] = moved;
+                reach.low[axis] += Math.min(0.0, moved) - reach.turned;
+                reach.high[axis] += Math.max(0.0, moved) + reach.turned;
             }
             System.arraycopy(size(start, 0) >= size(end, 0) ? start : end, 0, reach.speed, 0, 3);
             System.arraycopy(size(start, 3) >= size(end, 3) ? start : end, 3, reach.speed, 3, 3);
@@ -108,29 +120,67 @@ final class Reach {
         return (int) Math.floor(at) >> 4;
     }
 
-    /** How far the surfaces of two bodies can move along each other in some seconds, 0 when they stay apart. */
+    /**
+     * How far the surfaces of two bodies can move along each other in some seconds, 0 when they stay apart. For two
+     * bodies it does not depend on the axes of the region, so that a crash is the same whichever way it faces.
+     */
     static double travel(Mover one, Mover other, double seconds, boolean first) {
         Reach a = of(one.body, one.outside, seconds, first);
-        Reach b = other.body == null ? null : of(other.body, other.outside, seconds, first);
-        if (b == null ? !a.near(other.ground) : !a.meets(b)) {
+        if (other.body == null) {
+            return a.near(other.ground) ? seconds * a.fastest(null, NO_TURN, new double[3], a.low, a.high) : 0.0;
+        }
+        Reach b = of(other.body, other.outside, seconds, first);
+        if (!a.meets(b)) {
             return 0.0;
         }
+        // Both are bounds for the place where the two can touch. When only the boxes in the region's axes meet, they
+        // stay apart, and any small number says so.
+        return seconds * Math.max(Double.MIN_NORMAL, Math.min(a.fastest(b), b.fastest(a)));
+    }
+
+    /** The fastest the two move against each other in the part of this body's own box where the other one can be. */
+    private double fastest(Reach other) {
+        double[] turn = new double[9];
+        Vec.transposedTimes(r, other.r, turn);
+        double[] low = new double[3];
+        double[] high = new double[3];
+        for (int axis = 0; axis < 3; axis++) {
+            double at = 0.0;
+            double moved = 0.0;
+            double size = turned + other.turned;
+            for (int k = 0; k < 3; k++) {
+                at += r[3 * k + axis] * (other.middle[k] - middle[k]);
+                moved += r[3 * k + axis] * (other.way[k] - way[k]);
+                size += Math.abs(turn[3 * axis + k]) * other.half[k];
+            }
+            low[axis] = Math.max(-half[axis], at + Math.min(0.0, moved) - size);
+            high[axis] = Math.min(half[axis], at + Math.max(0.0, moved) + size);
+            if (low[axis] > high[axis]) {
+                return 0.0;
+            }
+        }
+        return fastest(other, r, middle, low, high);
+    }
+
+    /** The fastest of the eight corners of a box against another body, or against what stands still. */
+    private double fastest(Reach other, double[] turn, double[] from, double[] low, double[] high) {
         double most = 0.0;
         for (int corner = 0; corner < 8; corner++) {
-            double[] at = new double[3];
-            for (int axis = 0; axis < 3; axis++) {
-                boolean low = (corner >> axis & 1) == 0;
-                at[axis] = low ? b == null ? a.low[axis] : Math.max(a.low[axis], b.low[axis])
-                        : b == null ? a.high[axis] : Math.min(a.high[axis], b.high[axis]);
+            double[] at = from.clone();
+            for (int k = 0; k < 3; k++) {
+                double along = (corner >> k & 1) == 0 ? low[k] : high[k];
+                for (int axis = 0; axis < 3; axis++) {
+                    at[axis] += turn[3 * axis + k] * along;
+                }
             }
             double squared = 0.0;
             for (int axis = 0; axis < 3; axis++) {
-                double speed = a.speedAt(at, axis) - (b == null ? 0.0 : b.speedAt(at, axis));
+                double speed = speedAt(at, axis) - (other == null ? 0.0 : other.speedAt(at, axis));
                 squared += speed * speed;
             }
             most = Math.max(most, squared);
         }
-        return Math.sqrt(most) * seconds;
+        return Math.sqrt(most);
     }
 
     private double speedAt(double[] at, int axis) {
