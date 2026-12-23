@@ -460,7 +460,7 @@ public final class EngineRegion {
             }
         }
         RegionSolver.Outcome outcome = solver.step(new RegionSolver.Input(step + 1, bodies.values(), pushes, changed,
-                taken, woken, restless, alone, lastId, input.rules(), limited, input.faces()));
+                taken, woken, restless, alone, lastId, input.rules(), limited, input.faces(), input.joints()));
         waiting = outcome.held();
         if (outcome.left().isEmpty() && outcome.held().containsValue(HeldReason.WORK_LIMIT)) {
             publish(outcome);
