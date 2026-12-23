@@ -84,6 +84,24 @@ class EnvironmentEndeavourIntegrationTest {
         assertTrue(shielded.shieldSharePermille() > 0, shielded.toString());
         assertEquals(java.util.Set.of(), struckSince(harness, ship, java.util.Set.of()),
                 "her shields held: nothing aboard was struck");
+        // ENV-F9: Science reads the same sample, only while a sensor array still works. Checked before anything is
+        // struck: a dive later burns the sensor arrays on her lit side, which is exactly what Science then loses.
+        dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge
+                .installEnvironmentViews(key -> harness.environment.readout(key));
+        try {
+            int[] science = harness.bridgeStatus.scienceEnvironment(ship);
+            assertArrayEquals(readout(harness, ship).words(), science);
+            for (ComponentRecord record : harness.registry.recordsOf(ship)) {
+                if (SystemFamily.of(record.typeId()) == SystemFamily.SENSORS) {
+                    harness.registry.update(record.key(), ship, record.revision(), record.health().withCurrent(0),
+                            ComponentOperatingState.DESTROYED, record.extension(),
+                            dev.voidcraft.model.component.ComponentCause.DAMAGE, harness.tick()).orElseThrow();
+                }
+            }
+            assertEquals(0, harness.bridgeStatus.scienceEnvironment(ship)[EnvironmentReadout.WORD_PRESENT]);
+        } finally {
+            dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.uninstall();
+        }
         java.util.Set<dev.voidcraft.model.component.ComponentKey> before = intactKeys(harness, ship);
 
         // Bubble down, same orbit: nothing stops it, the hull warms into the warning band, and no list wears a
@@ -140,24 +158,6 @@ class EnvironmentEndeavourIntegrationTest {
         assertEquals(hull, restarted.runtime().book()
                 .state(ship, dev.voidcraft.model.environment.EnvironmentTuning.defaults()).hullCelsius(), 0.001);
         assertEquals(dose, restarted.crewDose(PLAYER).accumulatedNanoGray());
-
-        // ENV-F9: Science reads the same sample, only while a sensor array still works.
-        dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge
-                .installEnvironmentViews(key -> harness.environment.readout(key));
-        try {
-            int[] science = harness.bridgeStatus.scienceEnvironment(ship);
-            assertArrayEquals(readout(harness, ship).words(), science);
-            for (ComponentRecord record : harness.registry.recordsOf(ship)) {
-                if (SystemFamily.of(record.typeId()) == SystemFamily.SENSORS) {
-                    harness.registry.update(record.key(), ship, record.revision(), record.health().withCurrent(0),
-                            ComponentOperatingState.DESTROYED, record.extension(),
-                            dev.voidcraft.model.component.ComponentCause.DAMAGE, harness.tick()).orElseThrow();
-                }
-            }
-            assertEquals(0, harness.bridgeStatus.scienceEnvironment(ship)[EnvironmentReadout.WORD_PRESENT]);
-        } finally {
-            dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.uninstall();
-        }
     }
 
     @Test
