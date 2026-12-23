@@ -39,7 +39,7 @@ def sheet(rows, columns, find, out):
 def main(folder, away):
     away.mkdir(parents=True, exist_ok=True)
     columns = [(place, place) for place in PLACES]
-    for look, some in [(look[0], look[4]) for look in programme.LOOKS] + [("pack", programme.FEW)]:
+    for look, some in [(look[0], look[4]) for look in programme.LOOKS + [programme.PACK, programme.FABULOUS]]:
         rows = [(stage, stage) for stage, _ in programme.STAGES if some is None or stage in some]
         for part in range(0, len(rows), 10):
             sheet(rows[part:part + 10], columns, lambda row, column: folder / f"{look}.{column}.{row}.png",

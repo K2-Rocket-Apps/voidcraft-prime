@@ -3,8 +3,8 @@
 
 Every stage from the pilot's seat (a real glass windshield: the Halcyon's cockpit), from the same seat out of the side,
 from the Endeavour's bridge at her main viewscreen, from that bridge at its side windows, and from outside on her hull;
-in normal, emergency, reduced motion, reduced flash, colour-safe and Fast. The moments and the names are the
-prototype's, so a picture here can be laid beside the frame it was drawn from.
+in normal, emergency, reduced motion, reduced flash, colour-safe and Fast, and a few with Fabulous. The moments and
+the names are the prototype's, so a picture here can be laid beside the frame it was drawn from.
 
 poses.py <first number> <endeavour id> <x> <y> <z> <halcyon id> <x> <y> <z> [name pattern] [pack]
 """
@@ -44,6 +44,9 @@ LOOKS = [
     ("colour-safe", "access colour", "graphics fancy", "", FEW),
     ("fast", "access", "graphics fast", "", FEW),
 ]
+# A viewscreen has no world to show in either of these (docs/viewscreen.md): it shows the sky with the bore.
+PACK = ("pack", "access", "graphics fancy", "", FEW)
+FABULOUS = ("fabulous", "access", "graphics fabulous", "", ["jump-0.12", "transit-35-glacier", "exit-0.36"])
 
 
 def places(endeavour, halcyon):
@@ -68,7 +71,7 @@ def lines(endeavour, halcyon, pack=False):
     for where, camera in views:
         yield "camera " + camera
         yield f"shot before.{where}"
-    for look, access, graphics, more, some in LOOKS + ([("pack", "access", "graphics fancy", "", FEW)] if pack else []):
+    for look, access, graphics, more, some in LOOKS + ([PACK] if pack else []) + [FABULOUS]:
         yield "pack " + ("on" if look == "pack" else "off")
         yield access
         yield graphics

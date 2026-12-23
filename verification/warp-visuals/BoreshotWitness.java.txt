@@ -58,7 +58,7 @@ import org.slf4j.LoggerFactory;
  *   pose none                     the player is not aboard a warping ship; the clock is still held
  *   live                          let the clock and the server's records go on
  *   access [motion] [flash] [colour] [shake]   which reductions are on; none of them when nothing is named
- *   graphics fast|fancy
+ *   graphics fast|fancy|fabulous
  *   pack on|off                   Iris's shaders, with the pack its configuration names
  *   shot name                     once the light has been worked out and two of the game's ticks have gone by
  *   command words...              a command typed by the player, with no slash
@@ -228,7 +228,8 @@ public final class BoreshotWitness {
             }
             case "graphics":
                 since();
-                client.options.graphicsMode().set("fast".equals(parts[2]) ? GraphicsStatus.FAST : GraphicsStatus.FANCY);
+                client.options.graphicsMode().set(GraphicsStatus.valueOf(parts[2].toUpperCase(java.util.Locale.ROOT)));
+                client.levelRenderer.graphicsChanged(); // Fabulous has buffers of its own to make, and to let go
                 return "graphics " + parts[2];
             case "pack": {
                 // By Iris's own published way in; the harness is compiled without Iris.
