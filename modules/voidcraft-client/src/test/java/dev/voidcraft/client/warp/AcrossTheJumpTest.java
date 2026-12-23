@@ -81,4 +81,13 @@ class AcrossTheJumpTest {
         assertFalse(AcrossTheJump.stillStanding(AT_SOL, PILOT, on(IN_THE_BORE), AcrossTheJump.LONGEST + 1),
                 "sent away for good");
     }
+
+    @Test
+    void whoTheServerMovedWithHerIsNotTakenBackAboardWhereSheWas() {
+        assertFalse(AcrossTheJump.boards(AT_SOL, PILOT, on(IN_THE_BORE), FRAME), "she has not come yet");
+        assertTrue(AcrossTheJump.boards(IN_THE_BORE, PILOT, on(IN_THE_BORE), 2 * FRAME), "she is here");
+        assertTrue(AcrossTheJump.boards(AT_SOL, PILOT, on(AT_SOL).add(0, 30, 0), FRAME), "a lift's ride");
+        assertTrue(AcrossTheJump.boards(AT_SOL, PILOT, on(IN_THE_BORE), AcrossTheJump.LONGEST + 1),
+                "she is not coming: her field settles it");
+    }
 }

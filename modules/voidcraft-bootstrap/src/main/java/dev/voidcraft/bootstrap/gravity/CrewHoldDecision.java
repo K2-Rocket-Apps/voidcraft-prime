@@ -127,6 +127,17 @@ final class CrewHoldDecision {
         return released(told, why);
     }
 
+    /**
+     * Whether somebody the server has just put at a point of a ship is held there.
+     *
+     * @param told the ship their client was last told holds them
+     * @param ship the engine id of the ship they were put aboard
+     * @param there what her field says at that point
+     */
+    static boolean placed(Optional<Long> told, long ship, CrewGravityService.Verdict there) {
+        return there.held();
+    }
+
     private static Outcome released(Optional<Long> told, Release why) {
         return new Outcome(Optional.empty(), told.isPresent() ? Optional.of(why) : Optional.empty(), false);
     }

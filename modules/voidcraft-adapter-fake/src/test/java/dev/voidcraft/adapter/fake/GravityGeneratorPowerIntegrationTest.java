@@ -1,8 +1,10 @@
 package dev.voidcraft.adapter.fake;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.application.gravity.CrewGravityService;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
@@ -110,6 +112,32 @@ class GravityGeneratorPowerIntegrationTest {
 
         assertTrue(ranked.isAvailable(), () -> "a generator is a load Engineering commands: " + ranked.fault());
         assertEquals(PowerPriority.HIGH, ranked.orElseThrow());
+    }
+
+    @Test
+    @DisplayName("a ship moved between two ticks, as a warp moves her, has not dropped her field: nobody knows it yet")
+    void aMoveIsNoLossOfGravity() {
+        commit(new BlockMutation.SetBlock(SUPPLY, PowerTypes.GENERATOR_BLOCK),
+                new BlockMutation.SetBlock(CONDUIT, PowerTypes.CONDUIT_BLOCK),
+                new BlockMutation.SetBlock(GRAVITY, GravityGeneratorTypes.GENERATOR_BLOCK));
+        drainDiscovery();
+        solvePower();
+        CrewGravityService crew = new CrewGravityService(world.state(), world.blocks(), gravity);
+        CrewGravityService.Verdict before = crew.judgeAt(world.handleOf(ship), DECK);
+        assertFalse(before.transientUnknown());
+
+        world.suspend(ship);
+        world.reload(ship);
+        CrewGravityService.Verdict moved = crew.judgeAt(world.handleOf(ship), DECK);
+        assertTrue(moved.transientUnknown(), "moved, her power not worked out yet: " + moved);
+
+        solvePower();
+        assertEquals(before, crew.judgeAt(world.handleOf(ship), DECK));
+        commit(new BlockMutation.RemoveBlock(CONDUIT));
+        drainDiscovery();
+        solvePower();
+        assertEquals(CrewGravityService.Verdict.NO_FIELD, crew.judgeAt(world.handleOf(ship), DECK),
+                "a field that is really gone is told at once");
     }
 
     private ComponentRecord generator() {
