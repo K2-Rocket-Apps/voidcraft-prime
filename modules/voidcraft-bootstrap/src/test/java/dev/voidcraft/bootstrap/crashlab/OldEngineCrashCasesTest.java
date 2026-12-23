@@ -49,8 +49,11 @@ class OldEngineCrashCasesTest {
 
     private static final WorldVector AHEAD = new WorldVector(0, 0, 1);
     private static final WorldVector UP = new WorldVector(0, 1, 0);
-    /** Three quarters of a second after the start of under-hit the two ships are done with each other. */
-    private static final long AFTER_THE_HIT = 45;
+    /**
+     * Three quarters of a second after the start of under-hit the two ships are done with each other. A script is asked
+     * once a tick, so this is the first step of a tick: 1, 4, 7 and so on.
+     */
+    private static final long AFTER_THE_HIT = 46;
 
     /** Issues 995 and 1005: one block each while closing, and apart again at 9 m/s. */
     @Test
@@ -150,6 +153,7 @@ class OldEngineCrashCasesTest {
         }, false);
         Crashes.accepted(run);
         MeetingReport fall = run.report().meetings().get(1);
+        assertTrue(left[0] > 0, () -> "the second hit was never given\n" + run.report().text());
         assertTrue(left[0] < whole, () -> "the first hit cost her nothing\n" + run.report().text());
         assertTrue(fall.touchedAt() > AFTER_THE_HIT, () -> "she never came down\n" + run.report().text());
         assertTrue(fall.closingSpeed() >= speed, () -> "she did not fall\n" + run.report().text());
@@ -221,10 +225,22 @@ class OldEngineCrashCasesTest {
         return best;
     }
 
+    /** The push comes in the first step, so the ships may not touch before that step is over. */
+    private static Scene furtherApart(Scene scene) {
+        LabBody first = scene.bodies().get(0);
+        BodyMotion motion = first.motion();
+        BodyMotion back = new BodyMotion(motion.pivot().plus(AHEAD.scaled(-5.0)), motion.rotation(), motion.velocity(),
+                motion.spin());
+        return new Scene(scene.title(), scene.table(), scene.config(), List.of(LabBody.ship(first.name(), first.hull(),
+                back), scene.bodies().get(1)), scene.meetings(), scene.ground(), scene.groundTop(), scene.outside(),
+                scene.steps());
+    }
+
     /** Issue 1020: the server said the same thing twice, and a sixth of the damage came late. */
     @Test
     void movingPoseStall() {
-        Scene scene = Approach.noseToNose(Crashes.ship("endeavour5"), Crashes.ship("endeavour3"), 90.36, Crashes.TODAY);
+        Scene scene = furtherApart(Approach.noseToNose(Crashes.ship("endeavour5"), Crashes.ship("endeavour3"), 90.36,
+                Crashes.TODAY));
         double kilograms = new EngineBody(BodyStart.hull(new BodyId(1), scene.bodies().get(0).hull().with(
                 Crashes.TODAY), scene.bodies().get(0).motion()), Crashes.TODAY).mass().kilograms();
         ForceFrame once = new ForceFrame(new BodyId(1), 1, WorldVector.ZERO, WorldVector.ZERO,
