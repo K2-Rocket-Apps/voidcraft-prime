@@ -33,8 +33,8 @@ push: a flat hull stays flat to whatever hits it, whatever the angle.
 
 **Area.** The face of the holder, cut to the space of the giver: its cell, less the face that is pushed in, as far as
 that has been paid for with wear. The polygon is cut exactly, for any angle between the two. A face that comes in only
-half way through the part counts for half the area. So a box that meets a plate squarely with four blocks has four square metres, wherever its blocks lie
-against the blocks of the plate.
+half way through the part counts for half the area. So a box that meets a plate squarely with four blocks has four
+square metres, wherever its blocks lie against the blocks of the plate.
 
 **Place.** The middle of that polygon.
 
@@ -60,7 +60,8 @@ one lowest point, so there is one answer. Drag is part of the sum, taken at the 
 the point; three rounds are done, because the sideways hold depends on the push.
 
 A push that stops two bodies before the end of the part acted only for a share of it. The bodies are moved with the time
-at which each push acted, so light ones do not stop too late.
+at which each push acted, so light ones do not stop too late. Only the part of a push that took away what the two closed
+with came early. The rest bears a weight or an engine against them, all the time, and moves nobody: a pile lies still.
 
 ## Making room
 
@@ -132,8 +133,8 @@ No push is ever stronger than what stops the two at the place where they touch, 
 hit off the middle sets both spinning. When two hulls that spin lie against each other, a corner of one that turns
 past pushes the other away, as it does with two tumbling boxes, and the crash's own spin becomes speed apart. No energy
 is made: every joule comes out of the spin, and part of it is lost again as damage. The crash lab counts this as
-`BOUNCED` when it is more than 5% of the closing speed. Nothing in the engine holds two hulls together once they are in
-each other.
+`BOUNCED` when it is more than 5% of the closing speed, and a ship that falls on her stern, pitches over her keel and
+rises on her nose counts as well. Nothing in the engine holds two hulls together once they are in each other.
 
 ## The sums
 

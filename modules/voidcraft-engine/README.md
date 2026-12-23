@@ -16,9 +16,14 @@ bootstrap module that names it fails both architecture gates with `OWN_ENGINE_NO
 
 ## What works
 
-Bodies move and turn freely under forces and gravity, and their weight, centre and inertia follow the blocks that are
-left. **Nothing touches anything yet:** two ships fly through each other. The rule by which blocks push back and break
-comes in the next steps of issue #1049.
+Bodies move and turn under forces, gravity, and air and water with a drag table. Their weight, centre and inertia follow
+the blocks that are left and what they carry. Hulls push each other and the ground, crush, tear and grind, and slow down
+by exactly what that costs: [how a contact works](../../docs/ship-engine-contact.md). Every block has a row in
+`MaterialTable`, in the versions `today`, `A`, `B` and `C`.
+
+**Not there yet**, and coming in the next steps of issue #1049: a ship that breaks in two stays one body, no body rests
+or coasts, soil is not packed, fluids do nothing, shields and landing feet do not push, and all groups are solved one
+after the other.
 
 ## Packages
 
@@ -31,6 +36,7 @@ comes in the next steps of issue #1049.
 | `engine.ground` | The ground as the engine sees it: breakable, rigid, unknown or empty |
 | `engine.force` | Force frames of ships, gravity, and the shape for air and water |
 | `engine.contact` | Contact groups, patches, the ledger of energy and momentum, shields and landing feet |
+| `engine.solver` | How one step of the bodies that touch is worked out. Nothing outside the module sees it |
 | `engine.event` | The ordered list of changes |
 | `engine.memory` | What the solver remembers between steps, written out by contact group |
 | `engine.record` | A recording of a crash: start, table, poses, block changes and events |
