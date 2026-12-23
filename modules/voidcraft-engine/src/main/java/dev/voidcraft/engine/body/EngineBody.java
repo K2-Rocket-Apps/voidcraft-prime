@@ -195,6 +195,19 @@ public final class EngineBody implements CellGrid {
         coast = next;
     }
 
+    /** Puts back what was counted of her when she was saved. */
+    public void lived(long steps, double leftOfStep, int stillFor, double creptThen) {
+        finishedSteps = steps;
+        left = leftOfStep;
+        calmSteps = stillFor;
+        crept = creptThen;
+    }
+
+    /** How far her farthest corner came in those steps, in metres. */
+    public double crept() {
+        return crept;
+    }
+
     /** For how many steps in a row she has hardly moved. */
     public int calmSteps() {
         return calmSteps;

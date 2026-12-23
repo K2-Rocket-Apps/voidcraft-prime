@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.ObjLongConsumer;
 import java.util.function.Predicate;
 
 /**
@@ -92,6 +94,38 @@ final class Marks {
     void forget(long body) {
         marks.keySet().removeIf(mark -> mark.owner() == body || mark.against() == body);
         driven.removeIf(pair -> pair.one() == body || pair.other() == body);
+    }
+
+    /** The bodies a body has a mark against, or the other way round. The ground is not among them. */
+    Set<Long> beside(long body) {
+        Set<Long> beside = new HashSet<>();
+        for (Mark mark : marks.keySet()) {
+            if (mark.owner() == body || mark.against() == body) {
+                beside.add(mark.owner() == body ? mark.against() : mark.owner());
+            }
+        }
+        beside.remove(0L);
+        return beside;
+    }
+
+    /** All marks in one order that depends on nothing else. */
+    void each(ObjLongConsumer<Mark> visitor) {
+        marks.keySet().stream().sorted(Comparator.comparingLong(Mark::owner).thenComparingLong(Mark::against)
+                .thenComparing(Mark::cell, GroupStep.BY_CELL)).forEach(mark -> visitor.accept(mark, marks.get(mark)));
+    }
+
+    void eachDriven(Consumer<Driven> visitor) {
+        driven.stream().sorted(Comparator.comparingLong(Driven::one).thenComparingLong(Driven::other)
+                .thenComparing(Driven::a, GroupStep.BY_CELL).thenComparing(Driven::b, GroupStep.BY_CELL))
+                .forEach(visitor);
+    }
+
+    void put(Mark mark, long since) {
+        marks.put(mark, since);
+    }
+
+    void put(Driven pair) {
+        driven.add(pair);
     }
 
     boolean about(long body) {

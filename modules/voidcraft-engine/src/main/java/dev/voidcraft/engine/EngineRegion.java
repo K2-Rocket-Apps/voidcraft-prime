@@ -21,14 +21,18 @@ import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
 import dev.voidcraft.engine.memory.GroupMemory;
+import dev.voidcraft.engine.memory.MemoryReader;
+import dev.voidcraft.engine.memory.MemoryWriter;
 import dev.voidcraft.engine.solver.Outside;
 import dev.voidcraft.engine.solver.RegionSolver;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -52,6 +56,7 @@ public final class EngineRegion {
 
     /** The name the totals of force frames are reported under. */
     public static final String ENGINES = "engines";
+    private static final String AT_ONCE = ENGINES + ", at once";
 
     private final RegionConfig config;
     private final MaterialTable table;
@@ -133,15 +138,145 @@ public final class EngineRegion {
         return body(id).start();
     }
 
-    /** What is remembered of the crash a body belongs to, for all bodies in it. */
+    /**
+     * Everything that is remembered of the crash a body belongs to, for all bodies in it. With {@link #start} of each
+     * of them the crash can go on later, in this region or in another one, and it ends as if it had never stopped.
+     */
     public GroupMemory remember(BodyId id) {
         body(id);
-        return new GroupMemory(List.of(id), table.name() + " v" + table.version(), List.of());
+        List<BodyId> crash = solver.crash(id);
+        MemoryWriter out = new MemoryWriter();
+        out.about(crash.get(0)).plain("last number", lastId);
+        for (BodyId one : crash) {
+            solver.write(out, body(one));
+            write(out, one);
+        }
+        solver.write(out, crash.stream().map(this::body).toList(), step);
+        out.about(crash.get(0)).flag("all of it", true);
+        return new GroupMemory(crash, tableName(), out.values());
     }
 
-    /** Puts back what was remembered of a crash. Its bodies have to be here already. */
+    /**
+     * Puts back what was remembered of a crash. Its bodies have to be here already, new ones that no step has worked on
+     * yet. Where they are and how they move is put back as well. One that is missing is left out, with all that was
+     * between it and the others, and so is what is remembered of a block that is not there any more.
+     *
+     * @throws IllegalArgumentException when it cannot be read or the bodies were built with another table; then nothing
+     *                                  has changed
+     */
     public void recall(GroupMemory memory) {
+        if (!memory.table().equals(tableName())) {
+            throw new IllegalArgumentException("saved with the table " + memory.table() + ", here is " + tableName());
+        }
+        List<Runnable> deeds = new ArrayList<>();
+        MemoryReader in = new MemoryReader(memory.values());
+        long last = in.whole("last number");
+        for (BodyId id : memory.bodies()) {
+            solver.read(in, bodies.get(id), deeds);
+            read(in, id, deeds);
+        }
+        solver.read(in, bodies, step, deeds);
+        in.flag("all of it");
+        in.end();
+        lastId = Math.max(lastId, last);
+        deeds.forEach(Runnable::run);
         publish();
+    }
+
+    private String tableName() {
+        return table.name() + " v" + table.version();
+    }
+
+    /** What this class remembers of a body. */
+    private void write(MemoryWriter out, BodyId id) {
+        out.about(id).flag("has to wait", waiting.contains(id)).flag("changed by the caller", changed.contains(id));
+        taken.getOrDefault(id, Set.of()).stream().sorted(Comparator.comparingInt(BlockCell::y)
+                .thenComparingInt(BlockCell::z).thenComparingInt(BlockCell::x)).forEach(cell ->
+                out.in(cell).flag("taken by the caller", true));
+        out.about(id);
+        if (woken.containsKey(id)) {
+            out.one("has to wake", woken.get(id));
+        }
+        HeldFrame held = frames.get(id);
+        if (held != null) {
+            ForceFrame frame = held.frame();
+            out.plain("force frame", frame.number()).plain("steps left for it", held.stepsLeft())
+                    .direction("force", frame.force()).direction("turning force", frame.turning())
+                    .direction("push at once", frame.push()).direction("twist at once", frame.twist());
+            if (held.kick() != null) {
+                out.direction("push to give", held.kick().push()).direction("twist to give", held.kick().twist());
+            }
+        }
+        OutsideLoad pushed = engines.getOrDefault(id, OutsideLoad.NONE);
+        out.direction("engines pushed", pushed.push()).direction("engines turned", pushed.turning());
+        for (OutsideLoad load : restsUnder.getOrDefault(id, List.of())) {
+            out.direction("rests under", load.push()).direction("rests under turning", load.turning())
+                    .inShip("rests under drag", load.drag().straight())
+                    .inShip("rests under turning drag", load.drag().turning())
+                    .plain("most of that drag", load.drag().mostPush());
+        }
+    }
+
+    private void read(MemoryReader in, BodyId id, List<Runnable> deeds) {
+        boolean waits = in.flag("has to wait");
+        boolean byCaller = in.flag("changed by the caller");
+        Set<BlockCell> gone = new HashSet<>();
+        while (in.comes("taken by the caller")) {
+            in.flag("taken by the caller");
+            gone.add(in.cell());
+        }
+        WakeCause wake = in.comes("has to wake") ? in.one("has to wake", WakeCause.values()) : null;
+        HeldFrame held = in.comes("force frame") ? frame(in, id) : null;
+        OutsideLoad pushed = new OutsideLoad(in.direction("engines pushed"), in.direction("engines turned"),
+                DragTable.NONE);
+        List<OutsideLoad> under = new ArrayList<>();
+        while (in.comes("rests under")) {
+            WorldVector push = in.direction("rests under");
+            WorldVector turning = in.direction("rests under turning");
+            ModelVector straight = in.inShip("rests under drag");
+            under.add(new OutsideLoad(push, turning, new DragTable(straight, in.inShip("rests under turning drag"),
+                    in.plain("most of that drag"))));
+        }
+        if (!bodies.containsKey(id)) {
+            return;
+        }
+        deeds.add(() -> {
+            put(waiting, id, waits);
+            put(changed, id, byCaller);
+            engines.put(id, pushed);
+            if (!gone.isEmpty()) {
+                taken.computeIfAbsent(id, missing -> new HashSet<>()).addAll(gone);
+            }
+            if (wake != null) {
+                woken.put(id, wake);
+            }
+            if (held != null) {
+                frames.put(id, held);
+            }
+            if (!under.isEmpty()) {
+                restsUnder.put(id, under);
+            }
+        });
+    }
+
+    private static HeldFrame frame(MemoryReader in, BodyId id) {
+        long number = in.whole("force frame");
+        int stepsLeft = in.small("steps left for it");
+        WorldVector force = in.direction("force");
+        WorldVector turning = in.direction("turning force");
+        WorldVector push = in.direction("push at once");
+        ForceFrame frame = new ForceFrame(id, number, force, turning, push, in.direction("twist at once"));
+        WorldVector due = in.comes("push to give") ? in.direction("push to give") : null;
+        return new HeldFrame(frame, stepsLeft, due == null ? null
+                : new Outside.Kick(AT_ONCE, due, in.direction("twist to give")));
+    }
+
+    private static void put(Set<BodyId> set, BodyId id, boolean in) {
+        if (in) {
+            set.add(id);
+        } else {
+            set.remove(id);
+        }
     }
 
     /** Takes a body out between two steps. */
@@ -293,7 +428,7 @@ public final class EngineRegion {
                 body(frame.body());
                 Outside.Kick due = held == null ? null : held.kick();
                 frames.put(frame.body(), new HeldFrame(frame, config.forceFrameSteps(), new Outside.Kick(
-                        ENGINES + ", at once", due == null ? frame.push() : due.push().plus(frame.push()),
+                        AT_ONCE, due == null ? frame.push() : due.push().plus(frame.push()),
                         due == null ? frame.twist() : due.twist().plus(frame.twist()))));
             }
         }

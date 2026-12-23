@@ -102,8 +102,8 @@ class SavedCrashTest {
 
     /** A corner of armor goes through a beam and breaks it into pieces. */
     private static void corner(EngineRegion region) {
-        Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 6, 6, 6), new BodyMotion(new WorldPoint(0, 0, -12),
-                Turn.about(1, 1, 0, 40), new WorldVector(0, 0, 70), new WorldVector(0.3, 0, 1)));
+        Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 6, 6, 6), new BodyMotion(new WorldPoint(0.31, 0.17, -11.7),
+                Turn.about(1, 2, 0.4, 40), new WorldVector(0, 0, 70), new WorldVector(0.3, 0, 1)));
         Small.add(region, TWO, BodyKind.HULL, box(PLATE, 33, 3, 3), at(-12, 1, 0, -10));
     }
 
@@ -296,16 +296,15 @@ class SavedCrashTest {
                 List<StepResult> there = Small.run(moved, crash.rest(), 100);
                 List<StepResult> here = Small.run(kept, crash.rest(), 100);
                 String when = crash.name() + ", saved after step " + save;
-                long lost = told(here, Change.CellLost.class);
-                assertEquals(lost, told(there, Change.CellLost.class), Math.max(1.0, 0.02 * lost), when);
+                assertEquals(told(here, Change.CellLost.class), told(there, Change.CellLost.class), when);
                 for (BodyId id : List.of(ONE, TWO)) {
                     BodyView one = kept.view().body(id);
                     BodyView other = moved.view().body(id);
                     assertEquals(0.0, there(one.motion().toRegion(one.mass().centre())).minus(other.motion()
-                            .toRegion(other.mass().centre())).length(), 0.05, when);
-                    assertEquals(0.0, turned(one.motion().velocity()).minus(other.motion().velocity()).length(), 0.05,
+                            .toRegion(other.mass().centre())).length(), 1e-8, when);
+                    assertEquals(0.0, turned(one.motion().velocity()).minus(other.motion().velocity()).length(), 1e-8,
                             when);
-                    assertEquals(0.0, turned(one.motion().spin()).minus(other.motion().spin()).length(), 0.02, when);
+                    assertEquals(0.0, turned(one.motion().spin()).minus(other.motion().spin()).length(), 1e-8, when);
                 }
             }
         }
@@ -319,38 +318,41 @@ class SavedCrashTest {
         return WorldPoint.ORIGIN.plus(turned(point.minus(WorldPoint.ORIGIN))).plus(SHIFT);
     }
 
-    /** A crash saved while it runs in slow motion, with blocks that wait and a step half done. */
+    /** Crashes saved while they run in slow motion, with blocks that wait and with a step half done. */
     @Test
     void slowMotionGoesOnWhereItWas() {
-        RegionConfig tight = new RegionConfig(1, 3, 15, 6, 400L, 800L, 5, 24);
-        Supplier<EngineRegion> empty = () -> new EngineRegion(tight, TABLE, GroundSource.space(), List.of());
-        EngineRegion kept = filled(empty, region -> {
-            Small.add(region, ONE, BodyKind.HULL, box(PLATE, 6, 6, 9), at(0, 0, -9.2, 60));
-            Small.add(region, TWO, BodyKind.HULL, box(PLATE, 6, 6, 9), at(0.3, 0.4, 0, 0));
-        });
-        List<EngineRegion> read = new ArrayList<>();
-        boolean half = false;
-        boolean waits = false;
-        for (int tick = 0; tick < 200; tick++) {
-            if (tick == 2 || tick == 5 || tick == 11 || tick == 30) {
-                List<Remembered> values = kept.remember(ONE).values();
-                half |= values.stream().anyMatch(value -> value.what().equals("left of the step")
-                        && !value.value().equals(new MemoryValue.Plain(1.0)));
-                waits |= values.stream().anyMatch(value -> value.what().startsWith("waits"));
-                read.add(readBack(kept, empty, memory -> memory));
-            }
-            TickResult result = kept.tick(StepInput.NONE);
-            for (EngineRegion copy : read) {
-                TickResult again = copy.tick(StepInput.NONE);
-                assertEquals(result.steps().size(), again.steps().size(), "tick " + tick);
-                for (int step = 0; step < result.steps().size(); step++) {
-                    same(withoutAdded(result.steps().get(step)), withoutAdded(again.steps().get(step)), "tick " + tick);
+        Set<String> found = new HashSet<>();
+        for (BodyKind armor : List.of(BodyKind.HULL, BodyKind.FIXED)) {
+            RegionConfig tight = new RegionConfig(1, 3, 15, 10, 400L, 800L, 8, 24);
+            Supplier<EngineRegion> empty = () -> new EngineRegion(tight, TABLE, GroundSource.space(), List.of());
+            EngineRegion kept = filled(empty, region -> {
+                Small.add(region, ONE, BodyKind.HULL, box(PLATE, 8, 8, 9), at(0, 0, -9.35, 55));
+                Small.add(region, TWO, armor, box(ARMOR, 10, 10, 2), at(-1, -1, 0, 0));
+            });
+            List<EngineRegion> read = new ArrayList<>();
+            for (int tick = 0; tick < 90; tick++) {
+                if (tick < 60 && tick % 5 == 4) {
+                    kept.remember(ONE).values().stream().filter(value -> value.value() instanceof MemoryValue.Plain
+                            plain && plain.value() != (value.what().equals("left of the step") ? 1.0 : 0.0))
+                            .forEach(value -> found.add(value.what()));
+                    read.add(readBack(kept, empty, memory -> memory));
                 }
-                assertEquals(result.work(), again.work(), "tick " + tick);
+                TickResult result = kept.tick(StepInput.NONE);
+                for (EngineRegion copy : read) {
+                    same(result, copy.tick(StepInput.NONE), armor + " in tick " + tick);
+                }
             }
         }
-        assertTrue(half, "it was never saved in the middle of a step");
-        assertTrue(waits, "no block had to wait");
+        assertTrue(found.containsAll(Set.of("left of the step", "crowded", "work owed",
+                "parts of blocks to write")), () -> "only " + found);
+    }
+
+    private static void same(TickResult kept, TickResult read, String when) {
+        assertEquals(kept.steps().size(), read.steps().size(), when);
+        for (int step = 0; step < kept.steps().size(); step++) {
+            same(withoutAdded(kept.steps().get(step)), withoutAdded(read.steps().get(step)), when);
+        }
+        assertEquals(kept.work(), read.work(), when);
     }
 
     /** The other ship may be gone when a crash is read back. What was between the two is over then. */
@@ -379,8 +381,11 @@ class SavedCrashTest {
         Small.run(region, StepInput.NONE, 40);
         GroupMemory crash = region.remember(ONE);
         assertEquals(TABLE.name() + " v" + TABLE.version(), crash.table());
+        EngineRegion hooked = bars();
+        Small.run(hooked, StepInput.NONE, 40);
         Map<String, Class<?>> kinds = new TreeMap<>();
-        for (Remembered value : crash.values()) {
+        for (Remembered value : Stream.concat(crash.values().stream(), hooked.remember(ONE).values().stream())
+                .toList()) {
             Class<?> before = kinds.put(value.what(), value.value().getClass());
             assertTrue(before == null || before == value.value().getClass(), value.what());
         }

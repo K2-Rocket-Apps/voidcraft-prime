@@ -21,7 +21,8 @@ final class HookMemory {
     private static final String AREA = "hook area";
     private static final String DEPTH = "hook driven in";
     private static final String TAKEN = "hook taken";
-    private static final List<String> NAMES = List.of(PLACE, WAY, DEEPEST, AREA, DEPTH, TAKEN);
+    /** The values of one hook, in their order. */
+    static final List<String> NAMES = List.of(PLACE, WAY, DEEPEST, AREA, DEPTH, TAKEN);
 
     private HookMemory() {
     }

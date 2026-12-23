@@ -2,6 +2,7 @@ package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 
@@ -96,6 +97,17 @@ final class Reach {
     boolean meets(Reach other) {
         for (int axis = 0; axis < 3; axis++) {
             if (low[axis] > other.high[axis] || other.low[axis] > high[axis]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether a cell is in the box or no farther from it than this. */
+    boolean holds(BlockCell cell, double near) {
+        double[] at = {cell.x(), cell.y(), cell.z()};
+        for (int axis = 0; axis < 3; axis++) {
+            if (at[axis] + 1.0 < low[axis] - near || at[axis] > high[axis] + near) {
                 return false;
             }
         }

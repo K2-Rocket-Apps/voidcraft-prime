@@ -2,6 +2,7 @@ package dev.voidcraft.engine.solver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.voidcraft.engine.EngineRegion;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.memory.GroupMemory;
 import java.lang.reflect.Field;
@@ -31,9 +32,10 @@ class RememberedFieldsTest {
 
     @Test
     void theSolverRemembersWhatTheListSays() {
-        // Handed over at the start: materials, source, config and workers. Remembered: the rest.
+        // Handed over at the start: materials, source, config and workers. Remembered: the rest, and memory writes it
+        // down and reads it back.
         keeps(RegionSolver.class, "materials", "source", "config", "book", "marks", "ground", "stands",
-                "shares", "workers");
+                "shares", "workers", "memory");
         // The last three are only used within one tick.
         keeps(WorkShares.class, "config", "book", "accounts", "together", "leftBehind", "blocksLeft", "share", "used");
         keeps(WorkShares.Account.class, "owed", "toWrite", "changed", "calm");
@@ -43,6 +45,15 @@ class RememberedFieldsTest {
                 "waiting", "crowded");
         // Seen is empty at the end of a step.
         keeps(Marks.class, "marks", "driven", "seen");
+    }
+
+    @Test
+    void theRegionRemembersWhatTheListSays() {
+        // Handed over at the start: config, table, ground and outside. Only for the next result: between and view.
+        // Only counted for reports: goneTwice and givenBack. Remembered: the rest.
+        keeps(EngineRegion.class, "config", "table", "ground", "outside", "solver", "bodies", "step", "lastId",
+                "changed", "taken", "frames", "engines", "restsUnder", "woken", "waiting", "between", "view",
+                "goneTwice", "givenBack");
     }
 
     @Test

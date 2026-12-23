@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
@@ -22,6 +23,17 @@ final class Stands {
 
     void forget(BodyId body) {
         under.remove(body);
+    }
+
+    /** The cells a body stands on, each with the steps since it last touched it. */
+    SortedMap<BlockCell, Integer> of(BodyId body) {
+        SortedMap<BlockCell, Integer> cells = new TreeMap<>(GroupStep.BY_CELL);
+        cells.putAll(under.getOrDefault(body, Map.of()));
+        return cells;
+    }
+
+    void put(BodyId body, BlockCell cell, int since) {
+        under.computeIfAbsent(body, missing -> new HashMap<>()).put(cell, since);
     }
 
     /** The bodies that stand on one of these cells, in the order of their numbers. */

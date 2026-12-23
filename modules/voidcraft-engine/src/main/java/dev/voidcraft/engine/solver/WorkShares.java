@@ -104,6 +104,15 @@ final class WorkShares {
         return together;
     }
 
+    /** What is remembered of a body, or null. */
+    Account known(long body) {
+        return accounts.get(body);
+    }
+
+    void put(long body, Account account) {
+        accounts.put(body, account);
+    }
+
     void open() {
         blocksLeft = config.worldBlocksPerTick() * PARTS;
         share = config.workPerGroupTick();

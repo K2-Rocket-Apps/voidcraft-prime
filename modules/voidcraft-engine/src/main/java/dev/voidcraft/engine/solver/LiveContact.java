@@ -66,6 +66,15 @@ final class LiveContact {
         return copy;
     }
 
+    /** For how many steps the crash has broken nothing since it made a wreck. */
+    int calm() {
+        return calm;
+    }
+
+    void calm(int steps) {
+        calm = steps;
+    }
+
     /** Counts the wrecks of the crash. When nothing has broken for a second that crash is over. */
     void crash(int made, boolean nothingBroke) {
         calm = nothingBroke && made > 0 ? calm + 1 : 0;

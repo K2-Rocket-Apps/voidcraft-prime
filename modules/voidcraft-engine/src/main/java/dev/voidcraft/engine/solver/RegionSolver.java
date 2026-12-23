@@ -19,6 +19,8 @@ import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.ground.GroundState;
 import dev.voidcraft.engine.ground.GroundWork;
 import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.memory.MemoryReader;
+import dev.voidcraft.engine.memory.MemoryWriter;
 import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.space.BlockCell;
@@ -56,6 +58,7 @@ public final class RegionSolver {
     private final Stands stands = new Stands();
     private final WorkShares shares;
     private final Workers workers;
+    private final CrashMemory memory;
 
     public RegionSolver(RegionConfig config, MaterialTable table, GroundSource source) {
         this.materials = new Materials(table);
@@ -63,6 +66,7 @@ public final class RegionSolver {
         this.config = config;
         this.shares = new WorkShares(config, book);
         this.workers = new Workers(config.workers());
+        this.memory = new CrashMemory(book, marks, ground, stands, shares);
     }
 
     /** Begins a tick. Until it ends, a crash with more work than its share has to wait. */
@@ -107,6 +111,37 @@ public final class RegionSolver {
     public record Outcome(Map<BodyId, EngineBody> bodies, List<Change> changes, List<ContactGroup> groups,
             Map<BodyId, List<OutsideTotal>> outside, Map<BodyId, List<ContactSpeedChange>> fromContacts,
             Map<BodyId, Double> left) {
+    }
+
+    /** A body and all others of its crash, in the order of their numbers. */
+    public List<BodyId> crash(BodyId body) {
+        return memory.group(body.value()).stream().map(BodyId::new).toList();
+    }
+
+    /** Writes down what is remembered of one body by itself. */
+    public void write(MemoryWriter out, EngineBody body) {
+        memory.write(out, body);
+    }
+
+    /** Reads that back. The body may be null, when it is not here. What has to be done is added to the deeds. */
+    public void read(MemoryReader in, EngineBody body, List<Runnable> deeds) {
+        memory.read(in, body, deeds);
+    }
+
+    /**
+     * Writes down what is between the bodies of a crash, and between them and the ground.
+     *
+     * @param step the last finished step
+     */
+    public void write(MemoryWriter out, Collection<EngineBody> bodies, long step) {
+        Set<Long> group = new TreeSet<>();
+        bodies.forEach(body -> group.add(body.id().value()));
+        memory.write(out, group, bodies, step);
+    }
+
+    /** Reads that back. What is between a body and one that is not here is left out. */
+    public void read(MemoryReader in, Map<BodyId, EngineBody> here, long step, List<Runnable> deeds) {
+        memory.read(in, here, step, deeds);
     }
 
     /** The bodies that lie against a body. */
@@ -843,7 +878,7 @@ public final class RegionSolver {
     }
 
     /** Two groups may dig in the same ground in one step. What is left of a cell is what the worse of them left. */
-    private static GroundCells.Damage worse(GroundCells.Damage one, GroundCells.Damage other) {
+    static GroundCells.Damage worse(GroundCells.Damage one, GroundCells.Damage other) {
         if (one.gone() != other.gone()) {
             return one.gone() ? one : other;
         }

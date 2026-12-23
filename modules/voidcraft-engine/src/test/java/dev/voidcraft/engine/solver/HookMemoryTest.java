@@ -8,14 +8,18 @@ import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.memory.MemoryReader;
 import dev.voidcraft.engine.memory.MemoryValue;
+import dev.voidcraft.engine.memory.MemoryWriter;
 import dev.voidcraft.engine.memory.Remembered;
 import dev.voidcraft.engine.rule.BreakRules;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
@@ -134,5 +138,25 @@ class HookMemoryTest {
 
     private static WorldVector turned(WorldVector way, Rotation turn) {
         return turn.rotate(new ModelVector(way.x(), way.y(), way.z()));
+    }
+
+    /** Blocks that wait to come off are written down in their order. One that is gone by then is left out. */
+    @Test
+    void blocksThatWaitAreReadBack() {
+        contact.waiting.add(new LiveContact.Waiting(true, new BlockCell(4, 4, 3), LossCause.CRUSHED, 7));
+        contact.waiting.add(new LiveContact.Waiting(false, new BlockCell(2, 4, 4), LossCause.TORN, 3));
+        contact.waiting.add(new LiveContact.Waiting(true, new BlockCell(9, 9, 9), LossCause.CRUSHED, 3));
+        contact.crowded = true;
+        MemoryWriter out = new MemoryWriter();
+        solver.write(out, bodies, step);
+        RegionSolver other = solver();
+        List<Runnable> deeds = new ArrayList<>();
+        other.read(new MemoryReader(out.values()), Map.of(ONE, bodies.get(0), TWO, bodies.get(1)), step, deeds);
+        assertTrue(other.book.pairs().isEmpty(), "reading alone changes nothing");
+        deeds.forEach(Runnable::run);
+        LiveContact read = contact(other, bodies);
+        assertEquals(contact.waiting.subList(0, 2), read.waiting);
+        assertTrue(read.crowded);
+        assertEquals(contact.hooks.size(), read.hooks.size());
     }
 }

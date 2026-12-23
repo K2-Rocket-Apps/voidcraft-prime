@@ -330,10 +330,28 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 Nothing else is carried over. The solver starts every step without a guess from the one before, so a step can be thrown
 away and done again.
 
+### Saving a crash in its middle
+
+`EngineRegion.remember(body)` writes all of this down for the whole crash a body belongs to: the bodies that touch, that
+touched in the same crash, or that have a block marked against each other. `EngineRegion.start(body)` gives each of
+them with her blocks and loads. Add them to another region, or to the same one later, hand the memory to `recall`, and
+the crash goes on to the same last bit as one that was never saved (`SavedCrashTest`).
+
+- Each value is marked: a plain number, a value in a ship's axes, a direction, a point, or how a body lies.
+  `GroupMemory.moved(turn, shift)` turns and shifts all of them, so a crash can go on in another place. Then it ends the
+  same but for rounding. Ground cells are points in the middle of the cell and only fit again after a shift by whole
+  blocks or a quarter turn.
+- The other ship is named by her number. When she is not there, all that was between the two is left out. A block that
+  is gone by then is left out as well.
+- `recall` refuses what it cannot read, or what was written with another table of blocks, and then nothing has changed.
+- Left out on purpose: struts, which the caller sets, and blocks of other crashes that still wait to be written to the
+  world (`WorkShares.leftBehind`), which belong to the region.
+
 ## For whoever adds to this
 
-- Whatever the solver remembers from one step to the next goes into the table above, into `GroupMemory` and into
-  `RememberedFieldsTest`, which is red when a field is added and nobody said so.
+- Whatever the solver remembers from one step to the next goes into the table above, into `CrashMemory` (or
+  `EngineRegion.write` and `read`), and into `RememberedFieldsTest`, which is red when a field is added and nobody said
+  so. Add a crash that needs it to `SavedCrashTest`.
 - A new kind of push (a shield, a foot, a strut) is a patch with its own strength, or a holding one. Put it into the
   bowl of `PushSolve`; do not push a body a second time after the solve.
 - A new way to lose energy is a line of `EnergyLine`.

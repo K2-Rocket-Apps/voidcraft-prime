@@ -47,6 +47,27 @@ final class ContactBook {
         return live.containsKey(two);
     }
 
+    LiveContact get(Two two) {
+        return live.get(two);
+    }
+
+    Set<Two> pairs() {
+        return live.keySet();
+    }
+
+    /** The pairs that have had a contact, and how many each had. */
+    Set<Two> counted() {
+        return counts.keySet();
+    }
+
+    int count(Two two) {
+        return counts.get(two);
+    }
+
+    void counted(Two two, int contacts) {
+        counts.put(two, contacts);
+    }
+
     /** The id the next contact of two bodies gets. */
     ContactId next(Mover one, Mover other) {
         return next(Two.of(one, other));
