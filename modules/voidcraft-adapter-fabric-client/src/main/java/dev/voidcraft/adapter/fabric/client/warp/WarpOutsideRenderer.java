@@ -19,7 +19,9 @@ import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.space.SunVisibility;
+import dev.voidcraft.client.warp.BorePlain;
 import dev.voidcraft.client.warp.BoreUniforms;
+import dev.voidcraft.client.warp.FarFirst;
 import dev.voidcraft.client.warp.OutsideCubes;
 import dev.voidcraft.client.warp.OutsidePlain;
 import dev.voidcraft.client.warp.OutsideUniforms;
@@ -81,6 +83,7 @@ public final class WarpOutsideRenderer {
     private static final WarpOutsideConductor OUTSIDE = new WarpOutsideConductor();
     private static final ShotAwayHulls STANDING = new ShotAwayHulls();
     private static final OutsidePlain FACES = new OutsidePlain();
+    private static final FarFirst FAR_FIRST = new FarFirst(OutsidePlain.MAX_FACES);
     private static final OutsideView[] VIEWS = new OutsideView[WarpOutsideConductor.MAX_SEEN];
     private static final Frame[] FRAMES = new Frame[WarpOutsideConductor.MAX_SEEN];
     private static final Matrix4f CLIP = new Matrix4f();
@@ -411,19 +414,23 @@ public final class WarpOutsideRenderer {
         main.bindWrite(true);
     }
 
-    /** Nothing but coloured faces, with the game's own shader. */
+    /** Nothing but coloured faces, with a shader of the game's own. */
     private static void plain(int seen) {
         Tesselator tesselator = Tesselator.getInstance();
         BufferBuilder buffer = tesselator.getBuilder();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        // A pack lights plain colours, and gives a face one of its corners' colour; lightning it leaves as it is.
+        boolean pack = SpaceVisualSettings.shaderPackActive();
+        RenderSystem.setShader(BorePlain.paint(pack) == BorePlain.Paint.LIGHTNING
+                ? GameRenderer::getRendertypeLightningShader : GameRenderer::getPositionColorShader);
+        boolean depth = OutsidePlain.blockDepth(pack);
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
         RenderSystem.disableCull();
         for (int pass = 0; pass < 2; pass++) {
-            RenderSystem.depthMask(pass == 0);
+            RenderSystem.depthMask(pass == 0 && depth);
             if (pass == 0) {
                 RenderSystem.disableBlend();
-                RenderSystem.setShaderColor(1, 1, 1, OutsidePlain.blockAlpha(SpaceVisualSettings.shaderPackActive()));
+                RenderSystem.setShaderColor(1, 1, 1, OutsidePlain.blockAlpha(pack));
             } else {
                 RenderSystem.setShaderColor(1, 1, 1, 1);
                 RenderSystem.colorMask(true, true, true, false);
@@ -437,9 +444,10 @@ public final class WarpOutsideRenderer {
                     if (pass == 1) {
                         left -= FACES.light(FRAMES[i], VIEWS[i], left, TO_BUFFER);
                     } else if (VIEWS[i].cageInView(FRAMES[i])) {
-                        left -= FACES.blocks(FRAMES[i], VIEWS[i], left, TO_BUFFER);
+                        left -= FACES.blocks(FRAMES[i], VIEWS[i], left, depth ? TO_BUFFER : FAR_FIRST);
                     }
                 }
+                FAR_FIRST.write(TO_BUFFER);
             } finally {
                 tesselator.end();
             }

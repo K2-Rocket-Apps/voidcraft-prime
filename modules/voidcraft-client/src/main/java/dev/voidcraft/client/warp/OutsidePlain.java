@@ -36,7 +36,7 @@ public final class OutsidePlain {
      * to be drawn first ({@link FarFirst}).
      */
     public static boolean blockDepth(boolean shaderPack) {
-        return true;
+        return !shaderPack;
     }
 
     /** How many squares of light one front has: two fronts, the door, the shot and the glares keep within 240 faces. */

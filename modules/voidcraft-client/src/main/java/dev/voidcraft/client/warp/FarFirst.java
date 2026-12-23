@@ -1,5 +1,7 @@
 package dev.voidcraft.client.warp;
 
+import java.util.Arrays;
+
 /**
  * Keeps coloured faces until all are in, and gives them on with the farthest first, for a picture that may not write
  * how deep it is. Its room is made once and used again for every frame.
@@ -48,7 +50,8 @@ public final class FarFirst implements OutsidePlain.Faces {
             float z = middle(i, 2);
             order[i] = (long) Float.floatToIntBits(x * x + y * y + z * z) << 32 | i;
         }
-        for (int i = 0; i < count; i++) {
+        Arrays.sort(order, 0, count);
+        for (int i = count - 1; i >= 0; i--) {
             int from = (int) order[i] * 4 * CORNER;
             for (int corner = from; corner < from + 4 * CORNER; corner += CORNER) {
                 faces.corner(corners[corner], corners[corner + 1], corners[corner + 2], corners[corner + 3],
