@@ -8,6 +8,7 @@ import dev.voidcraft.application.gravity.CrewGravityService.Verdict;
 import dev.voidcraft.bootstrap.gravity.CrewHoldDecision.Evaluation;
 import dev.voidcraft.bootstrap.gravity.CrewHoldDecision.Outcome;
 import dev.voidcraft.bootstrap.gravity.CrewHoldDecision.Release;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -122,5 +123,27 @@ class CrewHoldDecisionTest {
         decision.retain(Set.of());
         assertTrue(decision.decide(PLAYER, Optional.of(SHIP), Evaluation.judged(SHIP, Verdict.DECK_UNREADABLE))
                 .graced());
+    }
+
+    @Test
+    void aSmallShipWithoutAGeneratorDoesNotHideTheFieldOfTheShipTheyStandOn() {
+        Evaluation shuttle = Evaluation.judged(SHIP + 1, Verdict.NO_FIELD);
+        Evaluation capital = Evaluation.judged(SHIP, Verdict.HELD);
+        assertEquals(Optional.of(SHIP), Evaluation.nearShips(List.of(shuttle, capital)).flatMap(Evaluation::ship));
+        assertEquals(Optional.of(SHIP), Evaluation.nearShips(List.of(Evaluation.judged(SHIP + 1, Verdict.NO_DECK),
+                Evaluation.none(Release.SHIP_GONE), capital)).flatMap(Evaluation::ship));
+    }
+
+    @Test
+    void theClosestShipThatHoldsThemWinsAndOneNotReadYetIsWaitedFor() {
+        Evaluation shuttle = Evaluation.judged(SHIP + 1, Verdict.HELD);
+        Evaluation loading = Evaluation.judged(SHIP + 2, Verdict.DECK_UNREADABLE);
+        Evaluation capital = Evaluation.judged(SHIP, Verdict.HELD);
+        assertEquals(Optional.of(shuttle), Evaluation.nearShips(List.of(shuttle, capital)));
+        assertEquals(Optional.of(loading), Evaluation.nearShips(List.of(loading, capital)));
+        Evaluation dark = Evaluation.judged(SHIP + 1, Verdict.NO_FIELD);
+        assertEquals(Optional.of(dark), Evaluation.nearShips(List.of(dark, Evaluation.judged(SHIP, Verdict.NO_DECK))),
+                "with no field at all, the closest ship says why");
+        assertTrue(Evaluation.nearShips(List.of()).isEmpty());
     }
 }
