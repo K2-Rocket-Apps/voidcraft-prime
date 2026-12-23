@@ -452,6 +452,9 @@ public final class WarpOutsideConductor {
                 // The flash hides the blocks' coming from everyone else.
                 out.fade *= smooth(0, COME_UP_SECONDS, (now - picture.first) / 1e9);
             }
+            if (!picture.kind.coming()) {
+                shotLight(t, still, dim, out);
+            }
         }
         double gone = going(picture, now);
         if (gone > 0) {
@@ -508,6 +511,18 @@ public final class WarpOutsideConductor {
         out.size[0] = (float) HALF_BEAM;
         out.size[1] = (float) Math.max(LOWEST, ship.halfHeight() / scale);
         out.size[2] = (float) Math.max(SHORTEST, ship.halfLength() / scale);
+    }
+
+    /**
+     * The light the shot of a departure throws on the hulls beside it. The prototype has none, for its one hull is gone
+     * by then; this is the light of its arrivals, the other way along her course.
+     */
+    private static void shotLight(double t, boolean still, boolean dim, Frame out) {
+        double strength = still ? 1.2 * smooth(0, .5, t) * (1 - smooth(.6, 1.8, t))
+                : 1.5 * Math.exp(-t / 1.5) + (dim ? 0 : 7 * Math.exp(-t / .35));
+        out.light(out.shotColour, strength * out.fade * (dim ? .24 * smooth(0, .30, t) : 1));
+        out.lightAt = still ? 0 : (float) lerp(-60, out.size[2] * 1.3, easeOut(t / 1.2, 3));
+        out.lightReach = 170;
     }
 
     /** Takes {@code left} of everything it is, and all of its light. */
