@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.gravity;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewTravel;
+import dev.voidcraft.adapter.fabric.gravity.HeldCrewTravel;
 import dev.voidcraft.adapter.vs.VsEntityDragging;
 import dev.voidcraft.adapter.vs.VsHeldCrew;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
@@ -248,6 +249,21 @@ public final class CrewGravityHook {
         }
         return VsEntityDragging.footing(player).map(footing -> new CrewTravel.Deck(footing.ship(),
                 footing.feet().map(feet -> new Vec3(feet.x, feet.y, feet.z)), footing.attitude()));
+    }
+
+    /**
+     * Where a player her field holds stands on her, for the server's own copy of them.
+     *
+     * @param player a player
+     * @return where they stand and how she lies, empty when no field holds them or the server does not know
+     */
+    public Optional<HeldCrewTravel.Footing> footing(ServerPlayer player) {
+        return poses ? ledger.told(player.getUUID()).flatMap(ship -> heldFeet(player, ship)
+                .flatMap(feet -> activeHandle(ship).flatMap(handle -> ships.state().frameOf(handle).value())
+                        .map(frame -> new HeldCrewTravel.Footing(ship, new Vec3(feet.x(), feet.y(), feet.z()),
+                                new Quaterniond(frame.rotation().x(), frame.rotation().y(), frame.rotation().z(),
+                                        frame.rotation().w())))))
+                : Optional.empty();
     }
 
     /**

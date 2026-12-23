@@ -746,6 +746,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
             return gravity == null ? Optional.empty() : gravity.deckUnder(player);
         });
+        dev.voidcraft.adapter.fabric.gravity.HeldCrewTravel.standingAt(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            return gravity == null ? Optional.empty() : gravity.footing(player);
+        });
         dev.voidcraft.bootstrap.drone.SurvivalDroneBays.listen(() -> survivalDroneBays);
         dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot.register();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);

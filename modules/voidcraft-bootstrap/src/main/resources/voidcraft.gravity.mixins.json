@@ -13,7 +13,8 @@
     "AbstractArrowPlanetGravityMixin",
     "ThrowableProjectilePlanetGravityMixin",
     "LlamaSpitPlanetGravityMixin",
-    "SquidPlanetGravityMixin"
+    "SquidPlanetGravityMixin",
+    "PlayerHeldCrewTravelMixin"
   ],
   "injectors": {
     "defaultRequire": 1
