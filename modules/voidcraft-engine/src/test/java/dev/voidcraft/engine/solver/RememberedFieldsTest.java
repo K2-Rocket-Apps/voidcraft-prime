@@ -1,0 +1,49 @@
+package dev.voidcraft.engine.solver;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.memory.GroupMemory;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+
+/**
+ * What the solver keeps from one step to the next. A crash that is saved in its middle goes on with the same bits only
+ * when all of it is written out. So whoever adds a field here writes it out as well ({@link GroupMemory}) and adds it to
+ * the table in docs/ship-engine-contact.md.
+ */
+class RememberedFieldsTest {
+
+    private static void keeps(Class<?> type, String... names) {
+        Set<String> fields = new TreeSet<>();
+        for (Field field : type.getDeclaredFields()) {
+            if (!Modifier.isStatic(field.getModifiers()) && !field.isSynthetic()) {
+                fields.add(field.getName());
+            }
+        }
+        assertEquals(new TreeSet<>(Arrays.asList(names)), fields, type.getSimpleName()
+                + " remembers something else than the list says");
+    }
+
+    @Test
+    void theSolverRemembersWhatTheListSays() {
+        // Handed over at the start: materials, source and patches. Remembered: the rest.
+        keeps(RegionSolver.class, "materials", "source", "patches", "book", "marks", "ground");
+        keeps(ContactBook.class, "live", "counts");
+        keeps(LiveContact.class, "id", "answer", "quiet", "firstGave", "secondGave");
+        // Seen is empty at the end of a step.
+        keeps(Marks.class, "marks", "driven", "seen");
+    }
+
+    @Test
+    void aBodyRemembersWhatTheListSays() {
+        // The grid holds material, wear and depth of each cell. Planes, cellCount, sums and mass follow from it.
+        keeps(EngineBody.class, "id", "kind", "table", "owner", "grid", "gridX", "gridY", "gridZ", "sizeX", "sizeY",
+                "sizeZ", "planes", "loads", "given", "motion", "activity", "finishedSteps", "cellCount", "sums",
+                "mass");
+    }
+}

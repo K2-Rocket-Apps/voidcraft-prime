@@ -32,8 +32,8 @@ this contact so far; then the body that comes first by its state (below). So two
 push: a flat hull stays flat to whatever hits it, whatever the angle.
 
 **Area.** The face of the holder, cut to the space of the giver: its cell, less the face that is pushed in, as far as
-that has been paid for with wear. The polygon is cut exactly, for any angle between the two. A face that comes in only half way through the part counts for
-half the area. So a box that meets a plate squarely with four blocks has four square metres, wherever its blocks lie
+that has been paid for with wear. The polygon is cut exactly, for any angle between the two. A face that comes in only
+half way through the part counts for half the area. So a box that meets a plate squarely with four blocks has four square metres, wherever its blocks lie
 against the blocks of the plate.
 
 **Place.** The middle of that polygon.
@@ -158,14 +158,15 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |
 | Wear and depth of ground cells | `RegionSolver` | cells of the ground |
 | Which bodies the caller added or changed since the last step | `EngineRegion` | plain |
+| What a body carries besides her blocks | `EngineBody.loads` | in her own axes |
 
 Nothing else is carried over. The solver starts every step without a guess from the one before, so a step can be thrown
 away and done again.
 
 ## For whoever adds to this
 
-- Whatever the solver remembers from one step to the next goes into the table above, into the list of the package
-  `memory` and into its test.
+- Whatever the solver remembers from one step to the next goes into the table above, into `GroupMemory` and into
+  `RememberedFieldsTest`, which is red when a field is added and nobody said so.
 - A new kind of push (a shield, a foot, a strut) is a patch with its own strength, or a holding one. Put it into the
   bowl of `PushSolve`; do not push a body a second time after the solve.
 - A new way to lose energy is a line of `EnergyLine`.
