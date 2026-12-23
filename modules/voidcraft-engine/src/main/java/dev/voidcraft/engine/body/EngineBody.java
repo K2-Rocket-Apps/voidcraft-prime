@@ -4,7 +4,10 @@ import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -15,8 +18,11 @@ import java.util.TreeMap;
  *
  * <p>Weights are whole sixteenths of a kilogram, so the sums below are whole numbers. Weight, centre and inertia are
  * therefore the same to the last bit whatever the order in which cells were lost.
+ *
+ * <p>The speed of a body is that of her centre of mass. When cells or loads come or go the centre moves, and the speed
+ * is then told for the new centre, so that no block changes its speed by it.
  */
-public final class EngineBody {
+public final class EngineBody implements CellGrid {
 
     /** One kilogram in the units the sums are kept in. */
     private static final double UNITS = 16.0;
@@ -26,46 +32,85 @@ public final class EngineBody {
     private final BodyId id;
     private final BodyKind kind;
     private final MaterialTable table;
-    private final SortedMap<Long, CellSection> sections;
-    private final SortedMap<String, CarriedLoad> loads = new TreeMap<>();
-    private final List<GivenSpeed> given = new ArrayList<>();
+    /** Who may write to the sections that carry this mark. A section with another mark is copied before a write. */
+    private Object owner = new Object();
+    /** The sections in a box of sections, y first, then z, then x. An empty section is null. */
+    private CellSection[] grid;
+    private int gridX;
+    private int gridY;
+    private int gridZ;
+    private int sizeX;
+    private int sizeY;
+    private int sizeZ;
+    private final PlaneCounts[] planes;
+    private SortedMap<String, CarriedLoad> loads = new TreeMap<>();
+    private SortedMap<BodyId, WorldVector> given = new TreeMap<>();
     private BodyMotion motion;
     private Activity activity = Activity.AWAKE;
     private long finishedSteps;
     private int cellCount;
     /** Weight; weight times twice the place of the centre (x, y, z); and the six products of those doubled places. */
-    private final long[] sums = new long[10];
+    private final long[] sums;
     private BodyMass mass;
 
     public EngineBody(BodyStart start, MaterialTable table) {
         this.id = start.id();
         this.kind = start.kind();
         this.table = table;
-        this.sections = start.cells().copyOfSections();
         this.motion = start.motion();
         this.cellCount = start.cells().count();
-        int[] low = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE};
-        int[] high = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
-        start.cells().forEach((x, y, z, material) -> {
-            count(x, y, z, material, 1);
-            int[] at = {x, y, z};
-            for (int axis = 0; axis < 3; axis++) {
-                low[axis] = Math.min(low[axis], at[axis]);
-                high[axis] = Math.max(high[axis], at[axis]);
+        this.sums = new long[10];
+        this.planes = new PlaneCounts[] {new PlaneCounts(), new PlaneCounts(), new PlaneCounts()};
+        start.cells().sections().forEach((key, shared) -> {
+            CellSection section = shared.copy();
+            section.owner = owner;
+            for (int index = 0; index < CellSection.CELLS; index++) {
+                int material = section.material(index);
+                section.touch(index, material != 0 && table.row(material).touches());
             }
+            put(CellSection.firstX(key) >> 4, CellSection.firstY(key) >> 4, CellSection.firstZ(key) >> 4, section);
         });
+        start.cells().forEach((x, y, z, material) -> count(x, y, z, material, 1));
         for (int axis = 0; axis < 3; axis++) {
-            if (high[axis] - low[axis] >= MOST[axis]) {
-                throw new IllegalArgumentException(id + " spans " + (high[axis] - low[axis] + 1)
-                        + " cells along axis " + axis + ", the most is " + MOST[axis]);
+            int span = planes[axis].end() - planes[axis].first();
+            if (span > MOST[axis]) {
+                throw new IllegalArgumentException(id + " spans " + span + " cells along axis " + axis
+                        + ", the most is " + MOST[axis]);
             }
         }
         start.loads().forEach(load -> loads.put(load.id(), load));
     }
 
-    /** The same body once more, to be changed without changing this one. */
+    private EngineBody(EngineBody from) {
+        this.id = from.id;
+        this.kind = from.kind;
+        this.table = from.table;
+        this.grid = from.grid.clone();
+        this.gridX = from.gridX;
+        this.gridY = from.gridY;
+        this.gridZ = from.gridZ;
+        this.sizeX = from.sizeX;
+        this.sizeY = from.sizeY;
+        this.sizeZ = from.sizeZ;
+        this.planes = new PlaneCounts[] {new PlaneCounts(from.planes[0]), new PlaneCounts(from.planes[1]),
+            new PlaneCounts(from.planes[2])};
+        this.loads = from.loads;
+        this.given = from.given;
+        this.motion = from.motion;
+        this.activity = from.activity;
+        this.finishedSteps = from.finishedSteps;
+        this.cellCount = from.cellCount;
+        this.sums = from.sums.clone();
+        this.mass = from.mass;
+    }
+
+    /**
+     * The same body once more, to be changed without changing this one. The two share every section until one of them
+     * writes to it, so a step can be worked out on a fork and thrown away.
+     */
     public EngineBody fork() {
-        return this;
+        owner = new Object();
+        return new EngineBody(this);
     }
 
     public BodyId id() {
@@ -114,33 +159,52 @@ public final class EngineBody {
         return cellCount;
     }
 
-    /** The part of her speed that came from others. It stays empty until contacts can push. */
-    public List<GivenSpeed> given() {
-        return List.copyOf(given);
+    /** The part of her speed that came from others, and from whom. */
+    public SortedMap<BodyId, WorldVector> given() {
+        return Collections.unmodifiableSortedMap(given);
     }
 
-    /** The loads she carries, in the order of their names. They are not yet counted in the weight. */
+    public void given(SortedMap<BodyId, WorldVector> speeds) {
+        this.given = new TreeMap<>(speeds);
+    }
+
+    /** The loads she carries, in the order of their names. */
     public List<CarriedLoad> loads() {
         return List.copyOf(loads.values());
     }
 
-    /** The material row of a cell, or 0 when the cell is empty. */
-    public int materialAt(int x, int y, int z) {
-        CellSection section = sections.get(CellSection.key(x, y, z));
-        return section == null ? 0 : section.material[CellSection.index(x, y, z)] & 0xFFFF;
+    /** Sets the loads she carries. */
+    public void loads(List<CarriedLoad> carried) {
+        BodyMass before = mass();
+        SortedMap<String, CarriedLoad> next = new TreeMap<>();
+        carried.forEach(load -> next.put(load.id(), load));
+        loads = next;
+        mass = null;
+        recentre(before);
     }
 
-    /** The share of a cell's breaking work that is used up, 0 to 1. */
-    public double wearAt(int x, int y, int z) {
-        CellSection section = sections.get(CellSection.key(x, y, z));
-        return section == null || section.wear == null ? 0.0 : section.wear[CellSection.index(x, y, z)];
+    @Override
+    public CellSection section(int sectionX, int sectionY, int sectionZ) {
+        int x = sectionX - gridX;
+        int y = sectionY - gridY;
+        int z = sectionZ - gridZ;
+        return x < 0 || y < 0 || z < 0 || x >= sizeX || y >= sizeY || z >= sizeZ ? null
+                : grid[(y * sizeZ + z) * sizeX + x];
     }
 
-    /** Which face of a cell is pushed in and how far. */
-    public CellDepth depthAt(int x, int y, int z) {
-        CellSection section = sections.get(CellSection.key(x, y, z));
-        return section == null || section.depth == null ? CellDepth.NONE
-                : CellDepth.unpacked(section.depth[CellSection.index(x, y, z)]);
+    /** The first cell of the box her blocks lie in: 0 for x, 1 for y, 2 for z. */
+    public int low(int axis) {
+        return planes[axis].first();
+    }
+
+    /** One past the last cell of the box her blocks lie in: 0 for x, 1 for y, 2 for z. */
+    public int end(int axis) {
+        return planes[axis].end();
+    }
+
+    /** How many blocks each whole plane across an axis has, from the first plane that has any to the last. */
+    public List<Integer> planes(int axis) {
+        return planes[axis].counts();
     }
 
     /** Sets both damage numbers of a cell that is there. */
@@ -151,8 +215,12 @@ public final class EngineBody {
         if (!(wear >= 0.0 && wear <= 1.0)) {
             throw new IllegalArgumentException("wear goes from 0 to 1, got " + wear);
         }
-        sections.get(CellSection.key(cell.x(), cell.y(), cell.z()))
-                .damage(CellSection.index(cell.x(), cell.y(), cell.z()), (float) wear, depth.packed());
+        damage(cell.x(), cell.y(), cell.z(), wear, depth.packed());
+    }
+
+    /** Sets both damage numbers of a cell that is there; the depth as {@link CellDepth#packed()} gives it. */
+    public void damage(int x, int y, int z, double wear, int packedDepth) {
+        own(x >> 4, y >> 4, z >> 4).damage(CellSection.index(x, y, z), (float) wear, (byte) packedDepth);
     }
 
     /** Puts a whole block in an empty cell. Returns false, and changes nothing, when a block is there already. */
@@ -160,41 +228,131 @@ public final class EngineBody {
         if (materialAt(cell.x(), cell.y(), cell.z()) != 0) {
             return false;
         }
-        sections.computeIfAbsent(CellSection.key(cell.x(), cell.y(), cell.z()), key -> new CellSection())
-                .put(CellSection.index(cell.x(), cell.y(), cell.z()), material);
+        BodyMass before = mass();
+        int x = cell.x() >> 4;
+        int y = cell.y() >> 4;
+        int z = cell.z() >> 4;
+        if (section(x, y, z) == null) {
+            CellSection section = new CellSection();
+            section.owner = owner;
+            put(x, y, z, section);
+        }
+        own(x, y, z).put(CellSection.index(cell.x(), cell.y(), cell.z()), material, table.row(material).touches());
         cellCount++;
         count(cell.x(), cell.y(), cell.z(), material, 1);
+        recentre(before);
         return true;
     }
 
-    /** Takes a block away. Returns false, and changes nothing, when the cell is empty already. */
+    /**
+     * Takes a block away. The block had the speed of the ship at its place and takes that along. Returns false, and
+     * changes nothing, when the cell is empty already.
+     */
     public boolean remove(BlockCell cell) {
         int material = materialAt(cell.x(), cell.y(), cell.z());
         if (material == 0) {
             return false;
         }
-        long key = CellSection.key(cell.x(), cell.y(), cell.z());
-        CellSection section = sections.get(key);
+        BodyMass before = mass();
+        CellSection section = own(cell.x() >> 4, cell.y() >> 4, cell.z() >> 4);
         section.clear(CellSection.index(cell.x(), cell.y(), cell.z()));
         if (section.count == 0) {
-            sections.remove(key);
+            put(cell.x() >> 4, cell.y() >> 4, cell.z() >> 4, null);
         }
         cellCount--;
         count(cell.x(), cell.y(), cell.z(), material, -1);
+        if (cellCount > 0) {
+            recentre(before);
+        }
         return true;
     }
 
     /** Every cell in cell order. */
     public void forEachCell(CellVisitor visitor) {
-        BodyCells.visit(sections, visitor);
+        for (int at = 0; at < grid.length; at++) {
+            if (grid[at] != null) {
+                BodyCells.visit(grid[at], gridX + at % sizeX << 4, gridY + at / sizeX / sizeZ << 4,
+                        gridZ + at / sizeX % sizeZ << 4, visitor);
+            }
+        }
     }
 
-    /** Weight, centre and inertia of the cells that are left. */
+    /** Weight, centre and inertia of the cells that are left and of what she carries. */
     public BodyMass mass() {
         if (mass == null) {
-            mass = weigh();
+            mass = withLoads(weigh());
         }
         return mass;
+    }
+
+    /** Joules of motion, straight and turning. */
+    public double energy() {
+        BodyMass now = mass();
+        ModelVector spin = motion.rotation().unrotate(motion.spin());
+        ModelVector turning = now.inertia().times(spin);
+        return 0.5 * now.kilograms() * motion.velocity().dot(motion.velocity())
+                + 0.5 * (spin.x() * turning.x() + spin.y() * turning.y() + spin.z() * turning.z());
+    }
+
+    /** Newton seconds. */
+    public WorldVector momentum() {
+        return motion.velocity().scaled(mass().kilograms());
+    }
+
+    /** Tells the speed for the centre she has now, when it was told for the centre she had before. */
+    private void recentre(BodyMass before) {
+        ModelPoint from = before.centre();
+        ModelPoint to = mass().centre();
+        WorldVector arm = motion.rotation().rotate(new ModelVector(to.x() - from.x(), to.y() - from.y(),
+                to.z() - from.z()));
+        motion = motion.moving(motion.velocity().plus(motion.spin().cross(arm)));
+    }
+
+    /** The section with this number, ready to be written to. */
+    private CellSection own(int sectionX, int sectionY, int sectionZ) {
+        CellSection section = section(sectionX, sectionY, sectionZ);
+        if (section.owner != owner) {
+            section = section.copy();
+            section.owner = owner;
+            put(sectionX, sectionY, sectionZ, section);
+        }
+        return section;
+    }
+
+    /** Puts a section in the box of sections, and makes the box bigger when it lies outside. */
+    private void put(int x, int y, int z, CellSection section) {
+        if (grid == null) {
+            grid = new CellSection[1];
+            gridX = x;
+            gridY = y;
+            gridZ = z;
+            sizeX = 1;
+            sizeY = 1;
+            sizeZ = 1;
+        } else if (x < gridX || y < gridY || z < gridZ || x >= gridX + sizeX || y >= gridY + sizeY
+                || z >= gridZ + sizeZ) {
+            int x0 = Math.min(x, gridX);
+            int y0 = Math.min(y, gridY);
+            int z0 = Math.min(z, gridZ);
+            int nx = Math.max(x + 1, gridX + sizeX) - x0;
+            int ny = Math.max(y + 1, gridY + sizeY) - y0;
+            int nz = Math.max(z + 1, gridZ + sizeZ) - z0;
+            CellSection[] bigger = new CellSection[nx * ny * nz];
+            for (int sy = 0; sy < sizeY; sy++) {
+                for (int sz = 0; sz < sizeZ; sz++) {
+                    System.arraycopy(grid, (sy * sizeZ + sz) * sizeX, bigger,
+                            ((sy + gridY - y0) * nz + sz + gridZ - z0) * nx + gridX - x0, sizeX);
+                }
+            }
+            grid = bigger;
+            gridX = x0;
+            gridY = y0;
+            gridZ = z0;
+            sizeX = nx;
+            sizeY = ny;
+            sizeZ = nz;
+        }
+        grid[((y - gridY) * sizeZ + z - gridZ) * sizeX + x - gridX] = section;
     }
 
     private void count(int x, int y, int z, int material, int sign) {
@@ -212,6 +370,9 @@ public final class EngineBody {
         sums[7] += weight * dx * dy;
         sums[8] += weight * dy * dz;
         sums[9] += weight * dx * dz;
+        planes[0].add(x, sign);
+        planes[1].add(y, sign);
+        planes[2].add(z, sign);
         mass = null;
     }
 
@@ -233,9 +394,35 @@ public final class EngineBody {
                 -xz, -yz, xx + yy + own));
     }
 
+    /** Adds what she carries, one load after the other in the order of their names. */
+    private BodyMass withLoads(BodyMass cells) {
+        BodyMass sum = cells;
+        for (CarriedLoad load : loads.values()) {
+            double m = sum.kilograms() + load.kilograms();
+            double share = load.kilograms() / m;
+            double x = load.centre().x() - sum.centre().x();
+            double y = load.centre().y() - sum.centre().y();
+            double z = load.centre().z() - sum.centre().z();
+            double both = sum.kilograms() * share;
+            InertiaTensor a = sum.inertia();
+            InertiaTensor b = load.inertia();
+            sum = new BodyMass(m, new ModelPoint(sum.centre().x() + share * x, sum.centre().y() + share * y,
+                    sum.centre().z() + share * z), InertiaTensor.rowMajor(
+                    a.ixx() + b.ixx() + both * (y * y + z * z), a.ixy() + b.ixy() - both * x * y,
+                    a.ixz() + b.ixz() - both * x * z,
+                    a.iyx() + b.iyx() - both * x * y, a.iyy() + b.iyy() + both * (x * x + z * z),
+                    a.iyz() + b.iyz() - both * y * z,
+                    a.izx() + b.izx() - both * x * z, a.izy() + b.izy() - both * y * z,
+                    a.izz() + b.izz() + both * (x * x + y * y)));
+        }
+        return sum;
+    }
+
     /** What another thread may read of this body once a step is finished. */
     public BodyView view(List<ContactSpeedChange> fromContacts, List<OutsideTotal> outside) {
-        return new BodyView(id, kind, motion, mass(), cellCount, activity, finishedSteps, given(), fromContacts,
+        List<GivenSpeed> speeds = new ArrayList<>();
+        given.forEach((from, velocity) -> speeds.add(new GivenSpeed(from, velocity)));
+        return new BodyView(id, kind, motion, mass(), cellCount, activity, finishedSteps, speeds, fromContacts,
                 outside, HeldReason.NONE);
     }
 }

@@ -1,6 +1,5 @@
 package dev.voidcraft.engine.body;
 
-import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -28,26 +27,19 @@ public final class BodyCells {
 
     /** Every cell in cell order: section by section, and in a section by y, then z, then x. */
     public void forEach(CellVisitor visitor) {
-        visit(sections, visitor);
+        sections.forEach((key, section) -> visit(section, CellSection.firstX(key), CellSection.firstY(key),
+                CellSection.firstZ(key), visitor));
     }
 
-    SortedMap<Long, CellSection> copyOfSections() {
-        SortedMap<Long, CellSection> copy = new TreeMap<>();
-        sections.forEach((key, section) -> copy.put(key, section.copy()));
-        return copy;
+    SortedMap<Long, CellSection> sections() {
+        return sections;
     }
 
-    static void visit(SortedMap<Long, CellSection> sections, CellVisitor visitor) {
-        for (Map.Entry<Long, CellSection> entry : sections.entrySet()) {
-            long key = entry.getKey();
-            int x = CellSection.firstX(key);
-            int y = CellSection.firstY(key);
-            int z = CellSection.firstZ(key);
-            short[] material = entry.getValue().material;
-            for (int index = 0; index < material.length; index++) {
-                if (material[index] != 0) {
-                    visitor.visit(x + (index & 15), y + (index >> 8), z + (index >> 4 & 15), material[index] & 0xFFFF);
-                }
+    static void visit(CellSection section, int x, int y, int z, CellVisitor visitor) {
+        short[] material = section.material;
+        for (int index = 0; index < material.length; index++) {
+            if (material[index] != 0) {
+                visitor.visit(x + (index & 15), y + (index >> 8), z + (index >> 4 & 15), material[index] & 0xFFFF);
             }
         }
     }
@@ -71,7 +63,7 @@ public final class BodyCells {
             }
             CellSection section = sections.computeIfAbsent(CellSection.key(x, y, z), key -> new CellSection());
             int before = section.count;
-            section.put(CellSection.index(x, y, z), material);
+            section.put(CellSection.index(x, y, z), material, false);
             count += section.count - before;
             return this;
         }

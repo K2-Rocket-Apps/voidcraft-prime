@@ -2,10 +2,10 @@ package dev.voidcraft.engine;
 
 import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
-import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.CarriedLoad;
+import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.CellUse;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.OutsideTotal;
@@ -19,6 +19,9 @@ import dev.voidcraft.engine.force.OutsideLoad;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
+import dev.voidcraft.engine.solver.Outside;
+import dev.voidcraft.engine.solver.OutsideSum;
+import dev.voidcraft.engine.solver.FreeMotion;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
@@ -152,19 +155,26 @@ public final class EngineRegion {
 
     /** Sets what a body carries besides her cells. She keeps her speed, and she wakes. */
     public void loads(BodyId id, List<CarriedLoad> loads) {
-        body(id);
+        EngineBody body = body(id);
+        body.loads(loads);
+        body.activity(Activity.AWAKE);
+        publish(new TreeMap<>());
     }
 
     /** Sets how worn a cell is, 0 to 1. This moves none of its faces. */
     public void wear(BodyId id, BlockCell cell, double wear) {
-        body(id);
+        EngineBody body = body(id);
+        CellDepth depth = body.depthAt(cell.x(), cell.y(), cell.z());
+        body.damage(cell, wear, depth);
+        between.add(new Change.CellDamaged(step + 1, id, cell, wear, depth));
     }
 
     /** How many blocks each whole plane across a body has, for the three axes. */
     public List<PlaneSums> planes(BodyId id) {
-        body(id);
-        return List.of(new PlaneSums(id, BlockFacing.EAST, 0, List.of()), new PlaneSums(id, BlockFacing.UP, 0,
-                List.of()), new PlaneSums(id, BlockFacing.SOUTH, 0, List.of()));
+        EngineBody body = body(id);
+        return List.of(new PlaneSums(id, BlockFacing.EAST, body.low(0), body.planes(0)),
+                new PlaneSums(id, BlockFacing.UP, body.low(1), body.planes(1)),
+                new PlaneSums(id, BlockFacing.SOUTH, body.low(2), body.planes(2)));
     }
 
     /** How often a caller took away a cell that was gone already. */
@@ -206,22 +216,30 @@ public final class EngineRegion {
         if (body.fixed()) {
             return List.of();
         }
-        FreeMotion motion = new FreeMotion(body.motion(), body.mass());
+        FreeMotion motion = new FreeMotion(body.motion(), body.mass(), RegionConfig.STEP, outside(body), true);
+        OutsideSum sum = new OutsideSum();
+        body.motion(motion.finish());
+        motion.report(sum);
+        return sum.list();
+    }
+
+    /** Everything that pushes on a body in this step besides contacts. */
+    private Outside outside(EngineBody body) {
+        List<Outside.Kick> kicks = new ArrayList<>();
+        List<Outside.Load> loads = new ArrayList<>();
         HeldFrame held = frames.get(body.id());
         if (held != null && held.stepsLeft() > 0) {
             ForceFrame frame = held.frame();
-            motion.push(ENGINES, new OutsideLoad(frame.force(), frame.turning(), DragTable.NONE));
+            loads.add(new Outside.Load(ENGINES, new OutsideLoad(frame.force(), frame.turning(), DragTable.NONE), true));
             if (held.stepsLeft() == config.forceFrameSteps()) {
-                motion.kick(ENGINES + ", at once", frame.push(), frame.twist());
+                kicks.add(new Outside.Kick(ENGINES + ", at once", frame.push(), frame.twist()));
             }
             frames.put(body.id(), new HeldFrame(frame, held.stepsLeft() - 1));
         }
         for (OutsideForce force : outside) {
-            motion.push(force.name(), force.on(body.motion(), body.mass()));
+            loads.add(new Outside.Load(force.name(), force.on(body.motion(), body.mass()), false));
         }
-        BodyMotion next = motion.finish();
-        body.motion(next);
-        return motion.totals();
+        return new Outside(kicks, loads);
     }
 
     private EngineBody body(BodyId id) {

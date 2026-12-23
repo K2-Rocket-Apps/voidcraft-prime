@@ -36,11 +36,13 @@ public record CellDepth(Optional<BlockFacing> face, int quarters) {
         return quarters / 4.0;
     }
 
-    byte packed() {
+    /** Both numbers in one: the face's place in {@link BlockFacing} times eight, and the quarters. 0 is no depth. */
+    public byte packed() {
         return face.map(side -> (byte) (side.ordinal() << 3 | quarters)).orElse((byte) 0);
     }
 
-    static CellDepth unpacked(byte packed) {
+    /** Undoes {@link #packed()}. */
+    public static CellDepth unpacked(byte packed) {
         return packed == 0 ? NONE : of(BlockFacing.values()[packed >> 3], packed & 7);
     }
 }
