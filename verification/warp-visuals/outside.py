@@ -348,7 +348,8 @@ def pair():
     charge("halcyon", star)
     seen = size(client_log)
     for hull in (a, b):
-        send(f"voidcraftdev warp {hull['id']} engage")
+        # One after the other's answer: the developer's seat is one, and a second order takes it from the first.
+        order(hull["id"], "engage")
     wait(client_log, "OUTSIDE-WITNESS DONE list=pair-departure", 300, seen)
     for hull in (a, b):
         until(hull["id"], "IDLE")
