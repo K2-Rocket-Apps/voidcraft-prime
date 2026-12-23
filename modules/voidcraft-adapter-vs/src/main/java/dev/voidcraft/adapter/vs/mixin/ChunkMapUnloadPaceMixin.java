@@ -3,6 +3,8 @@ package dev.voidcraft.adapter.vs.mixin;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.voidcraft.adapter.vs.ChunkUnloadPace;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.Queue;
 import java.util.function.BooleanSupplier;
@@ -10,6 +12,7 @@ import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,7 +27,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class ChunkMapUnloadPaceMixin {
 
     /** Chunks nobody holds that have not been taken up yet. */
-    @Shadow @Final private LongSet toDrop;
+    @Shadow @Final @Mutable private LongSet toDrop;
 
     /** Chunks that were taken up and are not saved yet, those that are still being made included. */
     @Shadow @Final private Long2ObjectLinkedOpenHashMap<ChunkHolder> pendingUnloads;
@@ -36,6 +39,11 @@ abstract class ChunkMapUnloadPaceMixin {
 
     @Inject(method = "processUnloads", at = @At("HEAD"))
     private void voidcraft$countWhatWaits(BooleanSupplier hasMoreTime, CallbackInfo callback) {
+        if (toDrop.getClass() == LongOpenHashSet.class) {
+            // The engine's own kind of set has no order. While few chunks are taken up a tick, one could wait behind
+            // all that come after it, and each tick would search a large table from its start for the few it takes.
+            toDrop = new LongLinkedOpenHashSet(toDrop);
+        }
         voidcraft$pace.startTick(unloadQueue.size(), pendingUnloads.size());
     }
 
