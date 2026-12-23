@@ -40,6 +40,8 @@ AGAIN = 900.0     # seconds a boot may spend on flying again what a busy server 
 CALM = 3.0        # seconds a server that fell behind has to keep up before anything is flown on it again
 CLEAR = flight.CLEAR
 HIGH = 320.0      # metres a ship is lifted to once she has sunk: a Strake loses 200 m to a turn and to being stopped
+LARGE = 100_000   # blocks, from which a server makes new terrain for no more than PAIR hulls that fly off at once
+PAIR = 2
 STANDING = 6      # spawned ships a server holds: ShipSpawnService.MAX_SPAWNED, and a copy counts
 HEAVY = 20.0      # seconds of Up after which a ship that has not risen a metre is taken not to lift off
 
@@ -511,6 +513,8 @@ def fly(server, subjects, run, commit, modules):
     named = [line for line in server.lines[since:] if "FLIGHTBASE SHIP" in line]
     spare, most = AGAIN, len(subjects)  # `most`: how many ships fly at a time
     for group in flight.GROUPS:
+        if group[0].name in flight.PUSHES and any(subject.blocks >= LARGE for subject in subjects):
+            most = min(most, PAIR)
         waiting, tries = list(subjects), 0
         while waiting:
             flying = waiting[:most]
