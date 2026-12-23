@@ -396,12 +396,15 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   comes up over 1.3 s. Colour-safe: blue and yellow, and an emergency is told by its shape too. Fast graphics, and
   every viewscreen: 18 wall steps in place of 46, one layer of light bars in place of three, no grain on the blocks.
 - **With an Iris shader pack** a core shader of the mod's cannot be used, so the bore is drawn as plain quads
-  (`BorePlain`): the same walls, grooves, collars and light ahead without glass, haze or glow. The room pass is left
-  out there and with Fast graphics. The light map carries a little of the bore's two colours instead, the same all over
-  her rooms; a shader pack may light them in its own way.
+  (`BorePlain`), lit at every corner by the shader's own rules: dark glass with lit edges, grooves with their glow,
+  collars, tracers, the ring, the square front and the light ahead. It has no ore, no cracks, no loose blocks and no
+  grain. It goes to the pack as lightning, which a pack draws unlit; as plain sky a pack paints its own sky over it.
+  The pack may still lay its own clouds or bloom on top. The room pass is left out there and with Fast graphics. The
+  light map carries a little of the bore's two colours instead, the same all over her rooms; a shader pack may light
+  them in its own way.
 - **What it costs is bounded.** One full-screen pass, 46 wall steps a pixel at the most, 18 with Fast; the smoothing of
   slow slanted edges is a second pass of at most nine reads a pixel, only in transit, and not with Fast. The plain bore
-  is at most 1,000 quads. No object is made per frame. Buffers, the light volume and the targets are freed on a
+  is at most 4,000 quads, worked out on the processor for each picture. No object is made per frame. Buffers, the light volume and the targets are freed on a
   resource reload and on disconnect, and every OpenGL state a pass changes is put back. Nobody has measured it on a
   graphics card yet.
 - **The switches stay.** `-Dvoidcraft.warp.tunnel=off` turns the bore, its light, the shake and the kick off and leaves

@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 import poses as programme
 
-WIDE, HIGH, GAP, TOP = 480, 270, 6, 20
+WIDE, HIGH, GAP, TOP = 384, 216, 4, 20
 PLACES = ["cockpit", "side", "viewscreen", "bridge", "hull"]
 
 
@@ -32,7 +32,7 @@ def sheet(rows, columns, find, out):
             draw.text((x + 5, y + HIGH - 13), label, fill=(213, 219, 230))
             drawn += 1
     if drawn:
-        picture.save(out, quality=86)
+        picture.save(out, quality=78, optimize=True, progressive=True)
         print(out, drawn, "pictures")
 
 

@@ -124,8 +124,8 @@ The jump turns the ship on to her lane, and her crew with her: whatever you face
 The accessibility settings (the Voidcraft menu, or `config/voidcraft-accessibility.json`) each change it: **reduced
 motion** has no rush, stretch, roll, shake or view kick; **reduced flash** has no flash, and the picture comes up slowly after the hush;
 **colour-safe** is blue and yellow. Fast graphics draws a cheaper version, and so does every viewscreen. With an Iris
-shader pack a plain version made of quads is drawn. In both, the rooms take a little of its colour all over, and not
-more at the windows.
+shader pack a version made of quads is drawn: the same blocks, edges and light, without the ore, the cracks and the
+loose blocks. In both, the rooms take a little of its colour all over, and not more at the windows.
 
 A viewport panel (the window most hulls have) is an opaque block: the light comes in at it, but the bore is not seen
 through it. See ADR-0171 Amendment 8.
