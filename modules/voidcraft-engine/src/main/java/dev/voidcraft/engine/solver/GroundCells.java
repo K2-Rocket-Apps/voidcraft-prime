@@ -5,10 +5,10 @@ import dev.voidcraft.engine.body.CellGrid;
 import dev.voidcraft.engine.body.CellSection;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.ground.GroundState;
-import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The ground as one step sees it: the source, which is frozen for the step, with what crashes did to it since. The
@@ -19,13 +19,16 @@ final class GroundCells implements CellGrid {
     /**
      * What crashes did to one ground cell. The source may still show it as whole.
      *
-     * @param by the number of the body that did it last
+     * @param by     the number of the body that did it last
+     * @param packed how many cells right above it the same crash had broken or packed when it did this
      */
-    record Damage(boolean gone, double wear, CellDepth depth, long by) {
+    record Damage(boolean gone, double wear, CellDepth depth, long by, int packed) {
     }
 
     private final GroundSource source;
-    private final MaterialTable table;
+    private final Materials materials;
+    /** The numbers of the bodies that crash into it together. */
+    private final Set<Long> group;
     private final Map<BlockCell, Damage> kept;
     private final Map<BlockCell, Damage> changed = new HashMap<>();
     private final Map<Long, Part> parts = new HashMap<>();
@@ -42,11 +45,15 @@ final class GroundCells implements CellGrid {
         long asked;
     }
 
-    /** @param kept what earlier steps did to the ground; it is only read here */
-    GroundCells(GroundSource source, MaterialTable table, Map<BlockCell, Damage> kept) {
+    /**
+     * @param kept  what earlier steps did to the ground; it is only read here
+     * @param group the numbers of the bodies that crash into it together
+     */
+    GroundCells(GroundSource source, Materials materials, Map<BlockCell, Damage> kept, Set<Long> group) {
         this.source = source;
-        this.table = table;
+        this.materials = materials;
         this.kept = kept;
+        this.group = group;
     }
 
     /** Whether there can be anything solid in a section. */
@@ -99,7 +106,7 @@ final class GroundCells implements CellGrid {
                     if (damage == null || !damage.gone()) {
                         int material = source.material(x, y, z);
                         int index = CellSection.index(x, y, z);
-                        part.cells.set(index, material, table.row(material).touches());
+                        part.cells.set(index, material, materials.table.row(material).touches());
                         if (damage != null) {
                             part.cells.damage(index, damage.wear(), damage.depth().packed());
                         }
@@ -129,14 +136,49 @@ final class GroundCells implements CellGrid {
         return source.state(x, y, z) == GroundState.RIGID;
     }
 
+    /** How many cells right above a cell this group broke or packed. */
+    int packed(int x, int y, int z) {
+        Damage above = damage(new BlockCell(x, y + 1, z));
+        return above != null && group.contains(above.by()) ? above.packed() + 1 : 0;
+    }
+
+    /**
+     * What a cell holds. Rock holds the same whichever way it is pushed. Soil that is pushed down holds its row once,
+     * and once more for each cell above it that this group packed into it, up to what rock holds. It takes soil or
+     * rubble on every side and below it to do that. Where some of that is missing it only holds what its sides carry
+     * by shear.
+     *
+     * @param down   whether it is pushed within 45 degrees of straight down
+     * @param packed how many cells above it are packed into it
+     */
+    Strength strength(int x, int y, int z, int row, boolean down, int packed) {
+        return materials.strength[row];
+    }
+
+    /** Whether a block is soil, sand or the like: ground that holds less than rock. */
+    boolean soft(int row) {
+        return materials.push[row] < materials.rock.push();
+    }
+
+    /** Whether a cell is solid, or full of what this group broke there. */
+    private boolean full(int x, int y, int z) {
+        need(x, y, z, x, y, z);
+        if (solid(x, y, z)) {
+            return true;
+        }
+        Damage damage = damage(new BlockCell(x, y, z));
+        return damage != null && group.contains(damage.by());
+    }
+
     void damage(int x, int y, int z, double wear, int depth, long by) {
         part(x >> 4, y >> 4, z >> 4).cells.damage(CellSection.index(x, y, z), wear, (byte) depth);
-        changed.put(new BlockCell(x, y, z), new Damage(false, wear, CellDepth.unpacked((byte) depth), by));
+        changed.put(new BlockCell(x, y, z), new Damage(false, wear, CellDepth.unpacked((byte) depth), by,
+                packed(x, y, z)));
     }
 
     void remove(int x, int y, int z, long by) {
         part(x >> 4, y >> 4, z >> 4).cells.set(CellSection.index(x, y, z), 0, false);
-        changed.put(new BlockCell(x, y, z), new Damage(true, 1.0, CellDepth.NONE, by));
+        changed.put(new BlockCell(x, y, z), new Damage(true, 1.0, CellDepth.NONE, by, packed(x, y, z)));
     }
 
     /** What this step did to the ground. */

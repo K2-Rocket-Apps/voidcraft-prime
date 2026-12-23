@@ -186,7 +186,7 @@ public final class RegionSolver {
                 return new CellUse(CellUse.Kind.OTHER_BODY, Optional.of(other.id()));
             }
         }
-        return Probe.taken(body, cell, new Mover(new GroundCells(source, materials.table, ground), 0))
+        return Probe.taken(body, cell, new Mover(new GroundCells(source, materials, ground, Set.of()), 0))
                 ? new CellUse(CellUse.Kind.GROUND, Optional.empty()) : CellUse.FREE;
     }
 
@@ -308,7 +308,7 @@ public final class RegionSolver {
     }
 
     private Outcome solve(Input input) {
-        GroundCells cells = new GroundCells(source, materials.table, ground);
+        GroundCells cells = new GroundCells(source, materials, ground, Set.of());
         List<EngineBody> ranked = new ArrayList<>(input.bodies());
         ranked.sort(BY_STATE);
         List<Start> starts = new ArrayList<>();
@@ -628,8 +628,9 @@ public final class RegionSolver {
                 nearGround |= start.nearGround;
             }
         }
-        return new GroupStep(input, share, careful, config, giving, book, marks.of(numbers(movers)), movers,
-                nearGround ? new GroundCells(source, materials.table, ground) : null);
+        Set<Long> numbers = numbers(movers);
+        return new GroupStep(input, share, careful, config, giving, book, marks.of(numbers), movers,
+                nearGround ? new GroundCells(source, materials, ground, numbers) : null);
     }
 
     private static Set<Long> numbers(List<Mover> movers) {
@@ -716,7 +717,7 @@ public final class RegionSolver {
         for (GroupStep group : done.values()) {
             group.groundChanges().forEach((cell, damage) -> groundNow.merge(cell, damage, RegionSolver::worse));
         }
-        GroundCells cells = new GroundCells(source, materials.table, ground);
+        GroundCells cells = new GroundCells(source, materials, ground, Set.of());
         cells.changed().putAll(groundNow);
         Map<BodyId, Set<BlockCell>> stoodOn = new TreeMap<>();
         for (Start start : starts) {

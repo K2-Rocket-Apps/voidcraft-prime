@@ -2,9 +2,13 @@ package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.material.MaterialRow;
 import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.material.Place;
+import dev.voidcraft.model.block.BlockTypeId;
 
 /** The rows of one table as plain numbers, by row number. Row 0 is no block. */
 final class Materials {
+
+    private static final BlockTypeId ROCK = new BlockTypeId("minecraft", "stone");
 
     final MaterialTable table;
     /** Newtons for each square metre a block pushes with until its crush work is used up. */
@@ -15,6 +19,10 @@ final class Materials {
     final double[] tear;
     final double[] grip;
     final double[] kilograms;
+    /** The same rows, each as one. */
+    final Strength[] strength;
+    /** What rock in the ground holds. Packed soil never holds more. */
+    final Strength rock;
 
     Materials(MaterialTable table) {
         this.table = table;
@@ -26,6 +34,7 @@ final class Materials {
         this.tear = new double[rows];
         this.grip = new double[rows];
         this.kilograms = new double[rows];
+        this.strength = new Strength[rows];
         for (int number = 1; number < rows; number++) {
             MaterialRow row = table.row(number);
             // The crush work of a block over the one block it is crushed along is a push.
@@ -36,6 +45,9 @@ final class Materials {
             tear[number] = row.tearWork();
             grip[number] = row.grip();
             kilograms[number] = row.kilograms();
+            strength[number] = new Strength(push[number], staticStrength[number], shear[number], crush[number],
+                    tear[number]);
         }
+        this.rock = strength[table.number(ROCK, Place.GROUND)];
     }
 }

@@ -1,0 +1,118 @@
+package dev.voidcraft.engine.contact;
+
+import static dev.voidcraft.engine.contact.Small.ARMOR;
+import static dev.voidcraft.engine.contact.Small.ONE;
+import static dev.voidcraft.engine.contact.Small.TWO;
+import static dev.voidcraft.engine.contact.Small.add;
+import static dev.voidcraft.engine.contact.Small.box;
+import static dev.voidcraft.engine.contact.Small.region;
+import static dev.voidcraft.engine.contact.Small.run;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import dev.voidcraft.engine.EngineRegion;
+import dev.voidcraft.engine.StepInput;
+import dev.voidcraft.engine.StepResult;
+import dev.voidcraft.engine.body.Activity;
+import dev.voidcraft.engine.body.BodyKind;
+import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.force.Gravity;
+import dev.voidcraft.engine.lab.LabGround;
+import dev.voidcraft.engine.lab.LabHull;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Soil holds more the more of it is packed. Each square metre of it holds 300 kN, and once more for every block above
+ * that the same crash packed into it, up to the 8 MN that rock holds. A block of ARMOR weighs 1 t, so what lies on
+ * one square metre is ten kilonewtons for each block of height.
+ */
+class PackedSoilTest {
+
+    private static final WorldVector DOWN = new WorldVector(0, -1, 0);
+
+    private static BodyMotion at(double height, double speed) {
+        return BodyMotion.still(new WorldPoint(0, height, 0), Rotation.IDENTITY).moving(DOWN.scaled(speed));
+    }
+
+    /** How deep the lowest side of a body is in the ground. */
+    private static double depth(EngineRegion region) {
+        return -region.view().body(ONE).motion().pivot().y();
+    }
+
+    /**
+     * 90 blocks high: 900 kN on each square metre. At 1 m/s she brings 45 kJ. The first two blocks of soil hold 600 and
+     * 300 kN less than she weighs, the third as much, and the next ones 300 and 600 kN more: after five blocks 45 kJ
+     * are left again, and the sixth holds 900 kN more. 5.05 blocks. With one flat number she would never stop.
+     */
+    @Test
+    void aTowerStopsWhereEnoughIsPackedUnderIt() {
+        EngineRegion region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(ARMOR, 3, 90, 3), at(0, 1));
+        run(region, StepInput.NONE, 6 * 60);
+        double deep = depth(region);
+        assertEquals(5.05, deep, 0.4);
+        assertEquals(Activity.RESTING, region.view().body(ONE).activity());
+        run(region, StepInput.NONE, 60 * 60);
+        assertEquals(deep, depth(region), 0.0, "she goes on sinking");
+    }
+
+    /** 20 blocks high: 200 kN on each square metre, and soil holds 300 kN. 10 kJ go into 100 kN: a tenth of a block. */
+    @Test
+    void aLightBodyHardlyDigsIn() {
+        EngineRegion region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(ARMOR, 3, 20, 3), at(0, 1));
+        run(region, StepInput.NONE, 6 * 60);
+        assertEquals(0.1, depth(region), 0.05);
+    }
+
+    /**
+     * What packed the soil must be the same crash. A second tower, 600 kN on each square metre, comes down in the hole
+     * of the first one, which ends in the fifth block. That block holds 300 kN for her and has a fifteenth left. The
+     * sixth holds as much as she weighs, so she comes through it with 1 m/s, and 0.1 of the seventh stops her.
+     */
+    @Test
+    void aHoleThatSomebodyElseDugIsNotPackedForHer() {
+        EngineRegion region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(ARMOR, 3, 90, 3), at(0, 1));
+        run(region, StepInput.NONE, 6 * 60);
+        double first = depth(region);
+        region.remove(ONE);
+        add(region, TWO, BodyKind.HULL, box(ARMOR, 3, 60, 3), at(0.02 - first, 0));
+        run(region, StepInput.NONE, 6 * 60);
+        double second = -region.view().body(TWO).motion().pivot().y();
+        assertEquals(6.1, second, 0.15, "the first one stood at " + first);
+    }
+
+    /**
+     * A roof of soil one block thick. It has nothing below it and hangs on its four sides: 4 x 32 kN for each block.
+     * It bears ten blocks of height and not twenty.
+     */
+    @Test
+    void theRoofOfACaveHoldsOnlyWhatItsSidesCarry() {
+        for (int high : new int[] {10, 20}) {
+            EngineRegion region = region(LabGround.cave(Small.TABLE, 1), Gravity.DOWN);
+            LabHull tower = box(ARMOR, 1, high, 1);
+            add(region, ONE, BodyKind.HULL, tower, at(0, 0.05));
+            List<StepResult> results = run(region, StepInput.NONE, 6 * 60);
+            boolean broke = results.stream().flatMap(result -> result.changes().stream())
+                    .anyMatch(Change.GroundLost.class::isInstance);
+            assertEquals(high == 20, broke, high + " blocks on the roof of a cave");
+        }
+    }
+
+    /** The same soil pushed from the side holds its plain row, however much of it is packed. */
+    @Test
+    void soilThatIsPushedFromTheSideHoldsItsPlainRow() {
+        EngineRegion region = region(LabGround.wall(Small.TABLE, true));
+        // 9 t at 20 m/s on one square metre that holds 300 kN, and each block is 1.25 t that has to come along:
+        // ln((33.3 + 0.2778 x 200) / 33.3) / 0.2778 = 3.53 blocks.
+        add(region, ONE, BodyKind.HULL, box(ARMOR, 1, 1, 9), new BodyMotion(new WorldPoint(0, -5, -9.01),
+                Rotation.IDENTITY, new WorldVector(0, 0, 20), WorldVector.ZERO));
+        run(region, StepInput.NONE, 2 * 60);
+        assertEquals(3.53, region.view().body(ONE).motion().pivot().z() + 9, 0.3);
+    }
+}

@@ -556,7 +556,7 @@ final class GroupStep {
     /** The most two blocks hold each other back sideways: their grip, and never more than the softer one can bear. */
     private double hold(Patches.Patch patch, double push, double dt) {
         double grip = 0.5 * (materials.grip[patch.giver.row] + materials.grip[patch.holderRow]) * push;
-        return patch.giver.holds ? grip : Math.min(grip, materials.shear[patch.giver.row] * patch.area * dt);
+        return patch.giver.holds ? grip : Math.min(grip, patch.giver.strength.shear() * patch.area * dt);
     }
 
     /** Hands the pushes to the bodies. With the patches they are the last word on this part, and are written down. */
@@ -731,7 +731,7 @@ final class GroupStep {
         spot.push(push, patch.x, patch.y, patch.z, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2],
                 sliding, giver.row, patch.holderRow);
         notes.rubbed(spot, rubbed);
-        if (giver.holds || push <= materials.staticStrength[giver.row] * patch.area * dt) {
+        if (giver.holds || push <= giver.strength.still() * patch.area * dt) {
             notes.spend(EnergyLine.HEAT, pressed);
             return;
         }
@@ -780,7 +780,7 @@ final class GroupStep {
             return;
         }
         double before = owner.cells.wearAt(giver.x, giver.y, giver.z);
-        double wear = before + giver.worked / materials.crush[giver.row];
+        double wear = before + giver.worked / giver.strength.crush();
         Touching pair = giver.most.pair;
         if (wear < 1.0 - 1e-6) {
             carry(owner, giver.x, giver.y, giver.z, wear - before, giver.most.holder);
@@ -790,7 +790,7 @@ final class GroupStep {
         }
         if (giver.nextRow != 0 && wear > 1.0 && there(owner, giver.nextX, giver.nextY, giver.nextZ)) {
             double next = owner.cells.wearAt(giver.nextX, giver.nextY, giver.nextZ)
-                    + (wear - 1.0) * materials.crush[giver.row] / materials.crush[giver.nextRow];
+                    + (wear - 1.0) * giver.strength.crush() / giver.next.crush();
             next = Math.min(1.0 - 1e-6, next);
             carry(owner, giver.nextX, giver.nextY, giver.nextZ,
                     next - owner.cells.wearAt(giver.nextX, giver.nextY, giver.nextZ), giver.most.holder);
@@ -1035,9 +1035,11 @@ final class GroupStep {
         if (oneHolds && otherHolds) {
             return false;
         }
-        boolean oneGives = giving.oneGives(pair, oneHolds, pair.one.cells.materialAt(c[i], c[i + 1], c[i + 2]),
+        boolean oneGives = giving.oneGives(pair, oneHolds,
+                materials.strength[pair.one.cells.materialAt(c[i], c[i + 1], c[i + 2])],
                 pair.one.cells.wearAt(c[i], c[i + 1], c[i + 2]), otherHolds,
-                pair.other.cells.materialAt(c[i + 3], c[i + 4], c[i + 5]),
+                giving.strength(pair.other, c[i + 3], c[i + 4], c[i + 5],
+                        pair.other.cells.materialAt(c[i + 3], c[i + 4], c[i + 5]), down(pair, at)),
                 pair.other.cells.wearAt(c[i + 3], c[i + 4], c[i + 5]));
         Mover owner = oneGives ? pair.one : pair.other;
         int from = oneGives ? i : i + 3;
@@ -1047,6 +1049,11 @@ final class GroupStep {
         cell.against.add(new Against(pair, at, oneGives));
         cell.tooDeep |= deep > DEEP;
         return deep > DEEP;
+    }
+
+    private static boolean down(Touching pair, int at) {
+        return pair.other.ground != null
+                && Giving.down(pair.apart[3 * at], pair.apart[3 * at + 1], pair.apart[3 * at + 2]);
     }
 
     private static double deep(Touching pair, int at, int depthOne, int depthOther) {
@@ -1085,8 +1092,9 @@ final class GroupStep {
         }
         int row = cell.owner.cells.materialAt(cell.x, cell.y, cell.z);
         boolean crushed = wear >= NEARLY;
-        double owed = crushed ? (1.0 - wear) * materials.crush[row]
-                : Math.max(0.0, materials.tear[row] - wear * materials.crush[row]);
+        Strength strength = giving.strength(cell.owner, cell.x, cell.y, cell.z, row, down(pair, worst.at()));
+        double owed = crushed ? (1.0 - wear) * strength.crush()
+                : Math.max(0.0, strength.tear() - wear * strength.crush());
         Mover breaker = pair.against(cell.owner);
         int from = 6 * worst.at() + (worst.oneGives() ? 3 : 0);
         if (deep(worst, now) <= DEEP) {
@@ -1102,7 +1110,7 @@ final class GroupStep {
         if (owed > 0.0) {
             Notes.Spot spot = notes.named(pair, cell.owner, cell.x, cell.y, cell.z, row, breaker, breakerRow);
             if (owed > Mover.left(pair.one, pair.other) && !pair.one.gone && !pair.other.gone) {
-                stop(pair, cell, spot, wear, row);
+                stop(pair, cell, spot, wear, strength.crush());
                 return;
             }
             pay(pair, cell, spot, !crushed, owed);
@@ -1115,10 +1123,10 @@ final class GroupStep {
      * The two have not enough motion left to break a block that is in the way. So they never got as far as this: the
      * block takes what is left as wear, and the two lie as they did when the blocks last had room.
      */
-    private void stop(Touching pair, Pressed cell, Notes.Spot spot, double wear, int row) {
+    private void stop(Touching pair, Pressed cell, Notes.Spot spot, double wear, double crush) {
         double left = Mover.left(pair.one, pair.other);
         pay(pair, cell, spot, false, left);
-        damage(pair, cell.owner, cell.x, cell.y, cell.z, Math.min(1.0 - 1e-6, wear + left / materials.crush[row]),
+        damage(pair, cell.owner, cell.x, cell.y, cell.z, Math.min(1.0 - 1e-6, wear + left / crush),
                 depth(cell.owner, cell.x, cell.y, cell.z));
         Mover.putBack(pair.one, pair.other);
         pair.putBack = true;

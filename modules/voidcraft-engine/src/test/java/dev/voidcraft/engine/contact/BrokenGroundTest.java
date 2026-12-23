@@ -40,9 +40,10 @@ class BrokenGroundTest {
     private static final WorldVector DOWN = new WorldVector(0, -1, 0);
 
     /**
-     * 24 t on four square metres at 40 m/s, with nothing pulling. Soil holds 1.2 MN, and each block of depth is 5 t
-     * that has to come along: ln((50 + 0.4167 x 800) / 50) / 0.4167 = 4.89 blocks, however she lies across the blocks
-     * of the ground.
+     * 24 t on four square metres at 40 m/s, with nothing pulling. Soil holds 1.2 MN, and 1.2 MN more for each block
+     * that is packed already. Each block of depth is 5 t that has to come along. Half the square of her speed is 800 at
+     * the top, 486 after one block, 239 after two, 35 after three, and the fourth takes that in 0.17 of a block: 3.17
+     * blocks, however she lies across the blocks of the ground.
      */
     @Test
     void soilIsCrushedAndCarriedAlong() {
@@ -52,7 +53,7 @@ class BrokenGroundTest {
                 List.of(LabBody.ship("box", box(ARMOR, 2, 6, 2), motion)),
                 List.of(new Meeting("box", Optional.empty(), DOWN)), soil, soil.top(), List.of(), 300);
         CrashRun run = clean(scene);
-        assertEquals(4.89, run.report().meeting().depth(), 0.4, run.report()::text);
+        assertEquals(3.17, run.report().meeting().depth(), 0.4, run.report()::text);
         assertEquals(0, run.report().blocksLost(), run.report()::text);
     }
 

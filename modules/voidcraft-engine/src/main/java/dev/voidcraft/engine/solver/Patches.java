@@ -35,6 +35,9 @@ final class Patches {
         /** Bits of the faces no other block of the same body covers. */
         final int open;
         final boolean holds;
+        /** Whether it is ground that is pushed down. The same cell may be pushed from the side as well. */
+        final boolean down;
+        final Strength strength;
         /** Joules its patches would take if the two were not slowed. */
         double planned;
         /** The share of its push that is left to it when it is used up in this time. */
@@ -46,25 +49,32 @@ final class Patches {
         int nextY;
         int nextZ;
         int nextRow;
+        Strength next;
         /** Joules of its own work this time. */
         double worked;
         /** The patch that did the most work, and that work. */
         Patch most;
         double mostWork;
 
-        Giver(Mover owner, int x, int y, int z, boolean holds) {
-            this.owner = owner;
-            this.x = x;
-            this.y = y;
-            this.z = z;
-            this.holds = holds;
+        Giver(Block block, boolean down, Giving giving) {
+            this.owner = block.owner;
+            this.x = block.x;
+            this.y = block.y;
+            this.z = block.z;
+            this.holds = block.holds;
+            this.down = down;
             CellSection section = owner.cells.section(x >> 4, y >> 4, z >> 4);
             int index = CellSection.index(x, y, z);
             this.row = section.material(index);
+            this.strength = giving.strength(owner, x, y, z, row, down);
             this.wear = section.wear(index);
             this.depth = section.depth(index);
             this.open = Patches.open(owner, x, y, z);
         }
+    }
+
+    /** A block that gives, before anybody has looked which way it is pushed. */
+    private record Block(Mover owner, int x, int y, int z, boolean holds) {
     }
 
     /** One patch. */
@@ -146,11 +156,13 @@ final class Patches {
             boolean otherHolds = giving.holds(pair, pair.other, bx, by, bz);
             int rowA = pair.one.cells.materialAt(ax, ay, az);
             int rowB = pair.other.cells.materialAt(bx, by, bz);
-            boolean oneGives = giving.oneGives(pair, oneHolds, rowA, pair.one.cells.wearAt(ax, ay, az), otherHolds,
-                    rowB, pair.other.cells.wearAt(bx, by, bz));
             double dx = pair.apart[3 * at];
             double dy = pair.apart[3 * at + 1];
             double dz = pair.apart[3 * at + 2];
+            boolean oneGives = giving.oneGives(pair, oneHolds, giving.materials.strength[rowA],
+                    pair.one.cells.wearAt(ax, ay, az), otherHolds,
+                    giving.strength(pair.other, bx, by, bz, rowB, Giving.down(dx, dy, dz)),
+                    pair.other.cells.wearAt(bx, by, bz));
             double[] r = pair.r;
             if (oneGives) {
                 for (int row = 0; row < 3; row++) {
@@ -158,21 +170,22 @@ final class Patches {
                         turn[3 * row + column] = r[3 * column + row];
                     }
                 }
-                faces(pair, giver(pair.one, ax, ay, az, oneHolds), pair.other, bx, by, bz, rowB,
+                faces(pair, new Block(pair.one, ax, ay, az, oneHolds), pair.other, bx, by, bz, rowB,
                         -(r[0] * dx + r[3] * dy + r[6] * dz), -(r[1] * dx + r[4] * dy + r[7] * dz),
                         -(r[2] * dx + r[5] * dy + r[8] * dz), dt);
             } else {
                 System.arraycopy(r, 0, turn, 0, 9);
-                faces(pair, giver(pair.other, bx, by, bz, otherHolds), pair.one, ax, ay, az, rowA, dx, dy, dz, dt);
+                faces(pair, new Block(pair.other, bx, by, bz, otherHolds), pair.one, ax, ay, az, rowA, dx, dy, dz, dt);
             }
         }
     }
 
-    private Giver giver(Mover owner, int x, int y, int z, boolean holds) {
-        // A block may hold against one body and give way to another, so the two are kept apart.
-        long key = owner.key(x, y, z) * 2 + (holds ? 1 : 0);
-        return givers.computeIfAbsent(owner, missing -> new HashMap<>()).computeIfAbsent(key, missing -> {
-            Giver giver = new Giver(owner, x, y, z, holds);
+    private Giver giver(Block block, boolean down) {
+        // A block may hold against one body and give way to another, so the two are kept apart. So are soil that is
+        // pushed down and the same soil pushed from the side.
+        long key = block.owner.key(block.x, block.y, block.z) * 4 + (block.holds ? 1 : 0) + (down ? 2 : 0);
+        return givers.computeIfAbsent(block.owner, missing -> new HashMap<>()).computeIfAbsent(key, missing -> {
+            Giver giver = new Giver(block, down, giving);
             order.add(giver);
             return giver;
         });
@@ -182,11 +195,14 @@ final class Patches {
      * The faces of the block that holds, cut to the block that gives. The middle of the first one is at c in the axes
      * of the second.
      */
-    private void faces(Touching pair, Giver giver, Mover holder, int hx, int hy, int hz, int holderRow, double cx,
+    private void faces(Touching pair, Block block, Mover holder, int hx, int hy, int hz, int holderRow, double cx,
             double cy, double cz, double dt) {
         int open = open(holder, hx, hy, hz);
         int depth = holder.cells.section(hx >> 4, hy >> 4, hz >> 4).depth(CellSection.index(hx, hy, hz));
         double[] corner = new double[3];
+        boolean soft = block.owner.ground != null
+                && block.owner.ground.soft(block.owner.cells.materialAt(block.x, block.y, block.z));
+        Giver giver = soft ? null : giver(block, false);
         for (int face = 0; face < 6; face++) {
             if ((open >> face & 1) == 0) {
                 continue;
@@ -198,6 +214,9 @@ final class Patches {
             double nz = side * turn[6 + k];
             if (nx * cx + ny * cy + nz * cz > 0.9) {
                 continue;
+            }
+            if (soft) {
+                giver = giver(block, ny < -GroupStep.STEEP);
             }
             int i = (k + 1) % 3;
             int j = (k + 2) % 3;
@@ -327,7 +346,7 @@ final class Patches {
         double rx = r[0] * nx + r[1] * ny + r[2] * nz;
         double ry = r[3] * nx + r[4] * ny + r[5] * nz;
         double rz = r[6] * nx + r[7] * ny + r[8] * nz;
-        patch.push = giving.materials.push[giver.row] * patch.area * dt;
+        patch.push = giver.strength.push() * patch.area * dt;
         patch.number = solve.patch(holder.index, owner.index, rx, ry, rz,
                 giver.holds ? Double.POSITIVE_INFINITY : patch.push);
         solve.arm(solve.armOne, patch.number, patch.x - holder.centre[0], patch.y - holder.centre[1],
@@ -382,11 +401,11 @@ final class Patches {
      */
     void limit() {
         for (Giver giver : order) {
-            double left = (1.0 - giver.wear) * giving.materials.crush[giver.row];
+            double left = (1.0 - giver.wear) * giver.strength.crush();
             if (!giver.holds && giver.planned > left) {
                 next(giver);
                 double more = giver.nextRow == 0 ? 0.0
-                        : Math.min(1.0, giving.materials.push[giver.nextRow] / giving.materials.push[giver.row]);
+                        : Math.min(1.0, giver.next.push() / giver.strength.push());
                 giver.share = (left + more * (giver.planned - left)) / giver.planned;
             }
         }
@@ -412,6 +431,9 @@ final class Patches {
         if (giver.owner.cells.solid(giver.nextX, giver.nextY, giver.nextZ)
                 && !giving.stays(giver.owner, giver.nextX, giver.nextY, giver.nextZ)) {
             giver.nextRow = giver.owner.cells.materialAt(giver.nextX, giver.nextY, giver.nextZ);
+            giver.next = giver.owner.ground == null ? giving.materials.strength[giver.nextRow]
+                    : giver.owner.ground.strength(giver.nextX, giver.nextY, giver.nextZ, giver.nextRow, giver.down,
+                            giver.down ? giver.owner.ground.packed(giver.x, giver.y, giver.z) + 1 : 0);
         }
     }
 

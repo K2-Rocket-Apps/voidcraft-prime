@@ -59,13 +59,29 @@ final class Giving {
     }
 
     /**
+     * Whether a pair of blocks pushes down on the ground, and not from the side: the middle of the block that is not
+     * ground lies above the middle of the other one more than beside it.
+     *
+     * @param dx how far, along the ground's axes, and so on
+     */
+    static boolean down(double dx, double dy, double dz) {
+        return dy > 0.0 && Patches.front(dx, dy, dz) == 1;
+    }
+
+    /** What a block holds when it is pushed this way. */
+    Strength strength(Mover owner, int x, int y, int z, int row, boolean down) {
+        return owner.ground == null ? materials.strength[row]
+                : owner.ground.strength(x, y, z, row, down, down ? owner.ground.packed(x, y, z) : 0);
+    }
+
+    /**
      * Whether the block of {@link Touching#one} gives way. Between two that push the same the more worn one goes on
      * giving; between two fresh ones it is the side that has given less so far, so that both hulls are crushed.
      */
-    boolean oneGives(Touching pair, boolean oneHolds, int rowOne, double wearOne, boolean otherHolds, int rowOther,
-            double wearOther) {
-        double pushOne = oneHolds ? Double.POSITIVE_INFINITY : materials.push[rowOne];
-        double pushOther = otherHolds ? Double.POSITIVE_INFINITY : materials.push[rowOther];
+    boolean oneGives(Touching pair, boolean oneHolds, Strength one, double wearOne, boolean otherHolds,
+            Strength other, double wearOther) {
+        double pushOne = oneHolds ? Double.POSITIVE_INFINITY : one.push();
+        double pushOther = otherHolds ? Double.POSITIVE_INFINITY : other.push();
         if (pushOne != pushOther) {
             return pushOne < pushOther;
         }
