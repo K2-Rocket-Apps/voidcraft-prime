@@ -63,6 +63,7 @@ final class CrewReturns {
      * @param tick now
      */
     void returned(UUID player, long ship, ModelPoint feet, long tick) {
+        places.put(player, new Place(ship, feet, tick));
     }
 
     /**
