@@ -8,6 +8,7 @@ import math
 import re
 import sys
 import unittest
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -129,6 +130,13 @@ class FlakTurretTest(unittest.TestCase):
             self.assertTrue(all(len(strengths) == 1 for strengths in bands.values()), "each step is one flat colour")
             self.assertAlmostEqual(turret.muzzle, order[-1][1], 1)
             self.assertGreater(order[0][0], turret.sleeve_end + 1, f"{grade}: the barrel is steel at its sleeve")
+
+    def test_the_glow_of_a_hot_barrel_closes_round_it(self):
+        for grade, turret, _ in self.each():
+            corners = Counter(tuple(round(c, 4) for c in point) for light in turret.lights
+                              if light.kind == "heat" for point in light.points)
+            alone = [point for point, sides in corners.items() if sides % 2]
+            self.assertEqual([], alone, f"{grade}: every corner is shared by the two sides that meet there")
 
     def test_the_two_do_not_look_alike_without_colour(self):
         pictures = {grade: flak.grey(flak.preview_quads(grade)) for grade in kit.CLASSES}

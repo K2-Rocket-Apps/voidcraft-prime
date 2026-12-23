@@ -233,11 +233,14 @@ class Turret:
         self._built = None
         return self
 
-    def light(self, part, kind, points, step=0.0, strengths=(1.0, 1.0, 1.0, 1.0), lods=CLOSE, mirror=False):
-        """A lit area just off a surface, its corners counterclockwise from outside."""
+    def light(self, part, kind, points, step=0.0, strengths=(1.0, 1.0, 1.0, 1.0), lods=CLOSE, mirror=False, lift=0.04):
+        """A lit area just off a surface, its corners counterclockwise from outside.
+
+        @param lift how far off; 0 when the corners are off it already, as a ring's are so that its sides still meet
+        """
         points = [tuple(map(float, p)) for p in points]
-        lift = normal_of(points)
-        points = [add(p, lift, 0.04) for p in points]
+        normal = normal_of(points)
+        points = [add(p, normal, lift) for p in points]
         self.lights.append(Light(part, kind, tuple(points), step, tuple(strengths), lods))
         if mirror:
             self.lights.append(Light(part, kind, tuple((-x, y, z) for x, y, z in reversed(points)), step,
@@ -701,12 +704,13 @@ def guns(gun, sleeve, barrel, brake, thick, wide, paints):
     half = max(thick * 1.1, 1.51)
     gun.loft("barrel", at_z(rect(-half, -half, half, half), barrel), at_z(rect(-half, -half, half, half), end),
              {"side": distant, "high": mouth}, FAR, ("low",), name="distant barrel")
-    ring, collar = rounded(thick + 0.05), rounded(wide + 0.05)
+    ring, collar = rounded(thick + 0.09), rounded(wide + 0.09)
     middle = (brake + end) / 2
     lengths = (ring, brake - min(2.5, (brake - sleeve) / 2), brake), (collar, brake, middle), (collar, middle, end)
     for ((outline, z0, z1), strength), i in itertools.product(zip(lengths, HEAT_STEPS), range(8)):
         (x0, y0), (x1, y1) = outline[i - 1], outline[i]
-        gun.light("barrel", "heat", [(x0, y0, z0), (x0, y0, z1), (x1, y1, z1), (x1, y1, z0)], strengths=(strength,) * 4)
+        gun.light("barrel", "heat", [(x0, y0, z0), (x0, y0, z1), (x1, y1, z1), (x1, y1, z0)], strengths=(strength,) * 4,
+                  lift=0)
 
 
 # ------------------------------------------------------------------------------------------ the supercapital
