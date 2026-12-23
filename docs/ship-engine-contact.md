@@ -184,7 +184,7 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | `wear` and `depth` of each cell | `EngineBody` | plain; the face is in the ship's axes |
 | `given`, a speed and a spin for each giver | `EngineBody.given` | directions |
 | Live contacts: number, answer, steps since the last touch, work each side gave | `ContactBook` | plain |
-| Hooks of a contact: the two blocks, the place and its way, where it went deepest, its size, how far it was driven in, what it has taken | `LiveContact.hooks` | plain, and in the axes of the two ships |
+| Hooks of a contact: the two blocks, the place and its way, where it went deepest, its size, how far it was driven in, what it has taken | `LiveContact.hooks`, written by `HookMemory` | plain, and in the axes of the two ships |
 | How many contacts two bodies have had | `ContactBook` | plain |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |
