@@ -689,6 +689,7 @@ class FakeServer:
         self.hot, self.blocked = {}, 0  # core: its mode, once a copy's crew no longer caps it; restarts still refused
         self.uncopied = False  # whether a copy comes out with a block less than she should
         self.doors, self.stuck = {}, False  # when each of the pod hatch's was told to open, and whether none ever does
+        self.asking = None  # the door whose order has not been carried out yet
         self.standing, self.clock = 0, 0.0
         self.slow = {}  # leg: how many times she is flown on a server at a third of its speed
         self.busy, self.until = {}, 0.0  # leg: for how many seconds from it the server is that slow
@@ -704,7 +705,15 @@ class FakeServer:
     def mark(self):
         return len(self.lines)
 
+    def door(self, outcome):
+        self.out(f"voidcraftdev station command: voidcraft:atmosphere.request_door for component#{self.asking} on ship#11"
+                 f" was {outcome}")
+        self.asking = None
+
     def wait(self, pattern, timeout, since=0):
+        if self.asking:
+            self.doors[self.asking] = self.clock
+            self.door("APPLIED by the station command pipeline on tick 278")
         self.arrive(late=0)
         return next((m for m in (re.search(pattern, line) for line in self.lines[since:]) if m), None)
 
@@ -766,7 +775,10 @@ class FakeServer:
             self.out(f"The USS Cosco is yours: {self.laid} blocks, 14 decks" if self.laid else "Starting scenario TOW")
         elif said[:2] == ["voidcraftdev", "door"]:
             assert said[2] == "11" and said[3] in ("163", "165") and said[4] == "open", command
-            self.doors[said[3]] = self.clock
+            if self.asking:  # one seat gives every such order, and is opened again for each
+                self.door("REJECTED, LIFECYCLE_INVALIDATED by the station command pipeline on tick 278 (the developer seat"
+                          " was reopened)")
+            self.asking = said[3]
         elif said[:3] == ["voidcraftdev", "hangar", "status"]:
             self.out("  bay 3 'Shuttle Bay' on ship#11: DOCKED - Exterior door: none, the bay is open; Shuttle docked -"
                      " actions [launch, board, recover]")
