@@ -3,8 +3,10 @@ package dev.voidcraft.bootstrap.shipmove;
 import dev.voidcraft.adapter.vs.VsEntityDragging;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -36,7 +38,7 @@ public final class ShipCrewCarrier {
         }
     }
 
-    /** Which way somebody looks, by the game's own two angles in degrees: yaw 0 is +z and 90 is -x, pitch 90 is down. */
+    /** Which way somebody looks, by the game's two angles in degrees: yaw 0 is +z, yaw 90 is -x, pitch 90 is down. */
     public record Look(double yaw, double pitch) { }
 
     private final Map<UUID, Integer> settling = new HashMap<>();
@@ -77,9 +79,23 @@ public final class ShipCrewCarrier {
      * left a weightless player's feet beside her deck, and her field never took them.
      */
     public void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local) {
+        place(player, level, frame, local, player.getYRot(), player.getXRot());
+    }
+
+    /**
+     * The same, facing as she faced in the ship's own frame ({@link #lookAboard}): a move that turned the hull has
+     * turned her with it, and what she was watching is still before her.
+     */
+    public void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local, Look aboard) {
+        Look out = lookOut(frame, aboard);
+        place(player, level, frame, local, (float) out.yaw(), (float) out.pitch());
+    }
+
+    private void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local, float yaw,
+            float pitch) {
         WorldPoint at = standingAt(frame, local, player.getEyeHeight());
         VsEntityDragging.forget(player);
-        player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
+        player.teleportTo(level, at.x(), at.y(), at.z(), yaw, pitch);
         player.setDeltaMovement(0, 0, 0);
         VsEntityDragging.forget(player);
         settling.put(player.getUUID(), SETTLE_TICKS);
@@ -120,12 +136,25 @@ public final class ShipCrewCarrier {
 
     /** Somebody's look in the world, as a look in a ship's own frame. */
     public static Look lookAboard(ShipFrame frame, double yaw, double pitch) {
-        return new Look(yaw, pitch);
+        ModelVector look = frame.toModel(along(yaw, pitch));
+        return lookAlong(look.x(), look.y(), look.z());
     }
 
     /** A look in a ship's own frame, as a look in the world: {@link #lookAboard}'s inverse. */
     public static Look lookOut(ShipFrame frame, Look aboard) {
-        return aboard;
+        WorldVector look = along(aboard.yaw(), aboard.pitch());
+        look = frame.toWorld(new ModelVector(look.x(), look.y(), look.z()));
+        return lookAlong(look.x(), look.y(), look.z());
+    }
+
+    private static WorldVector along(double yaw, double pitch) {
+        double level = Math.cos(Math.toRadians(pitch));
+        return new WorldVector(-Math.sin(Math.toRadians(yaw)) * level, -Math.sin(Math.toRadians(pitch)),
+                Math.cos(Math.toRadians(yaw)) * level);
+    }
+
+    private static Look lookAlong(double x, double y, double z) {
+        return new Look(Math.toDegrees(Math.atan2(-x, z)), Math.toDegrees(Math.atan2(-y, Math.hypot(x, z))));
     }
 
     /** Once a tick: a placed player's drag state is forgotten until the hull's teleport is behind her. */

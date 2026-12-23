@@ -194,8 +194,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
     }
 
-    /** One rider in a bubble: a player, or another entity, and where on her deck they stood. */
-    private record Rider(UUID id, boolean player, String name, ModelPoint local) { }
+    /** One rider in a bubble: a player or another entity, where on her deck they stood and which way they faced. */
+    private record Rider(UUID id, boolean player, String name, ModelPoint local, ShipCrewCarrier.Look look) { }
 
     /** A move whose journal entry has been queued for saving, waiting for it to be acknowledged. */
     private record PendingMove(ShipKey ship, long request, long generation, Motion target, boolean corridor,
@@ -1401,12 +1401,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     LOGGER.info("WARP-PLACE ship={} rider={} local={} at={} frame={} from=({}, {}, {})", ship,
                             rider.name(), rider.local(), at, frame.worldAnchor(), Math.round(player.getX()),
                             Math.round(player.getY()), Math.round(player.getZ()));
-                    crew.place(player, level, frame, rider.local());
+                    crew.place(player, level, frame, rider.local(), rider.look());
                     player.resetFallDistance();
                 }
             } else {
                 Entity entity = level.getEntity(rider.id());
                 if (entity != null && !entity.isPassenger()) {
+                    float yaw = (float) ShipCrewCarrier.lookOut(frame, rider.look()).yaw();
+                    entity.setYRot(yaw);
+                    entity.setYHeadRot(yaw);
+                    entity.setYBodyRot(yaw);
                     entity.teleportTo(at.x(), at.y(), at.z());
                     entity.setDeltaMovement(0, 0, 0);
                 }
@@ -1737,7 +1741,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             WarpCrew.Person person = personOf(player);
             if (WarpCrew.aboard(person, bubble) && riders.size() < MAX_PLAYERS) {
                 riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(),
-                        frame.get().toModel(person.at())));
+                        frame.get().toModel(person.at()),
+                        ShipCrewCarrier.lookAboard(frame.get(), player.getYRot(), player.getXRot())));
             }
         }
         AABB box = worldBox(frame.get(), extent.get());
@@ -1749,7 +1754,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 // Named by its type's key, not getName(): that returns a chat Component, which the composition root
                 // may not reference (ADR-0002; checkArchitectureBytecode sees it where the source check cannot).
                 riders.add(new Rider(entity.getUUID(), false,
-                        net.minecraft.world.entity.EntityType.getKey(entity.getType()).getPath(), local));
+                        net.minecraft.world.entity.EntityType.getKey(entity.getType()).getPath(), local,
+                        ShipCrewCarrier.lookAboard(frame.get(), entity.getYRot(), entity.getXRot())));
                 others++;
             }
         }
@@ -2110,7 +2116,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 // In transit she carries them on, and they can fall out of her bubble like anyone aboard.
                 List<Rider> riders = new ArrayList<>(rosters.getOrDefault(record.ship(), List.of()));
                 riders.removeIf(rider -> rider.id().equals(player.getUUID()));
-                riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(), local));
+                riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(), local,
+                        ShipCrewCarrier.lookAboard(frame.get(), player.getYRot(), player.getXRot())));
                 rosters.put(record.ship(), riders);
             }
             placeOnJoin.remove(entry.getKey());
