@@ -273,15 +273,15 @@ class OutsidePlainTest {
 
     @Test
     void atAnArrivalNothingHangsAheadOfTheShot() {
-        // It leaves the door four lengths astern of her at 32 lengths a second.
-        double seconds = .06;
-        Kept kept = drawn(EventKind.ARRIVE, seconds, true);
-        double front = (-4 + 32 * seconds) * 43 * 3;
+        // It leaves the door four lengths astern of her at 32 lengths a second. The last collar is most of a length
+        // astern of her, so all there is past her middle is grit, and that is seen only once it is struck.
+        Kept kept = drawn(EventKind.ARRIVE, .06, true);
         int early = 0;
         for (int face = 0; face < kept.faces(); face++) {
-            early += kept.corner(face, 0)[2] > front + 60 ? 1 : 0;
+            early += kept.corner(face, 0)[2] > 0 ? 1 : 0;
         }
         assertEquals(0, early, "faces of blocks in the empty space ahead of it");
+        assertTrue(drawn(EventKind.ARRIVE, .3, true).corners.stream().anyMatch(corner -> corner[2] > 0));
     }
 
     @Test
