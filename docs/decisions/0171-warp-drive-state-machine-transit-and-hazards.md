@@ -398,8 +398,11 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   let everyone go: now that is `FIELD_UNKNOWN`, whoever it held stays held (`CrewHoldDecision.placed`), and their client
   waits for the hull before it takes them back aboard. Two more things made her bridge blink there. A ship left behind is held by the client for a frame
   or more, and Valkyrien Skies moves the far plane out to her, where a float loses it and nothing is in view:
-  `FarPlane` keeps it within 65,536 blocks, for whoever watches her go as well. And a ship that has been moved has no
-  power until the next solve: her viewer keeps the picture it had until then, a second at the most.
+  `FarPlane` keeps it within 65,536 blocks, for whoever watches her go as well. Distant terrain
+  ([`distant-terrain.md`](../distant-terrain.md)) moves the far plane too, after this, to 4 km or so and only when it
+  reads a nearer one from the projection; it can read the capped one, and of an uncapped one it would have made its own.
+  And a ship that has been moved has no power until the next solve: her viewer keeps the picture it had until then, a
+  second at the most.
 - **The view** is shaken and its field of view kicked through the path weapon shocks already use
   (`GameRendererFlakKickMixin`, `GameRendererFovMixin`), and never on a viewscreen's pass. The kick and the shake fade
   with the bore's own cover, so at the end the field of view is back where it was when the bore is gone.
@@ -575,6 +578,9 @@ alpha of 0 unless a shader pack is on, so that the sun does not light them twice
   `verification/warp-visuals/capture.sh` (a real client under Xvfb; `WARP_VISUALS_UI=1` gives every order through the
   panels' keys).
 - Not yet run live for Amendment 5: the emergency override needs a run of the first of the two live checks above.
+- The live runs build their ships 40 km from the middle of Sol, where a hull and her crew burn since
+  [ADR-0180](0180-environmental-simulation-engine.md). They all start their server with `-Dvoidcraft.environment=off`,
+  and `WarpRigsBesideSolTest` holds them to it.
 - Amendment 8's look is judged from `verification/warp-visuals/capture.sh`'s pictures beside the prototype's: see
   `verification/warp-visuals/README.md`. The same run counts, frame by frame over the jump and the drop-out, how often
   the pilot's eyes were off her deck, turned, or before a blank viewscreen: none of 128 and none of 136.

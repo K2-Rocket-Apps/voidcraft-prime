@@ -38,6 +38,21 @@ under the shader pack whose zip lies beside the jars (without a zip, under one t
 the settings asked for; it counts what the outside view drew, and a picture with nothing in it fails the step. The
 evidence goes to `build/reports/warp-outside/<name>/`; whether the pictures are any good is judged by looking at them.
 
+## Beside distant terrain, and stepping off
+
+`ground.py <name>` runs one real client under Xvfb (display `:85`) in a singleplayer world of hills, always the same
+seed, with [distant terrain](../../docs/distant-terrain.md) on. The two never share a frame: distant terrain is drawn
+over a planet's surface, and a ship can only go to warp in space. The run is about what one leaves behind for the other.
+An Endeavour over the hills is refused ARM (`NOT_IN_SPACE`), is taken to space with `/voidcraftdev ship space` and
+charges; the player steps off while she does, and from then on the client's own numbers must say that nothing of the
+inside is drawn and nothing of it sounds. She goes, the player is back over the hills while the shot is still drawn, and
+the hills must look the same before and during her warp home. Then she stands over them again.
+`WarpGroundWitness.java.txt` makes the world, types the commands and says what is drawn and heard. The evidence goes to
+`build/reports/warp-ground/<name>/`.
+
+All these runs build their ships 40 km from the middle of Sol, so their servers run with `-Dvoidcraft.environment=off`:
+with its heat and radiation on, hull and crew burn there (ADR-0180).
+
 ## What lies here
 
 `prototype/index.html` is the approved prototype; open it in a browser. `boreshot/` holds the numbers the Java is tested

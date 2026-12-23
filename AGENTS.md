@@ -1116,7 +1116,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `node verification/warp-visuals/boreshot/golden.mjs --check` checks the numbers the Java is tested against.
   `capture.sh` holds the clock at exact moments and photographs each from five places in every setting
   (`WARP_VISUALS_POSES=<pattern>`, `WARP_VISUALS_LIVE=0`, `WARP_VISUALS_HOLD=<s>`); see
-  [`verification/warp-visuals/README.md`](verification/warp-visuals/README.md).
+  [`verification/warp-visuals/README.md`](verification/warp-visuals/README.md). `ground.py <name>` beside it is the warp
+  beside distant terrain, and a passenger who steps off, in a singleplayer client. The warp's live runs build their ships
+  40 km from Sol: every server they start has `-Dvoidcraft.environment=off` (`WarpRigsBesideSolTest`).
 - **A warp seen from outside** (ADR-0171 Amendment 9): `WarpOnlookers` says who is told what, and never of a hidden ship;
   `WarpOutsideConductor` makes every number and `WarpOutsideRenderer` draws it from one static buffer.
   `python3 verification/warp-visuals/outside.py <name>` is its real-client check with pictures at held moments (`--mods

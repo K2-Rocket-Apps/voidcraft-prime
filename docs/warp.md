@@ -156,6 +156,9 @@ motion** fades her into the light with no shot, no fronts and no shake; **reduce
 is blue and yellow. Fast graphics and viewscreens draw fewer blocks. With an Iris shader pack it is made of plain
 coloured faces: the same blocks and the same motion, without the bright edges and with less glow.
 
+A ship can only go to warp in space, and only people in space are told of it: from a planet's surface nothing of a warp
+is seen or heard, whatever hangs in its sky.
+
 Valkyrien Skies sends a ship to a client only within `shipLoadDistance` (128 m unless the operator raises it), so from
 farther off the cage and the shot are seen but her hull is not. See ADR-0171 Amendment 9.
 
@@ -205,3 +208,7 @@ stay) and `-Dvoidcraft.warp.sky=plain` (the shader-pack version, without a pack)
 - `python3 verification/warp-visuals/outside.py <name>` (Xvfb, a dedicated server and one real client): warps seen from
   outside, at several distances, of a small ship and a large one, two at once, over a planet, from inside the cage and
   joined halfway. The same Gradle rule.
+- `python3 verification/warp-visuals/ground.py <name>` (Xvfb, one real client in its own world of hills): the warp beside
+  [distant terrain](distant-terrain.md), which is only drawn over a planet's surface in a player's own world. A ship
+  over the hills is refused ARM, is taken to space, and warps away and home; the player steps off while she charges and
+  must see and hear nothing of the inside after it. The same Gradle rule.
