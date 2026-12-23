@@ -1583,6 +1583,15 @@ class TheCompareCommand(unittest.TestCase):
             _, said = self.run_it(once, other)
             self.assertRegex(said, f"(?m)^{verdict} tempest: .*, and the baseline flew her once$")
 
+    def test_a_ship_the_baseline_has_only_half_of_is_not_judged(self):
+        base = fleet(recording())[0]
+        half = copy.deepcopy(base)
+        del half["environments"]["overworld"]
+        for other in (base, half):
+            code, said = self.run_it(half, other)
+            self.assertEqual(2, code, said)
+            self.assertRegex(said, r"(?m)^UNUSABLE endeavour was not recorded in overworld")
+
     def test_what_it_cannot_read_is_not_a_match(self):
         text = json.dumps(recording())
         code, said = self.run_it(text, text[:-200])
