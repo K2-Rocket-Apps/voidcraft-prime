@@ -396,4 +396,18 @@ class WarpOnlookersTest {
         assertEquals(frame.rotation(), seen.attitude());
         assertEquals(List.of(3f, 0f, -4f), List.of(seen.velocityX(), seen.velocityY(), seen.velocityZ()));
     }
+
+    /** An event refuses a larger box, and that would be an exception in the server's tick. */
+    @Test
+    void aHullLongerThanAnEventCanSayIsToldAsTheLongestItCan() {
+        ShipFrame frame = new ShipFrame(SPACE, new ModelPoint(0, 0, 0), new WorldPoint(0, 100, 0), Rotation.IDENTITY,
+                1);
+        for (int blocks : new int[] {2_047, 2_048, 2_049, 30_000}) {
+            BlockRegion extent = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(blocks - 1, 19, 39));
+            Sighting seen = WarpOnlookers.seen(frame, extent, WorldVector.ZERO);
+            assertEquals(Math.min(blocks / 2f, Sighting.MAX_HALF), seen.halfBeam(), blocks + " blocks across");
+            assertEquals(List.of(10f, 20f), List.of(seen.halfHeight(), seen.halfLength()));
+            assertEquals(blocks / 2.0, seen.x(), 1e-6, "still round her middle");
+        }
+    }
 }

@@ -42,6 +42,16 @@ class ShotAwayHullsTest {
     }
 
     @Test
+    void aShipThatDiffersInOneMeasureOnlyIsAnotherShip() {
+        for (double[] more : new double[][] {{2, 0, 0}, {-2, 0, 0}, {0, 2, 0}, {0, -2, 0}, {0, 0, 2}, {0, 0, -2}}) {
+            Hull sister = new Hull(9, 100, 64, -200, 33.5 + more[0], 20.5 + more[1], 95 + more[2]);
+            assertFalse(hulls.shot(shot(Warp.EventKind.DEPART, 100, 64, -200), NOW, List.of(sister)),
+                    "nobody of her size is here: " + sister);
+            assertFalse(hulls.any());
+        }
+    }
+
+    @Test
     void ofTwoAlikeItIsTheNearer() {
         Hull twin = new Hull(9, 100, 64, -120, 33.5, 20.5, 95);
         hulls.shot(shot(Warp.EventKind.DEPART, 100, 64, -200), NOW, List.of(twin, HERS));

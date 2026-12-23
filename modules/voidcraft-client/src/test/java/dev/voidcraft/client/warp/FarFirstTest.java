@@ -51,6 +51,13 @@ class FarFirstTest {
         assertTrue(OutsidePlain.blockDepth(false), "without a pack the depth buffer sorts them");
     }
 
+    /** The picture's alpha is what the pass that lights hulls from the sun goes by; a pack turns that pass off. */
+    @Test
+    void theSunDoesNotLightTheBlocksASecondTime() {
+        assertEquals(0, OutsidePlain.blockAlpha(false), "lit already: the sunlight pass leaves them alone");
+        assertEquals(1, OutsidePlain.blockAlpha(true), "a pack may throw away what has no alpha");
+    }
+
     @Test
     void theFarthestBlockIsDrawnFirstAndNoneIsLost() {
         WarpOutsideConductor outside = new WarpOutsideConductor();
