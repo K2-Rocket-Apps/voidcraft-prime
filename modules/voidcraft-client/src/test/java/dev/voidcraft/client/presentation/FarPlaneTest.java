@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.client.graphics.TerrainLodSettings;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +32,19 @@ class FarPlaneTest {
             assertTrue(view(far).testAab(-far / 50, -4, -far * .9f, far / 50, 4, -far * .8f), "a ship at " + far);
         }
         assertEquals(Float.NaN, FarPlane.believed(Float.NaN), "nothing is made up of nothing");
+    }
+
+    @Test
+    @DisplayName("distant terrain at its furthest still has the longer view, and reads the far plane it may move out")
+    void distantTerrainStaysInView() {
+        // What TerrainLodPass.extendProjection asks for: its radius, and the height of the eye over the lowest ground.
+        float terrain = (float) Math.hypot(TerrainLodSettings.MAX_CHUNKS * 16 + 512, 2_000 + 128);
+        assertEquals(terrain, FarPlane.believed(terrain), "no view of the ground is cut short");
+        Matrix4f before = new Matrix4f().perspective((float) Math.toRadians(70), 16 / 9f, .05f, ACROSS_A_JUMP);
+        assertFalse(before.perspectiveFar() > terrain, "a far plane it cannot read, and would pull in");
+        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70), 16 / 9f, .05f,
+                FarPlane.believed(ACROSS_A_JUMP));
+        assertTrue(projection.perspectiveFar() > terrain, "far enough already: " + projection.perspectiveFar());
     }
 
     /** The test the game makes of what is in view, from the projection it makes ({@code GameRenderer}). */
