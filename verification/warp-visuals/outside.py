@@ -33,6 +33,7 @@ printed.
 import argparse
 from contextlib import ExitStack
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -445,6 +446,16 @@ def planet():
     if ships[kind]["at"] == ships[kind].get(CENTAURI):
         go(kind, SOL)
     go(kind, "voidcraft:sol/earth/site/home")
+    # A jump within a system ends inside the planet's well, where no charge is taken: she is put just outside it.
+    since = size(server_log)
+    send("voidcraftdev space bodies")
+    x, z = map(float, wait(server_log, r"voidcraft:sol/earth \S+ .*?frame centre \((-?\d+), -?\d+, (-?\d+)\)",
+                           30, since).groups())
+    here = ships[kind]["at"]
+    out = 205_000 / math.hypot(here[0] - x, here[2] - z)
+    ships[kind]["at"] = (x + (here[0] - x) * out, here[1], z + (here[2] - z) * out)
+    send("voidcraftdev ship jump {} {:.1f} {:.1f} {:.1f}".format(ships[kind]["id"], *ships[kind]["at"]))
+    time.sleep(15)
     go(kind, CENTAURI, "planet-departure", "camera orbit from:voidcraft:sol/earth:330 0,0,40 60\n"
        "live orbit plain\n" + held("orbit", (.03, .1, .4, .8, 1.7)))
 
