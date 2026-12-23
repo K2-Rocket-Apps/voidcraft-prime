@@ -21,6 +21,8 @@ import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Asks {@link ChunkUnloadPace} how many chunks nobody holds are taken up, and saved, in a tick. The engine's own way
@@ -87,6 +89,21 @@ abstract class ChunkMapUnloadPaceMixin {
     private int voidcraft$saveSomeWhateverTheTime(int excess) {
         return voidcraft$inATick
                 ? Math.max(excess, voidcraft$pace.savedWhateverTheTime(pendingUnloads.size(), toDrop.size())) : excess;
+    }
+
+    /**
+     * A flush first saves what is loaded, and what has been taken up last. While it waits for chunks that are still
+     * being made, somebody can want a chunk back that was taken up. That one is then in neither part, and the engine
+     * alone misses it. The pace keeps more chunks taken up, so here the saves that are ready run before all else. That
+     * leaves only chunks that are still being made.
+     */
+    @Inject(method = "saveAllChunks", at = @At("HEAD"))
+    private void voidcraft$readySavesFirst(boolean flush, CallbackInfo info) {
+        if (flush && ChunkUnloadPace.fitsTheEngine()) {
+            for (Runnable save = unloadQueue.poll(); save != null; save = unloadQueue.poll()) {
+                save.run();
+            }
+        }
     }
 
     /**
