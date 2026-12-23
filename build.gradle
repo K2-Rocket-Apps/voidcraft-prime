@@ -302,9 +302,10 @@ sourceSets.test.runtimeClasspath += sourceSets.client.output
 // server pipeline. It needs a heap of its own and minutes of CPU, so it runs in its own task rather
 // than on every build: `./gradlew capitalScenarioTest` (docs/uss-cosco.md). The tag filter is set
 // last, after the shared Test configuration above, so nothing re-selects the platform over it.
+// ADR-0183: the long runs of the crash lab are tagged "crashlab" and have a task of their own in the same way.
 tasks.named("test", Test) {
     useJUnitPlatform {
-        excludeTags("capital", "live", "registry")
+        excludeTags("capital", "crashlab", "live", "registry")
     }
     // Every class of the root source set shares this one JVM, and dozens of them (the Cosco and Tempest generator's
     // own tests, untagged) each plan a million-block hull. Gradle's default for a test worker is 512 MB, which left so
@@ -379,6 +380,38 @@ tasks.register("capitalScenarioTest", Test) {
     }
     testLogging {
         events "passed", "failed", "skipped"
+        showStandardStreams = true
+    }
+    shouldRunAfter(tasks.named("test"))
+}
+
+// The crash lab (docs/crash-lab.md): what somebody asked of it with -Pcrashlab.shard=2/8 or -Pcrashlab.record=<folder>.
+def crashLabOptions = {
+    def options = [:]
+    if (project.hasProperty("crashlab.shard")) {
+        options["voidcraft.crashlab.shard"] = project.property("crashlab.shard").toString()
+    }
+    if (project.hasProperty("crashlab.record")) {
+        options["voidcraft.crashlab.record"] = file(project.property("crashlab.record")).absolutePath
+    }
+    return options
+}
+
+tasks.register("crashLabTest", Test) {
+    description = "Runs the long crash lab tests (@Tag(\"crashlab\")) with a 4 GB heap."
+    group = "verification"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    maxHeapSize = "4g"
+    useJUnitPlatform {
+        includeTags("crashlab")
+    }
+    include "**/crashlab/**"
+    systemProperties crashLabOptions()
+    outputs.upToDateWhen { false }
+    testLogging {
+        events "passed", "failed", "skipped"
+        exceptionFormat "short"
         showStandardStreams = true
     }
     shouldRunAfter(tasks.named("test"))
