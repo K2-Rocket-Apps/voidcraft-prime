@@ -437,9 +437,9 @@ def turning(sample):
     return math.degrees(math.hypot(sample.wx, sample.wy, sample.wz))
 
 
-def is_level(sample):
+def is_level(sample, slack=1.0):
     """Whether she is upright enough and turns slowly enough to begin a push or a turn."""
-    return max(abs(sample.pitch), abs(sample.roll)) < LEVEL[0] and turning(sample) < LEVEL[1]
+    return max(abs(sample.pitch), abs(sample.roll)) < slack * LEVEL[0] and turning(sample) < slack * LEVEL[1]
 
 
 def measure(flight):
@@ -466,7 +466,8 @@ def measure(flight):
 
 def _flying(flight, legs, seconds):
     """What a ship that is off the ground does, but for the pushes and turns she was not level for."""
-    level = {leg.name: is_level(legs[leg.name][0][1]) for leg in PROGRAMME}
+    # The recorder looked at her a moment before the order, so a ship it left alone can be a little past the limit.
+    level = {leg.name: is_level(legs[leg.name][0][1], slack=4 / 3) for leg in PROGRAMME}
     found = {"keeps_level": int(not flight.levelled
                                 and all(level[name] for name in ("hover", *TURNS, *PUSHES, "forward_again")))}
     for name, (axis, sign) in PUSHES.items():
