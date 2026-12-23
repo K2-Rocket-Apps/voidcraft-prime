@@ -11,6 +11,11 @@ package dev.voidcraft.engine.solver;
  */
 record Strength(double push, double still, double shear, double crush, double tear) {
 
+    /** The same block with another push. */
+    Strength pushing(double newtons) {
+        return new Strength(newtons, still, shear, crush, tear);
+    }
+
     /** So many times as strong, but in nothing stronger than another one. */
     Strength times(double times, Strength most) {
         return new Strength(Math.min(times * push, most.push), Math.min(times * still, most.still),

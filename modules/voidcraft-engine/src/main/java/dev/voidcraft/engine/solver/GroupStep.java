@@ -23,6 +23,7 @@ import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -202,6 +203,7 @@ final class GroupStep {
         if (tooMany) {
             return false;
         }
+        feetOut();
         endMarks();
         changes = changes();
         breakUp();
@@ -278,6 +280,42 @@ final class GroupStep {
         pair.contact.waiting.add(new LiveContact.Waiting(owner == pair.first(), new BlockCell(x, y, z), cause,
                 breakerRow));
         full = true;
+    }
+
+    /** The feet follow what goes away from them. Nobody is pushed by that. */
+    private void feetOut() {
+        for (Mover mover : movers) {
+            if (!mover.still && !mover.gone && !mover.body.feet().isEmpty()) {
+                Map<BlockCell, Double> against = new HashMap<>();
+                for (Touching pair : pairs) {
+                    if (pair.one == mover || pair.other == mover) {
+                        against(pair, pair.one == mover, against);
+                    }
+                }
+                mover.body.feetOut(went() * RegionConfig.STEP, cell -> against.getOrDefault(cell, 0.0))
+                        .forEach(cell -> looksDifferent(mover, cell));
+            }
+        }
+    }
+
+    /** How far the other body is in the cell of each foot, as if the foot was all the way out. */
+    private static void against(Touching pair, boolean one, Map<BlockCell, Double> against) {
+        Mover mover = one ? pair.one : pair.other;
+        for (int at = 0; at < pair.count; at++) {
+            int[] c = pair.cells;
+            int i = 6 * at;
+            int own = one ? i : i + 3;
+            if (mover.body.foot(c[own], c[own + 1], c[own + 2]) != null
+                    && there(pair.one, c[i], c[i + 1], c[i + 2]) && there(pair.other, c[i + 3], c[i + 4], c[i + 5])) {
+                double deep = deep(pair, at, one ? 0 : depth(pair.one, c[i], c[i + 1], c[i + 2]),
+                        one ? depth(pair.other, c[i + 3], c[i + 4], c[i + 5]) : 0);
+                against.merge(new BlockCell(c[own], c[own + 1], c[own + 2]), deep, Math::max);
+            }
+        }
+    }
+
+    private void looksDifferent(Mover owner, BlockCell cell) {
+        notes.damaged.computeIfAbsent(owner, missing -> new LinkedHashMap<>()).put(cell, null);
     }
 
     /** Takes the pieces that hang on nothing any more out of their bodies, and counts the wrecks of this crash. */
@@ -474,6 +512,12 @@ final class GroupStep {
                     .thenComparingInt(giver -> giver.owner.rank));
         }
         for (Patches.Giver giver : givers) {
+            if (giver.in > 0.0) {
+                BlockCell cell = new BlockCell(giver.x, giver.y, giver.z);
+                if (giver.owner.body.footIn(cell, giver.foot.in() + giver.in)) {
+                    looksDifferent(giver.owner, cell);
+                }
+            }
             if (!giver.holds && giver.worked > 0.0) {
                 wear(giver);
             }
@@ -735,7 +779,18 @@ final class GroupStep {
         spot.push(push, patch.x, patch.y, patch.z, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2],
                 sliding, giver.row, patch.holderRow);
         notes.rubbed(spot, rubbed);
-        if (giver.holds || push <= giver.strength.still() * patch.area * dt) {
+        if (giver.foot != null) {
+            // It goes in as far as it has room, and what is left after that crushes it.
+            double way = pressed / push * dt;
+            double foot = way <= giver.foot.left() ? pressed : pressed * giver.foot.left() / way;
+            spot.gear = true;
+            notes.spend(EnergyLine.FOOT_OR_PAD, foot);
+            giver.in = Math.max(giver.in, Math.min(way, giver.foot.left()));
+            pressed -= foot;
+        }
+        // A block that pushes with all it has gives way, whatever it holds while it stands still.
+        if (giver.holds || push <= giver.strength.still() * patch.area * dt
+                && push < (1.0 - 1e-9) * solve.most[patch.number]) {
             notes.spend(EnergyLine.HEAT, pressed);
             return;
         }
@@ -1039,11 +1094,8 @@ final class GroupStep {
         if (oneHolds && otherHolds) {
             return false;
         }
-        boolean oneGives = giving.oneGives(pair, oneHolds,
-                materials.strength[pair.one.cells.materialAt(c[i], c[i + 1], c[i + 2])],
-                pair.one.cells.wearAt(c[i], c[i + 1], c[i + 2]), otherHolds,
-                giving.strength(pair.other, c[i + 3], c[i + 4], c[i + 5],
-                        pair.other.cells.materialAt(c[i + 3], c[i + 4], c[i + 5]), down(pair, at)),
+        boolean oneGives = giving.oneGives(pair, oneHolds, giving.one(pair, at),
+                pair.one.cells.wearAt(c[i], c[i + 1], c[i + 2]), otherHolds, giving.other(pair, at),
                 pair.other.cells.wearAt(c[i + 3], c[i + 4], c[i + 5]));
         Mover owner = oneGives ? pair.one : pair.other;
         int from = oneGives ? i : i + 3;

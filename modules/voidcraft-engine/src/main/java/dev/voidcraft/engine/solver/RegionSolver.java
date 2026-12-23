@@ -217,6 +217,8 @@ public final class RegionSolver {
         boolean solved;
         /** Where it is when nothing touches it. */
         EngineBody alone;
+        /** Its feet that came out in this step so far that they look different. */
+        List<BlockCell> feet = List.of();
         /** Whether it went to rest in this step without touching anything. */
         boolean rests;
         /** Bodies with the same number belong to one crash: they wait together, and go equally far. */
@@ -501,6 +503,7 @@ public final class RegionSolver {
         long number = start.body.id().value();
         return !start.idle && start.woke == null && !start.solved && !start.changed && start.due == 1.0
                 && input.alone().contains(start.body.id()) && !start.outside.pushes()
+                && start.body.feet().values().stream().allMatch(foot -> foot.in() == 0.0)
                 && book.onlyHooked(number) && !marks.about(number);
     }
 
@@ -721,6 +724,7 @@ public final class RegionSolver {
             body.given(given.parts());
         }
         body.motion(motion.finish());
+        start.feet = body.feet().isEmpty() ? List.of() : body.feetOut(start.share * RegionConfig.STEP, cell -> 0.0);
         if (!start.outside.supports()) {
             body.restless();
         } else if (Rest.calm(start.moved(body), !input.restless().contains(body.id()))) {
@@ -795,6 +799,7 @@ public final class RegionSolver {
         Map<BodyId, List<OutsideTotal>> outside = new HashMap<>();
         Map<BodyId, List<ContactSpeedChange>> fromContacts = new HashMap<>();
         Map<BodyId, Double> left = new TreeMap<>();
+        List<Change> changes = new ArrayList<>();
         for (Start start : starts) {
             if (start.held) {
                 bodies.put(start.origin.id(), start.origin);
@@ -806,6 +811,11 @@ public final class RegionSolver {
             }
             if (!start.solved) {
                 bodies.put(start.body.id(), start.alone);
+                for (BlockCell cell : start.feet) {
+                    changes.add(new Change.CellDamaged(input.step(), start.body.id(), cell,
+                            start.alone.wearAt(cell.x(), cell.y(), cell.z()),
+                            start.alone.depthAt(cell.x(), cell.y(), cell.z())));
+                }
                 if (!start.idle && start.share > 0.0) {
                     OutsideSum sum = new OutsideSum();
                     new FreeMotion(start.body.motion(), start.body.mass(), start.share * RegionConfig.STEP,
@@ -814,7 +824,6 @@ public final class RegionSolver {
                 }
             }
         }
-        List<Change> changes = new ArrayList<>();
         for (Breakup.Piece piece : named(input.lastId(), done.values())) {
             bodies.put(piece.body.id(), piece.body);
             changes.add(piece.told(input.step()));
