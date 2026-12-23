@@ -302,6 +302,15 @@ class ReadingAServerLog(unittest.TestCase):
         level, = flight.read_log(fly(Ship()))
         self.assertEqual(1, flight.measure(level)["keeps_level"]["value"])
 
+    def test_a_turn_she_began_a_moment_past_the_limit_is_measured(self):
+        # Live: the Cosco was let begin a roll while she turned at just under 3 degrees a second, and the first sample
+        # said 3.35. The recording had no roll to port, so any other flight of hers would have differed.
+        found, = flight.read_log(fly(Ship()))
+        for turning, measured in ((3.35, True), (4.5, False)):
+            start = found.legs["roll_left"][0]
+            found.legs["roll_left"][0] = start._replace(wx=math.radians(turning), wy=0.0, wz=0.0)
+            self.assertEqual(measured, "roll_left.rate" in flight.measure(found), turning)
+
     def test_the_speed_along_her_way_decides_when_she_has_stopped_not_a_sideways_creep(self):
         found, = flight.read_log(fly(Ship()))
         for leg in ("forward", "forward_all_stop"):
