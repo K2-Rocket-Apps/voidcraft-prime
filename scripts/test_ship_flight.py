@@ -771,7 +771,8 @@ class FakeServer:
                 return self.out(f"refused: scenario {self.scenario} is RUNNING and holds the battlefield;"
                                 " /voidcraftdev scenario stop first")
             self.scenario, self.space, self.asked = said[2], space, 0
-            self.tower = "Endeavour" if "tower=endeavour" in said else "Tug"
+            self.tower = "Endeavour" if "tower=endeavour" in said else (
+                "USS Strake" if "capturer=strake" in said else "Tug")
             self.out(f"The USS Cosco is yours: {self.laid} blocks, 14 decks" if self.laid else "Starting scenario TOW")
         elif said[:2] == ["voidcraftdev", "door"]:
             assert said[2] == "11" and said[3] in ("163", "165") and said[4] == "open", command
@@ -1143,6 +1144,14 @@ class TheRecorder(unittest.TestCase):
                         unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
                     record.spawn(server, name, env, 0, 900)
                 self.assertIn(f"voidcraftdev ship copy {hulls[name.split('-')[-1]]}", server.sent, env)
+
+    def test_the_strake_that_captures_is_found_by_the_name_her_scenario_gives_her(self):
+        # Live, every flight of hers was refused: the scenario calls her the USS Strake, and the recorder did not.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("capture-strake", blocks=10_729)])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), contextlib.suppress(record.Failed):
+            record.spawn(server, "capture-strake", "SPACE", 0, 900)
+        self.assertIn("voidcraftdev ship copy 11", server.sent)
 
     def test_a_copy_is_given_what_the_scenarios_crew_had_set(self):
         # Live, the copy of an Endeavour a tow casts flew up at a quarter of the original's rate, and another had no
