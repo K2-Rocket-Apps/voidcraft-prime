@@ -27,14 +27,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
@@ -61,13 +64,17 @@ import org.slf4j.LoggerFactory;
  *                                    turn, named by the seconds from the shot
  *   held seconds camera variant      one frame at that many seconds after the shot, the clock held
  *   camera name eye at fov           "x,y,z" in units of the ship's frame (+z her bow, +x port, half her beam 43), or
- *                                    "world:x,y,z", or "from:body-key:distance" to have a planet behind her
+ *                                    "world:x,y,z", or "from:body-key:distance" to have a planet behind her, or
+ *                                    "player" for the player's own eyes, wherever they are: only then does the game
+ *                                    shake the view as it does for a player, and VIEW says by how much
  *   reload                           reloads the client's resources, as F3 + T does
+ *   respawn                          presses the button of the death screen
  * </pre>
  *
- * A variant is a comma list of: plain (as a player with no settings), motion, flash, safe, fast, faces (the drawing used
- * under a shader pack). Pictures go to {@code <game dir>/outside/<list name>/}. The driver counts the pixels the
- * outside view drew into each, and one with none is reported as EMPTY with what the frame was like.
+ * A variant is a comma list of: plain (as a player with no settings), motion, flash, shake, safe, fast, faces (the
+ * drawing used under a shader pack). Pictures go to {@code <game dir>/outside/<list name>/}. The driver counts the
+ * pixels the outside view drew into each, and one with none is reported as EMPTY with what the frame was like. A player
+ * who dies is photographed twice a second behind the death screen, whatever the list says.
  */
 public final class WarpOutsideWitness {
 
@@ -116,6 +123,8 @@ public final class WarpOutsideWitness {
     private static int drewPixels;
     /** What the frame was like when the outside view began to draw into it, for a frame it left empty. */
     private static String found = "";
+    private static long died;
+    private static long deathShot;
 
     private WarpOutsideWitness() {
     }
@@ -127,6 +136,37 @@ public final class WarpOutsideWitness {
         WorldRenderEvents.BEFORE_DEBUG_RENDER.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(BEFORE, context -> countFrom());
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(AFTER, WarpOutsideWitness::countTo);
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof DeathScreen) {
+                died = System.nanoTime();
+                LOGGER.info("{} DEAD", TAG);
+                ScreenEvents.afterRender(screen).register((of, graphics, mouseX, mouseY, delta) -> {
+                    graphics.flush();
+                    dead(client);
+                });
+            }
+        });
+    }
+
+    /** What whoever died sees behind the death screen, twice a second for twenty seconds. */
+    private static void dead(Minecraft client) {
+        long now = System.nanoTime();
+        double since = (now - died) / 1e9;
+        if (now - deathShot < 500_000_000L || since > 20 || outside == null) {
+            return;
+        }
+        deathShot = now;
+        String name = String.format(Locale.ROOT, "dead+%05.2f", since);
+        LOGGER.info("{} SEES {} pictures={}", TAG, name, outside.count(WarpClient.now()));
+        write(client, name, Screenshot.takeScreenshot(client.getMainRenderTarget()));
+    }
+
+    /**
+     * How far the view is turned from where the camera looks, degrees. The game turns it by turning the projection, and
+     * the last row of a projection is then the way it is turned, whatever the field of view.
+     */
+    private static double turned(Matrix4f projection) {
+        return Math.toDegrees(Math.atan2(Math.hypot(projection.m03(), projection.m13()), -projection.m23()));
     }
 
     /** Asks the driver how much the outside view draws into the frame that will be kept. */
@@ -214,7 +254,7 @@ public final class WarpOutsideWitness {
                 shaders.setAccessible(true);
             }
             read(client);
-            step(client);
+            step(client, turned(context.projectionMatrix()));
         } catch (IOException | ReflectiveOperationException | RuntimeException failed) {
             LOGGER.error("{} FAILED", TAG, failed);
             holding = false;
@@ -222,7 +262,7 @@ public final class WarpOutsideWitness {
         }
     }
 
-    private static void step(Minecraft client) throws IllegalAccessException {
+    private static void step(Minecraft client, double turned) throws IllegalAccessException {
         drawn++;
         long now = WarpClient.now();
         int seen = outside.count(now);
@@ -233,6 +273,11 @@ public final class WarpOutsideWitness {
             frame = null;
         }
         if (next != null && frame != null) {
+            if (client.getCameraEntity() == client.player) {
+                LOGGER.info(String.format(Locale.ROOT, "%s VIEW list=%s %s variant=%s seconds=%.3f turned=%.4f hurt=%d",
+                        TAG, list, next.held ? "held" : "live", next.variant, frame.seconds, turned,
+                        client.player.hurtTime));
+            }
             keep(client, frame);
         }
         next = null;
@@ -293,7 +338,6 @@ public final class WarpOutsideWitness {
         String name = String.format(Locale.ROOT, "%s-%s%s-%s%+06.2f", next.held ? "held" : "live", next.camera,
                 next.variant.equals("plain") ? "" : "-" + next.variant.replace(',', '-'),
                 frame.arriving > .5f ? "arrive" : "depart", frame.seconds);
-        Path to = client.gameDirectory.toPath().resolve("outside").resolve(list).resolve(name + ".png");
         NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget());
         LOGGER.info("{} KEPT {} built={} fade={} cards={} light={} pixels={} far={}", TAG, name, frame.built,
                 frame.fade, frame.cardCount, frame.light[0], drewPixels, client.gameRenderer.getDepthFar());
@@ -305,6 +349,11 @@ public final class WarpOutsideWitness {
         if (drewPixels == 0 && brightest > .05) {
             LOGGER.error("{} EMPTY {} {}", TAG, name, found);
         }
+        write(client, name, image);
+    }
+
+    private static void write(Minecraft client, String name, NativeImage image) {
+        Path to = client.gameDirectory.toPath().resolve("outside").resolve(list).resolve(name + ".png");
         WRITER.submit(() -> {
             try (image) {
                 Files.createDirectories(to.getParent());
@@ -320,7 +369,7 @@ public final class WarpOutsideWitness {
         List<String> parts = List.of(variant.split(","));
         AccessibilityConfig from = AccessibilityHolder.get();
         AccessibilityConfig wanted = AccessibilityConfigs.of(from, parts.contains("motion"), parts.contains("flash"),
-                parts.contains("safe"));
+                parts.contains("shake"), parts.contains("safe"));
         if (!wanted.equals(from)) {
             AccessibilityHolder.set(wanted);
         }
@@ -342,6 +391,13 @@ public final class WarpOutsideWitness {
     }
 
     private static void stand(Minecraft client, Frame frame, Camera camera) {
+        if (client.options.fov().get() != camera.fov) {
+            client.options.fov().set(camera.fov);
+        }
+        if (camera.eye.equals("player")) {
+            put(client, client.player);
+            return;
+        }
         double[] eye = camera.eye.startsWith("from:") ? beyond(frame, camera.eye.split(":")) : point(frame, camera.eye);
         double[] at = point(frame, camera.at);
         double dx = at[0] - eye[0];
@@ -355,9 +411,6 @@ public final class WarpOutsideWitness {
         double height = stand.getEyeHeight();
         stand.moveTo(eye[0], eye[1] - height, eye[2], yaw, pitch);
         stand.setOldPosAndRot();
-        if (client.options.fov().get() != camera.fov) {
-            client.options.fov().set(camera.fov);
-        }
         put(client, stand);
     }
 
@@ -413,6 +466,12 @@ public final class WarpOutsideWitness {
                 case "live" -> LIVE.add(new Shot(false, 0, parts[1], parts[2]));
                 case "held" -> HELD.add(new Shot(true, Double.parseDouble(parts[1]), parts[2], parts[3]));
                 case "reload" -> client.reloadResourcePacks();
+                case "respawn" -> {
+                    if (client.player.isDeadOrDying()) {
+                        client.player.respawn();
+                        client.setScreen(null);
+                    }
+                }
                 default -> LOGGER.warn("{} does not know {}", TAG, line);
             }
         }
@@ -428,8 +487,9 @@ public final class WarpOutsideWitness {
     /** The record's components in one place, so the settings a picture does not name are left as they were. */
     private static final class AccessibilityConfigs {
 
-        static AccessibilityConfig of(AccessibilityConfig from, boolean motion, boolean flash, boolean safe) {
-            return new AccessibilityConfig(motion, flash, from.shakeReduced(), from.volumeScale(), safe,
+        static AccessibilityConfig of(AccessibilityConfig from, boolean motion, boolean flash, boolean shake,
+                boolean safe) {
+            return new AccessibilityConfig(motion, flash, shake, from.volumeScale(), safe,
                     from.textAlternatives());
         }
     }

@@ -11,6 +11,10 @@ A ship is built on a pad that stays behind when she goes, so the first warp of e
 from her second on, in open space.
 
 Steps (--steps, a comma list; the default is all of them, and one that fails does not stop the others):
+  dead       WarpWatcher dies on an Endeavour's deck as she spins up: on the death screen there is no picture of her
+             from outside until she has gone from under it. The ship is not used again, but by the step eyes
+  eyes       a departure and an arrival by the player's own eyes, 112 m off: the shot turns the view, and with reduced
+             shake or reduced motion it does not
   endeavour  five warps between Sol and Alpha Centauri: emergency departure, departure, arrival held, arrival live
   bastion    departure and arrival of a 190 m hull; a Halcyon parked beside her is photographed as she goes
   halcyon    the same for a 23 m hull; she has no coils of her own, so two are set under her with /setblock
@@ -24,7 +28,7 @@ Steps (--steps, a comma list; the default is all of them, and one that fails doe
              that changes nothing
 
 Usage: python3 verification/warp-visuals/outside.py <name> [--steps ...] [--display :84]
-                                                    [--mods <directory of jars>]
+                                                    [--mods <directory of jars>] [--as-played]
 
 Evidence is written to build/reports/warp-outside/<name>/. The witness is copied into the client's sources for the
 compile and removed before anything is launched; run nothing else under Gradle in this checkout until "Launching" is
@@ -48,13 +52,16 @@ from PIL import Image
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
-STEPS = ("endeavour", "bastion", "halcyon", "pair", "planet", "rejoin", "cloak", "fabulous", "sodium", "pack")
+STEPS = ("dead", "eyes", "endeavour", "bastion", "halcyon", "pair", "planet", "rejoin", "cloak", "fabulous", "sodium",
+         "pack")
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("name", help="new directory name under build/reports/warp-outside")
 parser.add_argument("--steps", default=",".join(STEPS))
 parser.add_argument("--display", default=":84")
 parser.add_argument("--size", default="1280x720")
 parser.add_argument("--mods", type=Path, help="jars for the client's mods folder in the steps sodium and pack")
+parser.add_argument("--as-played", action="store_true",
+                    help="no diagnostics on the client: its log may not say where any of it is then")
 options = parser.parse_args()
 if Path(options.name).name != options.name or options.name in ("", ".", ".."):
     parser.error("name must be a directory name")
@@ -83,6 +90,7 @@ camera near 105,34,-150 0,0,60 70
 camera cage 60,22,-70 10,8,140 70
 camera side 700,60,200 0,0,200 70
 camera far 3000,900,-2500 0,0,300 40
+camera eyes player - 70
 """
 
 
@@ -265,6 +273,14 @@ def watch(at):
     time.sleep(8)
 
 
+def beside(at):
+    """WarpWatcher in open space 112 m off her middle, with her in view."""
+    x, y, z = at
+    send(f"execute in voidcraft:space run tp {WATCHER} {x + 80:.1f} {y + 25:.1f} {z - 75:.1f} "
+         f"facing {x:.1f} {y:.1f} {z:.1f}")
+    time.sleep(8)
+
+
 def shots(name, text):
     (game / "outside-shots.txt").write_text(name + "\n" + CAMERAS + text)
     wait(client_log, f"OUTSIDE-WITNESS LIST {name} ", 60)
@@ -320,11 +336,11 @@ def came(hull, destination, since):
     return at[3]
 
 
-def go(kind, destination, name=None, text="", at="departure", emergency=False):
+def go(kind, destination, name=None, text="", at="departure", emergency=False, stand=watch):
     """One warp: charges her, sends her, and photographs where she leaves or where she comes out."""
     hull = ships[kind]
     if name:
-        watch(hull["at"] if at == "departure" else hull[destination])
+        stand(hull["at"] if at == "departure" else hull[destination])
         shots(name, text)
     charge(kind, destination, emergency)
     since, seen = size(server_log), size(client_log)
@@ -368,6 +384,71 @@ def tour(kind):
     go(kind, CENTAURI, f"{kind}-arrival-live", "live arrive plain\n", at="arrival")
     same_glow(f"{kind}-departure", "depart+00.10")
     same_glow(f"{kind}-arrival", "arrive+00.12")
+
+
+def since_then(seen):
+    """What the client has logged since."""
+    return client_log.read_bytes()[seen:].decode("utf-8", "replace")
+
+
+def dead():
+    spawn("endeavour", 600, 64, 40000, "doomed")
+    ship = ships["doomed"]
+    x, y, z = ship["at"]
+    send(f"execute in voidcraft:space run tp {WATCHER} {x}.5 {y + 2} {z + 10}.5 0 0")
+    time.sleep(8)
+    shots("dead", "")
+    seen = size(client_log)
+    charge("doomed", CENTAURI)
+    wait(client_log, "WARP-CLIENT state=READY", 30, seen)
+    seen, since = size(client_log), size(server_log)
+    order(ship["id"], "engage")
+    wait(client_log, "WARP-CLIENT state=ENGAGING", 15, seen)
+    send(f"kill {WATCHER}")
+    wait(client_log, "OUTSIDE-WITNESS DEAD", 15, seen)
+    came(ship, CENTAURI, since)
+    time.sleep(8)
+    text = since_then(seen)
+    text = text[text.index("OUTSIDE-WITNESS DEAD"):]
+    said = re.findall(r"WARP-CLIENT (left|event=\w+)|OUTSIDE-WITNESS SEES dead\+(\S+) pictures=(\d+)", text)
+    told = [line for line, *_ in said if line]
+    if "event=DEPART" not in told:
+        raise RuntimeError(f"she was never seen to go: {told}")
+    before = [when for line, when, _ in said[:[line for line, *_ in said].index("event=DEPART")] if when]
+    note(f"dead on her deck: told {told}; {len(before)} pictures from {before[0]} to {before[-1]} s before she went")
+    if told[-1:] != ["event=DEPART"] or set(told[:-1]) - {"left"} or any(int(n) for _, when, n in said
+                                                                         if when in before):
+        raise RuntimeError("whoever died aboard was shown her spin-up from outside")
+
+
+def eyes():
+    if "doomed" not in ships:
+        spawn("endeavour", 600, 64, 40000, "doomed")
+        go("doomed", CENTAURI)
+    # The death screen's button; harmless to the living.
+    shots("respawn", "respawn\n")
+    time.sleep(15)
+    times = (.01, .03, .05, .08, .12, .2, .35, .6, 1.2)
+    pictures = "live eyes plain\n" + "".join(held("eyes", times, variant) for variant in ("plain", "shake", "motion"))
+    seen = size(client_log)
+    for at in ("departure", "arrival"):
+        go("doomed", other("doomed"), f"eyes-{at}", pictures, at=at, stand=beside)
+    turned, hurt = {}, 0
+    for list_, kind, variant, when, angle, wound in re.findall(
+            r"OUTSIDE-WITNESS VIEW list=eyes-(\w+) (\w+) variant=(\w+) seconds=(\S+) turned=(\S+) hurt=(\d+)",
+            since_then(seen)):
+        part = variant if float(when) >= 0 else "before the shot"
+        turned.setdefault((list_, part), []).append(float(angle))
+        hurt += int(wound)
+    for (list_, part), angles in turned.items():
+        note(f"{list_}, {part}: the view is turned by up to {max(angles):.3f} degrees in {len(angles)} frames")
+    for at in ("departure", "arrival"):
+        if max(turned[at, "plain"]) < .1:
+            raise RuntimeError("the shot does not shake the view")
+        if max(turned[at, "shake"] + turned[at, "motion"] + turned.get((at, "before the shot"), [])) > .001:
+            raise RuntimeError("the view shakes for who asked for less of it, or before the shot")
+    if hurt:
+        raise RuntimeError("the player was hurt, and then the game shakes the view itself")
 
 
 def endeavour():
@@ -531,6 +612,8 @@ def pack():
 def run():
     global client_launch
     server_launch, client_launch = prepare()
+    if options.as_played:
+        client_launch["args"] = [a for a in client_launch["args"] if "bridgeDiagnostics" not in a]
     print("Launching", report, flush=True)
     start_server(server_launch)
     start_client()
@@ -546,6 +629,9 @@ def run():
             globals()[step]()
             if empty:
                 raise RuntimeError("no warp was drawn in " + ", ".join(empty))
+            lines = re.findall(r"WARP-CLIENT event=.*", client_log.read_text("utf-8", "replace"))
+            if options.as_played and any(" at=" in line for line in lines):
+                raise RuntimeError("the client's log says where a ship is")
             note("PASS " + step)
         except (RuntimeError, OSError, KeyError, IndexError) as failure:
             note(f"FAIL {step}: {type(failure).__name__} {failure}")
