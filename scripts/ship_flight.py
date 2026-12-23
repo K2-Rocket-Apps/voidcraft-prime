@@ -57,6 +57,7 @@ STEADY = (2.0, 0.02)  # she has settled when her velocity changed by less than t
 # a degree and 0.2 deg/s, and a turn within 11 degrees and 2.5 deg/s; one that tumbles is far beyond both.
 LEVEL = (15.0, 3.0)   # degrees, degrees a second
 TUMBLED = 30.0        # seconds of turning faster than that, after which nobody waits for her to settle
+CLEAR = 60.0          # metres every ship is lifted off her pad before she flies
 
 # Speeds are measured along the way she was told to go: (axis, sign) on her bow, port and the world's up.
 PUSHES = {"up": ("up", 1), "down": ("up", -1), "port": ("port", 1), "starboard": ("port", -1),
@@ -184,7 +185,7 @@ HELM = ("lever", "power", "vertical", "climbLimit")
 
 NUMBER = r"([+-]?\d+(?:\.\d+)?)"
 PREFIX = re.compile(r"^\[[^\]]*\] \[[^\]]*\]:? (?:\([^)]*\) )?(.*)$")
-MARK = re.compile(r"FLIGHTBASE (SHIP|LEVELLED|LEG|END) (\S+)(.*)$")
+MARK = re.compile(r"FLIGHTBASE (SHIP|LEVELLED|CAUGHT|LEG|END) (\S+)(.*)$")
 POSE = re.compile(
     r"^9 pose: at \(" + ", ".join([NUMBER] * 3) + r"\) heading " + NUMBER + " pitch " + NUMBER + " roll " + NUMBER
     + r" deg \(up\.y " + NUMBER + r"\) \| v \(" + ", ".join([NUMBER] * 3) + r"\) m/s \| omega ship \(pitch "
@@ -238,10 +239,13 @@ def read_log(lines, whole=True):
                     flown.hit = broken.get(int(number.group(1)), "")
                 order.append(key)
                 leg = None
-            elif kind == "LEVELLED":
-                leg = None  # being set still is no part of the leg before it
+            elif kind in ("LEVELLED", "CAUGHT"):  # being set still is no part of the leg before it
                 engine, push = rest.split()
-                flown = by_engine[int(engine.removeprefix("engine="))]
+                engine = int(engine.removeprefix("engine="))
+                if kind == "LEVELLED":
+                    leg = None
+                flying = [other for other in flying if other != engine]
+                flown = by_engine[engine]
                 if push not in flown.levelled:
                     flown.levelled += (push,)
             elif kind == "LEG":
@@ -445,6 +449,12 @@ def measure(flight):
     """
     if flight.hit:
         raise BadRecording(f"{flight.what}: hit something {flight.hit}")
+    if flight.env == "ATMOSPHERE" and flight.lifted:  # the server does not report every touch of the ground
+        for leg, samples in flight.legs.items():
+            fallen = flight.legs["hover"][0].y - min((sample.y for sample in samples), default=math.inf)
+            if fallen > CLEAR:
+                raise BadRecording(f"{flight.what}: in {leg} she was {fallen:.0f} m lower than she began, on the ground"
+                                   " or nearly")
     legs, seconds = _legs(flight), {leg.name: leg.seconds for leg in PROGRAMME}
     found = {"mass": legs["hover"][-1][1].mass, "blocks": flight.blocks, "answers_helm": int(answers(flight))}
     if found["answers_helm"]:

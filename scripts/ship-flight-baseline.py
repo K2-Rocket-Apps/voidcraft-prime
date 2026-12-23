@@ -38,7 +38,7 @@ PLACES = {"ATMOSPHERE": ("", 4000, -60, 4000), "SPACE": ("execute in voidcraft:s
 APART = 1500
 AGAIN = 900.0     # seconds a boot may spend on flying again what a busy server spoilt
 CALM = 3.0        # seconds a server that fell behind has to keep up before anything is flown on it again
-CLEAR = 60.0      # metres every ship is lifted off her pad
+CLEAR = flight.CLEAR
 HIGH = 320.0      # metres a ship is lifted to once she has sunk: a Strake loses 200 m to a turn and to being stopped
 STANDING = 6      # spawned ships a server holds: ShipSpawnService.MAX_SPAWNED, and a copy counts
 HEAVY = 20.0      # seconds of Up after which a ship that has not risen a metre is taken not to lift off
@@ -121,6 +121,7 @@ class Subject:
         self.step = self.seen = None  # `seen`: when the log said she had reached that step
         self.pose = self.floor = None  # the last one, as a sample; the height she had standing on her pad
         self.clear = CLEAR  # how high over her pad she is flown
+        self.caught = -math.inf  # the step at which she was last set upright because she fell
         self.ticks = []  # (server tick, physics step), oldest first
         self.velocities = collections.deque()  # (physics step, velocity), newest last
 
@@ -139,6 +140,11 @@ class Subject:
     def flies(self):
         """Whether an order moves her through the air or space, and does not only drag her over the ground."""
         return self.lifted or self.env == "SPACE"
+
+    def falls(self):
+        """Whether she rocks and has lost half her height over it: only being set upright ends that above the ground."""
+        return (self.env == "ATMOSPHERE" and self.lifted and self.height < self.floor + 0.5 * self.clear
+                and not flight.is_level(self.pose) and (self.step - self.caught) * flight.STEP > 1.0)
 
     def kept_up(self, since=0):
         """Whether the server ticked as it should for her since a physics step, or since her ticks were forgotten."""
@@ -380,7 +386,7 @@ def poll(server, subjects, seconds, watch=None, until=None):
             watch.update()
             if all(s.engine in watch.started for s in subjects) and (
                     all(s.flown(watch.started[s.engine]) >= seconds for s in subjects)
-                    or until and all(map(until, subjects))):
+                    or until and all([until(subject) for subject in subjects])):  # asks every one of them
                 return
         if time.monotonic() > limit:
             raise Failed(f"a leg of {seconds} s was not over after {patience} s")
@@ -403,13 +409,23 @@ def lift(server, subjects):
                 order(server, [subject], "estop")
                 rising.remove(subject)
     order(server, subjects, "estop")
-    settle(server, subjects)
+    settle(server, subjects, "lift")
 
 
-def settle(server, subjects):
-    """Wait until what each ship was told last changes her velocity no more, or for as long as PATIENCE."""
+def settle(server, subjects, leg):
+    """Wait until what each ship was told last changes her velocity no more, or for as long as PATIENCE.
+
+    A ship that falls meanwhile is caught: set upright and still where she is, and the log says so.
+    """
+    def settled(subject):
+        if subject.falls():
+            server.send(f"say FLIGHTBASE CAUGHT {subject.name} engine={subject.engine} {leg}")
+            set_upright(server, subject)
+            subject.caught = subject.step
+        return subject.settled()
+
     poll(server, subjects, flight.STEADY[0])
-    poll(server, subjects, flight.PATIENCE - flight.STEADY[0], until=Subject.settled)
+    poll(server, subjects, flight.PATIENCE - flight.STEADY[0], until=settled)
 
 
 def take_up(server, subjects):
@@ -425,6 +441,11 @@ def take_up(server, subjects):
                 raise Failed(f"{subject.name} sank to {subject.height:.0f} m and did not climb again")
 
 
+def set_upright(server, subject):
+    server.send(f"{PLACES[subject.env][0]}vs teleport @v[id={subject.engine}] {subject.pose.x:.2f}"
+                f" {subject.pose.y:.2f} {subject.pose.z:.2f} (0 0 0) (0 0 0) (0 0 0)")
+
+
 def set_level(server, subjects, push):
     """Set the ships that lean or turn upright and still where they are, and leave a push that begins with the others.
 
@@ -434,8 +455,7 @@ def set_level(server, subjects, push):
     astray = [subject for subject in subjects if subject.flies() and not flight.is_level(subject.pose)]
     for subject in astray:
         server.send(f"say FLIGHTBASE LEVELLED {subject.name} engine={subject.engine} {push}")
-        server.send(f"{PLACES[subject.env][0]}vs teleport @v[id={subject.engine}] {subject.pose.x:.2f}"
-                    f" {subject.pose.y:.2f} {subject.pose.z:.2f} (0 0 0) (0 0 0) (0 0 0)")
+        set_upright(server, subject)
     if astray:
         poll(server, subjects, 0.5)
 
@@ -462,7 +482,7 @@ def fly_group(server, subjects, group):
             if not all(subject.kept_up(watch.started[subject.engine]) for subject in subjects if subject.ticks):
                 return  # what is missing now says that it was spoilt
         else:
-            settle(server, subjects)
+            settle(server, subjects, leg.name)
 
 
 def wait_for_calm(server, subjects, seconds):
@@ -508,7 +528,7 @@ def fly(server, subjects, run, commit, modules):
             spare -= time.monotonic() - began
             began = time.monotonic()
             order(server, flying, "estop")
-            settle(server, flying)
+            settle(server, flying, group[-1].name)
             wait_for_calm(server, flying, spare)
             spare -= time.monotonic() - began
             if spare <= 0:
