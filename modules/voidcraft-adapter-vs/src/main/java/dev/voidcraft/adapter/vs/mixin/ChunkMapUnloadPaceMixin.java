@@ -26,31 +26,30 @@ abstract class ChunkMapUnloadPaceMixin {
     /** Chunks nobody holds that have not been taken up yet. */
     @Shadow @Final private LongSet toDrop;
 
-    /** Chunks that were taken up and are not saved yet. */
+    /** Chunks that were taken up and are not saved yet, those that are still being made included. */
     @Shadow @Final private Long2ObjectLinkedOpenHashMap<ChunkHolder> pendingUnloads;
 
-    /** Their saves, and those of chunks that somebody wanted back meanwhile. Its size takes a walk through it. */
+    /** The saves that are ready, also of chunks that somebody wanted back. Its size takes a walk through it. */
     @Shadow @Final private Queue<Runnable> unloadQueue;
 
-    @Unique private int voidcraft$forChunksTakenBack;
+    @Unique private final ChunkUnloadPace voidcraft$pace = new ChunkUnloadPace();
 
     @Inject(method = "processUnloads", at = @At("HEAD"))
     private void voidcraft$countWhatWaits(BooleanSupplier hasMoreTime, CallbackInfo callback) {
-        voidcraft$forChunksTakenBack = ChunkUnloadPace.forChunksTakenBack(unloadQueue.size(), pendingUnloads.size());
+        voidcraft$pace.startTick(unloadQueue.size(), pendingUnloads.size());
     }
 
     @ModifyExpressionValue(
             method = "processUnloads",
             at = @At(value = "INVOKE", target = "Lit/unimi/dsi/fastutil/longs/LongIterator;hasNext()Z", remap = false))
     private boolean voidcraft$whileThereIsRoom(boolean another) {
-        return another && ChunkUnloadPace.room(pendingUnloads.size() + voidcraft$forChunksTakenBack) > 0;
+        return another && voidcraft$pace.hasRoom(pendingUnloads.size());
     }
 
     @ModifyExpressionValue(
             method = "processUnloads",
             at = @At(value = "INVOKE", target = "Ljava/lang/Math;max(II)I", remap = false))
     private int voidcraft$saveSomeWhateverTheTime(int excess) {
-        return Math.max(excess, ChunkUnloadPace.savedWhateverTheTime(
-                pendingUnloads.size() + voidcraft$forChunksTakenBack, toDrop.size()));
+        return Math.max(excess, voidcraft$pace.savedWhateverTheTime(pendingUnloads.size(), toDrop.size()));
     }
 }

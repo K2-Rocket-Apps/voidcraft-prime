@@ -138,6 +138,7 @@ class ChunkUnloadPaceTest {
 
     /** The game's rule for a tick, {@code ChunkMap.processUnloads}, with {@link ChunkUnloadPace} asked where it is. */
     static final class Unloads {
+        private final ChunkUnloadPace pace = new ChunkUnloadPace();
         /** Chunks nobody holds that are not queued yet; the game's own set of them has the same name. */
         private int toDrop;
         /** The queue of saves, each true while its chunk still waits for it. Oldest first. */
@@ -173,15 +174,13 @@ class ChunkUnloadPaceTest {
         /** @param time how many chunks there is time to save this tick, none if it started late */
         void tick(int lost, int time) {
             toDrop += lost;
-            int takenBack = ChunkUnloadPace.forChunksTakenBack(saves.size(), chunks);
-            for (int i = 0; ChunkUnloadPace.room(chunks + takenBack) > 0 && toDrop > 0
-                    && (time > 0 || i < 200 || toDrop > 2_000); i++) {
+            pace.startTick(saves.size(), chunks);
+            for (int i = 0; toDrop > 0 && pace.hasRoom(chunks) && (time > 0 || i < 200 || toDrop > 2_000); i++) {
                 toDrop--;
                 chunks++;
                 saves.addLast(true);
             }
-            int must = Math.max(Math.max(0, saves.size() - 2_000),
-                    ChunkUnloadPace.savedWhateverTheTime(chunks + takenBack, toDrop));
+            int must = Math.max(Math.max(0, saves.size() - 2_000), pace.savedWhateverTheTime(chunks, toDrop));
             for (int now = Math.min(saves.size(), Math.max(time, must)); now > 0; now--) {
                 if (saves.removeFirst()) {
                     chunks--;

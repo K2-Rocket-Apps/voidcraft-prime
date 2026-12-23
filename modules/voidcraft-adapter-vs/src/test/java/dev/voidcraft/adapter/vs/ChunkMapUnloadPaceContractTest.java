@@ -98,7 +98,7 @@ class ChunkMapUnloadPaceContractTest {
                         uses++;
                     }
                     assertFalse(each instanceof TypeInsnNode cast && cast.getOpcode() == Opcodes.CHECKCAST
-                            && cast.desc.equals("it/unimi/dsi/fastutil/longs/LongOpenHashSet"), name + "." + method.name);
+                            && cast.desc.endsWith("/LongOpenHashSet"), name + "." + method.name);
                 }
             }
         }
@@ -123,7 +123,7 @@ class ChunkMapUnloadPaceContractTest {
         for (int tick = 0; tick < 10; tick++) {
             chunks.tick(IN_TIME);
         }
-        assertEquals(0, chunks.toDrop().size(), "finished chunks not taken up in ten ticks with all the time they need");
+        assertEquals(0, chunks.toDrop().size(), "finished chunks not taken up in ten ticks with time for them all");
         assertEquals(2_000, chunks.takenUp().size(), "only those still being made are left");
 
         beingMade.forEach(each -> each.complete(null));
@@ -260,6 +260,13 @@ class ChunkMapUnloadPaceContractTest {
             set("visibleChunkMap", new Long2ObjectLinkedOpenHashMap<>());
             set("pendingUnloads", new Long2ObjectLinkedOpenHashMap<>());
             set("unloadQueue", new ConcurrentLinkedQueue<>());
+            // Nothing has run a constructor, so what the mixin adds is not there either.
+            for (Field field : ChunkMap.class.getDeclaredFields()) {
+                if (field.getType() == ChunkUnloadPace.class) {
+                    field.setAccessible(true);
+                    field.set(map, new ChunkUnloadPace());
+                }
+            }
             var disk = IOWorker.class.getDeclaredConstructor(Path.class, boolean.class, String.class);
             disk.setAccessible(true);
             field(ChunkStorage.class, "worker").set(map, disk.newInstance(folder, false, "chunks"));
