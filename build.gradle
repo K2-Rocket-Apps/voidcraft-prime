@@ -568,6 +568,14 @@ tasks.register("checkCollisionRangeJudge", Exec) {
 }
 tasks.named("check") { dependsOn tasks.named("checkCollisionRangeJudge") }
 
+// The new ship engine must fly every ship as these recordings do, so what they say and how they are compared is gated.
+tasks.register("checkShipFlightBaseline", Exec) {
+    group = "verification"
+    description = "Checks every ship's recorded flight, and that the comparison refuses one that flies differently."
+    commandLine "python3", "-m", "unittest", "scripts/test_ship_flight.py"
+}
+tasks.named("check") { dependsOn tasks.named("checkShipFlightBaseline") }
+
 // Release CI-reuse gate: exact-tree provenance matching must stay correct, or releases
 // could skip Gradle tests against untested code. Lightweight stdlib unittest only.
 tasks.register("testCheckCiVerification", Exec) {

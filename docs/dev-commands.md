@@ -1665,6 +1665,16 @@ target), `ram` (stern impacts), and `owner` (the Tempest pitches down before an 
 `scripts/ship-launch-judge.py` reads the server output. See
 [`verification/issue-599-ship-launch/`](../verification/issue-599-ship-launch/README.md) for the measured runs.
 
+## Recording how a ship flies (`scripts/ship-flight-baseline.py`)
+
+`python3 scripts/ship-flight-baseline.py fly` spawns ships on a headless dedicated server, flies each through one fixed
+programme with `/voidcraftdev helm`, and keeps every `inspect flight` sample. `write` turns the samples into one JSON
+file a ship: mass, blocks, acceleration each way, speed, turn rates, hover drift and how she stops, with units, every
+run and tolerances worked out from how much the runs scatter. `python3 scripts/ship-flight-compare.py <baseline>
+<recording>` says `MATCH` or lists what differs. The recordings of today's engine, the exact commands and the limits are
+in [`verification/ship-engine/flight-baseline/`](../verification/ship-engine/flight-baseline/README.md). Give a change
+that should not alter how ships fly its own recording with `--out`, and compare the two.
+
 ## Navigation (`nav`)
 
 Issue #42's destinations, charts and routes ([ADR-0169](decisions/0169-navigation-destinations-routes-and-helm-map.md)),
