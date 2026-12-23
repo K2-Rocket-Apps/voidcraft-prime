@@ -421,7 +421,7 @@ public final class EngineBody implements CellGrid {
     /** What another thread may read of this body once a step is finished. */
     public BodyView view(List<ContactSpeedChange> fromContacts, List<OutsideTotal> outside) {
         List<GivenSpeed> speeds = new ArrayList<>();
-        given.forEach((from, velocity) -> speeds.add(new GivenSpeed(from, velocity)));
+        given.forEach((from, velocity) -> speeds.add(new GivenSpeed(from, velocity, WorldVector.ZERO)));
         return new BodyView(id, kind, motion, mass(), cellCount, activity, finishedSteps, speeds, fromContacts,
                 outside, HeldReason.NONE);
     }

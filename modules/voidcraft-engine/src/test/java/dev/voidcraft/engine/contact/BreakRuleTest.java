@@ -28,6 +28,7 @@ import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** Who may break: a protected ship, the one that rams her, and the stranger who pushes her into something. */
@@ -142,6 +143,24 @@ class BreakRuleTest {
         var results = Small.run(region, PROTECTED_TWO, 420);
         assertTrue(region.view().body(TWO).motion().pivot().y() < 6, "she did not fall");
         assertEquals(0, Small.lost(results, TWO) + Small.worn(results, TWO));
+    }
+
+    @Test
+    void aStrangerCannotBreakHerBySettingHerSpinning() {
+        // He hits her bow from the side. She turns, and her stern swings into a wall beside it.
+        EngineRegion region = Small.region(GroundSource.space());
+        Small.add(region, ONE, BodyKind.HULL, box(PLATE, 4, 3, 3),
+                at(3.2, 0, 7, 0).moving(new WorldVector(-24, 0, 0)));
+        Small.add(region, TWO, BodyKind.HULL, box(PLATE, 3, 3, 10), at(0, 0, 0, 0));
+        Small.add(region, THREE, BodyKind.FIXED, box(ARMOR, 2, 5, 6), at(3.1, -1, -3, 0));
+        var results = Small.run(region, PROTECTED_TWO, 60);
+        var wall = results.stream().flatMap(result -> result.groups().stream())
+                .flatMap(group -> group.touches().stream())
+                .filter(touch -> touch.contact().second().equals(Optional.of(THREE))).toList();
+        assertTrue(!wall.isEmpty() && wall.get(0).closingSpeed() > 1, "her stern never got there: " + wall);
+        assertEquals(0, Small.lost(results, TWO) + Small.worn(results, TWO));
+        assertEquals(1, region.view().body(TWO).given().size());
+        assertTrue(region.view().body(TWO).given().get(0).spin().length() > 0.1, "he gave her no spin");
     }
 
     @Test
