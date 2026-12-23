@@ -1,0 +1,144 @@
+package dev.voidcraft.engine.lab;
+
+import dev.voidcraft.engine.material.MaterialRow;
+import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.material.Place;
+import dev.voidcraft.model.space.BlockCell;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalDouble;
+import java.util.SortedMap;
+import java.util.TreeMap;
+
+/**
+ * Hand sums about what a ship stands on, level and upright. They use the table and the push rule and nothing of the
+ * solver, so that a landing in the lab can be compared with them.
+ *
+ * @param kilograms what she weighs
+ * @param cells     how many blocks touch what she stands on
+ * @param push      newtons these blocks push with before they break
+ * @param balanced  whether her centre of mass is above them, half a block from the edge or more
+ * @param columns   how many of her columns end at each height above her lowest layer
+ */
+public record LabKeel(double kilograms, int cells, double push, boolean balanced,
+        SortedMap<Integer, Integer> columns) {
+
+    /** Metres a second each second, as the game has it now. */
+    public static final double GRAVITY = 10.0;
+    /** What a keel must hold to be landed on: her weight and a fifth. */
+    public static final double SPARE = 1.2;
+
+    /** How hard a block pushes back, in newtons: its static strength, or its crush work over one block. */
+    public static double push(MaterialRow row) {
+        return Math.max(row.staticStrength(), row.crushWork());
+    }
+
+    /** What a ship stands on when she is on hard flat rock. */
+    public static LabKeel onRock(LabHull ship, MaterialTable table) {
+        Outline own = new Outline(ship, table);
+        int bottom = own.lowest();
+        SortedMap<Integer, Integer> columns = new TreeMap<>();
+        List<int[]> touching = new ArrayList<>();
+        double push = 0;
+        for (Map.Entry<Long, BlockCell> end : own.low.entrySet()) {
+            columns.merge(end.getValue().y() - bottom, 1, Integer::sum);
+            if (end.getValue().y() == bottom) {
+                touching.add(new int[] {end.getValue().x(), end.getValue().z()});
+                push += own.lowPush.get(end.getKey());
+            }
+        }
+        return new LabKeel(own.kilograms, touching.size(), push, around(touching, own.x, own.z), columns);
+    }
+
+    /** What the blocks under her hold, as a share of her weight. */
+    public double share() {
+        return push / (kilograms * GRAVITY);
+    }
+
+    /** Whether they carry her with a fifth to spare. */
+    public boolean carriesHer() {
+        return carries(kilograms);
+    }
+
+    /** Whether they carry this weight with a fifth to spare. */
+    public boolean carries(double weight) {
+        return balanced && push >= SPARE * weight * GRAVITY;
+    }
+
+    /** Whether some of these cells, given as x and z, reach half a block past a point whichever way one looks. */
+    static boolean around(List<int[]> cells, double x, double z) {
+        for (int part = 0; part < 64; part++) {
+            double dx = Math.cos(part * Math.PI / 32);
+            double dz = Math.sin(part * Math.PI / 32);
+            double most = Double.NEGATIVE_INFINITY;
+            for (int[] cell : cells) {
+                double atX = cell[0] + (dx > 0 ? 1 : 0);
+                double atZ = cell[1] + (dz > 0 ? 1 : 0);
+                most = Math.max(most, dx * (atX - x) + dz * (atZ - z));
+            }
+            if (most < 0.5) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * How deep she goes into soil before she stops, set down level at a speed. A column of soil holds its row, once
+     * more for every block of it that is packed already, and never more than stone. Empty when 200 blocks do not stop
+     * her.
+     */
+    public OptionalDouble depthInSoil(MaterialTable table, double speed) {
+        double soil = push(table.row(table.number(LabTables.block("minecraft:dirt"), Place.GROUND)));
+        double stone = push(table.row(table.number(LabTables.block("minecraft:stone"), Place.GROUND)));
+        double step = 0.05;
+        double motion = 0.5 * kilograms * speed * speed;
+        for (double depth = 0; depth < 200; depth += step) {
+            double held = 0;
+            for (Map.Entry<Integer, Integer> entry : columns.entrySet()) {
+                double in = depth - entry.getKey();
+                held += in > 0 ? entry.getValue() * Math.min(stone, soil * (1 + Math.floor(in))) : 0;
+            }
+            motion += (kilograms * GRAVITY - held) * step;
+            if (motion <= 0) {
+                return OptionalDouble.of(depth + step);
+            }
+        }
+        return OptionalDouble.empty();
+    }
+
+    /** The lowest block of every column of a ship that can touch something. */
+    private static final class Outline {
+
+        final Map<Long, BlockCell> low = new HashMap<>();
+        final Map<Long, Double> lowPush = new HashMap<>();
+        double kilograms;
+        double x;
+        double z;
+
+        Outline(LabHull ship, MaterialTable table) {
+            for (int index = 0; index < ship.count(); index++) {
+                BlockCell cell = ship.cell(index);
+                MaterialRow row = table.row(table.number(ship.block(index), Place.HULL));
+                kilograms += row.kilograms();
+                x += row.kilograms() * (cell.x() + 0.5);
+                z += row.kilograms() * (cell.z() + 0.5);
+                if (row.touches()) {
+                    // Cells come from the bottom up.
+                    long column = (long) cell.x() << 32 | cell.z() & 0xFFFFFFFFL;
+                    if (low.putIfAbsent(column, cell) == null) {
+                        lowPush.put(column, push(row));
+                    }
+                }
+            }
+            x /= kilograms;
+            z /= kilograms;
+        }
+
+        int lowest() {
+            return low.values().stream().mapToInt(BlockCell::y).min().orElseThrow();
+        }
+    }
+}

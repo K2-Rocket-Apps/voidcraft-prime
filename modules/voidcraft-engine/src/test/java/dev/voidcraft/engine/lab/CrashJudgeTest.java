@@ -1,0 +1,161 @@
+package dev.voidcraft.engine.lab;
+
+import static dev.voidcraft.engine.lab.HandMadeRun.A;
+import static dev.voidcraft.engine.lab.HandMadeRun.B;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.engine.body.CellDepth;
+import dev.voidcraft.engine.contact.EnergyLine;
+import dev.voidcraft.engine.contact.LossCause;
+import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** The judge is fed runs that cannot be right, one wrong thing at a time, and has to refuse each for that thing. */
+class CrashJudgeTest {
+
+    private static List<Fault.Kind> faults(HandMadeRun run) {
+        return run.judge.finish().faults().stream().map(Fault::kind).toList();
+    }
+
+    @Test
+    void aCrashThatAddsUpIsAccepted() {
+        CrashReport report = HandMadeRun.fair(0).judge.finish();
+        assertEquals(List.of(), report.faults(), report::text);
+        assertEquals(2, report.meeting().touchedAt());
+        assertEquals(80, report.meeting().closingSpeed(), 1e-9);
+        assertEquals(0, report.meeting().separationSpeed(), 1e-9);
+        assertEquals(2, report.meeting().depth(), 1e-9);
+        assertEquals(50, report.blocksLost());
+        assertEquals(List.of(0, 50, 0), report.lostByStep());
+        assertEquals(200e6, report.damage(), 1);
+        assertEquals(200e6, report.meeting().damageClosing(), 1);
+        assertTrue(report.energyError() < 1e-9 && report.momentumError() < 1e-9, report::text);
+    }
+
+    @Test
+    void aBounceIsRefused() {
+        assertEquals(List.of(), faults(HandMadeRun.fair(3.9)));
+        assertEquals(List.of(Fault.Kind.BOUNCED), faults(HandMadeRun.fair(4.1)));
+        assertEquals(List.of(Fault.Kind.BOUNCED), faults(HandMadeRun.fair(40)));
+    }
+
+    @Test
+    void goingThroughStepByStepIsRefused() {
+        HandMadeRun run = new HandMadeRun(60);
+        for (double z = -4.5; z < 6 && !run.judge.hopeless(); z++) {
+            run.move(A, z, 60).step();
+        }
+        assertTrue(run.judge.finish().has(Fault.Kind.WENT_THROUGH), () -> run.judge.finish().text());
+    }
+
+    @Test
+    void jumpingThroughInOneStepIsRefused() {
+        HandMadeRun run = new HandMadeRun(660).move(A, 5.5, 660).step();
+        assertEquals(List.of(Fault.Kind.WENT_THROUGH), faults(run));
+    }
+
+    @Test
+    void overlapThatIsLeftIsRefusedAndWhatIsVisiblyCrushedIsNot() {
+        assertEquals(List.of(), faults(new HandMadeRun(6).move(A, -4.76, 6).step()));
+        assertEquals(List.of(Fault.Kind.OVERLAP), faults(new HandMadeRun(6).move(A, -4.6, 6).step()));
+        // Two quarters of a block are pushed in on the side that was hit. That takes 100 MJ, so the speed has to go.
+        double before = Math.sqrt(2 * 50e6 * 2 / 62_500.0);
+        HandMadeRun crushed = new HandMadeRun(before).pushIn(A, 4, CellDepth.of(BlockFacing.SOUTH, 2))
+                .spend(EnergyLine.CRUSHING, 50e6).move(A, -4.4, before / 2).move(B, 0, before / 2);
+        crushed.step();
+        assertTrue(!crushed.judge.finish().has(Fault.Kind.OVERLAP), () -> crushed.judge.finish().text());
+        HandMadeRun wrongSide = new HandMadeRun(6).pushIn(A, 4, CellDepth.of(BlockFacing.UP, 2)).move(A, -4.4, 6)
+                .step();
+        assertTrue(wrongSide.judge.finish().has(Fault.Kind.OVERLAP), () -> wrongSide.judge.finish().text());
+    }
+
+    @Test
+    void markedOverlapIsCountedAndNotRefused() {
+        HandMadeRun run = new HandMadeRun(6).mark(B, 0).move(A, -4.4, 6).step();
+        assertEquals(List.of(), faults(run));
+        assertEquals(25, run.judge.finish().marked());
+    }
+
+    @Test
+    void overlapTurnedIntoDamageThatSlowsNobodyIsRefused() {
+        HandMadeRun run = new HandMadeRun(80).move(A, -5, 80).step().breakLayer(A, 4).breakLayer(B, 0);
+        // The broken blocks leave with the speed they had, and nobody is slower.
+        run.throwOff(25_000, 80).move(A, -3, 80).step();
+        assertEquals(List.of(Fault.Kind.UNPAID_DAMAGE), faults(run));
+        assertEquals(1, run.judge.finish().unpaidShare(), 1e-9);
+    }
+
+    @Test
+    void damageAfterTheShipsHaveStoppedIsRefused() {
+        double speed = 80;
+        HandMadeRun run = new HandMadeRun(speed).move(A, -5, speed).step()
+                .move(A, -5 + 40 / 60.0, 40).move(B, 40 / 60.0, 40).spend(EnergyLine.CRUSHING, 200e6).step()
+                .breakLayer(A, 4).breakLayer(B, 0).throwOff(50_000, 40).move(A, -5 + 80 / 60.0, 40)
+                .move(B, 80 / 60.0, 40).step();
+        assertEquals(List.of(Fault.Kind.BROKE_TOO_LATE), faults(run));
+    }
+
+    @Test
+    void energyAndMomentumFromNowhereAreRefused() {
+        assertEquals(List.of(Fault.Kind.ENERGY, Fault.Kind.MOMENTUM),
+                faults(new HandMadeRun(80).move(A, -5.4, 80).step().move(A, -5.3, 82).step()));
+        // As much momentum as before, and a tenth of the energy gone without a word.
+        double left = Math.sqrt(0.8);
+        assertEquals(List.of(Fault.Kind.ENERGY), faults(new HandMadeRun(80).move(A, -5, 80).step()
+                .move(A, -5, 40 + 40 * left).move(B, 0, 40 - 40 * left).step()));
+    }
+
+    @Test
+    void whatPushedABodyInHerLastStepIsCountedOnce() {
+        double gained = 0.5 * 125_000 * (81 * 81 - 80 * 80);
+        HandMadeRun run = new HandMadeRun(80).move(A, -5.4, 81).pushed(A, 125_000, gained).step();
+        assertEquals(List.of(), faults(run));
+        // Two more steps of the region, and she waits for her share of the server's time in both.
+        run.hold(A).step().step();
+        assertEquals(List.of(), faults(run));
+    }
+
+    @Test
+    void aBodyTheCallerTakesOutIsNoLoss() {
+        HandMadeRun run = HandMadeRun.fair(0).takeOut(B).step();
+        assertEquals(List.of(), faults(run));
+        assertTrue(run.judge.over(), "there is nothing more to see");
+        assertEquals(80, run.judge.finish().meeting().closingSpeed(), 1e-9);
+    }
+
+    @Test
+    void aNumberThatIsNoneIsRefused() {
+        HandMadeRun run = new HandMadeRun(80).spend(EnergyLine.HEAT, Double.NaN).move(A, -5, 80).step();
+        assertEquals(List.of(Fault.Kind.NOT_A_NUMBER), faults(run));
+        assertTrue(run.judge.hopeless());
+        assertEquals(List.of(Fault.Kind.NOT_A_NUMBER), faults(new HandMadeRun(80)
+                .spend(EnergyLine.CRUSHING, Double.POSITIVE_INFINITY).step()));
+    }
+
+    @Test
+    void cellsThatDoNotFitTheListOfChangesAreRefused() {
+        Change ghost = new Change.CellLost(1, A, new BlockCell(9, 9, 9), HandMadeRun.PLATE, LossCause.CRUSHED,
+                Optional.empty(), Optional.empty());
+        assertEquals(List.of(Fault.Kind.CELLS_AND_WEIGHT), faults(new HandMadeRun(6).change(ghost).move(A, -5.4, 6)
+                .step()));
+        // The engine says one block is gone, and its own body still has it.
+        Change untrue = new Change.CellLost(1, A, new BlockCell(0, 0, 0), HandMadeRun.PLATE, LossCause.TAKEN,
+                Optional.empty(), Optional.empty());
+        assertTrue(new HandMadeRun(6).change(untrue).move(A, -5.4, 6).step().judge.finish()
+                .has(Fault.Kind.CELLS_AND_WEIGHT));
+    }
+
+    @Test
+    void anotherOrderThatGivesAnotherCrashIsRefused() {
+        Story one = HandMadeRun.fair(0).judge.story();
+        assertEquals(Optional.empty(), one.differsFrom(HandMadeRun.fair(0).judge.story()));
+        Optional<Fault> fault = one.differsFrom(HandMadeRun.fair(1e-6).judge.story());
+        assertEquals(Optional.of(Fault.Kind.ORDER), fault.map(Fault::kind));
+        assertEquals(Optional.of(2L), fault.map(Fault::step));
+    }
+}

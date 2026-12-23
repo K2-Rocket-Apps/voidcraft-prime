@@ -1,0 +1,182 @@
+package dev.voidcraft.engine.lab;
+
+import dev.voidcraft.engine.RegionView;
+import dev.voidcraft.engine.StepResult;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.body.CellDepth;
+import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.body.OutsideTotal;
+import dev.voidcraft.engine.contact.ContactGroup;
+import dev.voidcraft.engine.contact.ContactId;
+import dev.voidcraft.engine.contact.EnergyLine;
+import dev.voidcraft.engine.contact.LossCause;
+import dev.voidcraft.engine.contact.MarkedOverlap;
+import dev.voidcraft.engine.contact.PatchSum;
+import dev.voidcraft.engine.contact.StepLedger;
+import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.ground.GroundWork;
+import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+
+/**
+ * A run no engine made: the test says where the two boxes are, how fast they are and what breaks. It is how the judge
+ * itself is tested. Box "a" flies along +z into box "b"; both are 5 x 5 x 5 blocks of hull plating.
+ */
+final class HandMadeRun {
+
+    static final MaterialTable TABLE = LabTables.named(LabTables.TODAY);
+    static final BlockTypeId PLATE = LabTables.block("voidcraft:hull_plating");
+    static final BodyId A = new BodyId(1);
+    static final BodyId B = new BodyId(2);
+    private static final WorldVector AHEAD = new WorldVector(0, 0, 1);
+
+    final CrashJudge judge;
+    private final SortedMap<BodyId, EngineBody> bodies = new TreeMap<>();
+    private final List<Change> changes = new ArrayList<>();
+    private final Map<EnergyLine, Double> spent = new EnumMap<>(EnergyLine.class);
+    private final List<MarkedOverlap> marked = new ArrayList<>();
+    private final Map<BodyId, List<OutsideTotal>> outside = new HashMap<>();
+    private final Set<BodyId> waiting = new HashSet<>();
+    private WorldVector away = WorldVector.ZERO;
+    private long step;
+
+    /** Half a block apart, "a" at this speed. */
+    HandMadeRun(double speed) {
+        LabBody a = LabBody.ship("a", LabHull.box("a", PLATE, 5, 5, 5), at(-5.5, speed));
+        LabBody b = LabBody.ship("b", LabHull.box("b", PLATE, 5, 5, 5), at(0, 0));
+        Scene scene = Scene.inSpace("by hand", TABLE, List.of(a, b), List.of(new Meeting("a", Optional.of("b"), AHEAD)),
+                100);
+        judge = new CrashJudge(scene);
+        bodies.put(A, new EngineBody(BodyStart.hull(A, a.hull().with(TABLE), a.motion()), TABLE));
+        bodies.put(B, new EngineBody(BodyStart.hull(B, b.hull().with(TABLE), b.motion()), TABLE));
+    }
+
+    private static BodyMotion at(double z, double speed) {
+        return BodyMotion.still(new WorldPoint(0, 0, z), Rotation.IDENTITY).moving(AHEAD.scaled(speed));
+    }
+
+    HandMadeRun move(BodyId id, double z, double speed) {
+        bodies.get(id).motion(at(z, speed));
+        return this;
+    }
+
+    HandMadeRun change(Change change) {
+        changes.add(change);
+        return this;
+    }
+
+    /** Breaks a whole layer of 25 blocks across the line of flight, and says so. */
+    HandMadeRun breakLayer(BodyId id, int z) {
+        for (int y = 0; y < 5; y++) {
+            for (int x = 0; x < 5; x++) {
+                BlockCell cell = new BlockCell(x, y, z);
+                bodies.get(id).remove(cell);
+                change(new Change.CellLost(step + 1, id, cell, PLATE, LossCause.CRUSHED,
+                        Optional.of(new ContactId(A, Optional.of(B), 1)), Optional.empty()));
+            }
+        }
+        return this;
+    }
+
+    /** Pushes in a whole layer by some quarters of a block, and says so. */
+    HandMadeRun pushIn(BodyId id, int z, CellDepth depth) {
+        for (int y = 0; y < 5; y++) {
+            for (int x = 0; x < 5; x++) {
+                BlockCell cell = new BlockCell(x, y, z);
+                bodies.get(id).damage(cell, depth.blocks(), depth);
+                change(new Change.CellDamaged(step + 1, id, cell, depth.blocks(), depth));
+            }
+        }
+        return this;
+    }
+
+    HandMadeRun mark(BodyId id, int z) {
+        for (int y = 0; y < 5; y++) {
+            for (int x = 0; x < 5; x++) {
+                marked.add(new MarkedOverlap(id, new BlockCell(x, y, z), Optional.empty(), 1));
+            }
+        }
+        return this;
+    }
+
+    HandMadeRun spend(EnergyLine line, double joules) {
+        spent.merge(line, joules, Double::sum);
+        return this;
+    }
+
+    /** What broken blocks took along at this speed. */
+    HandMadeRun throwOff(double kilograms, double speed) {
+        away = away.plus(AHEAD.scaled(kilograms * speed));
+        return spend(EnergyLine.DEBRIS, 0.5 * kilograms * speed * speed);
+    }
+
+    /** An outside force gave this body so much along the line of flight in its last step. */
+    HandMadeRun pushed(BodyId id, double newtonSeconds, double joules) {
+        outside.put(id, List.of(new OutsideTotal("wind", AHEAD.scaled(newtonSeconds), WorldVector.ZERO, joules)));
+        return this;
+    }
+
+    /** From now on this body takes no step, as in slow motion. */
+    HandMadeRun hold(BodyId id) {
+        waiting.add(id);
+        return this;
+    }
+
+    /** The caller takes a body out of the region. */
+    HandMadeRun takeOut(BodyId id) {
+        bodies.remove(id);
+        return change(new Change.Removed(step + 1, id));
+    }
+
+    /** Finishes the step and shows it to the judge. */
+    HandMadeRun step() {
+        step++;
+        SortedMap<BodyId, BodyView> views = new TreeMap<>();
+        for (EngineBody body : bodies.values()) {
+            if (!waiting.contains(body.id())) {
+                body.stepFinished();
+            }
+            views.put(body.id(), body.view(List.of(), outside.getOrDefault(body.id(), List.of())));
+        }
+        WorldVector none = WorldVector.ZERO;
+        ContactGroup group = new ContactGroup(List.of(A, B), new StepLedger(0, 0, 0, spent, 0, none, none, none, away),
+                List.of(), PatchSum.NONE, List.of(), marked, GroundWork.NONE);
+        judge.step(new StepResult(new RegionView(step, views), changes, List.of(group), List.of()));
+        changes.clear();
+        spent.clear();
+        away = WorldVector.ZERO;
+        return this;
+    }
+
+    /**
+     * A whole crash in which one layer of each box breaks and everything adds up. 50 blocks take 4 MJ each and what is
+     * left of the motion is shared, with the two coming apart at a speed the test chooses.
+     */
+    static HandMadeRun fair(double apart) {
+        double speed = Math.sqrt(6400 + 0.8 * apart * apart);
+        double both = speed / 2;
+        return new HandMadeRun(speed)
+                .move(A, -5, speed).step()
+                .breakLayer(A, 4).breakLayer(B, 0).spend(EnergyLine.CRUSHING, 200e6).throwOff(50_000, both)
+                .move(A, -3, both - apart / 2).move(B, 0, both + apart / 2).step()
+                .move(A, -3 + (both - apart / 2) / 60, both - apart / 2)
+                .move(B, (both + apart / 2) / 60, both + apart / 2).step();
+    }
+}

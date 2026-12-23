@@ -1,0 +1,146 @@
+package dev.voidcraft.engine.lab;
+
+import dev.voidcraft.engine.contact.Strut;
+import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.material.Place;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Landing feet for a ship that has none, or too few, so that she can be set down in the lab. A foot is one block of
+ * landing gear that gives way by half a block. It stands one block below the lowest block of the ship, and a leg of
+ * strategic armour joins it to her.
+ *
+ * @param hull the ship with legs and feet
+ * @param feet the feet, for the region
+ */
+public record LabFeet(LabHull hull, List<Strut> feet) {
+
+    /** Newtons one foot pushes with while it gives way. */
+    public static final double PUSH = 7.0e6;
+    /** How far a foot gives way, in blocks. */
+    public static final double GIVE = 0.5;
+
+    private static final BlockTypeId GEAR = LabTables.block("voidcraft:landing_gear");
+    private static final BlockTypeId LEG = LabTables.block("voidcraft:strategic_armor");
+
+    /** A ship on her own keel. */
+    public static LabFeet none(LabHull hull) {
+        return new LabFeet(hull, List.of());
+    }
+
+    /** Whether every block of a ship's lowest layer is stone. Stone in a hull holds less than soil does. */
+    public static boolean standsOnStone(LabHull hull) {
+        BlockTypeId stone = LabTables.block("minecraft:stone");
+        // Cells come from the bottom up.
+        for (int index = 0; index < hull.count() && hull.cell(index).y() == hull.cell(0).y(); index++) {
+            if (!hull.block(index).equals(stone)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** How many feet stop a ship of this weight at this speed: her motion and half a block of falling. */
+    public static int needed(double kilograms, double speed) {
+        return (int) Math.ceil((0.5 * kilograms * speed * speed + kilograms * 10.0 * GIVE) / (PUSH * GIVE));
+    }
+
+    /** Puts enough feet under a ship to set her down at a speed, with a fifth to spare, far apart from each other. */
+    public static LabFeet under(LabHull hull, MaterialTable table, double speed) {
+        return under(hull, table, speed, 0.0);
+    }
+
+    /** The same for a ship with other ships on her back that weigh so many kilograms. */
+    public static LabFeet under(LabHull hull, MaterialTable table, double speed, double onHerBack) {
+        Map<Long, int[]> under = new HashMap<>();
+        double[] sum = new double[4];
+        int lowest = Integer.MAX_VALUE;
+        for (int index = 0; index < hull.count(); index++) {
+            BlockCell cell = hull.cell(index);
+            var row = table.row(table.number(hull.block(index), Place.HULL));
+            double kg = row.kilograms();
+            sum[0] += kg;
+            sum[1] += kg * (cell.x() + 0.5);
+            sum[2] += kg * (cell.z() + 0.5);
+            if (row.touches()) {
+                lowest = Math.min(lowest, cell.y());
+                // Cells come from the bottom up, so the first one of a column is its lowest.
+                under.putIfAbsent((long) cell.x() << 32 | cell.z() & 0xFFFFFFFFL, new int[] {cell.x(), cell.y(),
+                    cell.z()});
+            }
+        }
+        List<int[]> free = new ArrayList<>(under.values());
+        free.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[2], b[2]));
+        int count = Math.max(4, (int) Math.ceil(1.2 * needed(sum[0] + onHerBack, speed)));
+        List<int[]> chosen = spread(free, count, sum[1] / sum[0], sum[2] / sum[0]);
+        LabHull.Builder with = LabHull.builder(hull.name() + " on feet");
+        for (int index = 0; index < hull.count(); index++) {
+            BlockCell cell = hull.cell(index);
+            with.put(cell.x(), cell.y(), cell.z(), hull.block(index));
+        }
+        List<Strut> feet = new ArrayList<>();
+        for (int[] column : chosen) {
+            for (int y = lowest - 1; y < column[1]; y++) {
+                with.put(column[0], y, column[2], y == lowest - 1 ? GEAR : LEG);
+            }
+            feet.add(new Strut(new BlockCell(column[0], lowest - 1, column[2]), BlockFacing.DOWN, GIVE, PUSH, 0.1));
+        }
+        return new LabFeet(with.build(), feet);
+    }
+
+    /**
+     * Takes places in pairs, one on each side of the centre of mass, each pair as far as it can be from the places
+     * taken before. So the feet carry the same load, and they stand wide apart.
+     */
+    private static List<int[]> spread(List<int[]> free, int count, double x, double z) {
+        Map<Long, int[]> at = new HashMap<>();
+        free.forEach(column -> at.put(key(column[0], column[2]), column));
+        double[] nearest = new double[free.size()];
+        Arrays.fill(nearest, Double.POSITIVE_INFINITY);
+        List<int[]> chosen = new ArrayList<>();
+        while (chosen.size() < count) {
+            int best = -1;
+            double far = 0.5;
+            for (int index = 0; index < nearest.length; index++) {
+                int[] column = free.get(index);
+                // The first pair has nothing to stay away from, so it goes as far out as it can.
+                double from = chosen.isEmpty() ? square(column[0] + 0.5 - x, column[2] + 0.5 - z) : nearest[index];
+                if (from > far && at.containsKey(mirrored(column, x, z))) {
+                    best = index;
+                    far = from;
+                }
+            }
+            if (best < 0) {
+                throw new IllegalArgumentException("there is room for " + chosen.size() + " feet and " + count
+                        + " are needed");
+            }
+            for (int[] column : List.of(free.get(best), at.get(mirrored(free.get(best), x, z)))) {
+                chosen.add(column);
+                for (int index = 0; index < nearest.length; index++) {
+                    int[] other = free.get(index);
+                    nearest[index] = Math.min(nearest[index], square(other[0] - column[0], other[2] - column[2]));
+                }
+            }
+        }
+        return chosen;
+    }
+
+    private static double square(double x, double z) {
+        return x * x + z * z;
+    }
+
+    private static long key(int x, int z) {
+        return (long) x << 32 | z & 0xFFFFFFFFL;
+    }
+
+    private static long mirrored(int[] column, double x, double z) {
+        return key((int) Math.floor(2 * x - column[0] - 0.5), (int) Math.floor(2 * z - column[2] - 0.5));
+    }
+}

@@ -1,0 +1,39 @@
+package dev.voidcraft.engine.lab;
+
+import dev.voidcraft.engine.RegionView;
+import dev.voidcraft.engine.TickResult;
+import dev.voidcraft.engine.record.CrashRecording;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * One finished run.
+ *
+ * @param recording every step of it
+ * @param story     a short sum of every step that names bodies by their names and not by their numbers, so that two
+ *                  runs with the bodies in another order can be compared
+ * @param ticks     what each contact group used in each server tick
+ * @param end       every body as the last step left it
+ */
+public record CrashRun(Scene scene, CrashReport report, CrashRecording recording, Story story,
+        List<List<TickResult.GroupTick>> ticks, RegionView end) {
+
+    public CrashRun {
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(report, "report");
+        Objects.requireNonNull(recording, "recording");
+        Objects.requireNonNull(story, "story");
+        ticks = List.copyOf(ticks);
+        Objects.requireNonNull(end, "end");
+    }
+
+    /** Ticks of server time for each tick of crash: 1 is real time, 10 is ten times slower. */
+    public double slowMotion() {
+        return ticks.size() * (double) scene.config().stepsPerTick() / report.steps();
+    }
+
+    /** The same run with a fault more. */
+    CrashRun with(Fault fault) {
+        return new CrashRun(scene, report.with(fault), recording, story, ticks, end);
+    }
+}
