@@ -37,6 +37,14 @@ class CrashJudgeTest {
         assertTrue(report.energyError() < 1e-9 && report.momentumError() < 1e-9, report::text);
     }
 
+    /** The half block between them at the start is no crash: a layer of each breaks, and they are two blocks deep. */
+    @Test
+    void depthIsCountedFromWhereTheyMeet() {
+        HandMadeRun run = new HandMadeRun(80).breakLayer(A, 4).breakLayer(B, 0).spend(EnergyLine.CRUSHING, 200e6)
+                .throwOff(50_000, 40).move(A, -3, 40).move(B, 0, 40).step();
+        assertEquals(2, run.judge.finish().meeting().depth(), 0.01);
+    }
+
     @Test
     void aBounceIsRefused() {
         assertEquals(List.of(), faults(HandMadeRun.fair(3.9)));
