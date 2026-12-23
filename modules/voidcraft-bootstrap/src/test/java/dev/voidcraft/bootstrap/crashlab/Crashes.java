@@ -44,6 +44,11 @@ final class Crashes {
         return SHIPS.get(name);
     }
 
+    /** What her engines that push up are rated for together, in newtons. */
+    static synchronized double lift(String name) {
+        return SHIPS.lift(name);
+    }
+
     /** Writes the recording of a run to the folder that was asked for with {@code -Pcrashlab.record}, if any was. */
     static CrashRun keep(CrashRun run) {
         String folder = System.getProperty("voidcraft.crashlab.record", "");

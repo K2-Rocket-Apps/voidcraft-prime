@@ -4,8 +4,11 @@ import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
 import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
 import dev.voidcraft.bootstrap.space.LabSkiff;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
+import dev.voidcraft.domain.component.DiscoveredComponent;
+import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
+import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
@@ -14,6 +17,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
@@ -37,7 +41,10 @@ public final class LabShips {
     private static final BlockCell UNDER_ORIGIN = new BlockCell(0, 0, 0);
     private static final Map<String, Ship> SHIPS = ships();
 
+    private static final ComponentDiscoveryCatalog PARTS = components();
+
     private final Map<String, LabHull> built = new HashMap<>();
+    private final Map<String, Double> lift = new HashMap<>();
 
     /** How one ship is built, which way her builder puts the bow, and where the middle of the plate is, if any. */
     private record Ship(Consumer<HullSource.Sink> builder, BlockFacing bow, BlockCell plate) {
@@ -60,7 +67,22 @@ public final class LabShips {
 
     /** One ship, with what is left of the plate under her. She is built once and kept. */
     public LabHull get(String name) {
-        return built.computeIfAbsent(name, LabShips::build);
+        return built.computeIfAbsent(name, this::build);
+    }
+
+    /** What all her engines and thrusters that push up are rated for together, in newtons. */
+    public double lift(String name) {
+        get(name);
+        return lift.get(name);
+    }
+
+    /** What a block pushes a ship up with, as the game rates it. */
+    private static double lift(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing) {
+        BlockSample sample = new BlockSample(new BlockCell(x, y, z), type, true, facing);
+        return PARTS.find(type).flatMap(entry -> entry.rule().discover(sample))
+                .filter(part -> part.placement().forward().y() > 0.5).flatMap(DiscoveredComponent::extension)
+                .filter(ThrusterExtension.class::isInstance)
+                .map(engine -> ((ThrusterExtension) engine).maxThrustNewtons()).orElse(0.0);
     }
 
     private static Map<String, Ship> ships() {
@@ -119,7 +141,7 @@ public final class LabShips {
                 block.type(), block.facing()));
     }
 
-    private static LabHull build(String name) {
+    private LabHull build(String name) {
         Ship ship = SHIPS.get(name);
         if (ship == null) {
             throw new IllegalArgumentException("the lab has no ship called " + name + ", only " + names());
@@ -134,7 +156,10 @@ public final class LabShips {
             }
         }
         LabHull.Builder hull = LabHull.builder(name);
+        // A cell that is put twice keeps the last block.
+        Map<BlockCell, Double> up = new HashMap<>();
         ship.builder().accept((x, y, z, type, facing) -> {
+            up.put(new BlockCell(x, y, z), lift(x, y, z, type, facing));
             // A builder that puts air on the plate digs the stone away there.
             if (ship.plate() != null && y == ship.plate().y()) {
                 plate.remove(new BlockCell(x, y, z));
@@ -148,6 +173,7 @@ public final class LabShips {
             BlockCell at = turned(cell.x(), cell.y(), cell.z(), ship.bow());
             hull.plate(at.x(), at.y(), at.z(), STONE);
         }
+        lift.put(name, up.values().stream().mapToDouble(Double::doubleValue).sum());
         return hull.build();
     }
 
