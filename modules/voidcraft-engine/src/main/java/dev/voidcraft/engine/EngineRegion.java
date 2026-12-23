@@ -2,13 +2,17 @@ package dev.voidcraft.engine;
 
 import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.force.DragTable;
+import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.force.OutsideForce;
+import dev.voidcraft.engine.force.OutsideLoad;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
@@ -16,6 +20,7 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
@@ -27,7 +32,8 @@ import java.util.TreeMap;
  *
  * <p>One thread at a time may add, change and step. Any thread may read {@link #view()}.
  *
- * <p>Bodies hold still so far: nothing moves them, and they never touch each other or the ground.
+ * <p>Bodies move and turn freely here and never touch each other or the ground yet. The rule by which blocks push back
+ * and break is not in this class so far, and neither is the drag of outside forces.
  */
 public final class EngineRegion {
 
@@ -39,11 +45,16 @@ public final class EngineRegion {
     private final GroundSource ground;
     private final List<OutsideForce> outside;
     private final SortedMap<BodyId, EngineBody> bodies = new TreeMap<>();
+    private final Map<BodyId, HeldFrame> frames = new TreeMap<>();
     private final List<Change> between = new ArrayList<>();
     private long step;
     private long goneTwice;
     private long lastId;
     private volatile RegionView view = new RegionView(0L, new TreeMap<>());
+
+    /** A force frame and how many more steps it may be used in. */
+    private record HeldFrame(ForceFrame frame, int stepsLeft) {
+    }
 
     public EngineRegion(RegionConfig config, MaterialTable table, GroundSource ground, List<OutsideForce> outside) {
         this.config = Objects.requireNonNull(config, "config");
@@ -84,6 +95,7 @@ public final class EngineRegion {
     public void remove(BodyId id) {
         body(id);
         bodies.remove(id);
+        frames.remove(id);
         between.add(new Change.Removed(step + 1, id));
         publish(new TreeMap<>());
     }
@@ -126,12 +138,22 @@ public final class EngineRegion {
 
     /** One step of a sixtieth of a second for every body. */
     public StepResult step(StepInput input) {
-        input.forces().forEach(frame -> body(frame.body()));
+        for (ForceFrame frame : input.forces()) {
+            HeldFrame held = frames.get(frame.body());
+            if (held == null || frame.number() > held.frame().number()) {
+                body(frame.body());
+                frames.put(frame.body(), new HeldFrame(frame, config.forceFrameSteps()));
+            }
+        }
         step++;
-        bodies.values().forEach(EngineBody::stepFinished);
+        SortedMap<BodyId, List<OutsideTotal>> totals = new TreeMap<>();
+        for (EngineBody body : bodies.values()) {
+            totals.put(body.id(), move(body));
+            body.stepFinished();
+        }
         List<Change> changes = List.copyOf(between);
         between.clear();
-        publish(new TreeMap<>());
+        publish(totals);
         return new StepResult(view, changes, List.of(), List.of());
     }
 
@@ -142,6 +164,28 @@ public final class EngineRegion {
             steps.add(step(input));
         }
         return new TickResult(steps, List.of());
+    }
+
+    private List<OutsideTotal> move(EngineBody body) {
+        if (body.fixed()) {
+            return List.of();
+        }
+        FreeMotion motion = new FreeMotion(body.motion(), body.mass());
+        HeldFrame held = frames.get(body.id());
+        if (held != null && held.stepsLeft() > 0) {
+            ForceFrame frame = held.frame();
+            motion.push(ENGINES, new OutsideLoad(frame.force(), frame.turning(), DragTable.NONE));
+            if (held.stepsLeft() == config.forceFrameSteps()) {
+                motion.kick(ENGINES + ", at once", frame.push(), frame.twist());
+            }
+            frames.put(body.id(), new HeldFrame(frame, held.stepsLeft() - 1));
+        }
+        for (OutsideForce force : outside) {
+            motion.push(force.name(), force.on(body.motion(), body.mass()));
+        }
+        BodyMotion next = motion.finish();
+        body.motion(next);
+        return motion.totals();
     }
 
     private EngineBody body(BodyId id) {

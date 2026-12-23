@@ -158,6 +158,7 @@ public final class EngineBody {
         sections.computeIfAbsent(CellSection.key(cell.x(), cell.y(), cell.z()), key -> new CellSection())
                 .put(CellSection.index(cell.x(), cell.y(), cell.z()), material);
         cellCount++;
+        count(cell.x(), cell.y(), cell.z(), material, 1);
         return true;
     }
 
@@ -174,6 +175,7 @@ public final class EngineBody {
             sections.remove(key);
         }
         cellCount--;
+        count(cell.x(), cell.y(), cell.z(), material, -1);
         return true;
     }
 
@@ -182,7 +184,7 @@ public final class EngineBody {
         BodyCells.visit(sections, visitor);
     }
 
-    /** Weight, centre and inertia of the cells it started with. */
+    /** Weight, centre and inertia of the cells that are left. */
     public BodyMass mass() {
         if (mass == null) {
             mass = weigh();

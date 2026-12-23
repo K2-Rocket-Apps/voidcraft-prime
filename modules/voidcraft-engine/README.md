@@ -16,8 +16,9 @@ bootstrap module that names it fails both architecture gates with `OWN_ENGINE_NO
 
 ## What works
 
-The types are there, and a region holds bodies and says what changed. Nothing moves yet, and nothing touches anything.
-Motion and the rule by which blocks push back and break come in the next steps of issue #1049.
+Bodies move and turn freely under forces and gravity, and their weight, centre and inertia follow the blocks that are
+left. **Nothing touches anything yet:** two ships fly through each other. The rule by which blocks push back and break
+comes in the next steps of issue #1049.
 
 ## Packages
 
