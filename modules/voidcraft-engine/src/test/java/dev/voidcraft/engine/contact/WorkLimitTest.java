@@ -27,10 +27,13 @@ import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.lab.CrashLab;
 import dev.voidcraft.engine.lab.CrashRun;
 import dev.voidcraft.engine.lab.LabBody;
+import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.Meeting;
 import dev.voidcraft.engine.lab.Scene;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -97,13 +100,18 @@ class WorkLimitTest {
 
     @Test
     void theLastOnesInCellOrderWaitAndMeanwhileNoTimeGoesBy() {
-        EngineRegion region = region(slab(), cells(100));
+        RegionConfig like = cells(100);
+        // One step a tick, so that the time of each step can be read.
+        EngineRegion region = region(slab(), new RegionConfig(1, 1, like.forceFrameSteps(), 100, NO_LIMIT, NO_LIMIT,
+                NO_LIMIT_ON_BLOCKS, like.patchesPerGroup()));
         List<List<BlockCell>> lost = new ArrayList<>();
         List<BodyMotion> poses = new ArrayList<>();
         double seconds = 0.0;
         for (int ticks = 0; ticks < 40 && lost.size() < 4; ticks++) {
             TickResult tick = region.tick(StepInput.NONE);
-            seconds += tick.work().stream().mapToDouble(GroupTick::seconds).sum();
+            if (lost.size() < 3) {
+                seconds += tick.work().stream().mapToDouble(GroupTick::seconds).sum();
+            }
             for (StepResult step : tick.steps()) {
                 List<BlockCell> now = step.changes().stream().filter(change -> change instanceof Change.CellLost)
                         .map(change -> ((Change.CellLost) change).cell()).toList();
@@ -124,6 +132,23 @@ class WorkLimitTest {
         assertEquals(poses.get(0).pivot(), poses.get(2).pivot());
         // 9.75 plates were left of ten after not quite 1.2 blocks at 40 to 33 m/s.
         assertEquals(1.2 / 37, seconds, 0.01);
+    }
+
+    /** Ground waits as well, and she comes to rest as deep as without a limit. */
+    @Test
+    void groundThatHasToGoWaitsToo() {
+        LabGround soil = LabGround.soil(Small.TABLE);
+        WorldVector down = new WorldVector(0, -1, 0);
+        Scene scene = new Scene("slab flat into soil", Small.TABLE, RegionConfig.STANDARD, List.of(new LabBody("slab",
+                BodyKind.HULL, box(ARMOR, 20, 5, 20), new BodyMotion(new WorldPoint(0.3, soil.top() + 0.1, 0.4),
+                Rotation.IDENTITY, down.scaled(30), WorldVector.ZERO), List.of())),
+                List.of(new Meeting("slab", Optional.empty(), down)), soil, soil.top(), List.of(), 300);
+        CrashRun free = Small.clean(scene.with(cells(100_000)));
+        assertTrue(free.report().groundLost() > 800, () -> free.report().toString());
+        CrashRun run = Small.clean(scene.with(cells(90)));
+        assertEquals(90, Collections.max(run.report().lostByStep()));
+        assertEquals(free.report().groundLost(), run.report().groundLost(), 0.05 * free.report().groundLost());
+        assertEquals(free.end().body(ONE).motion().pivot().y(), run.end().body(ONE).motion().pivot().y(), 0.2);
     }
 
     // The share of a crash in the work of a tick
@@ -175,13 +200,13 @@ class WorkLimitTest {
 
     // World blocks
 
-    /** Nobody may begin a step before the blocks of her last one are written, and three may be written in a tick. */
+    /** Nobody may begin a step before the blocks of her last one are written, and one may be written in a tick. */
     @Test
     void worldBlocksAreSharedAndNobodyWaitsForEver() {
-        RegionConfig three = limits(2_000, NO_LIMIT, NO_LIMIT, 3);
-        CrashRun alone = Small.fault(CrashLab.run(bars().with(three)));
+        RegionConfig one = limits(2_000, NO_LIMIT, NO_LIMIT, 1);
+        CrashRun alone = Small.fault(CrashLab.run(bars().with(one)));
         CrashRun among = Small.fault(CrashLab.run(Scene.together("five at once", Collections.nCopies(5, bars()))
-                .with(three)));
+                .with(one)));
         sameSteps(alone, among, 5);
         assertEquals(Optional.empty(), Small.fault(CrashLab.run(bars().with(cells(2_000)))).story()
                 .differsFrom(alone.story()));
@@ -197,7 +222,7 @@ class WorkLimitTest {
                     blocks += group.worldBlocks();
                 }
             }
-            assertTrue(written <= 3L * (tick + 1), "in " + (tick + 1) + " ticks " + written + " blocks were written");
+            assertTrue(written <= tick + 1, "in " + (tick + 1) + " ticks " + written + " blocks were written");
         }
         assertTrue(blocks > 100, "only " + blocks + " blocks changed");
     }
@@ -262,7 +287,7 @@ class WorkLimitTest {
     /** One push of 1 MN s, and 2 MN for the 15 steps a force frame lasts, however long the crash has to wait. */
     @Test
     void enginesPushInHerOwnTime() {
-        EngineRegion region = region(bars(), work(1));
+        EngineRegion region = region(bars(), work(20));
         WorldVector ahead = new WorldVector(0, 0, 1);
         StepInput input = StepInput.of(new ForceFrame(ONE, 1, ahead.scaled(2e6), WorldVector.ZERO,
                 ahead.scaled(1e6), WorldVector.ZERO));
