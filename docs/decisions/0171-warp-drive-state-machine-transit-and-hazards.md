@@ -370,6 +370,8 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   block. So her own blocks cover it, and it is seen through glass, from outside on her hull, in third person and on
   every viewscreen with no work for any of them. A pixel's direction is turned into the bore's frame, and the walls are
   found by walking out through their blocks, which come from hashes of their own addresses: no texture and no geometry.
+- **One step away from the prototype, on purpose.** Once she is out through the end of the bore, the prototype leaves a
+  faint second wall over the stars behind her beam, with a hard edge. The game shows only real sky there.
 - **It is fixed to the ship** (`BoreView`): ahead is her bow, up her deck's up, from the pose she is drawn with this
   frame. If she rolls, it rolls with her.
 - **Its light comes into her rooms.** Two things, both only while it is shown. The light map, which space leaves fully
@@ -379,7 +381,9 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   where they get in: `WindowLight` reads a box of 48 by 24 by 48 of her cells round the viewer a few floors a tick and
   spreads light in from outside through windows and open doors, and from a viewscreen that shows a picture as from a
   window ahead, which is how the Endeavour's bridge is lit. Nothing is written to any block or chunk. When the warp
-  ends the light map is worked out as before, to the same numbers.
+  ends the light map is worked out as before, to the same numbers. For a tick after the jump and the drop-out her hull is
+  at the new place and the view still at the old one, millions of blocks off; that tick is passed over, or her rooms
+  would go dark for a second or two.
 - **The view** is shaken and its field of view kicked through the path weapon shocks already use
   (`GameRendererFlakKickMixin`, `GameRendererFovMixin`), and never on a viewscreen's pass.
 - **The settings each have their own look**, all in the conductor. Reduced motion: no rush, no stretch, no roll, no
