@@ -141,8 +141,8 @@ are crooked. Come near halfway, or step off her, and you see it from where it ha
 If the warp is aborted, or she is deleted, the blocks fade. A cloaked or camouflaged ship is never shown, and one that
 hides while her cage stands takes it with her. The accessibility settings change it as they change the inside: **reduced
 motion** fades her into the light with no shot, no fronts and no shake; **reduced flash** has no flash; **colour-safe**
-is blue and yellow. Fast graphics and viewscreens draw fewer blocks, and with an Iris shader pack the blocks are plain
-coloured faces.
+is blue and yellow. Fast graphics and viewscreens draw fewer blocks. With an Iris shader pack it is made of plain
+coloured faces: the same blocks and the same motion, without the bright edges and the soft glow.
 
 Valkyrien Skies sends a ship to a client only within `shipLoadDistance` (128 m unless the operator raises it), so from
 farther off the cage and the shot are seen but her hull is not. See ADR-0171 Amendment 9.

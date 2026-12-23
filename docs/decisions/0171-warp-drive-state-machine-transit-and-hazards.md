@@ -450,7 +450,10 @@ the shot comes out of it, and she is there. The numbers are the approved prototy
 - **The settings.** Reduced motion: no shot, no bar and no fronts; she and her cage fade into the light and out of it.
   Reduced flash: no flash and no glare, and the light comes up slowly. Colour-safe: blue and yellow, and an emergency
   keeps its broken, crooked blocks. With an Iris shader pack the blocks and the light are plain coloured faces
-  (`OutsidePlain`, at most 6,000), through the game's own shader.
+  (`OutsidePlain`, at most 6,000), through the game's own shader. They have the same places, colours and motion as
+  the blocks of `warp_cubes`, drawn out by the shot and tumbling after it, but no bright cut edges; a front is a soft
+  ring with 60 squares of light in it instead of many hundreds, and the bar and the door are flat boxes without a glow
+  that reaches round them.
 - **Sound.** Only a shot that has just happened is heard (`WarpClient`): someone who comes to see it late, or a wait
   that is told again, plays nothing.
 
