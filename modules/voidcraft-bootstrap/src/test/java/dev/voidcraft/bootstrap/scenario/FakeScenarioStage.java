@@ -190,6 +190,16 @@ final class FakeScenarioStage implements ScenarioStage {
         }
     }
 
+    /**
+     * An operator deletes a ship with {@code /vs delete}. The engine has her no more, but it says so to nobody: the
+     * directory sees her leave the loaded set, as a ship that only unloads does, and retires her hours later.
+     */
+    void deletedByAnOperator(ShipKey ship) {
+        ships.remove(ship);
+        heldStill.remove(ship);
+        world.suspend(ship);
+    }
+
     /** The engine refuses to delete this ship, as a stuck /vs delete would. */
     void refuseDeletion(ShipKey ship) {
         undeletable.add(ship);
@@ -428,8 +438,12 @@ final class FakeScenarioStage implements ScenarioStage {
             return false;
         }
         if (ships.remove(ship)) {
-            world.retire(ship);
+            heldStill.remove(ship);
             deleted++;
+        }
+        // As on a live server: deleting her here retires her at once, also when the engine had already lost her.
+        if (world.directory().stateOf(ship).isAvailable()) {
+            world.retire(ship);
         }
         return true;
     }

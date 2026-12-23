@@ -219,6 +219,9 @@ of them. A match's staging therefore spreads its work further:
   component is found. Discovery then has a tick's blocks to look at, not a hull's. An Endeavour takes 10 ticks, a Strake
   about 40. Other scenarios and `ship spawn` still commit such a hull whole, because what their tests and players see
   would change.
+- A ship that is deleted while she is built fails the match in the next tick, by name. The directory holds her as
+  suspended, as it does a ship that only unloaded, so the build steps ask the physics engine whether it still has her. A
+  ship that only unloaded is waited for.
 - Each spawn's chunks come in ring by ring, about 160 a tick (`ChunkApproach`), and are forced once they are there.
 - A ship's shipyard is forced in a tick that puts no block in. It was forced in the tick that found her, or the one after,
   when every system meets her for the first time.

@@ -9,6 +9,7 @@ import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStructureListener;
 import dev.voidcraft.model.atmosphere.CompartmentAggregates;
 import dev.voidcraft.model.atmosphere.CompartmentId;
+import dev.voidcraft.model.atmosphere.CompartmentLookup;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockSample;
@@ -45,6 +46,19 @@ class TransportSiteCatalogTest {
     private final Map<BlockCell, BlockTypeId> blocks = new HashMap<>();
     private long version = 3;
     private int samples;
+    /** What the published view answers with: one instance for as long as the topology is not published again. */
+    private CompartmentLookup lookup = this::roomAt;
+    private CompartmentId hallNumber = HALL;
+    private CompartmentId cabinNumber = CABIN;
+    /** Run once, at the next block the catalog reads: something that happens while it builds. */
+    private Runnable whileBuilding = () -> { };
+
+    /** Publishes the same rooms at the same version again, with their numbers changed over (Issue #473). */
+    private void publishAgainNumberedAfresh() {
+        hallNumber = CABIN;
+        cabinNumber = HALL;
+        lookup = cell -> roomAt(cell).map(room -> room.equals(HALL) ? CABIN : HALL);
+    }
 
     private void build() {
         for (int x = 0; x <= 8; x++) {
@@ -90,9 +104,9 @@ class TransportSiteCatalogTest {
     private TransportSiteCatalog catalog() {
         build();
         return new TransportSiteCatalog(ship -> Optional.of(new CompartmentPublishedView(SHIP, version, true, false,
-                Map.of(HALL, new CompartmentAggregates(140, 200, false, new BlockCell(4, 1, 4)),
-                        CABIN, new CompartmentAggregates(18, 40, true, new BlockCell(12, 5, 2))),
-                Map.of(), this::roomAt)), new Blocks(), new Directory(), ship -> List.of(PAD_CELL));
+                Map.of(hallNumber, new CompartmentAggregates(140, 200, false, new BlockCell(4, 1, 4)),
+                        cabinNumber, new CompartmentAggregates(18, 40, true, new BlockCell(12, 5, 2))),
+                Map.of(), lookup)), new Blocks(), new Directory(), ship -> List.of(PAD_CELL));
     }
 
     private static void run(TransportSiteCatalog catalog) {
@@ -159,6 +173,42 @@ class TransportSiteCatalogTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("Issue #473: a topology published again at its version, its rooms numbered "
+            + "afresh, rebuilds the catalog once")
+    void aRepublishedTopologyRebuildsTheCatalog() {
+        TransportSiteCatalog catalog = catalog();
+        run(catalog);
+        TransportSiteCatalog.Catalog first = catalog.catalogOf(SHIP).orElseThrow();
+        publishAgainNumberedAfresh();
+        run(catalog);
+        assertNumberedAfresh(first, catalog.catalogOf(SHIP).orElseThrow());
+        int sampled = samples;
+        run(catalog);
+        assertEquals(sampled, samples, "and is then not walked again");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("Issue #473: a topology published again while the catalog is being built from "
+            + "the old one is built from too")
+    void aTopologyRepublishedDuringTheBuildIsNotMissed() {
+        TransportSiteCatalog other = catalog();
+        run(other);
+        TransportSiteCatalog.Catalog first = other.catalogOf(SHIP).orElseThrow();
+        TransportSiteCatalog catalog = catalog();
+        whileBuilding = this::publishAgainNumberedAfresh;
+        run(catalog);
+        assertNumberedAfresh(first, catalog.catalogOf(SHIP).orElseThrow());
+    }
+
+    private static void assertNumberedAfresh(TransportSiteCatalog.Catalog first, TransportSiteCatalog.Catalog again) {
+        assertEquals(first.boxes().get(HALL), again.boxes().get(CABIN), "the hall is number 2 now");
+        assertEquals(first.boxes().get(CABIN), again.boxes().get(HALL), "the cabin is number 1 now");
+        assertEquals(first.revision() + 1, again.revision(), "one build for it");
+        assertEquals(first.sites().stream().map(TransportSiteCatalog.Site::floor).toList(),
+                again.sites().stream().map(TransportSiteCatalog.Site::floor).toList(), "the same places to land");
+    }
+
+    @Test
     void oneTickSpendsNoMoreThanItsBudget() {
         TransportSiteCatalog catalog = catalog();
         catalog.request(SHIP);
@@ -180,6 +230,9 @@ class TransportSiteCatalogTest {
         @Override
         public ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell) {
             samples++;
+            Runnable now = whileBuilding;
+            whileBuilding = () -> { };
+            now.run();
             BlockTypeId type = blocks.get(cell);
             return ShipResult.of(type == null ? BlockSample.empty(cell)
                     : new BlockSample(cell, type, !type.equals(CONSOLE)));
