@@ -784,7 +784,8 @@ def compare(base, other):
     for field in ("ship", "programme"):
         if base[field] != other[field]:
             raise BadRecording(f"not comparable: {field} {base[field]} against {other[field]}")
-    scattered = [m for here in base["environments"].values() for m in here["measurements"].values() if m["spread"]]
+    scattered = [m for here in base["environments"].values() for m in here["measurements"].values()
+                 if m["spread"] or m["fleet_scatter"]]
     if len(too_scattered(base)) > len(scattered) / 2:
         raise BadRecording(f"{base['ship']}: her spread rests on too few repeats, so nearly anything would match")
     found = []
