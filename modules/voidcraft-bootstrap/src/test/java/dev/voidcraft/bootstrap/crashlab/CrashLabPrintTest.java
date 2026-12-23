@@ -35,9 +35,13 @@ class CrashLabPrintTest {
         assertTrue(lines.get(0).contains(table.label()), lines.get(0));
         assertEquals(ships.size() + 2, lines.size(), text);
         for (int index = 0; index < ships.size(); index++) {
-            assertTrue(lines.get(index + 2).startsWith(ships.get(index) + " "), text);
+            String line = lines.get(index + 2);
+            assertTrue(line.startsWith(ships.get(index) + " "), text);
+            assertTrue(line.contains(" yes ") || line.contains(" no, sinks "), () -> "floats or not? " + line);
+            assertTrue(line.matches(".* \\d+\\.\\d  (yes|no, leans .* degrees|she sinks)"),
+                    () -> "lift in g, and what she does afloat? " + line);
         }
-        assertFalse(text.contains(CrashLabPrint.UNKNOWN), () -> "columns nobody works out yet\n" + text);
+        assertFalse(text.contains("not known yet"), () -> "columns nobody works out yet\n" + text);
     }
 
     @Test
