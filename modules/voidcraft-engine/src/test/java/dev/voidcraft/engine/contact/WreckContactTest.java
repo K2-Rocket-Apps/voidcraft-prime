@@ -87,12 +87,12 @@ class WreckContactTest {
         assertEquals(40, region.view().body(TWO).cells());
         int left = region.view().body(ONE).cells();
         // A wide gap, so that the piece does not run into the rest of its own ship.
-        for (int z = 16; z < 26; z++) {
+        for (int z = 13; z < 23; z++) {
             region.removeCell(TWO, new BlockCell(0, 0, z));
         }
-        assertEquals(1, count(cut(region, TWO, 15, holds), Change.Split.class));
+        assertEquals(1, count(cut(region, TWO, 12, holds), Change.Split.class));
         List<StepResult> results = Small.run(region, holds, 10);
-        assertEquals(15, region.view().body(THREE).cells());
+        assertEquals(12, region.view().body(THREE).cells());
         assertEquals(0, Small.worn(results, THREE));
         assertTrue(region.view().body(ONE).cells() < left, "the crash went on, and somebody has to pay for it");
     }
