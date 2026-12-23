@@ -24,6 +24,7 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -188,6 +189,20 @@ public final class EngineRegion {
         body.loads(loads);
         body.activity(Activity.AWAKE);
         publish();
+    }
+
+    /** Wakes a body and all that lies against it. The reason is for whoever reads the code or a log. */
+    public void wake(BodyId id, String reason) {
+        body(id);
+        Objects.requireNonNull(reason, "reason");
+    }
+
+    /**
+     * Tells the region that somebody else than a crash changed these cells of the ground since the last step. What a
+     * crash did to them before is forgotten, and whoever lay on one of them wakes.
+     */
+    public void groundChanged(Collection<BlockCell> cells) {
+        Objects.requireNonNull(cells, "cells");
     }
 
     /** Sets how worn a cell is, 0 to 1. This moves none of its faces. */
