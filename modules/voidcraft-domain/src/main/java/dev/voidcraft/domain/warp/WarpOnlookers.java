@@ -30,9 +30,9 @@ import java.util.function.Predicate;
 /**
  * Who sees a ship go to warp or come out of it, and what they are told of it (ADR-0171 Amendment 9). The runtime says
  * each tick which ships are about to go or come, and at once when one does; this answers which player is sent which
- * {@link Warp.Event}: everyone in the dimension within {@link #RANGE} metres who is not aboard her, from the moment
- * they can see it, however far on the picture is by then. A ship whose hull is hidden (cloaked or camouflaged) is told
- * to nobody, and one that hides herself while her picture is on takes it away with her.
+ * {@link Warp.Event}: everyone in the dimension within {@link #RANGE} metres who is not aboard her, dead or alive, from
+ * the moment they can see it, however far on the picture is by then. A ship whose hull is hidden (cloaked or
+ * camouflaged) is told to nobody, and one that hides herself while her picture is on takes it away with her.
  *
  * <p>Pure: it decides, and the runtime sends. Not thread safe; the server thread owns it.
  */
@@ -255,7 +255,7 @@ public final class WarpOnlookers {
         Map<Long, Told> before = told.getOrDefault(person.id(), Map.of());
         List<Show> seen = new ArrayList<>();
         if (person.dimension().equals(dimension)) {
-            Optional<ShipKey> aboard = on.isEmpty() ? Optional.empty() : WarpCrew.shipOf(person, bubbles);
+            Optional<ShipKey> aboard = on.isEmpty() ? Optional.empty() : WarpCrew.shipOf(lying(person), bubbles);
             for (Show show : on) {
                 if (distance(person, show) <= RANGE && !gone.contains(show.ship)
                         && aboard.filter(show.ship::equals).isEmpty()) {
@@ -291,6 +291,15 @@ public final class WarpOnlookers {
         } else {
             told.put(person.id(), after);
         }
+    }
+
+    /**
+     * The same player as if alive. Her drive carries only the living, but whoever died on her deck still looks out from
+     * there until they respawn, and is no more outside her than before.
+     */
+    private static Person lying(Person person) {
+        return person.alive() ? person : new Person(person.id(), person.dimension(), person.at(), true, person.seat(),
+                person.roundTripTicks());
     }
 
     private static double distance(Person person, Show show) {
