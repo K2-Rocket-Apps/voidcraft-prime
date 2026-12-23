@@ -1,0 +1,136 @@
+package dev.voidcraft.engine.solver;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.ground.GroundSource;
+import dev.voidcraft.engine.lab.LabHull;
+import dev.voidcraft.engine.lab.LabTables;
+import dev.voidcraft.engine.lab.Turn;
+import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.memory.MemoryValue;
+import dev.voidcraft.engine.memory.Remembered;
+import dev.voidcraft.engine.rule.BreakRules;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Two hulls that are pulled out of each other are saved in the middle of it, and go on from what was written out. */
+class HookMemoryTest {
+
+    private static final MaterialTable TABLE = LabTables.named(LabTables.TODAY);
+    private static final BodyId ONE = new BodyId(1);
+    private static final BodyId TWO = new BodyId(2);
+
+    private RegionSolver solver;
+    private List<EngineBody> bodies;
+    private long step;
+    private LiveContact contact;
+
+    private static RegionSolver solver() {
+        return new RegionSolver(TABLE, GroundSource.space(), 0);
+    }
+
+    private static EngineBody box(BodyId id, WorldPoint at, Rotation turn, WorldVector speed) {
+        LabHull hull = LabHull.box("box", LabTables.block("voidcraft:hull_plating"), 5, 5, 5);
+        return new EngineBody(BodyStart.hull(id, hull.with(TABLE), new BodyMotion(at, turn, speed,
+                WorldVector.ZERO)), TABLE);
+    }
+
+    /** Lets some steps go by and gives the bodies as they are then. */
+    private static List<EngineBody> run(RegionSolver solver, List<EngineBody> bodies, long from, int steps) {
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        List<EngineBody> now = bodies;
+        for (int at = 0; at < steps; at++) {
+            now = List.copyOf(solver.step(from + at, now, Map.of(), Set.of(), rules).bodies().values());
+        }
+        return now;
+    }
+
+    private static LiveContact contact(RegionSolver solver, List<EngineBody> bodies) {
+        return solver.book.get(new Mover(bodies.get(0), 0, Outside.NONE, false),
+                new Mover(bodies.get(1), 1, Outside.NONE, false));
+    }
+
+    /** One flies into the other a little askew. Then the other gets away at 5 m/s, and the hooks pull on her. */
+    @BeforeEach
+    void inTheMiddleOfAPull() {
+        solver = solver();
+        bodies = run(solver, List.of(box(ONE, new WorldPoint(0.3, 0.2, -5.5), Turn.about(0, 0, 1, 7),
+                new WorldVector(0, 0, 40)), box(TWO, new WorldPoint(0, 0, 0), Rotation.IDENTITY, WorldVector.ZERO)),
+                1, 30);
+        EngineBody other = bodies.get(1).fork();
+        other.motion(new BodyMotion(other.motion().pivot(), other.motion().rotation(),
+                other.motion().velocity().plus(new WorldVector(0.5, 0, 5)), new WorldVector(0.2, 0.1, 0)));
+        bodies = run(solver, List.of(bodies.get(0), other), 31, 2);
+        step = 33;
+        contact = contact(solver, bodies);
+        assertTrue(contact.hooks.size() > 9, "there are only " + contact.hooks.size() + " hooks");
+        assertTrue(contact.hooks.stream().anyMatch(hook -> hook.taken > 0.0), "nothing pulls");
+    }
+
+    /** Everything there is of the contact but the hooks, and those only from what was written. */
+    private RegionSolver readBack(List<Remembered> written) {
+        LiveContact read = contact.copy();
+        read.hooks.clear();
+        HookMemory.read(read, written);
+        RegionSolver next = solver();
+        next.book.keep(read);
+        return next;
+    }
+
+    @Test
+    void thePullGoesOnWithTheSameBits() {
+        List<EngineBody> read = run(readBack(HookMemory.write(contact)), bodies, step, 40);
+        List<EngineBody> kept = run(solver, bodies, step, 40);
+        for (int at = 0; at < kept.size(); at++) {
+            assertEquals(kept.get(at).motion(), read.get(at).motion());
+        }
+    }
+
+    /** A place and a way of a hook belong to a ship, so they turn and move with her without being touched. */
+    @Test
+    void thePullGoesOnTurnedAndSomewhereElse() {
+        Rotation turn = Turn.about(1, 2, -1, 73);
+        WorldVector shift = new WorldVector(310, -45, 77);
+        List<EngineBody> moved = new ArrayList<>();
+        for (EngineBody body : bodies) {
+            EngineBody copy = body.fork();
+            BodyMotion motion = body.motion();
+            copy.motion(new BodyMotion(moved(motion.pivot(), turn, shift), Vec.times(turn, motion.rotation()),
+                    turned(motion.velocity(), turn), turned(motion.spin(), turn)));
+            moved.add(copy);
+        }
+        List<Remembered> written = HookMemory.write(contact);
+        assertTrue(written.stream().allMatch(value -> value.value() instanceof MemoryValue.Plain
+                || value.value() instanceof MemoryValue.InShip));
+        moved = run(readBack(written), moved, step, 40);
+        List<EngineBody> kept = run(solver, bodies, step, 40);
+        for (int at = 0; at < kept.size(); at++) {
+            assertEquals(0, moved(kept.get(at).motion().pivot(), turn, shift).minus(moved.get(at).motion().pivot())
+                    .length(), 1e-6);
+            assertEquals(0, turned(kept.get(at).motion().velocity(), turn).minus(moved.get(at).motion().velocity())
+                    .length(), 1e-6);
+        }
+    }
+
+    private static WorldPoint moved(WorldPoint point, Rotation turn, WorldVector shift) {
+        return WorldPoint.ORIGIN.plus(turned(point.minus(WorldPoint.ORIGIN), turn)).plus(shift);
+    }
+
+    private static WorldVector turned(WorldVector way, Rotation turn) {
+        return turn.rotate(new ModelVector(way.x(), way.y(), way.z()));
+    }
+}

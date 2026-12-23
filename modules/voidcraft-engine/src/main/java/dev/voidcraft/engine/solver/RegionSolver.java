@@ -40,7 +40,7 @@ public final class RegionSolver {
     private final Materials materials;
     private final GroundSource source;
     private final int patches;
-    private final ContactBook book = new ContactBook();
+    final ContactBook book = new ContactBook();
     private final Marks marks = new Marks();
     private final Map<BlockCell, GroundCells.Damage> ground = new HashMap<>();
 
