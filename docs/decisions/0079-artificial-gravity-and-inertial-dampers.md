@@ -248,6 +248,9 @@ Voidcraft's own.
   (about a second, `CrewHoldDecision`). After that it is released as `UNREADABLE`. `NO_FIELD`, `NO_DECK`, a ship no
   longer active (`SHIP_GONE`), and a spectating, riding, sleeping or gliding player (`PLAYER_STATE`) release at once.
   On the client, a ship transform missing for up to ten ticks is waited out with the player held where they stand.
+  Known gap: the ten evaluations are counted in server ticks, and after a stall those run back to back, so the second
+  can be over much sooner. On a machine with three times the load it has cores for, somebody was let go at two jumps of
+  a warp, and held again, while their client drew a frame every half second or so; their view did not move.
 - **D10. Every release names its cause.** The server logs each one on `voidcraft/gravity`, at most once a second per
   player at INFO and otherwise at DEBUG, with the cause, the feet, whether they came from a report or the world
   position, the world position and her speed. The client logs its own releases (`SERVER_RELEASED`, `FELL_OFF`,

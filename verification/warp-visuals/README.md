@@ -49,6 +49,12 @@ against. `captures/` is `capture.sh`'s last full run, made small, and the contac
   left outside. Those stills are taken by the server's clock and this client is slow: in `13` she has not gone yet, and
   the film has all of it.
 - `checks.txt`: what the run said of itself.
+- `inside-room-light.jpg`: her bridge at rest, in transit before the corrections of 2026-12-23, and since. Pictures `04`
+  to `07a`, the film `10` and the `bridge` columns of the contact sheets are older than those corrections: in them the
+  light still lies over the walls like fog, and the player's hand and the crew are black.
+- `inside-end-of-a-warp.jpg`: seven frames, one after the other, of an emergency drop-out, before and since. Before, the
+  view snapped from 78 to 70 degrees, and one frame was drawn without a single block. The ship and the place are the
+  same; the moments are not, for this client draws only a few frames a second.
 - `outside-*.jpg`: the outside view of a small ship (the Halcyon) and a very large one (the Bastion), going and coming;
   the settings, an emergency, and other places to stand; under Complementary Reimagined (its first six pictures), with
   Sodium and with Fabulous graphics; and the shot's light on a ship parked beside it. The pictures after the shot are
