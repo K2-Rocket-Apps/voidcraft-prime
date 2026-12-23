@@ -42,6 +42,8 @@ import subprocess
 import sys
 import time
 
+from PIL import Image
+
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 STEPS = ("endeavour", "bastion", "halcyon", "pair", "planet", "rejoin", "cloak", "fabulous", "sodium", "pack")
@@ -319,6 +321,23 @@ def other(kind):
     return SOL if ships[kind]["at"] == ships[kind].get(CENTAURI) else CENTAURI
 
 
+def gold(name, picture):
+    """How much of a picture glows gold, in thousandths."""
+    with Image.open(game / "outside" / name / picture) as whole:
+        pixels = whole.convert("RGB").resize((480, 270)).tobytes()
+    return sum(r > 190 and .4 * r < g < .85 * r and b < .6 * r
+               for r, g, b in zip(pixels[::3], pixels[1::3], pixels[2::3])) / 129.6
+
+
+def same_glow(name, moment):
+    """The shader-pack version glows as the other does; when it is shaded once more by the sun it is brown."""
+    camera = moment.split("+")[0]
+    fast, faces = (gold(name, f"held-{camera}-{kind}-{moment}.png") for kind in ("fast", "faces"))
+    note(f"{name} {moment}: gold in the plain faces {faces:.0f}, in the shader's {fast:.0f} thousandths")
+    if faces < .6 * fast:
+        raise RuntimeError("the plain faces are too dark")
+
+
 def tour(kind):
     go(kind, CENTAURI)
     go(kind, SOL, f"{kind}-emergency-departure",
@@ -326,6 +345,8 @@ def tour(kind):
     go(kind, CENTAURI, f"{kind}-departure", DEPARTURE)
     go(kind, SOL, f"{kind}-arrival", ARRIVAL, at="arrival")
     go(kind, CENTAURI, f"{kind}-arrival-live", "live arrive plain\n", at="arrival")
+    same_glow(f"{kind}-departure", "depart+00.10")
+    same_glow(f"{kind}-arrival", "arrive+00.12")
 
 
 def endeavour():

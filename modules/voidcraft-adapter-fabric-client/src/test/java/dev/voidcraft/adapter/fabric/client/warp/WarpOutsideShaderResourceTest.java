@@ -10,6 +10,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.voidcraft.client.warp.BoreUniforms;
+import dev.voidcraft.client.warp.OutsidePlain;
 import dev.voidcraft.client.warp.OutsideUniforms;
 import dev.voidcraft.client.warp.OutsideView;
 import dev.voidcraft.client.warp.WarpOutsideConductor;
@@ -177,5 +178,8 @@ class WarpOutsideShaderResourceTest {
     void litOnce() throws IOException {
         assertTrue(read("warp_cubes.fsh").contains("vec3(1.0 / 2.2)), 0.0);"));
         assertTrue(read("space_sunlight.fsh").contains("weight *= smoothstep(0.0, 0.5, colour.a);"));
+        // The plain faces too. Under a shader pack that pass is off, and a pack throws away what has no alpha.
+        assertEquals(0, OutsidePlain.blockAlpha(false), "the sunlight pass leaves the plain faces alone");
+        assertEquals(1, OutsidePlain.blockAlpha(true));
     }
 }

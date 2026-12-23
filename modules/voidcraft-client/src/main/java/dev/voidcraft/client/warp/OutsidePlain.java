@@ -22,6 +22,11 @@ public final class OutsidePlain {
     /** What the night adds to the shot's light on the glass. */
     private static final double[] SKY = {.55, .62, .80};
 
+    /** What the picture's alpha becomes where a block of this is drawn. */
+    public static float blockAlpha(boolean shaderPack) {
+        return 1;
+    }
+
     /** How many squares of light one front has: two fronts, the door, the shot and the glares keep within 240 faces. */
     private static final int CHIPS = 60;
 
