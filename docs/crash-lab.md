@@ -39,7 +39,7 @@ It keeps its own copy of every cell and does its own sums. It refuses a run when
 |---|---|
 | `WENT_THROUGH` | two blocks that are both still there were as good as in one place, also between two steps |
 | `OVERLAP` | two blocks overlap by more than a quarter of a block beyond what is visibly crushed |
-| `BOUNCED` | two bodies came apart faster than 5% of the speed they met at |
+| `BOUNCED` | two bodies came apart faster than 5% of the speed they met at. Two ships are judged in every step after the first touch. A ship has come apart from the ground only while no block of hers touches it, and is measured by the speed she last hit it with, so rolling over an edge is no bounce |
 | `BROKE_TOO_LATE` | less than half of the damage came while they were closing |
 | `UNPAID_DAMAGE` | more than 5% of the damage slowed nobody |
 | `ENERGY`, `MOMENTUM` | more than 1% of what was at stake is missing or came from nowhere |

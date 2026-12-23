@@ -141,6 +141,11 @@ final class Overlap {
         final double[] middle = new double[3];
 
         void set(CellDepth depth) {
+            set(depth, 0.0);
+        }
+
+        /** @param doubt how much of what is told as pushed in may still be there */
+        void set(CellDepth depth, double doubt) {
             for (int axis = 0; axis < 3; axis++) {
                 half[axis] = 0.5;
                 middle[axis] = 0.0;
@@ -148,7 +153,7 @@ final class Overlap {
             if (depth != null && depth.face().isPresent()) {
                 BlockFacing face = depth.face().get();
                 int axis = face.stepX() != 0 ? 0 : face.stepY() != 0 ? 1 : 2;
-                double gone = depth.blocks() / 2.0;
+                double gone = Math.max(0.0, depth.blocks() - doubt) / 2.0;
                 half[axis] -= gone;
                 middle[axis] -= gone * (face.stepX() + face.stepY() + face.stepZ());
             }
@@ -201,8 +206,21 @@ final class Overlap {
         return reach - Math.abs(x * nx + y * ny + z * nz);
     }
 
+    /**
+     * Whether any block of a body touches the ground. A dent is told in whole quarters, so the last quarter of it may
+     * not be gone yet, and counts as there.
+     */
+    static boolean touches(JudgeBody body, BodyMotion at, JudgeGround ground) {
+        return ground(body, at, ground, 0.0, (one, other) -> false, 0.25).deepest > 0.0;
+    }
+
     /** How deep a body is in the ground. Ground cells lie square to the region's axes. */
     static Found ground(JudgeBody body, BodyMotion at, JudgeGround ground, double allowed, Marked marked) {
+        return ground(body, at, ground, allowed, marked, 0.0);
+    }
+
+    private static Found ground(JudgeBody body, BodyMotion at, JudgeGround ground, double allowed, Marked marked,
+            double doubt) {
         double[] r = Turn.matrix(at.rotation());
         Found found = new Found();
         Box box = new Box();
@@ -216,14 +234,14 @@ final class Overlap {
                     }
                     double cx = at.pivot().x() + r[0] * (x + 0.5) + r[1] * (y + 0.5) + r[2] * (z + 0.5);
                     double cz = at.pivot().z() + r[6] * (x + 0.5) + r[7] * (y + 0.5) + r[8] * (z + 0.5);
-                    box.set(body.depths.get(new BlockCell(x, y, z)));
+                    box.set(body.depths.get(new BlockCell(x, y, z)), doubt);
                     for (int gy = (int) Math.floor(cy) - 1; gy <= (int) Math.floor(cy) + 1; gy++) {
                         for (int gz = (int) Math.floor(cz) - 1; gz <= (int) Math.floor(cz) + 1; gz++) {
                             for (int gx = (int) Math.floor(cx) - 1; gx <= (int) Math.floor(cx) + 1; gx++) {
                                 if (!ground.solid(gx, gy, gz)) {
                                     continue;
                                 }
-                                cell.set(ground.depth(gx, gy, gz));
+                                cell.set(ground.depth(gx, gy, gz), doubt);
                                 double depth = deep(box, cell, cx - gx - 0.5, cy - gy - 0.5, cz - gz - 0.5, r);
                                 if (depth > 0.0 && !marked.pair(new BlockCell(x, y, z), new BlockCell(gx, gy, gz))) {
                                     found.add(depth, allowed, new int[] {x, y, z}, new int[] {gx, gy, gz});

@@ -74,6 +74,9 @@ public final class CrashJudge {
     private final Map<String, Long> looked = new HashMap<>();
     private final Set<Object> marked = new HashSet<>();
     private final Set<String> touching = new HashSet<>();
+    /** The bodies that touch the ground at the end of this step, and those that did so at any time in it. */
+    private final Set<String> grounded = new HashSet<>();
+    private final Set<String> hitGround = new HashSet<>();
     private long step;
     private int mostMarked;
     private double worstOverlap;
@@ -101,6 +104,12 @@ public final class CrashJudge {
         double rate;
         double closing;
         double separation;
+        /** How fast they closed before they came apart like that. Two bodies are judged by their first touch. */
+        double hitBefore;
+        /** How fast they closed the last time they hit. */
+        double hit;
+        /** Whether she lay on the ground after the last step. */
+        boolean grounded;
         double reachAtTouch;
         double lastReach;
         /** How far the two were apart along the line of flight before the step they touched in. */
@@ -493,16 +502,30 @@ public final class CrashJudge {
     private void onGround(BodyId id, JudgeBody body, BodyMotion before) {
         double travel = travel(body, before);
         String key = body.label + " and the ground";
-        if (middle(body, body.motion).y() - size(body) - travel > ground.top() + 1.0
-                || same(key, body, before, body, before)) {
+        hitGround.remove(body.label);
+        if (middle(body, body.motion).y() - size(body) - travel > ground.top() + 1.0) {
+            grounded.remove(body.label);
             return;
+        }
+        if (same(key, body, before, body, before)) {
+            return;
+        }
+        if (Overlap.touches(body, body.motion, ground)) {
+            grounded.add(body.label);
+            hitGround.add(body.label);
+        } else {
+            grounded.remove(body.label);
         }
         Overlap.Marked skip = (x, y) -> marked.contains(List.of(id, x));
         judge(key, Overlap.ground(body, body.motion, ground, OVERLAP, skip));
         int parts = (int) Math.min(12, Math.ceil(travel / 0.4));
         for (int part = 1; part < parts && !hopeless(); part++) {
-            onTheWay(key, Overlap.ground(body, between(before, body.motion, part / (double) parts), ground,
-                    OVERLAP_ON_THE_WAY, skip));
+            Overlap.Found found = Overlap.ground(body, between(before, body.motion, part / (double) parts), ground,
+                    OVERLAP_ON_THE_WAY, skip);
+            onTheWay(key, found);
+            if (found.deepest > 0.0) {
+                hitGround.add(body.label);
+            }
         }
     }
 
@@ -558,6 +581,8 @@ public final class CrashJudge {
             if (met || damageNow > 0.0 || slowed) {
                 watch.touchedAt = step;
                 watch.closing = watch.rate;
+                watch.hit = watch.rate;
+                watch.hitBefore = watch.rate;
                 watch.reachAtTouch = Double.isNaN(watch.gap) ? Math.max(watch.lastReach, reach)
                         : watch.lastReach + watch.gap;
             } else {
@@ -569,11 +594,32 @@ public final class CrashJudge {
             if (watch.rate > 0.0) {
                 watch.damageClosing += damageNow;
             }
-            watch.separation = Math.max(watch.separation, -rate);
+            separation(watch, rate);
             watch.depth = Math.max(watch.depth, reach - watch.reachAtTouch);
         }
         watch.rate = rate;
         watch.lastReach = reach;
+    }
+
+    /**
+     * Two bodies come apart whenever they move away from each other, touching or not. A body has come apart from the
+     * ground only when no block of hers touches it: as long as one does she rolls or falls over. She is measured by
+     * the speed she last came down with.
+     */
+    private void separation(Watch watch, double rate) {
+        if (watch.meeting.second().isPresent()) {
+            watch.separation = Math.max(watch.separation, -rate);
+            return;
+        }
+        String first = watch.meeting.first();
+        if (!watch.grounded && hitGround.contains(first) && watch.rate > 0.0) {
+            watch.hit = watch.rate;
+        }
+        watch.grounded = grounded.contains(first);
+        if (!watch.grounded && -rate * watch.hitBefore > watch.separation * watch.hit) {
+            watch.separation = -rate;
+            watch.hitBefore = watch.hit;
+        }
     }
 
     /** Whether the engine says that anything happened to one of the two in this step. */
@@ -725,9 +771,9 @@ public final class CrashJudge {
         double momentumError = push <= 0.0 ? 0.0 : worstMomentum / push;
         if (!told.contains(Fault.Kind.NOT_A_NUMBER)) {
             for (Watch watch : watches) {
-                if (watch.touchedAt >= 0 && watch.separation > SEPARATION * watch.closing + 1e-9) {
+                if (watch.touchedAt >= 0 && watch.separation > SEPARATION * watch.hitBefore + 1e-9) {
                     fault(Fault.Kind.BOUNCED, String.format(Locale.ROOT, "%s met at %.2f m/s and came apart at %.2f",
-                            watch.meeting, watch.closing, watch.separation));
+                            watch.meeting, watch.hitBefore, watch.separation));
                 }
                 if (watch.damage > 0.0 && watch.damageClosing < 0.5 * watch.damage) {
                     fault(Fault.Kind.BROKE_TOO_LATE, String.format(Locale.ROOT, "%s: only %.0f%% of the damage came"
@@ -748,7 +794,8 @@ public final class CrashJudge {
             }
         }
         List<MeetingReport> meetings = watches.stream().map(watch -> new MeetingReport(watch.meeting, watch.touchedAt,
-                watch.closing, watch.separation, watch.depth, watch.damage, watch.damageClosing)).toList();
+                watch.closing, watch.hitBefore, watch.separation, watch.depth, watch.damage, watch.damageClosing))
+                .toList();
         return new CrashReport(scene.title(), table.label(), step, meetings, lost, lostByStep, ground.broken(),
                 Math.max(0.0, worstOverlap), mostMarked, stake, all, unpaidShare, stake <= 0.0 ? 0.0 : thrown / stake,
                 energyError, momentumError, faults);

@@ -8,21 +8,24 @@ import java.util.Objects;
  *
  * @param touchedAt       the step they first touched in, or -1 when they never did
  * @param closingSpeed    metres a second along the line of flight just before they touched
- * @param separationSpeed the most they came apart with afterwards, along the same line
+ * @param hitSpeed        what they last closed with before they came apart. For two bodies it is the closing speed; a
+ *                        body that falls on the ground more than once is measured by the fall before it
+ * @param separationSpeed the most they came apart with afterwards, along the same line. A body has come apart from the
+ *                        ground only while no block of hers touches it
  * @param depth           how far they drove into each other along the line of flight, both together, in blocks
  * @param damage          joules of damage done to the two
  * @param damageClosing   the part of it that was done while they were still closing
  */
-public record MeetingReport(Meeting meeting, long touchedAt, double closingSpeed, double separationSpeed, double depth,
-        double damage, double damageClosing) {
+public record MeetingReport(Meeting meeting, long touchedAt, double closingSpeed, double hitSpeed,
+        double separationSpeed, double depth, double damage, double damageClosing) {
 
     public MeetingReport {
         Objects.requireNonNull(meeting, "meeting");
     }
 
-    /** Separation speed as a share of the closing speed. */
+    /** Separation speed as a share of the speed they had hit with. */
     public double separationShare() {
-        return closingSpeed <= 0.0 ? 0.0 : separationSpeed / closingSpeed;
+        return hitSpeed <= 0.0 ? 0.0 : separationSpeed / hitSpeed;
     }
 
     @Override

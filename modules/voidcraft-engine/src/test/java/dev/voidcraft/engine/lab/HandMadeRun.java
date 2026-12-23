@@ -201,8 +201,8 @@ final class HandMadeRun {
             views.put(body.id(), body.view(List.of(), outside.getOrDefault(body.id(), List.of())));
         }
         WorldVector none = WorldVector.ZERO;
-        ContactGroup group = new ContactGroup(List.copyOf(bodies.keySet()), new StepLedger(0, 0, 0, spent, 0, none, none, none, away),
-                List.of(), PatchSum.NONE, List.of(), marked, GroundWork.NONE);
+        ContactGroup group = new ContactGroup(List.copyOf(bodies.keySet()), new StepLedger(0, 0, 0, spent, 0, none,
+                none, none, away), List.of(), PatchSum.NONE, List.of(), marked, GroundWork.NONE);
         judge.step(new StepResult(new RegionView(step, views), changes, List.of(group), List.of()));
         changes.clear();
         spent.clear();
