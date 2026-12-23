@@ -13,6 +13,7 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.EventKind;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -306,6 +307,18 @@ public final class WarpOutsideConductor {
             return known != null && !known.over;
         }
         return known == null || known.kind != event.kind();
+    }
+
+    /**
+     * What a client writes in its own log of an event.
+     *
+     * @param event the event
+     * @param diagnostics whether the player asked for diagnostics
+     * @return the line
+     */
+    public static String note(Warp.Event event, boolean diagnostics) {
+        return String.format(Locale.ROOT, "event=%s at=(%.1f, %.1f, %.1f) radius=%.1f", event.kind(), event.x(),
+                event.y(), event.z(), event.radius());
     }
 
     private static void hear(Picture picture, Warp.Event event, long now) {

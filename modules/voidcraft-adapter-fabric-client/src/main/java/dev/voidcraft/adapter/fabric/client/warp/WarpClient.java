@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.client.warp.WarpClock;
 import dev.voidcraft.client.warp.WarpConductor;
+import dev.voidcraft.client.warp.WarpOutsideConductor;
 import dev.voidcraft.client.warp.WarpRoomLight;
 import dev.voidcraft.client.warp.WarpStripPlace;
 import dev.voidcraft.client.warp.WarpViewKick;
@@ -16,7 +17,6 @@ import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -102,8 +102,7 @@ public final class WarpClient {
                 // A wait for a shot is told again every few ticks: it is logged and heard once.
                 boolean news = event.kind() == Warp.EventKind.TURBULENCE || WarpOutsideRenderer.heard(event, now());
                 if (news) {
-                    LOGGER.info(String.format(Locale.ROOT, "WARP-CLIENT event=%s at=(%.1f, %.1f, %.1f) radius=%.1f",
-                            event.kind(), event.x(), event.y(), event.z(), event.radius()));
+                    LOGGER.info("WARP-CLIENT {}", WarpOutsideConductor.note(event, DIAGNOSTICS));
                 }
                 if (event.kind() == Warp.EventKind.TURBULENCE) {
                     // Her own crew's: the tunnel shudders and reddens, and the alarm sounds where they stand.

@@ -525,6 +525,17 @@ class WarpOutsideConductorTest {
         assertArrayEquals(new float[2], view);
     }
 
+    /** What is drawn has to be told, but a player's own log is no place to read another ship's position from. */
+    @Test
+    void theLogSaysWhatWasSeenAndNotWhere() {
+        for (EventKind kind : EventKind.values()) {
+            Warp.Event event = told(7, kind, 300, 4_321);
+            assertEquals("event=" + kind, WarpOutsideConductor.note(event, false));
+            String wanted = "event=" + kind + " at=(4321.0, ";
+            assertTrue(WarpOutsideConductor.note(event, true).startsWith(wanted), "a developer may ask for it");
+        }
+    }
+
     @Test
     void aWaitThatIsToldAgainIsNoNews() {
         WarpOutsideConductor outside = new WarpOutsideConductor();
