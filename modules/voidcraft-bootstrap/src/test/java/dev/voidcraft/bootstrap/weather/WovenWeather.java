@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.internal.UnsafeAllocator;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.voidcraft.adapter.fabric.client.space.SpaceMotesRenderer;
+import dev.voidcraft.adapter.fabric.space.NotedPlayerList;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.client.space.SpaceMotes;
 import java.lang.reflect.Field;
@@ -36,12 +37,10 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.protocol.Packet;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.dedicated.DedicatedPlayerList;
 import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.players.PlayerList;
@@ -307,9 +306,9 @@ public final class WovenWeather {
         return camera;
     }
 
-    private static PlayerList players(List<String> told) throws ReflectiveOperationException {
-        Players players = blank(Players.class);
-        players.told = told;
+    private static PlayerList players(List<String> told) {
+        NotedPlayerList players = blank(NotedPlayerList.class);
+        players.noteIn(told);
         return players;
     }
 
@@ -443,24 +442,6 @@ public final class WovenWeather {
         @Override
         public void turnOnLightLayer() {
             throw new Reached();
-        }
-    }
-
-    private static final class Players extends DedicatedPlayerList {
-        private List<String> told;
-
-        private Players() {
-            super(null, null, null);
-        }
-
-        @Override
-        public void broadcastAll(Packet<?> packet) {
-            told.add("everybody");
-        }
-
-        @Override
-        public void broadcastAll(Packet<?> packet, ResourceKey<Level> dimension) {
-            told.add(dimension.location().toString());
         }
     }
 
