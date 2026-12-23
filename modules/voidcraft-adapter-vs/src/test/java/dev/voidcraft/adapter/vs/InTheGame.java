@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.vs;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -13,7 +14,12 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,8 +33,9 @@ import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
  * game then does.
  *
  * <p>Fabric's loader is started as a server starts it, but no further than that: no world, and nothing registered. It
- * and all it loads live in a class loader of their own, so other tests in this JVM see none of it. The test's class is
- * loaded in there a second time and its method is run on that. It takes some three seconds for a class of tests.
+ * and all it loads live in a class loader and in threads of their own, so other tests in this JVM see none of it, and
+ * its 160 MB are given back some time after the class is done. The test's class is loaded in there a second time and
+ * its method is run on that. It takes some three seconds for each {@link #with}.
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
@@ -49,19 +56,39 @@ import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
             String with = test.getExecutable().getAnnotation(InTheGame.class).with();
             Game game = context.getParent().orElseThrow().getStore(ExtensionContext.Namespace.create(Runner.class))
                     .getOrComputeIfAbsent(with, Game::start, Game.class);
-            ClassLoader before = Thread.currentThread().getContextClassLoader();
-            Thread.currentThread().setContextClassLoader(game.classes());
+            PrintStream out = System.out;
+            PrintStream err = System.err;
             try {
-                Class<?> same = Class.forName(test.getTargetClass().getName(), true, game.classes());
-                var made = same.getDeclaredConstructor();
-                made.setAccessible(true);
-                Method method = same.getDeclaredMethod(test.getExecutable().getName());
-                method.setAccessible(true);
-                method.invoke(made.newInstance());
+                inAThreadOfItsOwn(game.classes(), () -> {
+                    Class<?> same = Class.forName(test.getTargetClass().getName(), true, game.classes());
+                    var made = same.getDeclaredConstructor();
+                    made.setAccessible(true);
+                    Method method = same.getDeclaredMethod(test.getExecutable().getName());
+                    method.setAccessible(true);
+                    return method.invoke(made.newInstance());
+                });
             } catch (InvocationTargetException failed) {
                 throw failed.getCause();
             } finally {
-                Thread.currentThread().setContextClassLoader(before);
+                // Minecraft sends both to its log once it is set up.
+                System.setOut(out);
+                System.setErr(err);
+            }
+        }
+
+        /** What the game leaves in a thread, it would keep for as long as that thread lives. */
+        private static <T> T inAThreadOfItsOwn(ClassLoader classes, Callable<T> work) throws Exception {
+            FutureTask<T> task = new FutureTask<>(work);
+            Thread thread = new Thread(task, "in the game");
+            thread.setContextClassLoader(classes);
+            thread.start();
+            try {
+                return task.get();
+            } catch (ExecutionException failed) {
+                if (failed.getCause() instanceof Exception cause) {
+                    throw cause;
+                }
+                throw failed;
             }
         }
     }
@@ -71,8 +98,10 @@ import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
      *
      * @param classes its class loader, the one that applies mixins
      * @param around the class loader that holds Fabric's loader and everything it was given
+     * @param folder where it was started, for whatever a test in it writes
      */
-    record Game(ClassLoader classes, URLClassLoader around) implements ExtensionContext.Store.CloseableResource {
+    record Game(ClassLoader classes, URLClassLoader around, Path folder)
+            implements ExtensionContext.Store.CloseableResource {
 
         private static Game start(String with) {
             List<Path> path = new ArrayList<>();
@@ -85,7 +114,10 @@ import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
             // What is compiled here comes in folders, the tests' too. Together they are one mod.
             String folders = path.stream().filter(Files::isDirectory).map(Path::toString)
                     .collect(Collectors.joining(File.pathSeparator));
-            ClassLoader before = Thread.currentThread().getContextClassLoader();
+            Map<String, String> settings = Map.of("fabric.development", "true", "fabric.classPathGroups", folders,
+                    // Its log would else hold on to all of this for as long as the JVM runs.
+                    "log4j2.disable.jmx", "true", "log4j.shutdownHookEnabled", "false");
+            settings.forEach(System::setProperty);
             try {
                 if (!with.isEmpty()) {
                     path.add(Path.of(InTheGame.class.getResource("/mods/" + with).toURI()));
@@ -97,28 +129,28 @@ import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
                 URLClassLoader around =
                         new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader());
                 Path folder = Files.createTempDirectory("in-the-game");
-                System.setProperty("fabric.development", "true");
-                System.setProperty("fabric.classPathGroups", folders);
-                Thread.currentThread().setContextClassLoader(around);
-                Class<?> side = around.loadClass("net.fabricmc.api.EnvType");
-                Class<?> knot = around.loadClass("net.fabricmc.loader.impl.launch.knot.Knot");
-                Object launcher = knot.getConstructor(side).newInstance(side.getField("SERVER").get(null));
-                Method init = knot.getDeclaredMethod("init", String[].class);
-                init.setAccessible(true);
-                return new Game((ClassLoader) init.invoke(launcher,
-                        (Object) new String[] {"--gameDir", folder.toString()}), around);
-            } catch (ReflectiveOperationException | IOException | java.net.URISyntaxException failed) {
+                return new Game(Runner.inAThreadOfItsOwn(around, () -> {
+                    Class<?> side = around.loadClass("net.fabricmc.api.EnvType");
+                    Class<?> knot = around.loadClass("net.fabricmc.loader.impl.launch.knot.Knot");
+                    Object launcher = knot.getConstructor(side).newInstance(side.getField("SERVER").get(null));
+                    Method init = knot.getDeclaredMethod("init", String[].class);
+                    init.setAccessible(true);
+                    return (ClassLoader) init.invoke(launcher,
+                            (Object) new String[] {"--gameDir", folder.toString()});
+                }), around, folder);
+            } catch (Exception failed) {
                 throw new IllegalStateException("the game did not start", failed);
             } finally {
-                System.clearProperty("fabric.development");
-                System.clearProperty("fabric.classPathGroups");
-                Thread.currentThread().setContextClassLoader(before);
+                settings.keySet().forEach(System::clearProperty);
             }
         }
 
         @Override
         public void close() throws IOException {
             around.close();
+            try (var all = Files.walk(folder)) {
+                all.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+            }
         }
     }
 }

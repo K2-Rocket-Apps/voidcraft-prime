@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.mojang.datafixers.DataFixer;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
@@ -22,6 +21,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.StreamSupport;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.Bootstrap;
@@ -242,7 +242,7 @@ class ChunkMapUnloadPaceContractTest {
      */
     private static final class Chunks {
         private final ChunkMap map = without(ChunkMap.class);
-        private final Path folder = Files.createTempDirectory("chunks");
+        private final Path folder = Files.createTempDirectory(FabricLoader.getInstance().getGameDir(), "level");
 
         static {
             SharedConstants.tryDetectVersion();
@@ -253,7 +253,7 @@ class ChunkMapUnloadPaceContractTest {
             ServerLevel level = without(ServerLevel.class);
             field(Level.class, "profiler").set(level, (Supplier<?>) () -> InactiveProfiler.INSTANCE);
             set("level", level);
-            set("poiManager", new PoiManager(folder, (DataFixer) null, false, RegistryAccess.EMPTY,
+            set("poiManager", new PoiManager(folder, null, false, RegistryAccess.EMPTY,
                     LevelHeightAccessor.create(0, 256)));
             set("toDrop", new LongOpenHashSet());
             set("updatingChunkMap", new Long2ObjectLinkedOpenHashMap<>());
