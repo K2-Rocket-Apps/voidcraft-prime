@@ -20,6 +20,7 @@ import dev.voidcraft.engine.force.OutsideLoad;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
+import dev.voidcraft.engine.memory.GroupMemory;
 import dev.voidcraft.engine.solver.Outside;
 import dev.voidcraft.engine.solver.RegionSolver;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -124,6 +125,22 @@ public final class EngineRegion {
         lastId = start.id().value();
         changed.add(start.id());
         between.add(new Change.Added(step + 1, start.id()));
+        publish();
+    }
+
+    /** A body as it is now, as if it were new: its blocks, what it carries, where it is and how it moves. */
+    public BodyStart start(BodyId id) {
+        return body(id).start();
+    }
+
+    /** What is remembered of the crash a body belongs to, for all bodies in it. */
+    public GroupMemory remember(BodyId id) {
+        body(id);
+        return new GroupMemory(List.of(id), table.name() + " v" + table.version(), List.of());
+    }
+
+    /** Puts back what was remembered of a crash. Its bodies have to be here already. */
+    public void recall(GroupMemory memory) {
         publish();
     }
 

@@ -443,6 +443,13 @@ public final class EngineBody implements CellGrid {
         }
     }
 
+    /** She as she is now, as if she were new. */
+    public BodyStart start() {
+        BodyCells.Builder cells = BodyCells.builder();
+        forEachCell(cells::put);
+        return new BodyStart(id, kind, cells.build(), motion, loads(), List.of());
+    }
+
     /** Weight, centre and inertia of the cells that are left and of what she carries. */
     public BodyMass mass() {
         if (mass == null) {

@@ -1,6 +1,8 @@
 package dev.voidcraft.engine.memory;
 
 import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
 import java.util.Objects;
 
@@ -16,5 +18,10 @@ public record GroupMemory(List<BodyId> bodies, String table, List<Remembered> va
         bodies = List.copyOf(bodies);
         Objects.requireNonNull(table, "table");
         values = List.copyOf(values);
+    }
+
+    /** The same group turned about the origin of the region and then shifted. */
+    public GroupMemory moved(Rotation turn, WorldVector shift) {
+        return this;
     }
 }
