@@ -23,6 +23,7 @@ import dev.voidcraft.engine.body.BodyCells;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.ForceFrame;
@@ -31,6 +32,7 @@ import dev.voidcraft.engine.force.OutsideForce;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.ground.GroundState;
 import dev.voidcraft.engine.lab.LabGround;
+import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.engine.material.Place;
@@ -40,6 +42,8 @@ import dev.voidcraft.engine.memory.Remembered;
 import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
@@ -75,6 +79,16 @@ class SavedCrashTest {
 
         EngineRegion region() {
             return filled(empty, bodies);
+        }
+
+        /** The last of so many steps. */
+        StepResult after(int steps) {
+            EngineRegion region = region();
+            StepResult last = region.step(first);
+            for (int step = 1; step < steps; step++) {
+                last = region.step(rest);
+            }
+            return last;
         }
 
         @Override
@@ -163,6 +177,54 @@ class SavedCrashTest {
                 Turn.about(1, 2, 3, 40), new WorldVector(3, -2, 11), new WorldVector(0.5, 0.2, -0.3)));
     }
 
+    /** She comes down on four landing feet at 5 m/s. They give way, and nothing throws her back. */
+    private static void feet(EngineRegion region) {
+        LabHull.Builder hull = LabHull.builder("box on feet");
+        List<Strut> feet = new ArrayList<>();
+        for (int[] at : new int[][] {{0, 0}, {7, 0}, {0, 7}, {7, 7}}) {
+            hull.put(at[0], 0, at[1], LabTables.block("voidcraft:landing_gear"));
+            feet.add(new Strut(new BlockCell(at[0], 0, at[1]), BlockFacing.DOWN, 0.5, 7e6, 0.1));
+        }
+        for (int cell = 0; cell < 8 * 10 * 8; cell++) {
+            hull.put(cell % 8, 1 + cell / 64, cell / 8 % 8, ARMOR);
+        }
+        region.add(new BodyStart(ONE, BodyKind.HULL, hull.build().with(TABLE), BodyMotion.still(
+                new WorldPoint(0, 0.1, 0), Rotation.IDENTITY).moving(new WorldVector(0, -5, 0)), List.of(), feet));
+    }
+
+    /** What a face has to spend does not stop her, so she is inside the shield with what is left of her speed. */
+    private static void throughAShield(EngineRegion region) {
+        Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 3, 3, 3), at(3.4, 3.7, -6.2, 10));
+        Small.add(region, TWO, BodyKind.HULL, box(PLATE, 10, 10, 10), at(0, 0, 0, 0));
+    }
+
+    private static StepInput shielded() {
+        Map<BlockFacing, Double> faces = new TreeMap<>();
+        for (BlockFacing face : BlockFacing.values()) {
+            faces.put(face, 0.5e6);
+        }
+        return new StepInput(List.of(), BreakRules.ALL_BREAK, List.of(new FacePool(TWO, PatchKind.SHIELD,
+                new ModelPoint(-3, -3, -3), new ModelPoint(13, 13, 13), faces)), Set.of(), new TreeMap<>());
+    }
+
+    /** One stands on the floor and holds another one up beside her. */
+    private static void clamped(EngineRegion region) {
+        Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 5, 5, 5), at(0, 0, 0, 0));
+        Small.add(region, TWO, BodyKind.HULL, box(ARMOR, 5, 2, 5), at(5.1, 3, 0, 0));
+    }
+
+    private static List<Joint> clamps() {
+        List<Joint> clamps = new ArrayList<>();
+        for (int y = 0; y < 2; y++) {
+            for (int z = 0; z < 5; z += 4) {
+                clamps.add(Joint.clamp(new Joint.Anchor(ONE, new BlockCell(4, y + 3, z),
+                        new ModelPoint(5.05, y + 3.5, z + 0.5)), new Joint.Anchor(TWO, new BlockCell(0, y, z),
+                        new ModelPoint(-0.05, y + 0.5, z + 0.5)), 20e6));
+            }
+        }
+        return clamps;
+    }
+
     private static StepInput with(Map<BodyId, BreakRule> rules, Set<BodyId> alone, ForceFrame... frames) {
         return new StepInput(List.of(frames), new BreakRules(new TreeMap<>(rules), new TreeMap<>(), Map.of()),
                 List.of(), alone, new TreeMap<>());
@@ -191,6 +253,12 @@ class SavedCrashTest {
                         List.of(30, 100, 390)),
                 new Case("out of stone", () -> region(STONES), SavedCrashTest::marked, none, none, 140,
                         List.of(1, 20)),
+                new Case("down on feet, on rock", rock, SavedCrashTest::feet, none, none, 400,
+                        List.of(1, 6, 12, 60, 390)),
+                new Case("through a shield that ran out", space, SavedCrashTest::throughAShield, shielded(),
+                        shielded(), 160, List.of(1, 5, 20, 60)),
+                new Case("clamped, on rock", rock, SavedCrashTest::clamped, none.with(clamps()),
+                        none.with(clamps()), 400, List.of(20, 390)),
                 new Case("coasting", space, SavedCrashTest::coasting, alone, alone, 400, List.of(100, 200, 330)));
     }
 
@@ -295,6 +363,13 @@ class SavedCrashTest {
                 390).view().body(TWO).activity());
         assertTrue(after(named("out of stone").region(), StepInput.NONE, 20).groups().stream()
                 .anyMatch(group -> !group.marked().isEmpty()));
+        assertEquals(2, named("down on feet, on rock").after(20).changes().stream()
+                .filter(Change.CellDamaged.class::isInstance).map(change -> ((Change.CellDamaged) change).depth()
+                        .quarters()).max(Integer::compare).orElse(0), "her feet did not give way");
+        assertEquals(TWO, named("through a shield that ran out").after(3).faces().get(0).body());
+        StepResult asleep = named("clamped, on rock").after(390);
+        assertEquals(Activity.RESTING, asleep.view().body(TWO).activity());
+        assertEquals(3.0, asleep.view().body(TWO).motion().pivot().y(), 0.05);
         RegionView coasts = after(named("coasting").region(), with(Map.of(), Set.of(ONE, TWO, THREE)), 330).view();
         assertTrue(coasts.bodies().values().stream().allMatch(body -> body.activity() == Activity.COASTING));
     }
@@ -314,7 +389,7 @@ class SavedCrashTest {
     @Test
     void aGroupThatWasTurnedAndShiftedEndsTheSame() {
         for (Case crash : cases().filter(one -> !one.name().contains("soil") && !one.name().contains("pile")
-                && !one.name().contains("stone") && !one.name().contains("crumbs")).toList()) {
+                && !one.name().contains("rock") && !one.name().contains("stone") && !one.name().contains("crumbs")).toList()) {
             for (int save : crash.saves()) {
                 EngineRegion kept = crash.region();
                 for (int step = 0; step < save; step++) {
@@ -381,6 +456,17 @@ class SavedCrashTest {
             same(withoutAdded(kept.steps().get(step)), withoutAdded(read.steps().get(step)), when);
         }
         assertEquals(kept.work(), read.work(), when);
+    }
+
+    /** Two that are tied are one crash, also when they do not touch. */
+    @Test
+    void whoIsTiedIsSavedTogether() {
+        EngineRegion region = space();
+        clamped(region);
+        region.step(StepInput.NONE);
+        assertEquals(List.of(TWO), region.remember(TWO).bodies());
+        region.step(StepInput.NONE.with(clamps()));
+        assertEquals(List.of(ONE, TWO), region.remember(TWO).bodies());
     }
 
     /** The other ship may be gone when a crash is read back. What was between the two is over then. */
