@@ -435,6 +435,11 @@ from ships, or in a world without them, unless it says so.
   it is sent after her. The client keeps the place too until her transform and the blocks under it are there
   (`PlacedFeet`). The first report of their feet ends it, or 30 s without one, or 5 s of a field that does not reach
   them.
+  Until the client has said it loaded her, Valkyrien Skies answers each of its movement packets with a move back to
+  where the packet before it had the player, which is where she was a round trip earlier. The place on her was read
+  from that move, so each answer slid it aft, and at 30 m/s three of them put it off the deck. A move that answers a
+  movement packet now goes to where she has the player at that moment (`CrewGravityServerMoves.standing`); a command's
+  move still goes where it says.
 - **Which ship.** Somebody not held yet was judged by the smallest ship around them alone. A small ship without a
   generator a few blocks away therefore hid the field of the ship they stood on. Every ship around them is asked now:
   the smallest whose field holds them takes them, and one that cannot be read yet is waited for.

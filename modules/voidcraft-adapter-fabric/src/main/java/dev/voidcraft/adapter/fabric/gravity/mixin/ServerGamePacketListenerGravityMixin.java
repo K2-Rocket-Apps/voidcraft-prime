@@ -33,8 +33,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * every tick.
  *
  * <p>A move the handler answers a movement packet with goes to where their ship has them now, not to where the packet
- * before it had them. That is Valkyrien Skies' answer to every packet while the deck they stand on is not loaded, and
- * vanilla's to one it does not believe or to a move the client has not acknowledged for a second.
+ * before it had them. That is Valkyrien Skies' answer to every packet from beside a ship the client has not loaded yet,
+ * and vanilla's to one it does not believe or to a move the client has not acknowledged for a second.
  *
  * <p>And it measures hunger and travel statistics by what the player walked, not by what the ship flew
  * ({@link CrewTravel}).

@@ -958,6 +958,12 @@ public final class PeopleAboardWitness implements ModInitializer {
                     moves++;
                     player.connection.handleAcceptTeleportPacket(
                             new ServerboundAcceptTeleportationPacket(moved.getId()));
+                    if (hull == null) {
+                        // A client says at once that it is where it was put. Until it has said it loaded the ship it
+                        // is beside, Valkyrien Skies answers that with another move.
+                        player.connection.handleMovePlayer(new ServerboundMovePlayerPacket.PosRot(moved.getX(),
+                                moved.getY(), moved.getZ(), moved.getYRot(), moved.getXRot(), false));
+                    }
                 } else if (sent instanceof ClientboundKeepAlivePacket alive) {
                     player.connection.handleKeepAlive(new ServerboundKeepAlivePacket(alive.getId()));
                 } else if (sent instanceof ClientboundSystemChatPacket chat) {

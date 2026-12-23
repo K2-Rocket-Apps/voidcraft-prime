@@ -221,7 +221,7 @@ class HeldCrewWiringTest {
                 Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl")).with("player", player);
         Runnable move = () -> stage.call("teleport(DDDFF)V", GRAVITY_CONFIG, teleport, then.x, then.y, then.z, 90.0F,
                 0.0F);
-        // While her deck is not loaded, Valkyrien Skies answers every movement packet with a move back to where the
+        // Until the client has loaded her, Valkyrien Skies answers every movement packet with a move back to where the
         // packet before it had them, and so does vanilla one it does not believe.
         Operation<Void> answered = arguments -> {
             move.run();

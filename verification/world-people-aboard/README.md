@@ -32,7 +32,7 @@ the ship is.
 | 19 | Turns a ship and has one player build into another and into a cow, and beside them. Again at 100 m/s, twenty times. |
 | 17 | Puts one crash pulse through the crew effects hook with a cow aboard and a cow outside. |
 | 12 | Sprints for 10 s at 0 and at 100 m/s, held by a field and not. |
-| 15 | At 100 m/s: drops an item, shoots an arrow, dies. Six times: logs out, has the ship flown 5 km away and rolled, logs in. Then logs out and in while she flies on at 3, 30 and 100 m/s, with a client that says nothing for two seconds. |
+| 15 | At 100 m/s: drops an item, shoots an arrow, dies. Six times: logs out, has the ship flown 5 km away and rolled, logs in. Then logs out and in while she flies on at 3, 30 and 100 m/s, with a client that needs three seconds to load her and answers every move meanwhile. |
 | 9 | Crosses down to the Overworld and back up to space, with a snow layer laid on the deck at every stage. |
 
 ## Client: `CrewObstacleTour.java.txt`
