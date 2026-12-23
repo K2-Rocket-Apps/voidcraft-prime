@@ -91,7 +91,7 @@
 -keep class dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.AssemblerAttributionMixin { *; }  # voidcraft.mixins.json
--keep class dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin { *; }  # voidcraft.unload-pace.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.MinecraftPlayerIdentityMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor { *; }  # voidcraft.mixins.json
