@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.application.gravity.CrewGravityService;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
@@ -122,22 +121,20 @@ class GravityGeneratorPowerIntegrationTest {
                 new BlockMutation.SetBlock(GRAVITY, GravityGeneratorTypes.GENERATOR_BLOCK));
         drainDiscovery();
         solvePower();
-        CrewGravityService crew = new CrewGravityService(world.state(), world.blocks(), gravity);
-        CrewGravityService.Verdict before = crew.judgeAt(world.handleOf(ship), DECK);
-        assertFalse(before.transientUnknown());
+        assertTrue(gravity.known(ship) && gravity.sourceAt(ship, DECK).isPresent());
 
         world.suspend(ship);
         world.reload(ship);
-        CrewGravityService.Verdict moved = crew.judgeAt(world.handleOf(ship), DECK);
-        assertTrue(moved.transientUnknown(), "moved, her power not worked out yet: " + moved);
+        assertTrue(gravity.sourceAt(ship, DECK).isEmpty(), "moved, and nothing serves her field yet");
+        assertFalse(gravity.known(ship), "moved, her power not worked out yet");
 
         solvePower();
-        assertEquals(before, crew.judgeAt(world.handleOf(ship), DECK));
+        assertTrue(gravity.known(ship) && gravity.sourceAt(ship, DECK).isPresent());
         commit(new BlockMutation.RemoveBlock(CONDUIT));
         drainDiscovery();
         solvePower();
-        assertEquals(CrewGravityService.Verdict.NO_FIELD, crew.judgeAt(world.handleOf(ship), DECK),
-                "a field that is really gone is told at once");
+        assertTrue(gravity.sourceAt(ship, DECK).isEmpty());
+        assertTrue(gravity.known(ship), "a field that is really gone is told at once");
     }
 
     private ComponentRecord generator() {

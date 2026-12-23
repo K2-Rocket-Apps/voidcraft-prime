@@ -133,6 +133,32 @@ class CrewGravityTest {
     }
 
     @Test
+    void aFieldWhosePowerIsNotWorkedOutYetIsNotKnownToBeGone() {
+        unpowered.add(generatorAt(GENERATOR).key());
+        boolean[] known = {false};
+        service = new CrewGravityService(world.state(), world.blocks(),
+                new ArtificialGravity(registry, new GravityPowerPort() {
+                    @Override
+                    public boolean powered(ShipKey owner, ComponentKey generator) {
+                        return !unpowered.contains(generator);
+                    }
+
+                    @Override
+                    public boolean known(ShipKey owner) {
+                        return known[0];
+                    }
+                }));
+        ModelPoint feet = new ModelPoint(10.5, 11, 8.5);
+
+        CrewGravityService.Verdict moved = service.judgeAt(handle(), feet);
+        assertTrue(moved.transientUnknown(), "a warp has just moved her: " + moved);
+        known[0] = true;
+        assertEquals(CrewGravityService.Verdict.NO_FIELD, service.judgeAt(handle(), feet), "her power really is off");
+        unpowered.clear();
+        assertTrue(service.judgeAt(handle(), feet).held());
+    }
+
+    @Test
     void aDestroyedGeneratorIsCoveredByARedundantOne() {
         ComponentRecord forward = generatorAt(GENERATOR);
         generatorAt(new BlockCell(40, 11, 8));
