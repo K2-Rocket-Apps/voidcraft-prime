@@ -17,8 +17,9 @@ public final class CrewGravityClientNetworking {
                     CrewGravityPacket.Payload payload = CrewGravityPacket.read(buf);
                     client.execute(() -> CrewGravityClient.onServerState(payload));
                 });
-        // A login starts from nothing, here and now, before the first packet of its own is handled. The task below may be
-        // lost: leaving by the menu empties the client's queue right after the connection closes (Minecraft.clearLevel).
+        // A login starts from nothing, here and now, before the first packet of its own is handled. The task below may
+        // be lost: leaving by the menu empties the client's queue right after the connection closes
+        // (Minecraft.clearLevel).
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> CrewGravityClient.reset());
         ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client) -> client.execute(CrewGravityClient::reset));

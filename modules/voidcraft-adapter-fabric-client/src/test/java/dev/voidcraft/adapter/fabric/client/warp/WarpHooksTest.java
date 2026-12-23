@@ -135,6 +135,9 @@ class WarpHooksTest {
     void theViewscreens() throws IOException {
         List<List<String>> ends = new ArrayList<>();
         for (Method method : ViewscreenRenderer.class.getDeclaredMethods()) {
+            if (method.getName().startsWith("$jacoco")) {
+                continue; // the coverage agent's, which the class file does not have
+            }
             List<String> calls = body(ViewscreenRenderer.class, method.getName());
             if (calls.contains("ViewscreenRenderTargets.finishFrame")) {
                 ends.add(calls);
