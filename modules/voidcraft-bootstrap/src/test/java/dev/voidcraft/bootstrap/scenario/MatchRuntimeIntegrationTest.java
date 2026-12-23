@@ -13,6 +13,7 @@ import dev.voidcraft.bootstrap.match.MatchResult;
 import dev.voidcraft.bootstrap.match.MatchRuntime;
 import dev.voidcraft.bootstrap.match.MatchSide;
 import dev.voidcraft.bootstrap.match.MatchState;
+import dev.voidcraft.bootstrap.match.ServerTickCost;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -78,10 +79,18 @@ class MatchRuntimeIntegrationTest {
         Rig(ScenarioHarness harness, FakeScenarioStage stage, MatchRuntime.Staging staging,
                 java.util.function.IntFunction<MatchDefinition> definitions,
                 dev.voidcraft.bootstrap.match.MatchArenaLedger.Store store, MatchArena arena) {
+            this(harness, stage, staging, definitions, store, arena, harness.systems);
+        }
+
+        /** A runtime whose scenarios see the harness through {@code systems}, so a test can watch what they do. */
+        Rig(ScenarioHarness harness, FakeScenarioStage stage, MatchRuntime.Staging staging,
+                java.util.function.IntFunction<MatchDefinition> definitions,
+                dev.voidcraft.bootstrap.match.MatchArenaLedger.Store store, MatchArena arena,
+                ScenarioSystems systems) {
             this.harness = harness;
             this.stage = stage == null ? new FakeScenarioStage(harness.world) : stage;
             this.ledgerStore = store;
-            runtime = new MatchRuntime(harness.systems, this.stage, people, arena, staging, definitions,
+            runtime = new MatchRuntime(systems, this.stage, people, arena, staging, definitions,
                     new dev.voidcraft.bootstrap.match.MatchArenaLedger(store), new HarnessShipRecords(harness));
             harness.match = runtime;
             people.join(ALICE, "survival");
@@ -127,14 +136,14 @@ class MatchRuntimeIntegrationTest {
         List<dev.voidcraft.model.match.MatchResults> records = new ArrayList<>();
         rig.runtime.resultsSink(records::add, count -> List.of());
         rig.start(OptionalInt.empty());
-        rig.runtime.recordWholeTick(1000);
+        rig.runtime.recordWholeTick(new ServerTickCost(1000, 0, 0));
         rig.until(MatchState.LIVE, 6_000);
 
         for (long nanos = 1; nanos <= 100; nanos++) {
-            rig.runtime.recordWholeTick(nanos);
+            rig.runtime.recordWholeTick(new ServerTickCost(nanos, 0, 0));
         }
         rig.runtime.abort("operator");
-        rig.runtime.recordWholeTick(2000);
+        rig.runtime.recordWholeTick(new ServerTickCost(2000, 0, 0));
         rig.until(MatchState.IDLE, 600);
 
         assertEquals(2, records.size(), "ended result and final archive");
