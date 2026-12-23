@@ -16,7 +16,7 @@ import org.joml.Quaterniondc;
  * and falls, at up to 2.7 blocks a tick, and the next thing that hurt them sent that to their client, which threw them
  * off the ship.
  *
- * <p>Server thread only; the port is set once by the composition root.
+ * <p>One instance per player. Server thread only; the port is set once by the composition root.
  */
 public final class HeldCrewTravel {
 
@@ -37,9 +37,6 @@ public final class HeldCrewTravel {
 
     private static volatile Function<ServerPlayer, Optional<Footing>> footings = player -> Optional.empty();
 
-    private HeldCrewTravel() {
-    }
-
     /** @param standing where a player a field holds stands, empty when none does */
     public static void standingAt(Function<ServerPlayer, Optional<Footing>> standing) {
         footings = Objects.requireNonNull(standing, "standing");
@@ -49,7 +46,7 @@ public final class HeldCrewTravel {
      * @param player a player on the server
      * @return true when a field holds them and this was their tick, so vanilla's must not run
      */
-    public static boolean travel(ServerPlayer player) {
+    public boolean travel(ServerPlayer player) {
         Optional<Footing> footing = footings.apply(player);
         footing.ifPresent(at ->
                 player.setDeltaMovement(HeldCrewMotion.after(player.getDeltaMovement(), at.attitude())));
