@@ -1,10 +1,12 @@
 package dev.voidcraft.bootstrap.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +98,28 @@ final class MixinStage {
             }
         }
         throw new AssertionError(mixin.name + " has no " + handler);
+    }
+
+    /**
+     * Calls a method of the target as the game does: through what the mixin wraps it in, if it does.
+     *
+     * @param method the method's name, or its name and descriptor
+     * @param config the configuration the mixin is listed in
+     * @param target what the target's own method does here
+     * @param arguments what it is called with
+     * @return what comes of it
+     */
+    Object call(String method, String config, Operation<?> target, Object... arguments) {
+        for (MethodNode handler : mixin.methods) {
+            AnnotationNode wraps = annotation(handler.visibleAnnotations, "WrapMethod");
+            if (wraps != null && ((List<?>) value(wraps, "method")).contains(method)) {
+                placed(handler.name, config);
+                Object[] passed = Arrays.copyOf(arguments, arguments.length + 1);
+                passed[arguments.length] = target;
+                return run(handler.name, passed);
+            }
+        }
+        return target.call(arguments);
     }
 
     /** The callback Mixin would pass a handler, as cancellable as its annotation says. */

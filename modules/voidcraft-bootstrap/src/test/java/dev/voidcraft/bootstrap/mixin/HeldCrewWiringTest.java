@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.voidcraft.adapter.fabric.appearance.VanillaRegistries;
+import dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves;
 import dev.voidcraft.adapter.fabric.gravity.CrewTravel;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -65,6 +66,7 @@ class HeldCrewWiringTest {
     @AfterEach
     void nobodyCarried() {
         CrewTravel.carriedBy(player -> Optional.empty());
+        CrewGravityServerMoves.clear();
     }
 
     private static MixinStage stage(String mixin, Class<?> on) {
@@ -199,6 +201,40 @@ class HeldCrewWiringTest {
         feet[0] = feet[0].add(0, 0, 0.25);
         stage.run(hook, walker, 1.5, 0.0, 0.25, check);
         assertEquals(List.of(walker, 0.0, 0.0, 0.25), counted.get(1));
+    }
+
+    @Test
+    void aCorrectionSendsThemToWhereTheirShipHasThemNow() throws ReflectiveOperationException {
+        ServerPlayer player = MixinStage.unmade(ServerPlayer.class);
+        MinecraftServer server = MixinStage.unmade(MinecraftServer.class);
+        MixinStage.set(server, "serverThread", Thread.currentThread());
+        MixinStage.set(player, "server", server);
+        // Half a second of flight at 30 m/s since the packet the server is answering was sent.
+        Vec3 then = new Vec3(150_136, 110.5, 4_200);
+        Vec3 now = new Vec3(150_151, 110.5, 4_200);
+        List<Vec3> sent = new ArrayList<>();
+        Operation<Void> teleport = arguments -> {
+            sent.add(new Vec3((double) arguments[0], (double) arguments[1], (double) arguments[2]));
+            return null;
+        };
+        MixinStage stage = stage(FABRIC + "mixin.ServerGamePacketListenerGravityMixin",
+                Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl")).with("player", player);
+        Runnable move = () -> stage.call("teleport(DDDFF)V", GRAVITY_CONFIG, teleport, then.x, then.y, then.z, 90.0F,
+                0.0F);
+        // While her deck is not loaded, Valkyrien Skies answers every movement packet with a move back to where the
+        // packet before it had them, and so does vanilla one it does not believe.
+        Operation<Void> answered = arguments -> {
+            move.run();
+            return null;
+        };
+        CrewGravityServerMoves.standingAt(one -> one == player ? Optional.of(now) : Optional.empty());
+        stage.call("handleMovePlayer", GRAVITY_CONFIG, answered, (Object) null);
+        assertEquals(List.of(now), sent, "carried by a ship");
+        move.run();
+        assertEquals(List.of(now, then), sent, "a command, a moment later: where it says");
+        CrewGravityServerMoves.standingAt(one -> Optional.empty());
+        stage.call("handleMovePlayer", GRAVITY_CONFIG, answered, (Object) null);
+        assertEquals(List.of(now, then, then), sent, "on their own feet in the world");
     }
 
     @Test
