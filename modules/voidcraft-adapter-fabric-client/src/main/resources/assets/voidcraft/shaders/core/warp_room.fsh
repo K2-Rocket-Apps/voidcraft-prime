@@ -84,7 +84,7 @@ void main() {
     // In linear light, and laid over what is there so that nothing is pushed past white.
     vec3 own = pow(colour.rgb, vec3(2.2));
     float most = max(own.r, max(own.g, own.b));
-    vec3 added = own * glow * (1.0 - 0.7 * smoothstep(0.35, 0.9, most)) + glow * 0.004;
+    vec3 added = own * glow * (1.0 - 0.7 * smoothstep(0.35, 0.9, most));
     added /= 1.0 + 0.6 * max(added.r, max(added.g, added.b));
     fragColor = vec4(pow(own + added * (1.0 - own), vec3(1.0 / 2.2)), colour.a);
 }
