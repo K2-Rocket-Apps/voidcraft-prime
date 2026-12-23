@@ -89,6 +89,20 @@ class ChunkUnloadPaceTest {
     }
 
     @Test
+    @DisplayName("2,000 chunks still being made and finished ones behind them, on a server that is always late: the"
+            + " finished ones are saved as if they were alone")
+    void chunksStillBeingMadeDoNotStopTheOthers() {
+        Unloads alone = new Unloads();
+        unloads.beingMade(2_000);
+        for (int tick = 0; tick < 1_000; tick++) {
+            late(tick == 0 ? 10_000 : 0);
+            alone.tick(tick == 0 ? 10_000 : 0, 0);
+            assertEquals(alone.saved, unloads.saved, "saved by late tick " + tick);
+        }
+        assertTrue(worst <= 50, "chunks saved in one late tick: " + worst);
+    }
+
+    @Test
     @DisplayName("a server that is always behind saves what waits in the end, and faster the more there is")
     void anOverloadedServerStillSaves() {
         late(10_000);
@@ -131,6 +145,11 @@ class ChunkUnloadPaceTest {
         /** Chunks that wait for their save; {@code pendingUnloads}. One that is wanted back leaves its save behind. */
         private int chunks;
         private int saved;
+
+        /** So many chunks that are still being made have been taken up. Such a chunk has no save till it is made. */
+        private void beingMade(int count) {
+            chunks += count;
+        }
 
         /** Somebody wants the last so many chunks back that were queued. */
         private void wantedBack(int count) {

@@ -4,9 +4,34 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.mojang.datafixers.DataFixer;
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.stream.StreamSupport;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.server.level.ChunkHolder;
+import net.minecraft.server.level.ChunkMap;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.profiling.InactiveProfiler;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -18,7 +43,10 @@ import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
-/** What {@code ChunkMapUnloadPaceMixin} takes for granted about the game's {@code ChunkMap.processUnloads}. */
+/**
+ * What {@code ChunkMapUnloadPaceMixin} takes for granted about the game's {@code ChunkMap.processUnloads}, and what
+ * the two do together: the tests marked {@link InTheGame} run the real method with the mixin in it.
+ */
 class ChunkMapUnloadPaceContractTest {
 
     @Test
@@ -47,6 +75,140 @@ class ChunkMapUnloadPaceContractTest {
         assertEquals(ChunkUnloadPace.MOST_WAITING, ((IntInsnNode) max.getPrevious().getPrevious()).operand);
         assertTrue(max.getPrevious().getPrevious().getPrevious() instanceof MethodInsnNode size
                 && size.name.equals("size") && ((FieldInsnNode) size.getPrevious()).name.equals("unloadQueue"));
+    }
+
+    @InTheGame
+    @DisplayName("2,000 chunks that are still being made do not keep the finished ones behind them from being saved")
+    void chunksStillBeingMadeTakeNoRoom() throws Exception {
+        Chunks chunks = new Chunks();
+        List<CompletableFuture<ChunkAccess>> beingMade = new ArrayList<>();
+        for (int i = 0; i < 2_000; i++) {
+            beingMade.add(new CompletableFuture<>());
+            chunks.letGoOf(i, beingMade.get(i));
+        }
+        chunks.tick(IN_TIME);
+        assertEquals(2_000, chunks.takenUp().size(), "they are taken up, and wait till they are made");
+        for (int i = 2_000; i < 5_000; i++) {
+            chunks.letGoOf(i, finished());
+        }
+        for (int tick = 0; tick < 10; tick++) {
+            chunks.tick(IN_TIME);
+        }
+        assertEquals(0, chunks.toDrop().size(), "finished chunks not taken up in ten ticks with all the time they need");
+        assertEquals(2_000, chunks.takenUp().size(), "only those still being made are left");
+
+        beingMade.forEach(each -> each.complete(null));
+        chunks.tick(IN_TIME);
+        assertEquals(0, chunks.left(), "and they are saved once they are made");
+    }
+
+    @InTheGame
+    @DisplayName("a late tick saves a small share of what waits, and leaves no more than 2,000 saves in the queue")
+    void aLateTickSavesASmallShare() throws Exception {
+        Chunks chunks = new Chunks();
+        for (int i = 0; i < 4_000; i++) {
+            chunks.letGoOf(i, finished());
+        }
+        for (int tick = 0; tick < 100; tick++) {
+            int before = chunks.left();
+            chunks.tick(LATE);
+            int saved = before - chunks.left();
+            assertTrue(saved > 0 && saved <= 20, "saved in late tick " + tick + ": " + saved);
+            assertTrue(chunks.saves().size() <= ChunkUnloadPace.MOST_WAITING, "saves: " + chunks.saves().size());
+        }
+    }
+
+    private static final BooleanSupplier IN_TIME = () -> true;
+    private static final BooleanSupplier LATE = () -> false;
+
+    /** A chunk that is made. There is nothing in it, so saving it writes nothing. */
+    private static CompletableFuture<ChunkAccess> finished() {
+        return CompletableFuture.completedFuture(null);
+    }
+
+    /** Where the chunk with this number is: they lie about as those of a hundred ships do. */
+    private static long at(int chunk) {
+        return ChunkPos.asLong(chunk % 100 * 1_000 + chunk / 100 % 47, chunk / 4_700);
+    }
+
+    /**
+     * The game's own chunk map. Its constructor asks for a whole world, so this is made without, and what unloading
+     * chunks needs of it is put in here.
+     */
+    private static final class Chunks {
+        private final ChunkMap map = without(ChunkMap.class);
+        private final Path folder = Files.createTempDirectory("chunks");
+
+        static {
+            SharedConstants.tryDetectVersion();
+            Bootstrap.bootStrap();
+        }
+
+        private Chunks() throws Exception {
+            ServerLevel level = without(ServerLevel.class);
+            field(Level.class, "profiler").set(level, (Supplier<?>) () -> InactiveProfiler.INSTANCE);
+            set("level", level);
+            set("poiManager", new PoiManager(folder, (DataFixer) null, false, RegistryAccess.EMPTY,
+                    LevelHeightAccessor.create(0, 256)));
+            set("toDrop", new LongOpenHashSet());
+            set("updatingChunkMap", new Long2ObjectLinkedOpenHashMap<>());
+            set("visibleChunkMap", new Long2ObjectLinkedOpenHashMap<>());
+            set("pendingUnloads", new Long2ObjectLinkedOpenHashMap<>());
+            set("unloadQueue", new ConcurrentLinkedQueue<>());
+        }
+
+        /** The last ticket on a chunk is gone. */
+        private void letGoOf(int chunk, CompletableFuture<ChunkAccess> made) throws ReflectiveOperationException {
+            ChunkHolder holder = without(ChunkHolder.class);
+            field(ChunkHolder.class, "chunkToSave").set(holder, made);
+            this.<Long2ObjectLinkedOpenHashMap<ChunkHolder>>get("updatingChunkMap").put(at(chunk), holder);
+            toDrop().add(at(chunk));
+        }
+
+        private void tick(BooleanSupplier hasMoreTime) throws ReflectiveOperationException {
+            var tick = ChunkMap.class.getDeclaredMethod("tick", BooleanSupplier.class);
+            tick.setAccessible(true);
+            tick.invoke(map, hasMoreTime);
+        }
+
+        /** Chunks nobody holds that have not been taken up yet. */
+        private LongSet toDrop() throws ReflectiveOperationException {
+            return get("toDrop");
+        }
+
+        /** Chunks that were taken up and are not saved yet. */
+        private Long2ObjectLinkedOpenHashMap<ChunkHolder> takenUp() throws ReflectiveOperationException {
+            return get("pendingUnloads");
+        }
+
+        private Queue<Runnable> saves() throws ReflectiveOperationException {
+            return get("unloadQueue");
+        }
+
+        private int left() throws ReflectiveOperationException {
+            return toDrop().size() + takenUp().size();
+        }
+
+        @SuppressWarnings("unchecked")
+        private <T> T get(String name) throws ReflectiveOperationException {
+            return (T) field(ChunkMap.class, name).get(map);
+        }
+
+        private void set(String name, Object value) throws ReflectiveOperationException {
+            field(ChunkMap.class, name).set(map, value);
+        }
+
+        private static Field field(Class<?> type, String name) throws ReflectiveOperationException {
+            Field field = type.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        }
+
+        @SuppressWarnings("unchecked")
+        private static <T> T without(Class<T> type) throws ReflectiveOperationException {
+            Object unsafe = field(Class.forName("sun.misc.Unsafe"), "theUnsafe").get(null);
+            return (T) unsafe.getClass().getMethod("allocateInstance", Class.class).invoke(unsafe, type);
+        }
     }
 
     private static MethodInsnNode only(MethodNode method, String owner, String name) {
