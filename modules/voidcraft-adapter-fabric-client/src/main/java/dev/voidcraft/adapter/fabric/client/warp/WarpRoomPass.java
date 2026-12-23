@@ -50,7 +50,7 @@ final class WarpRoomPass {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-client");
     /** How strongly the bore lights a wall at a window, beside the wall's own colour in full light. */
-    private static final float GAIN = 2.3f;
+    private static final float GAIN = 2.6f;
     /** The lamp light a room is taken to have, to undo the light map's sinking when the wall's colour is asked. */
     private static final int LAMPS = 5;
 

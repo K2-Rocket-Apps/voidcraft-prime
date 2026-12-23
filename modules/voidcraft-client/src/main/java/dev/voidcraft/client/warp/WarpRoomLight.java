@@ -9,7 +9,7 @@ public final class WarpRoomLight {
 
     /** How much of the room's own light goes at full hold: with no lamp near, and right under one. */
     private static final float UNLIT = .72f;
-    private static final float LAMPLIT = .46f;
+    private static final float LAMPLIT = .60f;
     /** How far what is left leans to the bore's own colour. */
     private static final float LEAN = .30f;
     /** The hold a charge reaches: the lights sink a little as the walls are placed, and fail in the spin-up. */

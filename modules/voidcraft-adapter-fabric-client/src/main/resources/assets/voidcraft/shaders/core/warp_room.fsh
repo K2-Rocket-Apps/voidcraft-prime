@@ -77,7 +77,7 @@ void main() {
     // From a window or a screen ahead: floors and desk tops take most of it, ceilings and side walls little, and what
     // faces aft next to nothing. Outside there is no nearer or further, only which way the plate faces.
     float open = smoothstep(0.90, 1.0, light.g);
-    float lies = 0.55 + max(0.95 * n.y, -0.15 * n.y) + 0.6 * max(n.z, 0.0) - 0.35 * max(-n.z, 0.0);
+    float lies = 0.42 + 1.1 * max(n.y, 0.0) - 0.28 * max(-n.y, 0.0) + 0.6 * max(n.z, 0.0) - 0.30 * max(-n.z, 0.0);
     facing.r = mix(facing.r * lies, 0.18 + max(n.z, 0.0), open);
     facing.g = mix(facing.g, 0.75 + 0.25 * (1.0 - abs(n.z)), open);
     vec3 glow = (uAhead * light.r * facing.r + uAbeam * light.g * facing.g) * uGain * (1.0 - 0.5 * open);
