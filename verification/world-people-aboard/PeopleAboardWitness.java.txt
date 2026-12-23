@@ -626,6 +626,9 @@ public final class PeopleAboardWitness implements ModInitializer {
         }
         judge("15", "who-logged-out-aboard-comes-back-to-their-place", worst[0] < 0.5,
                 "%.2f blocks from it at worst in 6 times, she flew 5 km and rolled meanwhile", worst[0]);
+        for (int speed : new int[] {3, 30, 100}) {
+            back = comeBackWhileSheFlies(hull, back, speed);
+        }
         Crew last = back;
         on(() -> {
             last.player.getInventory().clearContent();
@@ -650,6 +653,49 @@ public final class PeopleAboardWitness implements ModInitializer {
         });
         leave(last);
         on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d()));
+    }
+
+    /** Logs one of the crew out and in again while she flies on. Their client is slow: two seconds to say a word. */
+    private Crew comeBackWhileSheFlies(Hull hull, Crew leaves, int speed) throws Exception {
+        on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d(speed, 0, 0)));
+        waitTicks(20);
+        Vector3d left = on(() -> {
+            Vector3d feet = new Vector3d(leaves.feet);
+            leaveNow(leaves);
+            return feet;
+        });
+        waitTicks(40);
+        Crew back = join("Sailor");
+        double[] behind = new double[1];
+        int[] loose = new int[1];
+        for (int tick = 0; tick < 100; tick++) {
+            if (tick == 40) {
+                on(() -> {
+                    back.listen();
+                    return null;
+                });
+            } else if (tick == 60) {
+                on(() -> {
+                    back.stand(hull, left, true);
+                    return null;
+                });
+            }
+            waitTicks(1);
+            on(() -> {
+                Vector3d eyes = hull.ship().getWorldToShip().transformPosition(new Vector3d(back.player.getX(),
+                        back.player.getEyeY(), back.player.getZ()));
+                behind[0] = Math.max(behind[0],
+                        eyes.sub(0, back.player.getEyeHeight(), 0).distance(hull.yard(new Vector3d(left))));
+                loose[0] += gravity.holding(back.player.getUUID()).isEmpty() ? 1 : 0;
+                return null;
+            });
+        }
+        double flown = on(hull::speed);
+        judge("15", "who-logs-in-while-she-flies-at-" + speed + "-stays-with-her",
+                behind[0] < 1 && loose[0] == 0 && flown > 0.8 * speed,
+                "%.2f blocks from their place at worst in 5 s, not held for %d ticks, she makes %.1f m/s", behind[0],
+                loose[0], flown);
+        return back;
     }
 
     // ---- 9: a block changed during a crossing --------------------------------------------------------------------
@@ -971,19 +1017,28 @@ public final class PeopleAboardWitness implements ModInitializer {
                 player.setGameMode(GameType.SURVIVAL);
                 player.teleportTo(aboard.level(), world.x, world.y, world.z, 0, 0);
                 if (inField) {
-                    ServerboundCustomPayloadPacket listens = new ServerboundCustomPayloadPacket(
-                            new ResourceLocation("minecraft", "register"), new FriendlyByteBuf(Unpooled.wrappedBuffer(
-                                    "voidcraft:crew_gravity".getBytes(StandardCharsets.US_ASCII))));
-                    player.connection.handleCustomPayload(listens);
+                    listen();
                 }
-                // What a client says once it has loaded a ship: until then the server refuses its moves beside her.
-                ((PlayerKnownShipsDuck) player).vs_addKnownShip(aboard.engine);
-                feet = new Vector3d(at);
-                held = inField;
-                seen.clear();
-                hull = aboard;
+                stand(aboard, at, inField);
                 return null;
             });
+        }
+
+        /** What a client says once it runs Voidcraft's channels. */
+        void listen() {
+            player.connection.handleCustomPayload(new ServerboundCustomPayloadPacket(
+                    new ResourceLocation("minecraft", "register"), new FriendlyByteBuf(Unpooled.wrappedBuffer(
+                            "voidcraft:crew_gravity".getBytes(StandardCharsets.US_ASCII)))));
+        }
+
+        /** From now on they stand there and say so every tick. */
+        void stand(Hull aboard, Vector3d at, boolean inField) {
+            // What a client says once it has loaded a ship: until then the server refuses its moves beside her.
+            ((PlayerKnownShipsDuck) player).vs_addKnownShip(aboard.engine);
+            feet = new Vector3d(at);
+            held = inField;
+            seen.clear();
+            hull = aboard;
         }
     }
 

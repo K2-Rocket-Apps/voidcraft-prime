@@ -6,8 +6,8 @@ when they die and where they log in again, mobs in a crash, blocks built into so
 and Mars, and a snow layer laid on a ship at every stage of a planet crossing.
 
 ``client`` starts one real client with its own world under Xvfb and ``CrewObstacleTour``: a player her gravity holds
-walks into a boulder, another ship and a boat, and over honey, soul sand, slime and a cobweb. ``--largest-ship`` ends it
-aboard the USS Cosco, to time one held player's step there.
+walks into a boulder, another ship and a boat, and over honey, soul sand, slime and a cobweb, and is hurt on a ship on
+her side and upside down. ``--largest-ship`` ends it aboard the USS Cosco, to time one held player's step there.
 
 The harnesses are copied into the source tree for the run and taken out again. Run nothing else under Gradle here
 meanwhile. PASS or FAIL per line; the run counts only when this exits 0.
@@ -35,7 +35,7 @@ WITNESS = ROOT / "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootst
 TOUR = CLIENT / "gravity/CrewObstacleTour.java"
 WORLD = "people-aboard"
 SERVER_CASES = ("14", "10", "19", "17", "12", "15", "9")
-CLIENT_CASES = ("boulder", "ship", "boat", "effects", "cost")
+CLIENT_CASES = ("boulder", "ship", "boat", "effects", "hurt", "cost")
 
 
 def replace_once(text: str, old: str, new: str) -> str:

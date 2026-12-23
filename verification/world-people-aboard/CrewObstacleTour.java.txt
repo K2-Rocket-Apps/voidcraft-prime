@@ -134,6 +134,7 @@ public final class CrewObstacleTour {
             attempt("ship", () -> otherShip(client, hull));
             attempt("boat", () -> boat(client, hull));
             attempt("effects", () -> effects(client, hull));
+            attempt("hurt", () -> hurt(client, hull));
             attempt("cost", () -> {
                 put(client, hull, new Vector3d(0.5, 1, 0.5));
                 cost(client, "a small deck");
@@ -354,6 +355,53 @@ public final class CrewObstacleTour {
             top = Math.max(top, height - least);
         }
         return top;
+    }
+
+    // ---- what hurts them -------------------------------------------------------------------------------------------
+
+    /** On her side and upside down: a blow leaves them where they stand, and a deck of magma burns them. */
+    private static void hurt(Minecraft client, PeopleAboardWitness.Hull hull) throws Exception {
+        for (String piece : List.of("head space_helmet", "chest space_suit{\"voidcraft:air_ticks\":6000}",
+                "legs space_leggings", "feet space_boots")) {
+            command(client, "item replace entity @s armor." + piece.replace(" ", " with voidcraft:"));
+        }
+        for (int roll : new int[] {75, 180}) {
+            rig.on(() -> hull.place(hull.home, new Quaterniond().rotateZ(Math.toRadians(roll)), new Vector3d()));
+            waitTicks(40);
+            hurtBy(client, hull, "a-blow-at-roll-" + roll, new Vector3d(0.5, 1, 0.5),
+                    "damage @s 1 minecraft:generic");
+            lane(hull, 0, Blocks.MAGMA_BLOCK.defaultBlockState());
+            hurtBy(client, hull, "magma-at-roll-" + roll, new Vector3d(3.5, 1, 0.5), "me stands on it");
+            lane(hull, 0, Blocks.IRON_BLOCK.defaultBlockState());
+        }
+        rig.on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d()));
+        waitTicks(40);
+    }
+
+    /** They must lose health in three seconds, and be held and in their place at each tick of them. */
+    private static void hurtBy(Minecraft client, PeopleAboardWitness.Hull hull, String name, Vector3d from,
+            String order) throws Exception {
+        put(client, hull, from);
+        command(client, "effect give @s minecraft:instant_health 1 5 true");
+        waitTicks(10);
+        command(client, "gamemode survival");
+        waitTicks(4);
+        float before = client.submit(() -> client.player.getHealth()).get();
+        double[] far = new double[1];
+        float[] least = new float[] {before};
+        int[] loose = new int[1];
+        eachTick = () -> {
+            least[0] = Math.min(least[0], client.player.getHealth());
+            far[0] = Math.max(far[0], local(hull).distance(from));
+            loose[0] += CrewGravityClient.status().isEmpty() ? 1 : 0;
+        };
+        command(client, order);
+        waitTicks(60);
+        eachTick = () -> { };
+        command(client, "gamemode creative");
+        judge(name + "-hurts-and-does-not-throw-them", least[0] < before && loose[0] == 0 && far[0] < 0.5,
+                "health %.1f, %.1f at least; %.2f blocks from their place at worst; not held for %d ticks", before,
+                least[0], far[0], loose[0]);
     }
 
     // ---- what it costs ----------------------------------------------------------------------------------------------
