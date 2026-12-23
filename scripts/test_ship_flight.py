@@ -1041,6 +1041,20 @@ class TheRecorder(unittest.TestCase):
         flown, = flight.read_log(server.lines)
         self.assertGreater(min(sample.y for samples in flown.legs.values() for sample in samples), ground + 10)
 
+    def test_a_ship_that_sinks_is_nowhere_near_the_ground_at_any_time(self):
+        # Live: a Strake that began her last turn 200 m up lost all of it while she was brought to rest from that turn,
+        # and hit the ground. She had begun another 43 m up, because she was not yet known to sink, and lost 35 m.
+        record = load("ship-flight-baseline")
+        ship = Ship(env="ATMOSPHERE", lift=2.0, sinks={"pitchup": 7.0, "rollright": 40.0})
+        server, ground = FakeServer([ship]), ship.at[1]
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            record.fly(server, [record.identify(server, record.Subject("strake", "ATMOSPHERE", 1))], 1, COMMIT, MODULES)
+        flown, = flight.read_log(server.lines)
+        begun = {leg: round(flown.legs[leg][0].y - ground) for leg in ("pitch_down", "roll_right")}
+        lowest = round(min(sample.y for sample in flown.legs["roll_right_stop"]) - ground)
+        self.assertEqual((True, True), (begun["pitch_down"] > 100, lowest > 30), (begun, lowest))
+
     def test_a_ship_waiting_for_her_turn_is_in_nobody_elses_leg(self):
         first, second = Ship(engine=7), Ship("strake", engine=9)
         lines = [line for ship in (first, second) for line in fly(ship) if "FLIGHTBASE SHIP" in line]
