@@ -4,7 +4,8 @@
     python3 scripts/ship-flight-compare.py <baseline.json> <recording.json>
     python3 scripts/ship-flight-compare.py <baseline folder> <recording folder>
 
-Exits 0 when every ship matches, 1 when any differs, and 2 when a recording cannot be read or is missing.
+Exits 0 when every ship matches, 1 when any differs, and 2 when a recording cannot be read or is missing, or when the
+baseline has a ship in only one dimension.
 """
 import pathlib
 import sys
@@ -31,6 +32,9 @@ def main(arguments):
         for base, other in pairs(*map(pathlib.Path, arguments)):
             try:
                 ours = flight.load(base)
+                for env in flight.ENVIRONMENTS.values():
+                    if env not in ours["environments"]:
+                        raise flight.BadRecording(f"{ours['ship']} was not recorded in {env}, so she cannot be judged")
                 found = flight.compare(ours, flight.load(other))
             except flight.BadRecording as bad:
                 print(f"UNUSABLE {bad}")
