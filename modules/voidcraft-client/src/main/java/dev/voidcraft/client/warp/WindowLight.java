@@ -50,6 +50,8 @@ public final class WindowLight {
     /** How far the viewer may get from the middle before the volume follows. */
     private static final int STRAY = 8;
     private static final int STRAY_UP = 4;
+    /** How far from her the viewer may be and still be looked for: a chase view stands off, a jump throws further. */
+    private static final int ABOUT_HER = 512;
     /** What a wall gives back of the light on it. */
     private static final float WALL = .45f;
     /** What is left of the light after each cell. */
@@ -84,7 +86,8 @@ public final class WindowLight {
     private int resting;
 
     /**
-     * One tick's work for a viewer who is somewhere about her.
+     * One tick's work for a viewer who is somewhere about her. For a tick after a jump her hull is at the new place
+     * and the view still at the old one, millions of blocks off her: that tick does nothing.
      *
      * @param cells her blocks
      * @param hull the box her blocks fill
@@ -94,7 +97,10 @@ public final class WindowLight {
      * @return whether a new volume was finished in this step
      */
     public boolean step(Cells cells, BlockRegion hull, double x, double y, double z) {
-        return step(cells, (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        boolean here = x > hull.min().x() - ABOUT_HER && x < hull.max().x() + ABOUT_HER
+                && y > hull.min().y() - ABOUT_HER && y < hull.max().y() + ABOUT_HER
+                && z > hull.min().z() - ABOUT_HER && z < hull.max().z() + ABOUT_HER;
+        return here && step(cells, (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
     }
 
     /**

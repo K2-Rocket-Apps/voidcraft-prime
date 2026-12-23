@@ -95,13 +95,13 @@ final class WarpRoomPass {
             level = client.level;
         }
         Matrix4dc hull = VsClientShipTransforms.renderShipToWorld(level, ship).orElse(null);
-        if (hull == null) {
+        BlockRegion extent = VsClientShipTransforms.blockExtent(level, ship).orElse(null);
+        if (hull == null || extent == null) {
             return;
         }
         Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
         CELLS.set(hull).invert().transformPosition(EYE.set(camera.x, camera.y, camera.z));
-        if (LIGHT.step(WarpRoomPass::kind, (int) Math.floor(EYE.x), (int) Math.floor(EYE.y),
-                (int) Math.floor(EYE.z))) {
+        if (LIGHT.step(WarpRoomPass::kind, extent, EYE.x, EYE.y, EYE.z)) {
             uploaded = false;
         }
     }
