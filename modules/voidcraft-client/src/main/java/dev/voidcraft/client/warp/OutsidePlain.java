@@ -30,6 +30,15 @@ public final class OutsidePlain {
         return shaderPack ? 1 : 0;
     }
 
+    /**
+     * Whether a block writes how deep it is. A shader pack lays its fog over everything that does, and past the view
+     * distance that is all fog; what writes nothing it leaves alone, as it does the light. Then the farthest block has
+     * to be drawn first ({@link FarFirst}).
+     */
+    public static boolean blockDepth(boolean shaderPack) {
+        return true;
+    }
+
     /** How many squares of light one front has: two fronts, the door, the shot and the glares keep within 240 faces. */
     private static final int CHIPS = 60;
 
