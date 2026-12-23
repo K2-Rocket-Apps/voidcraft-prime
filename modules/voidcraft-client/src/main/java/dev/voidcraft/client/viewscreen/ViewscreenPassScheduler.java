@@ -106,7 +106,7 @@ public final class ViewscreenPassScheduler {
      * is gone, so each is due at once, as a new lease's first is.
      */
     public void allDue() {
-        // Nothing yet: each picture waits its turn.
+        Arrays.fill(lastPass, NEVER);
     }
 
     /**
