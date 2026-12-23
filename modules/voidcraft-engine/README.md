@@ -19,10 +19,13 @@ bootstrap module that names it fails both architecture gates with `OWN_ENGINE_NO
 Bodies move and turn under forces, gravity, and air and water with a drag table. Their weight, centre and inertia follow
 the blocks that are left and what they carry. Hulls push each other and the ground, crush, tear and grind, and slow down
 by exactly what that costs: [how a contact works](../../docs/ship-engine-contact.md). A piece that breaks off flies on as
-a body of its own. Every block has a row in `MaterialTable`, in the versions `today`, `A`, `B` and `C`.
+a body of its own, or falls off as debris when it is small. Bodies that lie still rest, and wrecks in space coast. Each
+crash is solved by itself, on as many threads as the config says and with the same bits, and one that is too much work
+runs in slow motion. A crash can be saved in its middle. Every block has a row in `MaterialTable`, in the versions
+`today`, `A`, `B` and `C`.
 
-**Not there yet**, and coming in the next steps of issue #1049: no body rests or coasts, soil is not packed, fluids do
-nothing, shields and landing feet do not push, and all groups are solved one after the other.
+**Not there yet**, and coming in the next steps of issue #1049: fluids do nothing, shields and landing feet do not push,
+and long hulls do not snap.
 
 ## Packages
 

@@ -355,7 +355,7 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | The ground cells a body stands on, and steps since it last touched each | `Stands` | cells of the ground |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |
-| Wear and depth of ground cells, who did it, and how many cells above were packed into each | `RegionSolver` | cells of the ground, plain |
+| Wear and depth of ground cells, and who did it | `RegionSolver` | cells of the ground |
 | Which bodies the caller added or changed since the last step, and which blocks he took out | `EngineRegion` | plain |
 | What a body carries besides her blocks | `EngineBody.loads` | in her own axes |
 
@@ -387,4 +387,15 @@ the crash goes on to the same last bit as one that was never saved (`SavedCrashT
 - A new kind of push (a shield, a foot, a strut) is a patch with its own strength, or a holding one. Put it into the
   bowl of `PushSolve`; do not push a body a second time after the solve.
 - A new way to lose energy is a line of `EnergyLine`.
+- A step works on copies (`EngineBody.fork`, `LiveContact.copy`), and what all groups share is written in
+  `RegionSolver.outcome` only, after the last thing that can fail. So a step that fails leaves nothing behind. Ask the
+  caller's `GroundSource` and `OutsideForce` before that.
+- Groups are solved on several threads at once. `GroundSource`, `OutsideForce` and the tables have to stand that.
+- A body can end a step with time left (`EngineBody.left`), because the limits cut it short. Count seconds or finished
+  steps, not calls.
+- Never measure along the axes of the region how far a body goes or how big it is, or the crash depends on which way it
+  faces. `Reach.travel` takes the ship's own box.
+- Whatever pushes a body from afar has to keep it from coasting and wake it (`Coasts`).
+- What names a block has to hear when the block goes: broken (`Hooks.lost`), off with a piece (`Heirs`), off with debris
+  (`GroupStep.breakUp`), or taken by the caller.
 - Never order anything by a body's number, by a hash or by the time it was added.
