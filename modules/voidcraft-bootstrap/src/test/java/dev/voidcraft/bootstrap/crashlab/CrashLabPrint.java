@@ -50,7 +50,8 @@ public final class CrashLabPrint {
             text.append(String.format(Locale.ROOT, "%-19s %,9d %,10.0f %-13s %7s %7.2f %7.2f %-8s %6d %6d %6d %9s %9.1f"
                     + "  %s%n", name, ship.count(), keel.kilograms() / 1e3, water.floats() ? "yes" : "no, sinks",
                     water.floats() ? String.format(Locale.ROOT, "%.1f", water.draught()) : "-", keel.share(),
-                    keel.level() / (keel.kilograms() * LabKeel.GRAVITY), keel.carriesHer() ? "yes" : "no", LabFeet.needed(keel.kilograms(), 2),
+                    keel.level() / (keel.kilograms() * LabKeel.GRAVITY), keel.carriesHer() ? "yes" : "no",
+                    LabFeet.needed(keel.kilograms(), 2),
                     LabFeet.needed(keel.kilograms(), 4), LabFeet.needed(keel.kilograms(), 10),
                     soil.isPresent() ? String.format(Locale.ROOT, "%.1f", soil.getAsDouble()) : "no end",
                     Crashes.lift(name) / (keel.kilograms() * LabKeel.GRAVITY), afloat(water)));

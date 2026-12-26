@@ -392,7 +392,8 @@ class SavedCrashTest {
     @Test
     void aGroupThatWasTurnedAndShiftedEndsTheSame() {
         for (Case crash : cases().filter(one -> !one.name().contains("soil") && !one.name().contains("pile")
-                && !one.name().contains("rock") && !one.name().contains("stone") && !one.name().contains("crumbs")).toList()) {
+                && !one.name().contains("rock") && !one.name().contains("stone")
+                && !one.name().contains("crumbs")).toList()) {
             for (int save : crash.saves()) {
                 EngineRegion kept = crash.region();
                 for (int step = 0; step < save; step++) {

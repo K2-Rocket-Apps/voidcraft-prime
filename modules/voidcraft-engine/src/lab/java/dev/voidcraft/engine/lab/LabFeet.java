@@ -15,8 +15,8 @@ import java.util.OptionalDouble;
 
 /**
  * Landing feet for a ship that has none, or too few, so that she can be set down in the lab. A foot is one block of
- * landing gear that gives way by half a block. It stands one block below the lowest block of the ship, or three on soil,
- * and a leg of strategic armour joins it to her.
+ * landing gear that gives way by half a block. It stands one block below the lowest block of the ship, or three on
+ * soil, and a leg of strategic armour joins it to her.
  *
  * @param hull the ship with legs and feet
  * @param feet the feet, for the region
@@ -62,9 +62,9 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
     }
 
     /**
-     * The same on soil. Feet go into it, so she gets longer legs, and so many of them that by a hand sum she stops half a
-     * block above the ground or higher. Where there is no room for so many the legs get longer still: packed soil holds
-     * more.
+     * The same on soil. Feet go into it, so she gets longer legs, and so many of them that by a hand sum she stops half
+     * a block above the ground or higher. Where there is no room for so many the legs get longer still: packed soil
+     * holds more.
      */
     public static LabFeet onSoil(LabHull hull, MaterialTable table, double speed) {
         for (int leg = SOIL_LEG;; leg++) {
