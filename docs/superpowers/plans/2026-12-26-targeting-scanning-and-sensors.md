@@ -5,6 +5,12 @@
   Star Trek ("target their shields", "target their engines"), and the console should feel like futuristic tactical
   targeting. Section 3.4 is now that design, section 3.6 is its UI, and ENGAGE ALL no longer needs a Science seat
   (question 6 is withdrawn). Science's mark stays as an extra for a crewed bridge.
+- **Revision 3 (2026-12-26):** the owner asked to target exactly the systems he picks (for example only the
+  thrusters), see them light up block by block on the hologram with everything else dark, pick them one by one or all
+  at once and keep firing on them until every one is gone; to pick and destroy one whole power network; to see
+  everything a deep scan can see, power networks included, and how far it reached; and to mark a whole ship for
+  destruction until every block is gone. That is the new section 3.8, with changes to 3.4, 4.4, 5, 7.2, 9 and 10.
+  Three of these touch existing rules; section 3.8.7 says which, and questions Q6 and Q7 ask about them.
 - **Date:** 2026-12-26
 - **Owner's request:** better ship targeting, scanning and sensors, built on the systems that exist, with no rule the
   owner already set changed and nothing outside the game rules. The trigger: an Endeavour on ENGAGE ALL circles an
@@ -223,10 +229,11 @@ are in. The design keeps every mechanism ADR-0039 built; it adds one disclosure 
   - `PROPULSION`: engines and thrusters;
   - `POWER`: generators, reactor cores and power storage (`POWER_PLANT`, `POWER_STORAGE`, 4.3), never conduit;
   - `SENSORS`: sensor arrays.
-- **What Tactical is still not told.** Everything else stays Science's under the matrix as it is: the shield frequency
-  and per-face charges, the exact reactor output and power topology, crew count and life signs, point defense, EWAR,
-  life support, doors, and every non-core component. A gunner knows what to shoot; the science officer knows how the
-  ship works.
+- **What Tactical is still not told.** The shield frequency and per-face charges, the exact reactor output, crew
+  count and life signs, and the non-targetable components (doors, life support, point defense, EWAR) stay Science's
+  under the matrix as it is. Since revision 3, Tactical **is** told the target's power networks, so that it can pick
+  one and destroy it (3.8.3); that is part of the same ADR-0039 D7 amendment. Whether Tactical should see everything
+  else Science sees too is question Q7.
 - **When.** At `DEEP`, as every subsystem fact is. On a big hull it is per region (4.2): a gunner can target the shield
   generators the ship's survey array has analysed, and is told "not yet scanned" for the rest. The knowledge ages as
   any analysis does (ADR-0039 D6). A system destroyed since the scan is still shown until a rescan, and a shot at it
@@ -320,6 +327,160 @@ Tactical read names the mark but not its class.
   number). After: armour breached at the laid point and components on the far side of it damaged. Then the same with
   shields raised: one face collapses before another is touched.
 
+### 3.8 Picking exactly what to destroy (revision 3)
+
+The owner's words, from a voice call: "let's say I just want thrusters off. I can just target those. The blocks light
+up in the hologram. Everything else stays off. They're detailed. I can select each one, select all, and they all go.
+Just those until those are destroyed everywhere. I can destroy a whole power network. I can choose one. [...] If I
+detailed scan, I want what scanners can scan: power networks, how deeply, everything. [...] It can just mark the ship
+for destruction. It keeps going until every block is gone."
+
+#### 3.8.1 A target set, not one aim point
+
+A designation's aim (3.1) becomes a **target set**: what the guns are allowed to hit on that ship, and nothing else.
+
+- **What can go in it:**
+  - **one entry**: one disclosed component, picked on the hologram (a thruster, a shield generator, a reactor);
+  - **several entries**, picked one by one (click to add, click again to remove);
+  - **a whole system class**: "all thrusters", "all shield generators", and so on (`SYSTEM(class)` from 3.1);
+  - **a whole power network** (3.8.3);
+  - **a hull area** (3.2);
+  - **the whole ship** (3.8.5).
+- **"All" means all that are known, and stays up to date.** A class or a network is stored as a rule, not a list. On
+  every press the server re-reads it against the seat's latest analysis, so entries found by a later scan join it, and
+  entries a rescan shows destroyed drop out.
+- **"Destroyed everywhere" is what the scans say.** ADR-0039 D6 forbids a live feed of which component has just died:
+  a crew learns it by scanning again. So the set is finished when the latest analysis of every region that held an
+  entry reads every entry destroyed. A region nobody has rescanned still counts its entries as alive, and the console
+  says so: `THRUSTERS: 41 DESTROYED · 12 ALIVE · 30 NOT RESCANNED SINCE FIRING`. While fighting, the survey array
+  rescans whatever it sees (4.2), so the counts move as she goes.
+- **Bounded.** A seat holds one target set per designation: at most 64 hand-picked entries, plus at most four rules
+  (classes, networks or areas). It is cleared with the designation and the seat (ADR-0039 D10).
+- **Wire.** One new station command, `voidcraft:targeting.set_target_set` (WEAPONS, desired state), replaces the set as a
+  whole. Each entry is named by its disclosed `region:index`, each rule by its class, network index or region. The
+  server checks every entry against the seat's entitlement (3.4), with the one `SUBSYSTEM_UNAVAILABLE` refusal for any
+  failure. A set is stored only if every part of it resolves, as a designation is (ADR-0039 D9).
+
+#### 3.8.2 How the guns share out a set
+
+`WeaponBankPlanner.planSpread` (ADR-0106) already shares a press's guns over several targets. A target set gives it
+several **points on one target**, laid in the target's frame as 3.3 lays one point.
+
+- **Focus, then move on.** Armour is beaten only by repeated hits on the same cells (1.3). So by default every gun that
+  bears goes onto the same entry, the nearest one in view, until the analysis reads it destroyed or ten volleys in a row
+  cut nothing (5.1). Then they move to the next.
+- **SPREAD**, a key on the Target page, shares guns over every entry in view instead, as ADR-0106 shares them over ships.
+  It is the right choice against lightly built systems, and the wrong one against capital armour. The console says
+  which is set.
+- **Only the set.** A gun that bears on nothing in the set does not fire at that ship. It stays free for the other
+  ships the press names (ADR-0106's track list), so a spread press still fights the whole fleet.
+- **Bounded:** a press picks at most eight candidate points from the set, nearest first, and every point shares ADR-0093's
+  one fan-out of 96 traces.
+
+#### 3.8.3 Power networks
+
+A ship's power networks are real. The power topology (ADR-0012) keeps them in `NetworkIndex`, and the Cosco has two
+buses that never touch (`docs/uss-cosco.md`). So a network is a thing a crew can learn and destroy.
+
+- **What a deep scan tells.** For each network the analysis reached, the plan adds an entry under the existing
+  `POWER_TOPOLOGY` field. Today that field is only a count of nodes. Each entry gives an opaque network index for this
+  observer, its generators, its storage, its breakers, and its conduit, as cells. All of it is read from the
+  topology's last published graph, never invented (ADR-0039 D5).
+- **Who is told.** Today `POWER_TOPOLOGY` is Science's. Revision 3 gives Tactical the same entries, as part of the ADR
+  that gives it the core systems (3.4).
+- **Conduit is a lot of blocks.** The Cosco carries 35,795 conduit cells. They never ride in the contact report.
+  They go on the map channel (4.4), packed per network as runs of cells, in the 16 KiB chunks the appearance shell uses.
+  Phase 3 measures the size. The rough figure is around 100 KiB for the whole Cosco, sent once and then as changes.
+- **Destroying a network.** A `NETWORK(n)` rule lays the guns on that network's generators first, then its storage,
+  then its conduit nearest first. Cutting conduit splits a network. A rescan shows the pieces, and each piece keeps the
+  index of the network it came from, so the order carries on until nothing of it is left. Choosing a different network
+  is one click on the hologram.
+- **What ends a network's power is the simulation's.** When its generators and storage are gone, the allocator stops
+  serving its loads (ADR-0016), and the target's own consoles show the brown-out. The shooter is told what the next
+  analysis shows. ADR-0121 counts the ship `MISSION_KILLED` for power when no generator is left anywhere on her.
+
+#### 3.8.4 "Everything the scanners can scan", and how deep they went
+
+- **Everything in the region, not sixteen.** A regional analysis (4.2) now keeps resolving that region's components
+  for as long as the survey array holds it, 64 a sweep (`DEFAULT_SCAN_LIMIT`), most important first (4.3). So depth is
+  bought with time, as ADR-0039 D2 buys a tier. A long look at the Cosco's bow resolves every component in the bow.
+  The contact report still carries sixteen. The rest goes on the map channel.
+- **How deep it went** is shown per region: `BOW LOWER: 312 OF ~312 COMPONENTS RESOLVED · 2 MIN AGO`. The "of" figure
+  is the count the analysis itself has resolved so far, plus the word "complete" once the region's index has no more to
+  give. It is never a live count from the target. Each region also shows its age.
+- **Exterior and interior.** Components are resolved anywhere in the region, as a deep scan resolves them anywhere
+  today. Rooms and decks are not. They stay under ADR-0155's interior rule: within 6, 10 or 16 blocks of the face being
+  looked at, while a transporter lock holds, or in compartments the crew has been in. The structural scanner (6.3)
+  extends that depth. The hologram draws a room only when that rule has disclosed it.
+- **Server cost.** One observer analysing a whole Cosco holds about 41,000 entries server-side. That needs a cap: at
+  most 65,536 entries per observer across all targets, the oldest target's analysis dropped first, logged when it
+  happens. Each sweep still reads at most 64 components.
+
+#### 3.8.5 Marking a whole ship for destruction
+
+- **The order.** **DESTROY SHIP** on the Target page (and `/voidcraftdev engage <ship> on destroy-<id>`) is a PURSUE &
+  DESTROY (ADR-0106 D4) whose target set is the whole ship. It flies, aims and fires at that ship only.
+- **How it chooses what to hit.** First the target's weapons, then its power networks (3.8.3), then its engines, then
+  every other component it has resolved, then **hull areas** (3.2) round the whole box, one region at a time, each
+  re-laid when ten volleys cut nothing. It keeps going after the ship is `MISSION_KILLED`.
+- **When it stops.** It stops only when the ship no longer exists (Valkyrien Skies deletes a hull with no blocks), or
+  when its sensors have not held the ship for `PURSUIT_LOST_TICKS`, or when a crew member takes the console back. It
+  reads `TARGET DESTROYED: HULL GONE` or `TARGET LOST`.
+- **This changes a rule for this one order.** ADR-0121 D9 made every automation stop at a wreck: "stops shooting at a
+  wreck". DESTROY SHIP is the explicit exception, pressed on purpose. ENGAGE ALL and the default PURSUE keep stopping
+  at a wreck. This is question Q6.
+- **Said plainly: it is slow on a capital hull.** The Cosco is 1,180,244 blocks behind capital armour, and the
+  Endeavour's beam needs about 14 shots for each armour block (1.3). DESTROY SHIP will strip her systems, then work
+  through her hull one region at a time, and against the Cosco that takes hours of fire, not minutes. The damage
+  budgets per plan, per tick and per server (ADR-0027) stay as they are, so a big ship cannot be deleted faster by
+  pressing harder.
+
+#### 3.8.6 What it looks like
+
+- **The hologram goes dark except for what you picked.** On the Target page, the target's shell dims to a faint
+  outline. Every disclosed entry is drawn as a **block at its own cell**, one block a cell, so a thruster is a thruster
+  and a conduit run is a line of blocks.
+  - **Filter keys** show one class at a time: THRUSTERS, SHIELDS, POWER, WEAPONS, SENSORS, ALL. Everything not in the
+    filter stays off.
+  - **Selected blocks glow** in the console's target colour. The one the guns are on now has the lock reticle on it.
+    Destroyed ones (per the last scan) are drawn as dark cinders, and ones not rescanned since firing flicker.
+  - **Power networks** are drawn as their conduit lines, each network its own colour, with generators as bright nodes.
+    Hovering over one lights it. Clicking selects the whole network.
+- **Selecting.** Click a block to add it and click again to remove it. Drag a box to add every block inside it. **ALL**
+  adds the whole filtered class. **CLEAR** empties the set. Every click sends only indices and rules; the server
+  decides.
+- **The read-out** beside it: `TARGET SET: THRUSTERS (ALL) · 83 KNOWN · 41 DESTROYED · FOCUS: PORT AFT CLUSTER`, the
+  SPREAD/FOCUS key, and DESTROY SHIP behind a confirm press (as NULLSTAR asks twice, ADR-0135 B4).
+- **Detail on a big ship.** Entries are drawn as instanced cubes. The Cosco's 5,400 non-conduit entries and 35,795
+  conduit cells fit one instanced draw per class. Phase 5 measures the frame time against ADR-0154's 2.0 ms target
+  for the focused view.
+- **Lumen.** `weapons_designate` takes a target set: classes, networks, areas, `whole_ship`, or a list of entry tokens
+  read from the console's own list (as `transporter_targets` does, ADR-0152 Amendment 25). No new tool.
+
+#### 3.8.7 Where this meets existing rules
+
+| What the owner asked | Fits the rules? | What the plan does |
+|---|---|---|
+| Target only chosen systems, one by one or all | Yes. It is ADR-0039's subsystem targeting, extended to sets. | 3.8.1, 3.8.2 |
+| Blocks light up on the hologram, the rest dark | Yes, for components a scan disclosed. The hull's interior (rooms, decks) stays dark unless ADR-0155's rule disclosed it. | 3.8.6 |
+| Keep going until they are destroyed everywhere | Yes, but "destroyed" is what the last scan says. ADR-0039 D6 forbids a live destruction feed. | 3.8.1 |
+| Pick and destroy one power network | Needs a rule change: the network layout is Science's today (`POWER_TOPOLOGY`, SENSORS). Covered by the owner's Q1 answer, written into the same ADR. | 3.8.3 |
+| See everything the scanners can scan | Partly. Every component and network, yes (3.8.4). The frequency, face charges, reactor output and crew are Science's facts, not targets. Giving them to Tactical is a further rule change: Q7. | 3.8.4, Q7 |
+| Mark the ship for destruction until every block is gone | Needs a rule change for that one order: ADR-0121 D9 stops automation at a wreck. Q6. Slow on a capital hull, said plainly. | 3.8.5, Q6 |
+
+#### 3.8.8 Tests
+
+- `TargetSetTest`: a class rule picks up entries from a later scan and drops ones a rescan shows destroyed; a 65th
+  hand-picked entry is refused; a set with one unentitled entry is refused whole, with `SUBSYSTEM_UNAVAILABLE`.
+- `WeaponBankPlannerTest`: FOCUS puts every bearing gun on one entry; SPREAD shares them; a gun that bears on nothing in
+  the set does not fire at that ship and is free for a tracked ship.
+- `PowerNetworkDisclosureTest`: a network's entries come from the last published graph; a cut network's pieces keep
+  their index; a conduit cell is never sent to an observer that did not analyse its region.
+- `EngageAllIntegrationTest`: DESTROY SHIP on a small fixture keeps firing after `MISSION_KILLED` and ends
+  `TARGET DESTROYED: HULL GONE` when the hull is deleted; ENGAGE ALL and plain PURSUE still stop at the wreck.
+- `CoscoDuelIntegrationTest`: "all thrusters" on the Cosco: only thruster cells and the cells in front of them take
+  damage.
+
 ---
 
 ## 4. Scanning a ship as big as the Cosco
@@ -382,8 +543,10 @@ contact is capped at 1,600 bytes. The plan follows ADR-0134's pattern:
   carried under a field the receiver's role earned**. Science gets every entry. Tactical gets mounts, weak points and
   the core systems (`TARGET_SYSTEMS`, 3.4).
   The channel uses the same filter as the matrix, written once and called from both places.
-- **Pacing:** sent on change only, at most one a second per observer, at most 2 KiB, never in a tick that observer was
-  sent a Science report (ADR-0134 D4's rule).
+- **Pacing:** sent on change only, never in a tick that observer was sent a Science report (ADR-0134 D4's rule). A
+  small change is one message of at most 2 KiB, at most one a second. A big map (3.8.4: a whole Cosco, with her power
+  networks) goes in 16 KiB chunks, one a tick per player, as `hull_appearance`
+  does (ADR-0152 Amendment 19).
 - **The contact report itself is unchanged.** Its `SUBSYSTEM_*` fields carry the focused region (or the whole hull for a
   small one), so every existing console and test keeps working.
 
@@ -435,6 +598,8 @@ the fight is aimed at by the first of these the automation's seats are entitled 
 3. `SYSTEM(POWER)`;
 4. otherwise `AREA`, which is 5.1.
 
+- **DESTROY SHIP** (3.8.5) is a PURSUE whose target set is the whole ship. Unlike ENGAGE ALL it does not stop at a
+  wreck (Q6).
 - **Its own Tactical seat is enough.** Since Tactical is told the core systems (3.4), ENGAGE ALL's existing Tactical
   server seat (ADR-0087 D1) can aim at weapons, engines and power by itself. It needs no third seat.
 - **Pointing the survey array.** While the target is not analysed, its Helm seat flies the doctrine aspect that puts
@@ -651,7 +816,9 @@ answers. The default in each is what the plan does without an answer.
 | Q2 | May Tactical and Science seats receive the transporter's appearance shell for capital contacts, with materials reduced to five coarse classes? | No. Capital contacts keep the 32-cell silhouette, and the markers of 7.2 are drawn on it. | ADR-0152 Amendment 19 (who receives `hull_appearance`), ADR-0134 D2 (no scale) |
 | Q3 | Should the Target page turn the hologram with the target at DEEP while a lock holds, as the transporter does? | Yes, but only once #507's decoy-orientation work is done. | ADR-0134 D6 |
 | Q4 | Against a target that is not firing on her, should ENGAGE ALL hold a bearing on the attack face instead of circling? | No. She circles, as ADR-0093 decided. Phase 0 measures both and reports. | ADR-0093 D2 |
-| Q5 | May a ship's sensors detect a hidden anomaly before a player enters it, and if so, for the ship or only for each player? | No. Anomalies stay per-player discoveries. | ADR-0109 slice 3 |
+| Q5 | **Hidden anomalies:** space holds one kind of invisible thing today, the "ion current" (a patch of space near the Cradle asteroid field that slowly pushes a floating player). Nobody can see it until they fly into it, and then only that player can. Should a ship's sensors be able to find one first, and if so, should the whole crew then see it, or still only each player who flies in? | No. They stay found by flying into them. | ADR-0109 slice 3 |
+| Q6 | Should DESTROY SHIP keep firing at a ship that is already out of the fight, until her last block is gone? | **Yes** for that one order, as the owner asked (3.8.5). ENGAGE ALL and plain PURSUE keep stopping at a wreck. Confirm. | ADR-0121 D9 |
+| Q7 | Should a Tactical seat also see Science's non-target facts after a deep scan: the shield frequency, each face's charge, the exact reactor output, crew count and life signs? | No. Tactical sees every component and power network; those facts stay on Science (a Conn seat or the Captain's claims see both). | ADR-0031's matrix, ADR-0039 D7 |
 
 ---
 
@@ -664,7 +831,8 @@ Each phase is one issue and one pull request, in order. Each is shippable alone.
 | **0** | **Measure the problem.** Extend `CoscoDuelIntegrationTest` and `verification/duel/` to record, for an Endeavour on ENGAGE ALL against an uncrewed Cosco (shields up and down, five minutes): distinct cells struck, hits per cell, cells destroyed by material, components damaged, which shield faces drained, and the doctrine aspect. Do the same with the aim held fixed by hand. This is the before half of every later claim. | — | no |
 | **1** | **Hold the aim in the target's frame** (3.3) and the automatic `AREA` for big hulls, with ENGAGE ALL's re-lay on misses (5.1). The Cosco case is fixed here. | 0 | no |
 | **2** | **`AimSpec`, Tactical system targeting and the targeting computer UI** (3.1, 3.2, 3.4, 3.5, 3.6): areas, mounts, weak points, core systems, subsystems, Science's mark, guided rounds, Lumen; the ADR amending ADR-0039 D7. On a small hull it works at once; on a big hull it covers what Phase 3's regional scans resolve. | 1 | yes, as the owner answered Q1 |
-| **3** | **Regional analysis of big hulls** (4.2–4.5): the survey index, `POWER_PLANT`/`POWER_STORAGE`, the map channel, the SCAN page. | 2 | no |
+| **3** | **Regional analysis of big hulls** (4.2–4.5) and everything a scan can see (3.8.4): the survey index, `POWER_PLANT`/`POWER_STORAGE`, the map channel in chunks, power networks (3.8.3), the SCAN page. | 2 | yes, for Tactical seeing networks (Q1) |
+| **3b** | **Target sets** (3.8.1, 3.8.2, 3.8.6): pick blocks, classes and networks on the hologram; FOCUS and SPREAD; DESTROY SHIP (3.8.5). | 3 | Q6 |
 | **4** | **ENGAGE ALL aims at what ends the fight** (5.2), from its own Tactical seat. | 3 | no |
 | **5** | **Capital holograms** (7): markers and regions on the silhouette (default), the appearance shell if Q2 is accepted, orientation if Q3 is, the #507 measurements. | 3 | Q2, Q3 |
 | **6** | **New sensors** (6.3), one issue each: fire-control array, structural scanner, emission array. | 3 for the structural scanner, none for the others | no |
