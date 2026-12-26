@@ -1,6 +1,12 @@
 package dev.voidcraft.bootstrap.crashlab;
 
 import dev.voidcraft.bootstrap.scenario.LabShips;
+import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyKind;
+import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.lab.CrashReport;
 import dev.voidcraft.engine.lab.LabFeet;
 import dev.voidcraft.engine.lab.LabFloat;
@@ -9,6 +15,8 @@ import dev.voidcraft.engine.lab.LabKeel;
 import dev.voidcraft.engine.lab.LabTables;
 import dev.voidcraft.engine.lab.MeetingReport;
 import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalDouble;
@@ -39,24 +47,36 @@ public final class CrashLabPrint {
     /** One line for each ship, without the stone plate, for one version of the table. */
     static String ships(MaterialTable table, List<String> names) {
         StringBuilder text = new StringBuilder("Ships with table " + table.label() + ", without the stone plate\n");
-        text.append(String.format("%-19s %9s %10s %-13s %7s %7s %7s %-8s %6s %6s %6s %9s %9s  %s%n", "ship", "blocks",
-                "tonnes", "floats sealed", "draught", "keel", "level", "carries", "feet 2", "feet 4", "feet10",
-                "soil 1m/s", "lift in g", "tips afloat"));
+        text.append(String.format("%-19s %9s %10s %-13s %7s %7s %7s %-8s %6s %6s %6s %9s %9s %9s  %s%n", "ship",
+                "blocks", "tonnes", "floats sealed", "draught", "keel", "level", "carries", "feet 2", "feet 4",
+                "feet10", "snaps m/s", "soil 1m/s", "lift in g", "tips afloat"));
         for (String name : names) {
             LabHull ship = Crashes.ship(name);
             LabKeel keel = LabKeel.onRock(ship, table);
             LabFloat water = LabFloat.sealed(ship, table);
             OptionalDouble soil = keel.depthInSoil(table, 1.0);
-            text.append(String.format(Locale.ROOT, "%-19s %,9d %,10.0f %-13s %7s %7.2f %7.2f %-8s %6d %6d %6d %9s %9.1f"
-                    + "  %s%n", name, ship.count(), keel.kilograms() / 1e3, water.floats() ? "yes" : "no, sinks",
+            text.append(String.format(Locale.ROOT, "%-19s %,9d %,10.0f %-13s %7s %7.2f %7.2f %-8s %6d %6d %6d %9s %9s"
+                    + " %9.1f  %s%n", name, ship.count(), keel.kilograms() / 1e3, water.floats() ? "yes" : "no, sinks",
                     water.floats() ? String.format(Locale.ROOT, "%.1f", water.draught()) : "-", keel.share(),
                     keel.level() / (keel.kilograms() * LabKeel.GRAVITY), keel.carriesHer() ? "yes" : "no",
                     LabFeet.needed(keel.kilograms(), 2),
-                    LabFeet.needed(keel.kilograms(), 4), LabFeet.needed(keel.kilograms(), 10),
+                    LabFeet.needed(keel.kilograms(), 4), LabFeet.needed(keel.kilograms(), 10), snaps(ship, table),
                     soil.isPresent() ? String.format(Locale.ROOT, "%.1f", soil.getAsDouble()) : "no end",
                     Crashes.lift(name) / (keel.kilograms() * LabKeel.GRAVITY), afloat(water)));
         }
         return text.toString();
+    }
+
+    /**
+     * The speed at which her own motion is as much work as it takes to tear the weakest plane across her that leaves a
+     * quarter of her on both sides. No slower hit can snap her, whatever she hits.
+     */
+    private static String snaps(LabHull ship, MaterialTable table) {
+        EngineBody body = new EngineBody(new BodyStart(new BodyId(1), BodyKind.HULL, ship.with(table), BodyMotion.still(
+                WorldPoint.ORIGIN, Rotation.IDENTITY), List.of(), List.of()), table);
+        double work = body.weakestPlane() * RegionConfig.STANDARD.snapWork();
+        return Double.isInfinite(work) ? "never" : String.format(Locale.ROOT, "%.1f",
+                Math.sqrt(2 * work / body.mass().kilograms()));
     }
 
     private static String afloat(LabFloat water) {
