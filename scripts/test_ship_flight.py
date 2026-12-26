@@ -850,6 +850,14 @@ class ComparingTwoRecordings(unittest.TestCase):
         with self.assertRaisesRegex(flight.BadRecording, "helm.*FULL.*FINE"):
             flight.compare(self.base, other)
 
+    def test_a_recording_that_does_not_say_how_her_helm_was_set_is_not_comparable(self):
+        for damage in (lambda here: here.pop("helm"), lambda here: here.update(helm=None)):
+            other = copy.deepcopy(self.base)
+            damage(other["environments"]["space"])
+            for pair in (self.base, other), (other, self.base):
+                with self.assertRaisesRegex(flight.BadRecording, "in space her helm is .*None"):
+                    flight.compare(*pair)
+
     def test_another_programme_is_not_comparable(self):
         other = copy.deepcopy(self.base)
         other["programme"] = "0" * len(other["programme"])
@@ -1931,6 +1939,21 @@ class TheCompareCommand(unittest.TestCase):
         code, said = self.run_it(once, slow)
         self.assertEqual(1, code, said)
         self.assertRegex(said, r"space +forward\.acceleration .*4\.0.*3\.0.* m/s\^2")
+
+    def test_it_counts_only_what_it_compared_and_names_what_the_baseline_could_not_say(self):
+        # Checked: `MATCH endeavour: 118 measurements` when 56 of them were not compared, and nothing of the ten numbers
+        # of the Cosco's turns that her own two flights did not begin alike.
+        base = fleet(swinging())[0]
+        everything = sum(len(here["measurements"]) for here in base["environments"].values())
+        left_out = sum(name.startswith("roll_right.") for here in base["environments"].values()
+                       for name in here["measurements"])
+        for other, compared in ((base, everything), (fleet(swinging(30, 30))[0], everything - left_out)):
+            code, said = self.run_it(base, other)
+            self.assertEqual(0, code, said)
+            self.assertRegex(said, rf"(?m)^MATCH endeavour: {compared} measurements\b")
+        code, said = self.run_it(fleet(swinging(0, 30))[0], base)
+        self.assertEqual(0, code, said)
+        self.assertRegex(said, r"(?m)^MATCH endeavour: .*the baseline's own flights do not agree on: .*space roll_right")
 
     def test_a_ship_the_baseline_has_only_half_of_is_not_judged(self):
         base = fleet(recording())[0]
