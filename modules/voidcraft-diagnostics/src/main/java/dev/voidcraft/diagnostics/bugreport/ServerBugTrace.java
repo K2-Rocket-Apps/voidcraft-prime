@@ -13,6 +13,7 @@ import dev.voidcraft.model.thread.ThreadRole;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,8 @@ public final class ServerBugTrace {
     private final Map<UUID, Recorder> recorders = new LinkedHashMap<>();
     private final Map<Long, UUID> sessionOwners = new LinkedHashMap<>(64, 0.75f, true);
     private final Map<UUID, Long> pendingAction = new LinkedHashMap<>();
+    /** Whose pending tag came since the last tick ended. */
+    private final Set<UUID> taggedThisTick = new HashSet<>();
     private Optional<Pressed> pressing = Optional.empty();
     private volatile boolean anyRecording;
 
@@ -120,6 +123,7 @@ public final class ServerBugTrace {
     public void forget(UUID player) {
         recorders.remove(player);
         pendingAction.remove(player);
+        taggedThisTick.remove(player);
         sessionOwners.values().removeIf(player::equals);
         anyRecording = recorders.values().stream().anyMatch(each -> !each.stopping || !each.queue.isEmpty());
     }
@@ -165,6 +169,7 @@ public final class ServerBugTrace {
     public void action(UUID player, long actionId) {
         if (recording(player) && actionId > 0L) {
             pendingAction.put(player, actionId);
+            taggedThisTick.add(player);
         }
     }
 
@@ -259,9 +264,13 @@ public final class ServerBugTrace {
         }
     }
 
-    /** Forgets every pending tag: a tag that did not reach an action in its own tick attributes nothing. */
+    /**
+     * Forgets the tags no action used. A tag and its action are two packets, so a tick may end between them: a tag
+     * lives until the end of the tick after the one it came in, and attributes nothing later.
+     */
     public void endTick() {
-        pendingAction.clear();
+        pendingAction.keySet().retainAll(taggedThisTick);
+        taggedThisTick.clear();
         pressing = Optional.empty();
     }
 

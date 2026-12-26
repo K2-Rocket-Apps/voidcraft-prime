@@ -55,6 +55,23 @@ public final class PlanetTransitionDesk {
         return number;
     }
 
+    /**
+     * Remembers an accepted request that does not wait in the queue (ADR-0181: an orbit entry is flown, and only its
+     * crossing takes the transfer slot), numbering it as the queue would, so a replay answers the same.
+     *
+     * @param ask the request
+     * @param answer the accepted answer
+     * @return the request's number
+     */
+    public long recordUnqueued(Ask ask, Answer answer) {
+        Objects.requireNonNull(ask, "ask");
+        if (!Objects.requireNonNull(answer, "answer").accepted()) {
+            throw new IllegalArgumentException("only an accepted request is numbered");
+        }
+        answered.put(ask.key(), answer);
+        return ++numbers;
+    }
+
     /** Replaces a remembered answer, when a queued request is refused at its turn: a replay then says so. */
     public void amend(String key, Answer answer) {
         Objects.requireNonNull(answer, "answer");

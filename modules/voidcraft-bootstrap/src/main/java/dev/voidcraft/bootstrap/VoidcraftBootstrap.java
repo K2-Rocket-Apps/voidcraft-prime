@@ -557,6 +557,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** Issue #279, ADR-0049 D8: automatic doors open for the crew who walk up to them. */
     private volatile dev.voidcraft.bootstrap.atmosphere.CrewDoorHook crewDoors;
     private volatile dev.voidcraft.application.automation.CourseKeeper courseKeepers;
+
+    /** The course keeper, or none before it is composed: a developer Helm seat offers its course to it (ADR-0181). */
+    private dev.voidcraft.application.station.CourseKeeping courseKeeping() {
+        dev.voidcraft.application.automation.CourseKeeper keeper = courseKeepers;
+        return keeper == null ? dev.voidcraft.application.station.CourseKeeping.NONE : keeper;
+    }
     /** ADR-0106: ships shot at answer their attackers. */
     private volatile dev.voidcraft.application.automation.ReturnFireAutomation returnFires;
     /** ADR-0112: the shared crew framework's tick, and where each ship's crew and work are saved. */
@@ -1140,7 +1146,29 @@ public final class VoidcraftBootstrap implements ModInitializer {
         KnowledgeLedger knowledge = new KnowledgeLedger(SENSOR_BUDGET, DecayPolicy.DEFAULT);
         NavTargetRegistry navTargets = new NavTargetRegistry();
         NavigableContacts navigableContacts = new NavigableContacts(knowledge, navTargets);
-        HelmSystem helm = new HelmSystem(propulsion, propulsionCommands, Optional.empty(), navigableContacts);
+        // ADR-0181: the INTERCEPT autopilot flies where the planet runtime last solved her interception. That runtime
+        // is composed later in start-up, so it is read when the autopilot asks.
+        dev.voidcraft.domain.helm.AutopilotTargetFixes helmFixes =
+                new dev.voidcraft.domain.helm.AutopilotTargetFixes() {
+            @Override
+            public Optional<dev.voidcraft.model.helm.NavFix> fixOf(dev.voidcraft.model.helm.AutopilotTarget target,
+                    dev.voidcraft.model.time.TickStamp now) {
+                return navigableContacts.fixOf(target, now);
+            }
+
+            @Override
+            public Optional<dev.voidcraft.model.helm.HullBox> hullOf(dev.voidcraft.model.ship.ShipKey ship) {
+                return navigableContacts.hullOf(ship);
+            }
+
+            @Override
+            public Optional<dev.voidcraft.model.helm.InterceptAim> interceptOf(dev.voidcraft.model.ship.ShipKey ship,
+                    dev.voidcraft.model.time.TickStamp now) {
+                dev.voidcraft.bootstrap.planet.PlanetRuntime running = planet;
+                return running == null ? Optional.empty() : running.interceptAim(ship);
+            }
+        };
+        HelmSystem helm = new HelmSystem(propulsion, propulsionCommands, Optional.empty(), helmFixes);
         // ADR-0170 Amendment 1: hover climbs and sinks faster in clear air, above each level's build height and a
         // margin, where no block can stand. The levels are fixed for the run, so the floors are read once.
         java.util.Map<DimensionKey, Double> clearAirFloors = new java.util.HashMap<>();
@@ -2923,7 +2951,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new dev.voidcraft.domain.station.PlanetTransitionHandler(() -> {
             dev.voidcraft.bootstrap.planet.PlanetRuntime running = planet;
             return java.util.Optional.ofNullable(running);
-        }));
+        }, Optional.of(helmCommands)));
         // Issue #42 (ADR-0169): the Helm's route, planned on the server from the ship's own charts. Composed here so
         // nav.set_route is registered with every kind; it is attached to the celestial registry once space boots.
         dev.voidcraft.bootstrap.navigation.NavigationRuntime navigationRuntime =
@@ -3185,6 +3213,37 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     ship -> matchSides.sideOf(ship).isPresent()
                             ? Optional.of("she is fighting a match") : Optional.empty(),
                     dev.voidcraft.adapter.fabric.planet.PlanetTransitionPacket::send));
+            // ADR-0181: ENTER ORBIT is flown. The interception reads her thrusters' acceleration from the Helm, flies
+            // the Helm's INTERCEPT autopilot, and steps its prediction by each body's analytic speed bound.
+            composedPlanets.useInterception(new dev.voidcraft.bootstrap.planet.PlanetRuntime.Interception() {
+                @Override
+                public java.util.OptionalDouble acceleration(dev.voidcraft.model.ship.ShipKey ship) {
+                    return helm.interceptAcceleration(ship);
+                }
+
+                @Override
+                public java.util.OptionalDouble speedBound(dev.voidcraft.model.celestial.CelestialKey body) {
+                    dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                    return running == null ? java.util.OptionalDouble.empty() : running.centreSpeedBound(body);
+                }
+
+                @Override
+                public boolean flying(dev.voidcraft.model.ship.ShipKey ship) {
+                    return helm.autopilotOrderOf(ship).filter(order -> order.mode()
+                            == dev.voidcraft.model.helm.AutopilotMode.INTERCEPT).isPresent();
+                }
+
+                @Override
+                public void release(dev.voidcraft.model.ship.ShipKey ship, dev.voidcraft.model.time.TickStamp tick) {
+                    helm.releaseIntercept(ship, tick);
+                }
+
+                @Override
+                public boolean resume(dev.voidcraft.model.ship.ShipKey ship, long tokenId,
+                        dev.voidcraft.model.time.TickStamp tick) {
+                    return helm.resumeIntercept(ship, tokenId, tick);
+                }
+            });
             // ADR-0170 A6: /helm orbit asks for the body the ship is on or nearest to, not always Earth.
             dev.voidcraft.adapter.fabric.bridge.HelmChatCommands.useBodyResolver(composedPlanets::bodyFor);
             // ADR-0170 Amendment 1: an arrived hull is held still until her field holds every player she carries.
@@ -3210,8 +3269,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
             });
             dev.voidcraft.bootstrap.planet.PlanetCompatibility.register(composedPlanets.compatibility(),
                     new dev.voidcraft.bootstrap.planet.PlanetCompatibility.Sources(
+                            // ADR-0181: the interception's own autopilot is how an orbit entry is flown, not a
+                            // course a crossing would cut short.
                             ship -> helm.autopilotOrderOf(ship).filter(order -> order.mode()
-                                    != dev.voidcraft.model.helm.AutopilotMode.OFF).map(order -> order.mode().name()),
+                                    != dev.voidcraft.model.helm.AutopilotMode.OFF && order.mode()
+                                    != dev.voidcraft.model.helm.AutopilotMode.INTERCEPT)
+                                    .map(order -> order.mode().name()),
                             tractors::towing,
                             ship -> !tractors.heldBy(ship).isEmpty(),
                             ship -> {
@@ -3264,6 +3327,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (navigating != null) {
                 // ADR-0169 D5's hook, as #43 was to supply it: each ship's star map plans with her own drive.
                 navigating.service().useShipCosts(composedWarp::costsOf);
+                // ADR-0181: a jump to an enterable body drops out on its track just outside its capture line.
+                composedWarp.useCaptureRadius(body -> composedPlanets == null ? java.util.OptionalDouble.empty()
+                        : composedPlanets.captureRadiusOf(body));
                 // The owner's 2026-11-23 request: an in-system jump to a planet goes on into its orbit.
                 composedWarp.useArrivalHook((ship, leg) -> dev.voidcraft.bootstrap.warp.WarpPlanetEntry.arrived(
                         server, navigating.service(), ship, leg, body -> composedPlanets != null
@@ -4372,7 +4438,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (dev != null) {
             // Issue #107: a developer fire command learns here what stages 5 to 10 and the handler
             // decided, which is the only place that answer exists.
-            dev.stationCommands().report(active.stationGateway(), drained, active.ships().tick());
+            dev.stationCommands().report(active.stationGateway(), drained, active.ships().tick(), courseKeeping());
         }
         ScenarioManager scenarios = scenarioManager;
         if (scenarios != null) {

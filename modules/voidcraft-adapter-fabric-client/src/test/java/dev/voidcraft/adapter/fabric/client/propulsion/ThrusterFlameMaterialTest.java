@@ -81,6 +81,32 @@ class ThrusterFlameMaterialTest {
                 ThrusterFlameMaterial.palette("other", "main_engine", ActuatorClass.MANEUVERING_THRUSTER));
     }
 
+    /**
+     * The supercapital and strategic nozzles stand out of their blocks; `scripts/test_five_class_machines.py` holds
+     * these numbers to the committed models.
+     */
+    @Test
+    void flameStartsAtTheMouthOfTheTwoLargestClassesNozzles() {
+        double flush = ThrusterPlumeStyle.NOZZLE_OFFSET_METRES;
+        for (String path : List.of("thruster", "thruster_light", "thruster_capital", "main_engine",
+                "main_engine_capital", "lift_engine", "maneuvering_engine", "stone")) {
+            assertEquals(flush, ThrusterFlameMaterial.nozzleOffsetMetres("voidcraft", path), 1e-9, path);
+        }
+        assertEquals(flush + 3 / 16.0, ThrusterFlameMaterial.nozzleOffsetMetres("voidcraft", "thruster_supercapital"),
+                1e-9);
+        assertEquals(flush + 6 / 16.0, ThrusterFlameMaterial.nozzleOffsetMetres("voidcraft", "thruster_strategic"),
+                1e-9);
+        assertEquals(flush + 4 / 16.0,
+                ThrusterFlameMaterial.nozzleOffsetMetres("voidcraft", "main_engine_supercapital"), 1e-9);
+        assertEquals(flush + 6 / 16.0, ThrusterFlameMaterial.nozzleOffsetMetres("voidcraft", "main_engine_strategic"),
+                1e-9);
+        assertEquals(flush + 4 / 16.0,
+                ThrusterFlameMaterial.nozzleOffsetMetres("voidcraft", "lift_engine_supercapital"), 1e-9);
+        assertEquals(flush + 5 / 16.0, ThrusterFlameMaterial.nozzleOffsetMetres("voidcraft", "lift_engine_strategic"),
+                1e-9);
+        assertEquals(flush, ThrusterFlameMaterial.nozzleOffsetMetres("other", "main_engine_strategic"), 1e-9);
+    }
+
     private static ThrusterPlumeGeometry.Quad quad(ThrusterPlumeGeometry.Layer layer, boolean impaired) {
         return new ThrusterPlumeGeometry.Quad(layer, ActuatorClass.MAIN_ENGINE, impaired, 1,
                 new Vector3d(), new Vector3d(), new Vector3d(), new Vector3d(), 1, 1, 1, 1,

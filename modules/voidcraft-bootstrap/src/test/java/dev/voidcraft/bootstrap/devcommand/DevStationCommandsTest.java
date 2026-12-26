@@ -379,6 +379,34 @@ class DevStationCommandsTest {
                 .byCapability(harness.ship(), dev.voidcraft.domain.tractor.TractorTypes.TRACTOR_EMITTER).get(0).key();
     }
 
+    private final java.util.List<dev.voidcraft.model.station.SessionKey> offered = new java.util.ArrayList<>();
+    private final dev.voidcraft.application.station.CourseKeeping keeping = (pilot, tick) -> offered.add(pilot);
+
+    @Test
+    @DisplayName("ADR-0181: a Helm seat stands up as a pilot does, offering its course to the keeper; not Tactical")
+    void aHelmSeatOffersItsCourseToTheKeeperBeforeItCloses() {
+        harness.context().stations().bind(
+                harness.ship(), StationRoles.HELM, new BlockCell(4, 2, 4), ControlSharing.EXCLUSIVE,
+                harness.currentTick());
+        harness.drainStations();
+        String submitted = harness.context().stationCommands().planetTransition(harness.context(), harness.handle(),
+                harness.actor(), new dev.voidcraft.model.station.CommandPayload.PlanetTransitionPayload(
+                        dev.voidcraft.model.planet.PlanetTransition.Intent.ENTER_ORBIT,
+                        new dev.voidcraft.model.celestial.CelestialKey("voidcraft", "sol/earth"), Optional.empty()));
+        assertTrue(submitted.startsWith("ACCEPTED voidcraft:nav.planet_transition"), submitted);
+        harness.advanceTick();
+        drain();
+        assertEquals(1, offered.size(), "the Helm seat was offered to the course keeper before it closed");
+
+        offered.clear();
+        bindTactical();
+        harness.serveLaunchers();
+        assertTrue(fire(launcher, Optional.of(harness.handle())).startsWith("ACCEPTED"));
+        harness.advanceTick();
+        drain();
+        assertTrue(offered.isEmpty(), "a Tactical seat has no course to keep");
+    }
+
     private StationDescriptor bindTactical() {
         return harness.context().stations().bind(
                 harness.ship(), StationRoles.TACTICAL, TACTICAL_CELL, ControlSharing.EXCLUSIVE,
@@ -394,7 +422,7 @@ class DevStationCommandsTest {
     private List<CommandAcknowledgement> drain() {
         List<CommandAcknowledgement> drained = harness.drainStations();
         harness.context().stationCommands().report(
-                harness.context().stationGateway(), drained, harness.currentTick());
+                harness.context().stationGateway(), drained, harness.currentTick(), keeping);
         return drained;
     }
 
