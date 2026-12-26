@@ -8,10 +8,10 @@ copy of the engine as it was at `d1ba5b20a`, with the real blocks of the 29 ship
 **Yes, there is a rule that breaks ships in hard crashes and never by lying still.** It is rule G below. Strength
 alone can not do it.
 
-- **While they do not crash.** 203 runs of ten simulated minutes each: standing on their keel, on landing feet, on
+- **While they do not crash.** 211 runs of ten simulated minutes each: standing on their keel, on landing feet, on
   legs only at their two ends, lying on their side, with another ship on their back, as a wreck, and towed. The rule
-  broke a ship in 0 of them. The closest it came was 3.7% of a break. Strength alone broke a ship in 172 of them, the
-  first engine's rule in 142.
+  broke a ship in 0 of them. The closest it came was 3.7% of a break. Strength alone broke a ship in 179 of them, the
+  first engine's rule in 149.
 - **In crashes.** The rule breaks 29 of the 29 ships in at least one hard crash.
 
 | Ship | Blocks | Own weight, held at her ends | Slowest hit that could ever pay, m/s | Breaks while she does not crash | Breaks in a crash |
@@ -37,7 +37,7 @@ alone can not do it.
 | Endeavour 4 | 2,388 | 8.2x | 3.6 | no, in 9 runs of 10 min | yes, 46% off (on a ridge at 30 m/s) |
 | Endeavour 5 | 2,388 | 12.6x | 2.8 | no, in 9 runs of 10 min | yes, 47% off (on a ridge at 30 m/s) |
 | Raider | 7,369 | 2.3x | 3.4 | no, in 9 runs of 10 min | yes, 50% off (on a ridge at 30 m/s) |
-| Strake | 10,729 | 14.9x | 4.1 | not in 25 s; ten minutes not run yet | yes, 45% off (on a ridge at 30 m/s) |
+| Strake | 10,729 | 14.9x | 4.1 | no, in 8 runs of 10 min | yes, 45% off (on a ridge at 30 m/s) |
 | Horizon | 16,931 | 6.3x | 3.9 | no, in 9 runs of 10 min | yes, 48% off (on a ridge at 30 m/s) |
 | Concordance | 147,283 | 6.1x | 8.2 | no: 10 min towed, 3 s standing | yes, 37% off (on a ridge at 30 m/s) |
 | Aeternum | 166,089 | 10.2x | 5.5 | no: 10 min towed, 3 s standing | yes, 42% off (T-bone at 60 m/s) |
@@ -48,8 +48,11 @@ alone can not do it.
 
 The six capital ships could not be tried standing for as long as the others. See [Capital ships](#capital-ships).
 
-It is not built. Building it needs three sums the engine does not keep yet, and three choices by the owner. Both are
-listed below. Until then ships crush and lose pieces, and do not snap.
+It is built since 2026-12-26: [When a hull snaps](../ship-engine-contact.md#when-a-hull-snaps) says what the engine
+does. Two things are not as in the research. One hit has to pay alone, what is left of several hits is not added up.
+And only planes that leave a quarter of the ship on both sides are looked at, so the slowest hit that can pay is
+faster for some ships than in the table above, which counts planes that leave a twentieth. `./gradlew crashLabPrint`
+prints it for every ship. What the owner still has to choose is listed below.
 
 ## Why the first engine broke ships that only stood there
 
@@ -91,16 +94,16 @@ landing at 2 m/s can not break any whole ship, however long she stays.
 All rules watched the same runs at the same time. Watching changes nothing: all 253 pairs of the 23 smaller ships gave
 the same steps, depth, separation and lost blocks as without it.
 
-| Rule | A plane breaks when | 203 runs of ten minutes at rest: breaks in | 253 random crashes at 60 m/s: breaks someone in |
+| Rule | A plane breaks when | 211 runs of ten minutes at rest: breaks in | 253 random crashes at 60 m/s: breaks someone in |
 | --- | --- | ---: | ---: |
-| A | the load is above what it holds | 172 | 253 |
-| B | as A, for long enough. This is the first engine's rule | 142 | 251 |
+| A | the load is above what it holds | 179 | 253 |
+| B | as A, for long enough. This is the first engine's rule | 149 | 251 |
 | C | the hit can pay for it, whatever the load | 0 | 251 |
 | D | A and C | 0 | 251 |
 | E | the parts come apart and the hit can pay, all loads | 0 | 236 |
 | F | E, but only pushes that take closing speed away | 0 | 236 |
 | **G** | F, and pressing does not count | **0** | **234** |
-| H | G, but the hit does not have to pay | 26 | 238 |
+| H | G, but the hit does not have to pay | 29 | 238 |
 
 - C to G are all safe at rest, because in all of them a hit has to pay. H shows that this is what does it: without it
   the same rule breaks ships that lie still.
@@ -148,7 +151,7 @@ J.
 | Endeavour 4 | 9 | 9 | 9 | 0 | 2.0% |
 | Endeavour 5 | 9 | 9 | 9 | 0 | 3.1% |
 | Raider | 9 | 7 | 7 | 0 | 1.3% |
-| Strake | 0 | 0 | 0 | 0 | - |
+| Strake | 8 | 7 | 7 | 0 | 1.4% |
 | Horizon | 9 | 8 | 8 | 0 | 1.6% |
 
 "Breaks" means a part of at least 5% of the weight comes off. "G came nearest" is how close G came to that: 100% is a
@@ -328,8 +331,10 @@ judge looked at the biggest part of each ship only.
   moment could pay together. That was not tried.
 - All speeds here come from three columns of the block table: `tear_mj`, `static_kpa` and `shear_kpa`. When the owner
   changes them, the speeds change. Rest stays safe as long as the slowest hit that could pay is faster than a landing.
-- **Not run:** ten minutes standing for the capital ships other than the Tempest, and ten minutes of the Strake. Those
-  of the Strake are running now.
+- **Not run:** ten minutes standing for the capital ships other than the Tempest, and ten minutes of the Strake with
+  another ship on her back. A second Strake slides off, and the next smaller ship was stopped after a quarter of an
+  hour. On her keel, on feet, on legs at her ends, on her side, as a wreck and towed G broke her in none of eight runs
+  of ten minutes.
 - **The Raider breaks on the ridge even when she starts at 1 m/s, and that is a real fall.** She starts a block above
   the ridge, so she touches it at 4.5 m/s and not at 1: that hit is worth 110 MJ. She stands on stone legs that hold a
   twentieth of her weight. They are crushed, 494 blocks go, and she comes down 15 blocks. Only then, 69 steps after
