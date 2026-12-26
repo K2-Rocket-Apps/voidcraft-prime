@@ -416,6 +416,39 @@
      "fleet_freedom": 10,
      "tolerance": 0.06151
     },
+    "hover.speed": {
+     "unit": "m/s",
+     "values": [
+      0.007071
+     ],
+     "mean": 0.007071,
+     "spread": 0.0,
+     "fleet_scatter": 0.000768439,
+     "fleet_freedom": 10,
+     "tolerance": 0.008802
+    },
+    "hover.lean": {
+     "unit": "deg",
+     "values": [
+      0.0
+     ],
+     "mean": 0.0,
+     "spread": 0.0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 10,
+     "tolerance": 0.01
+    },
+    "hover.turning": {
+     "unit": "deg/s",
+     "values": [
+      0.0
+     ],
+     "mean": 0.0,
+     "spread": 0.0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 10,
+     "tolerance": 0.00573
+    },
     "yaw_left.rate": {
      "unit": "deg/s",
      "values": [
@@ -1111,6 +1144,39 @@
      "fleet_scatter": 0.03134728,
      "fleet_freedom": 10,
      "tolerance": 0.338255
+    },
+    "hover.speed": {
+     "unit": "m/s",
+     "values": [
+      0.012
+     ],
+     "mean": 0.012,
+     "spread": 0.0,
+     "fleet_scatter": 0.002095914,
+     "fleet_freedom": 10,
+     "tolerance": 0.022279
+    },
+    "hover.lean": {
+     "unit": "deg",
+     "values": [
+      0.0
+     ],
+     "mean": 0.0,
+     "spread": 0.0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 10,
+     "tolerance": 0.01
+    },
+    "hover.turning": {
+     "unit": "deg/s",
+     "values": [
+      0.0
+     ],
+     "mean": 0.0,
+     "spread": 0.0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 10,
+     "tolerance": 0.00573
     },
     "yaw_left.rate": {
      "unit": "deg/s",

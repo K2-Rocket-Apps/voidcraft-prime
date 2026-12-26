@@ -59,6 +59,7 @@ LEVEL = (15.0, 3.0)   # degrees, degrees a second
 # A turn told to her while she swings back from the one before is not the turn she makes from rest: the Endeavour rolls
 # at 7 deg/s then, not 13. How far she has swung depends on what the recorder did for the other ships meanwhile.
 ALIKE = (1.5, 2.0)    # degrees, degrees a second: two turns that begin closer than this began alike
+MOST_APART = 2        # turns of one ship that may be left out for it: of 414 of honest pairs 4 were, 2 of one ship
 TUMBLED = 30.0        # seconds of turning faster than that, after which nobody waits for her to settle
 CLEAR = 60.0          # metres every ship is lifted off her pad before she flies
 
@@ -99,6 +100,9 @@ for _stop in STOPS:
     MEASURES[_stop + "_distance"] = "distance"
     MEASURES[_stop + "_speed_left"] = "speed"
 MEASURES["hover.drift"] = "drift"
+MEASURES["hover.speed"] = "speed"
+MEASURES["hover.lean"] = "angle"
+MEASURES["hover.turning"] = "rate"
 for _turn in TURNS:
     MEASURES[_turn + ".rate"] = "rate"
     MEASURES[_turn + ".time_to_rate"] = "time"
@@ -107,7 +111,7 @@ for _turn in TURNS:
     MEASURES[_turn + ".all_stop_lean"] = "angle"
     MEASURES[_turn + ".all_stop_rate"] = "rate"
 # Near nothing by design, so their scatter is an amount and not a share of the value.
-ABSOLUTE = ({"hover.drift"} | {_stop + "_speed_left" for _stop in STOPS}
+ABSOLUTE = ({"hover.drift", "hover.speed", "hover.lean", "hover.turning"} | {_stop + "_speed_left" for _stop in STOPS}
             | {_turn + _left for _turn in TURNS for _left in (".all_stop_lean", ".all_stop_rate")})
 
 # How often one number of a ship that did not change may be called different. A whole fleet is about 3,000 numbers, so
@@ -501,6 +505,9 @@ def _flying(flight, legs, seconds):
             found[f"{name}_{what}"] = value
     start, end = legs["hover"][0][1], legs["hover"][-1][1]
     found["hover.drift"] = math.dist((start.x, start.y, start.z), (end.x, end.y, end.z))
+    found["hover.speed"] = math.hypot(end.vx, end.vy, end.vz)
+    found["hover.lean"] = max(abs(end.pitch), abs(end.roll))
+    found["hover.turning"] = turning(end)
     for name, (axis, sign) in TURNS.items():
         if not level[name]:
             continue
@@ -635,10 +642,7 @@ def _flew(here):
 
 
 def apart(base, other):
-    """The turns the two cannot be compared in, because she did not begin them alike, as [(environment, turn)].
-
-    That hides no ship that stops a turn differently: the turn before then ends with another lean or rate.
-    """
+    """The turns the two cannot be compared in, because she did not begin them alike, as [(environment, turn)]."""
     return [(env, turn) for env in ENVIRONMENTS.values()
             for ours, theirs in [[made["environments"].get(env) for made in (base, other)]]
             if ours and theirs and _flew(ours) and _flew(theirs)
@@ -829,7 +833,8 @@ def _allowed(name, ours, theirs):
 def compare(base, other):
     """What `other` does differently from `base`, beyond the tolerances `base` measured for herself.
 
-    :raises BadRecording: when either cannot be trusted, or they are not two recordings of one ship and programme
+    :raises BadRecording: when either cannot be trusted, or they are not two recordings of one ship and programme, or
+        nothing differs but too many turns were begun differently to say that she turns as she did
     """
     check(base)
     check(other)
@@ -856,4 +861,8 @@ def compare(base, other):
                 found.append(Difference(env, name, other=b["mean"]))
             elif a and abs(a["mean"] - b["mean"]) > _allowed(name, a, b):
                 found.append(Difference(env, name, a["mean"], b["mean"], _allowed(name, a, b)))
+    if len(differently) > MOST_APART and not found:
+        turns = len(TURNS) * sum(_flew(here) for here in base["environments"].values())
+        raise BadRecording(f"{base['ship']}: {len(differently)} of {turns} turns were begun differently, so nothing"
+                           f" says that she turns as she did: {', '.join(map(' '.join, differently))}")
     return found

@@ -222,7 +222,7 @@ few of their blocks. `scenario scaleprobe` builds a dead mass to measure the ser
 Each ship is spawned fresh in a flat overworld and in `voidcraft:space`, lifted 60 m clear of her pad and brought to
 rest. Then she is told, through `/voidcraftdev helm`, to:
 
-1. hold still for 6 s (`hover.drift`);
+1. hold still for 6 s;
 2. yaw each way for 6 s, and pitch and roll each way for 5 s, with 5 s of All Stop after each;
 3. go to port, to starboard and astern for 4 s each, up for 3 s with 16 s of All Stop, and down for 3 s with 10 s;
 4. go ahead for 8 s, then All Stop for 20 s;
@@ -258,6 +258,7 @@ steps of 1/60 s, not the clock on the wall.
 | `answers_helm` | 1 when the allocator found an engine it could use at any time in the flight. A hull that has none is weighed and counted, and nothing else |
 | `lifts_off` | 1 when Up took her clear of her pad. In the overworld a ship that stays on it is weighed and counted, and nothing else: her engines would only drag her over the ground |
 | `keeps_level` | 1 when she came to every push and turn leaning less than 15 degrees and turning slower than 3 degrees a second, without being set level |
+| `hover.drift`, `hover.speed`, `hover.lean`, `hover.turning` | how far she moves in the 6 s she is told to hold still; how fast she moves, how far she leans and how fast she turns at the end of them |
 | `*.acceleration` | straight-line fit of the speed along the way she was pushed, 0.5 s to 3.0 s after the order |
 | `*.speed`, `forward.acceleration_at_end` | speed when the push ends; what she still gains in the last 1.5 s of the 8 s |
 | `*.all_stop_*`, `forward.emergency_stop_*` | braking fitted 0.5 s to 3.0 s after the order; time and distance until she is under 0.5 m/s along the way she was pushed (in space the Endeavour's brakes leave her creeping at up to 0.32 m/s for good); speed left when the leg ends |
@@ -309,8 +310,10 @@ A turn is compared only when she began it alike on both sides, within 1.5 degree
 second; each recording says how she did (`begun`). A turn follows 5 s after the one before was stopped, and some ships
 still swing back then. The recorder may have to lift or set level another ship on the server first, and then she begins
 half a second or half a minute later, somewhere else in her swing. The comparison names such a turn: `begun differently,
-so not compared: space roll_right`. A ship that no longer comes to rest after a turn is not hidden by that, because
-`*.all_stop_lean` and `*.all_stop_rate` of the turn before then differ. Repeats begun differently are `unrepeatable`.
+so not compared: space roll_right`. That may hide no more than two of her turns: of 414 turns of honest pairs only four
+were begun differently, never more than two of one ship. With more there is no `MATCH`: the comparison says `UNUSABLE`
+and names the turns. How she hangs, turns and slides while she is told nothing is compared by itself (`hover.lean`,
+`hover.turning`, `hover.speed`). Repeats begun differently are `unrepeatable`.
 
 A ship this folder has in only one dimension is never judged: the comparison says `UNUSABLE` and why.
 
