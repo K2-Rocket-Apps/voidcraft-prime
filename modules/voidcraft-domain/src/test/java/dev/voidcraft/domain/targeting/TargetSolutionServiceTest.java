@@ -20,6 +20,7 @@ import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -144,12 +145,16 @@ class TargetSolutionServiceTest {
                     "Tactical earns WEAPON_MOUNT_CELLS, so a mount is aimable");
         }
 
+        /** Plan 3.9 (R2): Tactical may name any part the sweep told it of, not only mounts. */
         @Test
-        void tacticalMayNotNameAComponentNoFieldOfItsDisclosed() {
+        void tacticalMayNameAnyComponentItWasTold() {
             Scene scene = analysedBy(2L, SweepFixtures.tactical());
-            TargetSelection selection = scene.subsystem(scene.indexOf(SubsystemClass.SENSOR));
-            assertEquals(TargetRefusal.SUBSYSTEM_UNAVAILABLE, selection.refusal().orElseThrow(),
-                    "a sensor array is neither a mount nor a weak point");
+            for (SubsystemClass wanted : List.of(SubsystemClass.SENSOR, SubsystemClass.PROPULSION)) {
+                TargetSelection selection = scene.subsystem(scene.indexOf(wanted));
+                assertTrue(selection.resolved(), "Tactical should name the " + wanted);
+                assertEquals(wanted,
+                        selection.solution().orElseThrow().subsystem().orElseThrow().subsystemClass());
+            }
         }
 
         /**
@@ -160,7 +165,7 @@ class TargetSolutionServiceTest {
          * the class of — a reactor it had never been told existed.
          */
         @Test
-        void aComponentSharingAMountsCellIsStillNotTacticals() {
+        void aComponentSharingAMountsCellIsNamedByTheFieldThatCarriedIt() {
             Scene scene = analysedBy(2L, SweepFixtures.tactical());
             ComponentRecord mount = mountOf(scene.fixture.registry);
             scene.fixture.registry.register(
@@ -192,8 +197,10 @@ class TargetSolutionServiceTest {
                                     .of(SweepFixtures.TARGET_SHIP).orElseThrow().token(),
                             colocated, now),
                     now);
-            assertEquals(TargetRefusal.SUBSYSTEM_UNAVAILABLE, selection.refusal().orElseThrow(),
-                    "sharing a cell with a mount must not authorise a generator");
+            assertTrue(selection.resolved(), "the generator was told as a subsystem, so it is Tactical's");
+            assertEquals(SubsystemClass.POWER,
+                    selection.solution().orElseThrow().subsystem().orElseThrow().subsystemClass(),
+                    "and it is named as the generator it was told as, never as the mount beside it");
         }
 
         @Test
@@ -211,6 +218,95 @@ class TargetSolutionServiceTest {
             Scene scene = analysedBy(1L, SweepFixtures.science());
             assertEquals(TargetRefusal.SUBSYSTEM_UNAVAILABLE,
                     scene.subsystem(99).refusal().orElseThrow());
+        }
+    }
+
+    @Nested
+    @DisplayName("Tactical aims at a whole system, or at what Science marked (plan 3.1 and 3.4)")
+    class Aims {
+
+        private TargetSelection aimed(Scene scene, dev.voidcraft.model.targeting.AimSpec aim) {
+            return scene.service.solve(scene.observer,
+                    TargetDesignation.of(scene.contact().token(), aim, SCAN_END), SCAN_END);
+        }
+
+        @Test
+        void aSystemAimSolvesAndListsEveryEntryOfItsClassTheSeatWasTold() {
+            Scene scene = analysedBy(2L, SweepFixtures.tactical());
+            var aim = new dev.voidcraft.model.targeting.AimSpec.SystemClass(
+                    dev.voidcraft.model.targeting.TargetSystem.PROPULSION);
+            TargetSelection selection = aimed(scene, aim);
+            assertTrue(selection.resolved());
+            List<SubsystemAimPoint> entries = scene.service.systemEntries(scene.observer,
+                    TargetDesignation.of(scene.contact().token(), aim, SCAN_END), SCAN_END);
+            assertFalse(entries.isEmpty());
+            for (SubsystemAimPoint entry : entries) {
+                assertEquals(SubsystemClass.PROPULSION, entry.subsystemClass());
+            }
+        }
+
+        @Test
+        void aSeatThatWasToldNothingIsRefusedASystemAsItIsASubsystem() {
+            Scene scene = analysedBy(3L, SweepFixtures.helm());
+            var aim = new dev.voidcraft.model.targeting.AimSpec.SystemClass(
+                    dev.voidcraft.model.targeting.TargetSystem.PROPULSION);
+            assertEquals(TargetRefusal.SUBSYSTEM_UNAVAILABLE, aimed(scene, aim).refusal().orElseThrow());
+        }
+
+        @Test
+        void anAreaNeedsOnlyThePlottedContact() {
+            Scene scene = analysedBy(3L, SweepFixtures.helm());
+            TargetSelection selection = aimed(scene,
+                    new dev.voidcraft.model.targeting.AimSpec.Area(dev.voidcraft.model.targeting.HullArea.BOW_UPPER));
+            assertTrue(selection.resolved(), "an exterior area is box geometry, which every seat holds");
+            assertTrue(selection.solution().orElseThrow().subsystem().isEmpty());
+        }
+
+        @Test
+        void aScienceMarkResolvesOnlyToThePartScienceMarkedOnTheSameShip() {
+            SweepFixtures.World fixture = new SweepFixtures.World();
+            SweepFixtures.surveyArray(fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
+            SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
+            fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
+            fixture.world.present(SweepFixtures.candidate(
+                    SweepFixtures.TARGET_SHIP, new WorldPoint(0, 64, -200), EmissionProfile.SILENT));
+            ObserverContext science = SweepFixtures.observer(1L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.science());
+            ObserverContext tactical = SweepFixtures.observer(2L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.tactical());
+            fixture.ledger.register(science);
+            fixture.ledger.register(tactical);
+            fixture.run(10L, 400);
+            ScienceMarks marks = new ScienceMarks();
+            TargetSolutionService service = new TargetSolutionService(
+                    fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT, marks);
+            ContactToken tacticalToken = fixture.ledger.knowledgeOf(tactical.id()).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).orElseThrow().token();
+            ContactToken scienceToken = fixture.ledger.knowledgeOf(science.id()).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).orElseThrow().token();
+            TargetDesignation onMark = TargetDesignation.of(tacticalToken,
+                    dev.voidcraft.model.targeting.AimSpec.scienceMark(), SCAN_END);
+
+            assertEquals(TargetRefusal.SUBSYSTEM_UNAVAILABLE,
+                    service.solve(tactical, onMark, SCAN_END).refusal().orElseThrow(),
+                    "with nothing marked there is nothing to aim at");
+
+            int engine = fixture.discovered.discoveryOf(science.id(), SweepFixtures.TARGET_SHIP).orElseThrow()
+                    .subsystems().stream().filter(identity -> identity.subsystemClass() == SubsystemClass.PROPULSION)
+                    .findFirst().orElseThrow().index();
+            assertTrue(service.mark(science, scienceToken, java.util.OptionalInt.of(engine), SCAN_END));
+            TargetSelection selection = service.solve(tactical, onMark, SCAN_END);
+            assertTrue(selection.resolved());
+            assertEquals(SubsystemClass.PROPULSION,
+                    selection.solution().orElseThrow().subsystem().orElseThrow().subsystemClass());
+
+            assertFalse(service.mark(tactical, tacticalToken, java.util.OptionalInt.of(engine), SCAN_END),
+                    "marking is Science's: a seat without SENSORS may not mark");
+            assertTrue(marks.markOf(SweepFixtures.OBSERVER_SHIP, SweepFixtures.TARGET_SHIP).isPresent());
+            assertTrue(marks.markOf(SweepFixtures.TARGET_SHIP, SweepFixtures.TARGET_SHIP).isEmpty(),
+                    "a mark is kept under the marking ship's own key");
+
+            assertTrue(service.mark(science, scienceToken, java.util.OptionalInt.empty(), SCAN_END));
+            assertEquals(TargetRefusal.SUBSYSTEM_UNAVAILABLE,
+                    service.solve(tactical, onMark, SCAN_END).refusal().orElseThrow(), "CLEAR MARK clears it");
         }
     }
 
@@ -376,8 +472,9 @@ class TargetSolutionServiceTest {
             assertEquals(ScanTier.DEEP, tacticalContact.tier());
             assertTrue(holds(scienceContact,
                     dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT));
-            assertFalse(holds(tacticalContact,
-                    dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT));
+            assertTrue(holds(tacticalContact,
+                    dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT),
+                    "Tactical is told everything Science is (plan 3.9)");
             assertTrue(holds(tacticalContact,
                     dev.voidcraft.model.sensor.KnowledgeField.WEAPON_MOUNT_CELLS));
             assertFalse(holds(scienceContact,

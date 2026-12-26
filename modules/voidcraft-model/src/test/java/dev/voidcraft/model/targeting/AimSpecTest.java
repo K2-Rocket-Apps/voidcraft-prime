@@ -1,0 +1,83 @@
+package dev.voidcraft.model.targeting;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.sensor.SubsystemClass;
+import java.util.EnumSet;
+import java.util.OptionalInt;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** Plan section 3.1: the aim a seat lays its guns on, chosen by the crew. */
+class AimSpecTest {
+
+    @Test
+    @DisplayName("an old designation's subsystem index reads as a SUBSYSTEM aim, none as CENTRE")
+    void anOldDesignationKeepsItsMeaning() {
+        assertEquals(AimSpec.centre(), AimSpec.fromLegacy(OptionalInt.empty()));
+        assertEquals(new AimSpec.Subsystem(4), AimSpec.fromLegacy(OptionalInt.of(4)));
+        assertEquals(OptionalInt.of(4), new AimSpec.Subsystem(4).legacyIndex());
+        assertEquals(OptionalInt.empty(), new AimSpec.SystemClass(TargetSystem.SHIELDS).legacyIndex());
+    }
+
+    @Test
+    @DisplayName("a negative index names nothing")
+    void aNegativeIndexIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> new AimSpec.Subsystem(-1));
+    }
+
+    @Test
+    @DisplayName("each aim travels as a kind and one argument, and comes back the same")
+    void everyAimRoundTripsThroughItsWireForm() {
+        for (AimSpec aim : AimSpec.examples()) {
+            assertEquals(aim, AimSpec.decode(aim.kind(), aim.argument()));
+        }
+        for (HullArea area : HullArea.values()) {
+            AimSpec aim = new AimSpec.Area(area);
+            assertEquals(aim, AimSpec.decode(aim.kind(), aim.argument()));
+        }
+        for (TargetSystem system : TargetSystem.values()) {
+            AimSpec aim = new AimSpec.SystemClass(system);
+            assertEquals(aim, AimSpec.decode(aim.kind(), aim.argument()));
+        }
+    }
+
+    @Test
+    @DisplayName("a kind or argument the server does not know is refused, not guessed")
+    void anUnknownWireFormIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.decode(99, 0));
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.decode(AimSpec.KIND_AREA, 6));
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.decode(AimSpec.KIND_SYSTEM, 5));
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.decode(AimSpec.KIND_CENTRE, 1));
+    }
+
+    @Test
+    @DisplayName("the five core systems are the families the owner named, and conduit is none of them")
+    void theCoreSystemsCoverWhatTheyName() {
+        assertEquals(EnumSet.of(SubsystemClass.WEAPON, SubsystemClass.LAUNCHER), TargetSystem.WEAPONS.classes());
+        assertEquals(Set.of(SubsystemClass.SHIELD_EMITTER), TargetSystem.SHIELDS.classes());
+        assertEquals(Set.of(SubsystemClass.PROPULSION), TargetSystem.PROPULSION.classes());
+        assertEquals(Set.of(SubsystemClass.POWER), TargetSystem.POWER.classes());
+        assertEquals(Set.of(SubsystemClass.SENSOR), TargetSystem.SENSORS.classes());
+        for (TargetSystem system : TargetSystem.values()) {
+            assertFalse(system.classes().contains(SubsystemClass.DOOR));
+            assertFalse(system.classes().contains(SubsystemClass.OTHER));
+        }
+    }
+
+    @Test
+    @DisplayName("the six areas are ADR-0155's sixths: thirds of her length, each lower then upper")
+    void theAreasAreTheLifeSignSixths() {
+        assertEquals(6, HullArea.values().length);
+        for (HullArea area : HullArea.values()) {
+            assertEquals(area, HullArea.of(area.third(), area.upper()));
+            assertEquals(area.ordinal(), area.third() * 2 + (area.upper() ? 1 : 0));
+        }
+        assertTrue(HullArea.MIDSHIPS_UPPER.upper());
+        assertEquals(1, HullArea.MIDSHIPS_UPPER.third());
+    }
+}
