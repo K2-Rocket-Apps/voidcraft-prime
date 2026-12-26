@@ -407,6 +407,14 @@ class ReadingAServerLog(unittest.TestCase):
         for height, there in AIR_AT.items():
             self.assertAlmostEqual(there / AIR_AT[62], flight.density(height), delta=0.0005, msg=f"{height} m")
 
+    def test_how_hard_she_is_lifted_does_not_hang_on_when_the_lift_came(self):
+        # Checked: the Endeavour II's lift came a quarter of a second later the second time, and because she no longer
+        # gains speed at the end of the 3 s, the line through them said 30.5 m/s^2 instead of 37.2.
+        gained = [flight.measure(flight.read_log(fly(Ship(lift=20.0, most=40.0, late=late)))[0])
+                  ["up.acceleration"]["value"] for late in (0.0, 0.25)]
+        self.assertAlmostEqual(20.0, gained[0], delta=0.1)
+        self.assertAlmostEqual(20.0, gained[1], delta=0.1)
+
     def test_two_ships_in_one_log_are_told_apart(self):
         found = flight.read_log(fly(Ship(accel=4.0), Ship("strake", engine=9, accel=2.0)))
         self.assertEqual(["endeavour", "strake"], [f.ship for f in found])
