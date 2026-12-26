@@ -771,7 +771,7 @@ public final class CrashJudge {
     /**
      * Two bodies come apart whenever they move away from each other, touching or not. Two that hang together may turn
      * as one body, and then their middles come nearer and go away again though nothing comes apart. So while they push
-     * or pull on each other, only what goes beyond that turning counts. When they let go all of it counts. A body has
+     * or pull on each other, what that turning takes them apart is no coming apart. When they let go it is. A body has
      * come apart from the ground only when no block of hers touches it: as long as one does she rolls or falls over.
      * She is measured by the speed she last came down with.
      */
@@ -780,7 +780,7 @@ public final class CrashJudge {
             WorldVector turning = turning(watch);
             watch.hangs = turning.length() > SEPARATION * watch.hitBefore;
             watch.centresApart = Math.max(watch.centresApart, -rate);
-            watch.separation = Math.max(watch.separation, turning.dot(watch.meeting.along()) - rate);
+            watch.separation = Math.max(watch.separation, Math.min(0.0, turning.dot(watch.meeting.along())) - rate);
             return;
         }
         String first = watch.meeting.first();
