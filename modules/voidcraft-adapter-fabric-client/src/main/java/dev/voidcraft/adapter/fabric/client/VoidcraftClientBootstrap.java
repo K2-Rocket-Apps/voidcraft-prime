@@ -236,7 +236,6 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         TractorLoopClient.registerAll();
         // ADR-0152 Amendment 17: a transporter core's hum, scan and charge, and a part's failure spark.
         dev.voidcraft.adapter.fabric.client.audio.TransporterLoopClient.registerAll();
-        dev.voidcraft.adapter.fabric.client.bridge.DuelTour.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level == null) {
                 ViewscreenRenderer.close();
