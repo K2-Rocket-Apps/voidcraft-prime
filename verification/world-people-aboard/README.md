@@ -97,7 +97,7 @@ now.
 Run three times more the same day, behind the ship engine's interfaces. The second run played `hurt` alone and wrote
 down every change of the player's motion; the third is after the correction. Blocks from their place at worst:
 
-| Check | db348044b | The same, `hurt` alone | f28cf9122 |
+| Check | db348044b | 048366e6b, `hurt` alone | f28cf9122 |
 |---|---|---|---|
 | One point of damage at roll 75 | 0.17 | 0.16 and 0.17 | 0.00 |
 | The same in the middle of a jump, along her deck | not played | not played | 0.01 |
@@ -105,10 +105,10 @@ down every change of the player's motion; the third is after the correction. Blo
 | A blow and magma at roll 45 | not played | 0.00 and 0.01 | not played |
 | All of them at roll 180 | 0.00 | 0.00 | 0.00 |
 
-The first run gave 13 passed, 1 failed, and the last 16 passed, 0 failed. Two faults were behind the 0.51, both in the server's copy of the player
-and both only on a ship that leans far: vanilla dropped small motion along the world's axes, which kept 0.02 blocks a
-tick along the deck alive for good, and gave the copy a jump up the world's axis (ADR-0079 Amendment 6, "The server's
-copy"). The check of the jump does not ask whether they were still in the air when the blow came.
+The first run gave 13 passed, 1 failed, and the last 16 passed, 0 failed. Two faults were behind the 0.51, both in the
+server's copy of the player and both only on a ship that leans far: vanilla dropped small motion along the world's axes,
+which kept 0.02 blocks a tick along the deck alive for good, and gave the copy a jump up the world's axis (ADR-0079
+Amendment 6, "The server's copy"). The check of the jump does not ask whether they were still in the air when the blow came.
 
 A separate rig, which is not kept here, played the same in a real client:
 
