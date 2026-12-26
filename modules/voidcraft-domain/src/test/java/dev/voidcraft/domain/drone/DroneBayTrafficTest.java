@@ -516,7 +516,7 @@ class DroneBayTrafficTest {
         return state == DroneState.DOCKED_IDLE || state == DroneState.DOCKED_CHARGING;
     }
 
-    private static List<DroneBaySite> bastionBays() {
+    static List<DroneBaySite> bastionBays() {
         List<DroneBaySite> bays = new ArrayList<>();
         for (int x : new int[]{6, -5}) {
             for (int z : new int[]{-88, -83, -78}) {
@@ -542,7 +542,7 @@ class DroneBayTrafficTest {
     }
 
     /** The production mechanical stroke with the physical adapter's exact shaft and roof-pocket entity guard. */
-    private static final class MechanicalBays implements DroneBayDoorPort {
+    static final class MechanicalBays implements DroneBayDoorPort {
         final Map<Long, Integer> strokes = new HashMap<>();
         final Map<Long, Intent> pumpGates = new HashMap<>();
         final Map<Long, Integer> pumpRemaining = new HashMap<>();

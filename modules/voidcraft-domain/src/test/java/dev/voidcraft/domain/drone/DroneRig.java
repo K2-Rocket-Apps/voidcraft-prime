@@ -248,6 +248,8 @@ final class DroneRig {
     /** Open space except blocked cells; every change bumps the revision. */
     static final class Airspace implements DroneAirspace {
         Optional<PoseStep> carrierStep = Optional.empty();
+        /** What a turning carrier does to each body on its own; still by default. */
+        java.util.function.UnaryOperator<dev.voidcraft.model.space.ModelPoint> carrierDrift = pose -> pose;
 
         @Override
         public long revision(ShipKey ship, TickStamp now) {
@@ -257,7 +259,10 @@ final class DroneRig {
         @Override
         public PoseStep stabilizePose(ShipKey ship, dev.voidcraft.model.space.ModelPoint pose,
                 dev.voidcraft.model.drone.DroneAirframeBounds body, TickStamp now) {
-            return carrierStep.orElseGet(() -> new PoseStep(pose, Passage.OPEN));
+            return carrierStep.orElseGet(() -> {
+                var drifted = carrierDrift.apply(pose);
+                return new PoseStep(drifted, drifted.equals(pose) ? Passage.OPEN : Passage.BLOCKED);
+            });
         }
 
         final Set<BlockCell> blocked = new HashSet<>();
@@ -265,6 +270,9 @@ final class DroneRig {
         final Set<BlockCell> unknown = new HashSet<>();
         long revision = 1;
         int reads;
+        private long copied;
+        private Set<BlockCell> wallCopy = Set.of();
+        private Map<BlockCell, List<BlockCollisionBox>> shapeCopy = Map.of();
 
         void block(BlockCell cell) {
             shapes.remove(cell);
@@ -286,10 +294,16 @@ final class DroneRig {
         @Override
         public Box read(ShipKey ship, BlockRegion box, TickStamp now) {
             reads++;
+            if (copied != revision || wallCopy.size() != blocked.size() || shapeCopy.size() != shapes.size()) {
+                // One copy a revision: a whole fleet reads this airspace thousands of times between two edits.
+                copied = revision;
+                wallCopy = new HashSet<>(blocked);
+                shapeCopy = new HashMap<>(shapes);
+            }
             long seen = revision;
-            Set<BlockCell> wall = Set.copyOf(blocked);
+            Set<BlockCell> wall = wallCopy;
             Set<BlockCell> fog = Set.copyOf(unknown);
-            Map<BlockCell, List<BlockCollisionBox>> geometry = Map.copyOf(shapes);
+            Map<BlockCell, List<BlockCollisionBox>> geometry = shapeCopy;
             return new Box() {
                 @Override
                 public long revision() {
