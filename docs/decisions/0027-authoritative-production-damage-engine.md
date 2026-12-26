@@ -94,7 +94,10 @@ ceiling, and startup refuses a snapshot above the configured value.
 masonry, metals, ceramic armor, obsidian, current Voidcraft system blocks, and
 TNT. Unknown modded blocks use a bounded structural profile; the Ship API never
 consults Minecraft hardness. Water, bubble columns, lava and fire take no energy
-from a hit: it passes their cells as it passes empty ones. Destruction leaves air
+from a hit: it passes their cells as it passes empty ones, and nothing that
+looks for a hull along a line or in a burst stops at them (`OpenCells.holdsBlock`:
+the aiming ray, the own-hull check, the ship sweep, the tractor's hold, a flak
+fuse and burst, the Nullstar and vanilla explosions). Destruction leaves air
 in this first table. TNT is
 the only declared volatile material and proposes a radius-4, energy-64 blast.
 

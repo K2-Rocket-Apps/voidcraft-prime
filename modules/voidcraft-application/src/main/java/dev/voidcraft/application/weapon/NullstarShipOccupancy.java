@@ -3,8 +3,7 @@ package dev.voidcraft.application.weapon;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
-import dev.voidcraft.model.block.BlockSample;
-import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
@@ -89,11 +88,8 @@ public final class NullstarShipOccupancy {
             }
             BlockCell local = candidate.frame().toModel(centre).containingCell();
             var sample = blocks.sample(candidate.ship(), local);
-            if (sample.isAvailable()) {
-                BlockSample block = sample.orElseThrow();
-                if (block.solid() && !block.type().equals(BlockTypeId.AIR)) {
-                    return Optional.of(candidate.ship().ship());
-                }
+            if (sample.isAvailable() && OpenCells.holdsBlock(sample.orElseThrow())) {
+                return Optional.of(candidate.ship().ship());
             }
         }
         return Optional.empty();
