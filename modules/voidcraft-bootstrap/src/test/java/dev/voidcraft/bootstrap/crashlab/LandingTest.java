@@ -27,13 +27,16 @@ import dev.voidcraft.engine.lab.Scene;
 import dev.voidcraft.engine.lab.Stack;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.engine.record.RecordedStep;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -295,10 +298,9 @@ class LandingTest {
                 Double.NaN);
         CrashRun run = leave(Landing.one(title, ship, Rotation.IDENTITY, speed, ground("soil"), Crashes.TODAY,
                 steps));
-        BodyView end = run.end().bodies().get(run.end().bodies().firstKey());
-        double start = run.scene().bodies().get(0).motion().pivot().y();
-        System.out.printf(Locale.ROOT, "%s: %.2f blocks deep, by hand %.2f%n", title,
-                start - Landing.GAP - end.motion().pivot().y(), byHand);
+        BodyMotion end = run.end().bodies().get(run.end().bodies().firstKey()).motion();
+        System.out.printf(Locale.ROOT, "%s: %.2f blocks deep, %.1f degrees off level, by hand %.2f%n", title,
+                deepest(run, ship.hull()), Turn.degrees(Rotation.IDENTITY, end.rotation()), byHand);
         lieStill(run, SETTLED);
         long stones = lostOf(run, hull.plate());
         if (stones > 0) {
@@ -308,6 +310,33 @@ class LandingTest {
         if (LabShips.small().contains(name)) {
             assertEquals(0, run.report().blocksLost() - stones, () -> "her hull lost blocks\n" + run.report().text());
         }
+    }
+
+    /** How far the lowest block that is still hers lies under the top of the ground. A ship that leans lies deeper. */
+    private static double deepest(CrashRun run, LabHull hull) {
+        BodyId first = run.end().bodies().firstKey();
+        Set<BlockCell> gone = new HashSet<>();
+        for (RecordedStep step : run.recording().steps()) {
+            for (Change change : step.changes()) {
+                if (change instanceof Change.CellLost lost && lost.body().equals(first)) {
+                    gone.add(lost.cell());
+                } else if (change instanceof Change.Debris debris && debris.parent().equals(first)) {
+                    gone.addAll(debris.cells().cells());
+                } else if (change instanceof Change.Split split && split.parent().equals(first)) {
+                    gone.addAll(split.cells().cells());
+                }
+            }
+        }
+        BodyMotion end = run.end().bodies().get(first).motion();
+        double lowest = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < hull.count(); i++) {
+            BlockCell cell = hull.cell(i);
+            for (int corner = 0; corner < 8 && !gone.contains(cell); corner++) {
+                lowest = Math.min(lowest, end.toRegion(new ModelPoint(cell.x() + (corner & 1),
+                        cell.y() + (corner >> 1 & 1), cell.z() + (corner >> 2))).y());
+            }
+        }
+        return -lowest;
     }
 
     /** How many of these cells of the first ship are gone at the end. */
