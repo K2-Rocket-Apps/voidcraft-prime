@@ -366,7 +366,7 @@ A turn is compared only when she began it alike on both sides, within 1.5 degree
 second; each recording says how she did (`begun`). A turn follows 5 s after the one before was stopped, and some ships
 still swing back then. The recorder may have to lift or set level another ship on the server first, and then she begins
 half a second or half a minute later, somewhere else in her swing. The comparison names such a turn: `begun differently,
-so not compared: space roll_right`. That may hide no more than two of her turns: of 414 turns of honest pairs only four
+so not compared: space roll_right`. That may hide no more than two of her turns: of 888 turns of honest pairs only 13
 were begun differently, never more than two of one ship. With more there is no `MATCH`: the comparison says `UNUSABLE`
 and names the turns. How she hangs, turns and slides while she is told nothing is compared by itself (`hover.lean`,
 `hover.turning`, `hover.speed`). Repeats begun differently are `unrepeatable`.

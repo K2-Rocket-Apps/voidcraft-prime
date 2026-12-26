@@ -61,7 +61,7 @@ LEVEL = (15.0, 3.0)   # degrees, degrees a second
 # A turn told to her while she swings back from the one before is not the turn she makes from rest: the Endeavour rolls
 # at 7 deg/s then, not 13. How far she has swung depends on what the recorder did for the other ships meanwhile.
 ALIKE = (1.5, 2.0)    # degrees, degrees a second: two turns that begin closer than this began alike
-MOST_APART = 2        # turns of one ship that may be left out for it: of 414 of honest pairs 4 were, 2 of one ship
+MOST_APART = 2        # turns of one ship that may be left out for it: of 888 of honest pairs 13 were, 2 of one ship
 TUMBLED = 30.0        # seconds of turning faster than that, after which nobody waits for her to settle
 CLEAR = 60.0          # metres every ship is lifted off her pad before she flies
 
