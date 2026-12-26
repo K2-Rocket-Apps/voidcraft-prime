@@ -3634,6 +3634,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         scienceReplication.useSilhouettes(new ScienceReplicationHook.Silhouettes(hullSilhouettes,
                 new dev.voidcraft.replication.sensor.HullSilhouetteReplicator(hullSilhouettes),
                 new dev.voidcraft.domain.ewar.DecoyShapes(spoofProjections)::shapeOf));
+        // ADR-0095 Amendment 1: a Helm seat's circle round a hull it was shown is drawn round that silhouette, a
+        // decoy's borrowed one included, so ENGAGE ALL comes within her guns' reach of a capital hull's plating.
+        if (dev.voidcraft.bootstrap.navigation.SilhouetteStandoffSwitch.enabled()) {
+            navigableContacts.useOutlines(new dev.voidcraft.domain.sensor.silhouette.SilhouetteOutlines(hullSilhouettes,
+                    new dev.voidcraft.domain.ewar.DecoyShapes(spoofProjections)::shapeOf));
+        }
         // ADR-0136: the ship computer. Its read tools answer only from what each seat is sent, so every hook that
         // delivers a per-observer projection also hands it to the computer's tap.
         dev.voidcraft.bootstrap.computer.LumenRuntime lumenRuntime = dev.voidcraft.bootstrap.computer.LumenRuntime

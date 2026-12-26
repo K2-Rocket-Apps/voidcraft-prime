@@ -2,12 +2,44 @@
 
 | | |
 |---|---|
-| **Status** | Plan only, for the owner to approve. Nothing here is built, and no phase starts until the owner approves it. |
-| **Revision** | 7 (2026-12-26): one consolidated version of revisions 1 to 6. The history is in Appendix A. |
+| **Status** | Approved for building (owner, 2026-12-26: "build it all"). Phase 0 is measured. Phase 1 was replaced by what Phase 0 found (section 0), and its replacement is built (ADR-0095 Amendment 1). |
+| **Revision** | 8 (2026-12-26): Phase 0's measurements, 3.3 refuted, the ORBIT standoff measured to the silhouette. Revisions 1 to 7 are in Appendix A. |
 | **Owner's request** | Better ship targeting, scanning and sensors, built on the systems that exist, inside the game's rules. Where the owner has asked for a rule to change, the change is named (section 12). |
 | **Trigger** | An Endeavour on ENGAGE ALL circles an uncrewed USS Cosco, fires everything, "shoots around the hull and never gets to the other parts of it". |
 | **Build rule** | Strict test-driven development, every phase (section 10.1). |
 | **Owner decisions** | Answered and open questions are in section 9. Open ones have a default the plan follows until answered. |
+
+## 0. What Phase 0 measured (revision 8)
+
+Revision 8 records what Phase 0's harness, `CoscoDuelIntegrationTest` (`./gradlew capitalScenarioTest`), measured
+before anything in Phase 1 was kept. The setup is an uncrewed Cosco: anchored, her shields lowered and Return Fire
+off. One Endeavour runs ENGAGE ALL against her for 150 s.
+
+**3.3 did not help.** Holding every mount's aim on the first hull hit was built and measured. In the table, each
+cell gives cells damaged / blocks removed (/ components struck). The circle start and arc are in degrees.
+
+| Run | Aim laid on the centre (today) | Aim held on the hull (3.3) |
+|---|---|---|
+| ORBIT flown, shields up or down | 0 | 0 |
+| Carried round 180 to 90 | 165 / 115 / 3 | 132 / 99 / 0 |
+| Held at 180 | 4 / 3 | 0 / 0 |
+| Held at 90 | 33 / 10 | 0 / 0 |
+| Held at 135 | 106 / 32 | 64 / 11 |
+| Carried round 135 to 45 | 181 / 104 / 1 | 164 / 100 / 1 |
+
+Shots from new angles at a held point graze the cells beside it, and a fixed beam bears only along her bow, so the
+aim point decides little. 3.3 and the parts of Phase 1 built on it are set aside. Its code is not merged.
+
+**The circle was the cause.** ADR-0095's ORBIT stands off the Cosco's box, and the box is mostly empty space. The
+Endeavour circled 85 to 190 m from the nearest plating, beyond her beam's 128 m reach, and hit nothing. Carried 60
+m off the plating at her height, the same weapons cut over 100 blocks and struck her systems.
+
+**What replaced Phase 1.** Where the seat holds the target's silhouette (ADR-0134, `BETTER` or `DEEP`), the circle
+is measured to the silhouette's plating at her height
+([ADR-0095 Amendment 1](../../decisions/0095-standoffs-measured-hull-to-hull.md)). It uses knowledge the seat already
+holds, and changes no rule. Measured with ENGAGE ALL flown and nothing scripted: 0 blocks with the circle round the
+box, and 108 blocks with 3 components struck round the silhouette. Sections 3 to 8 stand as written for later
+phases, but any part that assumed 3.3 must be measured again before it is built.
 
 ## Summary
 

@@ -1127,6 +1127,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`HoloExteriorView`). `-Dvoidcraft.tactical.layout=classic` (forwarded to `runClient`) opens the classic console,
   which harnesses that click it by position pass. `verification/tactical-holo/capture.sh` is the real-client tour; run
   nothing else under Gradle meanwhile. See [`docs/tactical-console.md`](docs/tactical-console.md).
+- **ORBIT round a silhouette** ([ADR-0095](docs/decisions/0095-standoffs-measured-hull-to-hull.md) Amendment 1):
+  round a hull whose silhouette the seat holds (`BETTER`/`DEEP`), ENGAGE ALL's circle clears its plating, not its box
+  (`SilhouetteOutlines`, `AutopilotRun.outlineRadius`). `-Dvoidcraft.helm.silhouetteStandoff=off` restores the box for
+  a before-and-after; `CoscoDuelIntegrationTest` (`capitalScenarioTest`) measures both.
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).

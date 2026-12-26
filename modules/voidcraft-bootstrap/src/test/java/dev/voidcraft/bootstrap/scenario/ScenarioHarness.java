@@ -322,6 +322,8 @@ final class ScenarioHarness {
      */
     final dev.voidcraft.domain.transporter.TransportOperations transporters;
     final dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
+    /** ADR-0134's silhouettes, which ADR-0095 Amendment 1's circles are drawn round, as the server wires them. */
+    final dev.voidcraft.domain.sensor.silhouette.HullSilhouetteService hullSilhouettes;
     final DamageTickDriver damageDriver;
     final CompartmentTopologySystem atmosphere;
     final CompartmentAtmosphereSystem gas;
@@ -597,6 +599,9 @@ final class ScenarioHarness {
         damage.addCommitObserver(alertFeed);
         hullShells = new dev.voidcraft.domain.hullfield.ExteriorShellService(world.directory(), world.blocks());
         world.blocks().addStructureListener(hullShells);
+        hullSilhouettes = new dev.voidcraft.domain.sensor.silhouette.HullSilhouetteService(world.directory(),
+                world.blocks());
+        world.blocks().addStructureListener(hullSilhouettes);
         hullFields = dev.voidcraft.bootstrap.defense.HullFieldWiring.compose(world.directory(), world.blocks(),
                 registry, hullShells, allocation, helm, shields, shieldPower, propulsion, atmosphere);
         world.blocks().addStructureListener(hullFields);
@@ -761,12 +766,17 @@ final class ScenarioHarness {
         // ADR-0095, as the server wires it: standoffs are flown from box to box, and mounts laid on them.
         hullBoxes = dev.voidcraft.domain.navigation.HullBoxes.ofShields(shieldSnapshots, sensorWorld::frameOf);
         navigableContacts.useHulls(hullBoxes);
+        if (dev.voidcraft.bootstrap.navigation.SilhouetteStandoffSwitch.enabled()) {
+            navigableContacts.useOutlines(new dev.voidcraft.domain.sensor.silhouette.SilhouetteOutlines(
+                    hullSilhouettes, (observer, ship) -> java.util.Optional.of(ship)));
+        }
         sensorSweep = new SensorSweep(
                 knowledge,
                 sensorSuites,
                 sensorWorld,
-                PhysicalTruthAssembler.of(componentTruth, new ShieldTruthContributor(shieldSnapshots),
-                        new CombatStatusTruthContributor(combatStatus::status)),
+                new PhysicalTruthAssembler(List.of(componentTruth, new ShieldTruthContributor(shieldSnapshots),
+                        new CombatStatusTruthContributor(combatStatus::status),
+                        new dev.voidcraft.domain.sensor.silhouette.HullSilhouetteTruthContributor())),
                 componentTruth, discoveredSubsystems, spoofOverlay, SensorEnvironment.CLEAR,
                 SensorSweepBudget.DEFAULT, ScanThresholds.DEFAULT, EmissionTuning.DEFAULT, iff);
         targetSolutions = new TargetSolutionService(knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
@@ -1170,6 +1180,7 @@ final class ScenarioHarness {
         time("P6 flight.solve", () -> flight.solve(world.directory(), tick));
         time("P7 iff.refresh", () -> iff.refresh(tick));
         time("P7 sensors.tick", () -> sensorDriver.tick(tick));
+        time("P7 hullSilhouettes.tick", () -> hullSilhouettes.tick(tick));
         time("P7 locks.tick", () -> locks.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P8 weapons.resolveFire", () -> weapons.resolveFire(ship, tick));

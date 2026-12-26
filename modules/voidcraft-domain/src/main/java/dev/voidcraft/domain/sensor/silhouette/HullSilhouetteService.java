@@ -87,13 +87,26 @@ public final class HullSilhouetteService implements ShipStructureListener {
      * @param finishedTick the tick it read its last
      * @param coarse the 16-cell shell
      * @param fine the 32-cell shell
+     * @param extent the hull's block extent the grids were laid over, in its model space
      */
     public record Shells(long generation, long startedTick, long finishedTick, HullSilhouette coarse,
-            HullSilhouette fine) {
+            HullSilhouette fine, BlockRegion extent) {
 
         public Shells {
             Objects.requireNonNull(coarse, "coarse");
             Objects.requireNonNull(fine, "fine");
+            Objects.requireNonNull(extent, "extent");
+        }
+
+        /**
+         * @param resolution {@link #COARSE_RESOLUTION} or {@link #FINE_RESOLUTION}
+         * @return the side of one of that shell's cells, in model metres (ADR-0134: the extent's longest side over
+         *     the resolution)
+         */
+        public double cellSize(int resolution) {
+            int longest = Math.max(extent.max().x() - extent.min().x(),
+                    Math.max(extent.max().y() - extent.min().y(), extent.max().z() - extent.min().z())) + 1;
+            return longest / (double) at(resolution).resolution();
         }
 
         /**
@@ -120,6 +133,7 @@ public final class HullSilhouetteService implements ShipStructureListener {
     private static final class Scan {
         final ShipHandle handle;
         final long started;
+        final BlockRegion extent;
         final HullOccupancy fine;
         final HullOccupancy coarse;
         final int minX;
@@ -136,6 +150,7 @@ public final class HullSilhouetteService implements ShipStructureListener {
         Scan(ShipHandle handle, BlockRegion extent, long started) {
             this.handle = handle;
             this.started = started;
+            this.extent = extent;
             this.fine = new HullOccupancy(extent, FINE_RESOLUTION);
             this.coarse = new HullOccupancy(extent, COARSE_RESOLUTION);
             this.minX = Math.floorDiv(extent.min().x(), BlockSection.EDGE);
@@ -334,7 +349,7 @@ public final class HullSilhouetteService implements ShipStructureListener {
                 hull.history.removeFirst();
             }
             hull.history.addLast(new Shells(hull.generation, scan.started, now.tick(), scan.coarse.shell(),
-                    scan.fine.shell()));
+                    scan.fine.shell(), scan.extent));
             hull.lastScanned = now.tick();
             hull.lastScanLength = now.tick() - scan.started + 1;
             hull.stale = hull.stale || scan.changedWhileScanning;
