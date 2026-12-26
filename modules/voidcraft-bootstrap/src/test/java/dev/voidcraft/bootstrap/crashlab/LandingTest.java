@@ -193,7 +193,8 @@ class LandingTest {
     }
 
     static Stream<Arguments> stacks() {
-        return Stream.of("shuttle", "endeavour3", "shield_gunboat").map(name -> Arguments.of(name, false, 1.0));
+        return Stream.of("shuttle", "endeavour3", "endeavour2", "shield_gunboat").map(name -> Arguments.of(name, false,
+                1.0));
     }
 
     @ParameterizedTest(name = "{0} with another ship on her back, plate {1}, set down at {2} m/s")
