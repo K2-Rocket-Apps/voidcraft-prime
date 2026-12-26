@@ -1038,9 +1038,13 @@ def flown_once(made):
 
 
 def too_scattered(made):
-    """What of a recording cannot tell a ship apart from one that does not do it at all, or twice as much."""
+    """What of a recording cannot tell a ship apart from one that does not do it at all, or twice as much.
+
+    What should be near nothing is too scattered when ten times what matters would pass as well.
+    """
     return [(env, name) for env, here in made["environments"].items() for name, m in here["measurements"].items()
-            if name not in ABSOLUTE and m["mean"] and m["tolerance"] >= abs(m["mean"])]
+            if (m["mean"] or name in ABSOLUTE) and m["tolerance"] >= max(
+                abs(m["mean"]), 10 * KINDS[MEASURES[name]][2] if name in ABSOLUTE else 0)]
 
 
 def _allowed(name, ours, flights):
