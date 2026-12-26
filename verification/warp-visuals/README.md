@@ -97,4 +97,5 @@ The client draws on Mesa's software rasteriser. No frame time or frame rate here
 `WARP_VISUALS_MODS=<folder of jars>` runs it with Sodium and Iris; with a shader pack's zip beside the jars, the poses
 called `pack.*` are taken with that pack switched on, and all the others without it. A viewscreen draws a new picture a
 few times a second and the camera does not wait for it: in the `bridge` column of `boreshot-pack.jpg` the screen is one
-moment behind in the last three rows, and in the `viewscreen` column of `boreshot-normal-1.jpg` in the row `jump-0.12`.
+moment behind in the last three rows, and in the `viewscreen` column of `boreshot-normal-1.jpg` in the row `jump-0.12`,
+and in the film `10` for some tenths of a second as she jumps.
