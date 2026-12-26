@@ -23,6 +23,8 @@ public final class CrashLab {
 
     /** A crash is over when nothing has changed for this many steps and nobody closes any more. */
     private static final int QUIET = 30;
+    /** How many steps longer it goes on for two that hang together and turn: ten seconds, or until they let go. */
+    private static final int HANGING = 600;
     /** In slow motion a tick may take no step at all. After so many of them in a row a group is waiting for ever. */
     private static final int EMPTY_TICKS = 10_000;
 
@@ -93,7 +95,8 @@ public final class CrashLab {
                 judge.step(result);
                 end = result.view();
                 quiet = judge.over() && result.changes().isEmpty() ? quiet + 1 : 0;
-                over = stopWhenOver && quiet >= QUIET || CrashRun.slowest(end) >= scene.steps();
+                over = stopWhenOver && quiet >= QUIET
+                        || CrashRun.slowest(end) >= scene.steps() + (stopWhenOver && judge.hangs() ? HANGING : 0);
             }
         }
         return new CrashRun(scene, judge.finish(), recorder.finish(), judge.story(), ticks, end);

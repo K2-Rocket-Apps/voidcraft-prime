@@ -31,9 +31,11 @@ public record MeetingReport(Meeting meeting, long touchedAt, double closingSpeed
 
     @Override
     public String toString() {
+        String turning = centresApart <= separationSpeed + 0.005 ? ""
+                : String.format(Locale.ROOT, ", %.2f m/s with what the two turned as one", centresApart);
         return touchedAt < 0 ? meeting + ": never touched"
-                : String.format(Locale.ROOT, "%s: met at %.1f m/s, %.1f blocks deep, came apart at %.2f m/s (%.1f%%),"
+                : String.format(Locale.ROOT, "%s: met at %.1f m/s, %.1f blocks deep, came apart at %.2f m/s (%.1f%%%s),"
                         + " %.0f%% of the damage while closing", meeting, closingSpeed, depth, separationSpeed,
-                        100.0 * separationShare(), damage > 0.0 ? 100.0 * damageClosing / damage : 0.0);
+                        100.0 * separationShare(), turning, damage > 0.0 ? 100.0 * damageClosing / damage : 0.0);
     }
 }

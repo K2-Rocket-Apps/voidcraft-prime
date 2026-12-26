@@ -84,6 +84,8 @@ public final class CrashJudge {
     private final Map<String, Long> looked = new HashMap<>();
     private final Set<Object> marked = new HashSet<>();
     private final Set<String> touching = new HashSet<>();
+    /** Those that push or pull on each other in this step. */
+    private final Set<String> joined = new HashSet<>();
     /** The bodies that touch the ground at the end of this step, and those that did so at any time in it. */
     private final Set<String> grounded = new HashSet<>();
     private final Set<String> hitGround = new HashSet<>();
@@ -119,6 +121,12 @@ public final class CrashJudge {
         double rate;
         double closing;
         double separation;
+        /** The same with nothing taken off for two that hang together and turn as one. */
+        double centresApart;
+        /** They hang together, and turn so fast that they would come apart like that if they let go. */
+        boolean hangs;
+        /** How far the middles of the two are from each other. */
+        double between = Double.NaN;
         /** How fast they closed before they came apart like that. Two bodies are judged by their first touch. */
         double hitBefore;
         /** How fast they closed the last time they hit. */
@@ -206,10 +214,15 @@ public final class CrashJudge {
         return told.contains(Fault.Kind.WENT_THROUGH) || told.contains(Fault.Kind.NOT_A_NUMBER);
     }
 
-    /** Whether every pair that was to meet has met and none closes any more. */
+    /** Whether every pair that was to meet has met, none closes any more, and none may still come apart too fast. */
     public boolean over() {
-        return all().allMatch(watch -> watch.touchedAt >= 0
+        return !hangs() && all().allMatch(watch -> watch.touchedAt >= 0
                 && (watch.closed || watch.rate <= 1e-3 * watch.closing));
+    }
+
+    /** Whether two hang together and turn so fast that it would be a bounce if they let go. */
+    public boolean hangs() {
+        return all().anyMatch(watch -> !watch.closed && watch.hangs);
     }
 
     /** The meetings of the scene and those of all parts. */
@@ -236,6 +249,7 @@ public final class CrashJudge {
             lostNow += apply(change, before, damageNow, told);
         }
         lostByStep.add(lostNow);
+        joined.clear();
         SortedMap<String, String> poses = new TreeMap<>();
         Set<BodyId> moved = new HashSet<>();
         for (BodyView view : result.view().bodies().values()) {
@@ -249,6 +263,7 @@ public final class CrashJudge {
             for (ContactSpeedChange push : view.fromContacts()) {
                 String other = push.other().map(bodies::get).map(found -> found.label).orElse("the ground");
                 touching.add(body.label + " and " + other);
+                joined.add(body.label + " and " + other);
             }
             String pose = view.motion() + " " + view.cells();
             poses.put(body.label, pose);
@@ -711,9 +726,7 @@ public final class CrashJudge {
         }
         double rate = rate(watch.meeting);
         double reach = reach(watch.meeting);
-        String first = watch.meeting.first();
-        boolean met = watch.meeting.second().map(second -> touching.contains(first + " and " + second)
-                || touching.contains(second + " and " + first)).orElse(touching.contains(first + " and the ground"));
+        boolean met = among(touching, watch.meeting);
         if (watch.touchedAt < 0) {
             // Where only these two can meet, a loss of speed is a touch as well, even if the engine does not say so.
             boolean slowed = watches.size() == 1 && rate < watch.rate - 1e-6 * Math.abs(watch.rate) - 1e-9;
@@ -734,6 +747,12 @@ public final class CrashJudge {
         watch.lastReach = reach;
     }
 
+    private static boolean among(Set<String> pairs, Meeting meeting) {
+        String first = meeting.first();
+        return meeting.second().map(second -> pairs.contains(first + " and " + second)
+                || pairs.contains(second + " and " + first)).orElse(pairs.contains(first + " and the ground"));
+    }
+
     /** Two ships are as deep in each other as the part of either that came least far. */
     private static void deeper(Watch meeting) {
         meeting.all().stream().filter(watch -> watch.touchedAt >= 0 && !watch.closed)
@@ -750,13 +769,18 @@ public final class CrashJudge {
     }
 
     /**
-     * Two bodies come apart whenever they move away from each other, touching or not. A body has come apart from the
-     * ground only when no block of hers touches it: as long as one does she rolls or falls over. She is measured by
-     * the speed she last came down with.
+     * Two bodies come apart whenever they move away from each other, touching or not. Two that hang together may turn
+     * as one body, and then their middles come nearer and go away again though nothing comes apart. So while they push
+     * or pull on each other, only what goes beyond that turning counts. When they let go all of it counts. A body has
+     * come apart from the ground only when no block of hers touches it: as long as one does she rolls or falls over.
+     * She is measured by the speed she last came down with.
      */
     private void separation(Watch watch, double rate) {
         if (watch.meeting.second().isPresent()) {
-            watch.separation = Math.max(watch.separation, -rate);
+            WorldVector turning = turning(watch);
+            watch.hangs = turning.length() > SEPARATION * watch.hitBefore;
+            watch.centresApart = Math.max(watch.centresApart, -rate);
+            watch.separation = Math.max(watch.separation, turning.dot(watch.meeting.along()) - rate);
             return;
         }
         String first = watch.meeting.first();
@@ -766,8 +790,26 @@ public final class CrashJudge {
         watch.grounded = grounded.contains(first);
         if (!watch.grounded && -rate * watch.hitBefore > watch.separation * watch.hit) {
             watch.separation = -rate;
+            watch.centresApart = -rate;
             watch.hitBefore = watch.hit;
         }
+    }
+
+    /**
+     * How the first of the two would move against the second if they turned as one body; nothing when they do not hang
+     * together. They do while they push or pull on each other, and after that until their middles are nearer or
+     * further away: two that coast as one are not pushed.
+     */
+    private WorldVector turning(Watch watch) {
+        JudgeBody first = body(watch.meeting.first());
+        JudgeBody second = body(watch.meeting.second().orElseThrow());
+        if (first.fixed || second.fixed || first.count == 0 || second.count == 0) {
+            return WorldVector.ZERO;
+        }
+        double before = watch.between;
+        watch.between = first.middle().distanceTo(second.middle());
+        return among(joined, watch.meeting) || watch.hangs && Math.abs(watch.between - before) < 1e-7
+                ? AsOne.against(first, second) : WorldVector.ZERO;
     }
 
     /** Whether the engine says that anything happened to one of the two in this step. */
@@ -904,7 +946,8 @@ public final class CrashJudge {
     private static MeetingReport report(Watch meeting) {
         Watch worst = meeting.all().stream().max(Comparator.comparingDouble(Watch::share)).orElseThrow();
         return new MeetingReport(meeting.meeting, meeting.touchedAt, meeting.closing, worst.hitBefore,
-                worst.separation, worst.separation, meeting.depth, meeting.allDamage, meeting.allClosing);
+                worst.separation, meeting.all().stream().mapToDouble(watch -> watch.centresApart).max().orElseThrow(),
+                meeting.depth, meeting.allDamage, meeting.allClosing);
     }
 
     /** Settles what can only be said at the end, and gives the report. */

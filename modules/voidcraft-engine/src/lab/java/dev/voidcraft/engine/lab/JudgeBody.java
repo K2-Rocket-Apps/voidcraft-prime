@@ -190,6 +190,11 @@ final class JudgeBody {
             m * x * y - sums[7], m * y * z - sums[8], m * x * z - sums[9]});
     }
 
+    /** Where her centre of mass is now. */
+    WorldPoint middle() {
+        return motion.toRegion(bulk().centre());
+    }
+
     /** Weight, centre and the six numbers of the inertia: xx, yy, zz, xy, yz, xz. */
     record Bulk(double kilograms, ModelPoint centre, double[] inertia) {
 
