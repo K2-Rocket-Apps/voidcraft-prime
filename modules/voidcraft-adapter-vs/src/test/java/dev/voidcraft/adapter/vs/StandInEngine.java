@@ -34,8 +34,15 @@ public final class StandInEngine implements AutoCloseable {
      */
     public static StandInEngine install(OptionalLong everyBlock) {
         Ship ship = everyBlock.isEmpty() ? null : answering(Ship.class, Map.of("getId", everyBlock.getAsLong()));
-        VsApi api = answering(VsApi.class, ship == null ? Map.of("getShipsIntersecting", List.of())
-                : Map.of("getShipsIntersecting", List.of(ship), "getShipManagingBlock", ship));
+        return install(answering(VsApi.class, ship == null ? Map.of("getShipsIntersecting", List.of())
+                : Map.of("getShipsIntersecting", List.of(ship), "getShipManagingBlock", ship)));
+    }
+
+    /**
+     * @param api what answers instead of the engine
+     * @return the engine every {@code ValkyrienSkies.api()} call now reaches
+     */
+    static StandInEngine install(VsApi api) {
         try {
             // By name: Kotlin's library is there when the tests run, and on no compile classpath of ours.
             Class<?> lazy = Class.forName("kotlin.Lazy");
@@ -116,7 +123,7 @@ public final class StandInEngine implements AutoCloseable {
     }
 
     /** An interface that gives the named answers, and nothing (null, false or zero) to every other question. */
-    private static <T> T answering(Class<T> type, Map<String, Object> answers) {
+    static <T> T answering(Class<T> type, Map<String, Object> answers) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (self, method, args) -> {
             Object answer = answers.get(method.getName());
             if (answer != null || !method.getReturnType().isPrimitive() || method.getReturnType() == void.class) {
