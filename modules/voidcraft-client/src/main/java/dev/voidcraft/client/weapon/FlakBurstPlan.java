@@ -227,7 +227,7 @@ public final class FlakBurstPlan {
         }
     }
 
-    /** The most fragments any burst plans: a high-quality capital's. */
+    /** The most fragments any burst plans: a high-quality capital's, and no more for the two classes above it. */
     public static final int MAX_FRAGMENTS = 72;
 
     private record Shape(double scale, int coreTicks, int expandTicks, int lifetime, int lumps, int fragments,
@@ -241,6 +241,12 @@ public final class FlakBurstPlan {
             new Palette(0xFFFFF0, 0xFFE08A, 0xFF9A30, 0xFF8A20, 0x77716A));
     private static final Shape CAPITAL = new Shape(1.2, 4, 13, 80, 12, MAX_FRAGMENTS, 6, 2, 11, 2.6, 34, 8, 19,
             new Palette(0xFFF8F0, 0xFFD070, 0xFF6A1A, 0xFF5A10, 0x4E4842));
+    /** ADR-0174: more secondary bursts and a third shock ring, its tails and ring in the class's violet. */
+    private static final Shape SUPERCAPITAL = new Shape(1.2, 5, 15, 96, 14, MAX_FRAGMENTS, 8, 3, 13, 2.7, 40, 9, 22,
+            new Palette(0xFFFAFF, 0xFFD8A0, 0xFF5418, 0xC070FF, 0x443E48));
+    /** ADR-0174: the biggest burst: it hangs longest, and its tails and rings are the class's cyan. */
+    private static final Shape STRATEGIC = new Shape(1.2, 6, 18, 116, 17, MAX_FRAGMENTS, 11, 4, 15, 2.8, 48, 11, 26,
+            new Palette(0xF4FFFF, 0xFFE8C0, 0xFF4410, 0x58DCFF, 0x34393E));
 
     private FlakBurstPlan() {
     }
@@ -259,8 +265,9 @@ public final class FlakBurstPlan {
         Shape shape = switch (grade) {
             case LIGHT -> LIGHT;
             case STANDARD -> STANDARD;
-            // ADR-0174: the two larger classes share the capital look; their tuning's larger burst scales it.
-            case CAPITAL, SUPERCAPITAL, STRATEGIC -> CAPITAL;
+            case CAPITAL -> CAPITAL;
+            case SUPERCAPITAL -> SUPERCAPITAL;
+            case STRATEGIC -> STRATEGIC;
         };
         FlakTuning tuning = FlakTuning.of(grade);
         double radius = tuning.burstRadiusCells() * shape.scale();
