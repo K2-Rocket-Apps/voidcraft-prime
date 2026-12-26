@@ -69,7 +69,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
     public static LabFeet onSoil(LabHull hull, MaterialTable table, double speed) {
         for (int leg = SOIL_LEG;; leg++) {
             for (int count = 4;; count *= 2) {
-                LabFeet feet = under(hull, table, speed, 0.0, leg, count);
+                LabFeet feet = under(hull, table, speed, 0.0, leg, count, Integer.MAX_VALUE);
                 OptionalDouble deep = LabKeel.onRock(feet.hull(), table).depthInSoil(table, speed);
                 if (deep.isPresent() && deep.getAsDouble() <= leg - 0.5) {
                     return feet;
@@ -81,15 +81,31 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         }
     }
 
-    /** The same for a ship with other ships on her back that weigh so many kilograms. */
+    /**
+     * The same for a ship with other ships on her back that weigh so many kilograms. Legs have weight too, so they
+     * need feet of their own. Those under the high parts of a big ship weigh more than their feet can stop: when twice
+     * as many feet as she needs without legs do not hold her with them, only her lower parts get any.
+     */
     public static LabFeet under(LabHull hull, MaterialTable table, double speed, double onHerBack) {
-        LabFeet feet = under(hull, table, speed, onHerBack, 1, 4);
-        int needed = withSpare(LabKeel.onRock(hull, table).kilograms() + onHerBack, speed);
-        if (feet.feet.size() < needed) {
-            throw new IllegalArgumentException("there is room for " + feet.feet.size() + " feet and " + needed
-                    + " are needed");
+        int bottom = hull.cell(0).y();
+        int without = withSpare(LabKeel.onRock(hull, table).kilograms() + onHerBack, speed);
+        for (int high = hull.cell(hull.count() - 1).y() - bottom;; high /= 2) {
+            int needed = Math.max(4, without);
+            LabFeet feet;
+            int asked;
+            do {
+                asked = needed;
+                feet = under(hull, table, speed, onHerBack, 1, asked, high);
+                needed = withSpare(LabKeel.onRock(feet.hull, table).kilograms() + onHerBack, speed);
+                if (feet.feet.size() >= needed) {
+                    return feet;
+                }
+            } while (feet.feet.size() >= asked && needed <= 2 * without);
+            if (high == 0) {
+                throw new IllegalArgumentException("there is room for " + feet.feet.size() + " feet and " + needed
+                        + " are needed");
+            }
         }
-        return feet;
     }
 
     /** What is needed, with a fifth to spare. */
@@ -97,9 +113,9 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         return (int) Math.ceil(LabKeel.SPARE * needed(kilograms, speed));
     }
 
-    /** As many feet as that, or as many as there is room for. */
+    /** As many feet as that, or as many as there is room for, under blocks at most so high above her lowest one. */
     private static LabFeet under(LabHull hull, MaterialTable table, double speed, double onHerBack, int below,
-            int atLeast) {
+            int atLeast, int high) {
         Map<Long, int[]> under = new HashMap<>();
         double[] sum = new double[4];
         int lowest = Integer.MAX_VALUE;
@@ -118,6 +134,8 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
             }
         }
         List<int[]> free = new ArrayList<>(under.values());
+        int bottom = lowest;
+        free.removeIf(column -> column[1] - bottom > high);
         free.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[2], b[2]));
         int count = Math.max(atLeast, withSpare(sum[0] + onHerBack, speed));
         List<int[]> chosen = spread(free, count, sum[1] / sum[0], sum[2] / sum[0]);
@@ -162,7 +180,8 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
             if (best < 0) {
                 return chosen;
             }
-            for (int[] column : List.of(free.get(best), at.get(mirrored(free.get(best), x, z)))) {
+            int[] across = at.get(mirrored(free.get(best), x, z));
+            for (int[] column : across == free.get(best) ? List.of(across) : List.of(free.get(best), across)) {
                 chosen.add(column);
                 for (int index = 0; index < nearest.length; index++) {
                     int[] other = free.get(index);
