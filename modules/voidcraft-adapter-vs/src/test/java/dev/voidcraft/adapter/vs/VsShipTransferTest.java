@@ -294,19 +294,18 @@ class VsShipTransferTest {
     }
 
     @Test
-    void theNativeMoveNeedsTheManifestOfTheHullAsSheIsNow() {
+    void aBlockChangedAfterTheFenceDoesNotStopTheMoveButOnlyAHullThisSurveyGaveCanBeMoved() {
+        // A lamp on a clock changes every other tick: a manifest that had to be her newest state would never be it.
         Rig rig = new Rig(50, 1);
-        Manifest old = rig.fence();
+        Manifest fenced = rig.fence();
         rig.set(new BlockCell(1, 0, 1), "minecraft:white_carpet");
-        assertEquals(Fault.CONFLICT, rig.port.moveOnce(new Invocation(old, rig.record.handle(), rig.motion(),
-                old.request().destination(), TICK.tick()), TICK).fault());
+        Manifest foreign = new Manifest(fenced.request(), fenced.requestFingerprint(), fenced.fenced(), 51,
+                fenced.occupiedColumns(), "ef".repeat(32), fenced.passengers(), fenced.checkpoints());
+        assertEquals(Fault.CONFLICT, rig.port.moveOnce(new Invocation(foreign, rig.record.handle(), rig.motion(),
+                fenced.request().destination(), TICK.tick()), TICK).fault());
         assertEquals(0, rig.nativeCalls);
-        Inspection now = rig.port.inspect(ID, rig.record.handle(), WorkBudget.cachedOnly(), TICK);
-        assertEquals(Progress.READY, now.progress(), "she is fenced and still known");
-        Manifest current = new Manifest(old.request(), old.requestFingerprint(), old.fenced(), now.hullBlocks(),
-                now.occupiedColumns(), now.hullFingerprint(), old.passengers(), old.checkpoints());
-        assertEquals(Fault.NONE, rig.port.moveOnce(new Invocation(current, rig.record.handle(), rig.motion(),
-                old.request().destination(), TICK.tick()), TICK).fault());
+        assertEquals(Fault.NONE, rig.port.moveOnce(new Invocation(fenced, rig.record.handle(), rig.motion(),
+                fenced.request().destination(), TICK.tick()), TICK).fault());
         assertEquals(1, rig.nativeCalls);
     }
 
