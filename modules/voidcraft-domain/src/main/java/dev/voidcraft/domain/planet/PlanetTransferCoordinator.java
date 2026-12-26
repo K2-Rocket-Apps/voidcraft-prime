@@ -277,7 +277,9 @@ public final class PlanetTransferCoordinator {
                 }
                 if (!valid(result, WorkBudget.standard())) { fail(Fault.UNRESOLVED); break; }
                 if (result.progress() == Progress.READY) {
-                    stage(record.manifest(), Stage.INVOKING, Action.INVOKE);
+                    Manifest standing = ports.standing(record.manifest(), handle, tick);
+                    if (!standsForTheSame(standing, record.manifest())) { fail(Fault.CONFLICT); break; }
+                    stage(standing, Stage.INVOKING, Action.INVOKE);
                 }
                 else { checkDeadline(tick); }
             }
@@ -297,6 +299,15 @@ public final class PlanetTransferCoordinator {
             }
             default -> { }
         }
+    }
+
+    /** Only what may change under a fence: the blocks of her hull and what her participants' checkpoints say. */
+    private static boolean standsForTheSame(Manifest standing, Manifest fenced) {
+        return standing.request().equals(fenced.request())
+                && standing.requestFingerprint().equals(fenced.requestFingerprint())
+                && standing.fenced().equals(fenced.fenced()) && standing.passengers().equals(fenced.passengers())
+                && standing.checkpoints().stream().map(c -> c.participant() + '/' + c.generation()).toList()
+                        .equals(fenced.checkpoints().stream().map(c -> c.participant() + '/' + c.generation()).toList());
     }
 
     private void admit(TickStamp tick) {
