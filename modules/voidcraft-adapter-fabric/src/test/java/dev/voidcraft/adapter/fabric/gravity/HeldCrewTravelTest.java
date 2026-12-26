@@ -34,13 +34,15 @@ class HeldCrewTravelTest {
     private final StagedCrew crew = StagedCrew.in(world, WORLD);
     private final HeldCrewTravel travel = new HeldCrewTravel();
     private Vec3 feet = FEET;
+    /** How often the server has moved them. */
+    private long moves;
 
     @BeforeEach
     void sheIsUpsideDown() {
         world.put(IN.below(), Blocks.IRON_BLOCK);
         crew.setOnGround(true);
         HeldCrewTravel.standingAt(player -> Optional.of(new Footing(6, feet,
-                new Quaterniond().rotateZ(Math.PI), 0)));
+                new Quaterniond().rotateZ(Math.PI), moves)));
     }
 
     @AfterEach
@@ -98,6 +100,41 @@ class HeldCrewTravelTest {
         feet = feet.add(0.1, 0, 0);
         travel.travel(crew);
         assertEquals(List.of("hurt 1.0"), harms(), "and then a step in it");
+    }
+
+    /** The next deck is four blocks up: no farther than somebody thrown along a corridor comes in one tick. */
+    @Test
+    void norIsALiftToTheNextDeck() {
+        travel.travel(crew);
+        crew.tickCount++;
+        moves++;
+        putThemInABush(FEET.add(3, 4, 0));
+        travel.travel(crew);
+        assertEquals(List.of(), harms(), "put down in a bush, not walking in it");
+        crew.tickCount++;
+        feet = feet.add(0.1, 0, 0);
+        travel.travel(crew);
+        assertEquals(List.of("hurt 1.0"), harms(), "and then a step in it");
+    }
+
+    @Test
+    void norIsAShortWayRoundOutsideTheHull() {
+        travel.travel(crew);
+        crew.tickCount += 40;
+        putThemInABush(FEET.add(3, 4, 0));
+        travel.travel(crew);
+        assertEquals(List.of(), harms(), "back on her deck in a bush, not walking in it");
+        crew.tickCount++;
+        feet = feet.add(0.1, 0, 0);
+        travel.travel(crew);
+        assertEquals(List.of("hurt 1.0"), harms(), "and then a step in it");
+    }
+
+    private void putThemInABush(Vec3 there) {
+        feet = there;
+        BlockPos in = BlockPos.containing(there);
+        world.put(in.below(), Blocks.IRON_BLOCK);
+        world.put(in, Blocks.SWEET_BERRY_BUSH.defaultBlockState().setValue(SweetBerryBushBlock.AGE, 3));
     }
 
     @Test
