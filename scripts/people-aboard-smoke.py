@@ -3,7 +3,7 @@
 
 ``server`` starts one dedicated server with ``PeopleAboardWitness``: hunger under way, what held crew drop, shoot, leave
 when they die and where they log in again, mobs in a crash, blocks built into somebody, beds and falling things on Luna
-and Mars, and a snow layer laid on a ship at every stage of a planet crossing.
+and Mars, a snow layer laid on a ship at every stage of a planet crossing, a suit under water, and a flooded hole.
 
 ``client`` starts one real client with its own world under Xvfb and ``CrewObstacleTour``: a player her gravity holds
 walks into a boulder, another ship and a boat, and over honey, soul sand, slime and a cobweb, and is hurt on a ship on
@@ -34,7 +34,7 @@ CLIENT = ROOT / "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidc
 WITNESS = ROOT / "modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/PeopleAboardWitness.java"
 TOUR = CLIENT / "gravity/CrewObstacleTour.java"
 WORLD = "people-aboard"
-SERVER_CASES = ("14", "10", "19", "17", "12", "15", "9")
+SERVER_CASES = ("14", "10", "water", "19", "17", "12", "15", "9")
 CLIENT_CASES = ("boulder", "ship", "boat", "effects", "hurt", "cost")
 
 

@@ -2,8 +2,10 @@ package dev.voidcraft.bootstrap;
 
 import com.mojang.authlib.GameProfile;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitItem;
+import dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations;
 import dev.voidcraft.bootstrap.collision.CrewEffectsHook;
+import dev.voidcraft.bootstrap.engine.ShipWorld;
 import dev.voidcraft.bootstrap.gravity.CrewGravityHook;
 import dev.voidcraft.bootstrap.planet.PlanetRuntime;
 import dev.voidcraft.domain.collision.ContactEpisodeBook;
@@ -69,6 +71,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.FallingBlockEntity;
@@ -124,14 +127,14 @@ public final class PeopleAboardWitness implements ModInitializer {
     private MinecraftServer server;
     private volatile long ticks;
     private final List<Crew> crews = new ArrayList<>();
-    private VsShipAdapter ships;
+    private ShipWorld ships;
     private CrewGravityHook gravity;
     private CrewEffectsHook crewEffects;
     private PlanetRuntime planet;
     private volatile Runnable eachTick = () -> { };
 
     /** What to run, replaced by the script when it is asked for less. */
-    private static final String CASES = "14,10,19,17,12,15,9";
+    private static final String CASES = "14,10,water,19,17,12,15,9";
 
     @Override
     public void onInitialize() {
@@ -167,7 +170,7 @@ public final class PeopleAboardWitness implements ModInitializer {
     private void findSystems() throws Exception {
         Object bootstrap = FabricLoader.getInstance().getEntrypoints("main", ModInitializer.class).stream()
                 .filter(VoidcraftBootstrap.class::isInstance).findFirst().orElseThrow();
-        ships = (VsShipAdapter) read(bootstrap, "residencyAdapter");
+        ships = (ShipWorld) read(bootstrap, "residencyShips");
         gravity = (CrewGravityHook) read(bootstrap, "crewGravity");
         crewEffects = (CrewEffectsHook) read(bootstrap, "crewEffects");
         planet = (PlanetRuntime) read(bootstrap, "planet");
@@ -185,6 +188,10 @@ public final class PeopleAboardWitness implements ModInitializer {
             }
             if (only.contains("10")) {
                 attempt("10", this::beds);
+            }
+            if (only.contains("water")) {
+                attempt("water", this::underWater);
+                attempt("water", this::floodedHole);
             }
             Hull plate = hull(0, false);
             if (only.contains("19")) {
@@ -328,6 +335,134 @@ public final class PeopleAboardWitness implements ModInitializer {
             });
         }
         leave(sleeper);
+    }
+
+    // ---- water: a suit under it, and a hole it stands in ------------------------------------------------------------
+
+    /** One in a suit and one without stand under water for 21 seconds. */
+    private void underWater() throws Exception {
+        ServerLevel level = on(() -> level("minecraft:overworld"));
+        BlockPos well = new BlockPos(1064, -50, 1064);
+        load(level, well);
+        Crew diver = join("Diver");
+        Crew bather = join("Bather");
+        on(() -> {
+            for (BlockPos at : BlockPos.betweenClosed(well.offset(-1, -1, -1), well.offset(5, 2, 1))) {
+                boolean shaft = at.getY() >= well.getY() && at.getZ() == well.getZ()
+                        && (at.getX() == well.getX() || at.getX() == well.getX() + 4);
+                level.setBlock(at, (shaft ? Blocks.WATER : Blocks.STONE).defaultBlockState(), Block.UPDATE_ALL);
+            }
+            ItemStack tank = new ItemStack(SpaceSuitRegistrations.SUIT);
+            SpaceSuitItem.setTankTicks(tank, 3_000);
+            diver.player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(SpaceSuitRegistrations.HELMET));
+            diver.player.setItemSlot(EquipmentSlot.CHEST, tank);
+            diver.player.setItemSlot(EquipmentSlot.LEGS, new ItemStack(SpaceSuitRegistrations.LEGGINGS));
+            diver.player.setItemSlot(EquipmentSlot.FEET, new ItemStack(SpaceSuitRegistrations.BOOTS));
+            for (Crew crew : List.of(diver, bather)) {
+                crew.player.setGameMode(GameType.SURVIVAL);
+                // Too hungry to heal, so that what the water takes stays taken.
+                crew.player.getFoodData().setFoodLevel(10);
+                crew.player.teleportTo(level, well.getX() + (crew == diver ? 0.5 : 4.5), well.getY(),
+                        well.getZ() + 0.5, 0, 0);
+                crew.mortal = true;
+            }
+            return null;
+        });
+        waitTicks(420);
+        on(() -> {
+            int left = SpaceSuitItem.tankTicks(diver.player.getItemBySlot(EquipmentSlot.CHEST));
+            judge("water", "a-suit-gives-air-under-water", diver.player.getHealth() == diver.player.getMaxHealth()
+                    && left > 2_500 && left < 2_640, "health %.0f, %d of 3000 ticks of air left after 420 under water",
+                    diver.player.getHealth(), left);
+            judge("water", "without-one-they-drown", bather.player.getHealth() < bather.player.getMaxHealth(),
+                    "health %.0f, breath %d", bather.player.getHealth(), bather.player.getAirSupply());
+            return null;
+        });
+        leave(diver);
+        leave(bather);
+    }
+
+    /** A hole shot while she has no field emitter fills with water; then she gets her emitters back. */
+    private void floodedHole() throws Exception {
+        Set<Long> before = on(this::shipIds);
+        command("voidcraftdev ship spawn strake 0 -60 0");
+        Hull strake = new Hull(newShip(before, 1_200));
+        // Her blocks, their discovery and the first look at her shell.
+        waitTicks(400);
+        ServerLevel level = on(strake::level);
+        Map<BlockPos, BlockState> emitters = on(() -> blocks(strake, "hull_field_emitter"));
+        on(() -> {
+            emitters.keySet().forEach(at -> level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL));
+            return null;
+        });
+        waitTicks(40);
+        Map<BlockPos, BlockState> whole = on(() -> blocks(strake, ""));
+        List<BlockPos> hole = List.of();
+        for (int go = 0; go < 10 && hole.isEmpty(); go++) {
+            command("voidcraftdev defense " + on(strake::key).value() + " strike starboard 2400 0");
+            waitTicks(40);
+            hole = on(() -> whole.keySet().stream().filter(at -> level.getBlockState(at).isAir()).toList());
+        }
+        List<BlockPos> shot = hole;
+        on(() -> {
+            shot.forEach(at -> level.setBlock(at, Blocks.WATER.defaultBlockState(), Block.UPDATE_ALL));
+            return null;
+        });
+        waitTicks(40);
+        judge("water", "a-hole-is-flooded", !shot.isEmpty() && !emitters.isEmpty() && on(() -> holds(level, shot,
+                Blocks.WATER)), "%d cells shot away, %d emitters out, now %s", shot.size(), emitters.size(),
+                on(() -> named(level, shot)));
+        on(() -> {
+            emitters.forEach((at, state) -> level.setBlock(at, state, Block.UPDATE_ALL));
+            return null;
+        });
+        Block field = voidcraft("breach_field").getBlock();
+        long from = ticks;
+        while (ticks < from + 1_200 && !on(() -> holds(level, shot, field))) {
+            waitTicks(10);
+        }
+        judge("water", "a-breach-field-closes-the-flooded-hole", on(() -> holds(level, shot, field)),
+                "%s, %d ticks after her emitters came back", on(() -> named(level, shot)), ticks - from);
+        on(() -> {
+            for (BlockPos at : shot) {
+                for (Direction side : Direction.values()) {
+                    BlockState beside = level.getBlockState(at.relative(side));
+                    if (beside.isAir() || beside.is(Blocks.WATER)) {
+                        level.setBlock(at.relative(side), Blocks.WATER.defaultBlockState(), Block.UPDATE_ALL);
+                    }
+                }
+            }
+            return null;
+        });
+        waitTicks(60);
+        judge("water", "water-beside-it-does-not-wash-it-away", on(() -> holds(level, shot, field)), "%s",
+                on(() -> named(level, shot)));
+        command("voidcraftdev ship despawn all");
+        waitTicks(60);
+    }
+
+    private static boolean holds(ServerLevel level, List<BlockPos> cells, Block block) {
+        return !cells.isEmpty() && cells.stream().allMatch(at -> level.getBlockState(at).is(block));
+    }
+
+    private static List<String> named(ServerLevel level, List<BlockPos> cells) {
+        return cells.stream().map(at -> level.getBlockState(at).getBlock().getDescriptionId()).toList();
+    }
+
+    /** Every block of hers of a kind, by the start of its name; an empty name is every block. */
+    private static Map<BlockPos, BlockState> blocks(Hull hull, String kind) {
+        Map<BlockPos, BlockState> found = new LinkedHashMap<>();
+        var box = hull.ship().getShipAABB();
+        ServerLevel level = hull.level();
+        for (BlockPos at : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(),
+                box.maxZ())) {
+            BlockState state = level.getBlockState(at);
+            if (!state.isAir() && net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock())
+                    .getPath().startsWith(kind)) {
+                found.put(at.immutable(), state);
+            }
+        }
+        return found;
     }
 
     // ---- 19: building into somebody ----------------------------------------------------------------------------
@@ -789,17 +924,7 @@ public final class PeopleAboardWitness implements ModInitializer {
         ServerLevel space = on(() -> level("voidcraft:space"));
         load(space, new BlockPos(EAST + x, 100, SOUTH));
         command("execute in voidcraft:space run voidcraftdev ship spawnfixture " + (EAST + x) + " 100 " + SOUTH);
-        long id = 0;
-        for (int waited = 0; waited < 600 && id == 0; waited += 10) {
-            waitTicks(10);
-            Set<Long> now = on(this::shipIds);
-            now.removeAll(before);
-            id = now.isEmpty() ? 0 : now.iterator().next();
-        }
-        if (id == 0) {
-            throw new IllegalStateException("no hull was assembled at " + x);
-        }
-        Hull hull = new Hull(id);
+        Hull hull = new Hull(newShip(before, 600));
         for (int waited = 0; waited < 600 && !on(hull::ready); waited += 10) {
             waitTicks(10);
         }
@@ -921,6 +1046,18 @@ public final class PeopleAboardWitness implements ModInitializer {
                     new WorldVector(velocity.x, velocity.y, velocity.z), new WorldVector(0, 0, 0)));
             return null;
         }
+    }
+
+    private long newShip(Set<Long> before, int patience) throws Exception {
+        for (int waited = 0; waited < patience; waited += 10) {
+            waitTicks(10);
+            Set<Long> now = on(this::shipIds);
+            now.removeAll(before);
+            if (!now.isEmpty()) {
+                return now.iterator().next();
+            }
+        }
+        throw new IllegalStateException("no ship was built");
     }
 
     private Set<Long> shipIds() {
