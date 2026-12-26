@@ -51,6 +51,8 @@ public final class EngineBody implements CellGrid {
     private int sizeY;
     private int sizeZ;
     private final PlaneCounts[] planes;
+    /** What the planes across her hold, or null as long as nobody asked. A copy is made before it is written to. */
+    private HullSums hull;
     private SortedMap<String, CarriedLoad> loads = new TreeMap<>();
     private SortedMap<BodyId, GivenSpeed> given = new TreeMap<>();
     /** Her landing feet and pads that are still there. The map is copied before it is written to. */
@@ -130,6 +132,7 @@ public final class EngineBody implements CellGrid {
         this.left = from.left;
         this.cellCount = from.cellCount;
         this.sums = from.sums.clone();
+        this.hull = from.hull;
         this.mass = from.mass;
     }
 
@@ -381,6 +384,15 @@ public final class EngineBody implements CellGrid {
     /** How many blocks each whole plane across an axis has, from the first plane that has any to the last. */
     public List<Integer> planes(int axis) {
         return planes[axis].counts();
+    }
+
+    /** What the planes across her weigh and hold. It is added up when it is asked for first, and kept from then on. */
+    public HullSums hull() {
+        if (hull == null) {
+            hull = new HullSums(this);
+            hull.owner = owner;
+        }
+        return hull;
     }
 
     /** Sets both damage numbers of a cell that is there. */
