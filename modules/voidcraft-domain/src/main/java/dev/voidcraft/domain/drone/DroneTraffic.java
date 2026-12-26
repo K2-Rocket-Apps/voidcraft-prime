@@ -10,6 +10,8 @@ import java.util.List;
 /** Conservative swept body reservations. Inputs are model-space poses on the same carrier. */
 final class DroneTraffic {
     private static final double GAP = .10;
+    /** Two drones that stop exactly the gap apart must both read it as clear, whichever way round it is summed. */
+    private static final double ROUNDING = 1e-6;
 
     private DroneTraffic() {}
 
@@ -71,6 +73,6 @@ final class DroneTraffic {
     }
 
     private static boolean overlaps(double min, double max, double otherMin, double otherMax) {
-        return min < otherMax && max > otherMin;
+        return min < otherMax - ROUNDING && max > otherMin + ROUNDING;
     }
 }
