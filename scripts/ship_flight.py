@@ -143,8 +143,8 @@ ABSOLUTE = ({"hover.lean", "hover.turning"} | {_stop + "_speed_left" for _stop i
     name for name, kind in MEASURES.items()
     if kind in ("creep", "drag", "delay", "mean delay", "strayed", "drift", "swing", "lean", "course")})
 
-# How often one number of a ship that did not change may be called different. A whole fleet is about 3,000 numbers, so
-# this is one false alarm in ten comparisons of all of it.
+# How often one number of a ship that did not change may be called different, if servers were all there is to her
+# scatter. Flights of another evening differ more; how often it happens is measured in the README beside the recordings.
 CHANCE = 3e-5
 
 

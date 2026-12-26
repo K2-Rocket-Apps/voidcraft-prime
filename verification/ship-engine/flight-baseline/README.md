@@ -52,9 +52,10 @@ which `fly` always gives.
 
 The code is named by a digest of `modules/`, `gradle.properties` and `gradle.lockfile`, so a new version of Valkyrien
 Skies is other code as well. The flights kept here were flown on three trees of today's engine: `74a55050` (22 and 23
-December), `7bef9214` (after the merge of ADR-0180, 23 December) and `b6538647` (26 December). Nothing between them
-touches what a ship flies by, and `SAME_CODE` in `scripts/ship_flight.py` says that they count as one. That matters: the
-flights of one evening are closer to each other than to those of the next, and only flights of several evenings show it.
+December), `7bef9214` (after the merge of ADR-0180, 23 December) and `b6538647` (26 December; `099331c4` is the same
+code, named with the two other files). Nothing between them touches what a ship flies by, and `SAME_CODE` in
+`scripts/ship_flight.py` says that they count as one. That matters: the flights of one evening are closer to each other
+than to those of the next, and only flights of several evenings show it.
 
 The recorder needs JDK 17, Python 3.10 or later and one earlier online Gradle run of `runServer` in the checkout,
 because it starts Gradle with `--offline`. Run nothing else on the machine meanwhile. The Helm decides once a server
@@ -395,12 +396,13 @@ A ship this folder has in only one dimension is never judged: the comparison say
 - Several ships share one server, 1,500 m apart, so these numbers say nothing about server load. A server holds six
   spawned ships at most, so a group in both dimensions may need two servers.
 - A ship that cannot lift herself clear of her pad has no flight numbers in the overworld. The table says which.
-- Hulls that cannot lift off stay at the height of their pads in `voidcraft:space` too. The Tug and the corvette of `tow`
-  tumble so far that some of their flights there hit something and were refused.
+- Hulls that cannot lift off stay at the height of their pads in `voidcraft:space` too. The Tug and the corvette of
+  `tow` tumble so far that some of their flights there hit something and were refused.
 - The Thessaly brakes at 0.12 m/s², so she waits the whole 200 s after most pushes and needs a server and 25 minutes for
   each dimension.
-- What the two corvettes do to port, to starboard and astern in space, and the Strake to port, is not judged. The flights
-  before 26 December 09:00 UTC began those pushes leaning, each another way; the later ones begin them level.
+- What the two corvettes do to port and to starboard in space, the one of `tow` astern, and the Strake to port, is not
+  judged. The flights before 26 December 09:00 UTC began those pushes leaning, each another way; the later ones begin
+  them level.
 - How the standard Endeavours roll to starboard in space is judged only when they begin that roll as they did here. The
   Endeavour's own is recorded out of the swing back from port, at 7 degrees a second. From rest she reaches 13.
 - The height of a ship going up or sideways is not corrected for, so the lift of the Endeavours II, IV and V in the
