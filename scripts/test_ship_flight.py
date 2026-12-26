@@ -40,7 +40,7 @@ class Ship:
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
                  slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=(), swing=(4.0, 4.0), yaw_stop=2.0,
-                 hangs=0.0, spins=0.0):
+                 hangs=0.0, spins=0.0, late=0.0):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -50,7 +50,8 @@ class Ship:
         self.hangs, self.spins = -math.radians(hangs), math.radians(spins)  # bow up, and round, while told nothing
         self.angle = [self.hangs, 0.0, 0.0]  # pitch, yaw, roll in radians
         self.w = [0.0, self.spins, 0.0]
-        self.told = "stop"
+        self.late, self.waiting = late, []  # seconds from an order to her engines; the orders on their way
+        self.follows = self.told = "stop"
         self.sinks = sinks or {}  # order: m/s of height she loses while she follows it
         self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
         self.falls, self.rocking = falls, None  # orders after which she rocks and falls until told Up; for how long now
@@ -59,7 +60,20 @@ class Ship:
         self.swing = swing  # how hard she is turned to the angle she holds, and how much of the swing is taken off
         self.power, self.vertical = True, "FULL"
 
+    @property
+    def told(self):
+        """What her engines follow now."""
+        return self.follows
+
+    @told.setter
+    def told(self, maneuver):
+        self.waiting.append([self.late, maneuver])
+
     def advance(self, dt):
+        while self.waiting and self.waiting[0][0] <= 1e-9:
+            self.follows = self.waiting.pop(0)[1]
+        for order in self.waiting:
+            order[0] -= dt
         if not self.engines or not self.power:
             return
         bow, port = ((math.sin(self.angle[1]), 0, math.cos(self.angle[1])),
@@ -264,6 +278,9 @@ class ReadingAServerLog(unittest.TestCase):
         self.assertAlmostEqual(0.0, measured["hover.drift"], delta=0.02)
         self.assertAlmostEqual(2_516_000, measured["mass"], delta=0.5)
         self.assertEqual(2436, measured["blocks"])
+        self.assertIn("helm.delay", measured)
+        self.assertAlmostEqual(0.0, measured["helm.delay"], delta=0.01)
+        self.assertAlmostEqual(0.0, measured["reverse.delay"], delta=0.01)
 
     def test_a_ship_that_coasts_after_all_stop_is_measured_as_coasting(self):
         found, = flight.read_log(fly(Ship(env="ATMOSPHERE")))
@@ -636,6 +653,19 @@ class ComparingTwoRecordings(unittest.TestCase):
         found = self.differences(recording(yaw_stop=0.3))
         self.assertIn(("space", "yaw_left.all_stop_rate"), found)
         self.assertRegex(str(found[("space", "yaw_left.all_stop_rate")]), r"0\.\d+ -> [23]\.\d+ deg/s ")
+
+    def test_a_ship_whose_engines_answer_later(self):
+        # Checked: one server tick more between an order and her engines passed for half the ships, though the recorded
+        # pushes repeat their beginning to a hundredth of a second.
+        base = fleet(recording(late=0.05))[0]
+        self.assertEqual({}, self.differences(recording(late=0.05), base))
+        for late in (0.0, 0.1):
+            found = self.differences(recording(late=late), base)
+            for env in ("space", "overworld"):
+                self.assertIn((env, "helm.delay"), found)
+                self.assertAlmostEqual(late - 0.05, found[env, "helm.delay"].other - found[env, "helm.delay"].base,
+                                       delta=0.01)
+        self.assertIn(("space", "port.delay"), self.differences(recording(late=0.2), base))
 
     def test_a_ship_that_turns_differently(self):
         found = self.differences(recording(yaw=0.22))
