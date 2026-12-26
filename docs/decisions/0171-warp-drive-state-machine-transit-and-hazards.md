@@ -567,6 +567,10 @@ their feet on her deck, on both sides, and a warp jumps her 7,900 km between two
   to where she had been.
 - Who logs in aboard is remembered through a jump that comes before their client is ready. The jump's own re-seating
   had forgotten them.
+- The roster of a jump, and the place of who logs out aboard, are taken by their feet too (`WarpCrew.Person.feetIn`):
+  the eye, then its height down her own up. They were taken by the player's position. Those are one point on a level
+  hull, but a planet lets a ship go tilted in space, and there her next jump put a rider 2.6 blocks from where they
+  stood.
 
 ## Consequences
 
