@@ -14,9 +14,11 @@ out afterwards, no list of excused contacts and no limit on how many blocks a cr
 2. A group is solved alone, on copies of its bodies. If a body turns out to reach a further one, both groups are joined
    and done again from the start.
 3. The step of a group is cut into parts, so short that no block goes more than a quarter of a block into another in one
-   part (an eighth when neither side may break). Slow contacts take one part, a crash at 60 m/s about four to eight.
+   part (an eighth when neither side may break). Slow contacts take one part, a crash at 60 m/s about four to eight. Only
+   the speed against each other counts: two ships that fly together at 200 m/s crash as if they stood still.
 4. Each part: find the blocks that are in each other half way through it, make patches, solve the pushes, move the
-   bodies, take the work off the blocks that gave way, make room.
+   bodies, take the work off the blocks that gave way, make room. A body that turns by more than 0.05 radians in a part is
+   turned bit by bit (`FreeMotion`), or a small wreck that tumbles fast would gain energy from nothing.
 5. Pieces that hang on nothing any more are taken out of their bodies ([below](#when-a-hull-comes-apart)).
 6. The changes of all groups are sorted and handed out: caller's changes first, then by kind, body and cell.
 
@@ -311,14 +313,15 @@ it. A body that is awake is tested against it in every step, as against a body a
 wreck is however late it swerves. For ground and bodies that are not stepped either, its way is looked at again once a
 second, and at once when somebody comes to rest, when a body is added or changed, and when the ground is changed.
 
-**Clumps.** Two hulls whose hooks hold never come apart. When no block of them moves faster than 1 cm/s against
-the rest, they coast as one body round their common centre, and wake together. So do bodies that only lie against each
-other, as the wrecks in and on a big ship do, but only while the clump turns so slowly that the turning would give none
-of them 1 cm/s in two seconds. What lies loose on a hull that turns faster stays awake until it has flown off. A body that turns round another is half a
-step behind at the end of a step, and that much more is allowed (`Coasts.together`). Two that turn as one lose a little
-speed at their hooks in every step that is taken, which wears blocks, but their crash still counts as over
-(`GroupStep.hangs`). So while somebody is near them, and they are stepped, hooks that hold two hulls turning fast wear
-out in minutes; while they coast, nothing wears.
+**Clumps.** Two hulls whose hooks hold never come apart. When no block of them moves faster than 1 cm/s against the
+rest, they coast as one body round their common centre, and wake together. So do bodies that only lie against each other,
+as the wrecks in and on a big ship do, but only while the clump turns so slowly that the turning would give none of them
+1 cm/s in two seconds. What lies loose on a hull that turns faster stays awake until it has flown off.
+
+A body that turns round another is half a step behind at the end of a step, and that much more is allowed
+(`Coasts.together`). Two that turn as one lose a little speed at their hooks in every step that is taken, which wears
+blocks, but their crash still counts as over (`GroupStep.hangs`). So while somebody is near them, and they are stepped,
+hooks that hold two hulls turning fast wear out in minutes; while they coast, nothing wears.
 
 ## Overlap that no motion caused
 
