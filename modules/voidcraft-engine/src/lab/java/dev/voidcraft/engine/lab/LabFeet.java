@@ -63,23 +63,41 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
 
     /**
      * The same on soil. Feet go into it, so she gets longer legs, and so many of them that by a hand sum she stops half a
-     * block above the ground or higher.
+     * block above the ground or higher. Where there is no room for so many the legs get longer still: packed soil holds
+     * more.
      */
     public static LabFeet onSoil(LabHull hull, MaterialTable table, double speed) {
-        for (int count = 4;; count *= 2) {
-            LabFeet feet = under(hull, table, speed, 0.0, SOIL_LEG, count);
-            OptionalDouble deep = LabKeel.onRock(feet.hull(), table).depthInSoil(table, speed);
-            if (deep.isPresent() && deep.getAsDouble() <= SOIL_LEG - 0.5) {
-                return feet;
+        for (int leg = SOIL_LEG;; leg++) {
+            for (int count = 4;; count *= 2) {
+                LabFeet feet = under(hull, table, speed, 0.0, leg, count);
+                OptionalDouble deep = LabKeel.onRock(feet.hull(), table).depthInSoil(table, speed);
+                if (deep.isPresent() && deep.getAsDouble() <= leg - 0.5) {
+                    return feet;
+                }
+                if (feet.feet().size() < count) {
+                    break;
+                }
             }
         }
     }
 
     /** The same for a ship with other ships on her back that weigh so many kilograms. */
     public static LabFeet under(LabHull hull, MaterialTable table, double speed, double onHerBack) {
-        return under(hull, table, speed, onHerBack, 1, 4);
+        LabFeet feet = under(hull, table, speed, onHerBack, 1, 4);
+        int needed = withSpare(LabKeel.onRock(hull, table).kilograms() + onHerBack, speed);
+        if (feet.feet.size() < needed) {
+            throw new IllegalArgumentException("there is room for " + feet.feet.size() + " feet and " + needed
+                    + " are needed");
+        }
+        return feet;
     }
 
+    /** What is needed, with a fifth to spare. */
+    private static int withSpare(double kilograms, double speed) {
+        return (int) Math.ceil(LabKeel.SPARE * needed(kilograms, speed));
+    }
+
+    /** As many feet as that, or as many as there is room for. */
     private static LabFeet under(LabHull hull, MaterialTable table, double speed, double onHerBack, int below,
             int atLeast) {
         Map<Long, int[]> under = new HashMap<>();
@@ -101,7 +119,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         }
         List<int[]> free = new ArrayList<>(under.values());
         free.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[2], b[2]));
-        int count = Math.max(atLeast, (int) Math.ceil(1.2 * needed(sum[0] + onHerBack, speed)));
+        int count = Math.max(atLeast, withSpare(sum[0] + onHerBack, speed));
         List<int[]> chosen = spread(free, count, sum[1] / sum[0], sum[2] / sum[0]);
         LabHull.Builder with = LabHull.builder(hull.name() + " on feet");
         for (int index = 0; index < hull.count(); index++) {
@@ -121,7 +139,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
 
     /**
      * Takes places in pairs, one on each side of the centre of mass, each pair as far as it can be from the places
-     * taken before. So the feet carry the same load, and they stand wide apart.
+     * taken before. So the feet carry the same load, and they stand wide apart. There may be room for fewer.
      */
     private static List<int[]> spread(List<int[]> free, int count, double x, double z) {
         Map<Long, int[]> at = new HashMap<>();
@@ -142,8 +160,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
                 }
             }
             if (best < 0) {
-                throw new IllegalArgumentException("there is room for " + chosen.size() + " feet and " + count
-                        + " are needed");
+                return chosen;
             }
             for (int[] column : List.of(free.get(best), at.get(mirrored(free.get(best), x, z)))) {
                 chosen.add(column);

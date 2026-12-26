@@ -3,6 +3,7 @@ package dev.voidcraft.engine.lab;
 import dev.voidcraft.engine.material.MaterialRow;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,7 +31,8 @@ public record Seat(int x, int z, int height, int cells, double share) {
     /**
      * The place nearest to straight above, or nothing if there is none. A place where the blocks hold her while she
      * stays level comes first, and so do the ones under the lower ship. Where there is none the blocks need only hold
-     * her weight together, and she may lean until others touch as well.
+     * her weight together, and she may lean until others touch as well. Every stone of her lowest layer needs a
+     * block under it, because stone that sticks out tears off.
      */
     public static Optional<Seat> find(LabHull lower, LabHull upper, MaterialTable table) {
         Side back = new Side(lower, table, true);
@@ -63,6 +65,9 @@ public record Seat(int x, int z, int height, int cells, double share) {
                 pushes.add(Math.min(keel.push.get(index), back.push.get(under)));
             }
         }
+        if (keel.stones.stream().anyMatch(stone -> !touching.contains(stone))) {
+            return Optional.empty();
+        }
         double weight = keel.kilograms * LabKeel.GRAVITY;
         double share = pushes.stream().mapToDouble(Double::doubleValue).sum() / weight;
         double both = back.kilograms + keel.kilograms;
@@ -85,6 +90,8 @@ public record Seat(int x, int z, int height, int cells, double share) {
         /** The columns that end lowest, and what they push. */
         final List<int[]> lowest = new ArrayList<>();
         final List<Double> lowestPush = new ArrayList<>();
+        /** Those of them that end in stone. */
+        final List<int[]> stones = new ArrayList<>();
         final double kilograms;
         final double x;
         final double z;
@@ -110,6 +117,8 @@ public record Seat(int x, int z, int height, int cells, double share) {
             deep = to[1] - lowZ + 1;
             numbers = new int[wide * deep];
             Arrays.fill(numbers, -1);
+            BlockTypeId stoneBlock = LabTables.block("minecraft:stone");
+            List<Boolean> stone = new ArrayList<>();
             double mass = 0;
             double sumX = 0;
             double sumZ = 0;
@@ -129,9 +138,11 @@ public record Seat(int x, int z, int height, int cells, double share) {
                     numbers[slot] = columns.size();
                     columns.add(column);
                     push.add(LabKeel.push(row));
+                    stone.add(ship.block(index).equals(stoneBlock));
                 } else {
                     columns.set(numbers[slot], column);
                     push.set(numbers[slot], LabKeel.push(row));
+                    stone.set(numbers[slot], ship.block(index).equals(stoneBlock));
                 }
             }
             kilograms = mass;
@@ -142,6 +153,9 @@ public record Seat(int x, int z, int height, int cells, double share) {
                 if (columns.get(index)[2] == bottom) {
                     lowest.add(columns.get(index));
                     lowestPush.add(push.get(index));
+                    if (stone.get(index)) {
+                        stones.add(columns.get(index));
+                    }
                 }
             }
         }
