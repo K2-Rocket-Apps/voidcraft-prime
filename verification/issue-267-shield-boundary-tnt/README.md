@@ -10,8 +10,8 @@ while the DORSAL ripple was live.
 Its PNG oracle checks changed, brightened pixels in the field annulus around the centered impact,
 excluding the TNT flash at the centre. It first refuses a baseline that was not finished: more than 200 pixels from the
 impact the two captures must look the same (`--still-beyond 200`). The observer takes the baseline
-(`capture-finished`) once the ship is under its aim point, the renderer has nothing left to build and the picture has
-stood still for two seconds. Until 2026-12-26 it was taken two seconds after the camera was placed. On a slow CI runner
+(`capture-finished`) once the line from the camera into the ship meets a block of hers, the renderer has nothing left to
+build and the picture has stood still for two seconds; the script fails if that never happened. Until 2026-12-26 it was taken two seconds after the camera was placed. On a slow CI runner
 that photographed an almost empty view: two such runs passed on the ship appearing, and one failed on it with a live
 ripple in its second picture. Both captures are kept when the oracle fails. The observer, probe, and renderer edit are restored by the
 script's exit trap.
