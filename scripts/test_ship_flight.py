@@ -2130,6 +2130,20 @@ class TheCommittedBaseline(unittest.TestCase):
             self.assertIn(line + "\n", readme)
 
 
+class NumbersNearNothing(unittest.TestCase):
+    def test_they_can_be_too_scattered_to_tell_as_well(self):
+        # Checked: how fast she still was after a stop was never called too scattered, and a ship without brakes matched.
+        base = fleet(recording())[0]
+        self.assertEqual([], flight.too_scattered(base))
+        measured = base["environments"]["space"]["measurements"]
+        for name in "up.all_stop_speed_left", "forward.all_stop_aside":
+            m = measured[name]
+            measured[name] = flight._summary(name, m["values"], 40.0, m["fleet_freedom"])
+        measured["hover.drift"]["tolerance"] = 0.5  # wide, but it would still tell a ship that does not hold still
+        self.assertEqual([("space", "up.all_stop_speed_left"), ("space", "forward.all_stop_aside")],
+                         flight.too_scattered(base))
+
+
 class TheCompareCommand(unittest.TestCase):
     def run_it(self, *documents, arguments=(), code=MODULES):
         with tempfile.TemporaryDirectory() as folder:
