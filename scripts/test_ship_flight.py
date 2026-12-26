@@ -55,7 +55,7 @@ class Ship:
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
                  slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=(), swing=(4.0, 4.0), yaw_stop=2.0,
                  hangs=0.0, spins=0.0, late=0.0, veers=0.0, lifts=0.0, turns_about=0.0,
-                 air=0.0, height=200.0, climbing=0.0, most=math.inf):
+                 air=0.0, height=200.0, climbing=0.0, most=math.inf, hung=None):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -71,6 +71,7 @@ class Ship:
         self.sinks = dict(sinks or {})  # order: m/s of height she loses while she follows it
         self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
         self.falls, self.rocking = falls, None  # orders after which she rocks and falls until told Up; for how long now
+        self.hung, self.hanging = dict(hung or {}), 0.0  # order: degrees of roll she hangs at after it until set upright
         self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
         self.veers, self.lifts = veers, lifts  # what of each push throws her sideways, and what of it up or ahead
         self.turns_about = turns_about  # metres ahead of her middle
@@ -143,6 +144,9 @@ class Ship:
             self.rocking = (self.rocking or 0.0) + dt
             self.angle[2] = math.radians(20.0 + 15.0 * math.sin(self.rocking))
             self.v[1] = -15.0 - 5.0 * math.sin(self.rocking)
+        self.hanging = self.hung.get(self.told, self.hanging)
+        if self.hanging:
+            self.angle[2], self.w[2] = math.radians(self.hanging), 0.0
 
     def block(self, step, tick):
         # Right-handed: pitch about +X drops the bow, a turn to port (+Y) lowers the compass heading.
@@ -712,6 +716,48 @@ class ComparingTwoRecordings(unittest.TestCase):
         self.assertNotIn(("space", "yaw_left.rate"), found)
         self.assertNotIn(("space", "mass"), found)
 
+    def rocking(self, *pushes, levelled=(), begun=None):
+        """Her recording, but in space she began these pushes rolled 10 degrees over, and was thrown off to that side.
+
+        :param levelled: the pushes she was set level for
+        :param begun: how far she was rolled as they began, when that is all that is different
+        """
+        flights = []
+        for run in 1, 2:
+            for env in "ATMOSPHERE", "SPACE":
+                flown, = flight.read_log(fly(Ship(env=env, accel=4.0 + 0.008 * run), run=run))
+                if env == "SPACE":
+                    flown.levelled = tuple(levelled)
+                for group in flight.GROUPS:
+                    if env == "SPACE" and group[0].name in pushes:
+                        for leg in group:
+                            flown.legs[leg.name] = [sample._replace(
+                                roll=10.0 if begun is None else begun,
+                                vx=sample.vx + (0.2 * sample.vy if begun is None else 0.0),
+                                vy=sample.vy * (0.8 if begun is None else 1.0)) for sample in flown.legs[leg.name]]
+                flights.append(flown)
+        return flight.recording("endeavour", flights)
+
+    def test_a_push_begun_from_elsewhere_is_not_held_against_her(self):
+        # Live: a Strake still rocked under her brakes after a roll. She went up from 10 degrees over and 12 numbers
+        # differed, though nothing about her had changed.
+        found = self.rocking("up", "down")
+        self.assertEqual({}, self.differences(found))
+        self.assertEqual([("space", "up"), ("space", "down")], flight.apart(self.base, found))
+        with self.assertRaisesRegex(flight.BadRecording, "3 of 26 turns and pushes .*space up, space down, space forw"):
+            self.differences(self.rocking("up", "down", "forward_again"))
+        found["environments"]["space"]["measurements"].update(
+            recording(accel=3.0)["environments"]["space"]["measurements"])
+        self.assertIn(("space", "forward.acceleration"), self.differences(found), "a difference is one all the same")
+
+    def test_being_set_level_for_a_push_she_began_differently_is_not_held_against_her(self):
+        # Live: the Endeavour V turns at 3 degrees a second as she is told up in space. Just past that she is set level.
+        base = fleet(self.rocking("up", begun=5.0))[0]
+        found = self.rocking(levelled=["up"])
+        self.assertEqual([0, 0], found["environments"]["space"]["measurements"]["keeps_level"]["values"])
+        self.assertEqual({}, self.differences(found, base))
+        self.assertIn(("space", "keeps_level"), self.differences(found), "she began it alike, and had to be set level")
+
     def test_a_turn_begun_from_elsewhere_is_not_held_against_her(self):
         base = fleet(swinging())[0]
         self.assertIn("roll_right.rate", base["environments"]["space"]["measurements"])
@@ -894,7 +940,12 @@ class ComparingTwoRecordings(unittest.TestCase):
                        lambda here: here["begun"].update(yaw_left=[0.0, 0.0])):
             other = copy.deepcopy(self.base)
             damage(other["environments"]["space"])
-            with self.assertRaisesRegex(flight.BadRecording, "space yaw_left.*how she began it"):
+            with self.assertRaisesRegex(flight.BadRecording, "space (yaw_left|up).*how she began it"):
+                flight.check(other)
+        for push, name in ("up", "up.acceleration"), ("forward_again", "forward.emergency_stop_climb"):
+            other = copy.deepcopy(self.base)
+            other["environments"]["space"]["begun"].pop(push, None)
+            with self.assertRaisesRegex(flight.BadRecording, f"space {name}.*how she began it"):
                 flight.check(other)
 
     def test_a_baseline_that_would_let_anything_pass_is_refused(self):
@@ -1137,7 +1188,7 @@ class FakeServer:
             ship, = (ship for ship in self.ships if said[2] == f"@v[id={ship.engine}]")
             assert command.endswith(" (0 0 0) (0 0 0) (0 0 0)"), command  # upright, still and not turning
             ship.at, ship.v = [float(value) for value in said[3:6]], [0.0] * 3
-            ship.angle, ship.w, ship.tumbling, ship.rocking = [0.0] * 3, [0.0] * 3, False, None
+            ship.angle, ship.w, ship.tumbling, ship.rocking, ship.hanging = [0.0] * 3, [0.0] * 3, False, None, 0.0
         elif said[0] == "forceload":
             pass
         elif said[:3] == ["voidcraftdev", "ship", "spawn"]:
@@ -1491,6 +1542,21 @@ class TheRecorder(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             flight.write_raw(pathlib.Path(folder) / "raw", corvette)
             self.assertEqual(("up",), flight.read_raw(pathlib.Path(folder) / "raw").levelled)
+
+    def test_a_ship_that_was_set_level_once_is_not_told_to_go_while_she_still_rocks(self):
+        # Live: a Strake is set level for her turns and hangs 10 degrees over under her brakes. Three flights of four
+        # began their pushes upright by chance. A ship that never needed it is left as she is.
+        record = load("ship-flight-baseline")
+        server = FakeServer([Ship("strake", tumbles=("yawright",), hung={"back": 10.0}),
+                             Ship("halcyon", engine=9, hung={"back": 10.0})])
+        with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+            subjects = [record.identify(server, record.Subject(name, "SPACE", number))
+                        for number, name in enumerate(("strake", "halcyon"), 1)]
+            record.fly(server, subjects, 1, COMMIT, MODULES)
+        strake, halcyon = flight.read_log(server.lines)
+        self.assertEqual((10.0, 0.0), tuple(round(each.legs["up"][0].roll, 1) for each in (halcyon, strake)))
+        self.assertEqual((("pitch_up", "up"), ()), (strake.levelled, halcyon.levelled))
 
     def test_a_ship_that_cannot_leave_the_ground_is_left_standing_and_said_to(self):
         record = load("ship-flight-baseline")
