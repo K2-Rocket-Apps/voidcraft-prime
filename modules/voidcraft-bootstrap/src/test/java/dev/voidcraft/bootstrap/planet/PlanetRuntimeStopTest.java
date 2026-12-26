@@ -22,7 +22,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
@@ -50,7 +52,7 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * ADR-0170 D4 for a server that stops: vanilla lets the crew go only after the runtime has stopped, so no tick is left
  * to write down whose ship they were aboard. Seen live: she crossed before they came back, and they woke in space with
- * her in the Overworld.
+ * her in the Overworld. And for those who come back to a ship that has crossed.
  */
 class PlanetRuntimeStopTest {
 
@@ -86,14 +88,8 @@ class PlanetRuntimeStopTest {
         PlayerList players = unmade(DedicatedPlayerList.class);
         set(PlayerList.class, players, "players", List.of(player(ABOARD, space, standing),
                 player(ADRIFT, space, new WorldPoint(standing.x() + 200, standing.y(), standing.z()))));
-        MinecraftServer server = unmade(DedicatedServer.class);
-        set(MinecraftServer.class, server, "playerList", players);
-        set(MinecraftServer.class, server, "worldData", Proxy.newProxyInstance(WorldData.class.getClassLoader(),
-                new Class<?>[] {WorldData.class}, (self, method, args) -> new WorldOptions(1, false, false)));
-        ComponentRegistry components = new ComponentRegistry(new ComponentTypeCatalog());
-
-        PlanetRuntime.start(server, over(fleet), components, unmade(PowerNetworkSystem.class),
-                (body, tick) -> Optional.empty(), world).stop();
+        MinecraftServer server = server(players);
+        start(server, fleet).stop();
 
         Path file = world.resolve("voidcraft/planets/arrivals.properties");
         assertTrue(Files.exists(file), "nobody was written down");
@@ -111,6 +107,72 @@ class PlanetRuntimeStopTest {
         assertEquals("false", written[5], "she has not crossed without them yet");
     }
 
+    /**
+     * Seen live: placed aboard with nothing to keep them there, they were 383 blocks behind her seven seconds later,
+     * before their client could tell her deck was there.
+     */
+    @Test
+    void whoComesBackToAShipThatCrossedIsKeptAboardUntilTheirClientIsReady() throws IOException {
+        FakeShipWorld fleet = new FakeShipWorld();
+        ShipKey ship = fleet.addPlateShip(SPACE, new WorldPoint(150_900, 100, 4_250), 1.0);
+        ServerLevel space = unmade(ServerLevel.class);
+        ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, new ResourceLocation("voidcraft", "space"));
+        set(Level.class, space, "dimension", key);
+        PlayerList players = unmade(DedicatedPlayerList.class);
+        Returning returning = unmade(Returning.class);
+        named(returning, ABOARD, space, new WorldPoint(177, 200, -2_453));
+        set(PlayerList.class, players, "playersByUUID", Map.of(ABOARD, returning));
+        MinecraftServer server = server(players);
+        set(MinecraftServer.class, server, "levels", Map.of(key, space));
+        Path file = world.resolve("voidcraft/planets/arrivals.properties");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, ABOARD + "=" + ship.value() + ",10.5,9,3.5,minecraft:overworld,true\n");
+        PlanetRuntime runtime = start(server, fleet);
+        List<String> kept = new ArrayList<>();
+        runtime.useCrewReturn((player, on, feet) -> kept.add(player.getUUID() + " " + on.value() + " " + feet + " at "
+                + player.position()));
+
+        runtime.onJoin(returning);
+        runtime.handleJoins();
+
+        WorldPoint standing = ShipCrewCarrier.standingAt(fleet.frameOf(ship), FEET, returning.getEyeHeight());
+        Vec3 there = new Vec3(standing.x(), standing.y(), standing.z());
+        assertEquals(there, returning.position(), "placed aboard");
+        assertEquals(List.of(ABOARD + " " + ship.value() + " " + FEET + " at " + there), kept);
+        runtime.stop();
+    }
+
+    /** A player whose client is somewhere else: the server's copy goes where it is sent. */
+    private static final class Returning extends ServerPlayer {
+
+        private Returning(MinecraftServer server, ServerLevel level, GameProfile profile) {
+            super(server, level, profile);
+        }
+
+        @Override
+        public void teleportTo(ServerLevel level, double x, double y, double z, float yaw, float pitch) {
+            set(Entity.class, this, "position", new Vec3(x, y, z));
+        }
+
+        @Override
+        public void setDeltaMovement(double x, double y, double z) {
+            // Whatever they moved with is gone.
+        }
+    }
+
+    private PlanetRuntime start(MinecraftServer server, FakeShipWorld fleet) {
+        return PlanetRuntime.start(server, over(fleet), new ComponentRegistry(new ComponentTypeCatalog()),
+                unmade(PowerNetworkSystem.class), (body, tick) -> Optional.empty(), world);
+    }
+
+    private static MinecraftServer server(PlayerList players) {
+        MinecraftServer server = unmade(DedicatedServer.class);
+        set(MinecraftServer.class, server, "playerList", players);
+        set(MinecraftServer.class, server, "worldData", Proxy.newProxyInstance(WorldData.class.getClassLoader(),
+                new Class<?>[] {WorldData.class}, (self, method, args) -> new WorldOptions(1, false, false)));
+        return server;
+    }
+
     /** The ships there are, and no move of any. */
     private static ShipMoves over(FakeShipWorld fleet) {
         return (ShipMoves) Proxy.newProxyInstance(ShipMoves.class.getClassLoader(), new Class<?>[] {ShipMoves.class},
@@ -125,11 +187,15 @@ class PlanetRuntimeStopTest {
 
     private static ServerPlayer player(UUID id, ServerLevel level, WorldPoint at) {
         ServerPlayer player = unmade(ServerPlayer.class);
+        named(player, id, level, at);
+        return player;
+    }
+
+    private static void named(ServerPlayer player, UUID id, ServerLevel level, WorldPoint at) {
         set(Entity.class, player, "uuid", id);
         set(Player.class, player, "gameProfile", new GameProfile(id, "crew" + id.getLeastSignificantBits()));
         set(Entity.class, player, "level", level);
         set(Entity.class, player, "position", new Vec3(at.x(), at.y(), at.z()));
-        return player;
     }
 
     /** An object of a class no server is there to construct: every field is zero until the test sets it. */
