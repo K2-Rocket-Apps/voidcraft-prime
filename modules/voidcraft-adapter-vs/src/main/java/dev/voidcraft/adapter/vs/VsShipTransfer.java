@@ -99,6 +99,9 @@ final class VsShipTransfer implements ShipTransferPort {
                 new Usage(used, 0, 0), oversized ? Fault.CAPACITY : mismatch ? Fault.CONFLICT : Fault.NONE);
     }
 
+    /** Whether a crossing is following this ship's hull; false costs a block write nothing more. */
+    boolean following(ShipKey key) { return survey != null && key.equals(ship); }
+
     /**
      * One reported block change on a ship, after it was made. Called by the adapter for every successful block write
      * on any ship; only the ship of the operation in hand matters here.
@@ -110,7 +113,7 @@ final class VsShipTransfer implements ShipTransferPort {
      */
     void cellChanged(ShipKey key, DimensionKey dimension, BlockCell cell, long structureVersion) {
         requireOwner();
-        if (survey == null || !key.equals(ship)) { return; }
+        if (!following(key)) { return; }
         boolean next = structureVersion == survey.version + 1;
         survey.version = structureVersion;
         // What the native move writes is its own work, never a change to her: a block it loses must stay missing.

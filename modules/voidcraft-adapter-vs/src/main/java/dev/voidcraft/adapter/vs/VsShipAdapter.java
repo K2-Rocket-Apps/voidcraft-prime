@@ -2566,7 +2566,15 @@ public final class VsShipAdapter {
         }
         VsShipRecord record = byEngineId.get(managed.getId());
         // The transfer census fingerprints actual states, including system projections and edits while fenced.
-        if (record != null) { record.transferCellChanged(); }
+        if (record != null) {
+            record.transferCellChanged();
+            if (transfers.following(record.key())) {
+                ResourceLocation in = level.dimension().location();
+                transfers.cellChanged(record.key(), new DimensionKey(in.getNamespace(), in.getPath()),
+                        new BlockCell(position.getX(), position.getY(), position.getZ()),
+                        record.transferStructureVersion());
+            }
+        }
         capitalDragFor(managed.getId()).workload().changed();
         if (record == null || PROJECTED_STATE_MUTATION_DEPTH.get() > 0) { return; }
         BlockCell cell = new BlockCell(position.getX(), position.getY(), position.getZ());
