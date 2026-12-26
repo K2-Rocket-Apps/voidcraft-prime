@@ -970,6 +970,25 @@ def _allowed(name, ours, theirs):
     return unseen + (ours["tolerance"] - unseen) * math.sqrt((1 + len(ours["values"]) / len(theirs["values"])) / 2)
 
 
+def judged(base, other):
+    """Every measurement the baseline has something to say of, as (environment, name, hers, the other's or None)."""
+    differently = apart(base, other)
+    for env in ENVIRONMENTS.values():
+        ours, theirs = (made["environments"].get(env, {"measurements": {}, "unrepeatable": {}})
+                        for made in (base, other))
+        for name in MEASURES:
+            a, b = ours["measurements"].get(name), theirs["measurements"].get(name)
+            if (a or b) and name not in ours["unrepeatable"] and (env, name.partition(".")[0]) not in differently:
+                yield env, name, a, b
+
+
+def unsaid(made):
+    """What a recording's own flights do not agree on, as [(environment, a turn, or a measurement)]."""
+    return list(dict.fromkeys(
+        (env, name.partition(".")[0] if name.partition(".")[0] in TURNS else name)
+        for env, here in made["environments"].items() for name in here["unrepeatable"]))
+
+
 def compare(base, other):
     """What `other` does differently from `base`, beyond the tolerances `base` measured for herself.
 
@@ -985,22 +1004,18 @@ def compare(base, other):
                  if m["spread"] or m["fleet_scatter"]]
     if len(too_scattered(base)) > len(scattered) / 2:
         raise BadRecording(f"{base['ship']}: her spread rests on too few repeats, so nearly anything would match")
+    for env in set(base["environments"]) & set(other["environments"]):
+        ours, theirs = (made["environments"][env].get("helm") for made in (base, other))
+        if ours != theirs:
+            raise BadRecording(f"not comparable: in {env} her helm is {ours} against {theirs}")
     found, differently = [], apart(base, other)
-    for env in ENVIRONMENTS.values():
-        ours, theirs = (made["environments"].get(env, {"measurements": {}, "unrepeatable": {}})
-                        for made in (base, other))
-        if ours.get("helm") and theirs.get("helm") and ours["helm"] != theirs["helm"]:
-            raise BadRecording(f"not comparable: in {env} her helm is {ours['helm']} against {theirs['helm']}")
-        for name in MEASURES:
-            if name in ours["unrepeatable"] or (env, name.partition(".")[0]) in differently:
-                continue
-            a, b = ours["measurements"].get(name), theirs["measurements"].get(name)
-            if a and not b:
-                found.append(Difference(env, name, base=a["mean"]))
-            elif b and not a:
-                found.append(Difference(env, name, other=b["mean"]))
-            elif a and abs(a["mean"] - b["mean"]) > _allowed(name, a, b):
-                found.append(Difference(env, name, a["mean"], b["mean"], _allowed(name, a, b)))
+    for env, name, a, b in judged(base, other):
+        if a and not b:
+            found.append(Difference(env, name, base=a["mean"]))
+        elif b and not a:
+            found.append(Difference(env, name, other=b["mean"]))
+        elif abs(a["mean"] - b["mean"]) > _allowed(name, a, b):
+            found.append(Difference(env, name, a["mean"], b["mean"], _allowed(name, a, b)))
     if len(differently) > MOST_APART and not found:
         turns = len(TURNS) * sum(_flew(here) for here in base["environments"].values())
         raise BadRecording(f"{base['ship']}: {len(differently)} of {turns} turns were begun differently, so nothing"

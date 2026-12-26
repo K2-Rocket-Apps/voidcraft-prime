@@ -43,6 +43,8 @@ def main(arguments):
                 continue
             once = ", and the baseline flew her once" if flight.flown_once(ours) else ""
             apart = [" ".join(each) for each in flight.apart(ours, theirs)]
+            unsaid = [" ".join(each) for each in flight.unsaid(ours)]
+            once += f"; the baseline's own flights do not agree on: {', '.join(unsaid)}" if unsaid else ""
             once += f"; begun differently, so not compared: {', '.join(apart)}" if apart else ""
             if found:
                 print(f"DIFFERS {ours['ship']}: {len(found)} beyond the measured scatter{once}")
@@ -50,7 +52,7 @@ def main(arguments):
                     print(f"  {difference}")
                 worst = max(worst, 1)
             else:
-                count = sum(len(here["measurements"]) for here in ours["environments"].values())
+                count = sum(1 for _ in flight.judged(ours, theirs))
                 vague = [" ".join(each) for each in flight.too_scattered(ours)]
                 print(f"MATCH {ours['ship']}: {count} measurements"
                       + (f", {len(vague)} too scattered to tell: {', '.join(vague)}" if vague else "") + once)
