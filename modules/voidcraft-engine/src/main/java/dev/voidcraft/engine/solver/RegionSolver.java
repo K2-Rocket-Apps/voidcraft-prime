@@ -470,7 +470,7 @@ public final class RegionSolver {
         boolean lookAll = !input.changed().isEmpty() || !input.taken().isEmpty();
         for (Start start : starts) {
             if (start.coasts() && (lookAll || start.body.coast().orElseThrow().untilLook() == 0)
-                    && !clear(start, hookedTo(start, starts), starts, cells, true)) {
+                    && !clear(start, clump(start, starts), starts, cells, true)) {
                 wake(starts, start, WakeCause.CONTACT, new ArrayDeque<>());
             }
         }
@@ -478,12 +478,13 @@ public final class RegionSolver {
             if (!mayCoast(start, input)) {
                 continue;
             }
-            List<Start> all = hookedTo(start, starts);
+            List<Start> all = clump(start, starts);
             if (all.get(0) != start || !all.stream().allMatch(one -> mayCoast(one, input))
                     || !shares.over(new HashSet<>(all.stream().map(one -> one.body.id().value()).toList()))) {
                 continue;
             }
-            Optional<List<Coast>> coasts = Coasts.together(all.stream().map(one -> one.body).toList());
+            boolean loose = all.stream().anyMatch(one -> book.liesLoose(one.body.id().value()));
+            Optional<List<Coast>> coasts = Coasts.together(all.stream().map(one -> one.body).toList(), loose);
             // Looking at every place on the way costs more than a step, so it is done once a second at most.
             boolean thorough = start.body.finishedSteps() % Coasts.LOOK == 0;
             for (int at = 0; coasts.isPresent() && at < all.size(); at++) {
@@ -501,11 +502,11 @@ public final class RegionSolver {
         long number = start.body.id().value();
         return !start.idle && start.woke == null && !start.solved && !start.changed && start.due == 1.0
                 && input.alone().contains(start.body.id()) && !start.outside.pushes()
-                && book.onlyHooked(number) && !marks.about(number);
+                && !book.onGround(number) && !marks.about(number);
     }
 
-    /** A body and all that hang on it by hooks, directly or through others, in the order of their ranks. */
-    private List<Start> hookedTo(Start first, List<Start> starts) {
+    /** A body and all that hang on it or lie against it, directly or through others, in the order of their ranks. */
+    private List<Start> clump(Start first, List<Start> starts) {
         Set<Long> all = new HashSet<>(Set.of(first.body.id().value()));
         Deque<Long> more = new ArrayDeque<>(all);
         while (!more.isEmpty()) {
@@ -515,7 +516,7 @@ public final class RegionSolver {
     }
 
     /**
-     * Whether a body touches nothing in the next seconds but those it hangs on, as far as anybody can know.
+     * Whether a body touches nothing in the next seconds but those of its clump, as far as anybody can know.
      *
      * @param all whether to look at every place on its way when balls and boxes do not settle it
      */

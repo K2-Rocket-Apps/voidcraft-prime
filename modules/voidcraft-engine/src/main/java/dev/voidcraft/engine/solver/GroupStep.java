@@ -355,7 +355,7 @@ final class GroupStep {
     boolean hangs() {
         return breakup.pieces.isEmpty() && changes.stream().allMatch(change -> change instanceof Change.CellDamaged)
                 && movers.stream().noneMatch(mover -> mover.still || mover.gone)
-                && Coasts.together(movers.stream().map(mover -> mover.body).toList()).isPresent();
+                && Coasts.together(movers.stream().map(mover -> mover.body).toList(), false).isPresent();
     }
 
     /** Finds the blocks that are in each other where the bodies are now. */

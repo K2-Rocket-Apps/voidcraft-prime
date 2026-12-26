@@ -90,10 +90,14 @@ final class ContactBook {
         counts.put(two, contact.id.number());
     }
 
-    /** Whether nothing but hooks holds a body: it touches nothing else, the ground included, nor did a moment ago. */
-    boolean onlyHooked(long body) {
-        return live.entrySet().stream().allMatch(entry -> !entry.getKey().has(body)
-                || entry.getKey().second() != 0 && entry.getValue().hooked());
+    /** Whether a body touches the ground, or did a moment ago. */
+    boolean onGround(long body) {
+        return live.keySet().stream().anyMatch(two -> two.has(body) && two.second() == 0);
+    }
+
+    /** Whether a body only lies against another one, or did a moment ago, and no hook holds the two. */
+    boolean liesLoose(long body) {
+        return live.entrySet().stream().anyMatch(entry -> entry.getKey().has(body) && !entry.getValue().hooked());
     }
 
     /** The bodies that touch a body, or did a moment ago. The ground is not among them. */

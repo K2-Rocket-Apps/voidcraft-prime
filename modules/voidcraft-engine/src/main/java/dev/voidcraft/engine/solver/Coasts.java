@@ -17,10 +17,11 @@ import java.util.Optional;
 /**
  * Bodies that coast: nobody steps them, their place follows from where they began to coast, their speed and the time.
  *
- * <p>A body may coast when nothing pushes it, it touches nothing, its crash is over, the caller says that nobody is
- * near, and its way is clear for the next {@link #AHEAD} seconds. Once a second its way is looked at again. That is for
- * other bodies that are not stepped either; one that is awake is tested against it in every step, as against a body at
- * rest. Bodies that are hooked in each other and move as one coast as one, for they may never come apart.
+ * <p>A body may coast when nothing pushes it, it does not touch the ground, its crash is over, the caller says that
+ * nobody is near, and its way is clear for the next {@link #AHEAD} seconds. Once a second its way is looked at again.
+ * That is for other bodies that are not stepped either; one that is awake is tested against it in every step, as
+ * against a body at rest. Bodies that touch or hang on each other and move as one coast as one, for they may never come
+ * apart.
  */
 final class Coasts {
 
@@ -30,7 +31,7 @@ final class Coasts {
     static final int LOOK = RegionConfig.STEPS_PER_SECOND;
     /** With more places than this to look at on the way of two bodies, they may touch. They soon part or meet. */
     private static final int MOST_PLACES = 240;
-    /** Bodies hooked in each other move as one when no block of them moves faster against the rest, in m/s. */
+    /** Bodies of one clump move as one when no block of them moves faster against the rest, in m/s. */
     private static final double AS_ONE = 0.01;
 
     private Coasts() {
@@ -41,8 +42,13 @@ final class Coasts {
         return new Coast(body.motion(), centre(body), body.motion().velocity(), 0, LOOK);
     }
 
-    /** How bodies fly on that are hooked in each other, or nothing when they still move against each other. */
-    static Optional<List<Coast>> together(List<EngineBody> bodies) {
+    /**
+     * How bodies fly on that touch or hang on each other, or nothing when they still move against each other.
+     *
+     * @param loose whether two of them have no hook between them. Then they may only turn so slowly that it would not
+     *              pull them apart in the two seconds after which a crash is over
+     */
+    static Optional<List<Coast>> together(List<EngineBody> bodies, boolean loose) {
         if (bodies.size() == 1) {
             return Optional.of(List.of(alone(bodies.get(0))));
         }
@@ -82,9 +88,12 @@ final class Coasts {
         for (EngineBody body : bodies) {
             WorldVector velocity = speed.plus(spin.cross(centre(body).minus(middle)));
             BodyMotion now = body.motion();
+            double outwards = spin.dot(spin) * (centre(body).minus(middle).length() + radius(body));
+            if (loose && outwards * WorkShares.OVER * RegionConfig.STEP > AS_ONE) {
+                return Optional.empty();
+            }
             // The speeds are those of the middle of the last step. One that turns has turned on for half a step since.
-            double behind = 0.5 * RegionConfig.STEP * spin.dot(spin)
-                    * (centre(body).minus(middle).length() + radius(body));
+            double behind = 0.5 * RegionConfig.STEP * outwards;
             if (velocity.minus(now.velocity()).length() + spin.minus(now.spin()).length() * radius(body)
                     > AS_ONE + behind) {
                 return Optional.empty();

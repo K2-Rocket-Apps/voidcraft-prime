@@ -248,7 +248,8 @@ A body begins to coast when all of this holds:
 
 - the caller says nobody is near (`StepInput.nobodyNear`) and does not keep it awake;
 - nothing pushes it, and no drag would: no engines, no weight, no air;
-- it touches nothing and has no marked overlap, and its crash is over (two seconds without a change, nothing owed);
+- it does not touch the ground and has no marked overlap, and its crash is over (two seconds without a change, nothing
+  owed);
 - its way is clear for the next two seconds: no body and no ground is on it, as everybody moves now.
 
 It wakes when one of the first three ends (`ASKED`, `FORCE`, `CHANGED`), and with `CONTACT` before anything can touch
@@ -256,8 +257,10 @@ it. A body that is awake is tested against it in every step, as against a body a
 wreck is however late it swerves. For ground and bodies that are not stepped either, its way is looked at again once a
 second, and at once when somebody comes to rest, when a body is added or changed, and when the ground is changed.
 
-**Hooked bodies.** Two hulls whose hooks hold never come apart. When no block of them moves faster than 1 cm/s against
-the rest, they coast as one body round their common centre, and wake together. A body that turns round another is half a
+**Clumps.** Two hulls whose hooks hold never come apart. When no block of them moves faster than 1 cm/s against
+the rest, they coast as one body round their common centre, and wake together. So do bodies that only lie against each
+other, as the wrecks in and on a big ship do, but only while the clump turns so slowly that the turning would give none
+of them 1 cm/s in two seconds. What lies loose on a hull that turns faster stays awake until it has flown off. A body that turns round another is half a
 step behind at the end of a step, and that much more is allowed (`Coasts.together`). Two that turn as one lose a little
 speed at their hooks in every step that is taken, which wears blocks, but their crash still counts as over
 (`GroupStep.hangs`). So while somebody is near them, and they are stepped, hooks that hold two hulls turning fast wear
