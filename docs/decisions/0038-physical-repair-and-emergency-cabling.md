@@ -83,6 +83,10 @@ a torch in the hole of a hull plate leaves the plate owed. The repair refuses to
 repair never overwrites what a player put down, and starts again once it is gone. Any block that closes the cell settles
 the work, and so does whatever is put in the place of a lost chest.
 
+A component block put back by hand is a new component, as one the repair puts back is: it works at once. The `DESTROYED`
+record of the one that was lost goes when the block is placed (`RepairSystem.lostBlockAt`,
+`IncrementalComponentDiscovery.useLostCells`).
+
 ADR-0017 deliberately represented damaged cooling paths as retained reactor cooling damage until
 this issue supplied a physical repair contract. A committed generator strike now raises that fault
 without reducing an existing worse value; a `COOLANT_PATH` task repairs the named reactor fault in

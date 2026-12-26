@@ -1871,6 +1871,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         registry.addCommitListener(repairs);
         ships.blocks().addStructureListener(repairs);
         burnRepairs.set(repairs);
+        // ADR-0038: a component block put back by hand in the hole of a lost one is a new component.
+        discovery.useLostCells(repairs::lostBlockAt);
         // No automation principal is registered until trusted server automation state exists.
         ServerAutomationActors automationActors = new ServerAutomationActors(ships.directory());
         ships.lifecycle().addLifecycleListener(automationActors);

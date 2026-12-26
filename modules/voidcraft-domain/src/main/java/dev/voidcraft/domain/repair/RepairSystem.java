@@ -276,6 +276,18 @@ public final class RepairSystem implements
         return List.copyOf(cells);
     }
 
+    /**
+     * Whether damage took the block from a cell and its rebuild is not settled yet: asked by component discovery, which
+     * must not take a block that was put back by hand for the wreck of the one that was lost.
+     *
+     * @param ship the ship
+     * @param cell the cell
+     * @return true from the loss until the rebuild is settled
+     */
+    public boolean lostBlockAt(ShipKey ship, BlockCell cell) {
+        return rebuildAt(ship, cell).isPresent();
+    }
+
     @Override
     public void onComponentEvent(ComponentEvent event) {
         Objects.requireNonNull(event, "event");
@@ -319,7 +331,7 @@ public final class RepairSystem implements
         List<RepairTaskId> refills = List.copyOf(pendingRefills);
         pendingRefills.clear();
         for (RepairTaskId id : refills) {
-            changed += settleRefill(id);
+            changed += settleRefill(id, tick);
         }
         return changed;
     }
@@ -436,7 +448,7 @@ public final class RepairSystem implements
         return dropped;
     }
 
-    private int settleRefill(RepairTaskId id) {
+    private int settleRefill(RepairTaskId id, TickStamp tick) {
         RepairTask task = tasks.get(id);
         if (task == null || !(task.target() instanceof RepairTarget.Block block)) {
             return 0;
@@ -448,8 +460,9 @@ public final class RepairSystem implements
         if (stillOwed(task, sampled.orElseThrow())) {
             return 0;
         }
-        // Rebuilt by hand.
+        // Rebuilt by hand. Discovery may not have reached the cell yet, and must find no wreck there when it does.
         interruptTask(id, RepairFaultCode.STALE_TARGET);
+        clearDestroyedComponentAt(task, block.cell(), tick);
         discard(id);
         return 1;
     }

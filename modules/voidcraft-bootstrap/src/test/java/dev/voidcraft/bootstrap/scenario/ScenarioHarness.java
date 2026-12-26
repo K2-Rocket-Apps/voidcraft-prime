@@ -706,6 +706,7 @@ final class ScenarioHarness {
         registry.addCommitListener(repairs);
         world.blocks().addStructureListener(repairs);
         burnRepairs[0] = repairs;
+        discovery.useLostCells(repairs::lostBlockAt);
 
         automationActors = new ServerAutomationActors(world.directory());
         world.lifecycle().addLifecycleListener(automationActors);

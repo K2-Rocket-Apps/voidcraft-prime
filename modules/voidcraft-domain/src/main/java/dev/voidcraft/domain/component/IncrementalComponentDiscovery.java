@@ -97,6 +97,7 @@ public final class IncrementalComponentDiscovery
 
     private java.util.function.Predicate<dev.voidcraft.model.block.BlockTypeId> vacantFillers = type -> false;
     private java.util.function.BiPredicate<ShipKey, BlockCell> vacantCells = (ship, cell) -> false;
+    private java.util.function.BiPredicate<ShipKey, BlockCell> lostCells = (ship, cell) -> false;
 
     public IncrementalComponentDiscovery(
             ComponentRegistry registry,
@@ -134,6 +135,17 @@ public final class IncrementalComponentDiscovery
      */
     public void useVacantFillers(java.util.function.Predicate<dev.voidcraft.model.block.BlockTypeId> fillers) {
         this.vacantFillers = Objects.requireNonNull(fillers, "fillers");
+    }
+
+    /**
+     * Names the cells a hit took the block from and nobody has settled yet: a component block that stands in one now
+     * was built since. It is a new component, not the wreck of the one that was lost, so it takes none of the destroyed
+     * record's condition. Composition-root wiring, before the first tick.
+     *
+     * @param cells whether a ship's cell is one
+     */
+    public void useLostCells(java.util.function.BiPredicate<ShipKey, BlockCell> cells) {
+        this.lostCells = Objects.requireNonNull(cells, "cells");
     }
 
     /**
@@ -845,9 +857,11 @@ public final class IncrementalComponentDiscovery
                     + discovered.typeId());
         }
         // The same-type record discovery already manages here, whatever way it points and whatever
-        // class it was built in.
+        // class it was built in. What a hit took from here with its block is not what stands here now.
         ComponentRecord displaced = managed.stream()
                 .filter(record -> record.typeId().equals(discovered.typeId()))
+                .filter(record -> record.operatingState() != ComponentOperatingState.DESTROYED
+                        || !lostCells.test(job.ship(), sample.cell()))
                 .findFirst()
                 .orElse(null);
         // Type *and* placement. A component whose authored placement no longer matches what the
