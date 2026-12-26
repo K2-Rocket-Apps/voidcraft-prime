@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalDouble;
 
 /**
@@ -41,11 +42,12 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
 
     /**
      * What a ship stands on when she is set down on rock with others on her back that weigh so many kilograms: her own
-     * keel, or feet when it does not hold them all with a fifth to spare.
+     * keel, or feet when it does not hold them all with a fifth to spare. Empty when there is no room for enough feet.
      */
-    public static LabFeet standing(LabHull hull, MaterialTable table, double speed, double onHerBack) {
+    public static Optional<LabFeet> standing(LabHull hull, MaterialTable table, double speed, double onHerBack) {
         LabKeel keel = LabKeel.onRock(hull, table);
-        return keel.carries(keel.kilograms() + onHerBack) ? none(hull) : under(hull, table, speed, onHerBack);
+        return keel.carries(keel.kilograms() + onHerBack) ? Optional.of(none(hull))
+                : find(hull, table, speed, onHerBack);
     }
 
     /** Whether every block of a ship's lowest layer is stone. Stone in a hull holds less than soil does. */
@@ -67,7 +69,8 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
 
     /** Puts enough feet under a ship to set her down at a speed, with a fifth to spare, far apart from each other. */
     public static LabFeet under(LabHull hull, MaterialTable table, double speed) {
-        return under(hull, table, speed, 0.0);
+        return find(hull, table, speed, 0.0).orElseThrow(() -> new IllegalArgumentException(hull.name()
+                + " has no room for as many feet as she needs at " + speed + " m/s"));
     }
 
     /**
@@ -95,7 +98,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
      * need feet of their own. Those under the high parts of a big ship weigh more than their feet can stop: when twice
      * as many feet as she needs without legs do not hold her with them, only her lower parts get any.
      */
-    public static LabFeet under(LabHull hull, MaterialTable table, double speed, double onHerBack) {
+    private static Optional<LabFeet> find(LabHull hull, MaterialTable table, double speed, double onHerBack) {
         int bottom = hull.cell(0).y();
         int without = withSpare(LabKeel.onRock(hull, table).kilograms() + onHerBack, speed);
         for (int high = hull.cell(hull.count() - 1).y() - bottom;; high /= 2) {
@@ -107,12 +110,11 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
                 feet = under(hull, table, speed, onHerBack, 1, asked, high);
                 needed = withSpare(LabKeel.onRock(feet.hull, table).kilograms() + onHerBack, speed);
                 if (feet.feet.size() >= needed) {
-                    return feet;
+                    return Optional.of(feet);
                 }
             } while (feet.feet.size() >= asked && needed <= 2 * without);
             if (high == 0) {
-                throw new IllegalArgumentException("there is room for " + feet.feet.size() + " feet and " + needed
-                        + " are needed");
+                return Optional.empty();
             }
         }
     }

@@ -228,7 +228,7 @@ class LandingTest {
         Scene scene;
         LabFeet lowest;
         if (ships == 1) {
-            lowest = LabFeet.standing(she, Crashes.TODAY, speed, 0.0);
+            lowest = LabFeet.standing(she, Crashes.TODAY, speed, 0.0).orElseThrow();
             scene = Landing.one(title(lowest.hull(), plate, speed), lowest, Rotation.IDENTITY, speed, ground("rock"),
                     Crashes.TODAY, steps);
         } else {
