@@ -71,7 +71,7 @@ class Ship:
         self.sinks = dict(sinks or {})  # order: m/s of height she loses while she follows it
         self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
         self.falls, self.rocking = falls, None  # orders after which she rocks and falls until told Up; for how long now
-        self.hung, self.hanging = dict(hung or {}), 0.0  # order: degrees of roll she hangs at after it until set upright
+        self.hung, self.hanging = dict(hung or {}), 0.0  # order: degrees of roll she hangs at from it until set upright
         self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
         self.veers, self.lifts = veers, lifts  # what of each push throws her sideways, and what of it up or ahead
         self.turns_about = turns_about  # metres ahead of her middle
@@ -791,7 +791,7 @@ class ComparingTwoRecordings(unittest.TestCase):
             other["environments"]["space"]["begun"][turn] = [3.0, 0.0, 0.0]
             if most <= 2:
                 self.assertEqual({}, self.differences(other))
-        with self.assertRaisesRegex(flight.BadRecording, "3 of 12 turns .*space yaw_left, space yaw_right, space pit"):
+        with self.assertRaisesRegex(flight.BadRecording, "3 of 26 turns .*space yaw_left, space yaw_right, space pit"):
             self.differences(other)
         other["environments"]["space"]["measurements"].update(
             recording(accel=3.0)["environments"]["space"]["measurements"])
@@ -942,7 +942,7 @@ class ComparingTwoRecordings(unittest.TestCase):
             damage(other["environments"]["space"])
             with self.assertRaisesRegex(flight.BadRecording, "space (yaw_left|up).*how she began it"):
                 flight.check(other)
-        for push, name in ("up", "up.acceleration"), ("forward_again", "forward.emergency_stop_climb"):
+        for push, name in ("up", "up.acceleration"), ("forward_again", "forward.emergency_stop_deceleration"):
             other = copy.deepcopy(self.base)
             other["environments"]["space"]["begun"].pop(push, None)
             with self.assertRaisesRegex(flight.BadRecording, f"space {name}.*how she began it"):

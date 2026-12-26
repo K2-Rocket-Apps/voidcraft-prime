@@ -125,6 +125,41 @@
      -0.01,
      -0.45,
      0.82
+    ],
+    "up": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "down": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "port": [
+     0.0,
+     -0.01,
+     0.0
+    ],
+    "starboard": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "reverse": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "forward": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "forward_again": [
+     0.0,
+     0.0,
+     0.0
     ]
    },
    "measurements": {
@@ -1271,6 +1306,41 @@
      0.03,
      0.11,
      1.66
+    ],
+    "up": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "down": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "port": [
+     -0.13,
+     -0.02,
+     0.19
+    ],
+    "starboard": [
+     0.0,
+     -0.01,
+     0.02
+    ],
+    "reverse": [
+     0.29,
+     -0.23,
+     0.1
+    ],
+    "forward": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "forward_again": [
+     0.0,
+     0.0,
+     0.01
     ]
    },
    "measurements": {
@@ -1621,9 +1691,9 @@
      ],
      "mean": 6.851566,
      "spread": 0.008288,
-     "fleet_scatter": 0.001757078,
-     "fleet_freedom": 18,
-     "tolerance": 0.055346
+     "fleet_scatter": 0.001663805,
+     "fleet_freedom": 16,
+     "tolerance": 0.054493
     },
     "reverse.speed": {
      "unit": "m/s",
@@ -1634,9 +1704,9 @@
      ],
      "mean": 27.105952,
      "spread": 0.102675,
-     "fleet_scatter": 0.005894948,
-     "fleet_freedom": 15,
-     "tolerance": 0.768724
+     "fleet_scatter": 0.003363483,
+     "fleet_freedom": 11,
+     "tolerance": 0.506326
     },
     "reverse.delay": {
      "unit": "s",
@@ -1647,9 +1717,9 @@
      ],
      "mean": 0.057525,
      "spread": 0.020196,
-     "fleet_scatter": 0.010999145,
-     "fleet_freedom": 18,
-     "tolerance": 0.053527
+     "fleet_scatter": 0.01141335,
+     "fleet_freedom": 16,
+     "tolerance": 0.055562
     },
     "reverse.aside": {
      "unit": "deg",
@@ -1673,9 +1743,9 @@
      ],
      "mean": -0.357152,
      "spread": 0.635018,
-     "fleet_scatter": 0.363761768,
-     "fleet_freedom": 18,
-     "tolerance": 1.656991
+     "fleet_scatter": 0.081185685,
+     "fleet_freedom": 16,
+     "tolerance": 1.722031
     },
     "forward.acceleration": {
      "unit": "m/s^2",

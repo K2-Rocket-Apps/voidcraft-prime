@@ -159,6 +159,41 @@
      0.0,
      0.01,
      0.02
+    ],
+    "up": [
+     0.0,
+     0.02,
+     0.01
+    ],
+    "down": [
+     0.0,
+     0.01,
+     0.0
+    ],
+    "port": [
+     0.0,
+     -0.02,
+     0.0
+    ],
+    "starboard": [
+     0.0,
+     0.02,
+     0.0
+    ],
+    "reverse": [
+     0.0,
+     0.01,
+     0.0
+    ],
+    "forward": [
+     0.0,
+     -0.01,
+     0.01
+    ],
+    "forward_again": [
+     0.0,
+     0.02,
+     0.0
     ]
    },
    "measurements": {
@@ -1396,6 +1431,36 @@
      0.0,
      0.0,
      0.0
+    ],
+    "up": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "down": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "starboard": [
+     -0.05,
+     -0.15,
+     0.2
+    ],
+    "reverse": [
+     -0.01,
+     -0.0,
+     0.0
+    ],
+    "forward": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "forward_again": [
+     0.0,
+     0.0,
+     0.0
     ]
    },
    "measurements": {
@@ -1607,71 +1672,6 @@
      "fleet_freedom": 13,
      "tolerance": 0.010007
     },
-    "port.acceleration": {
-     "unit": "m/s^2",
-     "values": [
-      0.077513,
-      0.116851,
-      0.129221
-     ],
-     "mean": 0.107862,
-     "spread": 0.051708,
-     "fleet_scatter": 0.004040565,
-     "fleet_freedom": 18,
-     "tolerance": 0.122887
-    },
-    "port.speed": {
-     "unit": "m/s",
-     "values": [
-      0.306073,
-      0.467121,
-      0.484529
-     ],
-     "mean": 0.419241,
-     "spread": 0.178456,
-     "fleet_scatter": 0.008791894,
-     "fleet_freedom": 18,
-     "tolerance": 0.445166
-    },
-    "port.delay": {
-     "unit": "s",
-     "values": [
-      0.080497,
-      0.051492,
-      0.041084
-     ],
-     "mean": 0.057691,
-     "spread": 0.039413,
-     "fleet_scatter": 0.012812496,
-     "fleet_freedom": 18,
-     "tolerance": 0.094202
-    },
-    "port.aside": {
-     "unit": "deg",
-     "values": [
-      3.6e-05,
-      -0.016135,
-      -0.016586
-     ],
-     "mean": -0.010895,
-     "spread": 0.016622,
-     "fleet_scatter": 0.022176856,
-     "fleet_freedom": 18,
-     "tolerance": 0.110112
-    },
-    "port.rise": {
-     "unit": "deg",
-     "values": [
-      0.0,
-      -1.871474,
-      -1.958752
-     ],
-     "mean": -1.276742,
-     "spread": 1.958752,
-     "fleet_scatter": 0.252405366,
-     "fleet_freedom": 18,
-     "tolerance": 5.00524
-    },
     "starboard.acceleration": {
      "unit": "m/s^2",
      "values": [
@@ -1746,9 +1746,9 @@
      ],
      "mean": 0.916096,
      "spread": 0.002689,
-     "fleet_scatter": 0.001757078,
-     "fleet_freedom": 18,
-     "tolerance": 0.008266
+     "fleet_scatter": 0.001663805,
+     "fleet_freedom": 16,
+     "tolerance": 0.008152
     },
     "reverse.speed": {
      "unit": "m/s",
@@ -1759,9 +1759,9 @@
      ],
      "mean": 3.59516,
      "spread": 0.076841,
-     "fleet_scatter": 0.005894948,
-     "fleet_freedom": 15,
-     "tolerance": 0.212217
+     "fleet_scatter": 0.016932939,
+     "fleet_freedom": 16,
+     "tolerance": 0.286664
     },
     "reverse.delay": {
      "unit": "s",
@@ -1772,9 +1772,9 @@
      ],
      "mean": 0.05521,
      "spread": 0.021151,
-     "fleet_scatter": 0.010999145,
-     "fleet_freedom": 18,
-     "tolerance": 0.051653
+     "fleet_scatter": 0.01141335,
+     "fleet_freedom": 16,
+     "tolerance": 0.055557
     },
     "reverse.aside": {
      "unit": "deg",
@@ -1798,9 +1798,9 @@
      ],
      "mean": -0.003819,
      "spread": 0.423987,
-     "fleet_scatter": 0.363761768,
-     "fleet_freedom": 18,
-     "tolerance": 1.652108
+     "fleet_scatter": 0.081185685,
+     "fleet_freedom": 16,
+     "tolerance": 1.158674
     },
     "forward.acceleration": {
      "unit": "m/s^2",
@@ -2596,7 +2596,33 @@
      "tolerance": 0.47029
     }
    },
-   "unrepeatable": {}
+   "unrepeatable": {
+    "port.acceleration": [
+     0.077513,
+     0.116851,
+     0.129221
+    ],
+    "port.speed": [
+     0.306073,
+     0.467121,
+     0.484529
+    ],
+    "port.delay": [
+     0.080497,
+     0.051492,
+     0.041084
+    ],
+    "port.aside": [
+     3.6e-05,
+     -0.016135,
+     -0.016586
+    ],
+    "port.rise": [
+     0.0,
+     -1.871474,
+     -1.958752
+    ]
+   }
   }
  }
 }

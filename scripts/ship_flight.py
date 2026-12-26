@@ -61,7 +61,9 @@ LEVEL = (15.0, 3.0)   # degrees, degrees a second
 # A turn told to her while she swings back from the one before is not the turn she makes from rest: the Endeavour rolls
 # at 7 deg/s then, not 13. How far she has swung depends on what the recorder did for the other ships meanwhile.
 ALIKE = (1.5, 2.0)    # degrees, degrees a second: two turns that begin closer than this began alike
-MOST_APART = 2        # turns of one ship that may be left out for it: of 888 of honest pairs 13 were, 2 of one ship
+NEARLY = (2.5, 2.0)   # the same for two pushes, which the Helm brings back on their way
+ROCKS = (3.0, 1.0)    # degrees, degrees a second: more than this, and a ship once set level is set level for a push
+MOST_APART = 2        # turns and pushes of one ship that may be left out for it
 TUMBLED = 30.0        # seconds of turning faster than that, after which nobody waits for her to settle
 CLEAR = 60.0          # metres every ship is lifted off her pad before she flies
 
@@ -74,6 +76,7 @@ STOPS = {"up.all_stop": "up", "down.all_stop": "down", "forward.all_stop": "forw
 # Turns are right handed about her own axes: +X is port, so pitching the bow up is a negative turn about it.
 TURNS = {"yaw_left": (1, 1), "yaw_right": (1, -1), "pitch_up": (0, -1), "pitch_down": (0, 1),
          "roll_left": (2, -1), "roll_right": (2, 1)}
+ORDERS = (*TURNS, *PUSHES, "forward_again")
 
 KEPT = 0.8           # of the engines she holds still with; turning, a shuttle uses 16 of her 18
 ONSET = 0.5          # seconds of a push left out of its fit: the order reaching the engines
@@ -589,9 +592,9 @@ def turning(sample):
     return math.degrees(math.hypot(sample.wx, sample.wy, sample.wz))
 
 
-def is_level(sample, slack=1.0):
+def is_level(sample, slack=1.0, limits=LEVEL):
     """Whether she is upright enough and turns slowly enough to begin a push or a turn."""
-    return max(abs(sample.pitch), abs(sample.roll)) < slack * LEVEL[0] and turning(sample) < slack * LEVEL[1]
+    return max(abs(sample.pitch), abs(sample.roll)) < slack * limits[0] and turning(sample) < slack * limits[1]
 
 
 def measure(flight):
@@ -821,18 +824,25 @@ def ticks_a_second(flight):
 
 
 def _begun(flights):
-    """How she leant and turned as each turn began, the mean of the flights: {turn: [pitch, roll, degrees a second]}.
+    """How she leant and turned as each order began, the mean of the flights: {leg: [pitch, roll, degrees a second]}.
 
-    A turn that they did not begin alike is left out.
+    A turn or a push that they did not begin alike is left out.
     """
-    starts = {turn: [(first.pitch, first.roll, turning(first)) for first in (f.legs[turn][0] for f in flights)]
-              for turn in TURNS}
-    return {turn: [round(statistics.fmean(each), 2) for each in zip(*found)] for turn, found in starts.items()
-            if all(_alike(found[0], each) for each in found)}
+    starts = {leg: [(first.pitch, first.roll, turning(first)) for first in (f.legs[leg][0] for f in flights)]
+              for leg in ORDERS}
+    return {leg: [round(statistics.fmean(each), 2) for each in zip(*found)] for leg, found in starts.items()
+            if all(_alike(leg, found[0], each) for each in found)}
 
 
-def _alike(one, other):
-    return all(abs(a - b) <= most for a, b, most in zip(one, other, (ALIKE[0], ALIKE[0], ALIKE[1])))
+def _alike(leg, one, other):
+    lean, turns = ALIKE if leg in TURNS else NEARLY
+    return all(abs(a - b) <= most for a, b, most in zip(one, other, (lean, lean, turns)))
+
+
+def _began_with(name):
+    """The order a measurement hangs on, whose beginning decides whether it can be compared, or None."""
+    order = "forward_again" if name.startswith("forward.emergency_stop") else name.partition(".")[0]
+    return order if order in ORDERS else None
 
 
 def _flew(here):
@@ -840,12 +850,15 @@ def _flew(here):
 
 
 def apart(base, other):
-    """The turns the two cannot be compared in, because she did not begin them alike, as [(environment, turn)]."""
-    return [(env, turn) for env in ENVIRONMENTS.values()
+    """The turns and pushes that `other` did not begin as `base` did, and that cannot be compared: [(environment, leg)].
+
+    What the baseline's own flights did not begin alike is not here, but in `unsaid`.
+    """
+    return [(env, leg) for env in ENVIRONMENTS.values()
             for ours, theirs in [[made["environments"].get(env) for made in (base, other)]]
             if ours and theirs and _flew(ours) and _flew(theirs)
-            for turn in TURNS if not (turn in ours["begun"] and turn in theirs["begun"]
-                                      and _alike(ours["begun"][turn], theirs["begun"][turn]))]
+            for leg, began in ours["begun"].items()
+            if not (leg in theirs["begun"] and _alike(leg, began, theirs["begun"][leg]))]
 
 
 def recording(ship, flights, sources=(), least=2):
@@ -886,9 +899,8 @@ def recording(ship, flights, sources=(), least=2):
             raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: another number of engines worked each time: {engines}")
         for name in MEASURES:
             values = [round(m[name]["value"], 6) for m in measured if name in m]
-            turn = name.partition(".")[0]
             if len(values) == len(measured) and not (MEASURES[name] == "answer" and len(set(values)) > 1) and (
-                    turn not in TURNS or turn in here["begun"]):
+                    not _began_with(name) or _began_with(name) in here["begun"]):
                 here["measurements"][name] = _summary(name, values, 0.0, len(boots) - 1)
             elif values:
                 here["unrepeatable"][name] = values
@@ -982,8 +994,8 @@ def check(made):
                 raise BadRecording(f"{what}: no such measurement")
             if m.get("unit") != unit_of(name):
                 raise BadRecording(f"{what} is in {m.get('unit')}, not {unit_of(name)}")
-            turn = name.partition(".")[0]
-            begun = here.get("begun", {}).get(turn, ()) if turn in TURNS else (0, 0, 0)
+            order = _began_with(name)
+            begun = here.get("begun", {}).get(order, ()) if order else (0, 0, 0)
             if len(begun) != 3 or not all(isinstance(each, (int, float)) and math.isfinite(each) for each in begun):
                 raise BadRecording(f"{what}: it does not say how she began it")
             values = m.get("values") or []
@@ -1062,22 +1074,28 @@ def judged(base, other):
                         for made in (base, other))
         for name in MEASURES:
             a, b = ours["measurements"].get(name), theirs["measurements"].get(name)
-            if (a or b) and name not in ours["unrepeatable"] and (env, name.partition(".")[0]) not in differently:
-                yield env, name, a, b
+            order = _began_with(name)
+            if not (a or b) or name in ours["unrepeatable"] or order and (
+                    (env, order) in differently or _flew(ours) and order not in ours["begun"]):
+                continue
+            if name == "keeps_level" and a and b and a["mean"] != b["mean"] and any(env == at for at, _ in differently):
+                continue  # to be set level for an order is one of the ways to begin it differently, and that is named
+            yield env, name, a, b
 
 
 def unsaid(made):
-    """What a recording's own flights do not agree on, as [(environment, a turn, or a measurement)]."""
+    """What a recording's own flights do not agree on: [(environment, a turn, a push begun two ways, or a number)]."""
     return list(dict.fromkeys(
-        (env, name.partition(".")[0] if name.partition(".")[0] in TURNS else name)
-        for env, here in made["environments"].items() for name in here["unrepeatable"]))
+        (env, order if order in TURNS or order and order not in here["begun"] else name)
+        for env, here in made["environments"].items() for name in here["unrepeatable"]
+        for order in [_began_with(name)]))
 
 
 def compare(base, other):
     """What `other` does differently from `base`, beyond the tolerances `base` measured for herself.
 
     :raises BadRecording: when either cannot be trusted, or they are not two recordings of one ship and programme, or
-        nothing differs but too many turns were begun differently to say that she turns as she did
+        nothing differs but too many turns and pushes were begun differently to say that she flies as she did
     """
     check(base)
     check(other)
@@ -1107,7 +1125,8 @@ def compare(base, other):
                     found.append(Difference(env, name, a["mean"], value, _allowed(name, a, flights), which))
                     break
     if len(differently) > MOST_APART and not found:
-        turns = len(TURNS) * sum(_flew(here) for here in base["environments"].values())
-        raise BadRecording(f"{base['ship']}: {len(differently)} of {turns} turns were begun differently, so nothing"
-                           f" says that she turns as she did: {', '.join(map(' '.join, differently))}")
+        orders = len(ORDERS) * sum(_flew(here) for here in base["environments"].values())
+        raise BadRecording(f"{base['ship']}: {len(differently)} of {orders} turns and pushes were begun differently, so"
+                           f" nothing says that she flies as she did, and she has to be flown again:"
+                           f" {', '.join(map(' '.join, differently))}")
     return found

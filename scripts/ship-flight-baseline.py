@@ -144,6 +144,7 @@ class Subject:
         self.pose = self.floor = None  # the last one, as a sample; the height she had standing on her pad
         self.clear = CLEAR  # how high over her pad she is flown
         self.caught = -math.inf  # the step at which she was last set upright because she fell
+        self.levelled = False  # whether she ever was set upright because she no longer was
         self.ticks = []  # (server tick, physics step), oldest first
         self.velocities = collections.deque()  # (physics step, velocity), newest last
 
@@ -478,10 +479,16 @@ def set_level(server, subjects, push):
     """Set the ships that lean or turn upright and still where they are, and leave a push that begins with the others.
 
     Only a ship without the engines to stop a turn gets here. It is how she would begin the push had she just been
-    spawned, and the log says that she was.
+    spawned, and the log says that she was. Such a ship may also hang over or rock while she is told to stand still,
+    another way each time, so once it has happened less is enough before a push.
     """
-    astray = [subject for subject in subjects if subject.flies() and not flight.is_level(subject.pose)]
+    def leans(subject):
+        limits = flight.ROCKS if subject.levelled and push in (*flight.PUSHES, "forward_again") else flight.LEVEL
+        return not flight.is_level(subject.pose, limits=limits)
+
+    astray = [subject for subject in subjects if subject.flies() and leans(subject)]
     for subject in astray:
+        subject.levelled = True
         server.send(f"say FLIGHTBASE LEVELLED {subject.name} engine={subject.engine} {push}")
         set_upright(server, subject)
     if astray:
