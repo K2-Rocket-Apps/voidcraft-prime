@@ -676,6 +676,9 @@ def recordings(out, scatter=None):
 def write(out, scatter=None):
     """Turn every kept flight into one recording a ship, and return the ships written."""
     made = recordings(out, scatter)
+    for path in sorted(out.glob("*.json")):
+        if path.stem not in {each["ship"] for each in made}:
+            raise Failed(f"{path} has no samples in {out / 'raw'} that it follows from: delete it, or bring them back")
     for each in made:
         text = json.dumps(each, indent=1, allow_nan=False)
         (out / f"{each['ship']}.json").write_text(text + "\n", encoding="utf-8", newline="\n")
