@@ -28,6 +28,20 @@ class CrashLabPrintTest {
         complete(LabTables.named(LabTables.TODAY), LabShips.names());
     }
 
+    /**
+     * The numbers were added up a second time outside the engine, block by block from the ships and the block table. A
+     * hit at 2 m/s, which is the fastest that a landing or a dock may be, can not pay for any of them.
+     */
+    @Test
+    void theSlowestHitThatCouldSnapHerIsPrinted() {
+        List<String> lines = CrashLabPrint.ships(LabTables.named(LabTables.TODAY), List.of("shuttle", "halcyon",
+                "endeavour3", "raider")).lines().toList();
+        int end = lines.get(1).indexOf("snaps m/s") + "snaps m/s".length();
+        assertTrue(end > "snaps m/s".length(), lines.get(1));
+        assertEquals(List.of("12.6", "8.4", "5.8", "3.4"), lines.subList(2, 6).stream().map(line -> line.substring(
+                end - 9, end).strip()).toList());
+    }
+
     private static void complete(MaterialTable table, List<String> ships) {
         String text = CrashLabPrint.ships(table, ships);
         System.out.print(text);
