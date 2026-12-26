@@ -1049,6 +1049,17 @@ class DerivingTolerances(unittest.TestCase):
         self.pool(once, wild, *fleet(recording()))
         self.assertLess(self.tolerance(once), 0.2 * value(once, "space", "forward.acceleration"))
 
+    def test_a_few_that_hardly_repeat_themselves_do_not_let_a_ship_flown_once_do_anything(self):
+        # Checked: three more flights of a corvette, which never tumbles twice alike, allowed the Thessaly 60 % of her
+        # push ahead. The other ships that tumble repeat it to a hundredth.
+        calm = [self.tumbling(recording(jitter=0.004, accel=accel), f"{accel}a", f"{accel}b")
+                for accel in (2.0, 3.0, 4.0, 5.0, 6.0, 7.0)]
+        level, once = fleet(recording()), self.tumbling(flown_once(), "c")
+        self.pool(once, *calm, *level)
+        alone = self.tolerance(once)
+        self.pool(once, self.tumbling(recording(jitter=0.3), "a", "b"), *calm, *level)
+        self.assertLess(self.tolerance(once), 1.1 * alone)
+
     def test_a_ship_flown_once_is_refused_when_nobody_was_flown_twice(self):
         with self.assertRaises(AssertionError) as refused:
             self.pool(flown_once())
