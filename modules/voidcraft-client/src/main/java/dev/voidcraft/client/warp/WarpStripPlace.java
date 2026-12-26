@@ -15,6 +15,24 @@ public final class WarpStripPlace {
     private WarpStripPlace() {
     }
 
+    /** What is drawn at the top of the screen, its frame included. */
+    public record Box(int left, int top, int right, int bottom) {
+
+        /** Nothing is drawn. */
+        public static final Box NOTHING = new Box(0, 0, 0, 0);
+    }
+
+    /**
+     * Where another panel at the top of the screen stands clear of the strip.
+     *
+     * @param strip the strip as it was last drawn, {@link Box#NOTHING} when it was not
+     * @param panel the panel where it wants to be
+     * @return the panel's top edge
+     */
+    public static int clearOf(Box strip, Box panel) {
+        return panel.top();
+    }
+
     /**
      * The strip's left edge.
      *

@@ -38,4 +38,21 @@ class WarpStripPlaceTest {
         assertTrue(left >= 268 + WarpStripPlace.GAP, "at " + left + ", the picture ends at 268");
         assertTrue(left + STRIP <= 640, "still on the screen, to " + (left + STRIP));
     }
+
+    @Test
+    void theOrbitEntryOrderedWhileTheDriveCoolsStandsUnderTheStrip() {
+        // Out of a jump to a planet she cools, and her pilot orders the entry (ADR-0181 D6): both at the top, middle.
+        WarpStripPlace.Box strip = new WarpStripPlace.Box(203, 2, 437, 36);
+        WarpStripPlace.Box entry = new WarpStripPlace.Box(120, 24, 520, 65);
+        assertEquals(36 + WarpStripPlace.GAP, WarpStripPlace.clearOf(strip, entry), "its headline under the strip");
+    }
+
+    @Test
+    void aPanelTheStripDoesNotTouchStaysWhereItIs() {
+        WarpStripPlace.Box entry = new WarpStripPlace.Box(120, 24, 520, 65);
+        assertEquals(24, WarpStripPlace.clearOf(WarpStripPlace.Box.NOTHING, entry), "no warp");
+        assertEquals(24, WarpStripPlace.clearOf(new WarpStripPlace.Box(526, 2, 760, 36), entry), "beside it");
+        assertEquals(24, WarpStripPlace.clearOf(new WarpStripPlace.Box(400, 120, 634, 154), entry),
+                "the strip is under the alerts, further down");
+    }
 }
