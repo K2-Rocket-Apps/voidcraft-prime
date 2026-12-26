@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** Wrecks in space never come to rest. One that nobody is near flies on by a formula and costs nothing. */
 class CoastTest {
@@ -241,6 +243,30 @@ class CoastTest {
         run(region, 5 * 60);
         assertEquals(Activity.COASTING, activity(region, ONE));
         assertEquals(Activity.COASTING, activity(region, TWO));
+    }
+
+    /**
+     * Two that hang together and turn cost each other a little speed in every step, and that wears their hooks. When
+     * they have turned as one for two seconds the hooks hold, and the two fly on as one body.
+     */
+    @ParameterizedTest
+    @CsvSource({"5, 5, 12, 0.4, 1.1, 60", "5, 5, 12, 1.3, 1.1, 60", "5, 5, 12, 2.2, 0.3, 60", "3, 3, 4, 2.2, 1.1, 60",
+        "3, 3, 4, 0.4, 0.3, 60"})
+    void twoThatHangOnEachOtherAndTurnCoastToo(int x, int y, int z, double aside, double up, double speed) {
+        EngineRegion region = Small.region(GroundSource.space());
+        Small.add(region, ONE, BodyKind.HULL, box(PLATE, x, y, z), at(aside, up, -z - 2, speed));
+        Small.add(region, TWO, BodyKind.HULL, box(PLATE, 5, 5, 12), at(0, 0, 0, 0));
+        run(region, 10 * 60);
+        assertEquals(Activity.COASTING, activity(region, ONE));
+        assertEquals(Activity.COASTING, activity(region, TWO));
+        BodyView one = region.view().body(ONE);
+        BodyView two = region.view().body(TWO);
+        double spin = one.motion().spin().length();
+        assertTrue(spin > 0.2, () -> "they turn by only " + spin);
+        List<StepResult> results = run(region, 5 * MINUTE);
+        assertTrue(results.stream().allMatch(CoastTest::quiet));
+        ModelVector moved = apart(one, two).minus(apart(region.view().body(ONE), region.view().body(TWO)));
+        assertTrue(Math.abs(moved.x()) + Math.abs(moved.y()) + Math.abs(moved.z()) < 1e-9, () -> "moved " + moved);
     }
 
     /** Where the centre of the second is, seen from the first. */
