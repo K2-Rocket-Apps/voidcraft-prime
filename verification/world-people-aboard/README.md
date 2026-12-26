@@ -34,6 +34,8 @@ the ship is.
 | 17 | Puts one crash pulse through the crew effects hook with a cow aboard and a cow outside. |
 | 12 | Sprints for 10 s at 0 and at 100 m/s, held by a field and not. |
 | 15 | At 100 m/s: drops an item, shoots an arrow, dies. Six times: logs out, has the ship flown 5 km away and rolled, logs in. Then logs out and in while she flies on at 3, 30 and 100 m/s, with a client that needs three seconds to load her and answers every move meanwhile. |
+| lift | Puts a held player down in a berry bush five blocks away, waits, then has them take one step in it. |
+| world | Logs out aboard, has `/voidcraftdev ship overworld` take the ship away, logs in, and looks again after five seconds. |
 | 9 | Crosses down to the Overworld and back up to space, with a snow layer laid on the deck at every stage. |
 
 ## Client: `CrewObstacleTour.java.txt`
@@ -80,6 +82,19 @@ the `water` case added: 60 passed, 0 failed.
 | water, a flooded hole | One cell shot away and full of water; a breach field closed it 20 ticks after her three emitters came back, and stayed with water beside it |
 | 12 | 5.57 held and not held, at rest and at 100 m/s |
 | 15 | Logins at 3, 30 and 100 m/s: 0.00 blocks from their place at worst in 5 s, kept in every tick |
+
+A separate rig, which is not kept here, played `lift`, `15` and `world` with this harness's own code on 2026-12-26 in three
+boots; the script itself has not been run since the two cases came in.
+
+| Case | Before | After |
+|---|---|---|
+| lift | 19.3 of 20 health in the bush (5eece96d8, where only Voidcraft's own pass knew of lifts) | 20.0; 19.3 after the step |
+| world | Logged in at her place in the Overworld, in `voidcraft:space` | 0.00 blocks from where they logged out, also after five seconds |
+
+It also stopped the server with two players aboard at 30 m/s and started it again. Who came back while she was still in
+space stood 0.00 blocks from their place. Who came back after a pilot had taken her down to the Overworld woke where
+they were saved and was put aboard within the second. But she fell on without them: 383 blocks after seven seconds. They
+are kept aboard since; `PlanetRuntimeStopTest` covers that, and no server has played it yet.
 
 Two causes were found only by these runs. Snow laid before the fence moved her centre of mass, and the crossing was
 quarantined for that. Held crew were placed before Valkyrien Skies moved its ships, so the server had them 5.00 blocks

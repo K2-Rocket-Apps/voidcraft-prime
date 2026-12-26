@@ -434,7 +434,8 @@ from ships, or in a world without them, unless it says so.
   stood at her place in the new world, in the world she had left: `VsHeldCrew.load` puts both back. The world to compare
   hers with is the one in the player's data, for vanilla loads everybody in the Overworld and sets their own world
   afterwards. A planet crossing still places them aboard (ADR-0170 D4), now also when the server was stopped with them
-  aboard: vanilla lets the players go after the last tick, so `PlanetRuntime.stop` writes them down.
+  aboard: vanilla lets the players go after the last tick, so `PlanetRuntime.stop` writes them down. Put there once,
+  they were left behind by a ship that flew on, so it keeps them as "Logging in under way" does.
 - **Logging in under way.** That place was a world point again by the time it was used. A client takes a second or more
   before it can be told of a field and before her deck reaches it, and she flew on: at 3 m/s a returning player slid
   aft, at 10 m/s they were left behind and fetched again, at 30 m/s they stayed behind in space. The server now keeps
@@ -480,7 +481,9 @@ from ships, or in a world without them, unless it says so.
   has already been carried on with her, so ten seconds of sprint at 100 m/s cost several times the hunger. Aboard a
   ship, held or not, `CrewTravel` counts the step between two points of her frame. Riding statistics are unchanged.
   Neither for hunger nor for a berry bush is it a step when the server moved the player between the two points, as a
-  lift does, however short the way.
+  lift does, however short the way. Vanilla has a pass over those blocks of its own, with every movement packet, and
+  there the way would count when the client answers before the next tick: the server's copy now starts from where it
+  was put.
 - **Building into somebody.** Vanilla compares a new block's box with everyone's. A ship's block is in the shipyard and
   the people are in the world, so the two never met, and Valkyrien Skies mended that only for whoever was building.
   `VsShipObstruction` asks where the block really is, for everyone else and for mobs. Of a player aboard it asks where
