@@ -40,9 +40,19 @@ public final class PlanetWorldAccess {
     /** A game with a world list shows its player why a world stays closed. A dedicated server installs nothing. */
     public void showRefusalsTo(Consumer<Closed> person) { reader = Objects.requireNonNull(person, "person"); }
 
-    /** What the game asks before it opens, edits, copies or deletes a world. */
+    /**
+     * What the game asks before it opens, edits, copies or deletes a world. Its own world screens go on after an
+     * IOException and end the game after anything else, so that is what they get once a player has been told.
+     */
     public void beforeAccess(Path selectedWorld) throws IOException {
-        beforeOpen(selectedWorld);
+        try {
+            beforeOpen(selectedWorld);
+        } catch (Closed closed) {
+            Consumer<Closed> person = reader;
+            if (person == null) { throw closed; }
+            person.accept(closed);
+            throw new IOException(closed.getMessage(), closed);
+        }
     }
 
     /** A missing guard or any inspection failure prevents access; there is no cached permission for another save. */
