@@ -661,6 +661,21 @@ class ComparingTwoRecordings(unittest.TestCase):
         self.assertEqual({}, self.differences(copy.deepcopy(self.base)))
         self.assertEqual({}, self.differences(recording(accel=4.004)))
 
+    def test_what_does_not_matter_is_no_difference(self):
+        # The owner's default: less than 2 % of how she flies does not matter. Checked: hover drift of 0.02 m/s and a
+        # scatter of a thousandth made honest ships differ.
+        base = fleet(recording(jitter=0.0))[0]
+        self.assertEqual({}, self.differences(recording(jitter=0.0, accel=4.06, yaw=0.2525, hangs=0.4, spins=0.1), base))
+        found = self.differences(recording(jitter=0.0, accel=4.12), base)
+        self.assertIn(("space", "forward.acceleration"), found)
+        self.assertIn("allowed 0.080", str(found["space", "forward.acceleration"]))
+
+    def test_a_flight_that_differs_is_not_hidden_by_one_that_differs_the_other_way(self):
+        # Checked: one flight 10 % weaker and one 10 % stronger passed for all ten ships it was tried on.
+        found = self.differences(recording(jitter=0.2))
+        self.assertIn(("space", "forward.acceleration"), found)
+        self.assertRegex(str(found["space", "forward.acceleration"]), r"4\.\d+ -> 3\.6\d+ m/s\^2 .*in flight 1 of 2")
+
     def test_a_ship_that_accelerates_differently(self):
         found = self.differences(recording(accel=3.8))
         self.assertIn(("space", "forward.acceleration"), found)
@@ -889,6 +904,20 @@ class DerivingTolerances(unittest.TestCase):
             return flight.check(once)
         except (flight.BadRecording, statistics.StatisticsError) as bad:
             self.fail(f"a ship flown once is not taken: {bad}")
+
+    def test_a_ship_that_scatters_far_more_than_the_others_does_not_widen_what_they_are_allowed(self):
+        # Checked: lift 3 % weaker matched for every ship, because one Endeavour's lift scatters by a tenth.
+        ships = fleet(recording())
+        alone = self.tolerance(ships[0])
+        one = fleet(recording(jitter=0.3), 1)[0]
+        for here in one["environments"].values():
+            here["boots"] = ["a", "b"]
+        flight.pool_tolerances(ships + [one])
+        self.assertAlmostEqual(alone, self.tolerance(ships[0]), delta=0.01 * alone)
+        self.assertGreater(self.tolerance(one), 20 * alone, "and she is allowed her own")
+        once = flown_once()
+        self.pool(once, *ships, one)
+        self.assertGreater(self.tolerance(once), 3 * alone, "nobody knows which kind a ship flown once is")
 
     def test_a_ship_that_scatters_more_is_allowed_more(self):
         self.assertGreater(self.tolerance(recording(jitter=0.02)), 5 * self.tolerance(recording(jitter=0.002)))
