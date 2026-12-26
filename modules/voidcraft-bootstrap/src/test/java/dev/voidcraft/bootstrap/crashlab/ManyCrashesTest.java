@@ -332,7 +332,11 @@ class ManyCrashesTest {
                 Crashes.TODAY)));
     }
 
-    /** A Cosco goes through ten ships in a row. Then two hours go by with nobody near the wrecks. */
+    /**
+     * A Cosco goes through ten ships in a row. Then two hours go by with nobody near the wrecks. A wreck that is slower
+     * than she is can still bump along her, and that wakes both for a moment. So the rams are over when everybody has
+     * coasted for a minute.
+     */
     @Tag(Crashes.LONG)
     @Test
     void twoHoursAfterTenCoscoRamsNobodyCostsAnything() {
@@ -354,7 +358,7 @@ class ManyCrashesTest {
         Set<BodyId> hit = new HashSet<>();
         long calm = 0;
         long steps = 0;
-        while (calm < 120) {
+        while (calm < 60 * RegionConfig.STEPS_PER_SECOND) {
             StepResult step = region.step(nobodyNear(region));
             step.groups().forEach(group -> hit.addAll(group.bodies()));
             calm = region.view().bodies().values().stream().allMatch(body -> body.activity() == Activity.COASTING)
