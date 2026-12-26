@@ -411,7 +411,7 @@ PY
     # Taken by the observer once the ship is in the view and the client has nothing left to draw. Two seconds after the
     # camera was placed, a slow CI client had drawn neither the ship nor most of the ground (runs 51012063687,
     # 51904365605 and 51927788266), and the frame with the ripple was then compared with an almost empty one.
-    observer "capture-finished 01-dorsal-before-tnt" || { echo "stop"; return 0; }
+    observer "capture-finished 01-dorsal-before-tnt ${twx} ${twy} ${twz}" || { echo "stop"; return 0; }
     wait_for_client_line "SHIELD-BOUNDARY-OBSERVER CAPTURE 01-dorsal-before-tnt" 90 \
         || { echo "stop"; return 0; }
 
@@ -531,6 +531,8 @@ grep 'SHIELD-BOUNDARY-OBSERVER' "${client_log}" > "${visual_dir}/client-observer
 # 200 px: the ripple and the blast's smoke stay inside it in every run looked at.
 python3 scripts/shield-boundary-visual-assert.py --still-beyond 200 "${baseline_png}" "${impact_png}" \
     || fail "the DORSAL field annulus did not change in the real client framebuffer"
+grep -qE 'SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt .*ship=true drawn=true changed=[0-9.]+$' \
+    "${client_log}" || fail "the real client never held a finished, still view of the ship before the TNT"
 # Both facts are read from the frame that was captured: the observer logs the live ripples and the number of
 # impact-disc draws since arming in the same client tick it grabs the framebuffer. The EFFECTS and RENDERED lines
 # that follow are read a command round trip (about a second, longer on the CI runner) later, after the ripple's
