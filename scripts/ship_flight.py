@@ -78,6 +78,7 @@ FIT = 2.5            # seconds of a push that are fitted, before air has much to
 STEEP = 1.5          # seconds of a push over which she gains the most: what her engines give at their best
 BITES = 0.25         # seconds' worth of that which she has gained when the push is said to have begun to act
 WEAK = 0.05          # m/s^2, below which a push has no beginning to be found
+SLOW = 5.0           # m/s: a push that gains less is taken to have gained this, when its course is worked out
 SETTLED = 1.0        # seconds at the end of a turn that count as the rate or the angle she held
 STOPPED = 0.5        # m/s, below which she counts as stopped: the Endeavour's brakes leave her creeping at 0.3 in space
 LONGEST_GAP = 0.5    # seconds without a sample that a leg may hold
@@ -88,7 +89,7 @@ TICKS_A_SECOND = (18.0, 22.0)  # the Helm decides once a server tick, so a slow 
 STEP = 1.0 / 60.0
 KINDS = {
     "acceleration": ("m/s^2", 0.001), "speed": ("m/s", 0.001), "time": ("s", STEP), "delay": ("s", 0.002), "distance": ("m", 0.02),
-    "rate": ("deg/s", math.degrees(1e-4)), "angle": ("deg", 0.01), "drift": ("m", 0.02), "mass": ("kg", 1.0),
+    "rate": ("deg/s", math.degrees(1e-4)), "angle": ("deg", 0.01), "course": ("deg", 0.01), "strayed": ("m", 0.02), "drift": ("m", 0.02), "mass": ("kg", 1.0),
     "blocks": ("blocks", 0.0), "answer": ("1 yes, 0 no", 0.0),
 }
 MEASURES = collections.OrderedDict(mass="mass", blocks="blocks", answers_helm="answer", lifts_off="answer",
@@ -97,6 +98,8 @@ for _push in PUSHES:
     MEASURES[_push + ".acceleration"] = "acceleration"
     MEASURES[_push + ".speed"] = "speed"
     MEASURES[_push + ".delay"] = "delay"
+    MEASURES[_push + ".aside"] = "course"
+    MEASURES[_push + ".rise"] = "course"
 MEASURES["helm.delay"] = "delay"
 MEASURES["forward.acceleration_at_end"] = "acceleration"
 for _stop in STOPS:
@@ -104,6 +107,9 @@ for _stop in STOPS:
     MEASURES[_stop + "_time"] = "time"
     MEASURES[_stop + "_distance"] = "distance"
     MEASURES[_stop + "_speed_left"] = "speed"
+for _stop in ("forward.all_stop", "forward.emergency_stop"):
+    MEASURES[_stop + "_climb"] = "strayed"
+    MEASURES[_stop + "_aside"] = "strayed"
 MEASURES["hover.drift"] = "drift"
 MEASURES["hover.speed"] = "speed"
 MEASURES["hover.lean"] = "angle"
@@ -111,12 +117,14 @@ MEASURES["hover.turning"] = "rate"
 for _turn in TURNS:
     MEASURES[_turn + ".rate"] = "rate"
     MEASURES[_turn + ".time_to_rate"] = "time"
-    if not _turn.startswith("yaw"):
+    if _turn.startswith("yaw"):
+        MEASURES[_turn + ".moved"] = "strayed"
+    else:
         MEASURES[_turn + ".held_angle"] = "angle"
     MEASURES[_turn + ".all_stop_lean"] = "angle"
     MEASURES[_turn + ".all_stop_rate"] = "rate"
 # Near nothing by design, so their scatter is an amount and not a share of the value.
-ABSOLUTE = ({name for name, kind in MEASURES.items() if kind == "delay"}
+ABSOLUTE = ({name for name, kind in MEASURES.items() if kind in ("delay", "course", "strayed")}
             | {"hover.drift", "hover.speed", "hover.lean", "hover.turning"} | {_stop + "_speed_left" for _stop in STOPS}
             | {_turn + _left for _turn in TURNS for _left in (".all_stop_lean", ".all_stop_rate")})
 
@@ -401,12 +409,31 @@ def _legs(flight):
     return whole
 
 
+def _way(axis, heading):
+    turned = math.radians(heading)
+    return {"bow": (-math.sin(turned), 0.0, math.cos(turned)), "port": (math.cos(turned), 0.0, math.sin(turned)),
+            "up": (0.0, 1.0, 0.0)}[axis]
+
+
 def _along(axis, sign, heading):
     """How much of a sample's velocity points the way she was pushed."""
-    turned = math.radians(heading)
-    x, y, z = {"bow": (-math.sin(turned), 0.0, math.cos(turned)), "port": (math.cos(turned), 0.0, math.sin(turned)),
-               "up": (0.0, 1.0, 0.0)}[axis]
+    x, y, z = _way(axis, heading)
     return lambda sample: sign * (sample.vx * x + sample.vy * y + sample.vz * z)
+
+
+def _place(timed, when):
+    return [_at([(t, getattr(sample, axis)) for t, sample in timed], when) for axis in "xyz"]
+
+
+def _off_course(timed, seconds, axis, gained):
+    """How many degrees off the way she was told to go a push threw her: across it level, and up from it.
+
+    A push up or down has no up of its own, so there it is to port and ahead; to port and starboard it is ahead and up.
+    """
+    heading = timed[0][1].heading
+    for what, other in ("aside", "bow" if axis == "port" else "port"), ("rise", "bow" if axis == "up" else "up"):
+        speeds = [(t, _along(other, 1, heading)(sample)) for t, sample in timed]
+        yield what, math.degrees(math.atan2(_at(speeds, seconds) - speeds[0][1], max(SLOW, abs(gained))))
 
 
 def _slope(points):
@@ -462,8 +489,7 @@ def _stop(timed, seconds, along):
              "speed_left": abs(_at(speeds, seconds))}
     when = _first(speeds, lambda speed: STOPPED - abs(speed))
     if when is not None:
-        there = [_at([(t, getattr(s, axis)) for t, s in timed], when) for axis in "xyz"]
-        found["time"], found["distance"] = when, math.dist(timed[0][1][2:5], there)
+        found["time"], found["distance"] = when, math.dist(timed[0][1][2:5], _place(timed, when))
     return found
 
 
@@ -524,6 +550,8 @@ def _flying(flight, legs, seconds):
             found[name + ".delay"] = delay
         found[name + ".acceleration"] = _slope([(t, v) for t, v in speeds if ONSET <= t <= ONSET + FIT])
         found[name + ".speed"] = _at(speeds, seconds[name])
+        for what, degrees in _off_course(legs[name], seconds[name], axis, found[name + ".speed"] - speeds[0][1]):
+            found[f"{name}.{what}"] = degrees
         if name == "forward":
             found[name + ".acceleration_at_end"] = _slope([(t, v) for t, v in speeds if t >= seconds[name] - 1.5])
     if len(delays) == len(PUSHES) + 1:
@@ -532,6 +560,10 @@ def _flying(flight, legs, seconds):
         if not level["forward_again" if name == "forward.emergency_stop" else push]:
             continue
         timed = legs[name.replace(".", "_")]
+        if push == "forward":
+            (x, y, z), port = _place(timed, seconds[name.replace(".", "_")]), _way("port", timed[0][1].heading)
+            found[name + "_climb"] = y - timed[0][1].y
+            found[name + "_aside"] = (x - timed[0][1].x) * port[0] + (z - timed[0][1].z) * port[2]
         if name == "forward.all_stop" and flight.env == "SPACE":
             after = timed[-1][0]
             timed = timed + [(after + t, sample) for t, sample in legs["forward_rest"][1:]]
@@ -548,7 +580,10 @@ def _flying(flight, legs, seconds):
             continue
         rates = [(t, math.degrees(sign * (s.wx, s.wy, s.wz)[axis])) for t, s in legs[name]]
         settled = [(t, s) for t, s in legs[name] if t >= seconds[name] - SETTLED]
-        if name.startswith("yaw"):
+        if name.startswith("yaw"):  # and how far that took her from where her speed at the start would have
+            start = legs[name][0][1]
+            coasting = [getattr(start, x) + getattr(start, "v" + x) * seconds[name] for x in "xyz"]
+            found[name + ".moved"] = math.dist(_place(legs[name], seconds[name]), coasting)
             rate = statistics.fmean(v for t, v in rates if t >= seconds[name] - SETTLED)
         else:
             rate = max(v for _, v in rates)

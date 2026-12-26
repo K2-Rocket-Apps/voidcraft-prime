@@ -82,6 +82,7 @@ class Ship:
                      (math.cos(self.angle[1]), 0, -math.sin(self.angle[1])))
         way, sign = {"forward": (bow, 1), "back": (bow, -1), "port": (port, 1), "starboard": (port, -1),
                      "up": ((0, 1, 0), 1), "down": ((0, 1, 0), -1)}.get(self.told, ((0, 0, 0), 0))
+        thrust = self.lift if way[1] else self.accel
         side, over = (port if way == bow else bow), (bow if way[1] else (0, 1, 0))
         if any(way) and (self.veers or self.lifts):
             way = [w + self.veers * a + self.lifts * b for w, a, b in zip(way, port if way[1] else side, over)]
@@ -90,7 +91,7 @@ class Ship:
         for axis in range(3):
             wanted = 0.0
             if way[axis]:
-                self.v[axis] += (self.lift if axis == 1 else self.accel) * way[axis] * sign * dt
+                self.v[axis] += thrust * way[axis] * sign * dt
             elif not (self.coast and axis != 1 and self.told == "stop"):
                 # Emergency Stop brakes on every axis with all she has; All Stop is gentler.
                 change = self.brake * (3.0 if self.told == "estop" else 1.0) * dt
@@ -689,7 +690,7 @@ class ComparingTwoRecordings(unittest.TestCase):
         found = self.differences(recording(sinks=(("estop", -4.0),)))
         self.assertIn(("space", "forward.emergency_stop_climb"), found)
         self.assertAlmostEqual(80.0, found["space", "forward.emergency_stop_climb"].other, delta=1.0)
-        self.assertIn(("overworld", "forward.all_stop_climb"), self.differences(recording(sinks=(("stop", 1.0),))))
+        self.assertIn(("overworld", "forward.all_stop_climb"), self.differences(recording(sinks=(("stop", -1.0),))))
 
     def test_a_ship_that_turns_about_another_point(self):
         # Checked: a ship that turned about a point 20 m ahead of her middle passed for 19 of 23, and 50 m for 12.
