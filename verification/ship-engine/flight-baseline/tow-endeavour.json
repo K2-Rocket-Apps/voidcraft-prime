@@ -3,11 +3,12 @@
  "ship": "tow-endeavour",
  "commit": "5a937b15d5060269b3bda3a5e01ab63ac80ea79c",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/tow-endeavour-overworld-1.csv.gz",
    "sha256": "2806de3bb154fafc9f834043fb1f13905d95f4bcf33f42e5626924c277c4a1ef",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.04,
     20.32
@@ -20,6 +21,7 @@
   {
    "raw": "raw/tow-endeavour-space-1.csv.gz",
    "sha256": "d10a3eda6b155067ec3ffba57b887f82ea649b2c2b81463ae57f12c39f058975",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.39

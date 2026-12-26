@@ -526,6 +526,7 @@ def fly(server, subjects, run, commit, modules):
         server.send(f"say FLIGHTBASE SHIP {subject.name} engine={subject.engine} number={subject.number}"
                     f" env={subject.env} run={run}"
                     f" blocks={subject.blocks} commit={commit} modules={modules} boot={boot}"
+                    f" programme={flight.orders_digest()}"
                     f"{'' if subject.counted else ' counted=no'}{'' if subject.lifted else ' lifted=no'}")
     expect(server, f"FLIGHTBASE SHIP {subjects[-1].name} ", 30, since, "the server did not name the ships")
     named = [line for line in server.lines[since:] if "FLIGHTBASE SHIP" in line]
@@ -664,6 +665,7 @@ def recordings(out, scatter=None):
         flown.setdefault(found.ship, []).append((path, found))
     made = [flight.recording(ship, [found for _, found in flights], [
         {"raw": str(path.relative_to(out)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+         "modules": found.modules,
          "ticks_a_second": flight.ticks_a_second(found), "flown_again": list(found.again),
          "set_level_for": list(found.levelled)} for path, found in flights], least=1)
         for ship, flights in flown.items()]

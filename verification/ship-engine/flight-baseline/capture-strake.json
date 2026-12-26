@@ -3,11 +3,12 @@
  "ship": "capture-strake",
  "commit": "752a65535a58a23c171fdc193649455858585f4e",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/capture-strake-overworld-1.csv.gz",
    "sha256": "d62f34a3feaa41c317d10cb1d0138617df6d0e7f670ca9420579722f6e743561",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.28
@@ -24,6 +25,7 @@
   {
    "raw": "raw/capture-strake-overworld-2.csv.gz",
    "sha256": "71af74ecd5f5a519a704a14a16d422d586acb400a04a6acd92f4e702820e4489",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.45
@@ -40,6 +42,7 @@
   {
    "raw": "raw/capture-strake-space-1.csv.gz",
    "sha256": "0fec2608039f38c15f85b88c5ca73ebb98a49fd4995319a7b13cddaa27ae2abc",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.86,
     20.78
@@ -54,6 +57,7 @@
   {
    "raw": "raw/capture-strake-space-2.csv.gz",
    "sha256": "4e644be1e21e51639fcbe1be26b3dd47f1d554161e54ac613537fe466d0967f2",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.39

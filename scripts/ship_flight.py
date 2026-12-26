@@ -52,6 +52,7 @@ for _leg in PROGRAMME:
     else:
         GROUPS.append([_leg])
 REST = {"SPACE": "stop", "ATMOSPHERE": "estop"}
+FIRST_ORDERS = "31191e8aa8423c69"  # `orders_digest` of the flights from before their samples said it
 PATIENCE = 200.0     # seconds
 STEADY = (2.0, 0.02)  # she has settled when her velocity changed by less than this many m/s over this many seconds
 # She is level when she leans and turns by less than this. Every ship that holds her attitude begins a push within half
@@ -182,9 +183,16 @@ def told(leg, env):
     return REST[env] if leg.maneuver == "rest" else leg.maneuver
 
 
-def programme_digest():
+def orders_digest():
+    """A name for what a ship is told and when, which her samples keep."""
     text = ";".join(f"{leg.name},{told(leg, 'SPACE')},{told(leg, 'ATMOSPHERE')},{leg.seconds}" for leg in PROGRAMME)
-    text += f"|{ONSET},{FIT},{SETTLED},{STOPPED},{PATIENCE},{STEADY},{LEVEL},{TUMBLED}"
+    text += f"|{PATIENCE},{STEADY},{LEVEL},{TUMBLED},{CLEAR}"
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def programme_digest():
+    """A name for what she is told and for what is made of her samples, which her recording keeps."""
+    text = f"{orders_digest()}|{ONSET},{FIT},{STEEP},{BITES},{WEAK},{SLOW},{SETTLED},{HELD},{STOPPED}"
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
@@ -209,9 +217,11 @@ class Flight:
     lifted: bool = True  # the Helm's Up took her clear of her pad before the programme began
     again: tuple = ()  # the groups flown again, by their first leg, because the server fell behind; the last one counts
     hit: str = ""  # what the log says she ran into, or lost blocks to before she was flown
+    programme: str = ""  # `orders_digest` when she was flown
 
     def __post_init__(self):
         self.boot = self.boot or f"{self.commit[:8]}-{self.run}"  # flights from before it was written down
+        self.programme = self.programme or FIRST_ORDERS
 
     @property
     def what(self):
@@ -219,7 +229,7 @@ class Flight:
 
     def header(self):
         return (f"ship={self.ship} env={self.env} run={self.run} blocks={self.blocks} commit={self.commit}"
-                f" modules={self.modules} boot={self.boot}"
+                f" modules={self.modules} boot={self.boot} programme={self.programme}"
                 f"{'' if self.counted else ' counted=no'}{'' if self.lifted else ' lifted=no'}"
                 f"{' levelled=' + ','.join(self.levelled) if self.levelled else ''}"
                 f"{' again=' + ','.join(self.again) if self.again else ''}" + "".join(
@@ -233,7 +243,8 @@ def _from_header(text):
         return Flight(said["ship"], said["env"], int(said["run"]), int(said["blocks"]), said["commit"],
                       said["modules"], {}, helm or None, said.get("counted") != "no",
                       said.get("boot", ""), tuple(filter(None, said.get("levelled", "").split(","))),
-                      said.get("lifted") != "no", tuple(filter(None, said.get("again", "").split(","))))
+                      said.get("lifted") != "no", tuple(filter(None, said.get("again", "").split(","))),
+                      programme=said.get("programme", ""))
     except (KeyError, ValueError) as bad:
         raise BadRecording(f"not a flight's header, {bad}: {text}") from bad
 
@@ -588,6 +599,8 @@ def measure(flight):
 
     :raises BadRecording: when the samples cannot carry the measurement
     """
+    if flight.programme != orders_digest():
+        raise BadRecording(f"{flight.what}: she flew another programme, {flight.programme}, and not {orders_digest()}")
     if flight.hit:
         raise BadRecording(f"{flight.what}: hit something {flight.hit}")
     if flight.env == "ATMOSPHERE" and flight.lifted:  # the server does not report every touch of the ground

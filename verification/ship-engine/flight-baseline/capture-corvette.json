@@ -3,11 +3,12 @@
  "ship": "capture-corvette",
  "commit": "baa33e0bd2f1a87c25d254647c2ccc8c81b73475",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/capture-corvette-overworld-1.csv.gz",
    "sha256": "226e74f84a45f0cdc8df064a5d742a94b254c75c48bf8337f7687daf52fcff99",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.83,
     20.22
@@ -21,6 +22,7 @@
   {
    "raw": "raw/capture-corvette-space-1.csv.gz",
    "sha256": "96c319a961599f14be1b669dc08d0c954766e5e761ef2f521207dcbeb813cb83",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.4
@@ -39,6 +41,7 @@
   {
    "raw": "raw/capture-corvette-space-2.csv.gz",
    "sha256": "0327a04cc60c33a620cceb81e30724786b643a7fcea1fdd2afe89c727cf9a866",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.51,
     20.48

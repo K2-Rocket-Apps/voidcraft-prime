@@ -3,11 +3,12 @@
  "ship": "thessaly",
  "commit": "c21202cecd766d482cee8e808e781ff2465605d5",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/thessaly-overworld-1.csv.gz",
    "sha256": "012ff7d02f66b260b98531f83d1ecf1b6ba8ba09728cd67d9bc2228bf5857dc8",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.4
@@ -23,6 +24,7 @@
   {
    "raw": "raw/thessaly-space-1.csv.gz",
    "sha256": "38c63b5deb374d6638596a3120dd973cc8a9ece5819bf677983e9acb9022e938",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.66,
     21.16

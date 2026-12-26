@@ -3,11 +3,12 @@
  "ship": "capture-endeavour",
  "commit": "39dba0d678554b1da836c281026d91743ebd529a",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/capture-endeavour-overworld-1.csv.gz",
    "sha256": "fb1b8fb4838025deca2f80e90f19fecfd51711025f0e35b0b149b9f1f06292be",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.39
@@ -20,6 +21,7 @@
   {
    "raw": "raw/capture-endeavour-overworld-2.csv.gz",
    "sha256": "4641a6aa41ef76072ce8bc0877f059ecba1bd9e06bc3c05c2ed1362db8acda68",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.89,
     20.79
@@ -32,6 +34,7 @@
   {
    "raw": "raw/capture-endeavour-space-1.csv.gz",
    "sha256": "cf3c1660242a8086233052083bb7b3eabd1ccc6741a332cbd5decabf953715ba",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.04,
     20.32
@@ -44,6 +47,7 @@
   {
    "raw": "raw/capture-endeavour-space-2.csv.gz",
    "sha256": "a5b27115a39c267c0a117d4bb8062bad7dc65ab7d6948a745ebb5f60af78f928",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.79

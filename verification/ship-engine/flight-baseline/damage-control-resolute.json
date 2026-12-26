@@ -3,11 +3,12 @@
  "ship": "damage-control-resolute",
  "commit": "baa33e0bd2f1a87c25d254647c2ccc8c81b73475",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/damage-control-resolute-overworld-1.csv.gz",
    "sha256": "e308fa75b4618e85739b5a91525c64c3eaa67a0153ef1cb88509303694271609",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.96,
     20.5
@@ -20,6 +21,7 @@
   {
    "raw": "raw/damage-control-resolute-space-1.csv.gz",
    "sha256": "24f9300d5bcb440408da4d69f813b2a93a4841b99978ef922956debfbf2deebf",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.56
@@ -37,6 +39,7 @@
   {
    "raw": "raw/damage-control-resolute-space-2.csv.gz",
    "sha256": "74ad3f13f4c8ee96a1d56139d8683a47f1c0b8a6657b9e2bb48d0620d4809d56",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.51,
     20.48

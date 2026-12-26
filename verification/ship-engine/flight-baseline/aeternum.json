@@ -3,11 +3,12 @@
  "ship": "aeternum",
  "commit": "39dba0d678554b1da836c281026d91743ebd529a",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/aeternum-overworld-1.csv.gz",
    "sha256": "ce17d4f5458bf4cec040f8a918ad425dac3340f8b62767001601aabd7112c571",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.93,
     20.46
@@ -18,6 +19,7 @@
   {
    "raw": "raw/aeternum-overworld-2.csv.gz",
    "sha256": "4383d2853c11666f2cc1cc96d2ef00145733b55d0ef699f365aa722048b083e3",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.84,
     20.47
@@ -30,6 +32,7 @@
   {
    "raw": "raw/aeternum-space-1.csv.gz",
    "sha256": "fe423dd1e27158155f575d874710fcc173444eb3f18bb117884ca550b74e84af",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.7
@@ -42,6 +45,7 @@
   {
    "raw": "raw/aeternum-space-2.csv.gz",
    "sha256": "47c628e4d80ed26f467177ce99fe41baa908e5c089fe7c1d2850af31a2e51ee0",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.4

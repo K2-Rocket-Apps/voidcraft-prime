@@ -3,11 +3,12 @@
  "ship": "hangar-escape-pod",
  "commit": "7bf199cc01ae18ed53da51d4014d1b60bf6bf923",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/hangar-escape-pod-overworld-1.csv.gz",
    "sha256": "38f77520d30032f64f7d7e329b58c07e574a66c571704f49c8d3137f8fefcce3",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": null,
    "flown_again": [
     "roll_right"
@@ -17,6 +18,7 @@
   {
    "raw": "raw/hangar-escape-pod-space-1.csv.gz",
    "sha256": "db73b17d4c1e44599de59c7ee6608794bb92a25ebc5a8d1b5c6f67d953d6b3f6",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": null,
    "flown_again": [
     "roll_right"

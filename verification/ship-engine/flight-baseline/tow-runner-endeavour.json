@@ -3,11 +3,12 @@
  "ship": "tow-runner-endeavour",
  "commit": "39dba0d678554b1da836c281026d91743ebd529a",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/tow-runner-endeavour-overworld-1.csv.gz",
    "sha256": "2a89d6a98263e378f60340f23dd35236beca2ce604f9c5f0a7123f5165a49b59",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.39
@@ -20,6 +21,7 @@
   {
    "raw": "raw/tow-runner-endeavour-overworld-2.csv.gz",
    "sha256": "ea99f861bd45689558ba6a99ab4940a830cee407c5fd00369f374581b8398fef",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.79
@@ -32,6 +34,7 @@
   {
    "raw": "raw/tow-runner-endeavour-space-1.csv.gz",
    "sha256": "dd447a2b0a8e32fb02c9a56e61f4f0d164a96cc353115401b56d36de653dbf72",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.39
@@ -44,6 +47,7 @@
   {
    "raw": "raw/tow-runner-endeavour-space-2.csv.gz",
    "sha256": "7a0b10b7d9bfaf9c22c9a1ae5c050f9c5c2cfb9e36f6a732decaee289373d710",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.79

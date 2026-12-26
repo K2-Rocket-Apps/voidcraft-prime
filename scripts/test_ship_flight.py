@@ -186,7 +186,8 @@ def fly(*ships, run=1, steps_per_tick=3, every=4, skip=(), stop_after=None, hole
 
     for ship in ships:
         out(f"[Server] FLIGHTBASE SHIP {ship.label} engine={ship.engine} env={ship.env} run={run}"
-            f" blocks={ship.blocks} commit={COMMIT} modules={MODULES}{'' if ship.lift else ' lifted=no'}")
+            f" blocks={ship.blocks} commit={COMMIT} modules={MODULES} programme={flight.orders_digest()}"
+            f"{'' if ship.lift else ' lifted=no'}")
     for leg in flight.PROGRAMME:
         if leg.name in skip:
             continue

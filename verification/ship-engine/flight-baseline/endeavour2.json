@@ -3,11 +3,12 @@
  "ship": "endeavour2",
  "commit": "af2ce3bebc0ba0e888e5780641078eebab75f1d6",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/endeavour2-overworld-1.csv.gz",
    "sha256": "fd54498d84710f6c7e3e77e4e4ec48feb9228e813bc018d56e8a9a38ccf64d21",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     18.8,
     20.55
@@ -22,6 +23,7 @@
   {
    "raw": "raw/endeavour2-space-1.csv.gz",
    "sha256": "81c42cdf9d5ae7a20e67ed7dd08ec6465e2ed6e2c141a78e7f3366a265a40b9e",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.27,
     20.73

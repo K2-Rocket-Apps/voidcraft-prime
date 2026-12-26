@@ -3,11 +3,12 @@
  "ship": "shield-stress-gunboat",
  "commit": "85bbace51df6316b2527003ec51fe8adb04df356",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/shield-stress-gunboat-overworld-1.csv.gz",
    "sha256": "24539ed1207711f36d2656b84e39c0697302f55e2125956cf5dbe5ba80d627af",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": null,
    "flown_again": [
     "hover",
@@ -18,6 +19,7 @@
   {
    "raw": "raw/shield-stress-gunboat-space-1.csv.gz",
    "sha256": "11303735f978c0edb6aff99a9ba84d53eb2ac7be1cafca019efa2aec2a4f2755",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": null,
    "flown_again": [
     "hover",

@@ -3,11 +3,12 @@
  "ship": "halcyon",
  "commit": "0b25cb0090a66e3b86642a5d7a074aaed35ec1fd",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/halcyon-overworld-1.csv.gz",
    "sha256": "314330a30d03e45a3e149c66d4d6b42ed5e5b287c60ee5b0bca3d6b15e77f9d4",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.51,
     20.85
@@ -20,6 +21,7 @@
   {
    "raw": "raw/halcyon-overworld-2.csv.gz",
    "sha256": "571256f890ed4779c4a7fb30cd34ddf2bffa79df55beff829a7dc7b61a3571a1",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.18,
     20.73
@@ -32,6 +34,7 @@
   {
    "raw": "raw/halcyon-overworld-3.csv.gz",
    "sha256": "9d095c516f2dad583fa65ae1599dad569244d2832568793f35a1a116c5211615",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.2
@@ -44,6 +47,7 @@
   {
    "raw": "raw/halcyon-overworld-4.csv.gz",
    "sha256": "d451b83f819f72245ca79f16e52e7250d1b99dd4ac92979b44f0913c4a7ebf03",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.95,
     20.54
@@ -57,6 +61,7 @@
   {
    "raw": "raw/halcyon-overworld-5.csv.gz",
    "sha256": "140a1ac48579540d33a02d5690f33aa2b8a677dba806b6955691b0e6d4edd8f8",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.83,
     20.87
@@ -69,6 +74,7 @@
   {
    "raw": "raw/halcyon-space-1.csv.gz",
    "sha256": "2f8f78c831d78ddd542d571570100154e5db1b7d5507a4e0e80edcb0550fc2a4",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.43,
     20.85
@@ -81,6 +87,7 @@
   {
    "raw": "raw/halcyon-space-2.csv.gz",
    "sha256": "b4b5d2c645e9c36fb6fbf6637442b603482f36e71271b69b71fe4af46099fbff",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.18,
     20.62
@@ -93,6 +100,7 @@
   {
    "raw": "raw/halcyon-space-3.csv.gz",
    "sha256": "16ff53d6f65aa1e82e635465a6de3b52f883159d3cd7f137e46075fb74f0e73b",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.2
@@ -105,6 +113,7 @@
   {
    "raw": "raw/halcyon-space-4.csv.gz",
    "sha256": "9052639dd43b5d68160797c14d71bc8550739ca41b65dd4787e8dc0885f26d2b",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.54
@@ -118,6 +127,7 @@
   {
    "raw": "raw/halcyon-space-5.csv.gz",
    "sha256": "dc8193ef3077fe1b533a8ac8fe575261d4d9ac5478ee59a7604e0e825bc3ac4c",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.83,
     20.87

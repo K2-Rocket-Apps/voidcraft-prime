@@ -3,11 +3,12 @@
  "ship": "horizon",
  "commit": "752a65535a58a23c171fdc193649455858585f4e",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/horizon-overworld-1.csv.gz",
    "sha256": "b199b4d5587a0106e29b0e570409e9b1060581a53b013fb52071d90e5b92f9a2",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.62
@@ -20,6 +21,7 @@
   {
    "raw": "raw/horizon-space-1.csv.gz",
    "sha256": "ba47d0610b0f483022a4c71791bb60cd327fa086bb589cc426d849c715ba9337",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.76,
     20.62
@@ -36,6 +38,7 @@
   {
    "raw": "raw/horizon-space-2.csv.gz",
    "sha256": "33a4696cd43489ab69ebdf7458ea7bee640f417eaf901db9ecb7167c6e8738eb",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.39

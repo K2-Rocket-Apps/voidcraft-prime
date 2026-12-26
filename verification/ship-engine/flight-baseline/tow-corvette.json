@@ -3,11 +3,12 @@
  "ship": "tow-corvette",
  "commit": "baa33e0bd2f1a87c25d254647c2ccc8c81b73475",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/tow-corvette-overworld-1.csv.gz",
    "sha256": "7288c3af374f4b64e7e282ae3a27a77396b2ecdfc11b9d9d3def82871fb94541",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.83,
     20.22
@@ -21,6 +22,7 @@
   {
    "raw": "raw/tow-corvette-space-1.csv.gz",
    "sha256": "63ac519b550cc13f01c01cad3fdf6903e48e765dcf58e368b8d12c46d1b59fcf",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.4
@@ -39,6 +41,7 @@
   {
    "raw": "raw/tow-corvette-space-2.csv.gz",
    "sha256": "4db7a1b8118c93fc9819380cd52af1142bd85cd3eef082371f6aad717feb22ba",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.51,
     20.48

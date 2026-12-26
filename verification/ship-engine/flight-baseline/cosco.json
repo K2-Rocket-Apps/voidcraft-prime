@@ -3,11 +3,12 @@
  "ship": "cosco",
  "commit": "a3c0262ed36e211035fe4fc7940fc4f24ddd3d16",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/cosco-overworld-1.csv.gz",
    "sha256": "8340bebc310e82647fe9e2d833e3ae4527476f529740e99d84035054865a0053",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.47
@@ -23,6 +24,7 @@
   {
    "raw": "raw/cosco-overworld-2.csv.gz",
    "sha256": "0ba9d2fa37813154f2464bc987d88438fc5f11aa21a71c1cf174e4a06b04c757",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.6,
     20.65
@@ -38,6 +40,7 @@
   {
    "raw": "raw/cosco-space-1.csv.gz",
    "sha256": "88a6e3a063accdc508c576f368e6c19945cdc90b75b0076816a86876e48c0901",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.54
@@ -53,6 +56,7 @@
   {
    "raw": "raw/cosco-space-2.csv.gz",
    "sha256": "0a0553b9cb6e5eb6476873006b753e4d8869032f64e955f9bd21e779f2aa9c50",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.88,
     20.66

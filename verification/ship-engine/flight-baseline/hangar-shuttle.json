@@ -3,11 +3,12 @@
  "ship": "hangar-shuttle",
  "commit": "49d999077785ff218f0a419b41779bd1e2ef9b69",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/hangar-shuttle-overworld-1.csv.gz",
    "sha256": "c0add77b0f3fe173e3d5769c202b163798e18ac6adf3f76c59e37c96ad620a53",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.96,
     20.5
@@ -20,6 +21,7 @@
   {
    "raw": "raw/hangar-shuttle-overworld-2.csv.gz",
    "sha256": "d54bf94d797c6d9a7d454b206e249d20d312ea88715cef3d943640f90613821c",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.22
@@ -32,6 +34,7 @@
   {
    "raw": "raw/hangar-shuttle-space-1.csv.gz",
    "sha256": "7d7a409c21b0ad52eb416175cb6f582616fca661a1ff8ebe88a34db13bcc83ff",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.5
@@ -44,6 +47,7 @@
   {
    "raw": "raw/hangar-shuttle-space-2.csv.gz",
    "sha256": "45887fa6d5f901cf493215a3ce2bfc965f4a2e13aa2087a99167ae84572c07ce",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     20.0,
     20.22

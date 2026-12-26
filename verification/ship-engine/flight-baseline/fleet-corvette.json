@@ -3,11 +3,12 @@
  "ship": "fleet-corvette",
  "commit": "ef27fac67618d937b1f1930d6616fe988cd52bef",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/fleet-corvette-overworld-1.csv.gz",
    "sha256": "05530b0c920f69bf057562ec26c1fb1ecf207ed6d6180e14d8e5e307eb0ef152",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": null,
    "flown_again": [],
    "set_level_for": []
@@ -15,6 +16,7 @@
   {
    "raw": "raw/fleet-corvette-space-1.csv.gz",
    "sha256": "8b0caa48b870956292d1afb4348a2bc2edae37d35ef048d18618b20084d2b738",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": null,
    "flown_again": [
     "hover",

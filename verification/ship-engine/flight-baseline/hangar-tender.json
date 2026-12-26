@@ -3,11 +3,12 @@
  "ship": "hangar-tender",
  "commit": "994e0562896074567eddbab6fe6d198787959036",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/hangar-tender-overworld-1.csv.gz",
    "sha256": "ab60536588a83676b81b30b7771d4f0a6c77352316f20360ee7518946a3189b3",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": null,
    "flown_again": [],
    "set_level_for": []
@@ -15,6 +16,7 @@
   {
    "raw": "raw/hangar-tender-space-1.csv.gz",
    "sha256": "c3afa93740e2f926af0901a08c398488d10bac10069550ef548a3d36ae31d7f9",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": null,
    "flown_again": [],
    "set_level_for": []

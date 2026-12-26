@@ -3,11 +3,12 @@
  "ship": "bastion",
  "commit": "518f63e633b2dd6cffd7b4a271996b0d6da79e33",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/bastion-overworld-1.csv.gz",
    "sha256": "4ea157e59bf88ffd4e2ede9ffed8cc7db34ff229d4119b411481626359f6537b",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     18.86,
     21.08
@@ -21,6 +22,7 @@
   {
    "raw": "raw/bastion-overworld-2.csv.gz",
    "sha256": "f9076865bc5c6af9030159956798589af6057d504ca5ab7f5c264a61f7231811",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     18.1,
     21.64
@@ -36,6 +38,7 @@
   {
    "raw": "raw/bastion-space-1.csv.gz",
    "sha256": "ea0299e95b1b0bc7e6cc7e801a4b935d2b0d4521aadc2a37261bd947aed0cea1",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     18.8,
     21.15
@@ -48,6 +51,7 @@
   {
    "raw": "raw/bastion-space-2.csv.gz",
    "sha256": "a6b1fb890b14fa68a76a32f373fa828d8a8b37b2b747b9fdc4700d622b502269",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     18.4,
     21.62

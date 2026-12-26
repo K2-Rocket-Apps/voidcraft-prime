@@ -3,11 +3,12 @@
  "ship": "tempest",
  "commit": "baa33e0bd2f1a87c25d254647c2ccc8c81b73475",
  "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
- "programme": "8fc237bc36b3539a",
+ "programme": "c8b791b687a774c2",
  "flights": [
   {
    "raw": "raw/tempest-overworld-1.csv.gz",
    "sha256": "c33bc3b0c58945cfdb08fce3b6b134d6160341aae84698ff85ebab14598ba020",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.84,
     20.63
@@ -20,6 +21,7 @@
   {
    "raw": "raw/tempest-overworld-2.csv.gz",
    "sha256": "f6f6796be3d467319df3d162e4057c5efb903d2925ac4449750f5939ef345858",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.92,
     20.32
@@ -34,6 +36,7 @@
   {
    "raw": "raw/tempest-space-1.csv.gz",
    "sha256": "bfabd8a5f82888530f83e693a4f38a0ab51123d612fa867e73833e510161c3ce",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.84,
     20.63
@@ -48,6 +51,7 @@
   {
    "raw": "raw/tempest-space-2.csv.gz",
    "sha256": "de19e9175ccbf5cb6934d51bc4ff5accb3f305df877cf9a0a3049ebc65ea47fb",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
    "ticks_a_second": [
     19.84,
     20.33
