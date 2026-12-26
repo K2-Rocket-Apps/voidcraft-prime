@@ -341,6 +341,32 @@ class PlanetTransferCoordinatorTest {
     }
 
     @Test
+    void theInvocationIsWrittenWithHerHullAsSheStandsWhenTheMoveIsAskedFor() {
+        // The world stays live while she waits, fenced, for the line. The save made in the move's own tick holds the
+        // hull of that tick, so that is the hull a recovery after a crash must find written down.
+        Rig rig = new Rig();
+        rig.ports.changedSinceTheFence = true;
+        rig.coordinator.submit(REQUEST);
+        rig.finish();
+        assertFalse(rig.coordinator.status(REQUEST.id()).contained());
+        assertEquals(Outcome.DESTINATION, rig.coordinator.status(REQUEST.id()).outcome().orElseThrow());
+        Manifest moved = rig.ports.moved.manifest();
+        assertEquals(51, moved.hullBlocks());
+        assertEquals("ef".repeat(32), moved.hullFingerprint());
+        assertEquals(moved, rig.journal.invoking.orElseThrow(), "written before the move, and the same");
+    }
+
+    @Test
+    void whatSheStandsAsCannotBeAnotherFenceOrAnotherRoster() {
+        Rig rig = new Rig();
+        rig.ports.standsAsAnother = true;
+        rig.coordinator.submit(REQUEST);
+        rig.finish();
+        assertTrue(rig.coordinator.status(REQUEST.id()).contained());
+        assertEquals(0, rig.ports.engineCalls);
+    }
+
+    @Test
     void aFenceRefusedWhileRecoveringAfterARestartIsStillContained() {
         // A saved record cannot say where the hull is, so a recovery that cannot take her must keep the world closed.
         JournalState disk = new JournalState(PlanetTransferFixtures.JOURNAL, 4, 1, 0, 0,
@@ -549,6 +575,7 @@ class PlanetTransferCoordinatorTest {
         final ArrayDeque<WriteCompletion> injected = new ArrayDeque<>();
         long token;
         Fault fault = Fault.NONE;
+        Optional<Manifest> invoking = Optional.empty();
 
         FakeJournal(JournalState disk) { this.disk = disk; published = disk; }
         @Override public boolean usable() { return fault == Fault.NONE; }
@@ -568,7 +595,11 @@ class PlanetTransferCoordinatorTest {
         void completeWrite(boolean success) {
             Write write = pending.poll();
             if (write == null) { return; }
-            if (success) { disk = write.state(); written.add(write); }
+            if (success) {
+                disk = write.state(); written.add(write);
+                disk.active().filter(record -> record.stage() == Stage.INVOKING)
+                        .ifPresent(record -> invoking = Optional.of(record.manifest()));
+            }
             else { fault = Fault.DURABILITY_UNAVAILABLE; }
         }
         @Override public List<WriteCompletion> drain() {
@@ -596,6 +627,9 @@ class PlanetTransferCoordinatorTest {
         boolean destinationUnavailable;
         boolean noNewEpoch;
         boolean refuseFence;
+        boolean changedSinceTheFence;
+        boolean standsAsAnother;
+        Invocation moved;
         boolean unsupportedHull;
         boolean changedHull;
         boolean clientPending;
@@ -661,6 +695,15 @@ class PlanetTransferCoordinatorTest {
             }
             return ready(manifest, handle);
         }
+        @Override public Manifest standing(Manifest manifest, ShipHandle handle, TickStamp tick) {
+            if (standsAsAnother) {
+                return new Manifest(manifest.request(), manifest.requestFingerprint(),
+                        new ShipHandle(handle.ship(), new ShipEpoch(99)), 51, 1, "ef".repeat(32),
+                        manifest.passengers(), manifest.checkpoints());
+            }
+            return !changedSinceTheFence ? manifest : new Manifest(manifest.request(), manifest.requestFingerprint(),
+                    manifest.fenced(), 51, 1, "ef".repeat(32), manifest.passengers(), manifest.checkpoints());
+        }
         @Override public Invocation invocation(Manifest manifest, ShipHandle handle, TickStamp tick) {
             call("invocation", TickPhase.P8_COMMIT);
             return new Invocation(manifest, handle, manifest.request().source(), manifest.request().destination(),
@@ -668,6 +711,7 @@ class PlanetTransferCoordinatorTest {
         }
         @Override public Invoked moveOnce(Invocation invocation) {
             call("move", TickPhase.P8_COMMIT);
+            moved = invocation;
             engineCalls++;
             engine = Ownership.DESTINATION;
             // Fake native persistence is independent from the journal; recovery tests choose each side explicitly.

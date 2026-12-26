@@ -106,6 +106,16 @@ public interface PlanetTransferPorts {
     Fence fence(Manifest manifest, boolean recovery, TickStamp tick);
     Preparation checkpoint(Manifest manifest, WorkBudget budget, TickStamp tick);
     Completion ready(Manifest manifest, ShipHandle handle, WorkBudget budget, TickStamp tick);
+
+    /**
+     * The same operation's manifest with her hull and her participants as they stand at this tick. Read once, when
+     * she is ready, for the record that is made durable before the native move: the world stayed live while she
+     * waited, and a recovery after a crash has only that record to know her by.
+     *
+     * @return the manifest unchanged when nothing better is known
+     */
+    default Manifest standing(Manifest manifest, ShipHandle handle, TickStamp tick) { return manifest; }
+
     Invocation invocation(Manifest manifest, ShipHandle handle, TickStamp tick);
     Invoked moveOnce(Invocation invocation);
     OwnershipEvidence observe(Manifest manifest, ShipHandle handle, WorkBudget budget, TickStamp tick);
