@@ -201,19 +201,26 @@ class ManyCrashesTest {
         sameOnThreads(threads, 10_000);
     }
 
-    /** Four crashes at a time, one lot after the other, until there were enough steps. */
+    /**
+     * Four crashes at a time, one lot after the other, until there were enough steps. The bits of all lots are compared
+     * first, so that one crash the judge refuses does not hide whether the threads agree.
+     */
     private static void sameOnThreads(int threads, int steps) {
+        List<CrashRun> alone = new ArrayList<>();
         int done = 0;
         for (long seed = 1; done < steps; seed++) {
             Scene lot = Scene.together("lot " + seed, List.of(pair("shuttle", "halcyon", seed),
                     pair("escape_pod", "tow_tug", seed), pair("survey_skiff", "capture_corvette", seed),
                     pair("endeavour3", "fleet_corvette", seed)));
             CrashRun one = CrashLab.run(lot);
-            Crashes.accepted(one);
             Story more = CrashLab.run(lot.withWorkers(threads)).story();
             assertEquals(Optional.empty(), one.story().differsFrom(more));
+            alone.add(one);
             done += (int) one.report().steps();
         }
+        System.out.printf(Locale.ROOT, "%d lots, %d steps: the same bits on 1 and on %d threads%n", alone.size(), done,
+                threads);
+        alone.forEach(Crashes::accepted);
     }
 
     // At one steady speed
