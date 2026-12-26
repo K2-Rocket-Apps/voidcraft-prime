@@ -213,9 +213,14 @@ public final class DuelTour {
             });
         }
         // DUEL_COSCO_ENGAGES=0 leaves the Cosco's guns cold: the run then shows what the Endeavour's own fire does
-        // to her shields (the owner's N1), which a Cosco that answers disarms her too soon to show.
+        // to her (the owner's N1 and the uncrewed Cosco of the targeting plan), which a Cosco that answers disarms
+        // her too soon to show. Her Return Fire (ADR-0147) is switched off too: on by default, it answers the first
+        // hit on her hull, so without this she is not uncrewed.
         if (!"0".equals(System.getenv("DUEL_COSCO_ENGAGES"))) {
             add("engage-cosco", 20, () -> command(client, "voidcraftdev engage " + coscoKey + " on all"));
+        } else {
+            add("cosco-cold", 20, () -> command(client,
+                    "voidcraftdev automation " + coscoKey + " switch return_fire off"));
         }
         until("fight", 200, MAX_FRAMES, () -> {
             frame++;
