@@ -3,6 +3,7 @@ package dev.voidcraft.engine.lab;
 import static dev.voidcraft.engine.lab.HandMadeRun.A;
 import static dev.voidcraft.engine.lab.HandMadeRun.B;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.body.BodyKind;
@@ -93,6 +94,53 @@ class CrashJudgeTest {
         assertEquals(2, HandMadeRun.snapped(2, 0, 0).judge.finish().meeting().depth(), 1e-9);
         assertEquals(2, HandMadeRun.snapped(2, 0, -30).judge.finish().meeting().depth(), 1e-9);
         assertEquals(2, HandMadeRun.snapped(3, 0, -30).judge.finish().meeting().depth(), 1e-9);
+    }
+
+    /** How fast the middles of the two come apart while they turn as one, 75 steps at three radians a second. */
+    private static final double TURNED = 12 * -Math.sin(3 * 75 / 60.0);
+
+    /** They hang together and tumble. One of them goes back the way it came for a while, and nothing comes apart. */
+    @Test
+    void twoThatHangTogetherAndTurnAreNoBounce() {
+        CrashReport report = HandMadeRun.turning(3, 75, 0).judge.finish();
+        assertEquals(List.of(), report.faults(), report::text);
+        assertEquals(0, report.meeting().separationSpeed(), 1e-9);
+        assertEquals(TURNED, report.meeting().centresApart(), 1e-9, "6.9 m/s");
+    }
+
+    /** When nothing changes any more they coast, and the engine reports no push. They hang together as before. */
+    @Test
+    void twoThatCoastAsOneStillHangTogether() {
+        assertEquals(List.of(), faults(HandMadeRun.turning(3, 10, 75, 0)));
+        assertEquals(List.of(Fault.Kind.BOUNCED), faults(HandMadeRun.turning(3, 10, 75, 1)));
+    }
+
+    /**
+     * Two that hang together and turn may still let go. So the lab looks on while they would fly apart too fast if
+     * they did. At one radian a second that is 4 m/s, and they may.
+     */
+    @Test
+    void theCrashIsNotOverWhileTheyTurnFastEnoughToFlyApart() {
+        assertFalse(HandMadeRun.turning(3, 75, 0).judge.over());
+        assertTrue(HandMadeRun.turning(3, 75, 1).judge.over());
+        assertTrue(HandMadeRun.turning(1, 200, 0).judge.over());
+    }
+
+    /** The same two let go of each other. From then on that is the speed they fly apart with. */
+    @Test
+    void twoThatLetGoWhileTheyTurnAreABounceAtTheSpeedTheyHad() {
+        CrashReport report = HandMadeRun.turning(3, 75, 1).judge.finish();
+        assertEquals(List.of(Fault.Kind.BOUNCED), report.faults().stream().map(Fault::kind).toList(), report::text);
+        assertEquals(TURNED, report.meeting().separationSpeed(), 1e-9);
+        assertEquals(TURNED, report.meeting().centresApart(), 1e-9);
+    }
+
+    /** That they still touch is no excuse for two that come apart and do not turn. */
+    @Test
+    void twoThatTouchAndDoNotTurnAreJudgedAsBefore() {
+        assertEquals(List.of(), faults(HandMadeRun.fair(3.9, true)));
+        assertEquals(List.of(Fault.Kind.BOUNCED), faults(HandMadeRun.fair(4.1, true)));
+        assertEquals(4.1, HandMadeRun.fair(4.1, true).judge.finish().meeting().separationSpeed(), 1e-9);
     }
 
     /** She hits the rock flat at 60 m/s and stops there. */

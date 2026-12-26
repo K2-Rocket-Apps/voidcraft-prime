@@ -904,7 +904,7 @@ public final class CrashJudge {
     private static MeetingReport report(Watch meeting) {
         Watch worst = meeting.all().stream().max(Comparator.comparingDouble(Watch::share)).orElseThrow();
         return new MeetingReport(meeting.meeting, meeting.touchedAt, meeting.closing, worst.hitBefore,
-                worst.separation, meeting.depth, meeting.allDamage, meeting.allClosing);
+                worst.separation, worst.separation, meeting.depth, meeting.allDamage, meeting.allClosing);
     }
 
     /** Settles what can only be said at the end, and gives the report. */

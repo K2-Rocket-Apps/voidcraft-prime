@@ -9,6 +9,7 @@ import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.CellMask;
+import dev.voidcraft.engine.body.ContactSpeedChange;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.body.OutsideTotal;
@@ -61,6 +62,8 @@ final class HandMadeRun {
     private final Map<BodyId, List<OutsideTotal>> outside = new HashMap<>();
     private final Set<BodyId> waiting = new HashSet<>();
     private WorldVector away = WorldVector.ZERO;
+    /** Whether the two push or pull on each other in this step. */
+    private boolean joined;
     private long step;
 
     /** Half a block apart, "a" at this speed. */
@@ -243,7 +246,9 @@ final class HandMadeRun {
             if (!waiting.contains(body.id())) {
                 body.left(0.0);
             }
-            views.put(body.id(), body.view(List.of(), outside.getOrDefault(body.id(), List.of()),
+            List<ContactSpeedChange> pushes = !joined ? List.of() : List.of(new ContactSpeedChange(
+                    Optional.of(A.equals(body.id()) ? B : A), WorldVector.ZERO, WorldVector.ZERO));
+            views.put(body.id(), body.view(pushes, outside.getOrDefault(body.id(), List.of()),
                     waiting.contains(body.id()) ? HeldReason.WORK_LIMIT : HeldReason.NONE));
         }
         WorldVector none = WorldVector.ZERO;
@@ -261,9 +266,16 @@ final class HandMadeRun {
      * left of the motion is shared, with the two coming apart at a speed the test chooses.
      */
     static HandMadeRun fair(double apart) {
+        return fair(apart, false);
+    }
+
+    /** As {@link #fair(double)}, and the two may push on each other all the time. */
+    static HandMadeRun fair(double apart, boolean joined) {
         double speed = Math.sqrt(6400 + 0.8 * apart * apart);
         double both = speed / 2;
-        return new HandMadeRun(speed)
+        HandMadeRun run = new HandMadeRun(speed);
+        run.joined = joined;
+        return run
                 .move(A, -5, speed).step()
                 .breakLayer(A, 4).breakLayer(B, 0).spend(EnergyLine.CRUSHING, 200e6).throwOff(50_000, both)
                 .move(A, -3, both - apart / 2).move(B, 0, both + apart / 2).step()
@@ -296,5 +308,55 @@ final class HandMadeRun {
         run.bodies.get(A).motion(run.bodies.get(A).motion().moving(fronts));
         run.bodies.get(B).motion(run.bodies.get(B).motion().moving(fronts));
         return run.step().fly(Map.of(A, fronts, B, fronts, BACK, backs));
+    }
+
+    /**
+     * The same crash, after which the two hang together and turn about an axis across the line of flight, as one body of
+     * 5 x 5 x 8 blocks. Then they let go, and each goes on with the speed and the spin it has.
+     *
+     * @param spin     radians a second
+     * @param together for how many steps they hang together
+     * @param alone    for how many steps each flies by itself after that
+     */
+    static HandMadeRun turning(double spin, int together, int alone) {
+        return turning(spin, together, together, alone);
+    }
+
+    /** As above. After some steps they coast: they turn as one still, and the engine reports no push any more. */
+    static HandMadeRun turning(double spin, int pushing, int together, int alone) {
+        double turned = 0.5 * 200_000 / 12.0 * (5 * 5 + 8 * 8) * spin * spin;
+        double speed = Math.sqrt((200e6 + turned) / 31_250);
+        double both = speed / 2;
+        HandMadeRun run = new HandMadeRun(speed).move(A, -5, speed).step();
+        run.joined = true;
+        run.breakLayer(A, 4).breakLayer(B, 0).spend(EnergyLine.CRUSHING, 200e6).throwOff(50_000, both)
+                .turn(spin, 0, 0, both).step();
+        for (int step = 1; step <= together; step++) {
+            run.joined = step <= pushing;
+            run.turn(spin, step, step, both).step();
+        }
+        run.joined = false;
+        for (int step = 1; step <= alone; step++) {
+            run.turn(spin, together, together + step, both).step();
+        }
+        return run;
+    }
+
+    /** Puts both boxes where they are after so many steps, when they hang together until a step before that. */
+    private HandMadeRun turn(double spin, int together, int now, double both) {
+        double angle = spin * together / 60.0;
+        double after = (now - together) / 60.0;
+        WorldPoint middle = new WorldPoint(2.5, 2.5, 1 + both * now / 60.0);
+        Rotation turned = Turn.about(1, 0, 0, Math.toDegrees(spin * now / 60.0));
+        for (BodyId id : List.of(A, B)) {
+            double side = A.equals(id) ? -2 : 2;
+            WorldVector arm = new WorldVector(0, -side * Math.sin(angle), side * Math.cos(angle));
+            WorldVector own = new WorldVector(spin, 0, 0).cross(arm);
+            WorldPoint centre = middle.plus(arm).plus(own.scaled(after));
+            WorldVector inside = turned.rotate(new ModelVector(2.5, 2.5, A.equals(id) ? 2 : 3));
+            bodies.get(id).motion(new BodyMotion(centre.plus(inside.scaled(-1)), turned, own.plus(AHEAD.scaled(both)),
+                    new WorldVector(spin, 0, 0)));
+        }
+        return this;
     }
 }

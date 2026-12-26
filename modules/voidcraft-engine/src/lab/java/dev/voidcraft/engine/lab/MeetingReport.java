@@ -12,12 +12,13 @@ import java.util.Objects;
  *                        body that falls on the ground more than once is measured by the fall before it
  * @param separationSpeed the most they came apart with afterwards, along the same line. A body has come apart from the
  *                        ground only while no block of hers touches it
+ * @param centresApart    the same with nothing taken off for two that hang together and turn as one
  * @param depth           how far they drove into each other along the line of flight, both together, in blocks
  * @param damage          joules of damage done to the two
  * @param damageClosing   the part of it that was done while they were still closing
  */
 public record MeetingReport(Meeting meeting, long touchedAt, double closingSpeed, double hitSpeed,
-        double separationSpeed, double depth, double damage, double damageClosing) {
+        double separationSpeed, double centresApart, double depth, double damage, double damageClosing) {
 
     public MeetingReport {
         Objects.requireNonNull(meeting, "meeting");
