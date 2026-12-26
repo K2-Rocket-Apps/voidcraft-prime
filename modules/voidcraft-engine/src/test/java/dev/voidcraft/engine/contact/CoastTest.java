@@ -27,6 +27,7 @@ import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
@@ -267,6 +268,43 @@ class CoastTest {
         assertTrue(results.stream().allMatch(CoastTest::quiet));
         ModelVector moved = apart(one, two).minus(apart(region.view().body(ONE), region.view().body(TWO)));
         assertTrue(Math.abs(moved.x()) + Math.abs(moved.y()) + Math.abs(moved.z()) < 1e-9, () -> "moved " + moved);
+    }
+
+    /** It came slowly, so nothing is dented and no hook holds it. Nothing pushes it away either. */
+    @Test
+    void whoLiesAgainstAnotherWithoutAHookCoastsWithIt() {
+        EngineRegion region = Small.region(GroundSource.space());
+        Small.add(region, ONE, BodyKind.HULL, box(PLATE, 9, 9, 20), at(0, 0, 0, 0));
+        Small.add(region, TWO, BodyKind.WRECK, box(PLATE, 3, 3, 3), at(3, 3, -3.2, 0.2));
+        List<StepResult> first = run(region, 5 * 60);
+        assertTrue(first.stream().allMatch(step -> step.changes().stream()
+                .noneMatch(change -> change instanceof Change.CellDamaged)), "a block was dented");
+        assertEquals(Activity.COASTING, activity(region, ONE));
+        assertEquals(Activity.COASTING, activity(region, TWO));
+        BodyView one = region.view().body(ONE);
+        BodyView two = region.view().body(TWO);
+        assertTrue(one.motion().velocity().length() > 0.001, "nobody was pushed");
+        run(region, 5 * MINUTE);
+        ModelVector moved = apart(one, two).minus(apart(region.view().body(ONE), region.view().body(TWO)));
+        assertTrue(Math.abs(moved.x()) + Math.abs(moved.y()) + Math.abs(moved.z()) < 1e-9, () -> "moved " + moved);
+    }
+
+    /** A hull that turns once in twenty seconds throws off what only lies on it. */
+    @Test
+    void whoLiesOnAHullThatTurnsIsNotGluedToIt() {
+        EngineRegion region = Small.region(GroundSource.space());
+        double spin = 0.3;
+        Small.add(region, ONE, BodyKind.HULL, box(PLATE, 9, 9, 20), new BodyMotion(new WorldPoint(-4.5, -4.5, -10),
+                Rotation.IDENTITY, WorldVector.ZERO, new WorldVector(0, spin, 0)));
+        // It lies on her end, 11.5 blocks from her middle, and goes round with her.
+        Small.add(region, TWO, BodyKind.WRECK, box(PLATE, 3, 3, 3), new BodyMotion(new WorldPoint(-1.5, -1.5, 10),
+                Rotation.IDENTITY, new WorldVector(spin * 11.5, 0, 0), new WorldVector(0, spin, 0)));
+        BodyView one = region.view().body(ONE);
+        BodyView two = region.view().body(TWO);
+        double before = centre(two).distanceTo(centre(one));
+        run(region, 30 * 60);
+        double after = centre(region.view().body(TWO)).distanceTo(centre(region.view().body(ONE)));
+        assertTrue(after > before + 50, () -> "it was " + before + " away and is " + after);
     }
 
     /** Where the centre of the second is, seen from the first. */
