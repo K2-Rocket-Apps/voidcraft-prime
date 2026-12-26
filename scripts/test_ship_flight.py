@@ -739,7 +739,7 @@ class ComparingTwoRecordings(unittest.TestCase):
         self.assertIn(("space", "hover.speed"), self.differences(recording(creep=0.05)))
 
     def test_no_match_rests_on_the_few_turns_that_were_begun_alike(self):
-        # Of 414 turns of honest pairs 4 were begun differently, and never more than 2 of one ship.
+        # Of 888 turns of honest pairs 13 were begun differently, and never more than 2 of one ship.
         other = copy.deepcopy(self.base)
         for most, turn in enumerate(list(flight.TURNS)[:3], 1):
             other["environments"]["space"]["begun"][turn] = [3.0, 0.0, 0.0]
@@ -2137,7 +2137,7 @@ class TheCommittedBaseline(unittest.TestCase):
 
 class NumbersNearNothing(unittest.TestCase):
     def test_they_can_be_too_scattered_to_tell_as_well(self):
-        # Checked: how fast she still was after a stop was never called too scattered, and a ship without brakes matched.
+        # How fast she still was after a stop was never called too scattered, and a ship without brakes matched.
         base = fleet(recording())[0]
         self.assertEqual([], flight.too_scattered(base))
         measured = base["environments"]["space"]["measurements"]
