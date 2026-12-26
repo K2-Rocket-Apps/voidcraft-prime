@@ -237,6 +237,30 @@ class HeldCrewWiringTest {
         assertEquals(List.of(now, then, then), sent, "on their own feet in the world");
     }
 
+    /**
+     * Vanilla's own pass over the blocks around the server's copy, with the client's answer to the move, tells a step by
+     * where the copy was a tick ago. Seen live: a lift into a berry bush pricked whoever it put there.
+     */
+    @Test
+    void whoeverTheServerMovesAboardHasTakenNoStep() throws ReflectiveOperationException {
+        ServerPlayer player = MixinStage.unmade(ServerPlayer.class);
+        MinecraftServer server = MixinStage.unmade(MinecraftServer.class);
+        MixinStage.set(player, "server", server);
+        Vec3 there = new Vec3(150_403.5, 105, 4_200.5);
+        Operation<Void> teleport = arguments -> {
+            MixinStage.set(player, "position", there);
+            return null;
+        };
+        MixinStage stage = stage(FABRIC + "mixin.ServerGamePacketListenerGravityMixin",
+                Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl")).with("player", player);
+        for (boolean held : new boolean[] {false, true}) {
+            player.xOld = 150_400.5;
+            CrewGravityServerMoves.heldBy(one -> held);
+            stage.call("teleport(DDDFF)V", GRAVITY_CONFIG, teleport, there.x, there.y, there.z, 0.0F, 0.0F);
+            assertEquals(held ? there.x : 150_400.5, player.xOld, "held: " + held);
+        }
+    }
+
     @Test
     void theServersCopyOfAHeldPlayerDoesNotMoveByItself() {
         String hook = "voidcraft$heldCrewStandOnTheirDeck";
