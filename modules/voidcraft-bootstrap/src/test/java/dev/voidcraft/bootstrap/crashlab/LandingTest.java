@@ -280,7 +280,7 @@ class LandingTest {
                     speed, ground("soil"), Crashes.TODAY, SHORT), CrashLab.Script.NONE, false).report();
             System.out.printf(Locale.ROOT, "FOR THE OWNER: %s stands on stone; she loses %d blocks on soil%n", name,
                     own.blocksLost());
-            ship = LabFeet.under(hull, Crashes.TODAY, speed);
+            ship = LabFeet.onSoil(hull, Crashes.TODAY, speed);
         }
         double byHand = LabKeel.onRock(ship.hull(), Crashes.TODAY).depthInSoil(Crashes.TODAY, speed).orElse(
                 Double.NaN);

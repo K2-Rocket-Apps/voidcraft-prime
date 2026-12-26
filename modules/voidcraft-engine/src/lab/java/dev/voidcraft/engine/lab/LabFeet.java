@@ -11,11 +11,12 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalDouble;
 
 /**
  * Landing feet for a ship that has none, or too few, so that she can be set down in the lab. A foot is one block of
- * landing gear that gives way by half a block. It stands one block below the lowest block of the ship, and a leg of
- * strategic armour joins it to her.
+ * landing gear that gives way by half a block. It stands one block below the lowest block of the ship, or three on soil,
+ * and a leg of strategic armour joins it to her.
  *
  * @param hull the ship with legs and feet
  * @param feet the feet, for the region
@@ -26,6 +27,9 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
     public static final double PUSH = 7.0e6;
     /** How far a foot gives way, in blocks. */
     public static final double GIVE = 0.5;
+
+    /** How far below her lowest block she stands on soil. */
+    private static final int SOIL_LEG = 3;
 
     private static final BlockTypeId GEAR = LabTables.block("voidcraft:landing_gear");
     private static final BlockTypeId LEG = LabTables.block("voidcraft:strategic_armor");
@@ -57,8 +61,27 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         return under(hull, table, speed, 0.0);
     }
 
+    /**
+     * The same on soil. Feet go into it, so she gets longer legs, and so many of them that by a hand sum she stops half a
+     * block above the ground or higher.
+     */
+    public static LabFeet onSoil(LabHull hull, MaterialTable table, double speed) {
+        for (int count = 4;; count *= 2) {
+            LabFeet feet = under(hull, table, speed, 0.0, SOIL_LEG, count);
+            OptionalDouble deep = LabKeel.onRock(feet.hull(), table).depthInSoil(table, speed);
+            if (deep.isPresent() && deep.getAsDouble() <= SOIL_LEG - 0.5) {
+                return feet;
+            }
+        }
+    }
+
     /** The same for a ship with other ships on her back that weigh so many kilograms. */
     public static LabFeet under(LabHull hull, MaterialTable table, double speed, double onHerBack) {
+        return under(hull, table, speed, onHerBack, 1, 4);
+    }
+
+    private static LabFeet under(LabHull hull, MaterialTable table, double speed, double onHerBack, int below,
+            int atLeast) {
         Map<Long, int[]> under = new HashMap<>();
         double[] sum = new double[4];
         int lowest = Integer.MAX_VALUE;
@@ -78,7 +101,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         }
         List<int[]> free = new ArrayList<>(under.values());
         free.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[2], b[2]));
-        int count = Math.max(4, (int) Math.ceil(1.2 * needed(sum[0] + onHerBack, speed)));
+        int count = Math.max(atLeast, (int) Math.ceil(1.2 * needed(sum[0] + onHerBack, speed)));
         List<int[]> chosen = spread(free, count, sum[1] / sum[0], sum[2] / sum[0]);
         LabHull.Builder with = LabHull.builder(hull.name() + " on feet");
         for (int index = 0; index < hull.count(); index++) {
@@ -87,10 +110,11 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         }
         List<Strut> feet = new ArrayList<>();
         for (int[] column : chosen) {
-            for (int y = lowest - 1; y < column[1]; y++) {
-                with.put(column[0], y, column[2], y == lowest - 1 ? GEAR : LEG);
+            int foot = lowest - below;
+            for (int y = foot; y < column[1]; y++) {
+                with.put(column[0], y, column[2], y == foot ? GEAR : LEG);
             }
-            feet.add(new Strut(new BlockCell(column[0], lowest - 1, column[2]), BlockFacing.DOWN, GIVE, PUSH, 0.1));
+            feet.add(new Strut(new BlockCell(column[0], foot, column[2]), BlockFacing.DOWN, GIVE, PUSH, 0.1));
         }
         return new LabFeet(with.build(), feet);
     }
