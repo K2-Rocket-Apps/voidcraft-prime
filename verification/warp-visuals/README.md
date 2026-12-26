@@ -60,14 +60,15 @@ with its heat and radiation on, hull and crew burn there (ADR-0180).
 against. `captures/` is `capture.sh`'s last full run, made small, and the contact sheets of `outside.py`'s last two:
 
 - `boreshot-*.jpg`: the contact sheets of the poses. `boreshot-pack.jpg` was taken with Sodium 0.5.13, Iris 1.7.6 and
-  Complementary Reimagined r5.9.3 (its Potato profile), `boreshot-put-back.jpg` before any warp and after the last.
+  Complementary Reimagined r5.9.3 (its Potato profile) in a run of 2026-12-23 and is not of the last one;
+  `boreshot-put-back.jpg` before any warp and after the last.
 - `01` to `09` and `10-sol-to-centauri.mp4`: the real warp from her bridge; `11` to `14` the way home, seen by somebody
   left outside. Those stills are taken by the server's clock and this client is slow: in `13` she has not gone yet, and
   the film has all of it.
 - `checks.txt`: what the run said of itself.
-- `inside-room-light.jpg`: her bridge at rest, in transit before the corrections of 2026-12-23, and since. Pictures `04`
-  to `07a`, the film `10` and the `bridge` columns of the contact sheets are older than those corrections: in them the
-  light still lies over the walls like fog, and the player's hand and the crew are black.
+- `inside-room-light.jpg`: her bridge at rest, in transit before the corrections of 2026-12-23, and since. Before, the
+  light lay over the walls like fog, and the player's hand and the crew were black. The other pictures here show her
+  rooms as they are since; under a shader pack (`boreshot-pack.jpg`) this light is off.
 - `inside-end-of-a-warp.jpg`: seven frames, one after the other, of an emergency drop-out, before and since. Before, the
   view snapped from 78 to 70 degrees, and one frame was drawn without a single block. The ship and the place are the
   same; the moments are not, for this client draws only a few frames a second.
@@ -87,4 +88,4 @@ The client draws on Mesa's software rasteriser. No frame time or frame rate here
 `WARP_VISUALS_MODS=<folder of jars>` runs it with Sodium and Iris; with a shader pack's zip beside the jars, the poses
 called `pack.*` are taken with that pack switched on, and all the others without it. A viewscreen draws a new picture a
 few times a second and the camera does not wait for it: in the `bridge` column of `boreshot-pack.jpg` the screen is one
-moment behind in the last three rows.
+moment behind in the last three rows, and in the `viewscreen` column of `boreshot-normal-1.jpg` in the row `jump-0.12`.

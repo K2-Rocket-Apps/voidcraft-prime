@@ -584,4 +584,4 @@ alpha of 0 unless a shader pack is on, so that the sun does not light them twice
   and `WarpRigsBesideSolTest` holds them to it.
 - Amendment 8's look is judged from `verification/warp-visuals/capture.sh`'s pictures beside the prototype's: see
   `verification/warp-visuals/README.md`. The same run counts, frame by frame over the jump and the drop-out, how often
-  the pilot's eyes were off her deck, turned, or before a blank viewscreen: none of 128 and none of 136.
+  the pilot's eyes were off her deck, turned, or before a blank viewscreen: none of 162 and none of 285.
