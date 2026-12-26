@@ -159,7 +159,7 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
-| `/voidcraftdev ship spawn <endeavour\|drone\|strake\|halcyon\|tempest>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), its shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), or the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
+| `/voidcraftdev ship spawn <endeavour\|endeavour2\|endeavour3\|endeavour4\|endeavour5\|drone\|strake\|halcyon\|tempest\|bastion\|horizon\|thessaly\|concordance\|aeternum>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), her four refits (`endeavour2` CAPITAL, `endeavour3` STANDARD, `endeavour4` SUPERCAPITAL, `endeavour5` STRATEGIC), the sandbox's shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)), the capital assault warship *USS Bastion* ([`uss-bastion.md`](uss-bastion.md)), the four-deck standard cruiser *USS Horizon* ([`uss-horizon.md`](uss-horizon.md)), the supercapital *USS Thessaly* ([`uss-thessaly.md`](uss-thessaly.md)), the strategic flagship *USS Concordance* ([`uss-concordance.md`](uss-concordance.md)), or the strategic dreadnought *USS Aeternum*, which is not release-ready yet ([`uss-aeternum.md`](uss-aeternum.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
 | `/voidcraftdev ship spawn <kind> <x> <y> <z>` | The same, beside a named point, so it works from the server console. |
 | `/voidcraftdev ship spawned` | Lists the ships `ship spawn` made, numbered, with each one's ship id and whether it is built or still building. |
 | `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` and `ship copy` made; a scenario's ships go with `scenario stop`. |
@@ -1027,8 +1027,8 @@ aboard (by seat or by room) and whether her exterior is hidden from them.
 
 Issue #661's hull surface index ([ADR-0164](decisions/0164-hull-surface-index.md)): for a demanded hull, which cells
 near a ship-local box are occupied and which face outside air, labelled `UNKNOWN` or `STALE` whenever it does not
-know. Nothing is read for a hull nobody demands; until the collision broad phase (#645) demands ships itself, this
-command is how a hull gets held:
+know. Nothing is read for a hull nobody demands. The collision tracker (#645) demands the hulls it checks; this
+command holds one by hand:
 
 ```
 /voidcraftdev surface <ship> demand            hold her for 600 ticks; her sections are read 32 a tick, shared
@@ -1730,8 +1730,9 @@ busy, destroyed, a match ship, crew limits, incompatible state, queue full, hull
 the crew's clients are told on `voidcraft:planet_transition`. Every answer is logged as `PLANET-REQUEST`, every record
 sent as `PLANET-PROGRESS` (with its recipient count), and every non-player passenger placed as `PLANET-PASSENGER`.
 `planet status` adds the switches (`config/voidcraft-planets.properties`), the queue and the last answers. A hull over
-512 blocks or four occupied shipyard columns, a mounted non-player entity, or an arrival with no clear candidate is
-refused before any engine call; a seated player is stood up, and other entities aboard cross with her. Each transfer
+4,096 blocks or 16 occupied shipyard columns (ADR-0170 Amendment 1), a mounted non-player entity, or an arrival with no
+clear candidate is refused before any engine call; a seated player is stood up, and other entities aboard cross with
+her. Each transfer
 logs `PLANET-MOTION`, `PLANET-EVIDENCE`, `PLANET-COST` and `PLANET-TICKS` lines on `voidcraft/planet`.
 `-Dvoidcraft.planet.faultPause=<STAGE|SAVE_PARTIAL|SAVED>` (developer flag only) holds a transfer at that durable
 point so a harness can kill the server there. `scripts/planet-transition-smoke.py` is the live acceptance, judged by
@@ -1761,8 +1762,9 @@ the physics and work ledgers. The physics line labels the ideal rebound and idea
 observed ledger; work's `error=0` means `generated = pending + reserved + consumed + released`. The conversion
 line gives the current calibration version and any historical slice versions and EU; the patch rows are the
 retained contact anchors. The selected witness names its own point and A cell, even if more anchors arrived than the
-episode retained. Later shield (#672), hull-field (#674), material and cell mutation (#651) and consequence issues
-own their corresponding lines; this build does not claim those stages have run.
+episode retained. The closing lines name the shield (#672), hull-field (#674) and material (#651) stages without their
+results: `/voidcraftdev collision stats` prints what the kinetic shield and the ground crash did. Hull fields under
+impact (#674) are not built.
 
 At most 16 closed episodes are kept per ship, for at most 256 ships, and the witness-decision cache holds at most
 1,024 ships. The command prints these caps and each episode's patch, slice and transition caps. Histories and
@@ -1774,8 +1776,9 @@ the episode book accepted it; its last book event is printed separately.
 deferral counts, ledger mismatches, consumed joules since reset, and the current pending/reserved balances. The
 1,200-server-tick window reports collision work in P1 registration and ingestion, P3 discovery and episode processing, and P10
 episode persistence as time and as a share of the measured whole server tick; physics-thread capture is outside
-that measurement. `reset` clears counters and timing, not collision state. Cells mutated are not yet available
-until #651 lands. A saturated consumed-joule total is marked with `+` instead of wrapping negative.
+that measurement. `reset` clears counters and timing, not collision state. Cells mutated are on the
+`ground crash #651` and `ship crash #669` lines. A saturated consumed-joule total is marked with `+` instead of
+wrapping negative.
 
 The `voidcraft/collision` logger emits one line per episode transition at DEBUG, or at INFO with
 `-Dvoidcraft.bridgeDiagnostics=true`. The Bug Recorder's authorized server trace adds episode open, commit and

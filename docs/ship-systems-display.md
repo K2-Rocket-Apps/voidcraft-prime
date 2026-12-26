@@ -150,9 +150,10 @@ scan band is gone and it does not shimmer. A change still lights up where it hap
 without growing. Reduced flashing holds flashing marks steady, and the hologram's shimmer with them.
 In the Defense mode reduced motion stills the plating's sweep, the reach pulses, the ripples and the veil;
 reduced flashing holds the depleted and unstable flickers steady and takes the veil's tearing out.
-The display issues no commands: changing anything is the other consoles' job — polarization and the
-stealth field are the Defense console's. The one exception is
-the Viewer page, whose keys are the main viewer's station commands.
+The eight system modes issue no commands: changing a system is the other consoles' job (polarization and the
+stealth field are the Defense console's). The Captain's own controls are beside them: the Viewer page, whose keys are
+the main viewer's station commands, the Crew page (**0**), the warp panel (**W**), the drones' emergency recall
+(**DRONES**) and the AUTHORIZE chip for involuntary transport.
 
 The words along the bottom of the hologram — the hull's status note, the cutaway's deck and the
 controls hint — each have a row of their own unless two fit side by side; the hint is left out
