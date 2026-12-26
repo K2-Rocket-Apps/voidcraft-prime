@@ -39,15 +39,17 @@ class Ship:
 
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
-                 slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=(), swing=(4.0, 4.0), yaw_stop=2.0):
+                 slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=(), swing=(4.0, 4.0), yaw_stop=2.0,
+                 hangs=0.0, spins=0.0):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
         self.coast = env == "ATMOSPHERE" if coast is None else coast
         self.at = [100.0, 200.0, 300.0]
         self.v = [0.0, 0.0, 0.0]
-        self.angle = [0.0, 0.0, 0.0]  # pitch, yaw, roll in radians
-        self.w = [0.0, 0.0, 0.0]
+        self.hangs, self.spins = -math.radians(hangs), math.radians(spins)  # bow up, and round, while told nothing
+        self.angle = [self.hangs, 0.0, 0.0]  # pitch, yaw, roll in radians
+        self.w = [0.0, self.spins, 0.0]
         self.told = "stop"
         self.sinks = sinks or {}  # order: m/s of height she loses while she follows it
         self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
@@ -78,10 +80,14 @@ class Ship:
             if axis == 1:
                 if self.told in turn and turn[self.told][0] == 1:
                     wanted = self.yaw * turn[self.told][1]
+                elif self.told == "stop":
+                    wanted = self.spins
                 self.w[1] += (wanted - self.w[1]) * self.yaw_stop * dt
             else:
                 if self.told in turn and turn[self.told][0] == axis:
                     wanted = math.radians(self.tilt) * turn[self.told][1]
+                elif axis == 0:
+                    wanted = self.hangs
                 pull, drag = self.swing
                 self.w[axis] += (pull * (wanted - self.angle[axis]) - drag * self.w[axis]) * dt
                 # A tilted ship is pushed sideways by her own lift, and in the air All Stop leaves her that way.
@@ -599,6 +605,32 @@ class ComparingTwoRecordings(unittest.TestCase):
         # The turns after it begin elsewhere and cannot be compared, so the first that leaves her leaning must say so.
         self.assertIn(("space", "pitch_up.all_stop_lean"), found)
         self.assertRegex(str(found[("space", "pitch_up.all_stop_lean")]), r"0\.\d+ -> 1[0-9]\.\d+ deg ")
+
+    def test_a_ship_that_hangs_leaning_does_not_match(self):
+        # Checked: with their bows 5 degrees up in every sample all 23 ships matched, and so did a Halcyon that turned
+        # at a twentieth of her rate and hung 3 degrees bow up: no turn began as it had, so none was compared.
+        for changed in ({"hangs": 5.0}, {"hangs": 2.0}, {"hangs": 3.0, "yaw": 0.0125, "tilt": 1.0}):
+            with self.subTest(changed):
+                found = self.differences(recording(**changed))
+                self.assertIn(("space", "hover.lean"), found)
+                self.assertIn(("overworld", "hover.lean"), found)
+
+    def test_a_ship_that_turns_or_slides_while_she_should_hold_still(self):
+        self.assertIn(("space", "hover.turning"), self.differences(recording(spins=1.0)))
+        self.assertIn(("space", "hover.speed"), self.differences(recording(creep=0.05)))
+
+    def test_no_match_rests_on_the_few_turns_that_were_begun_alike(self):
+        # Of 414 turns of honest pairs 4 were begun differently, and never more than 2 of one ship.
+        other = copy.deepcopy(self.base)
+        for most, turn in enumerate(list(flight.TURNS)[:3], 1):
+            other["environments"]["space"]["begun"][turn] = [3.0, 0.0, 0.0]
+            if most <= 2:
+                self.assertEqual({}, self.differences(other))
+        with self.assertRaisesRegex(flight.BadRecording, "3 of 12 turns .*space yaw_left, space yaw_right, space pitch"):
+            self.differences(other)
+        other["environments"]["space"]["measurements"].update(
+            recording(accel=3.0)["environments"]["space"]["measurements"])
+        self.assertIn(("space", "forward.acceleration"), self.differences(other), "a difference is one all the same")
 
     def test_a_ship_that_goes_on_turning_after_all_stop(self):
         found = self.differences(recording(yaw_stop=0.3))
