@@ -57,6 +57,44 @@ class CrashJudgeTest {
         assertEquals(List.of(Fault.Kind.BOUNCED), faults(HandMadeRun.fair(40)));
     }
 
+    /**
+     * She breaks in two, and each part is that ship. What is left at the other one's side does not come apart, and the
+     * part behind it flies back at a tenth of the speed they met at.
+     */
+    @Test
+    void aPartOfASnappedShipThatFliesBackIsABounce() {
+        assertEquals(List.of(), faults(HandMadeRun.snapped(2, 0, 0)));
+        assertEquals(List.of(), faults(HandMadeRun.snapped(2, 0, 3.9)));
+        for (double back : new double[] {4.1, 8}) {
+            CrashReport report = HandMadeRun.snapped(2, 0, back).judge.finish();
+            assertEquals(List.of(Fault.Kind.BOUNCED), report.faults().stream().map(Fault::kind).toList(),
+                    report::text);
+            assertEquals(back / report.meeting().closingSpeed(), report.meeting().separationShare(), 1e-9);
+        }
+    }
+
+    /** That the two parts of one ship move apart is what snapping is. */
+    @Test
+    void theTwoPartsOfOneShipMayMoveApart() {
+        CrashReport report = HandMadeRun.snapped(2, 40, 0).judge.finish();
+        assertEquals(List.of(), report.faults(), report::text);
+        assertEquals(0, report.meeting().separationSpeed(), 1e-9);
+    }
+
+    /** A fifth of the ship is a wreck and not the ship. */
+    @Test
+    void aPieceOfLessThanAQuarterIsNotTheShip() {
+        assertEquals(List.of(), faults(HandMadeRun.snapped(1, 0, 8)));
+    }
+
+    /** Her back drives on for a step and the rest does not: together they are as deep as before. */
+    @Test
+    void aPartThatDrivesOnByItselfMakesTheCrashNoDeeper() {
+        assertEquals(2, HandMadeRun.snapped(2, 0, 0).judge.finish().meeting().depth(), 1e-9);
+        assertEquals(2, HandMadeRun.snapped(2, 0, -30).judge.finish().meeting().depth(), 1e-9);
+        assertEquals(2, HandMadeRun.snapped(3, 0, -30).judge.finish().meeting().depth(), 1e-9);
+    }
+
     /** She hits the rock flat at 60 m/s and stops there. */
     private static HandMadeRun onRock() {
         return HandMadeRun.overRock(60).rock(-0.05, 0, 0);

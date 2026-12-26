@@ -49,6 +49,8 @@ final class HandMadeRun {
     static final BlockTypeId PLATE = LabTables.block("voidcraft:hull_plating");
     static final BodyId A = new BodyId(1);
     static final BodyId B = new BodyId(2);
+    /** What breaks off the back of box "a". */
+    static final BodyId BACK = new BodyId(3);
     private static final WorldVector AHEAD = new WorldVector(0, 0, 1);
 
     final CrashJudge judge;
@@ -198,6 +200,35 @@ final class HandMadeRun {
         return this;
     }
 
+    /**
+     * Some layers of a body across the line of flight are a body of their own from now on, and she says so.
+     *
+     * @param low  the first of those layers
+     * @param high one past the last
+     */
+    HandMadeRun split(BodyId id, BodyId child, int low, int high) {
+        List<BlockCell> cells = new ArrayList<>();
+        bodies.get(id).forEachCell((x, y, z, material) -> {
+            if (z >= low && z < high) {
+                cells.add(new BlockCell(x, y, z));
+            }
+        });
+        EngineBody piece = bodies.get(id).split(cells, Set.of()).named(child);
+        bodies.put(child, piece);
+        return change(new Change.Split(step + 1, id, child, Optional.of(A.equals(id) ? B : A), CellMask.of(cells),
+                CellMask.of(List.of()), piece.motion().velocity(), piece.motion().spin()));
+    }
+
+    /** Every body flies on for a step, at these speeds from now on. */
+    HandMadeRun fly(Map<BodyId, WorldVector> speeds) {
+        speeds.forEach((id, speed) -> {
+            BodyMotion motion = bodies.get(id).motion();
+            bodies.get(id).motion(new BodyMotion(motion.pivot().plus(speed.scaled(1.0 / 60.0)), motion.rotation(),
+                    speed, WorldVector.ZERO));
+        });
+        return step();
+    }
+
     /** The caller takes a body out of the region. */
     HandMadeRun takeOut(BodyId id) {
         bodies.remove(id);
@@ -238,5 +269,32 @@ final class HandMadeRun {
                 .move(A, -3, both - apart / 2).move(B, 0, both + apart / 2).step()
                 .move(A, -3 + (both - apart / 2) / 60, both - apart / 2)
                 .move(B, (both + apart / 2) / 60, both + apart / 2).step();
+    }
+
+    /**
+     * The same crash, and box "a" breaks in two in it: some layers at her back are a body of their own. They fly at a
+     * speed of their own, against what stays at box "b". Everything adds up: the back and the rest have as much
+     * momentum as before, and what they gained was in the speed they came with.
+     *
+     * @param layers how many layers her back has; 25 blocks each, and she had 125
+     * @param aside  how fast the back flies off to the side
+     * @param away   how fast it flies back the way it came, against box "b"
+     */
+    static HandMadeRun snapped(int layers, double aside, double away) {
+        double back = 25_000 * layers;
+        double front = 200_000 - back;
+        // The middle of all that is left goes on at half the speed. So this is what the two gain by moving apart.
+        double gained = 0.5 * back * front / 200_000 * (aside * aside + away * away);
+        double speed = Math.sqrt((200e6 + gained) / 31_250);
+        double both = speed / 2;
+        WorldVector backs = new WorldVector(aside * front / 200_000, 0, both - away * front / 200_000);
+        WorldVector fronts = new WorldVector(-aside * back / 200_000, 0, both + away * back / 200_000);
+        HandMadeRun run = new HandMadeRun(speed).move(A, -5, speed).step()
+                .breakLayer(A, 4).breakLayer(B, 0).spend(EnergyLine.CRUSHING, 200e6).throwOff(50_000, both)
+                .move(A, -3, both).move(B, 0, both).split(A, BACK, 0, layers);
+        run.bodies.get(BACK).motion(run.bodies.get(BACK).motion().moving(backs));
+        run.bodies.get(A).motion(run.bodies.get(A).motion().moving(fronts));
+        run.bodies.get(B).motion(run.bodies.get(B).motion().moving(fronts));
+        return run.step().fly(Map.of(A, fronts, B, fronts, BACK, backs));
     }
 }
