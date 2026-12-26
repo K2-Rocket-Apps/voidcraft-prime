@@ -211,6 +211,25 @@ class WarpCrewTest {
         }
     }
 
+    /**
+     * She flies at 100 m/s and somebody walking her corridor logs out: the server reads them where their client last
+     * put them, half a second astern. Whoever warps her while they are away has them put back at the point remembered
+     * here, and that was the nearest of her bubble to it: four metres outside her hull, in the vacuum.
+     */
+    @Test
+    void whoHerGravityHoldsStandsWhereItHoldsThemHoweverLateTheyAreRead() {
+        ModelPoint feet = new ModelPoint(8, 1, 9);
+        Person late = new Person(WHO, SPACE, new WorldPoint(-42, 1, 9), true, Optional.empty(), 5, 1.62,
+                Optional.of(new WarpCrew.Footing(SHIP, feet)));
+        Bubble flying = new Bubble(SHIP, State.CHARGING, SPACE, Set.of(), Optional.of(hull(0, 25)));
+        assertEquals(Optional.of(feet), WarpCrew.stoodAt(late, flying, Optional.empty()),
+                "where on her deck they are remembered");
+        Bubble another = new Bubble(new ShipKey(8), State.CHARGING, SPACE, Set.of(), Optional.of(hull(0, 0)));
+        assertFalse(WarpCrew.aboard(late, another), "a hold is on the deck of the ship whose it is, no other's");
+        assertTrue(WarpCrew.aboard(late, new Bubble(SHIP, State.CHARGING, SPACE, Set.of(), Optional.of(hull(0, 0)))),
+                "and she counts them aboard, however late they are read");
+    }
+
     /** A player who logs out is put back at this point of her deck, so it must be on her deck. */
     @Test
     void whereSomeoneStoodIsWhereTheyAreReadOnlyIfThatIsInHerBubble() {

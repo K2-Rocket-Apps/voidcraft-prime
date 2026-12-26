@@ -37,6 +37,19 @@ public final class WarpCrew {
     }
 
     /**
+     * Whose gravity holds a player, and where on her deck.
+     *
+     * @param ship the ship whose field holds them
+     * @param feet where they stand in her frame, as their client last reported it and the server accepted it
+     */
+    public record Footing(ShipKey ship, ModelPoint feet) {
+        public Footing {
+            Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(feet, "feet");
+        }
+    }
+
+    /**
      * One player, as the server has them this tick.
      *
      * @param id the player
@@ -46,20 +59,22 @@ public final class WarpCrew {
      * @param seat the ship whose seat they sit in, if they sit in one
      * @param roundTripTicks how long a packet takes to their client and back, server ticks
      * @param eyeHeight how high their eye is over {@code at}, metres
+     * @param footing whose gravity holds them and where, empty when nobody's does
      */
     public record Person(UUID id, DimensionKey dimension, WorldPoint at, boolean alive, Optional<ShipKey> seat,
-            double roundTripTicks, double eyeHeight) {
+            double roundTripTicks, double eyeHeight, Optional<Footing> footing) {
         public Person {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(dimension, "dimension");
             Objects.requireNonNull(at, "at");
             Objects.requireNonNull(seat, "seat");
+            Objects.requireNonNull(footing, "footing");
         }
 
         /** Someone standing, or in a seat, at their full height. */
         public Person(UUID id, DimensionKey dimension, WorldPoint at, boolean alive, Optional<ShipKey> seat,
                 double roundTripTicks) {
-            this(id, dimension, at, alive, seat, roundTripTicks, STANDING_EYE_HEIGHT);
+            this(id, dimension, at, alive, seat, roundTripTicks, STANDING_EYE_HEIGHT, Optional.empty());
         }
 
         /** Someone on their feet, on a connection with no delay to speak of. */

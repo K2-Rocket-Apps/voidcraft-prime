@@ -1655,7 +1655,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
         return new WarpCrew.Person(player.getUUID(), new DimensionKey(level.getNamespace(), level.getPath()),
                 new WorldPoint(player.getX(), player.getY(), player.getZ()), player.isAlive(),
-                ships.shipMountedBy(player), player.latency / MILLISECONDS_PER_TICK, player.getEyeHeight());
+                ships.shipMountedBy(player), player.latency / MILLISECONDS_PER_TICK, player.getEyeHeight(), Optional.empty());
     }
 
     /** Exactly what her bubble would take if she moved now: who stands in it, and nobody on any other ground. */
