@@ -158,7 +158,7 @@ def same_code(one, other):
 
 
 def code_of(root):
-    """A name for the code a checkout's commit builds. The branch, the documents and these scripts have no part in it."""
+    """A name for the code a checkout's commit builds, whatever else the commit changes."""
     listed = subprocess.run(["git", "ls-tree", "HEAD", "--", *FLOWN], cwd=root, check=True, capture_output=True).stdout
     return hashlib.sha1(listed).hexdigest()
 
@@ -968,6 +968,7 @@ class Difference:
     base: float = None
     other: float = None
     tolerance: float = None
+    flight: str = ""  # which one alone differs, when the mean of them all does not
 
     def __str__(self):
         where = f"{self.environment:9} {self.name:34}"
@@ -977,7 +978,7 @@ class Difference:
         if self.base is None:
             return f"{where} not in the baseline -> {self.other:.3f} {unit}"
         return (f"{where} {self.base:.3f} -> {self.other:.3f} {unit}"
-                f" ({self.other - self.base:+.3f}, allowed {self.tolerance:.3f})")
+                f" ({self.other - self.base:+.3f}, allowed {self.tolerance:.3f}{self.flight})")
 
 
 def flown_once(made):
@@ -1042,8 +1043,14 @@ def compare(base, other):
             found.append(Difference(env, name, base=a["mean"]))
         elif b and not a:
             found.append(Difference(env, name, other=b["mean"]))
-        elif abs(a["mean"] - b["mean"]) > _allowed(name, a, len(b["values"])):
-            found.append(Difference(env, name, a["mean"], b["mean"], _allowed(name, a, len(b["values"]))))
+        else:
+            count = len(b["values"])
+            worst = max(b["values"], key=lambda one: abs(one - a["mean"]))
+            for value, flights, which in ((b["mean"], count, ""), (
+                    worst, 1, f" in flight {b['values'].index(worst) + 1} of {count}")):
+                if abs(a["mean"] - value) > _allowed(name, a, flights):
+                    found.append(Difference(env, name, a["mean"], value, _allowed(name, a, flights), which))
+                    break
     if len(differently) > MOST_APART and not found:
         turns = len(TURNS) * sum(_flew(here) for here in base["environments"].values())
         raise BadRecording(f"{base['ship']}: {len(differently)} of {turns} turns were begun differently, so nothing"

@@ -43,8 +43,8 @@ def main(arguments):
                 theirs = flight.load(other)
                 if here and not flight.same_code(theirs["modules"], here):
                     raise flight.BadRecording(
-                        f"{theirs['ship']} was flown on code {theirs['modules'][:12]}, and this checkout is {here[:12]}:"
-                        " fly her again, or say --any-code")
+                        f"{theirs['ship']} was flown on code {theirs['modules'][:12]}, and this checkout is"
+                        f" {here[:12]}: fly her again, or say --any-code")
                 found = flight.compare(ours, theirs)
             except flight.BadRecording as bad:
                 print(f"UNUSABLE {bad}")

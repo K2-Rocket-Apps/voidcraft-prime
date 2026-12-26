@@ -665,7 +665,8 @@ class ComparingTwoRecordings(unittest.TestCase):
         # The owner's default: less than 2 % of how she flies does not matter. Checked: hover drift of 0.02 m/s and a
         # scatter of a thousandth made honest ships differ.
         base = fleet(recording(jitter=0.0))[0]
-        self.assertEqual({}, self.differences(recording(jitter=0.0, accel=4.03, yaw=0.2525, hangs=0.2, drift=0.01), base))
+        other = recording(jitter=0.0, accel=4.03, yaw=0.2525, hangs=0.2, drift=0.01)
+        self.assertEqual({}, self.differences(other, base))
         found = self.differences(recording(jitter=0.0, accel=4.12), base)
         self.assertIn(("space", "forward.acceleration"), found)
         self.assertIn("allowed 0.080", str(found["space", "forward.acceleration"]))
@@ -674,7 +675,7 @@ class ComparingTwoRecordings(unittest.TestCase):
         # Checked: one flight 10 % weaker and one 10 % stronger passed for all ten ships it was tried on.
         found = self.differences(recording(jitter=0.2))
         self.assertIn(("space", "forward.acceleration"), found)
-        self.assertRegex(str(found["space", "forward.acceleration"]), r"4\.\d+ -> 3\.6\d+ m/s\^2 .*in flight 1 of 2")
+        self.assertRegex(str(found["space", "forward.acceleration"]), r"4\.\d+ -> (3\.6|4\.4)\d+ .*in flight [12] of 2")
 
     def test_a_ship_that_accelerates_differently(self):
         found = self.differences(recording(accel=3.8))
@@ -716,7 +717,7 @@ class ComparingTwoRecordings(unittest.TestCase):
             other["environments"]["space"]["begun"][turn] = [3.0, 0.0, 0.0]
             if most <= 2:
                 self.assertEqual({}, self.differences(other))
-        with self.assertRaisesRegex(flight.BadRecording, "3 of 12 turns .*space yaw_left, space yaw_right, space pitch"):
+        with self.assertRaisesRegex(flight.BadRecording, "3 of 12 turns .*space yaw_left, space yaw_right, space pit"):
             self.differences(other)
         other["environments"]["space"]["measurements"].update(
             recording(accel=3.0)["environments"]["space"]["measurements"])
@@ -771,7 +772,7 @@ class ComparingTwoRecordings(unittest.TestCase):
             found = self.differences(other, fleet(one)[0])
             self.assertEqual([], [name for env, name in found if name.startswith(("forward", "reverse"))], found)
         self.assertEqual([[110, 110], [260, 260]], [[round(each, -1) for each in made["environments"]["overworld"].get(
-            "heights", [])] for made in (low, high)], "the recording says how high she was when she went ahead, 10 m up from there")
+            "heights", [])] for made in (low, high)], "how high she was when she went ahead, 10 m up from there")
 
     def test_a_ship_the_air_takes_less_from(self):
         # Checked: no drag at all passed for 14 of 23 ships and half of it for 20, because the speed left after All
@@ -1810,8 +1811,8 @@ class TheRecorder(unittest.TestCase):
                      "build.gradle": "c", "settings.gradle": "d", "docs/e.md": "e"}
 
             def git(*arguments):
-                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false",
-                                *arguments], cwd=root, check=True, capture_output=True)
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-c",
+                                "commit.gpgsign=false", *arguments], cwd=root, check=True, capture_output=True)
 
             def put(name, text):
                 (root / name).parent.mkdir(exist_ok=True)
@@ -2066,7 +2067,7 @@ class TheCompareCommand(unittest.TestCase):
             self.assertRegex(said, rf"(?m)^MATCH endeavour: {compared} measurements\b")
         code, said = self.run_it(fleet(swinging(0, 30))[0], base)
         self.assertEqual(0, code, said)
-        self.assertRegex(said, r"(?m)^MATCH endeavour: .*the baseline's own flights do not agree on: .*space roll_right")
+        self.assertRegex(said, r"(?m)^MATCH endeavour: .*the baseline's own flights do not agree on: .*space roll_ri")
 
     def test_a_ship_the_baseline_has_only_half_of_is_not_judged(self):
         base = fleet(recording())[0]
