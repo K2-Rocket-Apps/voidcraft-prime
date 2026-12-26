@@ -8,16 +8,22 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
+import dev.voidcraft.client.space.HullBox;
 import dev.voidcraft.client.space.SpaceMotes;
+import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.primitives.AABBd;
 
 /**
  * Draws {@link SpaceMotes}: faint dust fixed in space, streaked along the camera's own motion, so speed and
@@ -25,7 +31,8 @@ import org.joml.Vector3f;
  *
  * <p>Additive, depth-tested and never depth-writing, so a hull hides the motes behind it and the motes hide
  * nothing. The camera's velocity is its own frame-to-frame motion, smoothed; a jump (a teleport, a respawn)
- * is not motion and is ignored. Main render only, and off with {@code -Dvoidcraft.space.motes=off}.
+ * is not motion and is ignored. None is drawn inside a ship's box or under a roof of the world's own blocks, where
+ * drifting dust reads as snow. Main render only, and off with {@code -Dvoidcraft.space.motes=off}.
  */
 public final class SpaceMotesRenderer {
 
@@ -73,8 +80,8 @@ public final class SpaceMotesRenderer {
         lastPosition = position;
         lastNanos = nanos;
 
-        List<SpaceMotes.Mote> motes = SpaceMotes.around(position.x, position.y, position.z, velocityX, velocityY,
-                velocityZ, AccessibilityHolder.get().motionReduced());
+        List<SpaceMotes.Mote> motes = outdoors(context.world(), position, velocityX, velocityY, velocityZ,
+                AccessibilityHolder.get().motionReduced());
         if (motes.isEmpty()) {
             return;
         }
@@ -101,6 +108,34 @@ public final class SpaceMotesRenderer {
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
         }
+    }
+
+    /**
+     * @param level the client's world
+     * @param position the camera in it
+     * @param velocityX the camera's velocity in metres a second
+     * @param velocityY the camera's velocity
+     * @param velocityZ the camera's velocity
+     * @param motionReduced whether to draw dots rather than streaks
+     * @return the motes to draw: none inside a ship's box, none under a roof
+     */
+    public static List<SpaceMotes.Mote> outdoors(ClientLevel level, Vec3 position, double velocityX, double velocityY,
+            double velocityZ, boolean motionReduced) {
+        List<HullBox> hulls = new ArrayList<>();
+        ClientShips.engine().visitDrawnShips(level, (shipToWorld, blocks, shapes) -> {
+            HullBox hull = HullBox.drawn(shipToWorld, new AABBd(blocks.minX, blocks.minY, blocks.minZ, blocks.maxX,
+                    blocks.maxY, blocks.maxZ));
+            if (hull.near(position.x, position.y, position.z, SpaceMotes.FAR_FADE_METRES + SpaceMotes.MAX_STREAK)) {
+                hulls.add(hull);
+            }
+            return true;
+        });
+        SpaceMotes.Indoors roofs = SpaceMotes.underRoofs(
+                (x, z) -> level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
+        return SpaceMotes.outdoors(
+                SpaceMotes.around(position.x, position.y, position.z, velocityX, velocityY, velocityZ, motionReduced),
+                position.x, position.y, position.z, (ax, ay, az, bx, by, bz) -> roofs.covers(ax, ay, az, bx, by, bz)
+                        || hulls.stream().anyMatch(hull -> hull.crosses(ax, ay, az, bx, by, bz)));
     }
 
     /** One mote: a thin quad from the mote back along the streak, widened across it toward the camera. */

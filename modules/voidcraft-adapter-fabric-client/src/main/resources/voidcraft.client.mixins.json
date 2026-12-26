@@ -13,6 +13,8 @@
     "LevelRendererAccessor",
     "LevelRendererSecondaryPassMixin",
     "LevelRendererTerrainLodMixin",
+    "LevelRendererWeatherMixin",
+    "LevelRendererPlanetSkyMixin",
     "MinecraftMainTargetMixin",
     "MinecraftProfilerAccessor",
     "RenderSystemAccessor",
