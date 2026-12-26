@@ -54,13 +54,14 @@ class Ship:
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
                  slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=(), swing=(4.0, 4.0), yaw_stop=2.0,
                  hangs=0.0, spins=0.0, late=0.0, veers=0.0, lifts=0.0, turns_about=0.0,
-                 air=0.0, height=200.0):
+                 air=0.0, height=200.0, climbing=0.0, most=math.inf):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
         self.coast = env == "ATMOSPHERE" if coast is None else coast
         self.at, self.air = [100.0, height, 300.0], air  # `air`: what it takes at sea level, for each metre
-        self.v = [0.0, 0.0, 0.0]
+        self.v = [0.0, climbing, 0.0]
+        self.most = most  # m/s up or down that her engines take her to
         self.hangs, self.spins = -math.radians(hangs), math.radians(spins)  # bow up, and round, while told nothing
         self.angle = [self.hangs, 0.0, 0.0]  # pitch, yaw, roll in radians
         self.w = [0.0, self.spins, 0.0]
@@ -106,7 +107,9 @@ class Ship:
         for axis in range(3):
             wanted = 0.0
             self.v[axis] -= thick * self.v[axis] * dt
-            if way[axis]:
+            if way[axis] and axis == 1 and abs(self.v[1]) >= self.most:
+                pass
+            elif way[axis]:
                 self.v[axis] += thrust * way[axis] * sign * dt
             elif not (self.coast and axis != 1 and self.told == "stop"):
                 # Emergency Stop brakes on every axis with all she has; All Stop is gentler.
@@ -416,8 +419,12 @@ class ReadingAServerLog(unittest.TestCase):
 
     def test_hover_drift_is_seen(self):
         found, = flight.read_log(fly(Ship(drift=0.05)))
-        hover = next(leg.seconds for leg in flight.PROGRAMME if leg.name == "hover")
-        self.assertAlmostEqual(0.05 * hover, flight.measure(found)["hover.drift"]["value"], delta=0.03)
+        self.assertAlmostEqual(0.05 * 3, flight.measure(found)["hover.drift"]["value"], delta=0.03)
+
+    def test_a_ship_still_climbing_from_her_pad_is_not_said_to_drift(self):
+        # Live: the Endeavour II was still climbing at 0.96 m/s when she was told to hold still, and rose 1.2 m.
+        found, = flight.read_log(fly(Ship(climbing=1.0, brake=0.5)))
+        self.assertAlmostEqual(0.0, flight.measure(found)["hover.drift"]["value"], delta=0.02)
 
 
 class RefusingBadLogs(unittest.TestCase):
