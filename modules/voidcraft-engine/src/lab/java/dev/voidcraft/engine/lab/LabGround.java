@@ -91,6 +91,16 @@ public final class LabGround implements GroundSource {
                 soil ? 128 : 0);
     }
 
+    /**
+     * A ridge of rock three blocks wide with its top at y = 0. On both sides of it the ground is 200 blocks lower.
+     *
+     * @param alongX whether it runs along x and not along z
+     * @param middle where its middle is, on the other of the two
+     */
+    public static LabGround ridge(MaterialTable table, boolean alongX, int middle) {
+        return layers("a ridge of rock", (x, z) -> Math.abs((alongX ? z : x) - middle) <= 1 ? 0 : -200, 0, table, 0);
+    }
+
     /** The same ground, but nothing can break it. */
     public LabGround rigid() {
         return new LabGround(name + " that cannot break", height, top, rows, GroundState.RIGID, water);

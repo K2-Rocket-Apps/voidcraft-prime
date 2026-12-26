@@ -63,4 +63,17 @@ class LabGroundTest {
         assertEquals(Optional.of(LabTables.block("minecraft:water")), LabGround.rock(TABLE).under(4).fluid(0, 1, 0));
         assertEquals(0.5, LabGround.rock(TABLE).under(4.5).fluidHeight(0, 4, 0));
     }
+
+    @Test
+    void aRidgeIsThreeBlocksWide() {
+        LabGround ridge = LabGround.ridge(TABLE, true, 4);
+        for (int z = 0; z < 9; z++) {
+            boolean on = z >= 3 && z <= 5;
+            assertEquals(on ? GroundState.BREAKABLE : GroundState.EMPTY, ridge.state(100, -1, z), "at " + z);
+            assertEquals(GroundState.EMPTY, ridge.state(100, 0, z), "at " + z);
+            assertEquals(GroundState.BREAKABLE, ridge.state(100, -201, z), "at " + z);
+        }
+        assertEquals(GroundState.BREAKABLE, LabGround.ridge(TABLE, false, 4).state(4, -1, 100));
+        assertEquals(GroundState.EMPTY, LabGround.ridge(TABLE, false, 4).state(100, -1, 4));
+    }
 }

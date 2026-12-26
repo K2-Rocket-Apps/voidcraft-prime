@@ -13,7 +13,7 @@ part. It is a set of tests and one print; nothing of it is in the jar a player g
 | `./gradlew :test --tests '*crashlab*'` | **The sample.** A few small ships for every rule. It is part of `./gradlew build` and has to stay under a minute in total |
 | `./gradlew crashLabTest` | **The long runs**, tag `crashlab`, 4 GB heap: all 406 pairs, 200 angles of one pair, 10,000 steps on 2, 4 and 8 threads, ten minutes at rest for all 29 ships, and the capital ships. Not part of `build` |
 | `./gradlew crashLabTest -Pcrashlab.shard=2/8 --tests '*ShipPairCrashTest.everyPair'` | The second eighth of the 406 pairs, to split them over several runs |
-| `./gradlew crashLabPrint` | The print of every ship: weight, whether she floats and how deep she lies, keel, landing feet, depth in soil, lift in g and whether she tips over afloat. Beside it the head-on crash of two Endeavours for each version of the block table |
+| `./gradlew crashLabPrint` | The print of every ship: weight, whether she floats and how deep she lies, keel, landing feet, the slowest hit that could snap her, depth in soil, lift in g and whether she tips over afloat. Beside it the head-on crash of two Endeavours for each version of the block table |
 | `./gradlew crashLabPrint -Pcrashlab.tables=today,B -Pcrashlab.ships=halcyon,strake` | The same for some versions and some ships |
 
 `-Pcrashlab.record=<folder>` with any of the last four writes a recording of every run that keeps one into that
@@ -46,6 +46,15 @@ It keeps its own copy of every cell and does its own sums. It refuses a run when
 | `CELLS_AND_WEIGHT` | the list of changes and the bodies do not say the same |
 | `ORDER` | the other order of the ships gave another crash |
 | `NOT_A_NUMBER` | a number is not finite |
+
+A ship may snap. Every part that has at least a quarter of her weight counts as her: it may not go through the other
+ship or its parts, and none of them may bounce. Two parts of one ship may fly apart as they like.
+
+Two that hang together after a crash off the middle may turn as one body. Then their middles come nearer and go away
+again, though nothing comes apart. So while two still push or pull on each other the judge works out how the two would
+move as one stiff body with all their momentum and spin (`AsOne`), and what that takes them apart is no bounce. From the
+step they let go in, all of it counts. As long as they hang together and turn fast enough to bounce if they let go, the
+lab looks on, for up to ten seconds more. The report names both numbers.
 
 `Overlap` is brute force on purpose: it tries every block of one body against the blocks around it in the other.
 
@@ -91,6 +100,19 @@ What the long runs of `LandingTest` gave on 2026-12-26, with the block table `to
   they touch with 1 to 8 square metres, and a hand sum with the push of those blocks gives the same depth. `endeavour5`
   brings 7.1 MJ at 2 m/s, and the two blocks that touch take 1.6 MJ each. `capture_corvette`, `shield_bastion` and
   `raider` also come apart faster than 5%: they touch off the middle and turn.
+
+## What does not snap
+
+`AtRest` has everything a ship does for hours that is no crash: she stands on her keel, on legs at her two ends, lies on
+her side, carries another ship, lands and docks at 2 m/s, is towed sideways at her bow, and lies there as the wreck a
+T-bone at 60 m/s left. `ShipsStayWholeTest` does all nine with three small ships for twenty seconds in every build. Its
+long run does them with all 29: ten minutes for the small ships, and for the capital ships ten minutes towed and one
+minute of the rest. No part of a quarter of a ship may come off.
+
+The raider does break when she is set down at 1 m/s from a block above a ridge of rock, and that is a fall. Her weight
+stands on stone legs that can not carry it. They are crushed, and she comes down 7.8 blocks, at up to 10 m/s. Only then
+do two pieces come off, 14% and 11% of her. No plane of a quarter breaks. Set down right on the ridge she comes down 6.6
+blocks and stays in one piece. A test asks for both: no quarter off, and nothing of a twentieth before a real fall.
 
 ## The block table of the lab
 

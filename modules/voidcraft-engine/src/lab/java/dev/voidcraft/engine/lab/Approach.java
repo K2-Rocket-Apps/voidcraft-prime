@@ -31,6 +31,14 @@ public final class Approach {
                 AHEAD, speed, table);
     }
 
+    /** The first flies along +z into the middle of the side of the second. */
+    public static Scene broadside(LabHull first, LabHull second, double speed, MaterialTable table) {
+        BodyMotion a = centredAt(first, table, Rotation.IDENTITY, WorldPoint.ORIGIN);
+        BodyMotion b = centredAt(second, table, Turn.about(0, 1, 0, 90), WorldPoint.ORIGIN);
+        return ram(first.name() + " into the side of " + second.name() + " at " + speed + " m/s", first, a, second, b,
+                AHEAD, speed, table);
+    }
+
     /**
      * Any attitude for both and any line of flight, chosen by a seed. A block of one ship is aimed at a block of the
      * other, so that they always hit. The seed goes with the two names and not with their order.

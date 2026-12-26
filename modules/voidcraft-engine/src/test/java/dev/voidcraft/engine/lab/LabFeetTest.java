@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.engine.contact.Strut;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.space.BlockCell;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 /** The feet the lab puts under a ship that cannot stand on her own keel. */
@@ -45,5 +47,23 @@ class LabFeetTest {
         LabFeet feet = LabFeet.under(LabHull.box("post", ARMOR, 3, 60, 3), TABLE, 2.0);
         assertEquals(9, feet.feet().size());
         assertEquals(9, feet.feet().stream().map(Strut::cell).distinct().count());
+    }
+
+    /** A deck of armour, 41 long and 2 wide: legs at both ends go down to the same height, and none is between. */
+    @Test
+    void legsAtHerEndsLeaveHerMiddleFree() {
+        LabHull deck = LabHull.box("deck", ARMOR, 2, 3, 41);
+        LabFeet feet = LabFeet.atHerEnds(deck, TABLE);
+        int[] legs = new int[41];
+        int bottom = 0;
+        for (int index = 0; index < feet.hull().count(); index++) {
+            BlockCell cell = feet.hull().cell(index);
+            legs[cell.z()] += cell.y() < 0 ? 1 : 0;
+            bottom = Math.min(bottom, cell.y());
+        }
+        assertEquals(-1, bottom);
+        assertTrue(legs[0] == 2 && legs[40] == 2, () -> Arrays.toString(legs));
+        assertEquals(0, Arrays.stream(legs, 5, 36).sum(), () -> Arrays.toString(legs));
+        assertTrue(feet.feet().isEmpty(), "they are blocks of hers and no landing gear");
     }
 }

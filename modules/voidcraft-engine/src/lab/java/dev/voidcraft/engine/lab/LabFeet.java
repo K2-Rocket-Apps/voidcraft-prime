@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.lab;
 
 import dev.voidcraft.engine.contact.Strut;
+import dev.voidcraft.engine.material.MaterialRow;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -8,11 +9,13 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.function.ToIntFunction;
 
 /**
  * Landing feet for a ship that has none, or too few, so that she can be set down in the lab. A foot is one block of
@@ -38,6 +41,51 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
     /** A ship on her own keel. */
     public static LabFeet none(LabHull hull) {
         return new LabFeet(hull, List.of());
+    }
+
+    /**
+     * Legs of strategic armour under her bow and her stern and none between: the worst way to stand. The legs of one
+     * end alone would carry her and half of her weight again.
+     */
+    public static LabFeet atHerEnds(LabHull hull, MaterialTable table) {
+        Map<Long, BlockCell> lowest = new HashMap<>();
+        double kilograms = 0.0;
+        for (int index = 0; index < hull.count(); index++) {
+            BlockCell cell = hull.cell(index);
+            MaterialRow row = table.row(table.number(hull.block(index), Place.HULL));
+            kilograms += row.kilograms();
+            if (row.touches()) {
+                // Cells come from the bottom up, so the first one of a column is its lowest.
+                lowest.putIfAbsent(key(cell.x(), cell.z()), cell);
+            }
+        }
+        List<BlockCell> columns = new ArrayList<>(lowest.values());
+        boolean alongX = spread(columns, BlockCell::x) > spread(columns, BlockCell::z);
+        ToIntFunction<BlockCell> along = alongX ? BlockCell::x : BlockCell::z;
+        columns.sort(Comparator.comparingInt(along).thenComparingInt(BlockCell::x).thenComparingInt(BlockCell::z));
+        double carries = LabKeel.push(table.row(table.number(LEG, Place.HULL)));
+        int each = Math.max(2, (int) Math.ceil(1.5 * kilograms * LabKeel.GRAVITY / carries));
+        int rows = Math.min(columns.size() / 2, each) - 1;
+        int bow = along.applyAsInt(columns.get(rows));
+        int stern = along.applyAsInt(columns.get(columns.size() - 1 - rows));
+        int bottom = columns.stream().mapToInt(BlockCell::y).min().orElseThrow() - 1;
+        LabHull.Builder with = LabHull.builder(hull.name() + " on legs at her ends");
+        for (int index = 0; index < hull.count(); index++) {
+            BlockCell cell = hull.cell(index);
+            with.put(cell.x(), cell.y(), cell.z(), hull.block(index));
+        }
+        for (BlockCell column : columns) {
+            int at = along.applyAsInt(column);
+            for (int y = bottom; (at <= bow || at >= stern) && y < column.y(); y++) {
+                with.put(column.x(), y, column.z(), LEG);
+            }
+        }
+        return none(with.build());
+    }
+
+    private static int spread(List<BlockCell> columns, ToIntFunction<BlockCell> along) {
+        return columns.stream().mapToInt(along).max().orElseThrow() - columns.stream().mapToInt(along).min()
+                .orElseThrow();
     }
 
     /**
