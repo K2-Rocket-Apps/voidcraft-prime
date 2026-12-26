@@ -192,6 +192,25 @@ class WarpCrewTest {
                 bubble), "and a dead connection does not widen it without end");
     }
 
+    /**
+     * Seen live: a planet let her go tilted in space, and her next jump put her rider two blocks above her deck and a
+     * block and a half along it. Who stands on her deck stands with their eye along her own up, so where their feet
+     * are is not the point their position is, and they are put back by their feet.
+     */
+    @Test
+    void onATiltedHullSomeoneStandsWhereTheirFeetAre() {
+        ModelPoint feet = new ModelPoint(8, 1, 9);
+        for (Rotation tilt : List.of(Rotation.IDENTITY, Rotation.ofAxisAngle(0.7, 0, 0.71, Math.toRadians(109)),
+                Rotation.ofAxisAngle(0, 0, 1, Math.PI))) {
+            ShipFrame frame = new ShipFrame(SPACE, new ModelPoint(0, 0, 0), new WorldPoint(600, 120, 40_000), tilt, 1);
+            WorldPoint eye = frame.toWorld(new ModelPoint(feet.x(), feet.y() + 1.62, feet.z()));
+            ModelPoint stood = WarpCrew.stoodAt(at(eye.x(), eye.y() - 1.62, eye.z()), new Bubble(SHIP, State.ENGAGING,
+                    SPACE, Set.of(), Optional.of(new Hull(frame, EXTENT, 0))), Optional.empty()).orElseThrow();
+            assertEquals(0, Math.hypot(Math.hypot(stood.x() - feet.x(), stood.y() - feet.y()), stood.z() - feet.z()),
+                    1e-6, "metres from where they stand, on a hull turned " + tilt);
+        }
+    }
+
     /** A player who logs out is put back at this point of her deck, so it must be on her deck. */
     @Test
     void whereSomeoneStoodIsWhereTheyAreReadOnlyIfThatIsInHerBubble() {
