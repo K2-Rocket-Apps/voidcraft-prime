@@ -24,20 +24,20 @@ sys.path.insert(0, str(HERE))
 import ship_flight as flight  # noqa: E402
 
 STEP = 1.0 / 60.0
-# Air at a height against air at sea level, from Valkyrien Skies 2.4.11's own AerodynamicUtils for the overworld.
-AIR_AT = {-60.0: 1.0, 62.0: 1.0, 100.0: 1.065914740424598 / 1.225, 150.0: 0.8814050456090347 / 1.225,
-          200.0: 0.7225452888991266 / 1.225, 300.0: 0.471477403993963 / 1.225, 400.0: 0.29135319287573025 / 1.225,
-          600.0: 0.08968516667449462 / 1.225}
+# kg/m^3 of air at each height, said by Valkyrien Skies 2.4.11's own AerodynamicUtils for the overworld.
+AIR_AT = {-60: 1.225000, 62: 1.225000, 90: 1.106136, 120: 0.988859, 150: 0.881405, 180: 0.783182, 210: 0.693618, 240:
+          0.612163, 270: 0.538286, 300: 0.471477, 330: 0.411249, 360: 0.357131, 364: 0.360185, 400: 0.291353, 600:
+          0.089685}
 COMMIT, MODULES = "c" * 40, "d" * 40
 
 
-def AIR(y):
-    """Between the heights Valkyrien Skies was asked for, a straight line of the logarithm."""
+def air(y):
+    """Against the air at sea level; between two heights that were asked for, on the straight line of the logarithm."""
     heights = sorted(AIR_AT)
     under = max((h for h in heights[:-1] if h <= y), default=heights[0])
     over = heights[heights.index(under) + 1]
     share = min(1.0, max(0.0, (y - under) / (over - under)))
-    return math.exp((1 - share) * math.log(AIR_AT[under]) + share * math.log(AIR_AT[over]))
+    return AIR_AT[under] ** (1 - share) * AIR_AT[over] ** share / AIR_AT[62]
 
 
 def load(name):
@@ -102,7 +102,7 @@ class Ship:
             way = [w + self.veers * a + self.lifts * b for w, a, b in zip(way, port if way[1] else side, over)]
         turn = {"yawleft": (1, 1), "yawright": (1, -1), "pitchup": (0, -1), "pitchdown": (0, 1),
                 "rollleft": (2, -1), "rollright": (2, 1)}
-        thick = self.air * AIR(self.at[1]) * math.hypot(*self.v) if self.env == "ATMOSPHERE" else 0.0
+        thick = self.air * air(self.at[1]) * math.hypot(*self.v) if self.env == "ATMOSPHERE" else 0.0
         for axis in range(3):
             wanted = 0.0
             self.v[axis] -= thick * self.v[axis] * dt
@@ -401,8 +401,8 @@ class ReadingAServerLog(unittest.TestCase):
 
     def test_the_air_is_as_thin_as_valkyrien_skies_makes_it(self):
         self.assertTrue(hasattr(flight, "density"), "nothing knows that the air gets thinner")
-        for height, share in AIR_AT.items():
-            self.assertAlmostEqual(share, flight.density(height), delta=0.0005, msg=f"{height} m")
+        for height, there in AIR_AT.items():
+            self.assertAlmostEqual(there / AIR_AT[62], flight.density(height), delta=0.0005, msg=f"{height} m")
 
     def test_two_ships_in_one_log_are_told_apart(self):
         found = flight.read_log(fly(Ship(accel=4.0), Ship("strake", engine=9, accel=2.0)))
@@ -722,12 +722,12 @@ class ComparingTwoRecordings(unittest.TestCase):
 
     def test_the_height_she_is_flown_at_makes_no_difference(self):
         # Checked: the air is half as thick 170 m further up, so the same Endeavour coasting there kept more way.
-        low, high = (recording(air=0.004, height=height) for height in (100.0, 250.0))
+        low, high = (recording(air=0.004, height=height, brake=1.0) for height in (100.0, 250.0))
         for one, other in (low, high), (high, low):
             found = self.differences(other, fleet(one)[0])
             self.assertEqual([], [name for env, name in found if name.startswith(("forward", "reverse"))], found)
-        self.assertEqual([[100, 100], [250, 250]], [[round(each, -1) for each in made["environments"]["overworld"].get(
-            "heights", [])] for made in (low, high)], "the recording says how high she was when she went ahead")
+        self.assertEqual([[110, 110], [260, 260]], [[round(each, -1) for each in made["environments"]["overworld"].get(
+            "heights", [])] for made in (low, high)], "the recording says how high she was when she went ahead, 10 m up from there")
 
     def test_a_ship_the_air_takes_less_from(self):
         # Checked: no drag at all passed for 14 of 23 ships and half of it for 20, because the speed left after All

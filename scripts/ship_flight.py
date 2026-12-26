@@ -90,6 +90,7 @@ STEP = 1.0 / 60.0
 KINDS = {
     "acceleration": ("m/s^2", 0.001), "speed": ("m/s", 0.001), "time": ("s", STEP), "delay": ("s", 0.002), "distance": ("m", 0.02),
     "rate": ("deg/s", math.degrees(1e-4)), "angle": ("deg", 0.01), "course": ("deg", 0.01), "strayed": ("m", 0.02), "drift": ("m", 0.02), "mass": ("kg", 1.0),
+    "drag": ("1/km", 0.001),
     "blocks": ("blocks", 0.0), "answer": ("1 yes, 0 no", 0.0),
 }
 MEASURES = collections.OrderedDict(mass="mass", blocks="blocks", answers_helm="answer", lifts_off="answer",
@@ -107,6 +108,7 @@ for _stop in STOPS:
     MEASURES[_stop + "_time"] = "time"
     MEASURES[_stop + "_distance"] = "distance"
     MEASURES[_stop + "_speed_left"] = "speed"
+MEASURES["forward.all_stop_drag"] = "drag"
 for _stop in ("forward.all_stop", "forward.emergency_stop"):
     MEASURES[_stop + "_climb"] = "strayed"
     MEASURES[_stop + "_aside"] = "strayed"
@@ -124,7 +126,7 @@ for _turn in TURNS:
     MEASURES[_turn + ".all_stop_lean"] = "angle"
     MEASURES[_turn + ".all_stop_rate"] = "rate"
 # Near nothing by design, so their scatter is an amount and not a share of the value.
-ABSOLUTE = ({name for name, kind in MEASURES.items() if kind in ("delay", "course", "strayed")}
+ABSOLUTE = ({name for name, kind in MEASURES.items() if kind in ("delay", "course", "strayed", "drag")}
             | {"hover.drift", "hover.speed", "hover.lean", "hover.turning"} | {_stop + "_speed_left" for _stop in STOPS}
             | {_turn + _left for _turn in TURNS for _left in (".all_stop_lean", ".all_stop_rate")})
 
@@ -425,6 +427,48 @@ def _place(timed, when):
     return [_at([(t, getattr(sample, axis)) for t, sample in timed], when) for axis in "xyz"]
 
 
+def density(y):
+    """The overworld's air at a height against that at sea level, as Valkyrien Skies 2.4.11 works it out.
+
+    It takes 2,000 m for the 71 km of the standard atmosphere, so half the air is gone 170 m above the sea.
+    """
+    height = max(0.0, y - 62.0) * 71_000.0 / (2_000.0 - 62.0)
+    if height < 11_000.0:
+        return (1 - 0.0065 * height / 288.15) ** (10 * 0.0289644 / (8.314 * 0.0065) - 1)
+    return 0.36391 / 1.225 * math.exp(-10 * 0.0289644 * (height - 11_000.0) / (8.314 * 216.65))
+
+
+def _drag(timed, seconds):
+    """What the air takes from a ship that coasts, for each metre at sea level.
+
+    It takes the square of her speed, so one over her speed grows evenly with the air she has flown through.
+    """
+    points, flown = [], 0.0
+    for (t0, a), (t1, b) in zip(timed, timed[1:]):
+        flown += (density(a.y) + density(b.y)) / 2 * (t1 - t0)
+        speed = math.hypot(b.vx, b.vy, b.vz)
+        if ONSET <= t1 <= seconds and speed > 1.0:
+            points.append((flown, 1 / speed))
+    return _slope(points) if len(points) > 2 else 0.0
+
+
+def _at_sea_level(timed, along, drag, begun=None):
+    """Her speed along the way she was told to go, had the same engines pushed her through the air at sea level.
+
+    :param begun: the speed she would have had as it began, when that is not the one she had
+    """
+    speeds = [(timed[0][0], along(timed[0][1]) if begun is None else begun)]
+    for (t0, a), (t1, b) in zip(timed, timed[1:]):
+        here, there = along(a), along(b)
+        pushed = there - here + drag * (t1 - t0) * sum(density(s.y) * along(s) * abs(along(s)) for s in (a, b)) / 2
+        was = speeds[-1][1]
+        now = was + there - here
+        for _ in range(3):
+            now = was + pushed - drag * (t1 - t0) * (was * abs(was) + now * abs(now)) / 2
+        speeds.append((t1, now))
+    return speeds
+
+
 def _off_course(timed, seconds, axis, gained):
     """How many degrees off the way she was told to go a push threw her: across it level, and up from it.
 
@@ -479,17 +523,19 @@ def _first(points, reached):
     return None
 
 
-def _stop(timed, seconds, along):
+def _stop(timed, seconds, speeds, along):
     """How she sheds the speed a push gave her. A ship that never stops while watched has no time and no distance.
 
     :param seconds: when the speed she still has is read
+    :param speeds: along the way she was pushed, at sea level where that differs from what `along` says of a sample
     """
-    speeds = [(t, along(sample)) for t, sample in timed]
     found = {"deceleration": -_slope([(t, v) for t, v in speeds if ONSET <= t <= ONSET + FIT]),
              "speed_left": abs(_at(speeds, seconds))}
     when = _first(speeds, lambda speed: STOPPED - abs(speed))
     if when is not None:
-        found["time"], found["distance"] = when, math.dist(timed[0][1][2:5], _place(timed, when))
+        further = sum((b[0] - a[0]) * (a[1] - along(one) + b[1] - along(two)) / 2 for a, b, (_, one), (_, two)
+                      in zip(speeds, speeds[1:], timed, timed[1:]) if b[0] <= when)
+        found["time"], found["distance"] = when, math.dist(timed[0][1][2:5], _place(timed, when)) + further
     return found
 
 
@@ -535,12 +581,23 @@ def _flying(flight, legs, seconds):
     level = {leg: is_level(sample, slack=4 / 3) for leg, sample in first.items()}
     found = {"keeps_level": int(not flight.levelled
                                 and all(level[name] for name in ("hover", *TURNS, *PUSHES, "forward_again")))}
+    drag = 0.0
+    if flight.env == "ATMOSPHERE" and level["forward"]:
+        drag = _drag(legs["forward_all_stop"], seconds["forward_all_stop"])
+        found["forward.all_stop_drag"] = 1000 * drag
+
+    def speeds_of(leg, axis, sign, begun=None):
+        """Only her bow's drag is known, so only what she does ahead and astern is given for the air at sea level."""
+        along = _along(axis, sign, legs[leg][0][1].heading)
+        if axis == "bow" and drag:
+            return _at_sea_level(legs[leg], along, drag, begun)
+        return [(t, along(sample)) for t, sample in legs[leg]]
+
     delays = []
     for name, (axis, sign) in {**PUSHES, "forward_again": PUSHES["forward"]}.items():
         if not level[name]:
             continue
-        along = _along(axis, sign, legs[name][0][1].heading)
-        speeds = [(t, along(sample)) for t, sample in legs[name]]
+        speeds = speeds_of(name, axis, sign)
         delay = _delay(speeds, _steepest(speeds, seconds[name]))
         if delay is not None:
             delays.append(delay)
@@ -557,19 +614,25 @@ def _flying(flight, legs, seconds):
     if len(delays) == len(PUSHES) + 1:
         found["helm.delay"] = statistics.fmean(delays)
     for name, push in STOPS.items():
-        if not level["forward_again" if name == "forward.emergency_stop" else push]:
+        leg = name.replace(".", "_")
+        pushed = "forward_again" if name == "forward.emergency_stop" else push
+        if not level[pushed]:
             continue
-        timed = legs[name.replace(".", "_")]
+        timed, begun = legs[leg], speeds_of(pushed, *PUSHES[push])
+        speeds = speeds_of(leg, *PUSHES[push], _at(begun, seconds[pushed]))
         if push == "forward":
-            (x, y, z), port = _place(timed, seconds[name.replace(".", "_")]), _way("port", timed[0][1].heading)
+            (x, y, z), port = _place(timed, seconds[leg]), _way("port", timed[0][1].heading)
             found[name + "_climb"] = y - timed[0][1].y
             found[name + "_aside"] = (x - timed[0][1].x) * port[0] + (z - timed[0][1].z) * port[2]
         if name == "forward.all_stop" and flight.env == "SPACE":
             after = timed[-1][0]
             timed = timed + [(after + t, sample) for t, sample in legs["forward_rest"][1:]]
-        for what, value in _stop(timed, seconds[name.replace(".", "_")],
-                                 _along(*PUSHES[push], timed[0][1].heading)).items():
+            speeds = speeds + [(after + t, speed) for t, speed in speeds_of("forward_rest", *PUSHES[push])[1:]]
+        for what, value in _stop(timed, seconds[leg], speeds, _along(*PUSHES[push], timed[0][1].heading)).items():
             found[f"{name}_{what}"] = value
+        if name == "forward.emergency_stop":  # she is held still by then, whatever the air is like
+            found[name + "_speed_left"] = abs(_at([(t, _along("bow", 1, timed[0][1].heading)(s)) for t, s in timed],
+                                                  seconds[leg]))
     start, end = legs["hover"][0][1], legs["hover"][-1][1]
     found["hover.drift"] = math.dist((start.x, start.y, start.z), (end.x, end.y, end.z))
     found["hover.speed"] = math.hypot(end.vx, end.vy, end.vz)
@@ -748,6 +811,8 @@ def recording(ship, flights, sources=(), least=2):
         here = made["environments"][ENVIRONMENTS[env]] = {
             "helm": helms[0], "boots": boots,
             "blocks_counted": all(flight.counted for flight in flights if flight.env == env),
+            "heights": [round(f.legs["forward"][0].y, 1) for f in sorted(
+                (f for f in flights if f.env == env), key=lambda f: f.run)],
             "begun": {}, "measurements": {}, "unrepeatable": {}}
         if all("hover.drift" in m for m in measured):
             here["begun"] = _begun([flight for flight in flights if flight.env == env])

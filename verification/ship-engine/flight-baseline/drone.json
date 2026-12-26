@@ -114,6 +114,13 @@
     "0b25cb00-5"
    ],
    "blocks_counted": true,
+   "heights": [
+    -53.8,
+    -53.8,
+    -53.8,
+    -53.8,
+    -53.8
+   ],
    "begun": {},
    "measurements": {
     "mass": {
@@ -179,6 +186,13 @@
     "0b25cb00-5"
    ],
    "blocks_counted": true,
+   "heights": [
+    106.2,
+    106.2,
+    106.2,
+    106.2,
+    106.2
+   ],
    "begun": {},
    "measurements": {
     "mass": {

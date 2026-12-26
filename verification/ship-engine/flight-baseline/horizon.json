@@ -62,6 +62,9 @@
     "20261223-053118"
    ],
    "blocks_counted": true,
+   "heights": [
+    -48.0
+   ],
    "begun": {},
    "measurements": {
     "mass": {
@@ -123,6 +126,10 @@
     "20261223-134748"
    ],
    "blocks_counted": true,
+   "heights": [
+    4598.5,
+    5579.2
+   ],
    "begun": {
     "yaw_left": [
      0.0,

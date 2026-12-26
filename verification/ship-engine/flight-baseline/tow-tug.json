@@ -44,6 +44,9 @@
     "20261222-213635"
    ],
    "blocks_counted": true,
+   "heights": [
+    -57.9
+   ],
    "begun": {},
    "measurements": {
     "mass": {
@@ -104,6 +107,9 @@
     "20261222-220624"
    ],
    "blocks_counted": true,
+   "heights": [
+    119.3
+   ],
    "begun": {
     "yaw_left": [
      0.0,
