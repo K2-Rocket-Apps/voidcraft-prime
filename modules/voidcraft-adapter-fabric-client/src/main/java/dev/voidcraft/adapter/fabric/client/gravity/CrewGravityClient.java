@@ -219,6 +219,11 @@ public final class CrewGravityClient {
         positionPackets = 0L;
     }
 
+    /** @return the server position packets handled on this connection, as each report of the feet names them */
+    static long positionPackets() {
+        return positionPackets;
+    }
+
     /**
      * @param entity an entity
      * @return true when it is the local player and a field is holding them this tick
