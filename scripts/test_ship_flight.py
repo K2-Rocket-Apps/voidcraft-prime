@@ -510,6 +510,19 @@ class RefusingBadLogs(unittest.TestCase):
     def test_a_ship_the_engine_has_pinned(self):
         self.refused("static", [line.replace("static=false", "static=true") for line in fly(Ship())])
 
+    def test_a_ship_that_loses_engines_on_the_way_is_refused(self):
+        # Checked: half the Halcyon's engines without power from `forward` on were kept, and widened what every ship of
+        # the fleet is allowed. In 146 flights each ship used the same least number of engines every time, and never
+        # less than 16 of the 18 she held still with.
+        def without(engines):
+            found, = flight.read_log(fly(Ship(engines=18)))
+            for leg in ("forward", "forward_all_stop"):
+                found.legs[leg] = [sample._replace(engines=engines) for sample in found.legs[leg]]
+            return flight.measure(found)
+        self.assertEqual(16, without(16).get("engines", {}).get("value"))
+        with self.assertRaisesRegex(flight.BadRecording, "endeavour in space, run 1: 9 of the 18 engines .* forward"):
+            without(9)
+
     def test_a_ship_whose_engines_never_had_power(self):
         # Live: a copied Endeavour's reactors had overheated before she was told to do anything.
         dead = Ship(engines=50)
@@ -597,6 +610,12 @@ class MakingARecording(unittest.TestCase):
         self.assertTrue(flight.same_code(*same[:2]))
         self.assertFalse(flight.same_code(same[0], MODULES))
 
+    def test_repeats_with_other_engines_are_not_repeats(self):
+        flights = [found for run, engines in ((1, 42), (2, 41))
+                   for found in flight.read_log(fly(Ship(engines=engines), run=run))]
+        with self.assertRaisesRegex(flight.BadRecording, r"endeavour in space: .* engines .*\[42, 41\]"):
+            flight.recording("endeavour", flights)
+
     def test_repeats_of_different_code_are_not_repeats(self):
         flights = [found for run in (1, 2) for found in flight.read_log(fly(Ship(), run=run))]
         flights[1].modules = "e" * 40
@@ -676,6 +695,9 @@ class ComparingTwoRecordings(unittest.TestCase):
         found = self.differences(recording(jitter=0.2))
         self.assertIn(("space", "forward.acceleration"), found)
         self.assertRegex(str(found["space", "forward.acceleration"]), r"4\.\d+ -> (3\.6|4\.4)\d+ .*in flight [12] of 2")
+
+    def test_a_ship_with_an_engine_less(self):
+        self.assertIn(("space", "engines"), self.differences(recording(engines=41)))
 
     def test_a_ship_that_accelerates_differently(self):
         found = self.differences(recording(accel=3.8))
