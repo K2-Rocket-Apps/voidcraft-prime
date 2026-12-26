@@ -285,13 +285,16 @@ public final class CrashJudge {
         } else if (change instanceof Change.Debris debris) {
             return debris(debris, told);
         } else if (change instanceof Change.Removed removed && bodies.containsKey(removed.body())) {
-            takeOut(removed.body());
+            takeOut(removed.body(), damageNow);
         }
         return 0;
     }
 
-    /** A body the caller took out takes her motion along, and that is no loss. */
-    private void takeOut(BodyId id) {
+    /**
+     * A body the caller took out takes her motion along, and that is no loss. One that has lost her last block is taken
+     * out as well: what broke in this step was still her meeting.
+     */
+    private void takeOut(BodyId id, Map<Watch, Double> damageNow) {
         JudgeBody body = bodies.get(id);
         if (!body.fixed && body.count > 0) {
             motionNow -= bulk(id).energy(body.motion);
@@ -299,8 +302,16 @@ public final class CrashJudge {
             takenOut += bulk(id).energy(body.motion);
         }
         for (Watch watch : watches) {
-            watch.closed |= watch.meeting.first().equals(body.label)
-                    || watch.meeting.second().filter(body.label::equals).isPresent();
+            if (!watch.closed && (watch.meeting.first().equals(body.label)
+                    || watch.meeting.second().filter(body.label::equals).isPresent())) {
+                double broken = damageNow.getOrDefault(watch, 0.0);
+                if (watch.touchedAt < 0 && broken > 0.0) {
+                    touch(watch, watch.lastReach);
+                }
+                watch.damage += broken;
+                watch.damageClosing += watch.rate > 0.0 ? broken : 0.0;
+                watch.closed = true;
+            }
         }
         bodies.remove(id);
     }
@@ -433,7 +444,9 @@ public final class CrashJudge {
 
     /**
      * Adds up energy and momentum over all bodies, with the judge's own weights. In slow motion a body that did not
-     * take this step still shows what pushed it in its last one, and that was counted then.
+     * take this step still shows what pushed it in its last one, and that was counted then. A body that lost her last
+     * block in this step shows nothing any more: what her weight did until then is what her group has on top of the
+     * others.
      */
     private void balance(StepResult result, Set<BodyId> moved) {
         double work = 0.0;
@@ -444,6 +457,23 @@ public final class CrashJudge {
                 push = push.plus(total.impulse());
                 outsidePush += total.impulse().length();
                 outsideGiven += Math.max(0.0, total.joules());
+            }
+        }
+        for (ContactGroup group : result.groups()) {
+            if (!result.view().bodies().keySet().containsAll(group.bodies())) {
+                double joules = group.ledger().outsideWork();
+                WorldVector impulse = group.ledger().outsideImpulse();
+                for (BodyId id : group.bodies()) {
+                    BodyView view = result.view().bodies().get(id);
+                    for (OutsideTotal total : view == null ? List.<OutsideTotal>of() : view.outside()) {
+                        joules -= total.joules();
+                        impulse = impulse.minus(total.impulse());
+                    }
+                }
+                work += joules;
+                push = push.plus(impulse);
+                outsidePush += impulse.length();
+                outsideGiven += Math.max(0.0, joules);
             }
         }
         double spent = 0.0;
@@ -601,12 +631,7 @@ public final class CrashJudge {
             // Where only these two can meet, a loss of speed is a touch as well, even if the engine does not say so.
             boolean slowed = watches.size() == 1 && rate < watch.rate - 1e-6 * Math.abs(watch.rate) - 1e-9;
             if (met || damageNow > 0.0 || slowed) {
-                watch.touchedAt = step;
-                watch.closing = watch.rate;
-                watch.hit = watch.rate;
-                watch.hitBefore = watch.rate;
-                watch.reachAtTouch = Double.isNaN(watch.gap) ? Math.max(watch.lastReach, reach)
-                        : watch.lastReach + watch.gap;
+                touch(watch, Double.isNaN(watch.gap) ? Math.max(watch.lastReach, reach) : watch.lastReach + watch.gap);
             } else {
                 stake(watch);
             }
@@ -621,6 +646,14 @@ public final class CrashJudge {
         }
         watch.rate = rate;
         watch.lastReach = reach;
+    }
+
+    private void touch(Watch watch, double reach) {
+        watch.touchedAt = step;
+        watch.closing = watch.rate;
+        watch.hit = watch.rate;
+        watch.hitBefore = watch.rate;
+        watch.reachAtTouch = reach;
     }
 
     /**
