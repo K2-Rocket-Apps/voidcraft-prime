@@ -80,6 +80,7 @@ BITES = 0.25         # seconds' worth of that which she has gained when the push
 WEAK = 0.05          # m/s^2, below which a push has no beginning to be found
 SLOW = 5.0           # m/s: a push that gains less is taken to have gained this, when its course is worked out
 SETTLED = 1.0        # seconds at the end of a turn that count as the rate or the angle she held
+HELD = 3.0           # seconds at the end of the hover that say how she holds: she may begin it climbing from her pad
 STOPPED = 0.5        # m/s, below which she counts as stopped: the Endeavour's brakes leave her creeping at 0.3 in space
 LONGEST_GAP = 0.5    # seconds without a sample that a leg may hold
 PACED = 2.0          # seconds, below which a leg is too short to tell how fast the server ticked
@@ -633,8 +634,9 @@ def _flying(flight, legs, seconds):
         if name == "forward.emergency_stop":  # she is held still by then, whatever the air is like
             found[name + "_speed_left"] = abs(_at([(t, _along("bow", 1, timed[0][1].heading)(s)) for t, s in timed],
                                                   seconds[leg]))
-    start, end = legs["hover"][0][1], legs["hover"][-1][1]
-    found["hover.drift"] = math.dist((start.x, start.y, start.z), (end.x, end.y, end.z))
+    hover = legs["hover"]
+    end = hover[-1][1]
+    found["hover.drift"] = math.dist(_place(hover, hover[-1][0] - HELD), end[2:5])
     found["hover.speed"] = math.hypot(end.vx, end.vy, end.vz)
     found["hover.lean"] = max(abs(end.pitch), abs(end.roll))
     found["hover.turning"] = turning(end)

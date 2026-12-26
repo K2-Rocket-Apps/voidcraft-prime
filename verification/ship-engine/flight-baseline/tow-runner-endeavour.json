@@ -755,14 +755,14 @@
     "hover.drift": {
      "unit": "m",
      "values": [
-      0.02,
+      0.01,
       0.01
      ],
-     "mean": 0.015,
-     "spread": 0.01,
-     "fleet_scatter": 0.004088665,
+     "mean": 0.01,
+     "spread": 0.0,
+     "fleet_scatter": 0.003829708,
      "fleet_freedom": 10,
-     "tolerance": 0.070763
+     "tolerance": 0.047493
     },
     "hover.speed": {
      "unit": "m/s",
@@ -1851,14 +1851,14 @@
     "hover.drift": {
      "unit": "m",
      "values": [
-      0.152971,
-      0.162788
+      0.03,
+      0.04
      ],
-     "mean": 0.15788,
-     "spread": 0.009817,
-     "fleet_scatter": 0.03134728,
+     "mean": 0.035,
+     "spread": 0.01,
+     "fleet_scatter": 0.008399125,
      "fleet_freedom": 10,
-     "tolerance": 0.24504
+     "tolerance": 0.080297
     },
     "hover.speed": {
      "unit": "m/s",

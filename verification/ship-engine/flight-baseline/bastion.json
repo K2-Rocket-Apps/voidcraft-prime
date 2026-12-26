@@ -788,9 +788,9 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.004088665,
+     "fleet_scatter": 0.003829708,
      "fleet_freedom": 10,
-     "tolerance": 0.049352
+     "tolerance": 0.047493
     },
     "hover.speed": {
      "unit": "m/s",
@@ -1927,14 +1927,14 @@
     "hover.drift": {
      "unit": "m",
      "values": [
-      0.01,
+      0.0,
       0.0
      ],
-     "mean": 0.005,
-     "spread": 0.01,
-     "fleet_scatter": 0.03134728,
+     "mean": 0.0,
+     "spread": 0.0,
+     "fleet_scatter": 0.008399125,
      "fleet_freedom": 10,
-     "tolerance": 0.24504
+     "tolerance": 0.080297
     },
     "hover.speed": {
      "unit": "m/s",
