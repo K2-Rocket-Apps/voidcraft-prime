@@ -246,18 +246,18 @@ public final class CrewGravityHook {
 
     /**
      * Which ship carries a player in her field and where on her they stand, for what they drop, for a block put where
-     * they are and for the save their logout makes: unlike {@link #heldFeet}, a player dying or leaving this tick
-     * still counts.
+     * they are and for the save their logout makes: unlike {@link #heldFeet}, a player who is dying, or
+     * who has left and is not saved yet, still counts.
      *
      * @param player a player
      * @return what holds them, empty when no field does
      */
     public Optional<VsHeldCrew.Hold> carrying(ServerPlayer player) {
-        return ledger.told(player.getUUID()).map(ship -> new VsHeldCrew.Hold(ship, lastFeet(player, ship)
-                .map(feet -> new Vector3d(feet.x(), feet.y(), feet.z()))))
+        return leaving.of(player)
+                .or(() -> ledger.told(player.getUUID()).map(ship -> new VsHeldCrew.Hold(ship, lastFeet(player, ship)
+                        .map(feet -> new Vector3d(feet.x(), feet.y(), feet.z())))))
                 .or(() -> returns.of(player.getUUID()).map(place -> new VsHeldCrew.Hold(place.ship(), Optional.of(
-                        new Vector3d(place.feet().x(), place.feet().y(), place.feet().z())))))
-                .or(() -> leaving.of(player));
+                        new Vector3d(place.feet().x(), place.feet().y(), place.feet().z())))));
     }
 
     /**

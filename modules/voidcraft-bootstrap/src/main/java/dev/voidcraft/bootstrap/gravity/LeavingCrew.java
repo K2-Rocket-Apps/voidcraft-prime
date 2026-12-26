@@ -37,13 +37,16 @@ final class LeavingCrew<P> {
     }
 
     /**
-     * A server tick begins.
+     * A server tick begins. Whoever left stays on the server's list until it has saved them, a tick later when their
+     * connection closed after it had looked at its connections: until then what held them is kept. They are not judged
+     * again meanwhile, or whoever logs in under their name in the tick that takes them off the list would inherit a
+     * hold no client was told of.
      *
      * @param online the players the server lists
-     * @return the players there are to judge
+     * @return the players there are to judge: those who have not left
      */
     List<P> here(List<P> online) {
-        left.clear();
-        return List.copyOf(online);
+        left.keySet().retainAll(online);
+        return online.stream().filter(player -> !left.containsKey(player)).toList();
     }
 }
