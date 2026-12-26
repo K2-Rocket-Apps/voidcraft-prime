@@ -22,7 +22,7 @@ import org.joml.Vector3d;
 public final class CrewTravel {
 
     /** A longer step than vanilla's own "moved too quickly" limit is a lift, a teleport or a jump, not a walk. */
-    private static final double LONGEST_STEP = 10;
+    static final double LONGEST_STEP = 10;
 
     /**
      * What carries a player.

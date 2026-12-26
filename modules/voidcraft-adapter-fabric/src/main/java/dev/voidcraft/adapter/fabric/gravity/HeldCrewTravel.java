@@ -81,7 +81,9 @@ public final class HeldCrewTravel {
     /** The end of vanilla's {@code Entity.move}: the block under them, and every block they are in. */
     private void touch(ServerPlayer player, Footing now) {
         Vec3 feet = now.feet();
-        Vec3 before = last.filter(was -> was.ship() == now.ship()).map(Footing::feet).orElse(feet);
+        // A lift took them there, or the way round outside the hull, where a weightless tick is not this one's to see.
+        Vec3 before = last.filter(was -> was.ship() == now.ship()).map(Footing::feet)
+                .filter(was -> was.closerThan(feet, CrewTravel.LONGEST_STEP)).orElse(feet);
         Vec3 step = feet.subtract(before);
         double half = player.getBbWidth() / 2.0;
         AABB box = new AABB(feet.x - half, feet.y, feet.z - half, feet.x + half, feet.y + player.getBbHeight(),
