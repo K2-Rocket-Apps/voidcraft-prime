@@ -373,7 +373,7 @@ public final class CrewGravityClient {
         if (player == null || active || !serverHeld || !mayBeHeld(player)) {
             return;
         }
-        placed.on(serverShip).ifPresent(at -> VsClientShipTransforms.tickShipToWorld(player.level(), serverShip)
+        placed.carried(serverShip).ifPresent(at -> VsClientShipTransforms.tickShipToWorld(player.level(), serverShip)
                 .ifPresent(shipToWorld -> {
                     Vector3d eye = ShipSpaceMotion.eye(shipToWorld, vector(at), player.getEyeHeight());
                     player.setPos(eye.x(), eye.y() - player.getEyeHeight(), eye.z());

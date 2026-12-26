@@ -52,6 +52,14 @@ public final class PlacedFeet {
 
     /**
      * @param holding the engine id of the ship whose field holds them
+     * @return where they fly with her while they wait, empty when they wait for nothing
+     */
+    public Optional<ModelPoint> carried(long holding) {
+        return on(holding);
+    }
+
+    /**
+     * @param holding the engine id of the ship whose field holds them
      * @param here whether her transform is known here
      * @param deck whether the blocks under the place are here
      * @return what to do
