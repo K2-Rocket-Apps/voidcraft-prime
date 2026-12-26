@@ -24,7 +24,7 @@ import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabKeel;
 import dev.voidcraft.engine.lab.Landing;
 import dev.voidcraft.engine.lab.Scene;
-import dev.voidcraft.engine.lab.Seat;
+import dev.voidcraft.engine.lab.Stack;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.engine.record.RecordedStep;
 import dev.voidcraft.model.space.ModelPoint;
@@ -225,33 +225,33 @@ class LandingTest {
      */
     private static void setDownOnRock(String name, boolean plate, double speed, int ships, int steps) {
         LabHull she = plate ? Crashes.withPlate(name) : Crashes.ship(name);
-        Optional<LabHull> onHer = Stream.of(she, Crashes.ship("tow_drone"))
-                .filter(ship -> ships > 1 && Seat.find(she, ship, Crashes.TODAY).isPresent()).findFirst();
-        LabHull hull = ships == 1 || onHer.isPresent() ? she : Crashes.ship("shuttle");
-        LabHull upper = onHer.orElse(she);
-        LabKeel keel = LabKeel.onRock(hull, Crashes.TODAY);
-        double onHerBack = ships == 1 ? 0 : LabKeel.onRock(upper, Crashes.TODAY).kilograms();
-        LabFeet lowest = LabFeet.none(hull);
-        if (!keel.carries(keel.kilograms() + onHerBack)) {
-            lowest = LabFeet.under(hull, Crashes.TODAY, speed, onHerBack);
+        Scene scene;
+        LabFeet lowest;
+        if (ships == 1) {
+            lowest = LabFeet.standing(she, Crashes.TODAY, speed, 0.0);
+            scene = Landing.one(title(lowest.hull(), plate, speed), lowest, Rotation.IDENTITY, speed, ground("rock"),
+                    Crashes.TODAY, steps);
+        } else {
+            Stack stack = Stack.with(she, List.of(she, Crashes.ship("tow_drone")), Crashes.ship("shuttle"),
+                    Crashes.TODAY, speed);
+            lowest = stack.lowest();
+            scene = Landing.stack(title(lowest.hull(), plate, speed) + " with " + stack.upper().name()
+                    + " on her back", lowest, List.of(stack.upper()), List.of(stack.seat()), speed, ground("rock"),
+                    Crashes.TODAY, steps);
+        }
+        if (!lowest.feet().isEmpty()) {
+            LabKeel keel = LabKeel.onRock(she, Crashes.TODAY);
             System.out.printf(Locale.ROOT, "FOR THE OWNER: %s, plate %s, %d in the stack: %d blocks hold %.2f of her"
                     + " own weight, so she lands on %d lab feet%n", name, plate, ships, keel.cells(), keel.share(),
                     lowest.feet().size());
         }
-        String title = (hull == she ? name : hull.name()) + (plate ? " with her plate" : "") + " on rock at " + speed
-                + " m/s";
-        Scene scene;
-        if (ships == 1) {
-            scene = Landing.one(title, lowest, Rotation.IDENTITY, speed, ground("rock"), Crashes.TODAY, steps);
-        } else {
-            Seat seat = Seat.find(lowest.hull(), upper, Crashes.TODAY).orElseThrow(() -> new AssertionError(name
-                    + " has no place for " + upper.name() + " on her back"));
-            scene = Landing.stack(title + " with " + upper.name() + " on her back", lowest, List.of(upper),
-                    List.of(seat), speed, ground("rock"), Crashes.TODAY, steps);
-        }
         CrashRun run = leave(scene);
         assertEquals(0, run.report().blocksLost(), () -> "landing broke something\n" + run.report().text());
         lieStill(run, SETTLED);
+    }
+
+    private static String title(LabHull lowest, boolean plate, double speed) {
+        return lowest.name() + (plate ? " with her plate" : "") + " on rock at " + speed + " m/s";
     }
 
     // P2-6, landing on soil

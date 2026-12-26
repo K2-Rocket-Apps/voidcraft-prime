@@ -39,6 +39,15 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         return new LabFeet(hull, List.of());
     }
 
+    /**
+     * What a ship stands on when she is set down on rock with others on her back that weigh so many kilograms: her own
+     * keel, or feet when it does not hold them all with a fifth to spare.
+     */
+    public static LabFeet standing(LabHull hull, MaterialTable table, double speed, double onHerBack) {
+        LabKeel keel = LabKeel.onRock(hull, table);
+        return keel.carries(keel.kilograms() + onHerBack) ? none(hull) : under(hull, table, speed, onHerBack);
+    }
+
     /** Whether every block of a ship's lowest layer is stone. Stone in a hull holds less than soil does. */
     public static boolean standsOnStone(LabHull hull) {
         BlockTypeId stone = LabTables.block("minecraft:stone");
