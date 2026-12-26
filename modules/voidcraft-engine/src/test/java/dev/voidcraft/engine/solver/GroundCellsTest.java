@@ -51,6 +51,14 @@ class GroundCellsTest {
         assertEquals(rock, strength(LabGround.rock(TABLE), shaft(-3, SHE), -4, true), "rock does not get harder");
     }
 
+    /** What lies in the ground has to be torn out to give way sideways, and packed soil holds more there as well. */
+    @Test
+    void whatLiesInTheGroundIsTornOutSideways() {
+        assertEquals(120e3, strength(SOIL, Map.of(), -1, true).shear());
+        assertEquals(120e3 * 4, strength(SOIL, shaft(-3, SHE), -4, true).shear());
+        assertEquals(3.2e6, strength(LabGround.rock(TABLE), Map.of(), -1, false).shear());
+    }
+
     @Test
     void whatIsPushedFromTheSideOrWasPackedBySomebodyElseHoldsItsRow() {
         assertEquals(300e3, strength(SOIL, shaft(-3, SHE), -4, false).push());
@@ -59,7 +67,8 @@ class GroundCellsTest {
 
     @Test
     void aCellThatHangsOrStandsBareHoldsWhatItsSidesCarry() {
-        double side = strength(SOIL, Map.of(), -1, true).shear();
+        double side = strength(SOIL, Map.of(), -1, false).shear();
+        assertEquals(32_020, side);
         assertEquals(4 * side, strength(LabGround.cave(TABLE, 1), Map.of(), -1, true).push());
         Map<BlockCell, GroundCells.Damage> beside = new HashMap<>();
         beside.put(new BlockCell(1, -1, 0), new GroundCells.Damage(true, 1.0, CellDepth.NONE, 7, 0));
