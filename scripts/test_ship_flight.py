@@ -14,6 +14,7 @@ import pathlib
 import random
 import re
 import statistics
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -582,6 +583,19 @@ class MakingARecording(unittest.TestCase):
         del made["environments"]["space"]["measurements"]["yaw_left.rate"]["values"][1:]
         with self.assertRaisesRegex(flight.BadRecording, "yaw_left.rate: 1 values"):
             flight.check(made)
+
+    def test_repeats_on_code_that_flies_her_the_same_are_repeats(self):
+        # The code of the first recordings, and two merges later that touch nothing a ship flies by. Without the later
+        # flights the baseline knew only how much a ship scatters within one evening: her turns were 1 to 5 % slower
+        # in every session since.
+        same = sorted(getattr(flight, "SAME_CODE", ()))
+        self.assertIn("74a55050709068a0b6f704e2886d8df1c062e14d", same)
+        flights = [found for run in (1, 2) for found in flight.read_log(fly(Ship(), run=run))]
+        for found, modules in zip(flights, same):
+            found.modules = modules
+        self.assertEqual(2, len(flight.recording("endeavour", flights)["environments"]["space"]["boots"]))
+        self.assertTrue(flight.same_code(*same[:2]))
+        self.assertFalse(flight.same_code(same[0], MODULES))
 
     def test_repeats_of_different_code_are_not_repeats(self):
         flights = [found for run in (1, 2) for found in flight.read_log(fly(Ship(), run=run))]
@@ -1758,6 +1772,56 @@ class TheRecorder(unittest.TestCase):
                              "^endeavour in space, run 1: 30.0 server ticks a second during hover, not 20$")
             self.assertEqual(["halcyon-space-1.csv.gz"], [p.name for p in pathlib.Path(folder).glob("raw/*")])
 
+    def test_what_is_flown_is_named_by_everything_that_decides_how_a_ship_flies(self):
+        # Checked: another Valkyrien Skies version in gradle.properties went unnoticed.
+        record = load("ship-flight-baseline")
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            files = {"modules/a.java": "a", "gradle.properties": "vs_version=2.4.11", "gradle.lockfile": "b",
+                     "build.gradle": "c", "settings.gradle": "d", "docs/e.md": "e"}
+
+            def git(*arguments):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false",
+                                *arguments], cwd=root, check=True, capture_output=True)
+
+            def put(name, text):
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).write_text(text)
+                git("add", "-A")
+                git("commit", "-m", name, "--allow-empty")
+                return record.code()
+
+            git("init")
+            with unittest.mock.patch.object(record, "ROOT", root):
+                for name, text in files.items():
+                    put(name, text)
+                before = record.code()
+                self.assertEqual(before[1], put("docs/e.md", "another")[1])
+                for name in ("gradle.properties", "gradle.lockfile", "modules/a.java"):
+                    after = put(name, "another")
+                    self.assertNotEqual(before[1], after[1], name)
+                    before = after
+                for name in ("gradle.properties", "gradle.lockfile", "settings.gradle", "build.gradle"):
+                    (root / name).write_text("not committed")
+                    with self.assertRaisesRegex(record.Failed, "uncommitted", msg=name):
+                        record.code()
+                    git("checkout", "--", name)
+
+    def test_nothing_is_flown_beside_flights_of_other_code(self):
+        # Checked: `fly` said "0 flights left" for a folder of an older build's flights, and `write` refused what a
+        # plain `fly` had added to the committed ones.
+        record = load("ship-flight-baseline")
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as said:
+            out = pathlib.Path(folder)
+            record.keep(out, flight.read_log(fly(Ship("halcyon", env="SPACE"))))
+            for code, fails in ("e" * 40, True), (MODULES, False):
+                with unittest.mock.patch.object(record, "code", lambda: (COMMIT, code)), \
+                        unittest.mock.patch.object(record, "boot", lambda *_: self.fail("a server was started")), \
+                        contextlib.redirect_stdout(io.StringIO()), unittest.mock.patch.object(sys, "argv", [
+                            "", "fly", "--ships", "halcyon", "--runs", "1", "--envs", "SPACE", "--out", folder]):
+                    self.assertEqual(int(fails), record.main())
+        self.assertRegex(said.getvalue(), f"halcyon-space-1.csv.gz.* was flown on code {MODULES[:12]}.*--out")
+
     def test_only_what_is_missing_is_flown_and_the_first_run_of_all_comes_first(self):
         record = load("ship-flight-baseline")
         ships, envs = ("endeavour", "halcyon", "strake"), ("ATMOSPHERE", "SPACE")
@@ -1884,7 +1948,7 @@ class TheCommittedBaseline(unittest.TestCase):
 
 
 class TheCompareCommand(unittest.TestCase):
-    def run_it(self, *documents):
+    def run_it(self, *documents, arguments=(), code=MODULES):
         with tempfile.TemporaryDirectory() as folder:
             paths = []
             for n, document in enumerate(documents):
@@ -1892,9 +1956,29 @@ class TheCompareCommand(unittest.TestCase):
                 path.write_text(document if isinstance(document, str) else json.dumps(document))
                 paths.append(str(path))
             out = io.StringIO()
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-                code = load("ship-flight-compare").main(paths)
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), \
+                    unittest.mock.patch.object(flight, "code_of", lambda root: code, create=True):
+                try:
+                    code = load("ship-flight-compare").main([*arguments, *paths])
+                except SystemExit as bad:
+                    code = bad.code
             return code, out.getvalue()
+
+    def test_a_recording_of_other_code_than_this_checkouts_is_not_judged(self):
+        # Checked: with last week's flights still in the folder `fly` had nothing to fly, and the code that was to be
+        # tested matched without ever having been flown.
+        base = fleet(recording())[0]
+        code, said = self.run_it(base, base, code="e" * 40)
+        self.assertEqual(2, code, said)
+        self.assertRegex(said, f"(?m)^UNUSABLE endeavour was flown on code {MODULES[:12]}, and this checkout is"
+                               f" {'e' * 12}")
+        code, said = self.run_it(base, base, code="e" * 40, arguments=["--any-code"])
+        self.assertEqual(0, code, said)
+        self.assertRegex(said, r"(?m)^MATCH endeavour")
+        code, said = self.run_it(dict(base, modules="f" * 40, commit="1" * 40), base)
+        self.assertEqual(0, code, "the baseline is of older code, which is what it is for: " + said)
+        self.assertRegex(said, f"(?m)^  flown on commit {COMMIT[:9]}, code {MODULES[:12]}; the baseline on commit"
+                               f" {'1' * 9}, code {'f' * 12}$")
 
     def test_it_says_match_or_lists_what_differs(self):
         base = fleet(recording())[0]
