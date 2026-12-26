@@ -421,7 +421,8 @@ final class GroupStep {
             double travel = Reach.travel(pair.one, pair.other, seconds, first);
             if (travel > 0.0) {
                 double most = careful ? CAREFUL_TRAVEL : hard(pair) ? HARD_TRAVEL : TRAVEL;
-                least = Math.min(least, left / Math.ceil(travel / most));
+                // Two that close at 60 m/s go just four times as far in a step: rounding must not say how many parts.
+                least = Math.min(least, left / Math.max(1.0, Math.ceil(travel / most - 1e-9)));
             }
         }
         return least;

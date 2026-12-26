@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.lab;
 
 import dev.voidcraft.engine.EngineRegion;
+import dev.voidcraft.engine.RegionView;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.TickResult;
@@ -11,6 +12,7 @@ import dev.voidcraft.engine.record.CrashRecording;
 import dev.voidcraft.engine.record.RecordedBody;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,23 +76,27 @@ public final class CrashLab {
         int quiet = 0;
         int empty = 0;
         long steps = 0;
-        while (CrashRun.slowest(region.view()) < scene.steps() && !judge.hopeless()
-                && (!stopWhenOver || quiet < QUIET)) {
+        RegionView end = region.view();
+        boolean over = CrashRun.slowest(end) >= scene.steps();
+        while (!judge.hopeless() && !over) {
             TickResult tick = region.tick(script.before(region, ids, steps + 1));
             empty = tick.steps().isEmpty() ? empty + 1 : 0;
             if (empty > EMPTY_TICKS) {
                 throw new IllegalStateException(empty + " ticks in a row took no step after step " + steps);
             }
             ticks.add(tick.work());
-            for (StepResult result : tick.steps()) {
+            // It ends with a step and not with a tick, or a slow run would not end where a fast one does.
+            for (Iterator<StepResult> left = tick.steps().iterator(); left.hasNext() && !over;) {
+                StepResult result = left.next();
                 steps++;
                 recorder.step(result);
                 judge.step(result);
+                end = result.view();
                 quiet = judge.over() && result.changes().isEmpty() ? quiet + 1 : 0;
+                over = stopWhenOver && quiet >= QUIET || CrashRun.slowest(end) >= scene.steps();
             }
         }
-        return new CrashRun(scene, judge.finish(), recorder.finish(), judge.story(), ticks,
-                region.view());
+        return new CrashRun(scene, judge.finish(), recorder.finish(), judge.story(), ticks, end);
     }
 
     /**
