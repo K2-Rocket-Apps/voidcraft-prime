@@ -641,6 +641,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             // Always aboard: her saved position may be in the right dimension and still nowhere near the hull, which
             // has crossed and come back without her.
             place(player, frame.orElseThrow(), arrival.local());
+            crewReturned.placed(player, arrival.ship(), arrival.local());
             note("placed returning crew " + player.getGameProfile().getName() + " aboard ship "
                     + arrival.ship().value() + " in " + frame.orElseThrow().dimension());
             saveArrivals();
