@@ -85,6 +85,13 @@ public abstract class ServerGamePacketListenerGravityMixin {
             to = CrewGravityServerMoves.standing(player).orElse(to);
         }
         teleport.call(to.x, to.y, to.z, yaw, pitch);
+        if (CrewGravityServerMoves.holds(player)) {
+            // The client may answer before the next tick, and vanilla's own pass over the blocks they are in then takes
+            // the way here for a step.
+            player.xOld = player.getX();
+            player.yOld = player.getY();
+            player.zOld = player.getZ();
+        }
     }
 
     @WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE",
