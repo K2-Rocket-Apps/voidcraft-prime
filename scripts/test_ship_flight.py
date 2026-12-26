@@ -1063,6 +1063,12 @@ TOW = "voidcraftdev scenario tow cast at 7000 -60 4000"
 TOW2 = "voidcraftdev scenario tow cast at 5500 -60 4000"
 
 
+# What the server calls the ships it spawns, as the logs of the recordings have it.
+CALLED = {"endeavour": "Endeavour", **{f"endeavour{n}": f"Endeavour {n}" for n in (2, 3, 4, 5)}, "halcyon": "Halcyon",
+          "drone": "Target Drone", **{name: "USS " + name.capitalize() for name in (
+              "strake", "horizon", "bastion", "thessaly", "concordance", "aeternum", "tempest")}}
+
+
 class FakeServer:
     """A server console with simulated ships behind it: time passes only while the recorder sleeps.
 
@@ -1082,9 +1088,16 @@ class FakeServer:
         self.busy, self.until = {}, 0.0  # leg: for how many seconds from it the server is that slow
         self.most = {}  # leg: how many ships can fly it at once before the server is that slow
         self.wrong = None  # what has gone wrong with it
+        self.late, self.built = None, []  # a ship that takes too long to build; what the log says once she stands
+        self.engineers = True  # whether a scenario's log says what its engineers set
 
     def out(self, text):
         self.coming.append(f"[08:10:22] [Server thread/INFO] (Minecraft) {text}")
+
+    def capped(self, asked, scenario, *hulls):
+        for hull in hulls if self.asked == asked and self.engineers else ():
+            self.out(f"[{scenario}] {hull}: engineer set 2 warp cores to their coolable line (450 W a standard core,"
+                     " a supercapital or strategic core its own line) so none overheats (#241, ADR-0174)")
 
     def arrive(self, late):
         self.lines += self.coming[:len(self.coming) - late]
@@ -1122,8 +1135,15 @@ class FakeServer:
         elif said[0] == "forceload":
             pass
         elif said[:3] == ["voidcraftdev", "ship", "spawn"]:
-            self.out(f"[SPAWN] {said[3]} built: {self.laid} blocks, 64 components discovered")
-            self.out(f"[SPAWN] {said[3]} spawned as ship#1 at cell({said[4]}, {said[5]}, {said[6]}): 64 components")
+            called = CALLED[said[3]]
+            lines = [f"[SPAWN] {called} built: {self.laid} blocks, 64 components discovered",
+                     f"[SPAWN] {called} spawned as ship#{2 if self.built else 1} at cell({said[4]}, {said[5]},"
+                     f" {said[6]}): 64 components"]
+            if self.late == said[3]:
+                self.built = lines
+            else:
+                for line in self.built + lines:
+                    self.out(line)
         elif said[:3] == ["voidcraftdev", "scenario", "status"]:
             # Built on the third time of asking, as a real one takes its time.
             self.asked += 1
@@ -1143,11 +1163,11 @@ class FakeServer:
                 self.out(f"Scenario HANGAR (hangar, run 1): {state}, 90 ticks (4.5 s)")
                 return self.out("Ships: Tender=ship#11")
             if self.scenario == "damage-control":
+                self.capped(3, "DAMAGE CONTROL", "Resolute", "Raider")
                 self.out(f"Scenario DAMAGE CONTROL (damage-control, run 1): {state}, 90 ticks (4.5 s)")
                 return self.out("Ships: Resolute=ship#11" + (", Raider=ship#12" if self.asked > 1 else ""))
-            if self.asked == 3 and self.scenario == "tow":
-                self.out(f"[TOW] {self.tower}: engineer set 2 warp cores to their coolable line (450 W a standard core,"
-                         " a supercapital or strategic core its own line) so none overheats (#241, ADR-0174)")
+            if self.scenario in ("tow", "capture"):
+                self.capped(3, self.scenario.upper(), self.tower)
             self.out(f"Scenario TOW (tow, run 1): {state}, 90 ticks (4.5 s)")
             self.out("Ships: USS Cosco=ship#1" if self.scenario == "sandbox"
                      else f"Ships: {self.tower}=ship#11, Drone=ship#12, Corvette=ship#13")
@@ -1211,7 +1231,8 @@ class FakeServer:
             if self.uncopied:
                 return self.out("[SPAWN] FAILED at step copy-settle: Copy of ship#11 holds 2435 blocks but ship#11 held"
                                 " 2436 when she was scanned")
-            if said[3] == "11" and self.scenario == "tow":  # nothing her crew had set: one core is too hot by now
+            if said[3] == "11" and self.scenario == "tow" or self.scenario in ("capture", "damage-control"):
+                # Nothing her crew had set: one core is too hot by now.
                 self.hot, self.blocked, self.ships[0].power = {21: "HOT", 23: "SCRAMMED"}, 2, False
             self.ships[0].vertical = "FINE"
             self.out(f"[SPAWN COPY] Copy of ship#{said[3]} spawned as ship#1 at cell(7000, -58, 4000): 40 components"
@@ -1660,6 +1681,37 @@ class TheRecorder(unittest.TestCase):
         flown, = flight.read_log(server.lines)
         self.assertEqual("FULL", flown.helm["vertical"])
         self.assertEqual(4.0, round(flight.measure(flown)["forward.acceleration"]["value"], 2))
+
+    def test_a_copy_whose_engineers_settings_are_not_known_is_not_flown(self):
+        # Checked: with the engineer's line worded differently the copy flew without a cap on her cores, silently.
+        record = load("ship-flight-baseline")
+        for name in ("tow-tug", "tow-endeavour", "capture-strake", "damage-control-raider"):
+            server = FakeServer([Ship(name)])
+            server.engineers = False
+            with unittest.mock.patch.object(record.time, "sleep", server.sleep), \
+                    unittest.mock.patch.object(record.time, "monotonic", lambda: server.clock):
+                with self.assertRaisesRegex(record.Failed, "nothing says .* warp cores", msg=name):
+                    record.spawn(server, name, "SPACE", 0, 900)
+            self.assertEqual("voidcraftdev scenario stop", server.sent[-1])
+
+    def test_a_ship_built_too_late_is_not_taken_for_the_next_one(self):
+        # Checked: the Endeavour, not built within her 900 s, was recorded as the Halcyon that was asked for after her.
+        record = load("ship-flight-baseline")
+        for late, then in (("endeavour", "halcyon"), ("endeavour", "endeavour2"), ("endeavour2", "endeavour")):
+            server = FakeServer([Ship(late), Ship(then, engine=9)])
+            server.late = late
+            with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+                with self.assertRaisesRegex(record.Failed, f"{late} was not built"):
+                    record.spawn(server, late, "SPACE", 0, 900)
+                self.assertEqual(2, record.spawn(server, then, "SPACE", 1, 900).number, (late, then))
+
+    def test_a_ship_is_known_by_what_the_server_calls_her(self):
+        record = load("ship-flight-baseline")
+        self.assertEqual(set(CALLED), set(record.SHIPS) - set(record.CASTS))
+        for name in CALLED:
+            server = FakeServer([Ship(name)])
+            with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+                self.assertEqual(1, record.spawn(server, name, "SPACE", 0, 900).number)
 
     def test_the_escape_pods_hatch_is_opened_before_she_is_launched(self):
         # Live, the launch was refused, and the recorder waited a quarter of an hour for a pod that never came.
