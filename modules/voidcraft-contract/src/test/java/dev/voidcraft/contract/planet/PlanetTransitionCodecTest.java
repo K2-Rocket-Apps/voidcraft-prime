@@ -6,11 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.planet.PlanetRegion;
+import dev.voidcraft.model.planet.PlanetTransition.Approach;
+import dev.voidcraft.model.planet.PlanetTransition.ApproachStatus;
 import dev.voidcraft.model.planet.PlanetTransition.Intent;
 import dev.voidcraft.model.planet.PlanetTransition.Phase;
 import dev.voidcraft.model.planet.PlanetTransition.Progress;
 import dev.voidcraft.model.planet.PlanetTransition.Refusal;
 import java.util.Arrays;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** Issue #41, ADR-0170 D7: the crew progress record's strict wire form. */
@@ -21,6 +24,7 @@ class PlanetTransitionCodecTest {
     @Test
     void everyPhaseAndRefusalRoundTripsWithinTheBudget() {
         for (Phase phase : Phase.values()) {
+            if (phase == Phase.APPROACHING) { continue; } // carries telemetry: the interception test below
             Refusal refusal = phase == Phase.REFUSED ? Refusal.OBSTRUCTED : Refusal.NONE;
             Progress progress = new Progress(7, EARTH, Intent.ENTER_ORBIT, phase, refusal, 2, 3, 9,
                     PlanetRegion.UPPER_ORBIT, "loading the destination: 3 of 9 chunks");
@@ -47,7 +51,7 @@ class PlanetTransitionCodecTest {
         byte[] good = codec.encode(new Progress(1, EARTH, Intent.ENTER_ORBIT, Phase.QUEUED, Refusal.NONE, 1, 0, 0,
                 PlanetRegion.SPACE, ""));
         byte[] version = good.clone();
-        version[0] = 2;
+        version[0] = 3;
         assertThrows(IllegalArgumentException.class, () -> codec.decode(version));
         assertThrows(IllegalArgumentException.class, () -> codec.decode(Arrays.copyOf(good, good.length - 1)));
         assertThrows(IllegalArgumentException.class, () -> codec.decode(Arrays.copyOf(good, good.length + 1)));
@@ -62,5 +66,26 @@ class PlanetTransitionCodecTest {
         assertThrows(IllegalArgumentException.class, () -> codec.decode(refusedWithoutReason));
         assertThrows(IllegalArgumentException.class, () -> new Progress(1, EARTH, Intent.ENTER_ORBIT, Phase.QUEUED,
                 Refusal.NONE, 1, 5, 4, PlanetRegion.SPACE, ""));
+    }
+
+    @Test
+    void anInterceptionsTelemetryRoundTripsAndAVersionOneRecordStillDecodes() {
+        for (ApproachStatus status : ApproachStatus.values()) {
+            Progress flying = new Progress(4, EARTH, Intent.ENTER_ORBIT, Phase.APPROACHING, Refusal.NONE, 0, 0, 0,
+                    PlanetRegion.SPACE, "intercepting Earth", Optional.of(new Approach(status, 152_345.5, 98.25,
+                            612.0, status == ApproachStatus.NO_SOLUTION ? -1 : 1_234.5, 3.75)));
+            byte[] bytes = codec.encode(flying);
+            assertTrue(bytes.length <= PlanetTransitionCodec.MAX_BYTES);
+            assertEquals(flying, codec.decode(bytes));
+        }
+        Progress plain = new Progress(1, EARTH, Intent.ENTER_ORBIT, Phase.QUEUED, Refusal.NONE, 1, 0, 0,
+                PlanetRegion.SPACE, "");
+        byte[] v2 = codec.encode(plain);
+        // A version 1 record is the version 2 record without its trailing "no approach" byte.
+        byte[] v1 = Arrays.copyOf(v2, v2.length - 1);
+        v1[0] = 1;
+        assertEquals(plain, codec.decode(v1));
+        assertThrows(IllegalArgumentException.class, () -> new Approach(ApproachStatus.INTERCEPTING,
+                Double.NaN, 0, 0, 0, 0));
     }
 }

@@ -14,8 +14,10 @@ import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
 import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
 import dev.voidcraft.client.propulsion.ThrusterTrailHistory;
+import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.ThrusterPlumeDetail;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -27,6 +29,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
@@ -98,9 +101,8 @@ public final class ThrusterPlumeRenderer {
                     shipToWorld.get(), ship.modelAnchor());
             for (ThrusterPlumeEffects.Plume plume : ship.plumes()) {
                 try {
-                    newTrailPoints.add(new ThrusterTrailHistory.Source(
-                            ship.shipId(), ship.modelAnchor(), plume.sample(),
-                            ThrusterPlumeGeometry.nozzleWorld(anchored, plume.sample())));
+                    newTrailPoints.add(trailSource(ship, plume, anchored,
+                            blockOf(ship.modelAnchor(), plume.sample(), context.world())));
                 } catch (IllegalArgumentException collapsed) {
                     // A transient invalid transform creates no history point.
                 }
@@ -187,25 +189,55 @@ public final class ThrusterPlumeRenderer {
             ThrusterPlumeEffects.ShipExhaust ship, ClientLevel level) {
         List<ThrusterPlumeGeometry.Emission> emissions = new ArrayList<>(ship.plumes().size());
         for (ThrusterPlumeEffects.Plume plume : ship.plumes()) {
-            var sample = plume.sample();
-            var anchor = ship.modelAnchor();
-            double x = anchor.x() + sample.position().x();
-            double y = anchor.y() + sample.position().y();
-            double z = anchor.z() + sample.position().z();
-            var palette = ThrusterPlumeStyle.defaultPalette(sample.actuatorClass());
-            if (Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)
-                    && Math.abs(x) <= 30_000_000 && Math.abs(z) <= 30_000_000
-                    && y >= level.getMinBuildHeight() && y < level.getMaxBuildHeight()) {
-                BlockPos rawCell = BlockPos.containing(x, y, z);
-                if (level.hasChunkAt(rawCell)) {
-                    var id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(rawCell).getBlock());
-                    palette = ThrusterFlameMaterial.palette(id.getNamespace(), id.getPath(),
-                            sample.actuatorClass());
-                }
-            }
-            emissions.add(new ThrusterPlumeGeometry.Emission(sample, plume.intensity(), palette));
+            emissions.add(emission(plume, blockOf(ship.modelAnchor(), plume.sample(), level)));
         }
         return emissions;
+    }
+
+    /**
+     * One jet: its colour and where it starts are its nozzle's.
+     *
+     * @param plume what the server says burns
+     * @param block the block it burns in, or null while the client does not have its chunk
+     */
+    static ThrusterPlumeGeometry.Emission emission(ThrusterPlumeEffects.Plume plume, ResourceLocation block) {
+        ActuatorPlumeSample sample = plume.sample();
+        return new ThrusterPlumeGeometry.Emission(sample, plume.intensity(),
+                block == null ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
+                        : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass()),
+                nozzleOffsetMetres(block));
+    }
+
+    /**
+     * Where one jet leaves its wake: at the mouth of its nozzle, as {@link #emission} starts it.
+     *
+     * @throws IllegalArgumentException when the ship's transform has collapsed
+     */
+    static ThrusterTrailHistory.Source trailSource(ThrusterPlumeEffects.ShipExhaust ship,
+            ThrusterPlumeEffects.Plume plume, Matrix4dc anchored, ResourceLocation block) {
+        return new ThrusterTrailHistory.Source(ship.shipId(), ship.modelAnchor(), plume.sample(),
+                ThrusterPlumeGeometry.nozzleWorld(anchored, plume.sample(), nozzleOffsetMetres(block)));
+    }
+
+    /** The block an actuator is, or null while the client does not have its chunk. */
+    private static ResourceLocation blockOf(ModelPoint anchor, ActuatorPlumeSample sample, ClientLevel level) {
+        double x = anchor.x() + sample.position().x();
+        double y = anchor.y() + sample.position().y();
+        double z = anchor.z() + sample.position().z();
+        if (Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)
+                && Math.abs(x) <= 30_000_000 && Math.abs(z) <= 30_000_000
+                && y >= level.getMinBuildHeight() && y < level.getMaxBuildHeight()) {
+            BlockPos rawCell = BlockPos.containing(x, y, z);
+            if (level.hasChunkAt(rawCell)) {
+                return BuiltInRegistries.BLOCK.getKey(level.getBlockState(rawCell).getBlock());
+            }
+        }
+        return null;
+    }
+
+    private static double nozzleOffsetMetres(ResourceLocation block) {
+        return block == null ? ThrusterPlumeStyle.NOZZLE_OFFSET_METRES
+                : ThrusterFlameMaterial.nozzleOffsetMetres(block.getNamespace(), block.getPath());
     }
 
     /**

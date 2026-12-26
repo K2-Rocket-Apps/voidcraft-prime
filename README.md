@@ -9,7 +9,7 @@ armour, removes hull blocks, opens a compartment to vacuum, severs a conduit, de
 thruster, changes the ship's real force and torque envelope, raises local alarms, and gives Damage Control a
 physical repair task. The bridge reports those real failures to the crew.
 
-> **Current status (`develop` at `0abc5438a`, 2026-12-22).** Phases 0–12 are checked complete in the
+> **Current status (`develop` at `cccf5c932`, 2026-12-23).** Phases 0–12 are checked complete in the
 > canonical [`VISION.md`](VISION.md) roadmap. Phase 13's Earth crossing, planet visuals and transfer issues (#39, #40,
 > #41) are closed; Luna and Mars (#870) are still open. `voidcraft:space` is live, with zero gravity, a per-player
 > sky, data-driven content, and moving, crewed ships. Power, propulsion, shields, weapons, sensors, atmosphere,
@@ -19,9 +19,10 @@ physical repair task. The bridge reports those real failures to the crew.
 > Lumen has a powered ship computer, station-checked actions, and local/cloud client models;
 > the Windows real-client harness has run, but human voice use is not yet qualified.
 > A pilot asks to enter or leave orbit from the Helm at Earth, Luna or Mars (#39, #41, #870). The crossing is
-> **staged, not seamless**: the client changes dimension. The Helm's star map plans knowledge-gated routes (#42), and
-> the warp drive (#43) flies their warp legs. Crash **damage is on by default** for ground crashes, rams, scrapes,
-> structural shock, crew effects and kinetic shields. NPC crew and enemy AI are not built.
+> **staged, not seamless**: the ship flies herself onto the orbit (ADR-0181), then the client changes dimension. The
+> Helm's star map plans knowledge-gated routes (#42), and the warp drive (#43) flies their warp legs. Crash **damage
+> is on by default** for ground crashes, rams, scrapes, structural shock, crew effects and kinetic shields. NPC crew
+> and enemy AI are not built.
 >
 > **Valkyrien Skies still moves every ship, and players still need it.** On 2026-12-22 the project decided to replace it
 > with Voidcraft's own ship engine ([ADR-0183](docs/decisions/0183-voidcraft-owns-its-ship-engine.md), #1048). Phase 1 of
@@ -38,16 +39,16 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-Counts are for `develop` at `0abc5438a` plus the ship engine decision: files from the tracked tree, commits from GitHub.
+Counts are for `develop` at `cccf5c932` plus the ship engine decision: files from the tracked tree, commits from GitHub.
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | **1,857** through `0abc5438a` |
-| ADR Markdown files in `docs/decisions/` | **187**; some numbers are used twice |
-| Java files under `modules/` | **3,663 production** (`src/main`) and **1,806 test-source** (`src/test`) |
+| Commits on `develop` | **1,947** through `cccf5c932` |
+| ADR Markdown files in `docs/decisions/` | **188**; some numbers are used twice |
+| Java files under `modules/` | **3,665 production** (`src/main`) and **1,812 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **179** |
-| Tracked files under `scripts/` | **192** |
+| Top-level directories under `verification/` | **180** |
+| Tracked files under `scripts/` | **203** |
 
 | System | State | Evidence |
 |---|---|---|
@@ -526,10 +527,10 @@ publishing the internal release. Full command reference: [`CONTRIBUTING.md`](CON
 - **NPC crew and automation (Phase 15, #45).** The shared task board (#44) exists. Pathfinding on a moving ship
   and an Engineering or Damage Control NPC are not built.
 - **Planets and warp (Phases 13–14, #39–#43).** #39's journalled transfer, planet visuals (#40), navigation (#42:
-  destinations, routes and the Helm star map) and #41's production handoff (requests through the Helm, insertion,
-  passengers, recovery) and the warp drive (#43, which flies a confirmed route's warp legs) are merged. Still open:
-  the rest of Luna and Mars (#870), hulls over 4,096 blocks, and a crossing with no loading screen. The last two are
-  Phase 9 of the ship engine plan.
+  destinations, routes and the Helm star map) and #41's production handoff (requests through the Helm, an orbit
+  entry flown as a physical interception (ADR-0181), passengers, recovery) and the warp drive (#43, which flies a
+  confirmed route's warp legs) are merged. Still open: the rest of Luna and Mars (#870), hulls over 4,096 blocks, and
+  a crossing with no loading screen. The last two are Phase 9 of the ship engine plan.
 - **Public Alpha track (roadmap #335, ADR-0120).** M1, a playable internal multiplayer match, has its runtime,
   sides, arena, seats with boarding and role kits, and results in place. Its exit gate (#320: a multi-client live
   match with NPC crew visible) is still open. M2 (closed alpha) and M3 (public alpha) follow.

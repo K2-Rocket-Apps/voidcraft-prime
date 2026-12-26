@@ -82,10 +82,22 @@ class ServerBugTraceTest {
         assertTrue(trace.nextBatch(OTHER, 3).isEmpty());
     }
 
+    /** The tag and its press are two packets: a tick may end between them. */
     @Test
-    void aTagNotUsedInItsTickAttributesNothing() {
+    void aTagThatCameJustBeforeATickEndedReachesItsPress() {
+        trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 1);
+        trace.action(PILOT, 549);
+        trace.endTick();
+        assertEquals(549, trace.beginButton(PILOT, BugTraceEvent.builder("server.button", 2)));
+        trace.endButton();
+        assertEquals(0, trace.beginButton(PILOT, BugTraceEvent.builder("server.button", 2)));
+    }
+
+    @Test
+    void aTagNotUsedByTheEndOfTheNextTickAttributesNothing() {
         trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 1);
         trace.action(PILOT, 5);
+        trace.endTick();
         trace.endTick();
         assertEquals(0, trace.beginButton(PILOT, BugTraceEvent.builder("server.button", 2)));
         trace.endButton();
