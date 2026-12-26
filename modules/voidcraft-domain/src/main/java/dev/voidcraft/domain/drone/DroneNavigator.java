@@ -502,6 +502,13 @@ public final class DroneNavigator {
         for (int[] face : FACES) {
             candidates.add(containing.offset(face[0], face[1], face[2]));
         }
+        // A hold flush with two reservations is off the lattice twice: only a corner cell clears both.
+        for (int corner = 0; corner < 27; corner++) {
+            int dx = corner / 9 - 1, dy = corner / 3 % 3 - 1, dz = corner % 3 - 1;
+            if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 1) {
+                candidates.add(containing.offset(dx, dy, dz));
+            }
+        }
         Clearance unavailable = Clearance.BLOCKED;
         for (BlockCell candidate : candidates) {
             ModelPoint first = request.position(candidate);
