@@ -107,6 +107,7 @@ class ShipPairCrashTest {
         String[] names = pair.split(" ");
         CrashRun run = CrashLab.runBothWays(Approach.seeded(Crashes.ship(names[0]), Crashes.ship(names[1]), SPEED, SEED,
                 Crashes.TODAY));
+        System.out.println(pair + ": " + run.pieces());
         Crashes.accepted(run);
         assertEquals(0, run.report().marked(), run.report()::text);
     }
