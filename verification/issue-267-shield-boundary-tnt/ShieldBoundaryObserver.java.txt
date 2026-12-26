@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldBoundaryRenderProbe;
 import java.io.IOException;
@@ -15,6 +16,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,6 +51,17 @@ public final class ShieldBoundaryObserver {
     /** The ripple lives about 1.5 s; the last frame that surely still shows it is one drawn by this age. */
     private static final long LIVE_RIPPLE_MILLIS = 1_200L;
     private static final long LIVE_TIMEOUT_MILLIS = 20_000L;
+    /** A capture armed by {@code capture-finished}: taken once the client has drawn all there is to see. */
+    private static String finishedCapture;
+    private static long finishedDeadlineMillis;
+    private static long finishedSinceMillis;
+    private static int finishedPicture;
+    /** How long the picture must have stood still, with the ship in it and nothing left to draw. */
+    private static final long FINISHED_STILL_MILLIS = 2_000L;
+    private static final long FINISHED_TIMEOUT_MILLIS = 50_000L;
+    private static final double AIM_REACH = 128.0;
+    /** Ship blocks stand in the shipyard, tens of millions of blocks out, whatever the ship's place in the world. */
+    private static final int SHIPYARD = 1_000_000;
 
     private ShieldBoundaryObserver() {
     }
@@ -92,7 +108,57 @@ public final class ShieldBoundaryObserver {
             }
             highestExecuted = sequence;
         }
+        pollFinishedCapture(client);
         pollLiveCapture(client);
+    }
+
+    /**
+     * Takes the armed capture once the view is finished: the ship is under the aim point, the renderer has no section
+     * left to build, and the picture has not changed for {@link #FINISHED_STILL_MILLIS}. A fixed two seconds after
+     * the camera was placed photographed a slow CI client before it had drawn the ship and most of the ground. A view
+     * never finished is captured at the deadline anyway and said so, and the pixel oracle then refuses it.
+     */
+    private static void pollFinishedCapture(Minecraft client) {
+        if (finishedCapture == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        int picture = picture(client);
+        if (!shipUnderAim(client) || !client.levelRenderer.hasRenderedAllChunks() || picture != finishedPicture) {
+            finishedPicture = picture;
+            finishedSinceMillis = now;
+        }
+        boolean finished = now - finishedSinceMillis >= FINISHED_STILL_MILLIS;
+        if (finished || now >= finishedDeadlineMillis) {
+            String name = finishedCapture;
+            finishedCapture = null;
+            LOGGER.info("{} FINISHED-CAPTURE {} still for {} ms ship={}{}", TAG, name, now - finishedSinceMillis,
+                    shipUnderAim(client), finished ? "" : " (TIMED OUT)");
+            capture(client, name);
+        }
+    }
+
+    private static boolean shipUnderAim(Minecraft client) {
+        var view = client.gameRenderer.getMainCamera();
+        Vec3 from = view.getPosition();
+        Vec3 to = from.add(new Vec3(view.getLookVector()).scale(AIM_REACH));
+        BlockHitResult hit = client.level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, client.player));
+        return hit.getType() == HitResult.Type.BLOCK && (Math.abs(hit.getBlockPos().getX()) > SHIPYARD
+                || Math.abs(hit.getBlockPos().getZ()) > SHIPYARD);
+    }
+
+    /** A sum over every sixteenth pixel each way of the framebuffer, equal for two frames that look the same. */
+    private static int picture(Minecraft client) {
+        try (NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget())) {
+            int sum = 1;
+            for (int y = 0; y < image.getHeight(); y += 16) {
+                for (int x = 0; x < image.getWidth(); x += 16) {
+                    sum = 31 * sum + (image.getPixelRGBA(x, y) & 0xF0F0F0);
+                }
+            }
+            return sum;
+        }
     }
 
     /**
@@ -151,6 +217,11 @@ public final class ShieldBoundaryObserver {
         switch (parts[1]) {
             case "camera" -> camera(client, parts);
             case "capture" -> capture(client, parts[2]);
+            case "capture-finished" -> {
+                finishedCapture = parts[2];
+                finishedSinceMillis = System.currentTimeMillis();
+                finishedDeadlineMillis = finishedSinceMillis + FINISHED_TIMEOUT_MILLIS;
+            }
             case "capture-live" -> {
                 liveCapture = parts[2];
                 liveFlareBaseline = ShieldBoundaryRenderProbe.flareDraws();
