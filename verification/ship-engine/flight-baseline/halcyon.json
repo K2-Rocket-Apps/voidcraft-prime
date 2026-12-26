@@ -262,17 +262,17 @@
     "up.acceleration": {
      "unit": "m/s^2",
      "values": [
-      2.190276,
-      2.134583,
-      2.122363,
-      2.091983,
-      2.208111
+      4.846043,
+      4.852444,
+      4.790969,
+      4.840773,
+      4.825051
      ],
-     "mean": 2.149463,
-     "spread": 0.116128,
-     "fleet_scatter": 0.022657109,
+     "mean": 4.831056,
+     "spread": 0.061475,
+     "fleet_scatter": 0.005369231,
      "fleet_freedom": 10,
-     "tolerance": 0.222118
+     "tolerance": 0.118773
     },
     "up.speed": {
      "unit": "m/s",
@@ -337,17 +337,17 @@
     "down.acceleration": {
      "unit": "m/s^2",
      "values": [
-      2.093095,
-      2.136801,
-      2.198305,
-      2.193558,
-      2.167655
+      4.839103,
+      4.828824,
+      4.803339,
+      4.808515,
+      4.751168
      ],
-     "mean": 2.157883,
-     "spread": 0.10521,
-     "fleet_scatter": 0.016723242,
+     "mean": 4.80619,
+     "spread": 0.087935,
+     "fleet_scatter": 0.008315305,
      "fleet_freedom": 10,
-     "tolerance": 0.199483
+     "tolerance": 0.182455
     },
     "down.speed": {
      "unit": "m/s",
@@ -1670,17 +1670,17 @@
     "up.acceleration": {
      "unit": "m/s^2",
      "values": [
-      2.325419,
-      2.264955,
-      2.239564,
-      2.350537,
-      2.34635
+      4.908941,
+      4.946738,
+      4.866207,
+      4.916007,
+      4.876968
      ],
-     "mean": 2.305365,
-     "spread": 0.110973,
-     "fleet_scatter": 0.013853724,
+     "mean": 4.902972,
+     "spread": 0.080531,
+     "fleet_scatter": 0.006641901,
      "fleet_freedom": 10,
-     "tolerance": 0.228983
+     "tolerance": 0.148857
     },
     "up.speed": {
      "unit": "m/s",
@@ -1745,17 +1745,17 @@
     "down.acceleration": {
      "unit": "m/s^2",
      "values": [
-      2.232722,
-      2.270969,
-      2.334328,
-      2.329512,
-      2.299441
+      4.903825,
+      4.903074,
+      4.875142,
+      4.883399,
+      4.825365
      ],
-     "mean": 2.293394,
-     "spread": 0.101606,
-     "fleet_scatter": 0.011055397,
+     "mean": 4.878161,
+     "spread": 0.07846,
+     "fleet_scatter": 0.006825252,
      "fleet_freedom": 10,
-     "tolerance": 0.19364
+     "tolerance": 0.15217
     },
     "down.speed": {
      "unit": "m/s",

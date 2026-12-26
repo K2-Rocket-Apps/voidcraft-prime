@@ -599,14 +599,17 @@ def _flying(flight, legs, seconds):
         if not level[name]:
             continue
         speeds = speeds_of(name, axis, sign)
-        delay = _delay(speeds, _steepest(speeds, seconds[name]))
+        strongest = _steepest(speeds, seconds[name])
+        delay = _delay(speeds, strongest)
         if delay is not None:
             delays.append(delay)
         if name == "forward_again":
             continue
         if delay is not None:
             found[name + ".delay"] = delay
-        found[name + ".acceleration"] = _slope([(t, v) for t, v in speeds if ONSET <= t <= ONSET + FIT])
+        # Up and Down reach the speed they are held to before the 3 s are over.
+        found[name + ".acceleration"] = strongest if axis == "up" else _slope(
+            [(t, v) for t, v in speeds if ONSET <= t <= ONSET + FIT])
         found[name + ".speed"] = _at(speeds, seconds[name])
         for what, degrees in _off_course(legs[name], seconds[name], axis, found[name + ".speed"] - speeds[0][1]):
             found[f"{name}.{what}"] = degrees

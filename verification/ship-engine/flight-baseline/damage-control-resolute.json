@@ -233,7 +233,7 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.013853724,
+     "fleet_scatter": 0.006641901,
      "fleet_freedom": 10,
      "tolerance": 0.001
     },
@@ -281,7 +281,7 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.011055397,
+     "fleet_scatter": 0.006825252,
      "fleet_freedom": 10,
      "tolerance": 0.001
     },

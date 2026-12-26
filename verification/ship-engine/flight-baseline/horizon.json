@@ -226,14 +226,14 @@
     "up.acceleration": {
      "unit": "m/s^2",
      "values": [
-      2.782744,
-      2.771299
+      2.826265,
+      2.810655
      ],
-     "mean": 2.777022,
-     "spread": 0.011445,
-     "fleet_scatter": 0.013853724,
+     "mean": 2.81846,
+     "spread": 0.01561,
+     "fleet_scatter": 0.006641901,
      "fleet_freedom": 10,
-     "tolerance": 0.277189
+     "tolerance": 0.135389
     },
     "up.speed": {
      "unit": "m/s",
@@ -286,14 +286,14 @@
     "down.acceleration": {
      "unit": "m/s^2",
      "values": [
-      2.343824,
-      2.351519
+      2.365224,
+      2.372148
      ],
-     "mean": 2.347672,
-     "spread": 0.007695,
-     "fleet_scatter": 0.011055397,
+     "mean": 2.368686,
+     "spread": 0.006924,
+     "fleet_scatter": 0.006825252,
      "fleet_freedom": 10,
-     "tolerance": 0.187325
+     "tolerance": 0.117061
     },
     "down.speed": {
      "unit": "m/s",
