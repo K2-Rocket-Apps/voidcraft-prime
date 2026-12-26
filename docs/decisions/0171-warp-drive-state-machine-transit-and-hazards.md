@@ -428,7 +428,8 @@ owner approved is `verification/warp-visuals/prototype/index.html`; the game is 
   is put back. The bore's own picture is freed two seconds after its last use, between two frames: freeing one in the
   middle of a frame leaves the game drawing into no window. Nobody has measured it on a graphics card yet.
 - **The strip keeps clear.** On a small window the strip at the top was printed over the ship's alerts. `WarpStripPlace`
-  moves it left of them, and under them when the contact picture has the left side.
+  moves it left of them, and under them when the contact picture has the left side. The panel of an orbit entry
+  ([ADR-0181](0181-physical-planetary-approach.md)), which is ordered while the drive still cools, stands under the strip.
 - **The switches stay.** `-Dvoidcraft.warp.tunnel=off` turns the bore, its light, the shake and the kick off and leaves
   the strip and the sounds; `-Dvoidcraft.warp.visuals=off` turns off everything that is drawn.
   `-Dvoidcraft.warp.sky=plain` draws the shader-pack version without a pack, to look at it.

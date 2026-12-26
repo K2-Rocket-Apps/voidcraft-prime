@@ -54,6 +54,8 @@ public final class WarpClient {
     private static final WarpVisuals VISUALS = new WarpVisuals();
     private static final WarpClock CLOCK = new WarpClock();
     private static final WarpConductor CONDUCTOR = new WarpConductor();
+    /** Where the strip was last drawn, with what is written under it. */
+    private static WarpStripPlace.Box stripDrawn = WarpStripPlace.Box.NOTHING;
     /** What the light map is being written from: read once at its first texel, not 256 times. */
     private static WarpConductor.Frame lightFrame = new WarpConductor.Frame();
     private static final WarpConductor.Frame NOTHING = new WarpConductor.Frame();
@@ -289,7 +291,13 @@ public final class WarpClient {
                 Minecraft.getInstance().options.fovEffectScale().get()) : degrees;
     }
 
+    /** @return where the warp strip was last drawn, with what is written under it */
+    public static WarpStripPlace.Box stripDrawn() {
+        return stripDrawn;
+    }
+
     private static void renderHud(GuiGraphics graphics, float partialTick) {
+        stripDrawn = WarpStripPlace.Box.NOTHING;
         Minecraft minecraft = Minecraft.getInstance();
         // The warp panel shows the same record in full: the strip would only repeat it above the panel.
         if (!VISUALS_ON || minecraft.options.hideGui || minecraft.screen instanceof WarpPanelScreen) {
@@ -337,5 +345,6 @@ public final class WarpClient {
             graphics.drawCenteredString(minecraft.font, "✕ " + check.check().text(), centreX, row, 0xFFFF9A8A);
             row += line + 1;
         }
+        stripDrawn = new WarpStripPlace.Box(left - 8, y - 4, left + barWidth + 8, failing.isEmpty() ? bottom : row);
     }
 }

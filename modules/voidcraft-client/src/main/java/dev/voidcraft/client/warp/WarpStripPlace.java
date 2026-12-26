@@ -30,7 +30,9 @@ public final class WarpStripPlace {
      * @return the panel's top edge
      */
     public static int clearOf(Box strip, Box panel) {
-        return panel.top();
+        boolean apart = strip.right() <= panel.left() || strip.left() >= panel.right()
+                || strip.bottom() <= panel.top() || strip.top() >= panel.bottom();
+        return apart ? panel.top() : strip.bottom() + GAP;
     }
 
     /**
