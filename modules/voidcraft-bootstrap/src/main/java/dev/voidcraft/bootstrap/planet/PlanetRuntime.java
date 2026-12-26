@@ -1059,6 +1059,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             endApproach(flown, Phase.REFUSED, Refusal.SHIP_DESTROYED, "she was destroyed during the approach");
             return;
         }
+        Optional<String> warping = compatibility.blocking(PlanetCompatibility.WARP, ship);
+        if (warping.isPresent()) {
+            endApproach(flown, Phase.CANCELLED, Refusal.NONE, warping.orElseThrow());
+            return;
+        }
         Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
         Optional<dev.voidcraft.model.ship.ShipKinematics> motion = handle.filter(h -> ships.directory().stateOf(ship)
                 .value().filter(ShipLifecycleState.ACTIVE::equals).isPresent())
@@ -1232,6 +1237,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
 
     private boolean begin(ShipHandle handle, Direction direction, PlanetBinding binding) {
         if (transfer != null || allocationToken != 0) { return false; }
+        Optional<String> warping = compatibility.blocking(PlanetCompatibility.WARP, handle.ship());
+        if (warping.isPresent()) {
+            note("planet transfer not admitted for ship " + handle.ship().value() + ": " + warping.orElseThrow());
+            return false;
+        }
         JournalState current = journal.snapshot();
         JournalState next;
         try {

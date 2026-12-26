@@ -79,6 +79,12 @@ public final class TransferCompatibility {
         return List.copyOf(out);
     }
 
+    /** What one participant blocks her crossing with now; empty also when nobody registered under the name. */
+    public Optional<String> blocking(String participant, ShipKey ship) {
+        return report(ship).stream().filter(line -> line.participant().equals(participant))
+                .flatMap(line -> line.blocking().stream()).findFirst();
+    }
+
     /** The blocking lines only, as {@code name: reason}. */
     public List<String> blockers(ShipKey ship) {
         List<String> out = new ArrayList<>();

@@ -503,6 +503,15 @@ public final class WarpMachine {
                         "Emergency warp lost in the spin-up: " + lost.text() + ". The field vented."))), lost);
             }
         }
+        if (!record.emergency() && !facts.inSpace() && tick - record.sinceTick() < tuning.spinUpTicks()) {
+            // A jump starts in space. Whatever took her out of it in the spin-up, the corridor's coordinates name a
+            // place far off on the world she is in now.
+            WarpRecord.Builder b = record.edit().to(State.COOLDOWN, tick);
+            b.confirmed = false;
+            b.refusal = Refusal.NOT_IN_SPACE;
+            return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.Alert("Warp lost in the spin-up: "
+                    + Refusal.NOT_IN_SPACE.text() + ". The field vented.")));
+        }
         // Named on every tick from the end of the spin-up until she has departed, so one tick the drive was not
         // stepped on is not a spin-up stuck for ever; the runtime queues the move once (Issue #43 review).
         if (tick - record.sinceTick() >= tuning.spinUpTicks()) {
