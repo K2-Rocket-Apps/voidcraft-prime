@@ -163,6 +163,10 @@ def code_of(root):
     return hashlib.sha1(listed).hexdigest()
 
 
+UNSTEADY = 3.0       # times the scatter of all the others that one ship's must be to be her own doing
+STEADY_SHIPS = 5     # that are left at least to say what is usual
+
+
 class BadRecording(Exception):
     """The evidence cannot be used, and why."""
 
@@ -886,13 +890,25 @@ def pool_tolerances(recordings, others=()):
     A ship that does not keep level never flies the same way twice, which is hers and not the recorder's: she counts
     only for what no other ship does, and for a ship like her that was flown only once, where hers is wider. Few of
     them are flown twice, so how sure the spread is still rests on the ships that keep level.
+    A ship that scatters far more than nearly all the others in one number does so by herself, and gives them no room.
+    A ship whose own repeats lie as close as theirs is held to what those others need. One flown once, or one of the
+    few that scatter, is given everybody's.
 
     :param others: recordings whose repeats count as well, and which are left as they are
     :raises BadRecording: when a ship was flown once and nobody's repeats say how much one of her numbers scatters
     """
-    def pooled(name, group):
-        return math.sqrt(sum((len(values) - 1) * _scatter(name, values) ** 2 for _, values in group)
-                         / sum(len(values) - 1 for _, values in group))
+    def spread(own):
+        return math.sqrt(sum(freedom * scatter ** 2 for scatter, freedom, _ in own) / sum(each[1] for each in own))
+
+    @functools.lru_cache(maxsize=None)
+    def pooled(env, name, level):
+        """The scatter of everybody, that of the steady ones, and how many independent repeats each rests on."""
+        own = sorted((_scatter(name, values), len(values) - 1, tuple(boots))
+                     for boots, values in (groups if level else wild)[env, name])
+        everybody = spread(own), _freedom(boots for _, _, boots in own)
+        while len([each for each in own if each[1]]) > STEADY_SHIPS and own[-1][0] > UNSTEADY * spread(own[:-1]):
+            own.pop()
+        return everybody, (spread(own), _freedom(boots for _, _, boots in own))
 
     groups, wild = collections.defaultdict(list), collections.defaultdict(list)
     for made in (*recordings, *others):
@@ -902,15 +918,18 @@ def pool_tolerances(recordings, others=()):
     for made in recordings:
         for env, here in made["environments"].items():
             for name, m in here["measurements"].items():
-                kinds = [kind for kind in (groups[env, name], wild[env, name])
+                kinds = [level for level, kind in ((True, groups[env, name]), (False, wild[env, name]))
                          if any(len(values) > 1 for _, values in kind)]
                 if not kinds:
                     raise BadRecording(f"{made['ship']} in {env}: 1 repeat, not at least 2, and no other ship says how"
                                        f" much {name} scatters")
                 alone = len(m["values"]) == 1 and not keeps_level(here)
-                scatter = max(pooled(name, kind) for kind in (kinds if alone else kinds[:1]))
-                here["measurements"][name] = _summary(name, m["values"], round(scatter, 9),
-                                                      _freedom(boots for boots, _ in kinds[0]))
+                (scatter, freedom), steady = pooled(env, name, kinds[0])
+                if len(m["values"]) > 1 and _scatter(name, m["values"]) <= UNSTEADY * steady[0]:
+                    scatter, freedom = steady
+                elif alone:
+                    scatter = max(pooled(env, name, kind)[0][0] for kind in kinds)
+                here["measurements"][name] = _summary(name, m["values"], round(scatter, 9), freedom)
 
 
 def check(made):
