@@ -16,6 +16,7 @@ import json
 import math
 import re
 import statistics
+import subprocess
 
 FORMAT = "voidcraft.ship-flight/1"
 ENVIRONMENTS = {"ATMOSPHERE": "overworld", "SPACE": "space"}
@@ -134,6 +135,27 @@ ABSOLUTE = ({name for name, kind in MEASURES.items() if kind in ("delay", "cours
 # How often one number of a ship that did not change may be called different. A whole fleet is about 3,000 numbers, so
 # this is one false alarm in ten comparisons of all of it.
 CHANCE = 3e-5
+
+
+# What decides how a ship flies: the mod, and which Valkyrien Skies it is built against.
+FLOWN = ("modules", "gradle.lockfile", "gradle.properties")
+# Code between which nothing changed that a ship flies by, so flights on any of it are repeats of each other: today's
+# engine as this baseline was first flown (as a bare tree of modules/), after the merge of 26 December, and as the later
+# flights were flown. The first three are trees of modules/, from before the other files counted. Read `git diff` before
+# adding to it; a new engine never belongs here.
+SAME_CODE = frozenset((
+    "74a55050709068a0b6f704e2886d8df1c062e14d", "7bef9214830e52934f4abd252d8bce85fa858b82",
+    "b6538647a1fa445a53b539084185ba3a333c32f9", "099331c4dfc4c1e9c121952250cc1769ff975b65"))
+
+
+def same_code(one, other):
+    return one == other or {one, other} <= SAME_CODE
+
+
+def code_of(root):
+    """A name for the code a checkout's commit builds. The branch, the documents and these scripts have no part in it."""
+    listed = subprocess.run(["git", "ls-tree", "HEAD", "--", *FLOWN], cwd=root, check=True, capture_output=True).stdout
+    return hashlib.sha1(listed).hexdigest()
 
 
 class BadRecording(Exception):
@@ -799,7 +821,7 @@ def recording(ship, flights, sources=(), least=2):
     :param least: how many flights in each environment are enough. With one there is no scatter, and nothing may be
         done with the recording before `pool_tolerances` gave her the others'
     """
-    if len({flight.modules for flight in flights}) != 1:
+    if not all(same_code(flights[0].modules, flight.modules) for flight in flights):
         raise BadRecording(f"{ship} was flown on different code: {sorted({f.modules for f in flights})}")
     made = {"format": FORMAT, "ship": ship, "commit": flights[-1].commit, "modules": flights[-1].modules,
             "programme": programme_digest(), "flights": list(sources), "environments": {}}

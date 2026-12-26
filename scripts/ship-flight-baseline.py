@@ -560,12 +560,25 @@ def fly(server, subjects, run, commit, modules):
 
 
 def code():
-    """What is being flown: the commit, and the tree of the modules, which is the same whatever the branch is called."""
+    """What is being flown: the commit, and the name of the code it builds."""
     def git(*arguments):
         return subprocess.run(["git", *arguments], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
-    if git("status", "--porcelain", "--", "modules", "build.gradle", "gradle"):
+    if git("status", "--porcelain", "--", *flight.FLOWN, "build.gradle", "settings.gradle", "gradle"):
         raise Failed("the mod has uncommitted changes, so no commit names what would be flown")
-    return git("rev-parse", "HEAD"), git("rev-parse", "HEAD:modules")
+    return git("rev-parse", "HEAD"), flight.code_of(ROOT)
+
+
+def beside(out, ships):
+    """
+    :raises Failed: when flights of other code are kept there, beside which nothing new belongs
+    """
+    kept = [path for ship in ships for path in sorted((out / "raw").glob(f"{ship}-*-*.csv.gz"))]
+    now = code()[1] if kept else None
+    for path in kept:
+        flown = flight.read_raw(path)
+        if flown.ship in ships and not flight.same_code(flown.modules, now):
+            raise Failed(f"{path} was flown on code {flown.modules[:12]}, and this checkout is {now[:12]}: give the new"
+                         " flights a folder of their own with --out")
 
 
 def boot(wanted, run, heap, log):
@@ -726,6 +739,7 @@ def main():
         if options.what == "table":
             print(table(recordings(options.out)))
             return 0
+        beside(options.out, options.ships)
         boots = missing(options.out, options.ships, options.envs, options.runs, options.together)
         refused = []
         for run, wanted in boots[:options.boots or None]:

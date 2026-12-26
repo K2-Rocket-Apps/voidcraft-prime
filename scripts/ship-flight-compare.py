@@ -4,13 +4,15 @@
     python3 scripts/ship-flight-compare.py <baseline.json> <recording.json>
     python3 scripts/ship-flight-compare.py <baseline folder> <recording folder>
 
-Exits 0 when every ship matches, 1 when any differs, and 2 when a recording cannot be read or is missing, or when the
-baseline has a ship in only one dimension.
+Exits 0 when every ship matches, 1 when any differs, and 2 when a recording cannot be read or is missing, when it was
+flown on other code than this checkout's commit, or when the baseline has a ship in only one dimension.
 """
+import argparse
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 import ship_flight as flight  # noqa: E402
 
 
@@ -24,18 +26,25 @@ def pairs(base, other):
 
 
 def main(arguments):
-    if len(arguments) != 2:
-        print(__doc__, file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("baseline", type=pathlib.Path)
+    parser.add_argument("recording", type=pathlib.Path)
+    parser.add_argument("--any-code", action="store_true", help="judge a recording of other code than this checkout's")
+    options = parser.parse_args(arguments)
     worst = 0
     try:
-        for base, other in pairs(*map(pathlib.Path, arguments)):
+        here = None if options.any_code else flight.code_of(ROOT)
+        for base, other in pairs(options.baseline, options.recording):
             try:
                 ours = flight.load(base)
                 for env in flight.ENVIRONMENTS.values():
                     if env not in ours["environments"]:
                         raise flight.BadRecording(f"{ours['ship']} was not recorded in {env}, so she cannot be judged")
                 theirs = flight.load(other)
+                if here and not flight.same_code(theirs["modules"], here):
+                    raise flight.BadRecording(
+                        f"{theirs['ship']} was flown on code {theirs['modules'][:12]}, and this checkout is {here[:12]}:"
+                        " fly her again, or say --any-code")
                 found = flight.compare(ours, theirs)
             except flight.BadRecording as bad:
                 print(f"UNUSABLE {bad}")
@@ -56,6 +65,8 @@ def main(arguments):
                 vague = [" ".join(each) for each in flight.too_scattered(ours)]
                 print(f"MATCH {ours['ship']}: {count} measurements"
                       + (f", {len(vague)} too scattered to tell: {', '.join(vague)}" if vague else "") + once)
+            sides = [f"on commit {made['commit'][:9]}, code {made['modules'][:12]}" for made in (theirs, ours)]
+            print(f"  flown {sides[0]}; the baseline {sides[1]}")
     except flight.BadRecording as bad:
         print(f"UNUSABLE {bad}")
         return 2
