@@ -27,7 +27,7 @@ public final class HullSums {
     public static final int SHEAR = 5;
     public static final int TEAR = 6;
     public static final int JOINTS = 7;
-    /** A part of a ship has to have one in so many of the weight she had when she was whole, or it is no half of her. */
+    /** A part of a ship has to have one in so many of the weight she had when she was whole, or it is no half. */
     private static final int PARTS = 4;
     /** One kilogram in the units the weights are kept in. */
     public static final double KILOGRAM = 16.0;

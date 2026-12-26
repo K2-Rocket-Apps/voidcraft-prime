@@ -41,7 +41,7 @@ class RememberedFieldsTest {
         keeps(WorkShares.Account.class, "owed", "toWrite", "changed", "calm");
         keeps(Stands.class, "under");
         keeps(ContactBook.class, "live", "counts");
-        keeps(LiveContact.class, "id", "answer", "quiet", "firstGave", "secondGave", "hooks", "wrecks", "calm",
+        keeps(LiveContact.class, "id", "answer", "quiet", "firstGave", "secondGave", "hit", "hooks", "wrecks", "calm",
                 "waiting", "crowded");
         // Seen is empty at the end of a step.
         keeps(Marks.class, "marks", "driven", "seen");
@@ -61,6 +61,7 @@ class RememberedFieldsTest {
         // The grid holds material, wear and depth of each cell. Planes, cellCount, sums, hull and mass follow from it.
         keeps(EngineBody.class, "id", "kind", "table", "owner", "grid", "gridX", "gridY", "gridZ", "sizeX", "sizeY",
                 "sizeZ", "planes", "loads", "given", "motion", "activity", "coast", "calmSteps", "crept",
-                "finishedSteps", "feet", "left", "cellCount", "sums", "mass", "hull");
+                "finishedSteps", "feet", "left", "cellCount", "sums", "mass", "hull",
+                "whole", "overloads");
     }
 }

@@ -207,11 +207,16 @@ final class GroupStep {
         pairs.forEach(Hooks::check);
         makeWay();
         boolean first = true;
+        double lasted = 0.0;
         for (int parts = 0; left > 0.0 && !full && parts < MOST_PARTS; parts++) {
+            if (parts > 0) {
+                strain(lasted);
+            }
             double share = Math.min(left, share(left, first));
             // The last part takes all that is left, so that the parts always add up to the whole step.
             share = left - share < 1e-9 ? left : share;
-            part(share * RegionConfig.STEP, first);
+            lasted = share * RegionConfig.STEP;
+            part(lasted, first);
             left -= share;
             first = false;
             drop();
@@ -229,6 +234,7 @@ final class GroupStep {
         if (tooMany) {
             return false;
         }
+        strain(lasted);
         shieldsUp();
         feetOut();
         endMarks();
@@ -237,6 +243,65 @@ final class GroupStep {
         rest();
         report(motionBefore, momentumBefore);
         return true;
+    }
+
+    /** Looks what the pushes of a while did to the planes across the hulls that a hit may snap. */
+    private void strain(double time) {
+        for (Mover mover : movers) {
+            if (!mover.still && !mover.gone && !(mover.strains.isEmpty() && mover.body.overloads().isEmpty())) {
+                Touching pays = pays(mover);
+                double hit = pays == null ? 0.0 : pays.contact.hit;
+                // Most knocks can not pay for the weakest plane. Then nobody has to look at the others.
+                mover.body.overloads(hit > materials.leastTear
+                        && hit >= config.snapWork() * mover.body.weakestPlane()
+                        ? new Snapping(mover.body, config.snapWork()).pass(mover.strains, time, hit) : List.of());
+            }
+            mover.strains.clear();
+        }
+    }
+
+    /** The contact whose hit has most left to snap a body with, or null. Hits do not add up. */
+    private Touching pays(Mover mover) {
+        Touching pays = null;
+        for (Touching pair : pairs) {
+            if ((pair.one == mover || pair.other == mover) && pair.snaps(mover)
+                    && (pays == null || pair.contact.hit > pays.contact.hit)) {
+                pays = pair;
+            }
+        }
+        return pays;
+    }
+
+    /** What two have against each other now is the most that is left of their hit. */
+    private void hits() {
+        for (Touching pair : pairs) {
+            if (pair.contact != null && pair.contact.hit > 0.0) {
+                pair.contact.hit = Math.min(pair.contact.hit, Mover.left(pair.one, pair.other));
+            }
+        }
+    }
+
+    /**
+     * Snaps a hull across the plane that has most beyond what it takes, when there is one. The hit pays for the joints
+     * of it: that comes off all of the motion the two have against each other. Nobody is pushed by the rest: every
+     * block goes on at the speed it has then.
+     */
+    private void snap(Mover mover) {
+        Touching pays = mover.still || mover.gone || mover.body.overloads().isEmpty() ? null : pays(mover);
+        Snapping.Cut cut = pays == null ? null
+                : new Snapping(mover.body, config.snapWork()).weakest(pays.contact.hit);
+        if (cut == null) {
+            return;
+        }
+        Mover.Blow blow = Mover.brake(pays.one, pays.other, cut.joules());
+        if (pays.one.still) {
+            notes.away = notes.away.plus(blow.push());
+        } else if (pays.other.still) {
+            notes.away = notes.away.minus(blow.push());
+        }
+        notes.spend(EnergyLine.TEARING, blow.joules());
+        breakup.snap(mover, cut, pays.against(mover).id());
+        hits();
     }
 
     /** How many more blocks this step may take off. */
@@ -302,7 +367,7 @@ final class GroupStep {
             return;
         }
         double wear = 1.0 - 1e-6;
-        carry(owner, x, y, z, wear - owner.cells.wearAt(x, y, z), breaker);
+        carry(pair, owner, x, y, z, wear - owner.cells.wearAt(x, y, z), breaker);
         damage(pair, owner, x, y, z, wear, depth);
         pair.contact.waiting.add(new LiveContact.Waiting(owner == pair.first(), new BlockCell(x, y, z), cause,
                 breakerRow));
@@ -369,7 +434,9 @@ final class GroupStep {
         for (Touching pair : pairs) {
             made = pair.contact == null ? made : Math.max(made, pair.contact.wrecks);
         }
+        hits();
         breakup = new Breakup(step, config, movers, made);
+        movers.forEach(this::snap);
         changes.addAll(breakup.debris);
         for (Breakup.Loose crumb : breakup.crumbs) {
             crumb.cells().forEach(cell -> Hooks.lost(pairs, crumb.parent(), cell));
@@ -384,7 +451,7 @@ final class GroupStep {
         blocks += breakup.lost;
         notes.spend(EnergyLine.DEBRIS, breakup.joules);
         notes.away = notes.away.plus(breakup.momentum);
-        boolean calm = notes.lost.isEmpty();
+        boolean calm = notes.lost.isEmpty() && breakup.pieces.isEmpty();
         for (Touching pair : pairs) {
             if (pair.contact != null) {
                 pair.contact.crash(made + breakup.pieces.size(), calm);
@@ -630,6 +697,7 @@ final class GroupStep {
 
     private void begin(Touching pair, Patches.Begin begin) {
         pair.contact = new LiveContact(book.next(pair.one, pair.other), begin.answer());
+        pair.contact.hit = begin.closingEnergy();
         notes.touches.add(new FirstTouch(pair.id(), step, begin.closingSpeed(), begin.closingEnergy()));
     }
 
@@ -775,6 +843,28 @@ final class GroupStep {
             add(moves[two], solve.armTwo, patch, x * move, y * move, z * move);
             add(turns[one], solve.armOne, patch, -x * turn, -y * turn, -z * turn);
             add(turns[two], solve.armTwo, patch, x * turn, y * turn, z * turn);
+            strain(solve, patches, patches.list.get(patch), a, b);
+        }
+    }
+
+    /** Notes what a patch did to stop the two, for the planes across their hulls. */
+    private static void strain(PushSolve solve, Patches patches, Patches.Patch patch, double[] holder, double[] owner) {
+        boolean first = patch.pair.snaps(patch.holder);
+        boolean second = patch.pair.snaps(patch.owner);
+        if (!first && !second) {
+            return;
+        }
+        int at = 3 * patch.number;
+        double push = solve.push[patch.number] * patches.stopping(patch, holder, owner);
+        double hold = patches.braking(patch, holder, owner);
+        double x = push * solve.normal[at] + hold * solve.slide[at];
+        double y = push * solve.normal[at + 1] + hold * solve.slide[at + 1];
+        double z = push * solve.normal[at + 2] + hold * solve.slide[at + 2];
+        if (first) {
+            patch.holder.strain(patch.x, patch.y, patch.z, -x, -y, -z);
+        }
+        if (second) {
+            patch.owner.strain(patch.x, patch.y, patch.z, x, y, z);
         }
     }
 
@@ -946,7 +1036,7 @@ final class GroupStep {
         double wear = before + giver.worked / giver.strength.crush();
         Touching pair = giver.most.pair;
         if (wear < 1.0 - 1e-6) {
-            carry(owner, giver.x, giver.y, giver.z, wear - before, giver.most.holder);
+            carry(pair, owner, giver.x, giver.y, giver.z, wear - before, giver.most.holder);
             damage(pair, owner, giver.x, giver.y, giver.z, wear,
                     dent(depth(owner, giver.x, giver.y, giver.z), wear, giver.way));
             return;
@@ -955,7 +1045,7 @@ final class GroupStep {
             double next = owner.cells.wearAt(giver.nextX, giver.nextY, giver.nextZ)
                     + (wear - 1.0) * giver.strength.crush() / giver.next.crush();
             next = Math.min(1.0 - 1e-6, next);
-            carry(owner, giver.nextX, giver.nextY, giver.nextZ,
+            carry(pair, owner, giver.nextX, giver.nextY, giver.nextZ,
                     next - owner.cells.wearAt(giver.nextX, giver.nextY, giver.nextZ), giver.most.holder);
             damage(pair, owner, giver.nextX, giver.nextY, giver.nextZ, next,
                     dent(depth(owner, giver.nextX, giver.nextY, giver.nextZ), next, giver.way));
@@ -986,10 +1076,10 @@ final class GroupStep {
      * Ground has to get out of the way as it is crushed, and the body that crushes it brings it to its own speed. So
      * it makes no difference how the body lies across the ground's blocks.
      */
-    private void carry(Mover owner, int x, int y, int z, double share, Mover breaker) {
+    private void carry(Touching pair, Mover owner, int x, int y, int z, double share, Mover breaker) {
         if (owner.ground != null && share > 0.0) {
             breaker.load(owner, owner.middle(x, y, z), WorldVector.ZERO,
-                    share * materials.kilograms[owner.cells.materialAt(x, y, z)]);
+                    share * materials.kilograms[owner.cells.materialAt(x, y, z)], pair.snaps(breaker));
         }
     }
 
@@ -1055,7 +1145,7 @@ final class GroupStep {
             Hooks.lost(pairs, owner, cell);
         }
         if (!breaker.still && !breaker.gone && kilograms > 0.0) {
-            breaker.load(owner, middle, speed, kilograms);
+            breaker.load(owner, middle, speed, kilograms, pair.snaps(breaker));
         }
         if (!owner.still) {
             notes.away = notes.away.plus(momentum.minus(momentum(owner)));
@@ -1127,7 +1217,14 @@ final class GroupStep {
      * whole of their motion against each other. Only when they move as one body is anything left unpaid.
      */
     private void pay(Touching pair, Pressed cell, Notes.Spot spot, boolean tearing, double owed) {
-        Mover.Blow blow = Mover.blow(pair.one, pair.other, cell.owner.middle(cell.x, cell.y, cell.z), owed);
+        WorldPoint place = cell.owner.middle(cell.x, cell.y, cell.z);
+        Mover.Blow blow = Mover.blow(pair.one, pair.other, place, owed);
+        if (pair.snaps(pair.one)) {
+            pair.one.strain(place, blow.push());
+        }
+        if (pair.snaps(pair.other)) {
+            pair.other.strain(place, blow.push().scaled(-1.0));
+        }
         double paid = blow.joules();
         WorldVector push = blow.push();
         if (paid < owed) {

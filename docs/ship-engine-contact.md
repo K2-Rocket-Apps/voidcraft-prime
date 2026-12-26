@@ -146,6 +146,44 @@ the count of wrecks.
 `Change.Split` names the parent, the new body, who broke it off (the body that broke most of the lost blocks it hung on;
 nobody when that was the ground or the caller), its cells, the empty cells that are shut in by it, its speed and spin.
 
+## When a hull snaps
+
+A hull also breaks where no block was hit: across a whole plane of joints, along one of her own three axes
+(`Snapping`). How the rule was found is in [the research](design/ship-snapping-research.md). A plane breaks when both of
+these are true at the end of a step:
+
+1. **The hit can pay for it.** `LiveContact.hit` starts as the energy the two had against each other at first touch. It
+   never grows, and it is never more than the energy they have against each other now. It has to be at least the tear
+   work of every joint of the plane, times `RegionConfig.snapWork` (1, and never less).
+2. **The two sides really come apart.** The pushes of the crash make all of her faster or slower as one stiff body, so
+   every plane has to pass on a push and a twist. Against that stands what its joints hold: pull, shear, bending about
+   both axes and twist. While the load is above that, the rest of it adds up as a push and a twist (`Overload`); while
+   it is below, that goes down again. The plane breaks when this push and twist would move the two sides against each
+   other with at least the same work.
+
+- **Only pushes that take closing or sliding speed away count.** Weight, engines, feet, tow lines, clamps, shields and
+  hooks load no plane. So nothing snaps a ship that stands, is towed or docks, however long that lasts.
+- **Pressing two sides together does not part them.** Only pull, shear, bending and twist count.
+- **Both sides are at least a quarter of her** as she was when she was whole (`EngineBody.whole`). Pieces keep that
+  number, so a ship breaks into four parts at most. Smaller parts are left to the rules that crush and tear blocks.
+- **One hit pays.** The hits of two contacts do not add up.
+- **What cannot break does not snap**: a body whose rule is not `BREAKS` in that contact, a ship that "she drove it"
+  protects among them.
+- **The work comes off the motion of the two** (`Mover.brake`) and is in the ledger as `TEARING`. Nobody is pushed
+  apart. Every block goes on at the speed it had, and `Breakup` hands wear, hooks and loads to the part they are on.
+  The part with more blocks is still her. The other one is a `WRECK` like any piece, also when the crash has made all
+  the wrecks it may, and `Change.Split` names it.
+- Of several planes the one breaks that is furthest beyond what it takes. A hull snaps once in a step at most. In steps
+  that only take blocks off no time passes, so a plane holds against nothing in them.
+
+`HullSums` keeps what this needs for each layer and plane of a hull: the weight and where it sits, what the joints hold
+and what they take to tear. They are added up the first time a hit could pay for a plane, and from then on every block
+that comes or goes changes them. All are whole numbers, so they are the same to the last bit as sums added up anew
+(`HullSumsTest`). When more than an eighth of a hull comes off at once they are thrown away and added up again when
+somebody asks. A ship that nobody hit never has any.
+
+`SnapTest` has beams whose plane and moment of breaking are worked out by hand.
+
 ## When there is too much to do
 
 Nothing of a crash is ever skipped. A crash that is too much work goes slower than the rest of the world, and everybody
@@ -429,8 +467,9 @@ motion after, is what was spent on crushing, tearing, rubbing, heat, thrown bloc
 the same way, with what thrown blocks took along. Damage that slowed nobody is its own line, `unpaid`. Every sum is made
 from what was really done to the bodies, none from what was meant.
 
-`FirstTouch` keeps the closing speed and the energy of the two against each other at first touch, and `PlaneSums` the
-sum of the blocks in each whole plane of a body. Both are there for the research on ships that snap, and decide nothing.
+`FirstTouch` keeps the closing speed and the energy of the two against each other at first touch. That energy is what a
+hit can snap a hull with. `PlaneSums` tells a caller how many blocks each whole plane of a body still has, and decides
+nothing.
 
 ## What is remembered from one step to the next
 
@@ -442,6 +481,9 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | Live contacts: number, answer, steps since the last touch, work each side gave | `ContactBook` | plain |
 | Hooks of a contact: the two blocks, the place and its way, where it went deepest, its size, how far it was driven in, what it has taken | `LiveContact.hooks`, written by `HookMemory` | plain, and in the axes of the two ships |
 | Wrecks the crash of a contact has made, and steps in which it broke nothing | `LiveContact` | plain |
+| What is left of the hit of a contact, to snap a hull with | `LiveContact.hit` | plain |
+| What a hull weighed when she was whole, also for every piece of her | `EngineBody.whole` | plain |
+| The push and twist each plane of a hull could not pass on | `EngineBody.overloads` | in her own axes |
 | Finished blocks that have to wait for the next step, and whether blocks are still too deep in each other | `LiveContact` | cells, plain |
 | How much of its step a body has still to do | `EngineBody.left` | plain |
 | Work a crash did beyond its share, world blocks still to write, steps since anything changed, and which bodies are one crash | `WorkShares` | plain |
@@ -488,6 +530,8 @@ the same one later, hand the memory to `recall`, and the crash goes on to the sa
   so. Add a crash that needs it to `SavedCrashTest`.
 - A new kind of push is a patch with its own strength, or a holding one, as a foot (`Giving`), a shield (`Faces`)
   and a joint (`Ties`) are. Put it into the bowl of `PushSolve`; do not push a body a second time after the solve.
+- A push that takes closing speed away has to be noted for the planes of both hulls as well (`Mover.strain`). A push
+  that does not may not be, or a ship snaps while she stands.
 - A new way to lose energy is a line of `EnergyLine`.
 - A step works on copies (`EngineBody.fork`, `LiveContact.copy`), and what all groups share is written in
   `RegionSolver.outcome` only, after the last thing that can fail. So a step that fails leaves nothing behind. Ask the

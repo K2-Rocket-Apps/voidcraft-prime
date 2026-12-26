@@ -33,6 +33,9 @@ final class LoosePieces {
     /** The lowest cell of the body and of its holes. Packed cells are counted from here. */
     private final int[] low = new int[3];
     private final int[] end = new int[3];
+    /** The plane whose joints are torn: below this layer along this axis. */
+    private int cutAxis = -1;
+    private int cutPlane;
     private int sectionsX;
     private int sectionsZ;
     /** For each block that was found the number of the search that did, from 1, section by section. */
@@ -125,6 +128,40 @@ final class LoosePieces {
      */
     List<List<BlockCell>> find(Collection<BlockCell> lost) {
         start(lost);
+        return search();
+    }
+
+    /**
+     * The pieces the body is in when all joints of a whole plane are torn, without the biggest one, which is still the
+     * body.
+     *
+     * @param axis  0 for x, 1 for y, 2 for z
+     * @param plane the plane lies below the layer with this cell number
+     */
+    List<List<BlockCell>> across(int axis, int plane) {
+        room(List.of());
+        cutAxis = axis;
+        cutPlane = plane;
+        Family family = new Family();
+        int[] cell = new int[3];
+        int u = (axis + 1) % 3;
+        int v = (axis + 2) % 3;
+        for (cell[u] = low[u]; cell[u] < end[u]; cell[u]++) {
+            for (cell[v] = low[v]; cell[v] < end[v]; cell[v]++) {
+                cell[axis] = plane;
+                boolean above = there(cell[0], cell[1], cell[2]);
+                cell[axis] = plane - 1;
+                if (above && there(cell[0], cell[1], cell[2])) {
+                    begin(family, cell[0], cell[1], cell[2]);
+                    cell[axis] = plane;
+                    begin(family, cell[0], cell[1], cell[2]);
+                }
+            }
+        }
+        return search();
+    }
+
+    private List<List<BlockCell>> search() {
         boolean any = true;
         while (any) {
             any = false;
@@ -146,8 +183,8 @@ final class LoosePieces {
         return loose();
     }
 
-    /** Every search begins at a block beside a lost one. */
-    private void start(Collection<BlockCell> lost) {
+    /** Makes room for the body and its holes. */
+    private void room(Collection<BlockCell> lost) {
         for (int axis = 0; axis < 3; axis++) {
             low[axis] = body.low(axis);
             end[axis] = body.end(axis);
@@ -162,6 +199,11 @@ final class LoosePieces {
         sectionsX = (end[0] - low[0] >> 4) + 1;
         sectionsZ = (end[2] - low[2] >> 4) + 1;
         finders = new int[sectionsX * sectionsZ * ((end[1] - low[1] >> 4) + 1)][];
+    }
+
+    /** Every search begins at a block beside a lost one. */
+    private void start(Collection<BlockCell> lost) {
+        room(lost);
         Map<Long, Boolean> holes = new HashMap<>();
         for (BlockCell cell : lost) {
             if (!there(cell.x(), cell.y(), cell.z())) {
@@ -195,17 +237,21 @@ final class LoosePieces {
                 } else if (there(x, y, z)) {
                     int finder = finder(x, y, z);
                     if (finder == 0) {
-                        Search search = new Search(all.size() + 1, family.now());
-                        all.add(search);
-                        searches.add(search);
-                        family.now().searching++;
-                        find(search, x, y, z);
+                        begin(family.now(), x, y, z);
                     } else {
                         unite(all.get(finder - 1).family.now(), family.now());
                     }
                 }
             }
         }
+    }
+
+    private void begin(Family family, int x, int y, int z) {
+        Search search = new Search(all.size() + 1, family);
+        all.add(search);
+        searches.add(search);
+        family.searching++;
+        find(search, x, y, z);
     }
 
     private static void unite(Family one, Family other) {
@@ -229,7 +275,9 @@ final class LoosePieces {
             int sx = x + side[0];
             int sy = y + side[1];
             int sz = z + side[2];
-            if (outside(sx, sy, sz) || !there(sx, sy, sz)) {
+            if (outside(sx, sy, sz) || !there(sx, sy, sz) || cutAxis >= 0 && side[cutAxis] != 0
+                    && Math.max(cutAxis == 0 ? x : cutAxis == 1 ? y : z, cutAxis == 0 ? sx : cutAxis == 1 ? sy : sz)
+                            == cutPlane) {
                 continue;
             }
             int finder = finder(sx, sy, sz);

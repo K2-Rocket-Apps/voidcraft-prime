@@ -8,6 +8,7 @@ import dev.voidcraft.engine.body.Coast;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.Foot;
 import dev.voidcraft.engine.body.GivenSpeed;
+import dev.voidcraft.engine.body.Overload;
 import dev.voidcraft.engine.contact.ContactId;
 import dev.voidcraft.engine.contact.Joint;
 import dev.voidcraft.engine.contact.LossCause;
@@ -98,7 +99,7 @@ final class CrashMemory {
                 .direction("speed", motion.velocity()).direction("spin", motion.spin())
                 .one("activity", body.activity()).plain("finished steps", body.finishedSteps())
                 .plain("left of the step", body.left()).plain("steps it lay still", body.calmSteps())
-                .plain("crept in them", body.crept());
+                .plain("crept in them", body.crept()).plain("weighed when she was whole", body.whole());
         body.coast().ifPresent(coast -> out.point("coasts from", coast.from().pivot())
                 .attitude("attitude then", coast.from().rotation()).direction("speed then", coast.from().velocity())
                 .direction("spin then", coast.from().spin()).point("middle then", coast.middle())
@@ -106,6 +107,10 @@ final class CrashMemory {
                 .plain("steps to the next look", coast.untilLook()));
         body.given().values().forEach(given -> out.against(given.from()).direction("given speed", given.velocity())
                 .direction("given spin", given.spin()));
+        out.about(body.id());
+        body.overloads().forEach(over -> out.plain("overloaded along axis", over.axis()).plain("overloaded below layer",
+                over.plane()).inShip("push it could not pass on", over.push())
+                .inShip("twist it could not pass on", over.twist()));
         SortedMap<BlockCell, Double> worn = new TreeMap<>(GroupStep.BY_CELL);
         body.forEachCell((x, y, z, material) -> {
             double wear = body.wearAt(x, y, z);
@@ -145,12 +150,18 @@ final class CrashMemory {
         double left = in.plain("left of the step");
         int calm = in.small("steps it lay still");
         double crept = in.plain("crept in them");
+        double whole = in.plain("weighed when she was whole");
         Coast coast = in.comes("coasts from") ? coast(in) : null;
         SortedMap<BodyId, GivenSpeed> given = new TreeMap<>();
         while (in.comes("given speed")) {
             WorldVector speed = in.direction("given speed");
             BodyId from = in.other().orElseThrow();
             given.put(from, new GivenSpeed(from, speed, in.direction("given spin")));
+        }
+        List<Overload> overloads = new ArrayList<>();
+        while (in.comes("overloaded along axis")) {
+            overloads.add(new Overload(in.small("overloaded along axis"), in.small("overloaded below layer"),
+                    in.inShip("push it could not pass on"), in.inShip("twist it could not pass on")));
         }
         if (body != null) {
             deeds.add(() -> {
@@ -161,6 +172,8 @@ final class CrashMemory {
                 body.motion(motion);
                 body.given(given);
                 body.lived(finished, left, calm, crept);
+                body.whole(whole);
+                body.overloads(overloads);
             });
         }
         while (in.comes("wear")) {
@@ -357,7 +370,8 @@ final class CrashMemory {
                 .plain("share the first brought", contact.answer.firstShare())
                 .plain("share the second brought", contact.answer.secondShare())
                 .plain("steps apart", contact.quiet).plain("the first gave", contact.firstGave)
-                .plain("the second gave", contact.secondGave).plain("wrecks of the crash", contact.wrecks)
+                .plain("the second gave", contact.secondGave).plain("left of the hit", contact.hit)
+                .plain("wrecks of the crash", contact.wrecks)
                 .plain("steps it broke nothing", contact.calm()).flag("crowded", contact.crowded);
         for (LiveContact.Waiting block : contact.waiting) {
             out.about(block.first() ? first(two) : second(two)).against(block.first() ? second(two) : first(two))
@@ -380,6 +394,7 @@ final class CrashMemory {
         contact.quiet = in.small("steps apart");
         contact.firstGave = in.plain("the first gave");
         contact.secondGave = in.plain("the second gave");
+        contact.hit = in.plain("left of the hit");
         contact.wrecks = in.small("wrecks of the crash");
         contact.calm(in.small("steps it broke nothing"));
         contact.crowded = in.flag("crowded");

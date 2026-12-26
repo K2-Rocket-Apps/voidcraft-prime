@@ -6,6 +6,7 @@ import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.CellGrid;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
@@ -73,6 +74,12 @@ final class Mover {
     /** What a contact with one other body did to the speed in one part of a step. */
     record Push(Mover other, WorldVector velocity, WorldVector spin) {
     }
+
+    /**
+     * What took the speed of a hit away since the planes across the body were looked at last: places and newton
+     * seconds, three numbers each, in the body's axes.
+     */
+    final List<double[]> strains = new ArrayList<>();
 
     /** What contacts did to its speed in this step, for each other body by its number; the ground is 0. */
     final SortedMap<Long, WorldVector[]> fromContacts = new TreeMap<>();
@@ -265,7 +272,7 @@ final class Mover {
     }
 
     /** A block, or a part of one, that this body broke loose and has to bring to its own speed. */
-    private record Loose(Mover from, WorldPoint place, WorldVector speed, double kilograms) {
+    private record Loose(Mover from, WorldPoint place, WorldVector speed, double kilograms, boolean strains) {
     }
 
     /** What bringing along the blocks of one other body, or of the ground, took. */
@@ -275,11 +282,29 @@ final class Mover {
     /**
      * Gives this body a loose block to bring along.
      *
-     * @param from  the body it came off, or the ground
-     * @param speed of the block
+     * @param from    the body it came off, or the ground
+     * @param speed   of the block
+     * @param strains whether a hit pays for what that does to this body
      */
-    void load(Mover from, WorldPoint place, WorldVector speed, double kilograms) {
-        loose.add(new Loose(from, place, speed, kilograms));
+    void load(Mover from, WorldPoint place, WorldVector speed, double kilograms, boolean strains) {
+        loose.add(new Loose(from, place, speed, kilograms, strains));
+    }
+
+    /** Notes a push that took speed of a hit away, where the body is now. */
+    void strain(WorldPoint place, WorldVector push) {
+        ModelPoint at = body.motion().toBody(place);
+        ModelVector way = body.motion().rotation().unrotate(push);
+        strains.add(new double[] {at.x(), at.y(), at.z(), way.x(), way.y(), way.z()});
+    }
+
+    /** The same where the contacts were looked for. */
+    void strain(double px, double py, double pz, double x, double y, double z) {
+        double dx = px - pivot[0];
+        double dy = py - pivot[1];
+        double dz = pz - pivot[2];
+        strains.add(new double[] {r[0] * dx + r[3] * dy + r[6] * dz, r[1] * dx + r[4] * dy + r[7] * dz,
+            r[2] * dx + r[5] * dy + r[8] * dz, r[0] * x + r[3] * y + r[6] * z, r[1] * x + r[4] * y + r[7] * z,
+            r[2] * x + r[5] * y + r[8] * z});
     }
 
     /**
@@ -322,6 +347,9 @@ final class Mover {
             WorldVector one = block.speed().minus(start).minus(more).scaled(block.kilograms());
             WorldVector[] sum = sums.computeIfAbsent(block.from(), missing -> new WorldVector[] {WorldVector.ZERO,
                 WorldVector.ZERO, WorldVector.ZERO});
+            if (block.strains()) {
+                strain(block.place(), one);
+            }
             sum[0] = sum[0].plus(one);
             sum[1] = sum[1].plus(arm.cross(one));
             sum[2] = sum[2].plus(new WorldVector(-one.dot(start.plus(more.scaled(0.5))), 0, 0));

@@ -159,4 +159,38 @@ class LoosePiecesTest {
         assertEquals(15, loose.get(0).size());
         assertTrue(pieces.looked <= 2 * 15 + 2, pieces.looked + " blocks were looked at");
     }
+
+    /** What a cut through a whole plane leaves is what a look at the two sides by themselves finds. */
+    @Test
+    void aCutLeavesThePartsOfBothSides() {
+        for (long seed = 1; seed <= 60; seed++) {
+            Random random = new Random(seed);
+            LabHull.Builder hull = LabHull.builder("lump");
+            for (int cell = 0; cell < 500; cell++) {
+                hull.put(random.nextInt(9) - 2, random.nextInt(10) + 3, random.nextInt(12) - 20, PLATE);
+            }
+            EngineBody body = body(hull.build());
+            // Only what hangs together counts: the search does not look at blocks that were loose before.
+            List<Set<BlockCell>> before = parts(cells(body));
+            Set<BlockCell> most = before.stream().max(Comparator.comparingInt(Set::size)).orElseThrow();
+            before.stream().filter(part -> part != most).forEach(part -> part.forEach(body::remove));
+            int axis = random.nextInt(3);
+            int plane = body.low(axis) + 1 + random.nextInt(body.end(axis) - body.low(axis) - 1);
+            Set<BlockCell> low = new HashSet<>();
+            Set<BlockCell> high = new HashSet<>();
+            cells(body).forEach(cell -> ((axis == 0 ? cell.x() : axis == 1 ? cell.y() : cell.z()) < plane ? low : high)
+                    .add(cell));
+            List<Set<BlockCell>> wanted = parts(low);
+            wanted.addAll(parts(high));
+            int biggest = wanted.stream().mapToInt(Set::size).max().orElseThrow();
+            List<List<BlockCell>> found = new LoosePieces(body).across(axis, plane);
+            assertEquals(wanted.size() - 1, found.size(), "seed " + seed);
+            int all = 0;
+            for (List<BlockCell> part : found) {
+                assertTrue(wanted.stream().map(HashSet::new).toList().contains(new HashSet<>(part)), "seed " + seed);
+                all += part.size();
+            }
+            assertEquals(body.cellCount() - biggest, all, "seed " + seed);
+        }
+    }
 }

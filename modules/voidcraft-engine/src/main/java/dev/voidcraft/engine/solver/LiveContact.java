@@ -26,6 +26,11 @@ final class LiveContact {
     /** Joules the blocks of the first and of the second body have given so far. */
     double firstGave;
     double secondGave;
+    /**
+     * What is left of the hit that began it, in joules: never more than it was, and never more than the motion the two
+     * still have against each other. Only this pays when a hull snaps, and no push of weight or engines adds to it.
+     */
+    double hit;
     /** The places where the two are hooked in each other, the oldest first. */
     final HookList hooks = new HookList();
     /**
@@ -58,6 +63,7 @@ final class LiveContact {
         copy.quiet = quiet;
         copy.firstGave = firstGave;
         copy.secondGave = secondGave;
+        copy.hit = hit;
         copy.wrecks = wrecks;
         copy.calm = calm;
         hooks.forEach(hook -> copy.hooks.add(hook.copy()));
@@ -94,6 +100,7 @@ final class LiveContact {
         contact.quiet = quiet;
         contact.firstGave = swapped ? secondGave : firstGave;
         contact.secondGave = swapped ? firstGave : secondGave;
+        contact.hit = hit;
         contact.wrecks = wrecks;
         contact.calm = calm;
         contact.crowded = crowded;

@@ -7,20 +7,25 @@ import static dev.voidcraft.engine.contact.Small.TWO;
 import static dev.voidcraft.engine.contact.Small.at;
 import static dev.voidcraft.engine.contact.Small.box;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.EngineRegion;
+import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.StepResult;
+import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.force.Gravity;
 import dev.voidcraft.engine.ground.GroundSource;
+import dev.voidcraft.engine.lab.CrashLab;
 import dev.voidcraft.engine.lab.CrashRun;
 import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.Scene;
+import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -97,20 +102,26 @@ class SnapTest {
         assertEquals(0.175, seconds, 0.025);
     }
 
-    /** The tear work of the plane comes off the motion of the two, and off nothing else. */
+    /**
+     * In the step she breaks, the tear work of the plane comes off the motion of the two, and off nothing else. The
+     * steel hooked around the post tears in later steps.
+     */
     @Test
     void theHitPaysForThePlane() {
         EngineRegion region = Small.region(GroundSource.space());
         Small.add(region, ONE, BodyKind.HULL, beam(ARMOR, 33, 2), at(-16, 0, -2.01, 80));
         Small.add(region, TWO, BodyKind.FIXED, box(PLATE, 1, 1, 170), at(0, 0, 0, 0));
-        double torn = 0.0;
+        List<Double> torn = new ArrayList<>();
         for (StepResult step : Small.run(region, StepInput.NONE, 60)) {
             for (ContactGroup group : step.groups()) {
-                torn += group.ledger().spent(EnergyLine.TEARING);
+                if (!splits(List.of(step)).isEmpty()) {
+                    torn.add(group.ledger().spent(EnergyLine.TEARING));
+                }
                 assertEquals(0.0, group.ledger().energyResidual(), 1.0);
             }
         }
-        assertEquals(64e6, torn, 1.0);
+        assertEquals(1, torn.size());
+        assertEquals(64e6, torn.get(0), 1.0);
     }
 
     /**
@@ -121,7 +132,9 @@ class SnapTest {
     void aHitThatCanNotPayBreaksNothing() {
         assertEquals(List.of(), splits(Small.clean(onPost(33, 2, 40))));
         assertEquals(List.of(), splits(Small.clean(onPost(33, 2, 62))));
-        assertEquals(1, splits(Small.clean(onPost(33, 2, 75))).size());
+        // Later on her outer half breaks a piece off the post.
+        assertEquals(1, splits(Small.clean(onPost(33, 2, 75))).stream().filter(split -> split.parent().equals(ONE))
+                .count());
     }
 
     /**
@@ -132,6 +145,59 @@ class SnapTest {
     @Test
     void aBeamThatHoldsThePushNeverBreaks() {
         assertEquals(List.of(), splits(Small.clean(onPost(17, 4, 70))));
+    }
+
+    /** Three crashes far apart are solved on several threads, and nothing about them changes, down to the last bit. */
+    @Test
+    void sheSnapsTheSameOnEveryNumberOfThreads() {
+        List<List<Change>> runs = new ArrayList<>();
+        for (int workers : new int[] {1, 2, 4, 8}) {
+            EngineRegion region = new EngineRegion(RegionConfig.STANDARD.withWorkers(workers), Small.TABLE,
+                    GroundSource.space(), List.of());
+            for (int at = 0; at < 3; at++) {
+                Small.add(region, new BodyId(1 + 2 * at), BodyKind.HULL, beam(ARMOR, 33, 2),
+                        at(200 * at - 16, 0, -2.01, 80 + at));
+                Small.add(region, new BodyId(2 + 2 * at), BodyKind.FIXED, box(PLATE, 1, 1, 170),
+                        at(200 * at, 0, 0, 0));
+            }
+            runs.add(Small.run(region, StepInput.NONE, 40).stream().flatMap(step -> step.changes().stream())
+                    .toList());
+        }
+        assertEquals(3, splits(runs.get(0).stream()).size());
+        runs.forEach(run -> assertEquals(runs.get(0), run));
+    }
+
+    /**
+     * Where the two are, which way they face and how fast all around them flies means nothing: she snaps in the same
+     * step and at the same plane.
+     */
+    @Test
+    void sheSnapsTheSameEverywhere() {
+        Scene scene = Small.into("a beam into the end of a bar", beam(ARMOR, 33, 2), at(-16, 0, -2.01, 90),
+                BodyKind.HULL, box(PLATE, 3, 3, 170), at(-1, -1, 0, 0));
+        List<Change.Split> here = splits(CrashLab.run(scene));
+        assertEquals(1, here.size());
+        for (Scene other : List.of(scene.flying(new WorldVector(140, -90, 110)),
+                scene.renamed("far ", new WorldVector(3e7, 250, -3e7)), scene.turned(Turn.about(1, 2, -1, 73)),
+                scene.turned(Turn.about(3, -1, 1, 200)))) {
+            List<Change.Split> there = splits(CrashLab.run(other));
+            assertEquals(1, there.size(), other.title());
+            assertEquals(here.get(0).step(), there.get(0).step(), other.title());
+            assertEquals(here.get(0).cells(), there.get(0).cells(), other.title());
+        }
+    }
+
+    /**
+     * One number in the config makes every plane dearer. It may not make them cheaper, or a landing could pay for one.
+     */
+    @Test
+    void theWorkOfAPlaneMayBeRaisedAndNotLowered() {
+        Scene scene = onPost(33, 2, 80);
+        assertEquals(1, splits(Small.fault(CrashLab.run(scene.with(RegionConfig.STANDARD.withSnapWork(1.2))))).size());
+        // 57 m/s of 66 t are 107 MJ, and the plane takes 128.
+        assertEquals(List.of(), splits(Small.fault(CrashLab.run(scene.with(RegionConfig.STANDARD.withSnapWork(2))))));
+        assertThrows(IllegalArgumentException.class, () -> RegionConfig.STANDARD.withSnapWork(0.99));
+        assertThrows(IllegalArgumentException.class, () -> RegionConfig.STANDARD.withSnapWork(Double.NaN));
     }
 
     /** End on, a bar of plates is squeezed with 4 MN where it holds 0.75. That crushes it and does not part it. */

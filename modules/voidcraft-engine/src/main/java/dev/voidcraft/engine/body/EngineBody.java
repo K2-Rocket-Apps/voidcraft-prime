@@ -55,6 +55,9 @@ public final class EngineBody implements CellGrid {
     private final PlaneCounts[] planes;
     /** What the planes across her hold, or null as long as nobody asked. A copy is made before it is written to. */
     private HullSums hull;
+    /** What her blocks weighed when she was whole, in the units of the sums. A piece says what its ship weighed. */
+    private long whole;
+    private List<Overload> overloads = List.of();
     private SortedMap<String, CarriedLoad> loads = new TreeMap<>();
     private SortedMap<BodyId, GivenSpeed> given = new TreeMap<>();
     /** Her landing feet and pads that are still there. The map is copied before it is written to. */
@@ -91,6 +94,7 @@ public final class EngineBody implements CellGrid {
             put(CellSection.firstX(key) >> 4, CellSection.firstY(key) >> 4, CellSection.firstZ(key) >> 4, section);
         });
         start.cells().forEach((x, y, z, material) -> count(x, y, z, material, 1));
+        whole = sums[0];
         for (int axis = 0; axis < 3; axis++) {
             int span = planes[axis].end() - planes[axis].first();
             if (span > MOST[axis]) {
@@ -135,6 +139,8 @@ public final class EngineBody implements CellGrid {
         this.cellCount = from.cellCount;
         this.sums = from.sums.clone();
         this.hull = from.hull;
+        this.whole = from.whole;
+        this.overloads = from.overloads;
         this.mass = from.mass;
     }
 
@@ -156,6 +162,7 @@ public final class EngineBody implements CellGrid {
         this.finishedSteps = parent.finishedSteps;
         this.left = parent.left;
         this.sums = new long[10];
+        this.whole = parent.whole;
         this.planes = new PlaneCounts[] {new PlaneCounts(), new PlaneCounts(), new PlaneCounts()};
     }
 
@@ -257,6 +264,7 @@ public final class EngineBody implements CellGrid {
     public void rest() {
         motion = BodyMotion.still(motion.pivot(), motion.rotation());
         given = new TreeMap<>();
+        overloads = List.of();
         activity = Activity.RESTING;
     }
 
@@ -413,6 +421,42 @@ public final class EngineBody implements CellGrid {
         hull.count(this, x, y, z, material, sign);
     }
 
+    /** What her blocks weighed when she was whole, in kilograms. For a piece of a ship that is the whole ship. */
+    public double whole() {
+        return whole / UNITS;
+    }
+
+    /** Puts back what she weighed when she was whole. */
+    public void whole(double kilograms) {
+        whole = Math.round(kilograms * UNITS);
+    }
+
+    /**
+     * What it takes to tear the weakest plane across her that leaves at least a quarter of the whole ship on both
+     * sides, in joules. It is infinite when there is none: then nothing can snap her.
+     */
+    public double weakestPlane() {
+        return hull().weakest(whole);
+    }
+
+    /** Whether blocks of hers are at least a quarter of the whole ship. */
+    public boolean half(List<BlockCell> cells) {
+        long part = 0;
+        for (BlockCell cell : cells) {
+            part += Math.round(table.row(materialAt(cell.x(), cell.y(), cell.z())).kilograms() * UNITS);
+        }
+        return HullSums.half(part, whole);
+    }
+
+    /** What her planes could not pass on so far in the crash she is in, by axis and then by plane. */
+    public List<Overload> overloads() {
+        return overloads;
+    }
+
+    public void overloads(List<Overload> next) {
+        overloads = List.copyOf(next);
+    }
+
     /** Sets both damage numbers of a cell that is there. */
     public void damage(BlockCell cell, double wear, CellDepth depth) {
         if (materialAt(cell.x(), cell.y(), cell.z()) == 0) {
@@ -447,6 +491,7 @@ public final class EngineBody implements CellGrid {
         cellCount++;
         count(cell.x(), cell.y(), cell.z(), material, 1);
         keep(cell.x(), cell.y(), cell.z(), material, 1);
+        whole = Math.max(whole, sums[0]);
         recentre(before);
         return true;
     }

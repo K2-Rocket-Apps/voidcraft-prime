@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.contact.ContactId;
+import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -64,6 +65,12 @@ final class Touching {
         for (Skipped pair : skipped) {
             marks.seen(this, pair);
         }
+    }
+
+    /** Whether what is left of the hit between the two may snap this one of them. */
+    boolean snaps(Mover mover) {
+        return contact != null && contact.hit > 0.0 && !mover.still && (mover == first() ? contact.answer.rule().first()
+                : contact.answer.rule().second()) == BreakRule.BREAKS;
     }
 
     /** Whether the two blocks of a pair that was left out are still in each other. */

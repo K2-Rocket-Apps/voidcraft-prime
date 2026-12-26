@@ -4,6 +4,7 @@ import dev.voidcraft.engine.material.MaterialRow;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
 import dev.voidcraft.model.block.BlockTypeId;
+import java.util.Arrays;
 
 /** The rows of one table as plain numbers, by row number. Row 0 is no block. */
 final class Materials {
@@ -19,6 +20,8 @@ final class Materials {
     final double[] tear;
     final double[] grip;
     final double[] kilograms;
+    /** The least work that tears a joint apart, of those that take any. */
+    final double leastTear;
     /** The same rows, each as one. */
     final Strength[] strength;
     /** What rock in the ground holds. Packed soil never holds more. */
@@ -48,6 +51,7 @@ final class Materials {
             strength[number] = new Strength(push[number], staticStrength[number], shear[number], crush[number],
                     tear[number]);
         }
+        this.leastTear = Arrays.stream(tear).filter(joules -> joules > 0.0).min().orElse(Double.POSITIVE_INFINITY);
         this.rock = strength[table.number(ROCK, Place.GROUND)];
     }
 }

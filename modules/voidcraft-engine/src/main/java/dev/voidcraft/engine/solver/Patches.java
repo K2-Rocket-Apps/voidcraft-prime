@@ -399,10 +399,30 @@ final class Patches {
         double push = solve.push[patch.number];
         double most = solve.most[patch.number];
         double full = most == Double.POSITIVE_INFINITY ? 0.0 : Math.min(1.0, push / most);
-        double stopping = patch.closing <= 0.0 || push == 0.0 ? 0.0
+        double stopping = stopping(patch, holder, owner);
+        return stopping * (patch.enters + 0.5 * (patch.leaves - patch.enters) * full) + (1.0 - stopping) * rest;
+    }
+
+    /** The share of what a patch pushed that took closing speed away. */
+    double stopping(Patch patch, double[] holder, double[] owner) {
+        double push = solve.push[patch.number];
+        return patch.closing <= 0.0 || push == 0.0 ? 0.0
                 : Math.min(patch.closing / Math.max(patch.closing, -closing(patch, holder, owner)),
                         solve.stops(patch.number, patch.closing) / push);
-        return stopping * (patch.enters + 0.5 * (patch.leaves - patch.enters) * full) + (1.0 - stopping) * rest;
+    }
+
+    /** The share of what a patch held back sideways that took speed away with which the two slid past each other. */
+    double braking(Patch patch, double[] holder, double[] owner) {
+        double slid = sliding(patch, solve.apart(patch.number, patch.holder.before, patch.owner.before));
+        return slid > 0.0 ? slid / Math.max(slid, sliding(patch, solve.apart(patch.number, holder, owner))) : 0.0;
+    }
+
+    private double sliding(Patch patch, double[] apart) {
+        int at = 3 * patch.number;
+        double closing = apart[0] * solve.normal[at] + apart[1] * solve.normal[at + 1]
+                + apart[2] * solve.normal[at + 2];
+        return Math.sqrt(Math.max(0.0, apart[0] * apart[0] + apart[1] * apart[1] + apart[2] * apart[2]
+                - closing * closing));
     }
 
     private double along(double[] v, double[] arms, int at) {

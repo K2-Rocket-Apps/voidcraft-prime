@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Takes the pieces that came loose in one step out of their bodies. A big one is a body of its own from then on, and a
@@ -65,11 +66,18 @@ final class Breakup {
     /** The motion that went with the debris. */
     double joules;
     WorldVector momentum = WorldVector.ZERO;
+    private final long step;
+    private final RegionConfig config;
+    /** How many more wrecks the crash may make. */
+    private int left;
 
     /**
      * @param made how many wrecks the crash has made so far
      */
     Breakup(long step, RegionConfig config, List<Mover> movers, int made) {
+        this.step = step;
+        this.config = config;
+        this.left = config.wrecksPerCrash() - made;
         List<Loose> loose = new ArrayList<>();
         for (Mover mover : movers) {
             if (mover.body != null && !mover.gone && !mover.lost.isEmpty()) {
@@ -79,24 +87,40 @@ final class Breakup {
         }
         // The biggest go first, because a crash makes only so many wrecks. The sort keeps the order of equal ones.
         loose.sort(Comparator.comparingInt(piece -> -piece.cells().size()));
-        int left = config.wrecksPerCrash() - made;
         for (Loose piece : loose) {
-            Mover parent = piece.parent();
-            boolean wreck = piece.cells().size() >= config.blocksPerWreck() && left > 0;
-            Set<String> loads = wreck ? loads(parent.body, piece.cells()) : Set.of();
-            EngineBody body = parent.body.split(piece.cells(), loads);
-            CellMask cells = CellMask.of(piece.cells());
-            if (wreck) {
-                left--;
-                pieces.add(new Piece(parent, breaker(parent, body), cells, body));
-            } else {
-                crumbs.add(piece);
-                debris.add(new Change.Debris(step, parent.body.id(), breaker(parent, body), cells,
-                        body.motion().velocity(), body.motion().spin()));
-                lost += piece.cells().size();
-                joules += body.energy();
-                momentum = momentum.plus(body.momentum());
-            }
+            take(piece, false, body -> breaker(piece.parent(), body));
+        }
+    }
+
+    /**
+     * Tears all joints of a whole plane across a body. The biggest part is still the body. What has at least a quarter
+     * of the ship she was is a body whatever the limits on wrecks say.
+     */
+    void snap(Mover mover, Snapping.Cut cut, Optional<BodyId> brokenBy) {
+        List<List<BlockCell>> parts = new LoosePieces(mover.body).across(cut.axis(), cut.plane());
+        parts.sort(Comparator.comparingInt(cells -> -cells.size()));
+        mover.body.overloads(List.of());
+        for (List<BlockCell> cells : parts) {
+            take(new Loose(mover, cells), mover.body.half(cells), body -> brokenBy);
+        }
+    }
+
+    private void take(Loose piece, boolean half, Function<EngineBody, Optional<BodyId>> breaker) {
+        Mover parent = piece.parent();
+        boolean wreck = half || piece.cells().size() >= config.blocksPerWreck() && left > 0;
+        Set<String> loads = wreck ? loads(parent.body, piece.cells()) : Set.of();
+        EngineBody body = parent.body.split(piece.cells(), loads);
+        CellMask cells = CellMask.of(piece.cells());
+        if (wreck) {
+            left--;
+            pieces.add(new Piece(parent, breaker.apply(body), cells, body));
+        } else {
+            crumbs.add(piece);
+            debris.add(new Change.Debris(step, parent.body.id(), breaker.apply(body), cells,
+                    body.motion().velocity(), body.motion().spin()));
+            lost += piece.cells().size();
+            joules += body.energy();
+            momentum = momentum.plus(body.momentum());
         }
     }
 
