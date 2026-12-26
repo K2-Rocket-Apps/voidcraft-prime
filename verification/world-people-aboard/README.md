@@ -41,8 +41,8 @@ the ship is.
 One real client with its own world. A player her gravity holds walks with the forward key into a stone boulder, the
 wall of another ship and a boat, on a deck turned 30 degrees and rolled 10. Every tick a separate box test (JOML's)
 asks whether they are inside it. Then they walk and jump on iron, soul sand, honey, slime and through cobwebs. Last she
-is rolled 75 and 180 degrees, and they take one point of damage and stand on magma: both must hurt, and neither may move
-them.
+is rolled 75 and 180 degrees, and they take one point of damage, take another in the middle of a jump, and stand on
+magma: each must hurt, and none may move them along her deck.
 
 The cost is the time of the client's whole step for one held player, replayed 4,000 times from one place.
 
@@ -94,21 +94,21 @@ gravity did not take the player". The check rolls her 75 degrees and then used `
 an upright player's feet there and their eye beside the deck, out of the field's reach. It names the point for the eye
 now.
 
-Run twice more the same day (db348044b), behind the ship engine's interfaces, the second time `hurt` alone with every
-change of the player's motion written down:
+Run three times more the same day, behind the ship engine's interfaces. The second run played `hurt` alone and wrote
+down every change of the player's motion; the third is after the correction. Blocks from their place at worst:
 
-| Check | First | Second |
-|---|---|---|
-| One point of damage at roll 75 | 0.17 blocks from their place | 0.16 and 0.17 |
-| Three seconds on magma at roll 75 | **0.51, over the limit of 0.5** | **0.51 and 0.52** |
-| Both at roll 45 | not played | 0.00 and 0.01 |
-| Both at roll 180 | 0.00 | 0.00 |
+| Check | db348044b | 048366e6b, `hurt` alone | f28cf9122 |
+|---|---|---|---|
+| One point of damage at roll 75 | 0.17 | 0.16 and 0.17 | 0.00 |
+| The same in the middle of a jump, along her deck | not played | not played | 0.01 |
+| Three seconds on magma at roll 75 | **0.51, over the limit of 0.5** | **0.51 and 0.52** | 0.00 |
+| A blow and magma at roll 45 | not played | 0.00 and 0.01 | not played |
+| All of them at roll 180 | 0.00 | 0.00 | 0.00 |
 
-The other 11 checks of the first run passed. Two faults were behind the 0.51, both in the server's copy of the player
-and both only on a ship that leans far: vanilla dropped small motion along the world's axes, which kept 0.02 blocks a
-tick along the deck alive for good, and gave the copy a jump up the world's axis (ADR-0079 Amendment 6, "The server's
-copy"). Both are corrected. The tests of `HeldCrewTravelTest` failed before and pass now; **a client has not been run
-since**.
+The first run gave 13 passed, 1 failed, and the last 16 passed, 0 failed. Two faults were behind the 0.51, both in the
+server's copy of the player and both only on a ship that leans far: vanilla dropped small motion along the world's axes,
+which kept 0.02 blocks a tick along the deck alive for good, and gave the copy a jump up the world's axis (ADR-0079
+Amendment 6, "The server's copy"). The check of the jump does not ask whether they were still in the air when the blow came.
 
 A separate rig, which is not kept here, played the same in a real client:
 

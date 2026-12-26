@@ -360,7 +360,7 @@ public final class CrewObstacleTour {
 
     // ---- what hurts them -------------------------------------------------------------------------------------------
 
-    /** On her side and upside down: a blow leaves them where they stand, and a deck of magma burns them. */
+    /** On her side and upside down: a blow leaves them where they stand or jump, and a deck of magma burns them. */
     private static void hurt(Minecraft client, PeopleAboardWitness.Hull hull) throws Exception {
         for (String piece : List.of("head space_helmet", "chest space_suit{\"voidcraft:air_ticks\":6000}",
                 "legs space_leggings", "feet space_boots")) {
@@ -370,18 +370,21 @@ public final class CrewObstacleTour {
             rig.on(() -> hull.place(hull.home, new Quaterniond().rotateZ(Math.toRadians(roll)), new Vector3d()));
             waitTicks(40);
             hurtBy(client, hull, "a-blow-at-roll-" + roll, new Vector3d(0.5, 1, 0.5),
-                    "damage @s 1 minecraft:generic");
+                    "damage @s 1 minecraft:generic", false);
+            hurtBy(client, hull, "a-blow-in-a-jump-at-roll-" + roll, new Vector3d(0.5, 1, 0.5),
+                    "damage @s 1 minecraft:generic", true);
             lane(hull, 0, Blocks.MAGMA_BLOCK.defaultBlockState());
-            hurtBy(client, hull, "magma-at-roll-" + roll, new Vector3d(3.5, 1, 0.5), "me stands on it");
+            hurtBy(client, hull, "magma-at-roll-" + roll, new Vector3d(3.5, 1, 0.5), "me stands on it",
+                    false);
             lane(hull, 0, Blocks.IRON_BLOCK.defaultBlockState());
         }
         rig.on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d()));
         waitTicks(40);
     }
 
-    /** They must lose health in three seconds, and be held and in their place at each tick of them. */
+    /** They must lose health in three seconds, and be held and in their place, or above it, at each tick of them. */
     private static void hurtBy(Minecraft client, PeopleAboardWitness.Hull hull, String name, Vector3d from,
-            String order) throws Exception {
+            String order, boolean jump) throws Exception {
         put(client, hull, from);
         command(client, "effect give @s minecraft:instant_health 1 5 true");
         waitTicks(10);
@@ -393,9 +396,13 @@ public final class CrewObstacleTour {
         int[] loose = new int[1];
         eachTick = () -> {
             least[0] = Math.min(least[0], client.player.getHealth());
-            far[0] = Math.max(far[0], local(hull).distance(from));
+            Vector3d at = local(hull);
+            far[0] = Math.max(far[0], at.distance(from.x, jump ? at.y : from.y, from.z));
             loose[0] += CrewGravityClient.status().isEmpty() ? 1 : 0;
         };
+        if (jump) {
+            hold(client, client.options.keyJump, 2);
+        }
         command(client, order);
         waitTicks(60);
         eachTick = () -> { };
