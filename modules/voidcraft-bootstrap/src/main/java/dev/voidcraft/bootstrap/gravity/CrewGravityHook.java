@@ -100,8 +100,7 @@ public final class CrewGravityHook {
     private final Map<UUID, Long> lastLogged = new HashMap<>();
     /** How many position packets this server has sent each player on this connection. */
     private final Map<UUID, Long> moves = new HashMap<>();
-    /** Players who left since the last tick, by what held them: they are saved after they are forgotten. */
-    private final Map<UUID, VsHeldCrew.Hold> leaving = new HashMap<>();
+    private final LeavingCrew<ServerPlayer> leaving = new LeavingCrew<>();
     private final Map<UUID, String> lastRelease = new HashMap<>();
     /** What the last evaluation of each online player found, for the operator lines. */
     private final Map<UUID, String> lastJudged = new HashMap<>();
@@ -149,10 +148,9 @@ public final class CrewGravityHook {
      */
     public void tick(MinecraftServer server) {
         ticks++;
-        leaving.clear();
         boolean evaluate = ticks % EVALUATE_EVERY_TICKS == 0;
         Set<UUID> online = new HashSet<>();
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+        for (ServerPlayer player : leaving.here(server.getPlayerList().getPlayers())) {
             UUID id = player.getUUID();
             online.add(id);
             if (evaluate) {
@@ -259,7 +257,7 @@ public final class CrewGravityHook {
                 .map(feet -> new Vector3d(feet.x(), feet.y(), feet.z()))))
                 .or(() -> returns.of(player.getUUID()).map(place -> new VsHeldCrew.Hold(place.ship(), Optional.of(
                         new Vector3d(place.feet().x(), place.feet().y(), place.feet().z())))))
-                .or(() -> Optional.ofNullable(leaving.get(player.getUUID())));
+                .or(() -> leaving.of(player));
     }
 
     /**
@@ -444,7 +442,7 @@ public final class CrewGravityHook {
      * @param player the player
      */
     public void disconnect(ServerPlayer player) {
-        carrying(player).ifPresent(hold -> leaving.put(player.getUUID(), hold));
+        leaving.left(player, carrying(player));
         ledger.forget(player.getUUID());
         owedRelease.remove(player.getUUID());
         decision.forget(player.getUUID());
