@@ -25,8 +25,11 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -55,6 +58,7 @@ final class VsShipTransfer implements ShipTransferPort {
     private ShipHandle fenced;
     private boolean recovery;
     private boolean attempted;
+    private boolean moving;
     private long inspectionTick = -1;
     private int inspectedThisTick;
 
@@ -69,30 +73,29 @@ final class VsShipTransfer implements ShipTransferPort {
         if (sample == null) { return unavailable(id, handle, Fault.UNKNOWN); }
         Fault refusal = eligibility(sample);
         if (refusal != Fault.NONE) { return unavailable(id, handle, refusal); }
-        if (survey == null || !survey.sameHull(sample)) { survey = new Survey(sample); }
+        // Once the native move has been asked for, the survey is what she must arrive as: it is never taken again.
+        if (!attempted && (survey == null || !survey.follows(sample))) { survey = new Survey(sample); }
         if (inspectionTick != tick.tick()) {
             if (tick.tick() < inspectionTick) { return unavailable(id, handle, Fault.CONFLICT); }
             inspectionTick = tick.tick(); inspectedThisTick = 0;
         }
         int used = 0;
         int allowance = Math.min(budget.cells(), WorkBudget.MAX_CELLS - inspectedThisTick);
-        while (!survey.complete() && used < allowance) {
+        while (!attempted && !survey.walked() && used < allowance) {
             BlockCell cell = survey.nextCell();
             String state = host.cell(sample.motion().frame().dimension(), cell);
             used++; inspectedThisTick++;
             if (state == null) { break; }
-            survey.accept(cell, state);
-            if (survey.blocks > PlanetTransfer.MAX_HULL_BLOCKS || survey.columns.size() > PlanetTransfer.MAX_COLUMNS) {
-                break;
-            }
+            survey.put(cell, state);
+            survey.cursor++;
+            if (survey.oversized()) { break; }
         }
-        boolean oversized = survey.blocks > PlanetTransfer.MAX_HULL_BLOCKS
-                || survey.columns.size() > PlanetTransfer.MAX_COLUMNS;
+        boolean oversized = survey.oversized();
         boolean complete = survey.complete();
-        boolean mismatch = complete && survey.blocks == 0;
+        boolean mismatch = complete && survey.blocks() == 0;
         Progress progress = oversized || mismatch ? Progress.REFUSED : complete ? Progress.READY : Progress.PENDING;
         return new Inspection(id, handle, progress, Optional.of(sample.motion()), Optional.of(sample.bounds()),
-                sample.binding(), survey.blocks, survey.columns.size(), complete ? survey.fingerprint() : "",
+                sample.binding(), survey.blocks(), survey.columns(), complete ? survey.give() : "",
                 new Usage(used, 0, 0), oversized ? Fault.CAPACITY : mismatch ? Fault.CONFLICT : Fault.NONE);
     }
 
@@ -107,12 +110,23 @@ final class VsShipTransfer implements ShipTransferPort {
      */
     void cellChanged(ShipKey key, DimensionKey dimension, BlockCell cell, long structureVersion) {
         requireOwner();
+        if (survey == null || !key.equals(ship)) { return; }
+        boolean next = structureVersion == survey.version + 1;
+        survey.version = structureVersion;
+        // What the native move writes is its own work, never a change to her: a block it loses must stay missing.
+        if (moving) { return; }
+        // Before the move an unreported change means another walk. After it the hull it left with still stands.
+        if (!next && !attempted) { survey = null; return; }
+        survey.changed(dimension, cell);
     }
 
     @Override
     public Optional<Hull> hull(Id id) {
         requireOwner();
-        return Optional.empty();
+        if (recovery || survey == null || !Objects.equals(request, id) || !survey.complete()) {
+            return Optional.empty();
+        }
+        return Optional.of(survey);
     }
 
     @Override
@@ -158,11 +172,14 @@ final class VsShipTransfer implements ShipTransferPort {
                 || !invocation.destination().frame().dimension().equals(original.destination().frame().dimension())
                 || invocation.destination().frame().scale() != 1
                 || !sample.motion().frame().modelAnchor().equals(invocation.destination().frame().modelAnchor())
-                || manifest.hullBlocks() != survey.blocks || manifest.occupiedColumns() != survey.columns.size()
-                || !manifest.hullFingerprint().equals(survey.fingerprint())) { return new Invoked(Fault.CONFLICT); }
+                || !survey.gave(manifest.hullBlocks(), manifest.occupiedColumns(), manifest.hullFingerprint())) {
+            return new Invoked(Fault.CONFLICT);
+        }
         // Mark before calling: even an exception may mean the native terrain move already happened.
         attempted = true;
-        host.move(record, invocation.destination());
+        moving = true;
+        try { host.move(record, invocation.destination()); }
+        finally { moving = false; }
         return new Invoked(Fault.NONE);
     }
 
@@ -198,6 +215,7 @@ final class VsShipTransfer implements ShipTransferPort {
         // Whatever became of the record, the one-use momentum hook never outlives its operation.
         VsTransferReload.stop();
         request = null; ship = null; survey = null; fenced = null; recovery = false; attempted = false;
+        moving = false;
     }
 
     private void requireOwner() {
@@ -216,9 +234,8 @@ final class VsShipTransfer implements ShipTransferPort {
     }
 
     private boolean surveyValid(Sample sample) {
-        return sample != null && eligibility(sample) == Fault.NONE && survey != null && survey.complete()
-                && survey.sameHull(sample) && survey.blocks > 0 && survey.blocks <= PlanetTransfer.MAX_HULL_BLOCKS
-                && survey.columns.size() <= PlanetTransfer.MAX_COLUMNS;
+        return sample != null && eligibility(sample) == Fault.NONE && survey != null && survey.follows(sample)
+                && survey.complete() && survey.blocks() > 0 && !survey.oversized();
     }
 
     private static Fault eligibility(Sample sample) {
@@ -237,47 +254,134 @@ final class VsShipTransfer implements ShipTransferPort {
                 Optional.empty(), Optional.empty(), "", 0, 0, "", Usage.none(), fault);
     }
 
-    private static final class Survey {
-        final Sample initial;
-        final MessageDigest digest;
-        final Set<Long> columns = new HashSet<>();
+    /**
+     * Her occupied cells, walked once and then followed through every reported change (ADR-0163 D5). A change costs
+     * one cell read and never another walk, so a door, a lamp or a warp coil's paint cannot hold a crossing up.
+     */
+    private final class Survey implements Hull {
+        /** The census's own order, so that the fingerprint is the one a destination census computes. */
+        private static final Comparator<BlockCell> WALK = Comparator.comparingInt(BlockCell::y)
+                .thenComparingInt(BlockCell::z).thenComparingInt(BlockCell::x);
+        final DimensionKey dimension;
+        final String binding;
+        final Map<BlockCell, String> cells = new HashMap<>();
+        final Map<Long, Integer> columns = new HashMap<>();
+        /** Changed cells whose new state could not be read yet, with the dimension each was changed in. */
+        final Map<BlockCell, DimensionKey> unread = new HashMap<>();
+        /** Every hull this survey has handed out: a manifest must be one of them. */
+        final Set<String> given = new HashSet<>();
+        BlockRegion box;
+        /** The box together with every cell reported since it was taken: how far she can have grown. */
+        BlockRegion reach;
+        long version;
         long cursor;
-        int blocks;
         String fingerprint;
 
         Survey(Sample initial) {
-            this.initial = initial;
-            try { digest = MessageDigest.getInstance("SHA-256"); }
-            catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+            dimension = initial.motion().frame().dimension();
+            binding = initial.binding();
+            box = initial.bounds();
+            reach = box;
+            version = initial.structureVersion();
         }
-        boolean sameHull(Sample next) {
-            return initial.structureVersion() == next.structureVersion() && initial.bounds().equals(next.bounds())
-                    && initial.motion().frame().dimension().equals(next.motion().frame().dimension())
-                    && initial.binding().equals(next.binding());
+
+        /** Whether this is still the sampled hull, every change to her accounted for. */
+        boolean follows(Sample next) {
+            if (version != next.structureVersion() || !dimension.equals(next.motion().frame().dimension())
+                    || !binding.equals(next.binding())) { return false; }
+            if (box.equals(next.bounds())) { return true; }
+            // She grew or shrank. The engine's box holds all her blocks and moves with the write itself, so once she
+            // has been walked, reported changes alone must explain the new one. Anything else is walked again.
+            BlockRegion grown = next.bounds();
+            if (!walked() || !within(grown, reach) || !cells.keySet().stream().allMatch(grown::contains)) {
+                return false;
+            }
+            box = grown;
+            reach = grown;
+            cursor = grown.cellCount();
+            return true;
         }
-        boolean complete() { return cursor == initial.bounds().cellCount(); }
+
+        boolean walked() { return cursor == box.cellCount(); }
+
+        boolean complete() {
+            unread.entrySet().removeIf(entry -> read(entry.getValue(), entry.getKey()));
+            return walked() && unread.isEmpty();
+        }
+
+        boolean oversized() { return blocks() > PlanetTransfer.MAX_HULL_BLOCKS || columns() > PlanetTransfer.MAX_COLUMNS; }
+
+        int blocks() { return cells.size(); }
+
+        int columns() { return columns.size(); }
+
+        void changed(DimensionKey in, BlockCell cell) {
+            reach = BlockRegion.between(
+                    new BlockCell(Math.min(reach.min().x(), cell.x()), Math.min(reach.min().y(), cell.y()),
+                            Math.min(reach.min().z(), cell.z())),
+                    new BlockCell(Math.max(reach.max().x(), cell.x()), Math.max(reach.max().y(), cell.y()),
+                            Math.max(reach.max().z(), cell.z())));
+            if (read(in, cell)) { unread.remove(cell); }
+            else { unread.put(cell, in); }
+        }
+
+        private boolean read(DimensionKey in, BlockCell cell) {
+            String state = host.cell(in, cell);
+            if (state != null) { put(cell, state); }
+            return state != null;
+        }
+
         BlockCell nextCell() {
-            BlockRegion box = initial.bounds();
             long width = (long) box.max().x() - box.min().x() + 1;
             long depth = (long) box.max().z() - box.min().z() + 1;
             return new BlockCell((int) (box.min().x() + cursor % width),
                     (int) (box.min().y() + cursor / width / depth),
                     (int) (box.min().z() + cursor / width % depth));
         }
-        void accept(BlockCell cell, String state) {
-            if (!state.isEmpty()) {
-                blocks++;
-                columns.add(((long) Math.floorDiv(cell.x(), 16) << 32) ^ (Math.floorDiv(cell.z(), 16) & 0xffffffffL));
-                byte[] bytes = state.getBytes(StandardCharsets.UTF_8);
-                digest.update(ByteBuffer.allocate(16).putInt(cell.x()).putInt(cell.y()).putInt(cell.z())
-                        .putInt(bytes.length).array());
-                digest.update(bytes);
+
+        void put(BlockCell cell, String state) {
+            String before = state.isEmpty() ? cells.remove(cell) : cells.put(cell, state);
+            if (state.isEmpty() == (before == null)) {
+                if (before != null && !before.equals(state)) { fingerprint = null; }
+                return;
             }
-            cursor++;
+            fingerprint = null;
+            long column = ((long) Math.floorDiv(cell.x(), 16) << 32) ^ (Math.floorDiv(cell.z(), 16) & 0xffffffffL);
+            columns.merge(column, state.isEmpty() ? -1 : 1, (a, b) -> a + b == 0 ? null : a + b);
         }
-        String fingerprint() {
-            if (fingerprint == null) { fingerprint = HexFormat.of().formatHex(digest.digest()); }
+
+        /** The fingerprint of her as she stands, remembered as one this operation may carry. */
+        String give() {
+            if (fingerprint == null) {
+                MessageDigest digest;
+                try { digest = MessageDigest.getInstance("SHA-256"); }
+                catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+                cells.entrySet().stream().sorted(Map.Entry.comparingByKey(WALK)).forEach(entry -> {
+                    BlockCell cell = entry.getKey();
+                    byte[] bytes = entry.getValue().getBytes(StandardCharsets.UTF_8);
+                    digest.update(ByteBuffer.allocate(16).putInt(cell.x()).putInt(cell.y()).putInt(cell.z())
+                            .putInt(bytes.length).array());
+                    digest.update(bytes);
+                });
+                fingerprint = HexFormat.of().formatHex(digest.digest());
+            }
+            given.add(facts(blocks(), columns(), fingerprint));
             return fingerprint;
         }
+
+        boolean gave(int blocks, int occupied, String carried) { return given.contains(facts(blocks, occupied, carried)); }
+
+        private static String facts(int blocks, int occupied, String carried) {
+            return blocks + "/" + occupied + "/" + carried;
+        }
+
+        @Override public String at(BlockCell cell) {
+            String state = cells.get(cell);
+            return state != null ? state : reach.contains(cell) && !unread.containsKey(cell) ? "" : null;
+        }
+    }
+
+    private static boolean within(BlockRegion inner, BlockRegion outer) {
+        return outer.contains(inner.min()) && outer.contains(inner.max());
     }
 }
