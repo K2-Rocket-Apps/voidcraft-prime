@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.planet;
 
+import dev.voidcraft.adapter.fabric.planet.PlanetWorldAccess;
 import dev.voidcraft.model.planet.PlanetTransfer.Fault;
 import dev.voidcraft.model.planet.PlanetTransfer.JournalState;
 import dev.voidcraft.model.planet.PlanetTransfer.Outcome;
@@ -33,7 +34,8 @@ public final class PlanetRecoveryGuard {
         // RECOVERY_REQUIRED opens the world: PlanetRuntime fences the named ship before it can activate and proves
         // its owner from the live world. Only a quarantine or an unreadable/newer journal keeps the save closed.
         if (inspection.startup() == Startup.REFUSED) {
-            throw new IllegalStateException("VOIDCRAFT_PLANET_STARTUP_REFUSED " + inspection.fault()
+            throw new PlanetWorldAccess.Closed(PlanetWorldAccess.Why.QUARANTINED,
+                    "VOIDCRAFT_PLANET_STARTUP_REFUSED " + inspection.fault()
                     + ": " + inspection.diagnostic());
         }
     }

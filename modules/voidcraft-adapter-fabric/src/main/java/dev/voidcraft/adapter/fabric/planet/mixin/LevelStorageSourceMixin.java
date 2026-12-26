@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.planet.mixin;
 
 import dev.voidcraft.adapter.fabric.planet.PlanetWorldAccess;
+import java.io.IOException;
 import java.nio.file.Path;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,8 +17,8 @@ abstract class LevelStorageSourceMixin {
 
     @Inject(method = {"validateAndCreateAccess", "createAccess"}, at = @At("HEAD"), require = 2)
     private void voidcraft$inspectPlanetRecovery(String levelId,
-            CallbackInfoReturnable<LevelStorageSource.LevelStorageAccess> callback) {
+            CallbackInfoReturnable<LevelStorageSource.LevelStorageAccess> callback) throws IOException {
         // This is the pinned LevelStorageSource.getLevelPath calculation, without acquiring an access.
-        PlanetWorldAccess.GLOBAL.beforeOpen(getBaseDir().resolve(levelId));
+        PlanetWorldAccess.GLOBAL.beforeAccess(getBaseDir().resolve(levelId));
     }
 }

@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
+import dev.voidcraft.adapter.fabric.planet.PlanetWorldAccess;
+import dev.voidcraft.adapter.fabric.planet.PlanetWorldAccess.Why;
 import dev.voidcraft.model.planet.PlanetTransfer.Fault;
 import dev.voidcraft.model.planet.PlanetTransfer.Id;
 import dev.voidcraft.model.planet.PlanetTransfer.JournalState;
@@ -38,6 +40,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -132,6 +135,20 @@ class PlanetRecoveryGuardTest {
         assertEquals(PlanetRecoveryGuard.Startup.REFUSED, result.startup());
         assertEquals(Fault.UNRESOLVED, result.fault());
         assertArrayEquals(bytes, Files.readAllBytes(file));
+    }
+
+    @Test
+    void whoReadsTheRefusalIsToldWhichOfThemItIs(@TempDir Path root) throws Exception {
+        byte[] newer = new PlanetJournalCodec().encode(JournalState.empty(JOURNAL)).copy();
+        ByteBuffer.wrap(newer).putInt(4, 2);
+        byte[] quarantined = new PlanetJournalCodec().encode(new JournalState(JOURNAL, 2, 1, 0, 1,
+                Optional.of(new Record(manifest(), Stage.QUARANTINED, true, 1)), List.of())).copy();
+        for (var kept : Map.of(Why.UNREADABLE, new byte[] {1, 2, 3}, Why.NEWER, newer, Why.QUARANTINED, quarantined)
+                .entrySet()) {
+            journal(root, kept.getValue());
+            assertEquals(kept.getKey(), assertThrows(PlanetWorldAccess.Closed.class,
+                    () -> PlanetRecoveryGuard.requireSafeStartup(root)).why());
+        }
     }
 
     private static Path journal(Path world, byte[] bytes) throws Exception {
