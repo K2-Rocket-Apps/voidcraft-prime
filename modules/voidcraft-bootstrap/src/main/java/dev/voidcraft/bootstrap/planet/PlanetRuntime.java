@@ -303,6 +303,10 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
     }
 
+    /** The longest one count of a hull on her way into orbit may take: some fifteen counts of an Endeavour. */
+    static final int ENTRY_COUNT_TICKS = 200;
+    private static final String UNCOUNTED = "her blocks could not be counted in " + ENTRY_COUNT_TICKS / 20
+            + " seconds: something on her keeps changing";
     /** At most this many orbit entries are flown at once; a further one is refused QUEUE_FULL. */
     static final int MAX_APPROACHES = 16;
     /** Ticks between re-solves of one interception (staggered by ship). */
@@ -384,6 +388,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         /** The crossing slipped before the move: the approach goes on and the interception is flown again. */
         boolean rearm;
         int lostTicks;
+        /** The tick the count now running began, or -1 when she is counted. */
+        long uncountedSince = -1;
         Transfer(ShipKey ship, PlanetBinding binding, Direction direction, ShipHandle handle) {
             this.ship = ship; this.binding = binding; this.direction = direction; this.handle = handle;
         }
@@ -1276,7 +1282,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
         ShipTransferPort.Inspection inspection = transfers.inspect(t.id, t.handle, WorkBudget.standard(), tick);
         countCells(inspection.usage().cells(), tick);
-        if (inspection.progress() == Progress.PENDING) { return; }
+        if (inspection.progress() == Progress.PENDING) {
+            if (uncountedTooLong(t, tick)) { abandon(UNCOUNTED, Refusal.UNAVAILABLE); }
+            return;
+        }
+        t.uncountedSince = -1;
         if (inspection.progress() == Progress.REFUSED || inspection.motion().isEmpty()
                 || inspection.extent().isEmpty()) {
             abandon("hull refused before admission: " + inspection.fault() + " (" + inspection.hullBlocks()
@@ -1339,6 +1349,12 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     }
 
     /** Before admission: nothing was fenced or moved. The crew is told the refusal by name. */
+    /** An orbit entry is flown towards the planet while she is counted, so that may not go on for long. */
+    private static boolean uncountedTooLong(Transfer t, TickStamp tick) {
+        if (t.uncountedSince < 0) { t.uncountedSince = tick.tick(); }
+        return t.approach && tick.tick() - t.uncountedSince >= ENTRY_COUNT_TICKS;
+    }
+
     private void abandon(String why, Refusal refusal) {
         abandon(why, Optional.of(refusal));
     }
@@ -1355,6 +1371,17 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             releaseBackoff.put(t.ship, now.tick() + RELEASE_BACKOFF_TICKS);
         }
         if (watch != null && (t == null || watch.ship.equals(t.ship))) { watch = null; }
+        // The entry her crossing was armed for goes with it, or it would be armed again on the next tick.
+        Approach flown = t != null && t.approach ? approaches.get(t.ship) : null;
+        if (flown != null && refusal.isPresent()) {
+            endApproach(flown, Phase.REFUSED, refusal.orElseThrow(), why);
+            return;
+        }
+        if (flown != null) {
+            approaches.remove(t.ship);
+            interception.release(t.ship, now);
+            interceptLog(flown, "ended: " + why);
+        }
         if (t != null && t.ask.isPresent() && refusal.isPresent()) {
             publish(t.ship, t.passengers, progress(t.number, t.ask.orElseThrow(), Phase.REFUSED,
                     refusal.orElseThrow(), 0, 0, 0, why));
@@ -1630,9 +1657,15 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                     inspection.fault() == Fault.NONE ? Fault.CONFLICT : inspection.fault());
         }
         if (inspection.progress() == Progress.PENDING || inspection.extent().isEmpty()) {
+            if (uncountedTooLong(t, tick)) {
+                lastDiagnostic = UNCOUNTED;
+                return new Preparation(Progress.REFUSED, Optional.empty(), new Usage(cells, 0, t.tickets.size()),
+                        Fault.CONFLICT);
+            }
             return new Preparation(Progress.PENDING, Optional.empty(), new Usage(cells, 0, t.tickets.size()),
                     Fault.NONE);
         }
+        t.uncountedSince = -1;
         t.survey = inspection;
         t.extent = inspection.extent().orElseThrow();
         Fault clear = destinationClear(request, request.destination());
