@@ -935,8 +935,9 @@ def pool_tolerances(recordings, others=()):
     only for what no other ship does, and for a ship like her that was flown only once, where hers is wider. Few of
     them are flown twice, so how sure the spread is still rests on the ships that keep level.
     A ship that scatters far more than nearly all the others in one number does so by herself, and gives them no room.
-    A ship whose own repeats lie as close as theirs is held to what those others need. One flown once, or one of the
-    few that scatter, is given everybody's.
+    A ship whose own repeats lie as close as theirs is held to what those others need, and so is one that does not keep
+    level and was flown once. One of the few that scatter, or one that keeps level and was flown once, is given
+    everybody's.
 
     :param others: recordings whose repeats count as well, and which are left as they are
     :raises BadRecording: when a ship was flown once and nobody's repeats say how much one of her numbers scatters
@@ -972,7 +973,7 @@ def pool_tolerances(recordings, others=()):
                 if len(m["values"]) > 1 and _scatter(name, m["values"]) <= UNSTEADY * steady[0]:
                     scatter, freedom = steady
                 elif alone:
-                    scatter = max(pooled(env, name, kind)[0][0] for kind in kinds)
+                    scatter = max(pooled(env, name, kind)[1][0] for kind in kinds)
                 here["measurements"][name] = _summary(name, m["values"], round(scatter, 9), freedom)
 
 
