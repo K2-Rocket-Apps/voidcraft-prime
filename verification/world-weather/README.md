@@ -25,16 +25,18 @@ folder of that name here. A run takes about 17 minutes. Run no other Gradle work
 is stopped from outside, which stops its server and client too. After a `SIGKILL` nothing is cleaned up: delete
 `WorldWeatherWitness.java` from the client package and check out `VoidcraftClientBootstrap.java`.
 
-## Results (2026-12-22 and 2026-12-23: 4 cores, 16 GB, OpenJDK 17, Mesa software rendering)
+## Results (2026-12-22 to 2026-12-26: 4 cores, 16 GB, OpenJDK 17, Mesa software rendering)
 
 | Run | What ran | Verdict |
 |---|---|---|
 | `before` | the red commit b8b0745a6, in a disposable copy (its summary names the copy's own commit) | 8 passed, 27 failed |
 | `after` | 7a5288754, the fix merged with develop | 35 passed, 0 failed |
 | `after-sodium-iris` | 2bca4a038, the same game code, with Sodium 0.5.13 and Iris 1.7.6 (no shader pack) and a stricter check | 37 passed, 0 failed |
+| `after-rain-height` | d3a666a87: rain reaches nothing above the clouds, merged with develop cccf5c932; no Sodium or Iris | 39 passed, 0 failed |
 
-The numbers under "After" are from `after`. The last two rows are from `after-sodium-iris`, where everything above them
-passed as well. `summary.txt` in each folder has every number.
+The numbers under "After" are from `after`. The two rows before the last are from `after-sodium-iris`, where everything
+above them passed as well. The last row is from `after-rain-height`, where all the others passed again; that folder keeps
+no pictures. `summary.txt` in each folder has every number.
 
 | What was looked at | Before | After |
 |---|---|---|
@@ -52,8 +54,12 @@ passed as well. `summary.txt` in each folder has every number.
 | Pixels of dust in a sealed black room, one picture each | 36 in a ship, 92 in world blocks | 0, 0 |
 | The same in all four directions, and in open space before a black wall | not counted this way | 0, 0, and 67 in open space |
 | How wide the Sun is over Mars, against over Luna | not measured | 0.647 (44 and 68 pixels); 1 / 1.524 is 0.656 |
+| Ticks a player still burns after about 4 s in the rain, set alight for 300: above the clouds, and below them | -20 at y 450 | 220 at y 460, -20 at y 260 |
 
 - The space roofs are at y 500 on purpose. Lower down space is too warm for snow, and the check would prove nothing.
+- -20 ticks means the rain put the fire out. The -20 above the clouds was measured in a separate run on the game code of
+  2bca4a038, 1.2 s after the fire was lit, because the script had no such step yet. Until then rain that nobody saw or
+  heard still put out fires above y 400.
 - The row of one picture each counts pixels 6 above the picture's middle brightness, taken from the full-size pictures
   of `before` and `after` afterwards. Both runs themselves counted pixels above 30. That was too coarse: dust at rest is
   now drawn at 0.3 of its strength, which is at most 30, so 0 pixels there did not prove the rule for rooms. The check
@@ -79,6 +85,9 @@ already right.
 
 - The client draws in software, so nothing here is a frame time.
 - No shader pack was on. A pack can draw its own rain, clouds, Sun and moon.
-- The sky over Earth is still grey while it rains, at every height. Only what falls stops above the clouds.
+- The sky over Earth is still grey while it rains, at every height. Only what falls, and what it does, stops above the
+  clouds.
+- Only a player is set on fire. Wolves, campfires and tridents ask the game the same question, and
+  `WeatherMixinRegistrationTest` checks its answer by height, but none of them is tried here.
 - One player visits the worlds in turn. No two players stand in two worlds at the same time.
 - Snow that a world saved before the fix stays where it is.
