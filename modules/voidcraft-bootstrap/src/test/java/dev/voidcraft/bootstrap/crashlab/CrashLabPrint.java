@@ -39,18 +39,18 @@ public final class CrashLabPrint {
     /** One line for each ship, without the stone plate, for one version of the table. */
     static String ships(MaterialTable table, List<String> names) {
         StringBuilder text = new StringBuilder("Ships with table " + table.label() + ", without the stone plate\n");
-        text.append(String.format("%-19s %9s %10s %-13s %7s %7s %-8s %6s %6s %6s %9s %9s  %s%n", "ship", "blocks",
-                "tonnes", "floats sealed", "draught", "keel", "carries", "feet 2", "feet 4", "feet10", "soil 1m/s",
-                "lift in g", "tips afloat"));
+        text.append(String.format("%-19s %9s %10s %-13s %7s %7s %7s %-8s %6s %6s %6s %9s %9s  %s%n", "ship", "blocks",
+                "tonnes", "floats sealed", "draught", "keel", "level", "carries", "feet 2", "feet 4", "feet10",
+                "soil 1m/s", "lift in g", "tips afloat"));
         for (String name : names) {
             LabHull ship = Crashes.ship(name);
             LabKeel keel = LabKeel.onRock(ship, table);
             LabFloat water = LabFloat.sealed(ship, table);
             OptionalDouble soil = keel.depthInSoil(table, 1.0);
-            text.append(String.format(Locale.ROOT, "%-19s %,9d %,10.0f %-13s %7s %7.2f %-8s %6d %6d %6d %9s %9.1f"
+            text.append(String.format(Locale.ROOT, "%-19s %,9d %,10.0f %-13s %7s %7.2f %7.2f %-8s %6d %6d %6d %9s %9.1f"
                     + "  %s%n", name, ship.count(), keel.kilograms() / 1e3, water.floats() ? "yes" : "no, sinks",
                     water.floats() ? String.format(Locale.ROOT, "%.1f", water.draught()) : "-", keel.share(),
-                    keel.carriesHer() ? "yes" : "no", LabFeet.needed(keel.kilograms(), 2),
+                    keel.level() / (keel.kilograms() * LabKeel.GRAVITY), keel.carriesHer() ? "yes" : "no", LabFeet.needed(keel.kilograms(), 2),
                     LabFeet.needed(keel.kilograms(), 4), LabFeet.needed(keel.kilograms(), 10),
                     soil.isPresent() ? String.format(Locale.ROOT, "%.1f", soil.getAsDouble()) : "no end",
                     Crashes.lift(name) / (keel.kilograms() * LabKeel.GRAVITY), afloat(water)));

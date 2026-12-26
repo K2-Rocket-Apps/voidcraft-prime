@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * A place on the back of one level ship where another one stands: her centre of mass is above blocks that touch, these
@@ -26,7 +27,11 @@ public record Seat(int x, int z, int height, int cells, double share) {
     /** How far to the side a place is looked for, in blocks. */
     private static final int FAR = 24;
 
-    /** The place nearest to straight above, or nothing if there is none. */
+    /**
+     * The place nearest to straight above, or nothing if there is none. A place where the blocks hold her while she
+     * stays level comes first, and so do the ones under the lower ship. Where there is none the blocks need only hold
+     * her weight together, and she may lean until others touch as well.
+     */
     public static Optional<Seat> find(LabHull lower, LabHull upper, MaterialTable table) {
         Side back = new Side(lower, table, true);
         Side ground = new Side(lower, table, false);
@@ -38,33 +43,36 @@ public record Seat(int x, int z, int height, int cells, double share) {
             }
         }
         places.sort((a, b) -> Integer.compare(a[0] * a[0] + a[1] * a[1], b[0] * b[0] + b[1] * b[1]));
-        return places.stream().map(place -> at(back, ground, keel, place[0], place[1])).flatMap(Optional::stream)
-                .findFirst();
+        return Stream.of(true, false).flatMap(level -> places.stream().map(place -> at(back, ground, keel, place[0],
+                place[1], level))).flatMap(Optional::stream).findFirst();
     }
 
-    private static Optional<Seat> at(Side back, Side ground, Side keel, int x, int z) {
+    private static Optional<Seat> at(Side back, Side ground, Side keel, int x, int z, boolean level) {
         int height = Integer.MIN_VALUE;
         for (int[] column : keel.columns) {
             int under = back.at(column[0] + x, column[1] + z);
             height = under < 0 ? height : Math.max(height, back.columns.get(under)[2] + 1 - column[2]);
         }
         List<int[]> touching = new ArrayList<>();
-        double push = 0;
+        List<Double> pushes = new ArrayList<>();
         for (int index = 0; index < keel.columns.size(); index++) {
             int[] column = keel.columns.get(index);
             int under = back.at(column[0] + x, column[1] + z);
             if (under >= 0 && back.columns.get(under)[2] + 1 - column[2] == height) {
                 touching.add(column);
-                push += Math.min(keel.push.get(index), back.push.get(under));
+                pushes.add(Math.min(keel.push.get(index), back.push.get(under)));
             }
         }
-        double share = push / (keel.kilograms * LabKeel.GRAVITY);
+        double weight = keel.kilograms * LabKeel.GRAVITY;
+        double share = pushes.stream().mapToDouble(Double::doubleValue).sum() / weight;
         double both = back.kilograms + keel.kilograms;
         double bothX = (back.x * back.kilograms + (keel.x + x) * keel.kilograms) / both;
         double bothZ = (back.z * back.kilograms + (keel.z + z) * keel.kilograms) / both;
-        int bottom = ground.columns.stream().mapToInt(column -> column[2]).min().orElseThrow();
         boolean stands = share >= LabKeel.SPARE && LabKeel.around(touching, keel.x, keel.z)
-                && LabKeel.around(ground.columns.stream().filter(column -> column[2] == bottom).toList(), bothX, bothZ);
+                && LabKeel.around(ground.lowest, bothX, bothZ)
+                && (!level || LabKeel.level(touching, pushes, keel.x, keel.z) >= LabKeel.SPARE * weight
+                        && LabKeel.level(ground.lowest, ground.lowestPush, bothX, bothZ)
+                                >= LabKeel.SPARE * both * LabKeel.GRAVITY);
         return stands ? Optional.of(new Seat(x, z, height, touching.size(), share)) : Optional.empty();
     }
 
@@ -74,6 +82,9 @@ public record Seat(int x, int z, int height, int cells, double share) {
         /** x, z and y of each. */
         final List<int[]> columns = new ArrayList<>();
         final List<Double> push = new ArrayList<>();
+        /** The columns that end lowest, and what they push. */
+        final List<int[]> lowest = new ArrayList<>();
+        final List<Double> lowestPush = new ArrayList<>();
         final double kilograms;
         final double x;
         final double z;
@@ -126,6 +137,13 @@ public record Seat(int x, int z, int height, int cells, double share) {
             kilograms = mass;
             x = sumX / mass;
             z = sumZ / mass;
+            int bottom = columns.stream().mapToInt(column -> column[2]).min().orElseThrow();
+            for (int index = 0; index < columns.size(); index++) {
+                if (columns.get(index)[2] == bottom) {
+                    lowest.add(columns.get(index));
+                    lowestPush.add(push.get(index));
+                }
+            }
         }
 
         /** The number of the column at a place, or -1. */

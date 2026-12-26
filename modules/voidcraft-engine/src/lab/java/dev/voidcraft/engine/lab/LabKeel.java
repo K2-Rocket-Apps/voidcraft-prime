@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.DoubleUnaryOperator;
 
 /**
  * Hand sums about what a ship stands on, level and upright. They use the table and the push rule and nothing of the
@@ -20,9 +21,11 @@ import java.util.TreeMap;
  * @param cells     how many blocks touch what she stands on
  * @param push      newtons these blocks push with before they break
  * @param balanced  whether her centre of mass is above them, half a block from the edge or more
+ * @param level     newtons these blocks hold while she stays level: the ones far from her centre of mass can only push
+ *                  as hard as others on its other side do
  * @param columns   how many of her columns end at each height above her lowest layer
  */
-public record LabKeel(double kilograms, int cells, double push, boolean balanced,
+public record LabKeel(double kilograms, int cells, double push, boolean balanced, double level,
         SortedMap<Integer, Integer> columns) {
 
     /** Metres a second each second, as the game has it now. */
@@ -41,15 +44,18 @@ public record LabKeel(double kilograms, int cells, double push, boolean balanced
         int bottom = own.lowest();
         SortedMap<Integer, Integer> columns = new TreeMap<>();
         List<int[]> touching = new ArrayList<>();
+        List<Double> pushes = new ArrayList<>();
         double push = 0;
         for (Map.Entry<Long, BlockCell> end : own.low.entrySet()) {
             columns.merge(end.getValue().y() - bottom, 1, Integer::sum);
             if (end.getValue().y() == bottom) {
                 touching.add(new int[] {end.getValue().x(), end.getValue().z()});
+                pushes.add(own.lowPush.get(end.getKey()));
                 push += own.lowPush.get(end.getKey());
             }
         }
-        return new LabKeel(own.kilograms, touching.size(), push, around(touching, own.x, own.z), columns);
+        return new LabKeel(own.kilograms, touching.size(), push, around(touching, own.x, own.z),
+                level(touching, pushes, own.x, own.z), columns);
     }
 
     /** What the blocks under her hold, as a share of her weight. */
@@ -62,9 +68,40 @@ public record LabKeel(double kilograms, int cells, double push, boolean balanced
         return carries(kilograms);
     }
 
-    /** Whether they carry this weight with a fifth to spare. */
+    /** Whether they carry this weight above her centre of mass, with a fifth to spare. */
     public boolean carries(double weight) {
-        return balanced && push >= SPARE * weight * GRAVITY;
+        return balanced && level >= SPARE * weight * GRAVITY;
+    }
+
+    /**
+     * The most newtons that blocks hold together above a point without turning about it, when each pushes with at most
+     * so much. No way to lean may be left over: it is the least sum of push x (1 + a x + b z), over the blocks where
+     * this is more than nothing, that any a and b give.
+     */
+    static double level(List<int[]> cells, List<Double> push, double x, double z) {
+        return least(a -> least(b -> {
+            double sum = 0;
+            for (int index = 0; index < cells.size(); index++) {
+                int[] cell = cells.get(index);
+                sum += push.get(index) * Math.max(0, 1 + a * (cell[0] + 0.5 - x) + b * (cell[1] + 0.5 - z));
+            }
+            return sum;
+        }));
+    }
+
+    /** The least value of something that has one dip. A block half a block away needs a lean of 2 at most. */
+    private static double least(DoubleUnaryOperator of) {
+        double low = -2;
+        double high = 2;
+        for (int round = 0; round < 40; round++) {
+            double third = (high - low) / 3;
+            if (of.applyAsDouble(low + third) < of.applyAsDouble(high - third)) {
+                high -= third;
+            } else {
+                low += third;
+            }
+        }
+        return of.applyAsDouble(0.5 * (low + high));
     }
 
     /** Whether some of these cells, given as x and z, reach half a block past a point whichever way one looks. */

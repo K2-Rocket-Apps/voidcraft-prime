@@ -61,10 +61,11 @@ A ship is built on a plate of 7 x 7 stone blocks, and what the builder leaves of
 knows which cells those are, and `LabHull.withoutPlate()` takes off only them. Stone legs and stone ballast are blocks
 of the ship.
 
-`LabKeel` says by hand sum whether her lowest layer carries her on rock with a fifth to spare. A ship that cannot is
-set down on `LabFeet`, and the run prints `FOR THE OWNER`. `Seat` finds where on the back of a ship another one
-stands. Two Endeavours exactly above each other would tip: the blocks that touch are not under the upper one's centre
-of mass. Ten blocks further forward she stands.
+`LabKeel` says by hand sum whether her lowest layer carries her on rock with a fifth to spare. It has to do that while
+she stays level: a keel that is strong at the bow and weak at the stern lets her tip over the stern, however much it
+holds in all (`keel` and `level` in the print). A ship that cannot is set down on `LabFeet`, and the run prints `FOR THE
+OWNER`. `Seat` finds where on the back of a ship another one stands. Two Endeavours exactly above each other would tip:
+the blocks that touch are not under the upper one's centre of mass. Ten blocks further forward she stands, leaning.
 
 `LabFloat` says by hand sum how she swims, upright and with every door shut: what water cannot reach from outside
 keeps the water out. Lift in g is what her engines and thrusters that push up are rated for, divided by her weight. Both
