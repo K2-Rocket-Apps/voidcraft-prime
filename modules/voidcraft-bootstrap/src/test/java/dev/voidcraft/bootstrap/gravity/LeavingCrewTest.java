@@ -1,0 +1,39 @@
+package dev.voidcraft.bootstrap.gravity;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import dev.voidcraft.adapter.vs.VsHeldCrew;
+import java.util.List;
+import java.util.Optional;
+import org.joml.Vector3d;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-0079 Amendment 6: somebody who logs out aboard is saved on her deck. Their connection closes on a network thread
+ * at any point of a server tick, and the server saves them and takes them off its list where it next looks at its
+ * connections, which can be a tick later.
+ */
+class LeavingCrewTest {
+
+    private static final Optional<VsHeldCrew.Hold> ON_DECK =
+            Optional.of(new VsHeldCrew.Hold(6, Optional.of(new Vector3d(-28_669_956.5, 129, 12_290_047.5))));
+
+    private final LeavingCrew<String> crew = new LeavingCrew<>();
+
+    @Test
+    void whatHeldThemIsKnownUntilTheyAreSaved() {
+        crew.left("theirs", ON_DECK);
+        crew.here(List.of("theirs", "another"));
+        assertEquals(ON_DECK, crew.of("theirs"), "a tick after their connection closed, not saved yet");
+        crew.here(List.of("another"));
+        assertEquals(Optional.empty(), crew.of("theirs"), "saved, and off the server's list");
+    }
+
+    @Test
+    void nobodyWhoHasLeftIsJudged() {
+        crew.left("held", ON_DECK);
+        crew.left("loose", Optional.empty());
+        assertEquals(List.of("another"), crew.here(List.of("held", "another", "loose")));
+        assertEquals(List.of("another"), crew.here(List.of("held", "another", "loose")), "nor a tick later");
+    }
+}
