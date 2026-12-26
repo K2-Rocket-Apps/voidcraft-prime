@@ -73,6 +73,19 @@ class FloodedComponentIntegrationTest {
         assertFalse(h.repairs.destroyedBlockCells(ship).contains(cell), "and nothing is owed");
     }
 
+    /** The one a player puts back by hand is a new one, not the wreck of the one that was lost. */
+    @Test
+    void aConduitPutBackByHandWorks() {
+        spawn("halcyon");
+        BlockCell cell = shootAwayAConduit().placement().cell();
+        put(cell, new BlockTypeId("voidcraft", "power_conduit"));
+        steps(40);
+        assertEquals(List.of(ComponentOperatingState.OPERATIONAL), h.registry.recordsOf(ship).stream()
+                .filter(record -> record.placement().cell().equals(cell)).map(ComponentRecord::operatingState)
+                .toList(), "it works, and it is the only one there");
+        assertFalse(h.repairs.destroyedBlockCells(ship).contains(cell), "and nothing is owed");
+    }
+
     /** A family shot away whole is a capability lost: water in the holes must not lower the alarm. */
     @Test
     void theBridgeStillReadsTheLossOnceTheHolesFlood() {

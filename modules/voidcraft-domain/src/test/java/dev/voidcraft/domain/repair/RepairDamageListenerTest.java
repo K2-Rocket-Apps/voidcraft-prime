@@ -137,6 +137,26 @@ class RepairDamageListenerTest {
         assertTrue(rig.repairs.destroyedBlockCells(SHIP.ship()).isEmpty());
     }
 
+    @Test
+    @DisplayName("and the record of what was lost there goes with it, so discovery authors what stands there now")
+    void aHandRebuildEndsTheRecordOfTheLoss() {
+        Rig rig = new Rig();
+        BlockCell cell = new BlockCell(5, 1, 0);
+        BlockTypeId block = new BlockTypeId("voidcraft", "power_consumer");
+        ComponentRecord consumer = rig.register(cell);
+        rig.damage(consumer, 0, ComponentOperatingState.DESTROYED);
+        rig.repairs.reportDestroyedBlocks(SHIP, Map.of(cell, block), "damage:test", new TickStamp(4L));
+        rig.repairs.settle(new TickStamp(4L));
+        assertEquals(1, rig.registry.recordsOf(SHIP.ship()).size(), "lost and owed: the record stays");
+
+        rig.blocks.place(cell, block);
+        rig.repairs.onStructureChanged(new ShipStructureChange(SHIP, BlockRegion.of(cell),
+                StructureChangeKind.BLOCKS_ADDED, new TickStamp(5L), Optional.empty()));
+        rig.repairs.settle(new TickStamp(5L));
+        assertTrue(rig.repairs.tasks(SHIP).isEmpty(), "nothing is owed");
+        assertEquals(List.of(), rig.registry.recordsOf(SHIP.ship()), "and nothing is destroyed any more");
+    }
+
     private static List<RepairKind> kinds(Rig rig) {
         return rig.repairs.tasks(SHIP).stream().map(RepairTask::kind).toList();
     }
