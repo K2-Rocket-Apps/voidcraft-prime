@@ -429,6 +429,12 @@ from ships, or in a world without them, unless it says so.
   Their place on her deck is now saved with them and given back when they log in, if she is still in that world. It is
   the feet the server last accepted in her frame, not a world position read through her pose, which can be from another
   moment of the tick.
+  If she has left for another world, they wake where they were saved. Valkyrien Skies saves the same for the players it
+  carries itself, and looks the ship up in every world when they come back without asking which one she is in, so they
+  stood at her place in the new world, in the world she had left: `VsHeldCrew.load` puts both back. The world to compare
+  hers with is the one in the player's data, for vanilla loads everybody in the Overworld and sets their own world
+  afterwards. A planet crossing still places them aboard (ADR-0170 D4), now also when the server was stopped with them
+  aboard: vanilla lets the players go after the last tick, so `PlanetRuntime.stop` writes them down.
 - **Logging in under way.** That place was a world point again by the time it was used. A client takes a second or more
   before it can be told of a field and before her deck reaches it, and she flew on: at 3 m/s a returning player slid
   aft, at 10 m/s they were left behind and fetched again, at 30 m/s they stayed behind in space. The server now keeps
@@ -473,15 +479,16 @@ from ships, or in a world without them, unless it says so.
 - **Hunger and travel statistics.** Vanilla measures each movement packet from the server's copy of the player, which
   has already been carried on with her, so ten seconds of sprint at 100 m/s cost several times the hunger. Aboard a
   ship, held or not, `CrewTravel` counts the step between two points of her frame. Riding statistics are unchanged.
+  Neither for hunger nor for a berry bush is it a step when the server moved the player between the two points, as a
+  lift does, however short the way.
 - **Building into somebody.** Vanilla compares a new block's box with everyone's. A ship's block is in the shipyard and
   the people are in the world, so the two never met, and Valkyrien Skies mended that only for whoever was building.
   `VsShipObstruction` asks where the block really is, for everyone else and for mobs. Of a player aboard it asks where
   they stand in her frame, for the same reason as at logout, and of a held one along her up.
-- **Limits.** The experience a held player drops on death starts without her speed. A player who logs out on a ship
-  that then changes world is placed by their world position, as before. The push of a blow is worked out in the world's
-  directions. A movement packet still runs vanilla's pass over the blocks around the upright copy, which on a turned
-  ship can be blocks they are not in. Whom a shot hits is still asked at one moment, so on a fast ship it can miss
-  somebody it passes. Pressure plates and tripwires on a turned ship were not checked.
+- **Limits.** The experience a held player drops on death starts without her speed. The push of a blow is worked out
+  in the world's directions. A movement packet still runs vanilla's pass over the blocks around the upright copy,
+  which on a turned ship can be blocks they are not in. Whom a shot hits is still asked at one moment, so on a fast
+  ship it can miss somebody it passes. Pressure plates and tripwires on a turned ship were not checked.
 - **Checks.** `scripts/people-aboard-smoke.py server` and `client`. `HeldCrewWiringTest` runs the bytecode of the
   mixins that carry all this against stand-ins and looks their hooks up in Minecraft, since the tests of the classes
   behind them pass with the mixins emptied.
