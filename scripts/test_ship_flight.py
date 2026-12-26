@@ -40,7 +40,7 @@ class Ship:
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
                  slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=(), swing=(4.0, 4.0), yaw_stop=2.0,
-                 hangs=0.0, spins=0.0, late=0.0):
+                 hangs=0.0, spins=0.0, late=0.0, veers=0.0, lifts=0.0, turns_about=0.0):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
@@ -52,10 +52,12 @@ class Ship:
         self.w = [0.0, self.spins, 0.0]
         self.late, self.waiting = late, []  # seconds from an order to her engines; the orders on their way
         self.follows = self.told = "stop"
-        self.sinks = sinks or {}  # order: m/s of height she loses while she follows it
+        self.sinks = dict(sinks or {})  # order: m/s of height she loses while she follows it
         self.tumbles, self.tumbling = tumbles, False  # the orders that set her turning for good
         self.falls, self.rocking = falls, None  # orders after which she rocks and falls until told Up; for how long now
         self.engines, self.slip, self.creep = engines, slip, creep  # creep: what of a climb no brake takes off
+        self.veers, self.lifts = veers, lifts  # what of each push throws her sideways, and what of it up or ahead
+        self.turns_about = turns_about  # metres ahead of her middle
         self.yaw_stop = yaw_stop  # how fast she takes up a yaw rate and loses it
         self.swing = swing  # how hard she is turned to the angle she holds, and how much of the swing is taken off
         self.power, self.vertical = True, "FULL"
@@ -80,6 +82,9 @@ class Ship:
                      (math.cos(self.angle[1]), 0, -math.sin(self.angle[1])))
         way, sign = {"forward": (bow, 1), "back": (bow, -1), "port": (port, 1), "starboard": (port, -1),
                      "up": ((0, 1, 0), 1), "down": ((0, 1, 0), -1)}.get(self.told, ((0, 0, 0), 0))
+        side, over = (port if way == bow else bow), (bow if way[1] else (0, 1, 0))
+        if any(way) and (self.veers or self.lifts):
+            way = [w + self.veers * a + self.lifts * b for w, a, b in zip(way, port if way[1] else side, over)]
         turn = {"yawleft": (1, 1), "yawright": (1, -1), "pitchup": (0, -1), "pitchdown": (0, 1),
                 "rollleft": (2, -1), "rollright": (2, 1)}
         for axis in range(3):
@@ -120,6 +125,8 @@ class Ship:
 
     def block(self, step, tick):
         # Right-handed: pitch about +X drops the bow, a turn to port (+Y) lowers the compass heading.
+        x, y, z = (self.at[0] + self.turns_about * math.sin(self.angle[1]), self.at[1],
+                   self.at[2] + self.turns_about * math.cos(self.angle[1]))
         return [
             "1 helm: status=NOMINAL token=Optional[1] holder=Optional[server-console] stick:t=(0,0,1) eStop=false",
             f"1a nav: lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 vertical={self.vertical}"
@@ -136,7 +143,7 @@ class Ship:
             "7 body: static=false sleeping=false speed 0.0000 -> 0.0000 m/s (+0.0000) across the step that held"
             " F=(0.0,0.0,0.0)",
             "8 kinematicsOf: 0.0000 m/s",
-            f"9 pose: at ({self.at[0]:.2f}, {self.at[1]:.2f}, {self.at[2]:.2f})"
+            f"9 pose: at ({x:.2f}, {y:.2f}, {z:.2f})"
             f" heading {math.degrees(-self.angle[1]):.1f} pitch {math.degrees(-self.angle[0]):+.2f}"
             f" roll {math.degrees(self.angle[2]):+.2f} deg (up.y 1.0000)"
             f" | v ({self.v[0]:+.3f}, {self.v[1]:+.3f}, {self.v[2]:+.3f}) m/s | omega ship"
@@ -666,6 +673,30 @@ class ComparingTwoRecordings(unittest.TestCase):
                 self.assertAlmostEqual(late - 0.05, found[env, "helm.delay"].other - found[env, "helm.delay"].base,
                                        delta=0.01)
         self.assertIn(("space", "port.delay"), self.differences(recording(late=0.2), base))
+
+    def test_a_push_that_throws_her_off_her_course(self):
+        # Checked: pushes that threw her sideways by a tenth of their thrust passed for every ship, and by three tenths
+        # for half of them, because speed was read only along the way she was told to go.
+        for thrown, name in ({"veers": 0.1}, "aside"), ({"lifts": 0.1}, "rise"):
+            found = self.differences(recording(**thrown))
+            for push in flight.PUSHES:
+                for env in ("space", "overworld"):
+                    self.assertIn((env, f"{push}.{name}"), found)
+            self.assertAlmostEqual(math.degrees(math.atan(0.1)), abs(found["space", f"port.{name}"].other), delta=0.2)
+
+    def test_a_ship_that_climbs_or_slides_off_while_she_is_stopped(self):
+        # Checked: Endeavours climb 77 to 131 m during Emergency Stop, and nothing said so.
+        found = self.differences(recording(sinks=(("estop", -4.0),)))
+        self.assertIn(("space", "forward.emergency_stop_climb"), found)
+        self.assertAlmostEqual(80.0, found["space", "forward.emergency_stop_climb"].other, delta=1.0)
+        self.assertIn(("overworld", "forward.all_stop_climb"), self.differences(recording(sinks=(("stop", 1.0),))))
+
+    def test_a_ship_that_turns_about_another_point(self):
+        # Checked: a ship that turned about a point 20 m ahead of her middle passed for 19 of 23, and 50 m for 12.
+        found = self.differences(recording(turns_about=20.0))
+        for turn in ("yaw_left", "yaw_right"):
+            self.assertIn(("space", f"{turn}.moved"), found)
+            self.assertIn(("overworld", f"{turn}.moved"), found)
 
     def test_a_ship_that_turns_differently(self):
         found = self.differences(recording(yaw=0.22))
