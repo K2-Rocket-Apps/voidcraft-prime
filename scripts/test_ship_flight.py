@@ -24,7 +24,20 @@ sys.path.insert(0, str(HERE))
 import ship_flight as flight  # noqa: E402
 
 STEP = 1.0 / 60.0
+# Air at a height against air at sea level, from Valkyrien Skies 2.4.11's own AerodynamicUtils for the overworld.
+AIR_AT = {-60.0: 1.0, 62.0: 1.0, 100.0: 1.065914740424598 / 1.225, 150.0: 0.8814050456090347 / 1.225,
+          200.0: 0.7225452888991266 / 1.225, 300.0: 0.471477403993963 / 1.225, 400.0: 0.29135319287573025 / 1.225,
+          600.0: 0.08968516667449462 / 1.225}
 COMMIT, MODULES = "c" * 40, "d" * 40
+
+
+def AIR(y):
+    """Between the heights Valkyrien Skies was asked for, a straight line of the logarithm."""
+    heights = sorted(AIR_AT)
+    under = max((h for h in heights[:-1] if h <= y), default=heights[0])
+    over = heights[heights.index(under) + 1]
+    share = min(1.0, max(0.0, (y - under) / (over - under)))
+    return math.exp((1 - share) * math.log(AIR_AT[under]) + share * math.log(AIR_AT[over]))
 
 
 def load(name):
@@ -40,12 +53,13 @@ class Ship:
     def __init__(self, label="endeavour", engine=7, env="SPACE", accel=4.0, brake=2.0, yaw=0.25, tilt=20.0,
                  mass=2_516_000, blocks=2436, lift=8.0, drift=0.0, coast=None, engines=42,
                  slip=0.0, creep=0.0, tumbles=(), sinks=None, falls=(), swing=(4.0, 4.0), yaw_stop=2.0,
-                 hangs=0.0, spins=0.0, late=0.0, veers=0.0, lifts=0.0, turns_about=0.0):
+                 hangs=0.0, spins=0.0, late=0.0, veers=0.0, lifts=0.0, turns_about=0.0,
+                 air=0.0, height=200.0):
         self.label, self.engine, self.env, self.accel, self.brake = label, engine, env, accel, brake
         self.yaw, self.tilt, self.mass, self.blocks, self.lift, self.drift = yaw, tilt, mass, blocks, lift, drift
         # All Stop leaves a ship coasting level in the air and holds her in space, as the Helm does.
         self.coast = env == "ATMOSPHERE" if coast is None else coast
-        self.at = [100.0, 200.0, 300.0]
+        self.at, self.air = [100.0, height, 300.0], air  # `air`: what it takes at sea level, for each metre
         self.v = [0.0, 0.0, 0.0]
         self.hangs, self.spins = -math.radians(hangs), math.radians(spins)  # bow up, and round, while told nothing
         self.angle = [self.hangs, 0.0, 0.0]  # pitch, yaw, roll in radians
@@ -88,8 +102,10 @@ class Ship:
             way = [w + self.veers * a + self.lifts * b for w, a, b in zip(way, port if way[1] else side, over)]
         turn = {"yawleft": (1, 1), "yawright": (1, -1), "pitchup": (0, -1), "pitchdown": (0, 1),
                 "rollleft": (2, -1), "rollright": (2, 1)}
+        thick = self.air * AIR(self.at[1]) * math.hypot(*self.v) if self.env == "ATMOSPHERE" else 0.0
         for axis in range(3):
             wanted = 0.0
+            self.v[axis] -= thick * self.v[axis] * dt
             if way[axis]:
                 self.v[axis] += thrust * way[axis] * sign * dt
             elif not (self.coast and axis != 1 and self.told == "stop"):
@@ -382,6 +398,11 @@ class ReadingAServerLog(unittest.TestCase):
         last_turn = max(n for n, word in enumerate(maneuvers) if word.startswith(("yaw", "pitch", "roll")))
         first_push = min(maneuvers.index(word) for word in ("forward", "back", "port", "starboard", "up", "down"))
         self.assertLess(last_turn, first_push)
+
+    def test_the_air_is_as_thin_as_valkyrien_skies_makes_it(self):
+        self.assertTrue(hasattr(flight, "density"), "nothing knows that the air gets thinner")
+        for height, share in AIR_AT.items():
+            self.assertAlmostEqual(share, flight.density(height), delta=0.0005, msg=f"{height} m")
 
     def test_two_ships_in_one_log_are_told_apart(self):
         found = flight.read_log(fly(Ship(accel=4.0), Ship("strake", engine=9, accel=2.0)))
@@ -698,6 +719,24 @@ class ComparingTwoRecordings(unittest.TestCase):
         for turn in ("yaw_left", "yaw_right"):
             self.assertIn(("space", f"{turn}.moved"), found)
             self.assertIn(("overworld", f"{turn}.moved"), found)
+
+    def test_the_height_she_is_flown_at_makes_no_difference(self):
+        # Checked: the air is half as thick 170 m further up, so the same Endeavour coasting there kept more way.
+        low, high = (recording(air=0.004, height=height) for height in (100.0, 250.0))
+        for one, other in (low, high), (high, low):
+            found = self.differences(other, fleet(one)[0])
+            self.assertEqual([], [name for env, name in found if name.startswith(("forward", "reverse"))], found)
+        self.assertEqual([[100, 100], [250, 250]], [[round(each, -1) for each in made["environments"]["overworld"].get(
+            "heights", [])] for made in (low, high)], "the recording says how high she was when she went ahead")
+
+    def test_a_ship_the_air_takes_less_from(self):
+        # Checked: no drag at all passed for 14 of 23 ships and half of it for 20, because the speed left after All
+        # Stop was allowed the same metres a second for a shuttle as for a Cosco.
+        base = fleet(recording(air=0.004))[0]
+        for air in (0.0, 0.002):
+            found = self.differences(recording(air=air), base)
+            self.assertIn(("overworld", "forward.all_stop_drag"), found)
+            self.assertAlmostEqual(1000 * air, found["overworld", "forward.all_stop_drag"].other, delta=0.05)
 
     def test_a_ship_that_turns_differently(self):
         found = self.differences(recording(yaw=0.22))
