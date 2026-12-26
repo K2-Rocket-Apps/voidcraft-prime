@@ -25,6 +25,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,6 +36,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 /**
  * Watches a run and refuses what cannot be true. It gets only what any caller of the engine gets: the start, and after
@@ -53,6 +55,8 @@ public final class CrashJudge {
     public static final double SEPARATION = 0.05;
     /** The most damage that may have slowed nobody, as a share. */
     public static final double UNPAID = 0.05;
+    /** A part of a ship that broke is the ship as well from this share of the weight she had when she was whole. */
+    public static final double PART = 0.25;
     /** The most energy or momentum that may be missing, as a share of what is at stake. */
     public static final double RESIDUAL = 0.01;
 
@@ -64,7 +68,12 @@ public final class CrashJudge {
     private final SortedMap<BodyId, JudgeBody> bodies = new TreeMap<>();
     private final Map<String, BodyId> ids = new HashMap<>();
     private final JudgeGround ground;
+    /** The meetings of the scene, in its order. */
     private final List<Watch> watches = new ArrayList<>();
+    /** What a body has weighed as a whole, by its name at the start. */
+    private final Map<String, Double> whole = new HashMap<>();
+    /** The names that count as a ship: those of the start, and every part that is big enough. */
+    private final Set<String> ships = new HashSet<>();
     private final List<Fault> faults = new ArrayList<>();
     private final Set<Fault.Kind> told = EnumSet.noneOf(Fault.Kind.class);
     private final SortedMap<String, Integer> lost = new TreeMap<>();
@@ -97,10 +106,15 @@ public final class CrashJudge {
     private double takenOut;
     private WorldVector momentumNow;
 
-    /** What the judge keeps of one meeting. */
-    private static final class Watch {
+    /**
+     * What the judge keeps of one meeting. When one of the two breaks and a part is big enough to be that ship, the
+     * part has a watch of its own from then on, which begins with all that was known until then.
+     */
+    private static final class Watch implements Cloneable {
 
-        final Meeting meeting;
+        Meeting meeting;
+        /** The meetings of the parts; empty for a part. */
+        List<Watch> parts = new ArrayList<>();
         long touchedAt = -1;
         double rate;
         double closing;
@@ -120,11 +134,36 @@ public final class CrashJudge {
         double damageClosing;
         double stake;
         double push;
+        /** The damage of this meeting and of those of its parts, and how much of it came while its two closed. */
+        double allDamage;
+        double allClosing;
         /** One of the two was taken out of the region, so there is nothing more to see. */
         boolean closed;
 
         Watch(Meeting meeting) {
             this.meeting = meeting;
+        }
+
+        /** The same meeting for a part of one of the two. */
+        Watch of(Meeting part) {
+            try {
+                Watch watch = (Watch) clone();
+                watch.meeting = part;
+                watch.parts = List.of();
+                return watch;
+            } catch (CloneNotSupportedException impossible) {
+                throw new AssertionError(impossible);
+            }
+        }
+
+        List<Watch> all() {
+            List<Watch> all = new ArrayList<>(List.of(this));
+            all.addAll(parts);
+            return all;
+        }
+
+        double share() {
+            return hitBefore <= 0.0 ? 0.0 : separation / hitBefore;
         }
     }
 
@@ -137,6 +176,8 @@ public final class CrashJudge {
             add(new BodyId(id++), new JudgeBody(body.name(), body.kind() == BodyKind.FIXED, table,
                     cells -> body.hull().forEach(table, cells), body.motion()));
             lost.put(body.name(), 0);
+            whole.put(body.name(), body(body.name()).kilograms());
+            ships.add(body.name());
         }
         for (Meeting meeting : scene.meetings()) {
             Watch watch = new Watch(meeting);
@@ -167,8 +208,13 @@ public final class CrashJudge {
 
     /** Whether every pair that was to meet has met and none closes any more. */
     public boolean over() {
-        return watches.stream().allMatch(watch -> watch.touchedAt >= 0
+        return all().allMatch(watch -> watch.touchedAt >= 0
                 && (watch.closed || watch.rate <= 1e-3 * watch.closing));
+    }
+
+    /** The meetings of the scene and those of all parts. */
+    private Stream<Watch> all() {
+        return watches.stream().flatMap(watch -> watch.all().stream());
     }
 
     /** Looks at one finished step. */
@@ -181,11 +227,8 @@ public final class CrashJudge {
         }
         Map<BodyId, BodyMotion> before = new HashMap<>();
         bodies.forEach((id, body) -> before.put(id, body.motion));
-        for (Watch watch : watches) {
-            if (!watch.closed && watch.touchedAt < 0) {
-                watch.gap = signOfTouch(watch.meeting, result) ? gap(watch.meeting) : Double.NaN;
-            }
-        }
+        all().filter(watch -> !watch.closed && watch.touchedAt < 0).forEach(watch ->
+                watch.gap = signOfTouch(watch.meeting, result) ? gap(watch.meeting) : Double.NaN);
         SortedMap<String, List<String>> told = new TreeMap<>();
         int lostNow = 0;
         Map<Watch, Double> damageNow = new HashMap<>();
@@ -225,7 +268,15 @@ public final class CrashJudge {
         marks(result.groups());
         balance(result, moved);
         overlaps(before);
-        watches.forEach(watch -> watch(watch, damageNow.getOrDefault(watch, 0.0)));
+        for (Watch watch : watches) {
+            for (Watch part : watch.all()) {
+                double broken = damageNow.getOrDefault(part, 0.0);
+                watch.allDamage += part.closed ? 0.0 : broken;
+                watch.allClosing += !part.closed && part.rate > 0.0 ? broken : 0.0;
+                watch(part, broken);
+            }
+            deeper(watch);
+        }
     }
 
     private int apply(Change change, Map<BodyId, BodyMotion> before, Map<Watch, Double> damageNow,
@@ -301,19 +352,26 @@ public final class CrashJudge {
             momentumNow = momentumNow.minus(body.motion.velocity().scaled(body.kilograms()));
             takenOut += bulk(id).energy(body.motion);
         }
-        for (Watch watch : watches) {
-            if (!watch.closed && (watch.meeting.first().equals(body.label)
-                    || watch.meeting.second().filter(body.label::equals).isPresent())) {
-                double broken = damageNow.getOrDefault(watch, 0.0);
-                if (watch.touchedAt < 0 && broken > 0.0) {
-                    touch(watch, watch.lastReach);
+        for (Watch meeting : watches) {
+            for (Watch watch : meeting.all()) {
+                if (!watch.closed && about(watch.meeting, body.label)) {
+                    double broken = damageNow.getOrDefault(watch, 0.0);
+                    if (watch.touchedAt < 0 && broken > 0.0) {
+                        touch(watch, watch.lastReach);
+                    }
+                    watch.damage += broken;
+                    watch.damageClosing += watch.rate > 0.0 ? broken : 0.0;
+                    meeting.allDamage += broken;
+                    meeting.allClosing += watch.rate > 0.0 ? broken : 0.0;
+                    watch.closed = true;
                 }
-                watch.damage += broken;
-                watch.damageClosing += watch.rate > 0.0 ? broken : 0.0;
-                watch.closed = true;
             }
         }
         bodies.remove(id);
+    }
+
+    private static boolean about(Meeting meeting, String label) {
+        return meeting.first().equals(label) || meeting.second().filter(label::equals).isPresent();
     }
 
     private static void tell(Map<String, List<String>> told, String body, String what) {
@@ -338,7 +396,8 @@ public final class CrashJudge {
             return;
         }
         JudgeBody child = new JudgeBody(parent.label + "/" + first.x() + "." + first.y() + "." + first.z(), false,
-                table, visitor -> cells.forEach(at -> visitor.visit(at[0], at[1], at[2], at[3])), parent.motion);
+                table, visitor -> cells.forEach(at -> visitor.visit(at[0], at[1], at[2], at[3])), parent.motion,
+                parent);
         for (int[] at : cells) {
             BlockCell cell = new BlockCell(at[0], at[1], at[2]);
             Optional.ofNullable(parent.depths.get(cell)).ifPresent(depth -> child.depths.put(cell, depth));
@@ -347,6 +406,26 @@ public final class CrashJudge {
         }
         add(split.child(), child);
         before.put(split.child(), before.get(split.parent()));
+        if (child.kilograms() >= PART * whole.getOrDefault(root(child.label), Double.POSITIVE_INFINITY)) {
+            part(counted(parent.label), child.label);
+        }
+    }
+
+    /** From now on a part is the ship as well, in every meeting of what it broke off. */
+    private void part(String of, String part) {
+        ships.add(part);
+        for (Watch meeting : watches) {
+            for (Watch watch : meeting.all()) {
+                if (!watch.closed && about(watch.meeting, of)) {
+                    boolean first = watch.meeting.first().equals(of);
+                    meeting.parts.add(watch.of(new Meeting(first ? part : watch.meeting.first(),
+                            first ? watch.meeting.second() : Optional.of(part), watch.meeting.along())));
+                }
+            }
+        }
+        if (grounded.contains(of)) {
+            grounded.add(part);
+        }
     }
 
     /** Blocks that fly off in one piece are lost and are no damage: nothing was spent on breaking them. */
@@ -374,6 +453,15 @@ public final class CrashJudge {
         return slash < 0 ? label : label.substring(0, slash);
     }
 
+    /** The ship that a body counts for: herself, or what a smaller piece broke off. */
+    private String counted(String label) {
+        String ship = label;
+        while (!ships.contains(ship) && ship.indexOf('/') >= 0) {
+            ship = ship.substring(0, ship.lastIndexOf('/'));
+        }
+        return ship;
+    }
+
     private void damaged(String label, Optional<ContactId> contact, LossCause cause, MaterialRow row,
             Map<Watch, Double> damageNow) {
         if (cause == LossCause.TAKEN) {
@@ -381,18 +469,17 @@ public final class CrashJudge {
         }
         double joules = cause == LossCause.TORN ? row.tearWork() : row.crushWork();
         damage += joules;
-        String one = root(label);
+        String one = counted(label);
         Set<String> names = new HashSet<>(Set.of(one));
         contact.ifPresent(id -> {
-            Optional.ofNullable(bodies.get(id.first())).ifPresent(body -> names.add(root(body.label)));
-            id.second().map(bodies::get).ifPresent(body -> names.add(root(body.label)));
+            Optional.ofNullable(bodies.get(id.first())).ifPresent(body -> names.add(counted(body.label)));
+            id.second().map(bodies::get).ifPresent(body -> names.add(counted(body.label)));
         });
         Watch found = null;
-        for (Watch watch : watches) {
+        for (Watch watch : (Iterable<Watch>) all()::iterator) {
             boolean first = names.contains(watch.meeting.first());
             boolean second = watch.meeting.second().map(names::contains).orElse(names.size() == 1);
-            if (first && second || found == null && (watch.meeting.first().equals(one)
-                    || watch.meeting.second().filter(one::equals).isPresent())) {
+            if (first && second || found == null && about(watch.meeting, one)) {
                 found = watch;
             }
         }
@@ -642,10 +729,16 @@ public final class CrashJudge {
                 watch.damageClosing += damageNow;
             }
             separation(watch, rate);
-            watch.depth = Math.max(watch.depth, reach - watch.reachAtTouch);
         }
         watch.rate = rate;
         watch.lastReach = reach;
+    }
+
+    /** Two ships are as deep in each other as the part of either that came least far. */
+    private static void deeper(Watch meeting) {
+        meeting.all().stream().filter(watch -> watch.touchedAt >= 0 && !watch.closed)
+                .mapToDouble(watch -> watch.lastReach - watch.reachAtTouch).min()
+                .ifPresent(least -> meeting.depth = Math.max(meeting.depth, least));
     }
 
     private void touch(Watch watch, double reach) {
@@ -807,6 +900,13 @@ public final class CrashJudge {
         return new Story(story, new TreeMap<>(ownStories));
     }
 
+    /** A meeting is as good as the worst part of either ship makes it. */
+    private static MeetingReport report(Watch meeting) {
+        Watch worst = meeting.all().stream().max(Comparator.comparingDouble(Watch::share)).orElseThrow();
+        return new MeetingReport(meeting.meeting, meeting.touchedAt, meeting.closing, worst.hitBefore,
+                worst.separation, meeting.depth, meeting.allDamage, meeting.allClosing);
+    }
+
     /** Settles what can only be said at the end, and gives the report. */
     public CrashReport finish() {
         double worn = 0.0;
@@ -834,7 +934,7 @@ public final class CrashJudge {
         double energyError = stake <= 0.0 ? 0.0 : worstEnergy / stake;
         double momentumError = push <= 0.0 ? 0.0 : worstMomentum / push;
         if (!told.contains(Fault.Kind.NOT_A_NUMBER)) {
-            for (Watch watch : watches) {
+            for (Watch watch : (Iterable<Watch>) all()::iterator) {
                 if (watch.touchedAt >= 0 && watch.separation > SEPARATION * watch.hitBefore + 1e-9) {
                     fault(Fault.Kind.BOUNCED, String.format(Locale.ROOT, "%s met at %.2f m/s and came apart at %.2f",
                             watch.meeting, watch.hitBefore, watch.separation));
@@ -857,9 +957,7 @@ public final class CrashJudge {
                         worstMomentum, push));
             }
         }
-        List<MeetingReport> meetings = watches.stream().map(watch -> new MeetingReport(watch.meeting, watch.touchedAt,
-                watch.closing, watch.hitBefore, watch.separation, watch.depth, watch.damage, watch.damageClosing))
-                .toList();
+        List<MeetingReport> meetings = watches.stream().map(CrashJudge::report).toList();
         return new CrashReport(scene.title(), table.label(), step, meetings, lost, lostByStep, ground.broken(),
                 Math.max(0.0, worstOverlap), mostMarked, stake, all, unpaidShare, stake <= 0.0 ? 0.0 : thrown / stake,
                 energyError, momentumError, faults);

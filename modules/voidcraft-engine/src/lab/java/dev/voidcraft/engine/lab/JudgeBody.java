@@ -49,6 +49,11 @@ final class JudgeBody {
     }
 
     JudgeBody(String label, boolean fixed, MaterialTable table, Cells cells, BodyMotion motion) {
+        this(label, fixed, table, cells, motion, null);
+    }
+
+    /** @param from the body it broke off, or null: a part reaches as far as the whole ship did at the start */
+    JudgeBody(String label, boolean fixed, MaterialTable table, Cells cells, BodyMotion motion, JudgeBody from) {
         this.label = label;
         this.fixed = fixed;
         this.table = table;
@@ -74,7 +79,7 @@ final class JudgeBody {
         nz = high[2] - z0 + 1;
         rows = new short[nx * ny * nz];
         cells.show(this::put);
-        ends = rowEnds();
+        ends = from == null ? rowEnds() : from.ends;
     }
 
     private int index(int x, int y, int z) {
