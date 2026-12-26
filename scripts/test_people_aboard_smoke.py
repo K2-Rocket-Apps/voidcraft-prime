@@ -1,6 +1,12 @@
 """What people-aboard-smoke.py makes of a game's log. Run with python3 -m unittest scripts/test_people_aboard_smoke.py"""
+import os
 import pathlib
 import runpy
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -20,6 +26,65 @@ NOBODY_HELD = "\n".join(SAYS + line for line in (
     "PEOPLE 16 largest BEGIN",
     "PEOPLE 16 largest-ship PASS measured",
     "PEOPLE DONE"))
+
+# A server that is stuck: it is asked to stop and does not.
+STUCK_GAME = """
+import pathlib, signal, time
+signal.signal(signal.SIGTERM, lambda *_: pathlib.Path("asked").touch())
+pathlib.Path("begun").touch()
+while True:
+    time.sleep(.05)
+"""
+
+
+def alive(process):
+    try:
+        return pathlib.Path(f"/proc/{process}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+@unittest.skipUnless(pathlib.Path("/proc/self/cwd").exists(), "the script finds its game through /proc")
+class PeopleAboardCleanUpTest(unittest.TestCase):
+
+    def test_a_run_stopped_while_it_cleans_up_still_takes_its_game_and_harness_away(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            taken = [smoke[name].relative_to(smoke["ROOT"]) for name in ("HERE", "MOD_JSON", "CLIENT")]
+            for path in taken:
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                if smoke["ROOT"].joinpath(path).is_dir():
+                    shutil.copytree(smoke["ROOT"] / path, root / path)
+                else:
+                    shutil.copy(smoke["ROOT"] / path, root / path)
+            witness = root / smoke["WITNESS"].relative_to(smoke["ROOT"])
+            witness.parent.mkdir(parents=True)
+            (root / "scripts").mkdir()
+            shutil.copy(HERE / "people-aboard-smoke.py", root / "scripts")
+            (root / "game.py").write_text(STUCK_GAME)
+            (root / "gradlew").write_text("#!/bin/sh\ncd run && echo $$ > pid && exec python3 ../game.py fabric.dli.env=x\n")
+            (root / "gradlew").chmod(0o755)
+            run = subprocess.Popen(["python3", str(root / "scripts/people-aboard-smoke.py"), "server", "--timeout", "2",
+                                    "--patience", "2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                self.assertTrue(self.appears(root / "run/asked"), "the run never asked its game to stop")
+                self.assertTrue((root / "run/begun").exists() and witness.exists())
+                run.send_signal(signal.SIGTERM)
+                run.wait(30)
+                self.assertFalse(alive(int((root / "run/pid").read_text())), "the game still runs")
+                self.assertFalse(witness.exists(), "the harness is still in the source tree")
+                self.assertEqual(smoke["MOD_JSON"].read_bytes(), (root / taken[1]).read_bytes())
+            finally:
+                run.kill()
+                run.wait()
+                if (root / "run/pid").exists() and alive(int((root / "run/pid").read_text())):
+                    os.kill(int((root / "run/pid").read_text()), signal.SIGKILL)
+
+    def appears(self, path):
+        end = time.monotonic() + 30
+        while time.monotonic() < end and not path.exists():
+            time.sleep(.05)
+        return path.exists()
 
 
 class PeopleAboardJudgeTest(unittest.TestCase):

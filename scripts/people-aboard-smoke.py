@@ -83,6 +83,7 @@ def main() -> int:
     parser.add_argument("--largest-ship", action="store_true", help="client: end aboard the USS Cosco")
     parser.add_argument("--heap", default=None, help="the game's heap (default 3G; 6G with --largest-ship)")
     parser.add_argument("--timeout", type=int, default=2700, help="seconds before the run is abandoned")
+    parser.add_argument("--patience", type=int, default=30, help="seconds a game gets to stop by itself")
     options = parser.parse_args()
     # Stopped from outside, it still takes its game, its screen and its harness away.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("people-aboard-smoke: stopped"))
@@ -159,7 +160,7 @@ def main() -> int:
         for stop in (signal.SIGTERM, signal.SIGKILL):
             for process in game_processes():
                 os.kill(process, stop)
-            wait = time.monotonic() + 30
+            wait = time.monotonic() + options.patience
             while game_processes() and time.monotonic() < wait:
                 time.sleep(1)
         if launcher and launcher.poll() is None:
