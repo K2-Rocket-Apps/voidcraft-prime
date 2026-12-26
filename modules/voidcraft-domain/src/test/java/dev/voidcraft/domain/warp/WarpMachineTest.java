@@ -375,6 +375,20 @@ class WarpMachineTest {
                 "a report for another warp is ignored");
     }
 
+    /** A planet has caught her in the last seconds, or a command took her away: no jump starts on a planet. */
+    @Test
+    void aSpinUpThatSpaceEndsForVentsTheField() {
+        At ready = ready();
+        WarpRecord r = machine.command(ready.record(), Intent.CONFIRM, Actor.ENGINEERING, false, good(),
+                ready.tick()).record();
+        r = machine.command(r, Intent.ENGAGE, Actor.HELM, false, good(), ready.tick()).record();
+        r = machine.tick(r, good(), ready.tick() + 1).record();
+        Step caught = machine.tick(r, facts(f -> { f.inSpace = false; return f; }), ready.tick() + 2);
+        assertEquals(State.COOLDOWN, caught.record().state());
+        assertEquals(Refusal.NOT_IN_SPACE, caught.record().refusal());
+        assertTrue(caught.effects().stream().anyMatch(e -> e instanceof WarpEffect.Alert), "her crew are told");
+    }
+
     @Test
     void abortBeforeTransitStandsDownAndDuringSpinUpVentsTheField() {
         At ready = ready();

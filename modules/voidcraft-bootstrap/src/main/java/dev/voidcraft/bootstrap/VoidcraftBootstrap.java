@@ -3299,6 +3299,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 dev.voidcraft.domain.transporter.TransportOperations ops = transportOperations;
                                 return ops != null && ops.viewsOf(ship).stream()
                                         .anyMatch(view -> view.stage().isPresent());
+                            },
+                            ship -> {
+                                dev.voidcraft.bootstrap.warp.WarpRuntime drive = warp;
+                                return drive != null && drive.inWarp(ship);
                             }));
         }
         // Issue #43, ADR-0171: the warp drive. It reads committed state from every system it guards on, and the hull
@@ -3311,24 +3315,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 dev.voidcraft.bootstrap.navigation.NavigationRuntime running = navigation;
                                 return running == null ? Optional.empty() : Optional.of(running.service());
                             }, helm,
-                            ship -> {
-                                List<String> blockers = new java.util.ArrayList<>();
-                                if (tractors.towing(ship) || !tractors.heldBy(ship).isEmpty()) {
-                                    blockers.add("tractor link");
-                                }
-                                dev.voidcraft.domain.transporter.TransportOperations ops = transportOperations;
-                                if (ops != null && ops.viewsOf(ship).stream()
-                                        .anyMatch(view -> view.stage().isPresent())) {
-                                    blockers.add("transport in flight");
-                                }
-                                // The owner's ruling (2026-11-22): a ship cannot go to warp while cloaked.
-                                dev.voidcraft.domain.hullfield.HullFieldSystem fields = hullFields;
-                                if (fields != null && fields.hidingMode(ship)
-                                        == dev.voidcraft.model.hullfield.StealthMode.CLOAK) {
-                                    blockers.add("cloak engaged");
-                                }
-                                return blockers;
-                            },
+                            new dev.voidcraft.bootstrap.warp.WarpBlockers(
+                                    ship -> tractors.towing(ship) || !tractors.heldBy(ship).isEmpty(),
+                                    ship -> {
+                                        dev.voidcraft.domain.transporter.TransportOperations ops = transportOperations;
+                                        return ops != null && ops.viewsOf(ship).stream()
+                                                .anyMatch(view -> view.stage().isPresent());
+                                    },
+                                    ship -> {
+                                        dev.voidcraft.domain.hullfield.HullFieldSystem fields = hullFields;
+                                        return fields != null && fields.hidingMode(ship)
+                                                == dev.voidcraft.model.hullfield.StealthMode.CLOAK;
+                                    },
+                                    ship -> {
+                                        dev.voidcraft.bootstrap.planet.PlanetRuntime crossings = planet;
+                                        return crossings != null && crossings.holds(ship);
+                                    }),
                             ship -> matchSides.sideOf(ship).isPresent(),
                             stationProtocol::sessionsOf,
                             ship -> shipAlerts.raise(ship, dev.voidcraft.model.alert.ShipAlertKind.MAN_OVERBOARD,
