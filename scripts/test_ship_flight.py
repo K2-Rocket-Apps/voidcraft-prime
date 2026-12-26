@@ -334,8 +334,9 @@ class ReadingAServerLog(unittest.TestCase):
         # said 3.35. The recording had no roll to port, so any other flight of hers would have differed.
         found, = flight.read_log(fly(Ship()))
         for turning, measured in ((3.35, True), (4.5, False)):
-            start = found.legs["roll_left"][0]
-            found.legs["roll_left"][0] = start._replace(wx=math.radians(turning), wy=0.0, wz=0.0)
+            # She is judged where the turn before ended, and the recorder's order comes right after that sample.
+            for leg, at in (("pitch_down_stop", -1), ("roll_left", 0)):
+                found.legs[leg][at] = found.legs[leg][at]._replace(wx=math.radians(turning), wy=0.0, wz=0.0)
             self.assertEqual(measured, "roll_left.rate" in flight.measure(found), turning)
 
     def test_the_speed_along_her_way_decides_when_she_has_stopped_not_a_sideways_creep(self):
