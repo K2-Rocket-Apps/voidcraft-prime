@@ -238,8 +238,8 @@ class HeldCrewWiringTest {
     }
 
     /**
-     * Vanilla's own pass over the blocks around the server's copy, with the client's answer to the move, tells a step by
-     * where the copy was a tick ago. Seen live: a lift into a berry bush pricked whoever it put there.
+     * Vanilla's own pass over the blocks around the server's copy, with the client's answer to the move, tells a step
+     * by where the copy was a tick ago. Seen live: a lift into a berry bush pricked whoever it put there.
      */
     @Test
     void whoeverTheServerMovesAboardHasTakenNoStep() throws ReflectiveOperationException {
