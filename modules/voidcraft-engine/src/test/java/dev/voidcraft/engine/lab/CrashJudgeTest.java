@@ -115,6 +115,14 @@ class CrashJudgeTest {
         assertEquals(List.of(Fault.Kind.BOUNCED), faults(HandMadeRun.turning(3, 10, 75, 1)));
     }
 
+    /** Turning as one would bring their middles nearer here, at 8.6 m/s. That they do not is no coming apart. */
+    @Test
+    void twoWhoseMiddlesStayWhereTheyAreHaveNotComeApart() {
+        CrashReport report = HandMadeRun.turning(3, 16, 0).sideBySide().judge.finish();
+        assertEquals(List.of(), report.faults(), report::text);
+        assertEquals(0, report.meeting().separationSpeed(), 1e-9);
+    }
+
     /**
      * Two that hang together and turn may still let go. So the lab looks on while they would fly apart too fast if
      * they did. At one radian a second that is 4 m/s, and they may.

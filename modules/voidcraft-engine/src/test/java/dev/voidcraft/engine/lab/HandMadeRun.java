@@ -311,8 +311,8 @@ final class HandMadeRun {
     }
 
     /**
-     * The same crash, after which the two hang together and turn about an axis across the line of flight, as one body of
-     * 5 x 5 x 8 blocks. Then they let go, and each goes on with the speed and the spin it has.
+     * The same crash, after which the two hang together and turn about an axis across the line of flight, as one body
+     * of 5 x 5 x 8 blocks. Then they let go, and each goes on with the speed and the spin it has.
      *
      * @param spin     radians a second
      * @param together for how many steps they hang together
@@ -340,6 +340,22 @@ final class HandMadeRun {
             run.turn(spin, together, together + step, both).step();
         }
         return run;
+    }
+
+    /**
+     * The two still push on each other, but no longer turn about each other: for one step their middles go on side by
+     * side, and each box turns by itself. What they had of that motion is heat.
+     */
+    HandMadeRun sideBySide() {
+        double before = bodies.get(A).energy() + bodies.get(B).energy();
+        WorldVector both = bodies.get(A).motion().velocity().plus(bodies.get(B).motion().velocity()).scaled(0.5);
+        for (BodyId id : List.of(A, B)) {
+            BodyMotion motion = bodies.get(id).motion();
+            bodies.get(id).motion(new BodyMotion(motion.pivot().plus(both.scaled(1.0 / 60.0)), motion.rotation(),
+                    both, motion.spin()));
+        }
+        joined = true;
+        return spend(EnergyLine.HEAT, before - bodies.get(A).energy() - bodies.get(B).energy()).step();
     }
 
     /** Puts both boxes where they are after so many steps, when they hang together until a step before that. */
