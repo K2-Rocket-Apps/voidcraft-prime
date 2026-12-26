@@ -41,8 +41,8 @@ the ship is.
 One real client with its own world. A player her gravity holds walks with the forward key into a stone boulder, the
 wall of another ship and a boat, on a deck turned 30 degrees and rolled 10. Every tick a separate box test (JOML's)
 asks whether they are inside it. Then they walk and jump on iron, soul sand, honey, slime and through cobwebs. Last she
-is rolled 75 and 180 degrees, and they take one point of damage and stand on magma: both must hurt, and neither may move
-them.
+is rolled 75 and 180 degrees, and they take one point of damage, take another in the middle of a jump, and stand on
+magma: each must hurt, and none may move them along her deck.
 
 The cost is the time of the client's whole step for one held player, replayed 4,000 times from one place.
 
@@ -108,7 +108,7 @@ The other 11 checks of the first run passed. Two faults were behind the 0.51, bo
 and both only on a ship that leans far: vanilla dropped small motion along the world's axes, which kept 0.02 blocks a
 tick along the deck alive for good, and gave the copy a jump up the world's axis (ADR-0079 Amendment 6, "The server's
 copy"). Both are corrected. The tests of `HeldCrewTravelTest` failed before and pass now; **a client has not been run
-since**.
+since**, and the blow in the middle of a jump, added after these runs, has not been played.
 
 A separate rig, which is not kept here, played the same in a real client:
 
