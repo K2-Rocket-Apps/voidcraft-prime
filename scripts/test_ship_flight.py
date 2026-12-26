@@ -665,7 +665,7 @@ class ComparingTwoRecordings(unittest.TestCase):
         # The owner's default: less than 2 % of how she flies does not matter. Checked: hover drift of 0.02 m/s and a
         # scatter of a thousandth made honest ships differ.
         base = fleet(recording(jitter=0.0))[0]
-        self.assertEqual({}, self.differences(recording(jitter=0.0, accel=4.06, yaw=0.2525, hangs=0.4, spins=0.1), base))
+        self.assertEqual({}, self.differences(recording(jitter=0.0, accel=4.03, yaw=0.2525, hangs=0.2, drift=0.01), base))
         found = self.differences(recording(jitter=0.0, accel=4.12), base)
         self.assertIn(("space", "forward.acceleration"), found)
         self.assertIn("allowed 0.080", str(found["space", "forward.acceleration"]))
@@ -816,7 +816,7 @@ class ComparingTwoRecordings(unittest.TestCase):
     def test_what_is_allowed_counts_the_flights_on_both_sides(self):
         # One new flight against five kept ones lands further off than five would, and against one kept, no closer.
         for kept, new, share in ((5, 1, math.sqrt(3)), (2, 2, 1.0), (1, 4, math.sqrt(5 / 8))):
-            base = fleet(recording(runs=5))[0]
+            base = fleet(recording(runs=5, jitter=0.02))[0]  # enough for what scatters to be more than what matters
             for made, runs in ((base, kept), (other := copy.deepcopy(base), new)):
                 for here in made["environments"].values():
                     here["boots"] = here["boots"][:1] * runs

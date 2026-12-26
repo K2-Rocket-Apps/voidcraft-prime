@@ -87,13 +87,18 @@ LONGEST_GAP = 0.5    # seconds without a sample that a leg may hold
 PACED = 2.0          # seconds, below which a leg is too short to tell how fast the server ticked
 TICKS_A_SECOND = (18.0, 22.0)  # the Helm decides once a server tick, so a slow server is a different pilot
 
-# What a sample cannot show, from the digits `inspect flight` prints and one physics step of time.
 STEP = 1.0 / 60.0
+MATTERS = 0.02       # of a value: the owner's default is that a smaller difference in how a ship flies does not matter
+# Each kind of number: its unit; what a sample cannot show, from the digits `inspect flight` prints and one physics step
+# of time; and the least amount that matters where 2 % of the value is less, or None where every bit of it does.
 KINDS = {
-    "acceleration": ("m/s^2", 0.001), "speed": ("m/s", 0.001), "time": ("s", STEP), "delay": ("s", 0.002), "distance": ("m", 0.02),
-    "rate": ("deg/s", math.degrees(1e-4)), "angle": ("deg", 0.01), "course": ("deg", 0.01), "strayed": ("m", 0.02), "drift": ("m", 0.02), "mass": ("kg", 1.0),
-    "drag": ("1/km", 0.001),
-    "blocks": ("blocks", 0.0), "answer": ("1 yes, 0 no", 0.0),
+    "acceleration": ("m/s^2", 0.001, 0.05), "last acceleration": ("m/s^2", 0.001, 0.2),
+    "speed": ("m/s", 0.001, 0.2), "creep": ("m/s", 0.001, 0.02), "drag": ("1/km", 0.001, 0.05),
+    "time": ("s", STEP, 0.1), "delay": ("s", 0.002, 0.05), "mean delay": ("s", 0.002, 0.02),
+    "distance": ("m", 0.02, 1.0), "strayed": ("m", 0.02, 2.0), "drift": ("m", 0.02, 0.1),
+    "rate": ("deg/s", math.degrees(1e-4), 0.2), "swing": ("deg/s", math.degrees(1e-4), 0.75),
+    "angle": ("deg", 0.01, 0.5), "lean": ("deg", 0.01, 1.0), "course": ("deg", 0.01, 2.0),
+    "mass": ("kg", 1.0, None), "blocks": ("blocks", 0.0, None), "answer": ("1 yes, 0 no", 0.0, None),
 }
 MEASURES = collections.OrderedDict(mass="mass", blocks="blocks", answers_helm="answer", lifts_off="answer",
                                    keeps_level="answer")
@@ -103,8 +108,8 @@ for _push in PUSHES:
     MEASURES[_push + ".delay"] = "delay"
     MEASURES[_push + ".aside"] = "course"
     MEASURES[_push + ".rise"] = "course"
-MEASURES["helm.delay"] = "delay"
-MEASURES["forward.acceleration_at_end"] = "acceleration"
+MEASURES["helm.delay"] = "mean delay"
+MEASURES["forward.acceleration_at_end"] = "last acceleration"
 for _stop in STOPS:
     MEASURES[_stop + "_deceleration"] = "acceleration"
     MEASURES[_stop + "_time"] = "time"
@@ -115,7 +120,7 @@ for _stop in ("forward.all_stop", "forward.emergency_stop"):
     MEASURES[_stop + "_climb"] = "strayed"
     MEASURES[_stop + "_aside"] = "strayed"
 MEASURES["hover.drift"] = "drift"
-MEASURES["hover.speed"] = "speed"
+MEASURES["hover.speed"] = "creep"
 MEASURES["hover.lean"] = "angle"
 MEASURES["hover.turning"] = "rate"
 for _turn in TURNS:
@@ -125,12 +130,12 @@ for _turn in TURNS:
         MEASURES[_turn + ".moved"] = "strayed"
     else:
         MEASURES[_turn + ".held_angle"] = "angle"
-    MEASURES[_turn + ".all_stop_lean"] = "angle"
-    MEASURES[_turn + ".all_stop_rate"] = "rate"
+    MEASURES[_turn + ".all_stop_lean"] = "lean"
+    MEASURES[_turn + ".all_stop_rate"] = "swing"
 # Near nothing by design, so their scatter is an amount and not a share of the value.
-ABSOLUTE = ({name for name, kind in MEASURES.items() if kind in ("delay", "course", "strayed", "drag")}
-            | {"hover.drift", "hover.speed", "hover.lean", "hover.turning"} | {_stop + "_speed_left" for _stop in STOPS}
-            | {_turn + _left for _turn in TURNS for _left in (".all_stop_lean", ".all_stop_rate")})
+ABSOLUTE = ({"hover.lean", "hover.turning"} | {_stop + "_speed_left" for _stop in STOPS} | {
+    name for name, kind in MEASURES.items()
+    if kind in ("creep", "drag", "delay", "mean delay", "strayed", "drift", "swing", "lean", "course")})
 
 # How often one number of a ship that did not change may be called different. A whole fleet is about 3,000 numbers, so
 # this is one false alarm in ten comparisons of all of it.
@@ -986,10 +991,11 @@ def too_scattered(made):
             if name not in ABSOLUTE and m["mean"] and m["tolerance"] >= abs(m["mean"])]
 
 
-def _allowed(name, ours, theirs):
-    """The baseline's tolerance is for as many flights as she has herself; fewer or more on the other side change it."""
-    unseen = KINDS[MEASURES[name]][1]
-    return unseen + (ours["tolerance"] - unseen) * math.sqrt((1 + len(ours["values"]) / len(theirs["values"])) / 2)
+def _allowed(name, ours, flights):
+    """How far the mean of so many flights may be from the baseline's, whose tolerance is for as many as it has."""
+    _, unseen, matters = KINDS[MEASURES[name]]
+    honest = unseen + (ours["tolerance"] - unseen) * math.sqrt((1 + len(ours["values"]) / flights) / 2)
+    return honest if matters is None else max(honest, matters, MATTERS * abs(ours["mean"]))
 
 
 def judged(base, other):
@@ -1036,8 +1042,8 @@ def compare(base, other):
             found.append(Difference(env, name, base=a["mean"]))
         elif b and not a:
             found.append(Difference(env, name, other=b["mean"]))
-        elif abs(a["mean"] - b["mean"]) > _allowed(name, a, b):
-            found.append(Difference(env, name, a["mean"], b["mean"], _allowed(name, a, b)))
+        elif abs(a["mean"] - b["mean"]) > _allowed(name, a, len(b["values"])):
+            found.append(Difference(env, name, a["mean"], b["mean"], _allowed(name, a, len(b["values"]))))
     if len(differently) > MOST_APART and not found:
         turns = len(TURNS) * sum(_flew(here) for here in base["environments"].values())
         raise BadRecording(f"{base['ship']}: {len(differently)} of {turns} turns were begun differently, so nothing"
