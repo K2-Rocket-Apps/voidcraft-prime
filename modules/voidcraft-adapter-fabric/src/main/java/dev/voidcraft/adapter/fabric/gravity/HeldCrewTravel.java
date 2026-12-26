@@ -88,6 +88,16 @@ public final class HeldCrewTravel {
         return true;
     }
 
+    /**
+     * The jump vanilla gives the server's copy of a player whose client has left the ground.
+     *
+     * @param player a player on the server
+     * @param vanilla vanilla's jump
+     */
+    public static void jump(ServerPlayer player, Runnable vanilla) {
+        vanilla.run();
+    }
+
     private static double whole(double motion, double before) {
         return motion == 0 && Math.abs(before) < ROUNDED_AWAY ? before : motion;
     }

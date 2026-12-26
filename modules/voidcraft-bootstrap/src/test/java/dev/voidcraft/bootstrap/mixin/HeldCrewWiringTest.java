@@ -261,6 +261,24 @@ class HeldCrewWiringTest {
     }
 
     @Test
+    void theirJumpIsTurnedToTheirDeck() throws ReflectiveOperationException {
+        String hook = "voidcraft$jumpOffTheirDeck";
+        MixinStage stage = stage(FABRIC + "mixin.ServerGamePacketListenerGravityMixin",
+                Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl"));
+        assertEquals("ServerGamePacketListenerImpl.handleMovePlayer INVOKE jumpFromGround",
+                stage.placed(hook, GRAVITY_CONFIG));
+        ServerPlayer jumping = MixinStage.unmade(ServerPlayer.class);
+        List<List<Object>> vanilla = new ArrayList<>();
+        Operation<Void> jump = arguments -> {
+            vanilla.add(Arrays.asList(arguments));
+            return null;
+        };
+        stage.run(hook, jumping, jump);
+        assertEquals(List.of(List.of("jump", jumping)), StandIns.CALLS);
+        assertEquals(List.of(List.of(jumping)), vanilla);
+    }
+
+    @Test
     void aPlayerIsHurtWhereTheyAreInTheWorld() {
         String hook = "voidcraft$hurtWhereTheyAre";
         MixinStage stage = stage(FABRIC + "mixin.ServerPlayerDeckHurtMixin", ServerPlayer.class);

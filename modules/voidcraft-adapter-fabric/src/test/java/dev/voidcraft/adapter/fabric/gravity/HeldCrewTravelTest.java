@@ -127,6 +127,38 @@ class HeldCrewTravelTest {
     }
 
     @Test
+    void aJumpGoesUpFromTheirDeckAndASprintsPushGoesAhead() {
+        for (int roll : new int[] {0, 30, 75, 90, 150}) {
+            Quaterniond attitude = lying(roll);
+            crew.setYRot(0);
+            assertJump(new Vector3d(0, 0.42, 0.2), attitude, new Vec3(0, 0.42, 0.2), "at roll " + roll);
+        }
+        crew.setYRot(90);
+        assertJump(new Vector3d(-0.2, 0.42, 0), lying(75), new Vec3(-0.2, 0.42, 0), "down the slope of her deck");
+        crew.setXRot(90);
+        crew.setYRot(0);
+        assertJump(new Vector3d(0, 0.42, 0), lying(0), new Vec3(0, 0.42, 0), "standing, looking at their feet");
+    }
+
+    @Test
+    void aJumpInTheWorldIsVanillas() {
+        HeldCrewTravel.standingAt(player -> Optional.empty());
+        Vec3 jumped = new Vec3(0.1, 0.42, -0.2);
+        HeldCrewTravel.jump(crew, () -> crew.setDeltaMovement(jumped));
+        assertEquals(jumped, crew.getDeltaMovement());
+    }
+
+    /** Vanilla's jump sets the way up and adds a sprint's push, both along the world's axes. */
+    private void assertJump(Vector3d expected, Quaterniond attitude, Vec3 vanilla, String where) {
+        Vec3 standing = inTheWorld(new Vector3d(0, -0.0784, 0), attitude);
+        crew.setDeltaMovement(standing);
+        HeldCrewTravel.jump(crew, () ->
+                crew.setDeltaMovement(standing.x + vanilla.x, vanilla.y, standing.z + vanilla.z));
+        Vector3d felt = inHerFrame(attitude);
+        assertEquals(0, felt.distance(expected), 1e-6, where + ": " + felt + ", not " + expected);
+    }
+
+    @Test
     void somebodyMovedMeanwhileIsNotPutBack() {
         world.put(IN.below(), Blocks.MAGMA_BLOCK);
         Vec3 elsewhere = new Vec3(0.5, 70, 0.5);

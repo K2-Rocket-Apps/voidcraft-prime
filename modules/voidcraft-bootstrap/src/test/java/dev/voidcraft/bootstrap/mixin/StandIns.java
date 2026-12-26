@@ -88,6 +88,11 @@ public final class StandIns {
         public boolean travel(ServerPlayer player) {
             return called("travel", player);
         }
+
+        public static void jump(ServerPlayer player, Runnable vanilla) {
+            called("jump", player);
+            vanilla.run();
+        }
     }
 
     /** For {@code DeckFrame}. */
