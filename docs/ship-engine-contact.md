@@ -132,6 +132,11 @@ are looked at in the same way, in the next step.
   live contact of a group carries the count, and two groups that join go on with the higher one, so a pile does not get
   32 for every touch. When nothing in the group has broken for a second, that crash is over and the count starts again.
 
+What the two numbers do: in the 406 pairs at 60 m/s 3,513 pieces came off, 3,316 of them under 8 blocks. The other 197
+are wrecks, in 89 of the pairs. The most in one pair are 12, when `bastion` or `tempest` rams `cosco`, so the limit of
+32 had nothing to do. Were 4 blocks enough for a wreck, that would be 39 in the worst pair; with 16 it would be 8.
+`ShipPairCrashTest` prints the size of every piece.
+
 **A piece is still in the crash that broke it off.** `Heirs` hands the live contacts of her on to it: the same answer,
 so a block that may not break on her may not break on the piece either; the hooks and the marks of its own blocks; and
 the count of wrecks.
@@ -166,6 +171,20 @@ there with 0 steps, and its bodies are `HeldReason.WORK_LIMIT`. When everybody h
 waits gets all of it. A body that is about to touch a crash that waits, waits with it from then on.
 
 `CrashRun.slowMotion` is ticks of server time for each tick of the slowest crash.
+
+**What a tick costs with these numbers**, on one worker, in processor time of a 2.1 GHz Xeon that others used as well
+(2026-12-26). The last column is how much slower the crash has to run for 50 ms a tick on that core.
+
+| Crash | Slower now | A tick, mean | Worst tick | For 50 ms |
+|---|---|---|---|---|
+| `endeavour3` into `endeavour3`, 60 m/s | 1.0 | 17 ms | 110 ms | 1 |
+| `aeternum` into `tempest`, 60 m/s | 1.0 | 121 ms | 317 ms | 2 |
+| `cosco` into `cosco`, 60 m/s | 1.1 | 1.8 s | 3.7 s | 42 |
+| `cosco` into `cosco`, 100 m/s, the first 1.4 s of it | 10 | 1.7 s | 19 s | 350 |
+
+A thousand of work took 4 to 16 ms, so 200,000 is one to three seconds. The numbers are where the owner starts from, not
+an answer: for 50 ms the share of a crash would be about 5,000. And no share makes one step shorter: a step that has
+begun is finished, and the biggest one of the last crash was two million of work and took 19 s.
 
 ## Which bodies break
 
@@ -389,6 +408,12 @@ the spin; none is made.
 
 `endeavour` with `endeavour3` passed at 60 m/s without hooks, with 3.4%, and has 17.4% now. It was close before as well:
 without hooks it failed at 59, 61 and 62 m/s.
+
+Those are the numbers of the day the hooks came in. Now that hulls also come apart, and a crash no longer depends on the
+way it faces, 12 of the 406 come apart faster than 5%: `endeavour4` from `endeavour5` (29%) and `aeternum` (19%),
+`aeternum` from `tempest` (16%) and `strake` (10%), `endeavour3` from `bastion` (10%), `fleet_torpedo_boat` from
+`halcyon` (12%) and `cosco` (5%), `endeavour` from `tempest` (7%) and `raider` (6%), `survey_skiff` from `bastion` (7%),
+`tender` from `tempest` (6%) and `resolute` from `cosco` (5%). Nothing else is refused in any pair.
 
 ## The sums
 
