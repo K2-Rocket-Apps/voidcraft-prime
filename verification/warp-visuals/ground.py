@@ -11,7 +11,9 @@ singleplayer world of hills with distant terrain on, does this:
   3. steps off while she charges, and from then on may see and hear nothing of the warp but what is outside her
   4. watches her go, and is back over the hills while the shot is still being drawn in space
   5. sees the same hills, pixel for pixel or near it, before and during her warp home
-  6. looks up at her again, back over the hills
+  6. has her jump to a planet, with nobody aboard: the door those outside are shown three seconds before she comes is
+     where she comes out of it, though the planet moves 40 m every tick (ADR-0181 D6)
+  7. looks up at her again, back over the hills
 
 WarpGroundWitness makes the world, types the commands and says what is drawn and heard; SpaceVisualsWitness takes the
 pictures and says what WarpVisuals draws. PASS or FAIL per assertion. The renderer here is Mesa's software one, so
@@ -25,6 +27,7 @@ compile and removed before the client is launched; run nothing else under Gradle
 import argparse
 from contextlib import ExitStack
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -47,7 +50,7 @@ if Path(options.name).name != options.name or options.name in ("", ".", ".."):
 report = root / "build/reports/warp-ground" / options.name
 report.mkdir(parents=True)
 game, log = report / "client", report / "client.log"
-SOL, CENTAURI = "voidcraft:sol", "voidcraft:centauri"
+SOL, CENTAURI, EARTH = "voidcraft:sol", "voidcraft:centauri", "voidcraft:sol/earth"
 OVER = (0, 215, 0)  # where she is built, over the hills
 SEAT = "-75 150 -95 facing 0 205 0"  # where the ground is watched from, her over it
 started, lines = [], []
@@ -321,6 +324,25 @@ def run():
     check("on the ground nothing of a warp in space is drawn", got[0] == "false" and got[2:] == NOTHING, got)
     check("nor told, nor heard", not re.search(r"WARP-CLIENT (?:event|state)=|GROUND-WITNESS SOUND ",
                                              since_then(since)))
+    until(ship, "IDLE", 300)
+
+    note("STEP she jumps to a planet")
+    since = size()
+    plan(ship, EARTH)
+    order(ship, "arm")
+    until(ship, "READY")
+    order(ship, "confirm")
+    order(ship, "engage")
+    place = r"WorldPoint\[x=([-\d.E]+), y=([-\d.E]+), z=([-\d.E]+)\]"
+    wait(r"WARP-ARRIVE ship=\S+ .*at=" + place, 180, since)
+    text = since_then(since)
+    # In the order of the log: the door as first shown, the door once her place is written down, and her.
+    shown = re.findall(r"WARP-(OPENING|ARRIVE) ship=\S+ .*?at=" + place + r"(?: left=(\d+) placed=(\w+))?", text)
+    points = [tuple(map(float, found[1:4])) for found in shown]
+    check("her door is shown before her place is written down", shown[0][0] == "OPENING" and shown[-1][0] == "ARRIVE"
+          and shown[0][5] == "false" and int(shown[0][4]) > 0, shown)
+    off = math.dist(points[0], points[-1])
+    check("she comes out of the door that was shown", off < 2, f"{off:.2f} m apart, {shown[0][4]} ticks before")
     until(ship, "IDLE", 300)
     move(ship, "overworld %d %d %d %d" % (ship, *OVER))
     time.sleep(10)

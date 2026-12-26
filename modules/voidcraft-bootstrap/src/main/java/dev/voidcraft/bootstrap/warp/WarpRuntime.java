@@ -2340,6 +2340,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Optional<WorldPoint> point = placed ? journal.target()
                     : out.map(o -> clearArrival(ship.ship(), opening.frame, ships.blocks().extentOf(ship).value(),
                             o.point(), heading, along));
+            point.ifPresent(at -> LOGGER.info("WARP-OPENING ship={} at={} left={} placed={}", ship.ship(), at,
+                    WarpMachine.ticksLeft(record, clock), placed));
             opening.seen = point.map(at -> seen(ship, new ShipFrame(opening.frame.dimension(),
                     opening.frame.modelAnchor(), at, heading, opening.frame.scale()), WorldVector.ZERO));
         }

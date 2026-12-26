@@ -38,9 +38,11 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
    the viewscreen, and its light is in her rooms; the HUD strip and the warp panel show the lane, the
    run and the ETA. Weapons, flight, tractors and transporters are off while in warp.
 6. **Arrival.** A jump to a planet drops out on its predicted track ahead of it (it moves faster than she can hold
-   station, so it comes to her): at the chart's arrival distance, or, for a body with a surface world, at least its
-   capture line plus 20 s of its travel (Earth 180 km, Mars 117 km, Luna about 35 km;
-   [ADR-0181](decisions/0181-physical-planetary-approach.md) D6). At such a body (Earth, Luna, Mars) the orbit entry is
+   station, so it comes to her): at the chart's arrival distance, or, for a body with a surface world, at least 20 s of
+   its travel beyond the corners of its capture line (about 347 km at Earth, 189 km at Mars, 36 km at Luna;
+   [ADR-0181](decisions/0181-physical-planetary-approach.md) D6). Where that is, is worked out for the tick she gets
+   there, and those outside see her door open at that very place (`WarpLanePoints`; the server logs it as
+   `WARP-OPENING`, and her coming out as `WARP-ARRIVE`). At such a body (Earth, Luna, Mars) the orbit entry is
    asked for at once from the seated Helm pilot, whether the planet itself, its orbit or a site there was picked
    ([ADR-0170 A7](decisions/0170-production-planet-handoff.md)), and the Helm's INTERCEPT autopilot then flies her onto
    the body's track until its capture line reaches her; from its orbit, hold Down to land. With nobody at the Helm, or

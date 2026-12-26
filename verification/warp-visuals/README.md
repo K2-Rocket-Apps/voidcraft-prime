@@ -46,7 +46,8 @@ over a planet's surface, and a ship can only go to warp in space. The run is abo
 An Endeavour over the hills is refused ARM (`NOT_IN_SPACE`), is taken to space with `/voidcraftdev ship space` and
 charges; the player steps off while she does, and from then on the client's own numbers must say that nothing of the
 inside is drawn and nothing of it sounds. She goes, the player is back over the hills while the shot is still drawn, and
-the hills must look the same before and during her warp home. Then she stands over them again.
+the hills must look the same before and during her warp home. Then she jumps to Earth, and must come out of the door the
+server said three seconds before, though the planet moves 39 m every tick. At the end she stands over the hills again.
 `WarpGroundWitness.java.txt` makes the world, types the commands and says what is drawn and heard. The evidence goes to
 `build/reports/warp-ground/<name>/`.
 
