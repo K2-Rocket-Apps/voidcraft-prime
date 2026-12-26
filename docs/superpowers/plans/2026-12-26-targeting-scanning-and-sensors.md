@@ -852,7 +852,7 @@ Everything below goes into one of the three places the game already keeps what a
   - the chart's sites and features. A feature with concealment `none` is known. One with `partial` is only suspected
     ("?" on the map). A `hidden` one is never shown. That is ADR-0169's rule, unchanged;
   - its radiation belt (Earth's sits 210 to 260 km out), its temperature, and the shadow it casts (ADR-0180's ENV-F2, F4 and
-    F4), drawn on the star map;
+    F6), drawn on the star map;
   - the ships in orbit around it, because they are in space and are ordinary contacts (8.5).
 - **Not shown: ships on the planet's surface.** A planet's surface is a different world (dimension) in the game. No
   sensor sees from one world into another today. Allowing it is a new rule: question Q9.
