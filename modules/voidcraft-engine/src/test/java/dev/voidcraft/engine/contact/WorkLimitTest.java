@@ -8,6 +8,7 @@ import static dev.voidcraft.engine.contact.Small.THREE;
 import static dev.voidcraft.engine.contact.Small.TWO;
 import static dev.voidcraft.engine.contact.Small.at;
 import static dev.voidcraft.engine.contact.Small.box;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,6 +25,7 @@ import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.ForceFrame;
+import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.CrashLab;
 import dev.voidcraft.engine.lab.CrashRun;
 import dev.voidcraft.engine.lab.LabBody;
@@ -42,6 +44,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * A crash with more work than its share of a tick runs in slow motion. It gives the same result as if it had all the
@@ -135,6 +139,29 @@ class WorkLimitTest {
     }
 
     /** Ground waits as well, and she comes to rest as deep as without a limit. */
+    /** Between two hulls that close at 200 m/s a small wreck may lose its last block to make room. */
+    @ParameterizedTest
+    @ValueSource(ints = {2, 20})
+    void aSmallWreckMayBeUsedUpInACrashThatWaits(int cells) {
+        int usedUp = 0;
+        for (int place = 0; place < 60; place++) {
+            EngineRegion region = new EngineRegion(cells(cells), Small.TABLE, GroundSource.space(), List.of());
+            Small.add(region, ONE, BodyKind.HULL, box(PLATE, 5, 5, 4), at(0, 0, -4.05, 100));
+            Small.add(region, TWO, BodyKind.HULL, box(PLATE, 5, 5, 4), at(0, 0, 2.1, -100));
+            Small.add(region, THREE, BodyKind.WRECK, box(PLATE, 1, 1, 1 + place % 3),
+                    at(2 + 0.09 * (place % 11), 2 + 0.13 * (place % 7), 0.5, 0));
+            for (StepResult step : assertDoesNotThrow(() -> Small.run(region, StepInput.NONE, 60), "place " + place)) {
+                for (ContactGroup group : step.groups()) {
+                    // 1,000 MJ are at stake.
+                    assertEquals(0.0, group.ledger().energyResidual(), 0.1e6, "place " + place);
+                    assertEquals(0.0, group.ledger().momentumResidual().length(), 1.0, "place " + place);
+                }
+            }
+            usedUp += region.view().bodies().containsKey(THREE) ? 0 : 1;
+        }
+        assertTrue(usedUp > 20, usedUp + " of 60 wrecks were used up");
+    }
+
     @Test
     void groundThatHasToGoWaitsToo() {
         LabGround soil = LabGround.soil(Small.TABLE);
