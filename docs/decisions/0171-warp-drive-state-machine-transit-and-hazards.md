@@ -575,6 +575,10 @@ their feet on her deck, on both sides, and a warp jumps her 7,900 km between two
   behind a ship in flight, so who logged out of her at speed was remembered at the nearest point of her bubble to it,
   up to four metres outside her hull, and was put there if she had warped before they came back. A jump itself was not
   touched by this: a spin-up holds her still.
+- Who logged out aboard and comes back after she has warped is put aboard in the world she is in by then
+  (`WarpRuntime.placeRejoined`). The warp always took space for it, so after a warp and an entry into a planet they were
+  put in space at the numbers of her place over the ground, a moment after the planet runtime had put them aboard. They
+  are then kept there until their client is ready, as ADR-0079 Amendment 6 has it for every login under way.
 
 ## Consequences
 
