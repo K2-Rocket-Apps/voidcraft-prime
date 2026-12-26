@@ -219,6 +219,20 @@ class CrashJudgeTest {
         assertEquals(80, run.judge.finish().meeting().closingSpeed(), 1e-9);
     }
 
+    /** At 200 m/s 18 blocks of stone are gone within one step, and the step shows no such ship at its end. */
+    @Test
+    void aShipThatIsGoneInHerFirstStepHasMetTheGroundAndFellUntilThen() {
+        LabHull stone = LabHull.box("stone", LabTables.block("minecraft:stone"), 3, 2, 3);
+        CrashReport report = CrashLab.run(Landing.one("stone into rock", LabFeet.none(stone), Rotation.IDENTITY, 200,
+                LabGround.rock(HandMadeRun.TABLE), HandMadeRun.TABLE, 100)).report();
+        assertEquals(List.of(18), report.lostByStep(), report::text);
+        assertEquals(List.of(), report.faults(), report::text);
+        assertEquals(1, report.meeting().touchedAt());
+        assertEquals(200, report.meeting().closingSpeed(), 1e-9);
+        assertEquals(report.damage(), report.meeting().damageClosing(), 1);
+        assertTrue(report.energyError() < 1e-9 && report.momentumError() < 1e-9, report::text);
+    }
+
     @Test
     void aNumberThatIsNoneIsRefused() {
         HandMadeRun run = new HandMadeRun(80).spend(EnergyLine.HEAT, Double.NaN).move(A, -5, 80).step();
