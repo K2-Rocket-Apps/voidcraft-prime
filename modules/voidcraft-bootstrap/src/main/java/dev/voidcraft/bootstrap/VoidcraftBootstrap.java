@@ -3221,6 +3221,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     + (planetHeld == null ? "" : " and " + planetHeld + " stays fenced"), failure);
         }
         dev.voidcraft.bootstrap.planet.PlanetRuntime composedPlanets = planet;
+        dev.voidcraft.bootstrap.planet.PlanetRuntime.CrewPlaced backAboard = (player, ship, feet) -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            if (gravity != null) {
+                ships.engineIdFor(ship).ifPresent(engine -> gravity.returned(player, engine, feet));
+            }
+        };
         if (composedPlanets != null) {
             // Issue #41, ADR-0170: the production request path. Its switches, what it reads of a ship's condition and
             // engagement, where crew progress goes, and how every system that keeps ship state says it crosses.
@@ -3279,12 +3285,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     gravity.placed(player, ship, feet);
                 }
             });
-            composedPlanets.useCrewReturn((player, ship, feet) -> {
-                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
-                if (gravity != null) {
-                    ships.engineIdFor(ship).ifPresent(engine -> gravity.returned(player, engine, feet));
-                }
-            });
+            composedPlanets.useCrewReturn(backAboard);
             composedPlanets.useHeldFeet((player, ship) -> {
                 dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
                 Optional<Long> engine = ships.engineIdFor(ship);
@@ -3355,6 +3356,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     dev.voidcraft.bootstrap.warp.WarpConfig.load(
                             net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
             dev.voidcraft.bootstrap.warp.WarpRuntime composedWarp = warp;
+            composedWarp.useCrewReturn(backAboard);
             composedWarp.useFootings(player -> {
                 dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
                 return gravity == null ? Optional.empty() : gravity.carrying(player).flatMap(on ->

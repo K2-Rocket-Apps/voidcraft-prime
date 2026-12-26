@@ -78,6 +78,9 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -1674,7 +1677,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** A player as the crew rule sees them this tick. */
     private WarpCrew.Person personOf(ServerPlayer player) {
-        net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
+        ResourceLocation level = player.level().dimension().location();
         return new WarpCrew.Person(player.getUUID(), new DimensionKey(level.getNamespace(), level.getPath()),
                 new WorldPoint(player.getX(), player.getY(), player.getZ()), player.isAlive(),
                 ships.shipMountedBy(player), player.latency / MILLISECONDS_PER_TICK, player.getEyeHeight(),
@@ -2143,11 +2146,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     void placeRejoined() {
-        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         for (Map.Entry<UUID, ShipKey> entry : List.copyOf(placeOnJoin.entrySet())) {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             WarpJournal.CrewRecord record = crewRecords.get(entry.getKey());
-            if (player == null || record == null || level == null) {
+            if (player == null || record == null) {
                 placeOnJoin.remove(entry.getKey());
                 continue;
             }
@@ -2156,11 +2158,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             Optional<ShipFrame> frame = ships.directory().resolve(record.ship()).value()
                     .flatMap(h -> ships.state().frameOf(h).value());
-            if (frame.isEmpty()) {
+            // Wherever she is by now: after the warp she may have been taken down to a planet.
+            Optional<ServerLevel> level = frame.map(ShipFrame::dimension).map(at -> server.getLevel(ResourceKey.create(
+                    Registries.DIMENSION, new ResourceLocation(at.namespace(), at.path()))));
+            if (level.isEmpty()) {
                 continue;
             }
             ModelPoint local = new ModelPoint(record.localX(), record.localY(), record.localZ());
-            crew.place(player, level, frame.get(), local);
+            crew.place(player, level.get(), frame.get(), local);
+            crewReturned.placed(player, record.ship(), local);
             if (recordOf(record.ship()).state().inWarp()) {
                 // In transit she carries them on, and they can fall out of her bubble like anyone aboard.
                 List<Rider> riders = new ArrayList<>(rosters.getOrDefault(record.ship(), List.of()));
