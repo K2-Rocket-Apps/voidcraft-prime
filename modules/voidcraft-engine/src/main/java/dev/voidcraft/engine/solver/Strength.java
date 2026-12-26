@@ -24,6 +24,14 @@ record Strength(double push, double still, double shear, double crush, double te
     }
 
     /**
+     * A block that lies in the ground with everything round it: to push it sideways is to tear it out. So it holds the
+     * larger of its shear strength and its tear work over one block, as a push is the larger of two as well.
+     */
+    Strength bedded() {
+        return new Strength(push, still, Math.max(shear, tear), crush, tear);
+    }
+
+    /**
      * A block nothing bears up from below holds only what its sides carry by shear, and gives after one block.
      *
      * @param sides how many of its four sides lie against something

@@ -63,6 +63,8 @@ block behind it, along the axis of the push. When there is none, the block can p
 
 **Sideways.** While two blocks press, they also hold each other back sideways: the mean of their grips times the push,
 and never more than the shear strength of the softer one times the area. That is the work of grinding along a hull.
+A block of rock or packed soil that lies in the ground has to be torn out, so there it is the tear work over one block
+([Soil](#soil)).
 This hold follows the push one round later, so in the part in which a push ends a patch can hold sideways and not press.
 Its rubbing counts all the same, on the patch and in the sums.
 
@@ -209,6 +211,11 @@ Soil, sand and everything else in the ground that holds less than rock gets hard
 within 45 degrees of straight down, a cell holds its row `1 + n` times: its push, its crush work, its tear work and its
 shear. `n` is how many cells right above it this crash group has broken or pushed in already. It never holds more than
 the row of stone in the ground. So a small ship digs a little, and a big one comes to a stop as well.
+
+Its hold sideways is the larger of its shear strength and its tear work over one block, just as a push is the larger of
+static strength and crush work over one block. Rock in the ground holds the same way. The shear column alone, 32 to
+36 kN, let a big ship that lay a few degrees off level slide along her own keel, on to soil nobody had packed, and so
+down through all 64 blocks of it.
 
 That takes soil or rubble on all four sides and below. Where somebody else dug, or where there is a cave below, a cell
 holds only what the sides it has carry by shear, and it gives after one block. A lone block that stands on something

@@ -171,23 +171,26 @@ final class GroundCells implements CellGrid {
 
     /**
      * What a cell holds. Rock holds the same whichever way it is pushed. Soil that is pushed down holds its row once,
-     * and once more for each cell above it that this group packed into it, up to what rock holds. It takes soil or
-     * rubble on every side and below it to do that. Where some of that is missing it only holds what its sides carry
-     * by shear.
+     * and once more for each cell above it that this group packed into it, up to what rock holds. Both have to be torn
+     * out to give way sideways. It takes soil or rubble on every side of soil and below it to do that. Where some of
+     * it is missing soil only holds what its sides carry by shear.
      *
      * @param down   whether it is pushed within 45 degrees of straight down
      * @param packed how many cells above it are packed into it
      */
     Strength strength(int x, int y, int z, int row, boolean down, int packed) {
         Strength own = materials.strength[row];
-        if (!down || !soft(row)) {
+        if (!soft(row)) {
+            return own.bedded();
+        }
+        if (!down) {
             return own;
         }
         int sides = (full(x - 1, y, z) ? 1 : 0) + (full(x + 1, y, z) ? 1 : 0) + (full(x, y, z - 1) ? 1 : 0)
                 + (full(x, y, z + 1) ? 1 : 0);
         boolean stands = full(x, y - 1, z);
         // A lone block that stands on something is not nothing: it takes what one side would carry.
-        return sides == 4 && stands ? own.times(1.0 + packed, materials.rock)
+        return sides == 4 && stands ? own.bedded().times(1.0 + packed, materials.rock.bedded())
                 : own.hung(stands ? Math.max(1, sides) : sides);
     }
 
