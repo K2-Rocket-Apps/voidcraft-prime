@@ -73,6 +73,25 @@ stands on whom: her twin if there is a place, else a tow drone, else she stands 
 keeps the water out. Lift in g is what her engines and thrusters that push up are rated for, divided by her weight. Both
 are printed for any version of the block table, and nobody judges them.
 
+## What lands, docks and lies still, and what does not
+
+What the long runs of `LandingTest` gave on 2026-12-26, with the block table `today`. Each landing lasts ten minutes.
+
+- **Rock, at 0.5, 1 and 2 m/s, alone and stacked, with and without the plate.** All 29 ships lie still and lose nothing,
+  but for 4 runs: a second `endeavour4` on the back of the first at 2 m/s, and a second `endeavour5` at every speed.
+  There is no place on that back where she stands level. She leans over by one or two degrees, comes down on one piece
+  of equipment, and breaks one or two blocks.
+- **64 blocks of soil, at 1 m/s, and for the small ships at 0.5 and 2 m/s as well.** All 29 stop and lie still, and the
+  small ones lose no block of their hull. A ship that ends less than a degree off level is within a block of the hand
+  sum, which knows only level ships. `tempest`, `aeternum` and `cosco` tip over their narrow keels, plough on and so go
+  deeper. `cosco` is the last to stop, after 18.2 seconds, 24 degrees off level, 47 blocks further on and 36 blocks deep
+  (by hand 17.7). `LandingTest` asks that a ship lies still after 10 seconds, so its run with `cosco` fails.
+- **Docking, nose to nose, at 0.5, 1 and 2 m/s.** 72 of 87 runs pass. `shield_bastion`, `endeavour4`, `endeavour5`,
+  `raider` and `aeternum` at 2 m/s, `tempest` at 1 and 2 and `cosco` at every speed lose 1 to 20 blocks. Nose to nose
+  they touch with 1 to 8 square metres, and a hand sum with the push of those blocks gives the same depth. `endeavour5`
+  brings 7.1 MJ at 2 m/s, and the two blocks that touch take 1.6 MJ each. `capture_corvette`, `shield_bastion` and
+  `raider` also come apart faster than 5%: they touch off the middle and turn.
+
 ## The block table of the lab
 
 The lab runs with the real table: `MaterialTables.named("today")`, `A`, `B` or `C`. They differ only in weight. Their
