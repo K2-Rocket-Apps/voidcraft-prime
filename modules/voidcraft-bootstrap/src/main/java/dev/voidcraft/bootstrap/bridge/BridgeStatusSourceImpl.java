@@ -255,16 +255,47 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         out[BridgeStationBlockEntity.ENG_IDX_HEAT_CRITICAL_PERMILLE] = word(status.criticalHeatPermille());
         out[BridgeStationBlockEntity.ENG_IDX_ALARM_CAUSE] = status.alarmCause().ordinal();
         putEmergency(ship, out);
+        putEnvironment(ship, out);
         return out;
     }
 
-    private Optional<int[]> emergencyOnly(ShipKey ship) {
-        if (emergencyPower == null || emergencyPower.status(ship).equals(
-                dev.voidcraft.model.power.EmergencyPowerStatus.OFF)) {
-            return Optional.empty();
+    @Override
+    public int[] scienceEnvironment(ShipKey ship) {
+        boolean sensing = sensorArrayComponentKeys(ship).stream()
+                .anyMatch(key -> components.get(new ComponentKey(key), ship).value()
+                        .map(record -> record.operatingState() != ComponentOperatingState.DESTROYED
+                                && record.operatingState() != ComponentOperatingState.INOPERATIVE)
+                        .orElse(false));
+        if (!sensing) {
+            return dev.voidcraft.model.environment.EnvironmentReadout.absentWords();
         }
+        return dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.environmentViews()
+                .flatMap(views -> views.apply(ship))
+                .map(dev.voidcraft.model.environment.EnvironmentReadout::words)
+                .orElseGet(dev.voidcraft.model.environment.EnvironmentReadout::absentWords);
+    }
+
+    /** ADR-0180: the environment words, the same numbers the Captain and Lumen read. */
+    private void putEnvironment(ShipKey ship, int[] out) {
+        dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge.environmentViews()
+                .flatMap(views -> views.apply(ship))
+                .ifPresent(readout -> {
+                    int[] words = readout.words();
+                    System.arraycopy(words, 0, out, BridgeStationBlockEntity.ENG_IDX_ENVIRONMENT, words.length);
+                });
+    }
+
+    private Optional<int[]> emergencyOnly(ShipKey ship) {
+        boolean emergencyOff = emergencyPower == null || emergencyPower.status(ship).equals(
+                dev.voidcraft.model.power.EmergencyPowerStatus.OFF);
         int[] out = new int[BridgeStationBlockEntity.ENGINEERING_STATUS_SIZE];
         putEmergency(ship, out);
+        putEnvironment(ship, out);
+        out[BridgeStationBlockEntity.ENG_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
+        // A hull with no reactor still sits in the sun: her environment words travel alone.
+        if (emergencyOff && out[BridgeStationBlockEntity.ENG_IDX_ENVIRONMENT] == 0) {
+            return Optional.empty();
+        }
         return Optional.of(out);
     }
 

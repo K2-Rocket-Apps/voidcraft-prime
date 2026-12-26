@@ -794,7 +794,9 @@ everything stood and had settled; `pr4/r710-vessels/`):
   serialisation of a chunk; I read vanilla's unload pass as ignoring its time budget past 2,000 queued chunks, which I did not
   check in its source). **Nothing was measured with fewer ships despawned**, and one ship's 2,775 chunks already exceed that
   2,000 by my reading, so the guide's advice to take them away one at a time and watch the tick is a precaution and not a
-  measured safe rate.
+  measured safe rate. *(2026-12-22, Issue #473: that reading of the 2,000 was right, and the tickets no longer lapse together:
+  gone ships' shipyards are let go of at 40 chunks a tick, [ADR-0030](0030-ship-shipyard-chunk-residency-keep-alive.md)'s fourth
+  amendment. The 32-ship run has not been repeated.)*
 - **`max_vessel_blocks` and `vessel_blocks_per_tick` were not measured.** No committed file separates the spawner's per-block
   cost (P8's commit) from the rest of the tick: the space step reads 0.05 to 0.13 ms while a vessel builds and the P8 commit is in
   no line. They stay at 25,000 and 2,048, as ADR-0111 set them, **unmeasured**; 8 hulls of 23,040 blocks stood within the 60 s

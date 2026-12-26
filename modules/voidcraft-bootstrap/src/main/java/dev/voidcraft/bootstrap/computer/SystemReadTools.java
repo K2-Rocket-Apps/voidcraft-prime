@@ -17,6 +17,7 @@ import dev.voidcraft.model.computer.LumenToolKind;
 import dev.voidcraft.model.computer.LumenToolResult;
 import dev.voidcraft.model.computer.ToolSchema;
 import dev.voidcraft.model.drone.DroneConsoleReport;
+import dev.voidcraft.model.environment.EnvironmentReadout;
 import dev.voidcraft.model.hullfield.HullFieldReport;
 import dev.voidcraft.model.json.JsonValue;
 import dev.voidcraft.model.planet.PlanetTransition;
@@ -70,10 +71,13 @@ final class SystemReadTools {
     List<ComputerTool> all() {
         return List.of(
                 tool("ship_system_status", "Read one system as its console shows it. warp: state, leg, charge,"
-                        + " heat, progress, ETA, confirmation, refusal, checklist. planet: the latest orbit transition."
+                        + " heat, progress, ETA, confirmation, refusal, checklist. planet: the latest orbit"
+                        + " transition, and while an orbit entry is flown its interception (status, distance to the"
+                        + " capture line, closing and relative speed, ETA, the acceleration it counts on)."
                         + " defense: polarization, sections, emitters, cloak devices, breach fields, stealth,"
                         + " inhibitors. drones: each drone by number, bays, behaviour. automation: switches, systems,"
-                        + " the crew's rules, journal. fixtures: doors, airlocks and breakers by number.",
+                        + " the crew's rules, journal. fixtures: doors, airlocks and breakers by number. environment:"
+                        + " sunlight and radiation outside, hull heat, shield block and any shelter.",
                         Set.of(), true, ToolSchema.object().choice("system", "which", SYSTEMS, true).build(),
                         this::status),
                 tool("emergency_power_status", "Read the Engineering emergency controller: mode, recovery phase,"
@@ -90,7 +94,7 @@ final class SystemReadTools {
     }
 
     private static final List<String> SYSTEMS = List.of("warp", "planet", "defense", "drones", "automation",
-            "fixtures");
+            "fixtures", "environment");
 
     private LumenToolResult status(LumenCaller caller, JsonValue.Obj args) {
         ShipKey ship = ship(caller);
@@ -101,6 +105,8 @@ final class SystemReadTools {
             case "defense" -> BridgeStationBridge.defenseViews().flatMap(views -> views.apply(ship))
                     .map(SystemReadTools::defense);
             case "drones" -> DroneConsoleNetwork.report(ship).map(SystemReadTools::drones);
+            case "environment" -> BridgeStationBridge.environmentViews().flatMap(views -> views.apply(ship))
+                    .map(SystemReadTools::environment);
             case "automation" -> BridgeStationBridge.automationViews().map(views -> automation(views.apply(ship)));
             default -> Optional.of(fixtures(ComputerViews.fixtures(ship)));
         };
@@ -109,8 +115,41 @@ final class SystemReadTools {
             case "planet" -> "No planet transition has been asked for this ship since the server started.";
             case "defense" -> "This ship has no hull defense fitted.";
             case "drones" -> "This ship has no repair drones.";
+            case "environment" -> "The environmental engine has not sampled this ship, or is switched off.";
             default -> "The ship's automation is not running.";
         }).build()));
+    }
+
+    private static JsonValue.Obj environment(EnvironmentReadout r) {
+        JsonValue.ObjBuilder body = JsonValue.object()
+                .put("sunlight", hundredths(r.solarMultiples()))
+                .put("externalRadiationNanoGrayPerSecond", Math.round(r.externalNanoGrayPerSecond()))
+                .put("crewRadiationNanoGrayPerSecond", Math.round(r.crewNanoGrayPerSecond()))
+                .put("crewDoseNanoGray", r.doseNanoGray())
+                .put("hullCelsius", Math.round(r.hullCelsius()))
+                .put("interiorCelsius", Math.round(r.interiorCelsius()))
+                .put("hottestRoomCelsius", Math.round(r.hottestCelsius()))
+                .put("heatShieldPercent", r.thermalBlockPermille() / 10)
+                .put("radiationShieldPercent", r.radiationBlockPermille() / 10)
+                .put("heat", words(r.hullBand()))
+                .put("radiation", words(r.radiationBand()));
+        r.flare().ifPresent(flare -> body.put("solarFlare", JsonValue.object()
+                .put("stage", words(flare.stage()))
+                .put("seconds", flare.ticksRemaining() / 20)
+                .build()));
+        if (r.shadowPermille() > 0) {
+            body.put("planetShadowPercent", r.shadowPermille() / 10);
+        }
+        r.shelter().ifPresent(shelter -> body.put("shelter", JsonValue.object()
+                .put("name", shelter.label())
+                .put("coveragePercent", shelter.coveragePermille() / 10)
+                .put("unshelteredSunlight", hundredths(shelter.unshelteredSolar()))
+                .build()));
+        return body.build();
+    }
+
+    private static double hundredths(double value) {
+        return Math.round(value * 100.0) / 100.0;
     }
 
     private LumenToolResult emergencyStatus(LumenCaller caller) {
@@ -159,10 +198,20 @@ final class SystemReadTools {
     }
 
     private static JsonValue.Obj planetBody(PlanetTransition.Progress p) {
-        return JsonValue.object().put("body", p.body().toString()).put("asked", words(p.intent()))
+        JsonValue.ObjBuilder body = JsonValue.object().put("body", p.body().toString()).put("asked", words(p.intent()))
                 .put("phase", words(p.phase())).put("refusal", words(p.refusal()))
                 .put("queuePosition", p.queuePosition()).put("done", p.done()).put("total", p.total())
-                .put("region", words(p.region())).put("detail", p.detail()).build();
+                .put("region", words(p.region())).put("detail", p.detail());
+        // ADR-0181: an orbit entry being flown reads as the Helm shows it.
+        p.approach().ifPresent(a -> body.put("approach", JsonValue.object()
+                .put("status", words(a.status()))
+                .put("distanceToCaptureLineMetres", Math.round(a.distanceMetres()))
+                .put("closingMetresPerSecond", Math.round(a.closingMetresPerSecond()))
+                .put("relativeSpeedMetresPerSecond", Math.round(a.relativeSpeedMetresPerSecond()))
+                .put("etaSeconds", a.eta().map(Math::round).orElse(-1L))
+                .put("accelerationCentimetresPerSecondSquared",
+                        Math.round(a.accelerationMetresPerSecondSquared() * 100)).build()));
+        return body.build();
     }
 
     private static String words(Enum<?> constant) {

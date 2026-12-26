@@ -79,7 +79,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("voidcraft/station");
 
     /** Engineering's status array size. */
-    public static final int ENGINEERING_STATUS_SIZE = 30;
+    public static final int ENGINEERING_STATUS_SIZE =
+            30 + dev.voidcraft.model.environment.EnvironmentReadout.WORDS;
     /** Science's status array size: which array it commands and whether it commands them all. */
     public static final int SCIENCE_STATUS_SIZE = 4;
     /**
@@ -161,6 +162,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int ENG_IDX_EMERGENCY_OVERRIDES = 27;
     public static final int ENG_IDX_EMERGENCY_NETWORKS = 28;
     public static final int ENG_IDX_EMERGENCY_CANDIDATES = 29;
+    /** ADR-0180: the environment words start here, after Engineering's own. */
+    public static final int ENG_IDX_ENVIRONMENT = 30;
 
     /** Which sensor array the Science console commands, 1-based, 0 with none. */
     public static final int SCI_IDX_SELECTED = 1;
@@ -168,6 +171,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int SCI_IDX_COUNT = 2;
     /** 1 when its next mode command goes to every array. */
     public static final int SCI_IDX_APPLY_ALL = 3;
+    /** ADR-0180: the environment words, after Science's own. */
+    public static final int SCI_IDX_ENVIRONMENT = 4;
 
     /*
      * Helm's layout. Every field that can leave a signed short's range — velocities, forces,
@@ -831,6 +836,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         target.set(SCI_IDX_APPLY_ALL, sel.applyAll() ? 1 : 0);
         for (int index = SCIENCE_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
             target.set(index, 0);
+        }
+        int[] environment = source.scienceEnvironment(shipKey);
+        for (int word = 0; word < environment.length; word++) {
+            target.set(SCI_IDX_ENVIRONMENT + word, environment[word]);
         }
         updateAlertLight(source.shipAlertLevel(shipKey));
     }

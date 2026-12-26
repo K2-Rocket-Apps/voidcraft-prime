@@ -217,6 +217,27 @@ class ShipConditionDerivationTest {
         }
     }
 
+    @Test
+    @DisplayName("heat and radiation raise their own causes, so lights, HUD and automation hear them")
+    void environmentRaisesCauses() {
+        dev.voidcraft.model.environment.EnvironmentTuning tuning =
+                dev.voidcraft.model.environment.EnvironmentTuning.defaults();
+        dev.voidcraft.model.environment.ShipEnvironmentBook book =
+                new dev.voidcraft.model.environment.ShipEnvironmentBook();
+        book.restore(SHIP, dev.voidcraft.model.environment.ShipThermalState.atCelsius(150.0, 60.0),
+                dev.voidcraft.model.environment.CrewDoseState.NONE, 0L);
+        book.sample(SHIP, 20L, new dev.voidcraft.model.environment.StellarExposure(
+                500.0, 1_000, Optional.empty(), 0.0), dev.voidcraft.model.environment.EnvironmentProtection.NONE,
+                tuning);
+        var readout = dev.voidcraft.model.environment.EnvironmentReadout.of(
+                book.reading(SHIP).orElseThrow(), tuning);
+        ShipCondition condition = ShipConditionDerivation.derive(
+                with(List.of(), 0, List.of()).withEnvironment(Optional.of(readout)));
+        assertEquals(AlertLevel.CRITICAL, condition.levelOf(ShipAlertKind.HULL_HEAT));
+        assertEquals(AlertLevel.CRITICAL, condition.levelOf(ShipAlertKind.RADIATION_EXPOSURE));
+        assertEquals(AlertLevel.NOMINAL, ShipConditionDerivation.derive(with(List.of(), 0, List.of())).level());
+    }
+
     private static ShipCondition held(Optional<Double> strain) {
         return ShipConditionDerivation.derive(new ShipConditionDerivation.Inputs(SHIP, 1L,
                 dev.voidcraft.model.bridge.BridgeAlertView.nominal(), Optional.empty(), Map.of(), Optional.empty(),

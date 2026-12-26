@@ -393,6 +393,9 @@ final class ScenarioHarness {
     final BridgeAlertSystem bridgeAlerts;
     final ComponentConditionLedger conditionLedger;
     final ShipConditionSystem shipConditions;
+    /** ADR-0180: the environmental engine and the stars it samples, off until a test installs them. */
+    dev.voidcraft.bootstrap.environment.EnvironmentHost environment;
+    dev.voidcraft.domain.space.CelestialRegistry environmentStars;
     final ShipCombatStatusSystem combatStatus;
     final ShipConditionSystem.BreachCells breachCells;
     private final java.util.Map<ShipKey, dev.voidcraft.model.condition.ShipCondition> handedConditions =
@@ -986,7 +989,8 @@ final class ScenarioHarness {
         shipConditions = new ShipConditionSystem(new ShipConditionSystem.Sources(
                 bridgeAlertEntries, propulsion::solutionOf, registry, Optional.of(conditionLedger),
                 allocation::last, breachCells, shieldPower::last, reactors::last, repairs::destroyedBlockCells,
-                ship -> InterferenceBand.NONE, tractors::heldStrain).withCombat(combatStatus::record),
+                ship -> InterferenceBand.NONE, tractors::heldStrain).withCombat(combatStatus::record)
+                        .withEnvironment(ship -> environment == null ? Optional.empty() : environment.readout(ship)),
                 () -> world.tick().tick());
         bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
@@ -1113,6 +1117,9 @@ final class ScenarioHarness {
         time("P3 hullShells.tick", () -> hullShells.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P4 shield.declareDemand", () -> shieldDriver.declareDemand(ship, tick));
+            if (environment != null) {
+                environment.reserve(ship, shields, allocation, registry);
+            }
             time("P4 hullFields.declareDemand", () -> hullFields.declareDemand(ship, tick));
             time("P4 transporters.declareDemand", () -> transporters.declareDemand(ship));
             time("P4 weapons.declareDemand", () -> weapons.declareDemand(ship, tick));
@@ -1128,11 +1135,22 @@ final class ScenarioHarness {
         // endTick
         time("P4 power.publishTopology", () -> powerDriver.publishTopology());
         time("P4 atmosphere.publishTopology", () -> atmosphereDriver.publishTopology());
+        List<dev.voidcraft.domain.environment.EnvironmentRuntime.ShipPose> environmentPoses = new ArrayList<>();
         for (ShipHandle ship : world.directory().activeShips()) {
-            time("P5 power.solvePower",
-                    () -> powerDriver.solvePower(ship, tick).ifPresent(repairs::observePowerOverload));
+            Optional<dev.voidcraft.model.power.PowerAllocationView> solved =
+                    timeValue("P5 power.solvePower", () -> powerDriver.solvePower(ship, tick));
+            solved.ifPresent(repairs::observePowerOverload);
+            if (environment != null) {
+                powerDriver.setExternalHeat(ship.ship(), environment.ambientHeat(ship.ship()));
+            }
             time("P5 power.solveThermal", () -> powerDriver.solveThermal(ship, tick));
             time("P6 shield.step", () -> shieldDriver.step(ship, tick));
+            if (environment != null) {
+                environment.measure(ship, solved, world.state())
+                        .map(pose -> dev.voidcraft.bootstrap.environment.EnvironmentHost.cooled(
+                                pose, reactors.last(ship.ship())))
+                        .ifPresent(environmentPoses::add);
+            }
             time("P6 hullFields.step", () -> hullFields.step(ship, tick));
             time("P6 transporters.step", () -> transporters.step(ship, tick.tick()));
             time("P6 weapons.solve", () -> weapons.solve(ship, tick));
@@ -1143,6 +1161,11 @@ final class ScenarioHarness {
             time("P6 magazineAssociation.reconcile", () -> magazineAssociation.reconcile(ship, tick));
             time("P6 launchers.solve", () -> launchers.solve(ship, tick));
             time("P6 pointDefense.solve", () -> pointDefense.solve(ship, tick));
+        }
+        if (environment != null) {
+            environment.sample(environmentPoses, environmentStars, tick.tick(), tick.tick(),
+                    dev.voidcraft.model.space.SectorLayout.standard());
+            environment.conduct(environmentPoses, tick.tick(), ship -> atmosphereDriver.published(ship));
         }
         time("P6 tractors.solve", () -> tractors.solve(tick));
         time("P6 flight.solve", () -> flight.solve(world.directory(), tick));
@@ -1163,6 +1186,11 @@ final class ScenarioHarness {
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P8 pointDefense.engage", () -> pointDefense.engage(ship, tick));
         }
+        if (environment != null) {
+            for (ShipHandle ship : world.directory().activeShips()) {
+                environment.submitHull(ship, world.state(), damageDriver, tick);
+            }
+        }
         time("P9 damage.resolve", () -> damageDriver.resolve());
         time("P9 damage.commit", () -> damageDriver.commit());
         time("P9 fireResults.endTick", () -> fireResults.endTick(tick));
@@ -1182,6 +1210,9 @@ final class ScenarioHarness {
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P9 power.commitThermal", () -> powerDriver.commitThermal(ship, tick));
             time("P9 shield.commit", () -> shieldDriver.commit(ship, tick));
+            if (environment != null) {
+                environment.harm(ship, registry, tick);
+            }
         }
         time("P9 tractors.commit", () -> tractors.commit(tick));
         time("P9 flight.commit", () -> flight.commit(world.directory(), tick));

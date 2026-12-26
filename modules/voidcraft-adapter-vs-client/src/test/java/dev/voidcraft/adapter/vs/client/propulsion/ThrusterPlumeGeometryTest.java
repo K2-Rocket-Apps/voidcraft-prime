@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs.client.propulsion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -372,6 +373,39 @@ class ThrusterPlumeGeometryTest {
         for (ThrusterPlumeGeometry.Quad flare :
                 quadsOf(quads, ThrusterPlumeGeometry.Layer.NOZZLE)) {
             assertEquals(-ThrusterPlumeStyle.NOZZLE_OFFSET_METRES, centre(flare).z, 1e-9);
+        }
+    }
+
+    @Test
+    @DisplayName("a plume and its wake start at the mouth of a nozzle that stands out of its block")
+    void plumeStartsAtAStandingNozzlesMouth() {
+        double mouth = ThrusterPlumeStyle.NOZZLE_OFFSET_METRES + 6 / 16.0;
+        ThrusterPlumeGeometry.Emission emission = new ThrusterPlumeGeometry.Emission(
+                engine(0.0, 0.0, 1.0).sample(), 1.0, ThrusterPlumeStyle.Palette.PURPLE, mouth);
+        List<ThrusterPlumeGeometry.Quad> quads = ThrusterPlumeGeometry.buildShip(
+                new Matrix4d(), List.of(emission), ThrusterPlumeDetail.FULL,
+                ThrusterPlumeGeometry.ORIGIN);
+
+        for (ThrusterPlumeGeometry.Quad flare :
+                quadsOf(quads, ThrusterPlumeGeometry.Layer.NOZZLE)) {
+            assertEquals(-mouth, centre(flare).z, 1e-9);
+        }
+        for (ThrusterPlumeGeometry.Quad quad : quads) {
+            for (Vector3d corner : List.of(quad.a(), quad.b(), quad.c(), quad.d())) {
+                assertTrue(corner.z <= -mouth + 1e-9, quad.layer() + " starts inside the nozzle: " + corner);
+            }
+        }
+        assertEquals(-mouth,
+                ThrusterPlumeGeometry.nozzleWorld(new Matrix4d(), emission.sample(), mouth).z(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("a plume cannot be asked to start inside its own block")
+    void plumeInsideItsBlockIsRefused() {
+        var sample = engine(0.0, 0.0, 1.0).sample();
+        for (double inside : new double[] {0.0, 0.5, Double.NaN, Double.POSITIVE_INFINITY}) {
+            assertThrows(IllegalArgumentException.class, () -> new ThrusterPlumeGeometry.Emission(
+                    sample, 1.0, ThrusterPlumeStyle.Palette.PURPLE, inside));
         }
     }
 

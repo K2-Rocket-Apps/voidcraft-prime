@@ -1,0 +1,25 @@
+PASS earth: the rig ran it
+PASS earth: an Endeavour was spawned in space -- 1
+PASS earth: set at rest outside the capture line on the body's track -- earth ahead: ship 1 set at 1201422,129,223744, 3000 m outside sol/earth's capture line (273900 m from its centre, inscribed radius 191400 m) where it will
+PASS earth: ENTER ORBIT accepted from the Helm seat -- earth submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: accepte
+PASS earth: the request named sol/earth, not another body -- earth submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQU
+PASS earth: the interception was re-solved as the body moved -- 510 solves
+PASS earth: solved against her own thrust -- capability up to 1.99 m/s^2
+PASS earth: the autopilot flew the solved aim -- 510/510 flying
+PASS earth: she accelerated from rest on her engines -- peak 29.8 m/s
+PASS earth: never beyond the crew envelope -- peak 29.8 m/s
+PASS earth: she travelled under her own power -- 5345 m between solves
+PASS earth: the body moved further than she did (it came to her) -- body 199201 m, ship 5345 m
+PASS earth: the capture line closed on her -- 99057 m -> 5673 m
+PASS earth: no instantaneous relocation in space -- 39 samples, fastest 28.8 m/s between them
+PASS earth: her engines were served by her power network throughout the approach -- 14/14 reads with generation and consumers served, e.g. gen=4096 W, 1547 W of 1800 W allocated
+PASS earth: the handoff completed -- earth-approach PLANET planet transfer 1 DESCEND ended DESTINATION after=287s
+PASS earth: she arrived in minecraft:overworld -- minecraft:overworld
+PASS earth: handed over inside the capture line, from her own pose -- chart height 42020 m against a capture line at 46400 m, 67 ticks from admission to the native move
+PASS earth: one native move -- 1 logged
+PASS earth: her crew arrived with her -- earth-arrived PlanetA dim=minecraft:overworld pos=142808.46840444187,41100.5384236038,265685.02820669144
+PASS earth: her crew's inventory unchanged -- [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS earth: PlanetA's client is in minecraft:overworld
+PASS earth: PlanetA's client photographed the approach -- 10 shots logged, 10 files
+PASS earth: PlanetB's client photographed the approach -- 10 shots logged, 10 files
+24/24 passed

@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "shelters": [
+    {
+      "id": "voidcraft:cradle_field",
+      "label": "Cradle Field deflector screen",
+      "kind": "field",
+      "centre": [150000, 128, 0],
+      "inner_radius_m": 6000,
+      "outer_radius_m": 30000,
+      "cap_solar": 1.0
+    }
+  ]
+}

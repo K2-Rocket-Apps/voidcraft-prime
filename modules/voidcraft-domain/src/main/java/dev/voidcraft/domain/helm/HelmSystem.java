@@ -668,6 +668,99 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
     }
 
     /**
+     * What a planetary interception can count on (ADR-0181): the acceleration her stick can ask along her bow at the
+     * throttle, bounded by what her committed thrusters, admitted as for a burn along the bow, can push that way over
+     * her mass. Damage, starved power, heat and a closed throttle all show here the tick they bite.
+     *
+     * @param ship the ship
+     * @return m/s^2, empty before her first bound view
+     */
+    public java.util.OptionalDouble interceptAcceleration(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Session session = sessions.get(ship);
+        BoundView bound = views.get(ship);
+        if (bound == null) {
+            return java.util.OptionalDouble.empty();
+        }
+        AssistGains gains = session == null ? AssistGains.STANDARD : session.gains;
+        HelmThrottle throttle = session == null ? HelmThrottle.FULL : stickOf(session);
+        double stick = gains.stickLinearMetresPerSecondSquared() * throttle.fraction();
+        double massKg = bound.kinematics().mass().massKg();
+        // Not her last solve's feasible set: at rest her demand is nil, and a spinal main engine is admitted only for a
+        // demand along its axis, so the solve leaves her mains out. Her committed actuators are admitted as they would
+        // be for a burn along the bow, the one the interception flies: health, power, heat lock and engine pips count.
+        var feasibility = dev.voidcraft.model.propulsion.ActuatorFeasibility.reduce(
+                propulsion.readOnlySamplesOf(ship), FlightController.FORWARD.scaled(massKg));
+        double push = 0.0;
+        for (var actuator : feasibility.feasible()) {
+            double along = actuator.descriptor().thrustDirection().dot(FlightController.FORWARD);
+            if (along > 0.0) {
+                push += actuator.effectiveMaxThrustNewtons() * along;
+            }
+        }
+        double thrust = massKg > 0.0 ? push / massKg : 0.0;
+        return java.util.OptionalDouble.of(Math.max(0.0, Math.min(stick, thrust)));
+    }
+
+    /**
+     * Lets go of a planetary interception (ADR-0181) because its orbit entry ended: crossed, cancelled or refused.
+     * Not a command: the entry was the crew's order and this is its end, so it checks no token. Any other autopilot
+     * mode, or none, is left as it is.
+     *
+     * @param ship the ship
+     * @param tick the tick
+     * @return whether an interception was released
+     */
+    public boolean releaseIntercept(ShipKey ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Session session = sessions.get(ship);
+        if (session == null || session.autopilot.filter(run -> run.order().mode() == AutopilotMode.INTERCEPT)
+                .isEmpty()) {
+            return false;
+        }
+        release(session, AutopilotRelease.COMMANDED_OFF);
+        session.intent = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 0.0, AssistFlags.HOVER, false);
+        session.lockedHeading = Optional.empty();
+        journalTransition(ship, tick, session, "helm:autopilot-intercept-ended");
+        return true;
+    }
+
+    /**
+     * Re-engages a planetary interception (ADR-0181) after a crossing that was prepared and then not made gave her the
+     * stick back, under whichever token holds her Helm now: the course keeper's handover and a re-seated pilot both
+     * change the token, and the order was the crew's. Not when nobody holds the Helm, and not when the crew let go of
+     * the interception themselves (a key, All Stop, an emergency stop or switching it off): their stick is theirs.
+     *
+     * @param ship the ship
+     * @param tokenId the token the orbit entry was ordered under, for the journal only
+     * @param tick the tick
+     * @return whether it is engaged now
+     */
+    public boolean resumeIntercept(ShipKey ship, long tokenId, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Session session = sessions.get(ship);
+        if (session == null || session.token.isEmpty()) {
+            return false;
+        }
+        if (session.autopilot.isPresent()) {
+            return session.autopilot.get().order().mode() == AutopilotMode.INTERCEPT;
+        }
+        if (session.lastRelease.filter(cause -> cause != AutopilotRelease.CONTROL_LOST
+                && cause != AutopilotRelease.SHIP_UNLOADED).isPresent()) {
+            return false;
+        }
+        long live = session.token.get().id();
+        session.autopilot = Optional.of(new AutopilotRun(AutopilotOrder.INTERCEPT, live, Optional.empty()));
+        session.lockedHeading = Optional.empty();
+        session.intent = new HelmIntent(ModelVector.ZERO, ModelVector.ZERO, Optional.empty(),
+                Optional.empty(), 0.0, AssistFlags.HOVER, false);
+        session.status = HelmStatus.UNDER_CONTROL;
+        journalTransition(ship, tick, session, "helm:autopilot-intercept-resumed");
+        return true;
+    }
+
+    /**
      * The Helm's throttle lever.
      *
      * @param ship the ship

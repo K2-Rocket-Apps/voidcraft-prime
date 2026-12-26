@@ -37,17 +37,17 @@ collision-shortened camera booms and gravity loss/reactivation. Remote avatars r
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
 File counts reflect `develop` at `2b3aef32e` plus the warp hull visibility fix (#791) and the Luna and Mars arrival fix (#870),
-from tracked tree paths. The commit count names that base.
+plus ADR-0181's physical orbit entry, from tracked tree paths. The commit count names that base.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
 | Commits on the `develop` base | **1,758** through `2b3aef32e` |
-| ADR Markdown files in `docs/decisions/` | **185** |
-| Java files under `modules/` | **3,546 production** (`src/main`) and **1,724 test-source** (`src/test`) |
+| ADR Markdown files in `docs/decisions/` | **187** |
+| Java files under `modules/` | **3,607 production** (`src/main`) and **1,760 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **177**, including collision and assembly-core verification |
-| Tracked files under `scripts/` | **191**, including nested files |
+| Top-level directories under `verification/` | **180**, including collision and assembly-core verification |
+| Tracked files under `scripts/` | **194**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|
@@ -478,8 +478,8 @@ publishing the internal release. Full command reference: [`CONTRIBUTING.md`](CON
 - **NPC crew and automation (Phase 15, #45).** The shared task board (#44) exists. Pathfinding on a moving ship
   and an Engineering or Damage Control NPC are not built.
 - **Planets and warp (Phases 13–14, #39–#43).** #39's journalled transfer, planet visuals (#40), navigation (#42:
-  destinations, routes and the Helm star map) and #41's production handoff (requests through the Helm, insertion,
-  passengers, recovery) and the warp drive (#43, which flies a confirmed route's warp legs) are complete; a seamless
+  destinations, routes and the Helm star map) and #41's production handoff (requests through the Helm, an orbit
+  entry flown as a physical interception (ADR-0181), passengers, recovery) and the warp drive (#43, which flies a confirmed route's warp legs) are complete; a seamless
   (non-staged) crossing and hulls over 512 blocks are still open.
 - **Public Alpha track (roadmap #335, ADR-0120).** M1, a playable internal multiplayer match, has its runtime,
   sides, arena, seats with boarding and role kits, and results in place. Its exit gate (#320: a multi-client live
