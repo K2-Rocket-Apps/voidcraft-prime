@@ -21,5 +21,7 @@ public final class CrewGravityClientNetworking {
         ClientTickEvents.START_CLIENT_TICK.register(client -> CrewGravityClient.carryToPlace(client.player));
         ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client) -> client.execute(CrewGravityClient::reset));
+        // Leaving a level throws away what that queued. JOIN comes on the client thread, before any position packet.
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> CrewGravityClient.reset());
     }
 }

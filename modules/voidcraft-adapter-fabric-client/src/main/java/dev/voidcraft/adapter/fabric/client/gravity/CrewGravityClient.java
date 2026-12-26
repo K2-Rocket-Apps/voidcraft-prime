@@ -209,7 +209,7 @@ public final class CrewGravityClient {
                 .map(toWorld -> new Matrix4d(toWorld).invert());
     }
 
-    /** Forgets everything, on disconnect. */
+    /** Forgets everything, when a connection ends and when the next one begins. */
     public static void reset() {
         serverHeld = false;
         serverShip = 0L;
