@@ -78,6 +78,27 @@ final class CrewReturns {
     }
 
     /**
+     * The server has just put a player at a point of a ship: somebody returning stands there from now on, or is no
+     * longer aboard.
+     *
+     * @param player the player
+     * @param told the ship their client was last told holds them
+     * @param ship the engine id of the ship they were put aboard
+     * @param feet where their feet are now, in her frame
+     * @param there what her field says at that point
+     * @return whether she holds them there
+     */
+    boolean placed(UUID player, Optional<Long> told, long ship, ModelPoint feet, Verdict there) {
+        boolean held = CrewHoldDecision.placed(told, ship, there);
+        if (held) {
+            moved(player, ship, feet);
+        } else {
+            ended(player);
+        }
+        return held;
+    }
+
+    /**
      * @param player a player
      * @return where they stand, empty when they are not returning
      */

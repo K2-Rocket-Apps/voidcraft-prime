@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.gravity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
@@ -148,5 +149,30 @@ class CrewReturnsTest {
         returns.returned(PLAYER, ENGINE, FEET, 5);
         returns.moved(PLAYER, ENGINE, lift);
         assertEquals(Optional.of(new CrewReturns.Place(ENGINE, lift, 5)), returns.of(PLAYER));
+    }
+
+    /**
+     * A warp moves her and them in one tick, and nothing can be read of her power until the next (ADR-0171 Amendment
+     * 8). Their client has not been told that she holds them, for it cannot listen yet.
+     */
+    @Test
+    void theirShipMayWarpBeforeTheirClientIsReady() {
+        returns.returned(PLAYER, ENGINE, FEET, 0);
+        assertTrue(returns.placed(PLAYER, Optional.empty(), ENGINE, FEET, Verdict.FIELD_UNKNOWN), "she holds them");
+        assertEquals(Optional.of(new CrewReturns.Place(ENGINE, FEET, 0)), returns.of(PLAYER));
+    }
+
+    @Test
+    void whoIsPutWhereNothingHoldsThemIsNoLongerReturning() {
+        returns.returned(PLAYER, ENGINE, FEET, 0);
+        assertFalse(returns.placed(PLAYER, Optional.empty(), ENGINE, FEET, Verdict.NO_DECK));
+        assertEquals(Optional.empty(), returns.of(PLAYER));
+
+        returns.returned(PLAYER, ENGINE, FEET, 0);
+        assertFalse(returns.placed(PLAYER, Optional.empty(), ENGINE + 1, FEET, Verdict.FIELD_UNKNOWN), "another ship");
+        assertEquals(Optional.empty(), returns.of(PLAYER));
+
+        assertFalse(returns.placed(PLAYER, Optional.empty(), ENGINE, FEET, Verdict.FIELD_UNKNOWN),
+                "nobody she held or was to hold");
     }
 }

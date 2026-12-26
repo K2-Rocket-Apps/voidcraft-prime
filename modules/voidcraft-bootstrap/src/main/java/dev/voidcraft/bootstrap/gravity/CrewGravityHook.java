@@ -425,14 +425,10 @@ public final class CrewGravityHook implements HeldCrew {
             return;
         }
         ShipResult<ShipHandle> handle = ships.directory().resolve(ship);
-        boolean heldThere = mayBeHeld(player) && handle.isAvailable()
-                && CrewHoldDecision.placed(ledger.told(player.getUUID()), engineId.get(),
-                        service.judgeAt(handle.orElseThrow(), feet));
-        if (heldThere) {
-            returns.moved(player.getUUID(), engineId.get(), feet);
-        } else {
-            returns.ended(player.getUUID());
-        }
+        CrewGravityService.Verdict there = mayBeHeld(player) && handle.isAvailable()
+                ? service.judgeAt(handle.orElseThrow(), feet) : CrewGravityService.Verdict.NO_FIELD;
+        boolean heldThere = returns.placed(player.getUUID(), ledger.told(player.getUUID()), engineId.get(), feet,
+                there);
         if (poses && heldThere) {
             activeHandle(engineId.get()).ifPresent(active ->
                     interactionPoses.seed(player.getUUID(), active, feet, ticks));
