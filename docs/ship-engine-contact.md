@@ -63,6 +63,8 @@ block behind it, along the axis of the push. When there is none, the block can p
 
 **Sideways.** While two blocks press, they also hold each other back sideways: the mean of their grips times the push,
 and never more than the shear strength of the softer one times the area. That is the work of grinding along a hull.
+This hold follows the push one round later, so in the part in which a push ends a patch can hold sideways and not press.
+Its rubbing counts all the same, on the patch and in the sums.
 
 ## How the pushes are found
 
