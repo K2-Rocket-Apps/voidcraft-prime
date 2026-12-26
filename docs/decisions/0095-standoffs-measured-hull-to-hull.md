@@ -196,7 +196,7 @@ ahead of three facing it squarely: the three fire, and the three worst-facing ar
   no reason to stand off. An outline with no cells is a failed scan, and the circle is the box's. With no
   silhouette the circle is D3's, round the box.
 - **Rules kept.** The outline is what the seat was shown: the same shell Tactical's target glass draws, gated by
-  the same knowledge field. A decoy wears its launcher's shell about its own box, as on the glass. A shell finished
+  the same knowledge field. A decoy has no hull box on the Helm (`HullBoxes.ofShields` holds none for it), so it gets no outline and is still circled as a point. `SilhouetteOutlines` maps a decoy to its launcher's shell, as the glass does, for any later caller that does give one a box. A shell finished
   after the seat's last return is not used. No truth is read: the Helm still flies on the believed position, and
   the outline only says where the plating lies about it. Asking for an outline demands the hull's scan, which the
   silhouette service builds within its own budget. Outlines are cached per shell and box, at most 64.
