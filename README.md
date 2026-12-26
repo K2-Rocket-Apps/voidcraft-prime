@@ -19,9 +19,10 @@ physical repair task. The bridge reports those real failures to the crew.
 > Lumen has a powered ship computer, station-checked actions, and local/cloud client models;
 > the Windows real-client harness has run, but human voice use is not yet qualified.
 > A pilot asks to enter or leave orbit from the Helm at Earth, Luna or Mars (#39, #41, #870). The crossing is
-> **staged, not seamless**: the ship flies herself onto the orbit (ADR-0181), then the client changes dimension. The Helm's star map plans knowledge-gated routes (#42), and
-> the warp drive (#43) flies their warp legs. Crash **damage is on by default** for ground crashes, rams, scrapes,
-> structural shock, crew effects and kinetic shields. NPC crew and enemy AI are not built.
+> **staged, not seamless**: the ship flies herself onto the orbit (ADR-0181), then the client changes dimension. The
+> Helm's star map plans knowledge-gated routes (#42), and the warp drive (#43) flies their warp legs. Crash **damage
+> is on by default** for ground crashes, rams, scrapes, structural shock, crew effects and kinetic shields. NPC crew
+> and enemy AI are not built.
 >
 > **Valkyrien Skies still moves every ship, and players still need it.** On 2026-12-22 the project decided to replace it
 > with Voidcraft's own ship engine ([ADR-0183](docs/decisions/0183-voidcraft-owns-its-ship-engine.md), #1048). Phase 1 of
