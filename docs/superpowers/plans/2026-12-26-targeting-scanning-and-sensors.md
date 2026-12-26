@@ -10,11 +10,15 @@
   at once and keep firing on them until every one is gone; to pick and destroy one whole power network; to see
   everything a deep scan can see, power networks included, and how far it reached; and to mark a whole ship for
   destruction until every block is gone. That is the new section 3.8, with changes to 3.4, 4.4, 5, 7.2, 9 and 10.
-  Three of these touch existing rules; section 3.8.7 says which, and questions Q6 and Q7 ask about them.
+  Three of these touch existing rules; section 3.8.7 says which.
 - **Revision 4 (2026-12-26):** the owner asked for more sensors: ships and planets scanned from afar, the sun and
   long-range solar scanning, galaxy scanning, scanning a warp field and intercepting the ship, deep scans in all five
   classes, and tactical planning over all of it. That is sections 8.4 to 8.13, with questions Q8 to Q11 and phases
-  7b and 7c. Section 8.12 says where each request meets an existing rule.
+  7b and 7c.
+- **Revision 5 (2026-12-26):** six separate space sensors, one per job, each in all five classes (8.4 to 8.14);
+  Tactical sees everything Science sees and can shoot at any of it, while Science runs the sensors (3.9); and the gunner
+  chooses DISABLE or DESTROY for each target, up to the whole ship (3.8.5). Q6, Q7 and Q10 are answered; Q12 to Q15
+  are new.
 - **Date:** 2026-12-26
 - **Owner's request:** better ship targeting, scanning and sensors, built on the systems that exist, with no rule the
   owner already set changed and nothing outside the game rules. The trigger: an Endeavour on ENGAGE ALL circles an
@@ -164,7 +168,7 @@ It becomes a contact plus an **aim**, a closed set:
 | `MOUNT(index)` | Tactical, Conn | one disclosed weapon mount | `WEAPON_MOUNT_CELLS` (DEEP, WEAPONS) |
 | `WEAKNESS(index)` | Tactical, Conn | one disclosed weak point | `STRUCTURAL_WEAKNESS` (DEEP, WEAPONS) |
 | `SUBSYSTEM(index)` | Science, Conn | any disclosed subsystem | `SUBSYSTEM_CELLS` (DEEP, SENSORS) |
-| `SYSTEM(class)` | Tactical, Science, Conn | the nearest disclosed entry of that class that bears, re-chosen as entries are destroyed | Tactical: the new `TARGET_SYSTEMS` disclosure (3.4); Science: `SUBSYSTEM_CELLS` |
+| `SYSTEM(class)` | Tactical, Science, Conn | the nearest disclosed entry of that class that bears, re-chosen as entries are destroyed | Tactical and Science: every disclosed entry (`SUBSYSTEM_CELLS`; 3.9) |
 | `SCIENCE_MARK` | Tactical | whatever a Science seat on the same ship has marked on the same contact (3.4) | the Science seat's own entitlement |
 
 - **The wire.** `TargetSelectionPayload` gains the aim as an appended, versioned field. An old payload decodes as
@@ -233,11 +237,8 @@ are in. The design keeps every mechanism ADR-0039 built; it adds one disclosure 
   - `PROPULSION`: engines and thrusters;
   - `POWER`: generators, reactor cores and power storage (`POWER_PLANT`, `POWER_STORAGE`, 4.3), never conduit;
   - `SENSORS`: sensor arrays.
-- **What Tactical is still not told.** The shield frequency and per-face charges, the exact reactor output, crew
-  count and life signs, and the non-targetable components (doors, life support, point defense, EWAR) stay Science's
-  under the matrix as it is. Since revision 3, Tactical **is** told the target's power networks, so that it can pick
-  one and destroy it (3.8.3); that is part of the same ADR-0039 D7 amendment. Whether Tactical should see everything
-  else Science sees too is question Q7.
+- **Revision 5 goes further: Tactical is told everything** Science is, and may aim at any component, not only the
+  core systems (3.9). The core-system list above stays as the Target page's quick keys.
 - **When.** At `DEEP`, as every subsystem fact is. On a big hull it is per region (4.2): a gunner can target the shield
   generators the ship's survey array has analysed, and is told "not yet scanned" for the rest. The knowledge ages as
   any analysis does (ADR-0039 D6). A system destroyed since the scan is still shown until a rescan, and a shot at it
@@ -420,24 +421,38 @@ buses that never touch (`docs/uss-cosco.md`). So a network is a thing a crew can
   most 65,536 entries per observer across all targets, the oldest target's analysis dropped first, logged when it
   happens. Each sweep still reads at most 64 components.
 
-#### 3.8.5 Marking a whole ship for destruction
+#### 3.8.5 How far: DISABLE or DESTROY, chosen for each target (revision 5)
 
-- **The order.** **DESTROY SHIP** on the Target page (and `/voidcraftdev engage <ship> on destroy-<id>`) is a PURSUE &
-  DESTROY (ADR-0106 D4) whose target set is the whole ship. It flies, aims and fires at that ship only.
-- **How it chooses what to hit.** First the target's weapons, then its power networks (3.8.3), then its engines, then
-  every other component it has resolved, then **hull areas** (3.2) round the whole box, one region at a time, each
-  re-laid when ten volleys cut nothing. It keeps going after the ship is `MISSION_KILLED`.
-- **When it stops.** It stops only when the ship no longer exists (Valkyrien Skies deletes a hull with no blocks), or
-  when its sensors have not held the ship for `PURSUIT_LOST_TICKS`, or when a crew member takes the console back. It
-  reads `TARGET DESTROYED: HULL GONE` or `TARGET LOST`.
-- **This changes a rule for this one order.** ADR-0121 D9 made every automation stop at a wreck: "stops shooting at a
-  wreck". DESTROY SHIP is the explicit exception, pressed on purpose. ENGAGE ALL and the default PURSUE keep stopping
-  at a wreck. This is question Q6.
-- **Said plainly: it is slow on a capital hull.** The Cosco is 1,180,244 blocks behind capital armour, and the
-  Endeavour's beam needs about 14 shots for each armour block (1.3). DESTROY SHIP will strip her systems, then work
-  through her hull one region at a time, and against the Cosco that takes hours of fire, not minutes. The damage
-  budgets per plan, per tick and per server (ADR-0027) stay as they are, so a big ship cannot be deleted faster by
-  pressing harder.
+The owner's words: "I want [it] beaten, like destroyed, based on what point I can select. So all of weapons, [...]
+destroy all. I can select whole ship. Just till damaged and can't do anything. I can select one network until [it
+can't] do anything. I can select whole ship also."
+
+Every rule in a target set (3.8.1), and every hand-picked entry, carries a **stop point** chosen by the gunner with
+one key, DISABLE or DESTROY. The guns fire at it until the stop point is reached, by the last scan, then move on to
+the rest of the set, and stop when nothing in it is left.
+
+| Target | DISABLE: fire until it can't do anything | DESTROY: fire until it is gone |
+|---|---|---|
+| One component | it is out of action: destroyed, or below its working health | its block is gone |
+| A system (all weapons, all thrusters...) | every known one is out of action | every known block of it is gone |
+| One power network | it serves no power: no working generator or storage left on it | every cell of it, conduit included, is gone |
+| The whole ship | she can't do anything: no working weapons, no working engines and no working power | the hull no longer exists |
+
+- **"Out of action"** is read from the scan's health band (`SUBSYSTEM_HEALTH`), against each component's working
+  health (`minimumHealthPermille`), never from a live feed (ADR-0039 D6).
+- **Which order it hits things in, for the whole ship:** her weapons first, then her power networks (3.8.3), then her
+  engines, then every other component it has resolved, and for DESTROY then **hull areas** (3.2) round the whole box,
+  one region at a time, each re-laid when ten volleys cut nothing.
+- **DISABLE SHIP** and **DESTROY SHIP** are PURSUE & DESTROY orders (ADR-0106 D4) on the Target page (and
+  `/voidcraftdev engage <ship> on disable-<id>|destroy-<id>`). They read `TARGET DISABLED`, `TARGET DESTROYED: HULL
+  GONE` or `TARGET LOST` (not held for `PURSUIT_LOST_TICKS`), and stop when a crew member takes the console back.
+- **The rule this changes.** ADR-0121 D9 stops every automation at a ship out of the fight (`MISSION_KILLED`: no
+  weapons, or no engines, or no power). DISABLE SHIP goes on until all three are gone, and DESTROY SHIP until the hull
+  is gone. Both are exceptions for those orders only. ENGAGE ALL and plain PURSUE still stop at `MISSION_KILLED`.
+  This answers Q6.
+- **Said plainly: DESTROY is slow on a capital hull.** The Cosco is 1,180,244 blocks behind capital armour, and the
+  Endeavour's beam needs about 14 shots for each armour block (1.3). Disabling her is a matter of her systems. Destroying
+  her takes hours of fire. The damage budgets per plan, per tick and per server (ADR-0027) stay as they are.
 
 #### 3.8.6 What it looks like
 
@@ -469,8 +484,8 @@ buses that never touch (`docs/uss-cosco.md`). So a network is a thing a crew can
 | Blocks light up on the hologram, the rest dark | Yes, for components a scan disclosed. The hull's interior (rooms, decks) stays dark unless ADR-0155's rule disclosed it. | 3.8.6 |
 | Keep going until they are destroyed everywhere | Yes, but "destroyed" is what the last scan says. ADR-0039 D6 forbids a live destruction feed. | 3.8.1 |
 | Pick and destroy one power network | Needs a rule change: the network layout is Science's today (`POWER_TOPOLOGY`, SENSORS). Covered by the owner's Q1 answer, written into the same ADR. | 3.8.3 |
-| See everything the scanners can scan | Partly. Every component and network, yes (3.8.4). The frequency, face charges, reactor output and crew are Science's facts, not targets. Giving them to Tactical is a further rule change: Q7. | 3.8.4, Q7 |
-| Mark the ship for destruction until every block is gone | Needs a rule change for that one order: ADR-0121 D9 stops automation at a wreck. Q6. Slow on a capital hull, said plainly. | 3.8.5, Q6 |
+| See everything the scanners can scan | Needs a rule change: deep facts are split by role today. The owner answered yes (Q7): Tactical sees all of it. | 3.8.4, 3.9 |
+| Disable or destroy, chosen per target, up to the whole ship | Needs a rule change for DISABLE SHIP and DESTROY SHIP only: ADR-0121 D9 stops automation at a ship out of the fight. Destroying a capital hull is slow, said plainly. | 3.8.5 |
 
 #### 3.8.8 Tests
 
@@ -484,6 +499,58 @@ buses that never touch (`docs/uss-cosco.md`). So a network is a thing a crew can
   `TARGET DESTROYED: HULL GONE` when the hull is deleted; ENGAGE ALL and plain PURSUE still stop at the wreck.
 - `CoscoDuelIntegrationTest`: "all thrusters" on the Cosco: only thruster cells and the cells in front of them take
   damage.
+
+### 3.9 Tactical sees everything; Science runs the sensors (revision 5)
+
+The owner's words: "I want tactical all. Tactical needs to be [...] powerful. [...] I want it the most powerful version
+there is." And: "Make a plan so Science still has a job, but tactical is [...] powerful."
+
+**The split, in one line: Tactical sees everything the ship's sensors know and can shoot at all of it. Science decides
+what the sensors look at, how, and what they find beyond the fight.**
+
+**What Tactical gets (all of it new for the WEAPONS role):**
+
+- **Every deep-scan fact Science gets:** the shield frequency and each face's charge, the exact reactor output, the
+  power layout and every network, every component and its health (not only core systems), the crew count and
+  life-sign regions. Tactical and Science seats get the same contact report at every tier.
+- **Any component as a target:** doors, life support, point defense, EWAR and conduit as well as the core systems.
+  `SubsystemIdentity` entitlement simply admits a WEAPONS seat for every field it was told.
+- **SCAN TARGET:** one key that takes one survey array, puts it in FOCUSED mode on Tactical's designated target, and
+  gives it back when the lock ends. Tactical does not wait for Science to point a sensor at what it is shooting.
+- **The fire-control array's mode** (6.3) is Tactical's.
+- **Everything the six space sensors find** (8.4), on the PLAN layer, and INTERCEPT and pursuit through warp (8.5).
+- **The stop point of every order** it gives: disable or destroy (3.8.5).
+
+**What stays Science's job:**
+
+1. **Running every sensor.** Science sets each array's mode (PASSIVE, ACTIVE, FOCUSED) and aims the survey arrays,
+   except the one SCAN TARGET takes. That decides how far the ship sees and how loud she is: an ACTIVE sweep makes her
+   easier to find (ADR-0039). On a crewed bridge, Tactical sees with the sensors Science points.
+2. **Taking a big ship apart with scans.** Science picks which region of a capital hull is analysed next (4.2), so the
+   next systems Tactical can shoot at are the ones Science scans.
+3. **Seeing through deception.** A decoy never reaches a deep analysis (ADR-0041), and jamming and spoofing degrade a
+   picture (ADR-0040). Science spends survey time on the doubtful contacts and tells real ships from fakes; Tactical
+   is told the result, the same as Science.
+4. **Exploring and navigating.** The two planet scanners, the solar system scanner and the space sensor (8.6 to 8.9)
+   are Science's: surveying planets and systems, finding anomalies, forecasting flares, checking a route's radiation.
+5. **Warp and long-range watch.** The warp scanner and the long-range ship scanner (8.5, 8.10) are run by Science; the
+   intercept they make possible is Tactical's.
+6. **Watching the crew's environment:** heat, dose and flares, as today (ADR-0180 ENV-F9).
+
+**With nobody at Science**, each array keeps its last mode (ACTIVE by default, `SensorDiscoveryRules.DEFAULT_MODE`),
+SCAN TARGET still works, and Tactical loses nothing. A Conn seat or the Captain's chair still holds both jobs
+(ADR-0129, ADR-0132).
+
+**Rules this changes, said plainly:**
+
+| Rule | Today | After revision 5 |
+|---|---|---|
+| ADR-0031's disclosure matrix | deep facts are split by role: Science sees how a ship works, Tactical sees mounts and weak points | the WEAPONS role is given every SENSORS field |
+| ADR-0039 D7 (subsystem entitlement) | Science may name any subsystem, Tactical only mounts and weak points | Tactical may name any subsystem it was told |
+| Sensor commands (`sensor.set_mode`) | SENSORS role only | plus SCAN TARGET and the fire-control array for WEAPONS |
+
+This replaces revision 2's `TARGET_SYSTEMS` limit (3.4) and answers Q7 yes. Science's mark (3.4) stays as a
+convenience: Science can point Tactical at something it found.
 
 ---
 
@@ -540,12 +607,13 @@ changes is which components fill the window:
 Six regions of sixteen entries cannot ride in the contact report: the codec has 7 free field entries, and a `DEEP`
 contact is capped at 1,600 bytes. The plan follows ADR-0134's pattern:
 
-- **Two existence rows** in the matrix, appended last: `SUBSYSTEM_MAP` (DEEP, SENSORS) and `TARGET_SYSTEMS` (DEEP,
-  WEAPONS; 3.4). They take 2 of the 7 free entries, leaving 5.
+- **One existence row** in the matrix, appended last: `SUBSYSTEM_MAP` (DEEP, SENSORS and WEAPONS; since revision 5
+  Tactical gets everything, so revision 2's separate `TARGET_SYSTEMS` row is not needed). With `WARP_FIELD` (8.5) they
+  take 2 of the 7 free entries, leaving 5.
 - **A channel**, `voidcraft:subsystem_map`, sends an observer the regional map of its designated contact only: per
   region, its age band and its entries. Each entry is a class, a ship-local cell and a health band, **only for entries
-  carried under a field the receiver's role earned**. Science gets every entry. Tactical gets mounts, weak points and
-  the core systems (`TARGET_SYSTEMS`, 3.4).
+  carried under a field the receiver's role earned**. Science and Tactical get every entry
+  (3.9).
   The channel uses the same filter as the matrix, written once and called from both places.
 - **Pacing:** sent on change only, never in a tick that observer was sent a Science report (ADR-0134 D4's rule). A
   small change is one message of at most 2 KiB, at most one a second. A big map (3.8.4: a whole Cosco, with her power
@@ -677,18 +745,15 @@ Each is optional and its own issue. They are ordered by how much they help the p
    `BETTER`, cool. It sees nothing the search array does not. It earns a smaller position uncertainty and a higher lock
    quality on the contact in its cone, through `ScanProgression`'s quality term. That is a tuning row, not a new rule.
    Its point: ADR-0087 found small targets missed because the search array's estimate was ±2 m. A ship that fits one
-   hits a small target more often. Science sets its mode, as for every array. Whether Tactical should set it instead, because it serves the guns,
-   is decided in its own issue: `sensor.set_mode` is a SENSORS command today, and changing that is a rule change.
+   hits a small target more often. Tactical sets its mode, because it serves the guns (revision 5, 3.9): `sensor.set_mode` is a SENSORS command today,
+   so that is a rule change, written into 3.9's ADR.
 2. **Structural scanner** (`sensor/structural_scanner`). Narrow (30°), very short (standard 400 m), slow and very hot.
    Best tier `DEEP`. In a regional analysis (4.2) its region resolves twice the entries of a survey array, and its
    interior reach extends ADR-0155 3's interior-disclosure depths (6/10/16 blocks by grade) to the scanner's own grade
    depths. That is the same rule with a second instrument, and it still never sees past a polarized section
    (ADR-0148). It is what a crew fits to take a capital ship apart system by system.
-3. **Long-range array** (`sensor/long_range_array`; called the passive emission array before revision 4). Always
-   PASSIVE, 360°, best tier `BASIC`, 20 km standard and 12 to 120 km by class. It hears only what
-   `ShipEmissionSource` says a ship is giving off, so a cold, dark ship is not heard. See 8.5.
-4. **Astrometric array** (`sensor/astrometric_array`). See section 8: it extends what a ship surveys and detects in
-   space. Against ships it is a search array with a tenth of the targets.
+3. **The six space sensors** of section 8.4 (warp scanner, close-up and far planet scanners, solar system scanner,
+   space sensor, long-range ship scanner) replace the emission and astrometric arrays proposed here before revision 5.
 
 Not proposed: a sensor that sees through cloaks (ADR-0148 says a cloaked ship is not a contact), and a sensor that
 discloses `INTERNAL_LAYOUT` other than through ADR-0155's rule.
@@ -778,7 +843,7 @@ aim point laid, with an automated interior-pixel check as ADR-0154 requires.
   per ship, saved with the world beside `navigation.dat`, read by every officer aboard.
 - **What fills it.** Once a second (the charts' cadence), with a bounded budget, each of her working arrays is checked
   against the space content index for objects inside its range and cone: search arrays detect, survey arrays (and the
-  astrometric array) survey. Signal follows `ScanProgression`'s range and arc falloff, with the object's apparent size
+  space sensor, 8.9) survey. Signal follows `ScanProgression`'s range and arc falloff, with the object's apparent size
   in place of a hull's emission gain. Nothing is pre-computed for objects no ship is near: the content index is already
   spatial (ADR-0109's region cells).
 - **What it says.**
@@ -790,11 +855,8 @@ aim point laid, with an automated interior-pixel check as ADR-0154 requires.
 - **On the star map and the Helm.** Surveyed objects appear on the Helm's NAV map and as navigation targets
   (`nav.set_target`), and as transporter destinations where ADR-0152 Amendment 22 already allows stations and
   derelicts. A vessel bound to a ship is a ship and stays a sensor contact.
-- **Planets and systems.** The astrometric array (6.3, 4) raises the ship's chart survey range (ADR-0169's 60 km) by
-  its class, so a ship can survey a body without flying to it. Charts are still planned only on the server, from the
-  ship's own charts.
-- **Anomalies.** Under ADR-0109 a hidden anomaly is discovered by each player by entering it. A sensor that found one
-  first would change that rule, so this plan does not. It is question Q5.
+- **Planets, systems and anomalies** are now the six space sensors' (8.4 to 8.10), including a sensor that finds
+  anomalies, which changes ADR-0109 (Q5).
 - **Science UI:** a SURVEY tab listing the log by range and kind, each row with its state (detected, surveyed, age) and
   a SET AS NAV TARGET key for the Helm. Lumen: one read tool, `sensors_survey_log`, showing what the tab shows.
 
@@ -805,210 +867,244 @@ left byte for byte as every other store does); `SpaceSurveyPayloadSecrecyTest` (
 undiscovered anomaly); a live run on `scripts/space-content-smoke.sh`'s fixture, flying an Endeavour past the Cradle
 Field with Science open.
 
-### 8.4 Long-range, planetary, solar, galaxy and warp sensing (revision 4)
+### 8.4 Six space sensors, one per job (revisions 4 and 5)
 
-The owner's words, from a voice call: "I want planet scanning sensors. I want solar scanning. Long range solar. Warp
-[interception] scanning. I can scan a warp field and then plan out how I'm gonna get into that other person's warp
-field and intercept them [...]. I also want deep ship scans. All classes, all five classes for those. [...] galaxy
-scanning, ships, planet scanning from afar, ship scanning from afar, tactical planning." And: "Long range sensors
-across into warp."
+The owner's words, from a voice call: "One warp that levels up, one warp scanning, one faraway planet scanning, one
+close-up planet, different classes. Planet scanning, solar system scanning, one general space [sensor] for anomalies
+and space stuff, long range ship across solar systems." Earlier: "scan a warp field and then plan out how I'm gonna
+[...] intercept them", "deep ship scans, all five classes", "galaxy scanning", "tactical planning", and "long range
+sensors across into warp".
 
-Everything below goes into one of the three places the game already keeps what a ship knows. Nothing adds a fourth.
+So the plan has **six separate sensors**, one block per job, each built in all five classes. A bigger class does more
+(8.11). "One warp that levels up, one warp scanning" is read as **one warp scanner whose classes level it up**. If he
+meant the warp *drive* levelling up (warp coils exist in light, standard and capital only), that is a separate
+change to the warp drive, not a sensor: question Q12.
 
-| Where it goes | What it is today | What this section adds to it |
-|---|---|---|
-| **Seat contacts** (ADR-0031, ADR-0039) | other ships, each one graded BASIC, BETTER or DEEP per observer | ships heard from far away (8.5); a ship's warp field (8.9) |
-| **The ship's own knowledge**: her charts (ADR-0169) and survey log (8.2) | places, lanes and their hazards, surveyed by going there | planets, stars and nearby systems surveyed from afar (8.6 to 8.8) |
-| **The environment sample** (ADR-0180) | the heat and radiation she is in now, shown on Science | a forecast ahead: flares, belts and shadow along her route (8.7) |
+| # | Sensor | Block | Its job |
+|---|---|---|---|
+| 1 | Warp scanner | `sensor/warp_scanner` | read another ship's warp drive; plan the intercept (8.5) |
+| 2 | Close-up planet scanner | `sensor/planet_scanner` | a planet you are near: sites, hazards, belts, ships in orbit (8.6) |
+| 3 | Far planet scanner | `sensor/deep_planet_scanner` | planets far away, in your system and in other systems (8.7) |
+| 4 | Solar system scanner | `sensor/stellar_scanner` | stars and whole systems: flares, exposure, lanes, other systems (8.8) |
+| 5 | Space sensor | `sensor/space_sensor` | anomalies, asteroids, stations, derelicts, wrecks (8.9) |
+| 6 | Long-range ship scanner | `sensor/long_range_array` | ships far away, out to other solar systems (8.10) |
 
-#### 8.5 Ships from afar
+The search and survey arrays stay as they are; they are the close-range combat sensors and the only deep scan of a
+ship. The fire-control array and structural scanner of 6.3 stay optional extras.
 
-- **Today** the furthest a ship can see another is her survey array's range: 3,200 m standard, up to 19,200 m
-  strategic. A deep scan (DEEP) needs the target inside that range.
-- **Deep scans from afar** are therefore already a matter of class: a strategic survey array deep-scans at 19.2 km.
-  Nothing is changed there.
-- **New: the long-range array** (`sensor/long_range_array`). This is the passive emission array of 6.3, renamed and
-  given range by class. It only listens and is always PASSIVE. It sees 360°. Its best tier is `BASIC`: a bearing, a
-  range band, a size band and whether she is moving. Its signal is the target's emission profile
-  (`ShipEmissionSource`), which already counts shields, reactor output, speed and active sensor sweeps. So a ship
-  running hot, fighting or sweeping is heard far away, and a cold, dark ship is not heard at all. It never hears a
-  cloaked ship (ADR-0148).
-- **Range by class:** 12 km light, 20 km standard, 30 km capital, 60 km supercapital, 120 km strategic. These are the
-  range factors every array already uses (`SensorArrayTuning.rangePermille`: 600, 1,000, 1,500, 3,000, 6,000).
-- **What a crew does with it:** it tells them something is out there, how far and how big. Then they close to the
-  survey array's range for a real look. This is the Star Trek "long-range sensors show a contact", not a free deep
-  scan.
-- **Cost:** a candidate query out to 120 km per sweep. The ship directory is small, so one sweep is bounded by
-  `targetsPerArray`. Phase 7b measures it on the R710.
+**Where what they learn goes.** Nothing adds a new kind of knowledge. Each feeds one of the three the game already
+keeps:
 
-#### 8.6 Planets from afar
+| Where it goes | Fed by |
+|---|---|
+| **Seat contacts** (other ships, graded BASIC, BETTER, DEEP; ADR-0031, ADR-0039) | warp scanner, long-range ship scanner |
+| **The ship's own knowledge**: her charts (ADR-0169) and survey log (8.2) | both planet scanners, solar system scanner, space sensor |
+| **The environment sample** (ADR-0180) | solar system scanner's forecasts |
 
-- **Today** a ship surveys a body only by coming within 60 km of its approach (ADR-0169). Surveying tells her what the
-  chart holds: its sites, its hazards and its anomalies.
-- **New: the astrometric array** (`sensor/astrometric_array`, already listed in 6.3) raises that 60 km by class:
-  180 km light, 300 km standard, 450 km capital, 900 km supercapital, 1,800 km strategic. For scale, Earth to Mars is
-  3,590 km, so a strategic array surveys Mars from about halfway there.
-- **What a planet scan shows** is exactly what a survey shows today, plus what the environment already models:
-  - the chart's sites and features. A feature with concealment `none` is known. One with `partial` is only suspected
-    ("?" on the map). A `hidden` one is never shown. That is ADR-0169's rule, unchanged;
-  - its radiation belt (Earth's sits 210 to 260 km out), its temperature, and the shadow it casts (ADR-0180's ENV-F2, F4 and
-    F6), drawn on the star map;
-  - the ships in orbit around it, because they are in space and are ordinary contacts (8.5).
-- **Not shown: ships on the planet's surface.** A planet's surface is a different world (dimension) in the game. No
-  sensor sees from one world into another today. Allowing it is a new rule: question Q9.
+**Rules all six share** (6.2): each is a component found through the sensor capability, needs power, goes blind when
+damaged, unpowered, destroyed or too hot, is built in five classes, and pays more power and heat from supercapital up.
+Sensors 1 and 6 see ships, so they go through `ScanProgression`, jamming, decoys and cloaks like every array, and use
+a `SensorArrayTuning` row. Sensors 2 to 5 do not see ships; they survey places, so they share one small tuning record
+of their own (`SurveyInstrumentTuning`: range, what each class reveals, power, heat, cooling, health), checked by the
+same sustainability test. **Who runs them:** Science sets them (3.9). **Who reads them:** every officer, on the star
+map's PLAN layer (8.12), and Tactical sees everything they find (3.9).
 
-#### 8.7 The sun, and long-range solar scanning
+**Inside warp.** A ship in warp sits alone in a sealed slot (ADR-0171 D1), so there is nothing real around her to
+sense, and every sensor ignores the corridor sector so ships in warp never see each other. Sensors 3 and 4 read charts
+and the catalog, not the space around her, so they keep working in warp: in the last third of a transit they survey
+the destination system. That is how "solar system scanning, all in a warp" is read here. It is new: sensors are not
+mentioned as working in warp today (Q13).
 
-- **Today** stars already matter. Their heat and radiation hurt ships and crew (ADR-0180). Sol flares every two hours,
-  warned 2 minutes ahead. Science shows the current heat and dose while an array works.
-- **New, all from the astrometric array pointed at a star:**
-  - **Its profile:** brightness, radiation index and the heat and dose a ship would take at each distance. These are
-    read from the star's built-in profile, which the environment already uses.
-  - **A flare forecast.** The flare schedule is already fixed by the sky's clock, with nothing random in it, so a
-    forecast is just reading it earlier. 5 minutes ahead light, 10 standard, 15 capital, 30 supercapital, 60
-    strategic, in place of the 2-minute warning.
-  - **Exposure along a route.** Before a jump, the star map shows the heat and dose at each point of the planned route,
-    computed with the same law the environment uses (`StellarField`). A route through a flare or a belt is marked.
-- **Long-range solar (other stars).** A star in another system is light-years away. The array reads its profile from
-  the charts (every charted system has its star), not by "seeing" it. What a strategic array adds is 8.8's survey of
-  nearby systems.
-
-#### 8.8 Galaxy scanning
-
-- **Today** the galaxy is the navigation catalog: Sol, Alpha Centauri, Barnard's Star, Vael and the lanes between them.
-  A ship surveys a system by being in it. When she does, she charts the lanes out of it and the systems at their far
-  ends.
-- **New:** a supercapital or strategic astrometric array, run for a while in a system, surveys the systems one lane out
-  (supercapital) or two lanes out (strategic) as if she had been there. She learns their security, faction, bodies and
-  known or suspected hazards. It never reveals a `hidden` feature or a lane nobody has charted.
-- **This changes a rule.** ADR-0169 says a system is surveyed by going there. Surveying it from afar is a new way in:
-  question Q10.
-- **Ships in other systems are never seen.** They are light-years away. The game has no faster-than-light sensing, and
-  this plan adds none.
-
-#### 8.9 Warp fields, and intercepting a ship that warps
+#### 8.5 Warp scanner (`sensor/warp_scanner`)
 
 **How warp works today, plainly.** A ship charges her warp field from her coils, which takes seconds (6 s plus 3 s a
-light-year). The Helm and Engineering confirm, and the Helm engages. After a 3 s spin-up the ship is moved into her own
-private slot in "subspace": a sealed area far from everything, each slot 20 km from the next. She sits there, weapons
-off, until the trip ends, then she appears at the end of the lane (ADR-0171 D1). **No two ships share a slot. Nothing
-can reach a ship in warp, and she cannot shoot.** She comes out at a point the rules fix in advance:
+light-year). The Helm and Engineering confirm, the Helm engages, and after a 3 s spin-up she is moved into her own
+sealed slot in "subspace", alone, weapons off, until the trip ends. She comes out at a point the rules fix in advance:
+120 km short of a star, ahead of a planet on its predicted track, or where she dropped out.
 
-- 120 km short of a star;
-- or ahead of a planet on its predicted track;
-- or where she dropped out.
+**What it reads.** A new knowledge field, `WARP_FIELD` (one of the matrix's free entries), and a charging field becomes
+a new, loud term in a ship's emission profile.
 
-**What sensors can learn (new: one knowledge field, `WARP_FIELD`):**
-
-| Tier | What it says | How |
+| Class | Range | What it adds |
 |---|---|---|
-| BASIC (long-range array) | "WARP FIELD CHARGING" on a far contact | a charging field becomes a new term in her emission profile. It is loud, so she is heard further while she charges |
-| BETTER (search array) | how full the field is, and the spin-up when it starts | read from the drive's own state (`WarpMachine`) |
-| DEEP (survey array) | her coil class and how many coils, so how fast she will go; and the lane she is lined up on | in the spin-up she turns onto her lane. The observer's **own** charts turn that heading into a destination: "ALIGNED: BARNARD'S STAR". A lane the observer has not charted reads "UNCHARTED LANE" |
+| Light | 5 km | "WARP FIELD CHARGING" on a contact |
+| Standard | 10 km | how full the field is, and the spin-up when it starts |
+| Capital | 15 km | her coil class and count (so how fast she will go), and the lane she is lined up on, which your **own** charts turn into a destination: "ALIGNED: BARNARD'S STAR" |
+| Supercapital | 30 km | warp wakes kept 15 minutes; a ship dropping out in range is read "ARRIVED FROM [lane]" |
+| Strategic | 60 km | wakes kept 30 minutes; her exact transit time (field size and mass), so the intercept is to the second |
 
-It uses one of the matrix's free entries; 4 stay free after this. Her route and her crew's orders are never disclosed:
-only what her hull and coils are doing.
+Her route and her crew's orders are never told, only what her hull and coils are doing.
 
-**When she goes.** A contact seen entering warp becomes a **warp wake** on the star map: "WENT TO WARP · ALIGNED:
-BARNARD'S STAR · ETA ~1 MIN 40". The wake is the last reading, aged, as every analysis is (ADR-0039 D6). It is kept for
-5 minutes, then dropped.
+**Warp wake.** A contact seen entering warp leaves a marker on the star map: "WENT TO WARP · ALIGNED: BARNARD'S STAR ·
+ETA ~1 MIN 40". It is the last reading, aged, as every analysis is (ADR-0039 D6).
 
-**The intercept planner (Tactical planning).** On the star map, select a wake or a charging contact and press
-INTERCEPT. The planner works out, from her lane, her coil speed and the lane length:
+**Intercept planner.** Select a wake or a charging contact and press INTERCEPT. From her lane, coil speed and the lane
+length it works out where she comes out (fixed by the rules), when, and when you would: "YOU ARRIVE 35 S BEFORE HER".
+A capital coil (1.4×) beats a standard one (1.0×); a light one (0.7×) loses to both. GO THERE · INTERCEPT confirms the
+route and arms your drive. You drop out first and wait. A crewed ship drops out at rest, so she arrives in front of
+your guns. **Pursuit through warp**: a PURSUE (or ENGAGE ALL) order on that contact presses the same keys from its
+Helm server seat, so an automated ship follows her across. The Engineering confirmation is still asked of a crew
+member at Engineering, as for any warp (ADR-0171).
 
-- where she will come out, which the rules fix in advance;
-- when she will come out, and when you would if you left now;
-- whether you can be there first: "YOU ARRIVE 35 S BEFORE HER". A capital coil (1.4×) beats a standard one (1.0×), and
-  a light one (0.7×) loses to both.
+**Not possible under the current rules, said plainly:** getting into her warp field, fighting in warp, or tracking her
+during the trip. Every ship in warp is alone and unarmed (ADR-0171 D1). Reopening that is Q11. Pulling her out of warp
+needs a player-built interdictor that adds the existing INTERDICTION lane hazard where it waits. That is a new
+mechanic with its own ADR: Q8.
 
-GO THERE · INTERCEPT confirms that route and arms your drive. You drop out first and wait at her arrival point. A
-crewed ship drops out at rest, so she arrives right in front of your guns. All of this uses the existing route planner,
-warp drive and arrival rules. The only new pieces are the knowledge field and the planner's sums.
+#### 8.6 Close-up planet scanner (`sensor/planet_scanner`)
 
-**What is not possible under the current rules, said plainly:**
+For the planet you are at. Today a ship surveys a body just by coming within 60 km of its approach; this scanner sees
+more, from further, while she is in its system.
 
-- **Getting into her warp field, or fighting in warp.** Every ship in warp is alone in her own sealed slot, with weapons
-  off. That is a core rule of ADR-0171. This plan does not change it; Q11 asks whether you want that rule reopened.
-- **Tracking her while she is in warp** ("long-range sensors across into warp"). She is not in real space during the
-  trip, so there is nothing to sense. The wake and the planner are what you get. Also, the corridor itself must stay
-  blind: slots are 20 km apart and a strategic long-range array hears 120 km, so Phase 7b makes every sensor ignore
-  the corridor sector. Otherwise ships in warp would hear each other, which the rules forbid.
-- **Pulling her out of warp: an interdictor.** The game already has forced drop-outs, but only as **lane hazards**
-  written in a data file (INTERDICTION). It also has "interdiction field" obstacles on charts. A player-built
-  `warp_interdictor` would be new: a powered, heavy component that, while it runs on a ship parked on a lane, adds an
-  INTERDICTION hazard at that point to any transit engaged on that lane after it went up. Transits fix their hazards
-  when they start, so crash recovery still works as it does today. The victim drops out where the interdictor waits.
-  This is a new mechanic and needs its own ADR: Q8.
+| Class | Range from the body | What it adds |
+|---|---|---|
+| Light | 100 km | its radiation belt and temperature (ADR-0180 ENV-F2, F4) |
+| Standard | 200 km | + every chart site, its known hazards, and the shadow it casts (ENV-F6) |
+| Capital | 400 km | + `partial` (suspected) features resolved into known ones |
+| Supercapital | 800 km | + ships in orbit, with their tracks to the capture line; re-entry heating along a descent (ENV-F3) |
+| Strategic | 1,600 km | + ships on the surface world, as a count and size bands (only if Q9 is yes) |
 
-#### 8.10 Tactical planning: one picture
+`hidden` features are never shown, by any class (ADR-0169). Resolving a `partial` one is new (today a survey only
+suspects it): Q14. Ships on the surface are in a different world (dimension), and no sensor sees across worlds today:
+Q9.
 
-The Helm's star map already shows the ships her crew's sensors hold (ADR-0171, merged by `CrewSensorPicture`). This
-plan adds a **PLAN** layer to it, which any officer can open:
+#### 8.7 Far planet scanner (`sensor/deep_planet_scanner`)
 
-- long-range contacts, with range bands and how loud each one is;
-- warp wakes and charging contacts, with INTERCEPT;
-- surveyed planets, stars and systems, with their hazards, belts and shadows;
-- the flare forecast and exposure along the planned route;
-- the survey log (8.2): stations, derelicts and rocks;
-- for each contact, which array heard it and how old the reading is.
+For planets far away, including in another solar system. It surveys a body as if the ship had flown to it: its sites,
+known hazards and suspected ones, belt and temperature. No class shows ships on it; that is the long-range ship
+scanner's job.
 
-Every number on it comes from the ship's own sensors and charts, never from the server's truth. Lumen gets one read
-tool, `sensors_long_range`, which shows the PLAN layer as text, and the planner's INTERCEPT order through the existing
-navigation tool.
+| Class | Reach |
+|---|---|
+| Light | bodies of her own system within 1,000 km |
+| Standard | within 3,000 km (Earth to Mars is 3,590 km) |
+| Capital | every body of her own system |
+| Supercapital | + the bodies of systems one lane out |
+| Strategic | + two lanes out |
+
+ADR-0169 says a body is surveyed by going near it, so surveying from afar is a new way in: Q10. The owner asked for it,
+so the plan takes it as wanted.
+
+#### 8.8 Solar system scanner (`sensor/stellar_scanner`)
+
+For stars and whole systems. Stars already matter: their heat and radiation hurt ships and crew, and Sol flares every
+two hours on a fixed schedule, warned 2 minutes ahead (ADR-0180).
+
+| Class | Flare warning | What it adds |
+|---|---|---|
+| Light | 5 min | her star's profile: brightness, radiation, the heat and dose at each distance |
+| Standard | 10 min | + heat and dose at each point of a planned route, with flares and belts marked |
+| Capital | 15 min | + her whole system: security, faction, its lanes and the systems at their far ends |
+| Supercapital | 30 min | + systems one lane out: their stars, flares, security and faction; suspected hazards on the lane between |
+| Strategic | 60 min | + two lanes out; the galaxy map fills from here |
+
+The flare forecast just reads the existing schedule earlier; nothing random is added. Systems one or two lanes out are
+surveyed without going there, the same rule change as 8.7 (Q10). It never reveals a `hidden` feature or a lane nobody
+has charted. This is the "galaxy scanning": the galaxy is the navigation catalog (Sol, Alpha Centauri, Barnard's Star,
+Vael and their lanes), and this scanner surveys it outward from wherever she is.
+
+#### 8.9 Space sensor (`sensor/space_sensor`)
+
+For everything in space that is not a ship: asteroids and fields, stations, derelicts, wrecks, vessels not bound to a
+ship, and anomalies. It fills the ship's survey log (8.2).
+
+| Class | Objects | Anomalies | What it adds |
+|---|---|---|---|
+| Light | 5 km | 500 m | kind and rough position |
+| Standard | 10 km | 1 km | + exact position and size |
+| Capital | 20 km | 2 km | + for a station or derelict, whether it shows power or life signs |
+| Supercapital | 50 km | 5 km | + an anomaly's kind and strength (the ion current's push) |
+| Strategic | 100 km | 10 km | + its exact edge, drawn on the map |
+
+Loot, block contents and interiors are never told; a player finds those by going there.
+
+**Anomalies, plainly.** The game has one hidden thing in space today: the ion current, a patch near the Cradle
+asteroid field that slowly pushes a floating player. Nobody can see it until they fly into it, and then only that
+player can (ADR-0109). **The owner asked for a sensor that finds them, so the plan changes that rule.** A space sensor
+in range finds it before anyone enters it. Still open: does the find go to the whole crew of the ship, or to each
+player as today? That is Q5, now worded that way. The plan suggests the whole crew aboard at the time, which is what a
+ship's sensor would do.
+
+#### 8.10 Long-range ship scanner (`sensor/long_range_array`)
+
+For ships far away, out to other solar systems. It only listens (always PASSIVE, 360°). It hears a ship's emission
+profile, which already counts shields, reactor output, speed and active sensor sweeps, plus the new warp-field term. A
+ship running hot, fighting, sweeping or charging a warp field is heard far away; a cold, dark ship is not heard; a
+cloaked ship never (ADR-0148). Its best tier is `BASIC`: a bearing, a range band, a size band, moving or not.
+
+| Class | Reach | What it gives |
+|---|---|---|
+| Light | 50 km | contacts in reach |
+| Standard | 200 km | contacts in reach |
+| Capital | 1,000 km | contacts in reach |
+| Supercapital | 3,000 km, and the systems one lane out | contacts in reach; for each system one lane out, how many ships, their size bands, and warp activity |
+| Strategic | 6,000 km, and two lanes out | the same, two lanes out |
+
+Other systems are real places in the one space world, thousands of kilometres from Sol (ADR-0025 sectors), so this is
+a long listen, not magic. Seeing ships in another system at all is new: Q15. A deep scan still needs the survey
+array's range (up to 19.2 km at strategic): this scanner tells you something is there, and you go and look. Cost: a
+query over every ship, once a second, at most `targetsPerArray` results; Phase 7b measures it on the R710.
 
 #### 8.11 The five classes, plainly
 
-Every ship part in Voidcraft is built in up to five sizes, called classes (ADR-0070, ADR-0174): **light, standard,
-capital, supercapital and strategic**. A bigger class does more, lasts longer, weighs more, and costs more power and
-heat. Light suits a shuttle, standard an escort, capital the Cosco or Tempest, and supercapital and strategic are for
-the largest hulls. A class is fixed by which block is placed.
+Every ship part comes in up to five sizes, called classes (ADR-0070, ADR-0174): **light, standard, capital,
+supercapital, strategic**. Light suits a shuttle, standard an escort, capital the Cosco or Tempest, supercapital and
+strategic the largest hulls. A class is fixed by which block is placed. A bigger class reaches further, shows more,
+lasts longer (health 60, 100, 250, 600, 1,500) and weighs more. From supercapital up it also costs more: ×4 power and
+×2 heat at supercapital, ×10 power and ×3 heat at strategic, as every sensor array already does (`SensorArrayTuning`).
+Light sensors are one tier shallower, as today: a light survey array cannot deep-scan.
 
-For sensors the class sets how far the array reaches and how many targets it follows, and from supercapital up it
-uses more power and runs hotter. Light arrays are also one tier shallower: a light survey array cannot reach DEEP.
-Search and survey arrays already come in all five. Every new array in this plan gets all five:
+For the six new sensors, each class also **adds a capability**, as the tables above show, and does not only add range.
+That is new for sensors (today a class changes range, targets and, for light, the best tier). It is still one rule:
+each class's row is fixed data.
+
+The existing arrays, for comparison:
 
 | Array | Light | Standard | Capital | Supercapital | Strategic |
 |---|---|---|---|---|---|
-| Search (exists) | 720 m | 1,200 m | 1,800 m | 3,600 m | 7,200 m |
-| Survey (exists; deep scans) | 1,920 m, BETTER only | 3,200 m | 4,800 m | 9,600 m | 19,200 m |
-| Long-range (new, BASIC) | 12 km | 20 km | 30 km | 60 km | 120 km |
-| Astrometric: planet survey (new) | 180 km | 300 km | 450 km | 900 km | 1,800 km |
-| Astrometric: flare forecast | 5 min | 10 min | 15 min | 30 min | 60 min |
-| Astrometric: systems surveyed | none | none | none | 1 lane out | 2 lanes out |
-| Fire-control, structural (6.3) | ×0.6 | as in 6.3 | ×1.5 | ×3 | ×6 |
+| Search | 720 m | 1,200 m | 1,800 m | 3,600 m | 7,200 m |
+| Survey (deep scans) | 1,920 m, no deep scan | 3,200 m | 4,800 m | 9,600 m | 19,200 m |
 
-Power and heat follow the existing rule: the same as standard up to capital, then ×4 power and ×2 heat at
-supercapital, and ×10 power and ×3 heat at strategic (`SensorArrayTuning`). Whether capital should pay more too is the
-five-class plan's open question R19; this plan does not decide it.
+#### 8.12 Tactical planning: one picture
 
-#### 8.12 Where revision 4 meets existing rules
-
-| What the owner asked | Fits the rules? | What the plan does |
-|---|---|---|
-| Ships from afar | Yes: new array, BASIC only, from emissions that already exist | 8.5 |
-| Deep ship scans from afar, all classes | Yes: survey arrays already have five classes; strategic deep-scans at 19.2 km | 8.5, 8.11 |
-| Planets from afar | Yes for what a survey shows; ships on a planet's surface need a new rule (Q9) | 8.6 |
-| Solar, long-range solar | Yes: profiles and the flare schedule exist; the forecast reads them earlier | 8.7 |
-| Galaxy scanning | Needs a rule change: systems are surveyed only by going there today (Q10) | 8.8 |
-| Scan a warp field, see where she is going | Yes: one new knowledge field, and a charging field becomes a new emission term | 8.9 |
-| Intercept her where she comes out | Yes: arrival points are fixed in advance by the rules | 8.9 |
-| Pull her out of warp | New mechanic: a player-built interdictor (Q8) | 8.9 |
-| Get into her warp field, fight in warp, track her in warp | Against a core rule: every ship in warp is alone and unarmed (Q11) | not planned |
+The Helm's star map already shows the ships her crew's sensors hold (ADR-0171, merged by `CrewSensorPicture`). A
+**PLAN** layer, for every officer, adds: long-range contacts with how loud each is; warp wakes and charging contacts
+with INTERCEPT; scanned planets, stars and systems with their hazards, belts and shadows; the flare forecast and
+exposure along the route; the survey log and found anomalies; and, for each, which sensor saw it and how old it is.
+Every number comes from the ship's own sensors and charts, never the server's truth. Lumen gets one read tool,
+`sensors_long_range`, with a choice of which sensor, and INTERCEPT through its existing navigation tool.
 
 #### 8.13 Tests (Phases 7b and 7c)
 
-- `SensorSweepTest` rows for the long-range and astrometric arrays in all five classes, every mode sustainable.
-- `LongRangeArrayTest`: a cold, dark ship is not heard; a charging warp field is heard further; a cloaked ship never;
-  nothing in the corridor sector is ever a candidate.
-- `WarpFieldDisclosureTest`: each tier shows exactly its row; the destination reads only through the observer's own
-  charts; no route or order is ever sent.
-- `InterceptPlannerTest`: arrival point and time match `WarpRuntime`'s own arrival for star, planet and in-system
-  jumps, at each coil class.
-- `AstrometricSurveyTest`: survey range by class; `partial` is only suspected and `hidden` is never shown; system
-  survey depth by class (only if Q10 is yes).
-- `FlareForecastTest`: the forecast equals the environment's own schedule at every horizon.
-- Live: two Endeavours on a dedicated server. One charges and warps to Barnard's Star while the other reads the field,
-  presses INTERCEPT and is waiting at the arrival point first.
+- Each sensor's rows in all five classes: every mode sustainable (`SensorSweepTest`, and the same check for
+  `SurveyInstrumentTuning`); each class reveals exactly its row and nothing of the next.
+- `LongRangeArrayTest`: a cold ship is not heard, a charging field is heard further, a cloaked ship never, the
+  corridor sector never; the cross-system summary counts only what is in range.
+- `WarpFieldDisclosureTest`: each class shows its row; the destination reads only through the observer's own charts.
+- `InterceptPlannerTest`: arrival point and time equal `WarpRuntime`'s own, for star, planet and in-system jumps, at
+  each coil class.
+- `PlanetScannerTest`, `StellarScannerTest`: survey reach by class; `hidden` never shown; `partial` resolved only from
+  capital up (if Q14); the flare forecast equals the environment's schedule.
+- `SpaceSensorTest`: anomalies found in range and told as Q5 decides; no loot or block contents ever sent.
+- Live: two Endeavours on a dedicated server. One warps to Barnard's Star while the other reads its field, presses
+  INTERCEPT, and is waiting at the arrival point first.
+
+#### 8.14 Where the sensors meet existing rules
+
+| What the owner asked | Fits the rules? | Question |
+|---|---|---|
+| Six separate sensors, five classes each | Yes; each class adding a capability is new for sensors but is fixed data | — |
+| Warp scanning and intercept | Yes: one new knowledge field and a new emission term; arrival points are already fixed | — |
+| Pursuit across warp by an automated ship | Yes: the same warp keys from the Helm server seat; Engineering is still asked | — |
+| Pull her out of warp | New mechanic, an interdictor | Q8 |
+| Get into her warp field, fight or track her in warp | Against ADR-0171 D1 (each ship in warp is alone and unarmed); not planned | Q11 |
+| Planets and systems scanned from afar, the galaxy | Changes ADR-0169 (surveyed by going there) | Q10 |
+| Suspected planet features resolved | Changes ADR-0169's concealment rule for `partial` | Q14 |
+| Ships on a planet's surface | Sensors do not see across worlds today | Q9 |
+| Solar flares, exposure | Yes: reads the existing schedule and law | — |
+| Scanning in warp | New: charts and catalog only, never ships | Q13 |
+| Anomalies found by sensors | Changes ADR-0109 (found by entering them) | Q5 |
+| Ships in other solar systems | New: cross-system listening | Q15 |
 
 ---
 
@@ -1023,13 +1119,17 @@ answers. The default in each is what the plan does without an answer.
 | Q2 | May Tactical and Science seats receive the transporter's appearance shell for capital contacts, with materials reduced to five coarse classes? | No. Capital contacts keep the 32-cell silhouette, and the markers of 7.2 are drawn on it. | ADR-0152 Amendment 19 (who receives `hull_appearance`), ADR-0134 D2 (no scale) |
 | Q3 | Should the Target page turn the hologram with the target at DEEP while a lock holds, as the transporter does? | Yes, but only once #507's decoy-orientation work is done. | ADR-0134 D6 |
 | Q4 | Against a target that is not firing on her, should ENGAGE ALL hold a bearing on the attack face instead of circling? | No. She circles, as ADR-0093 decided. Phase 0 measures both and reports. | ADR-0093 D2 |
-| Q5 | **Hidden anomalies:** space holds one kind of invisible thing today, the "ion current" (a patch of space near the Cradle asteroid field that slowly pushes a floating player). Nobody can see it until they fly into it, and then only that player can. Should a ship's sensors be able to find one first, and if so, should the whole crew then see it, or still only each player who flies in? | No. They stay found by flying into them. | ADR-0109 slice 3 |
-| Q6 | Should DESTROY SHIP keep firing at a ship that is already out of the fight, until her last block is gone? | **Yes** for that one order, as the owner asked (3.8.5). ENGAGE ALL and plain PURSUE keep stopping at a wreck. Confirm. | ADR-0121 D9 |
-| Q7 | Should a Tactical seat also see Science's non-target facts after a deep scan: the shield frequency, each face's charge, the exact reactor output, crew count and life signs? | No. Tactical sees every component and power network; those facts stay on Science (a Conn seat or the Captain's claims see both). | ADR-0031's matrix, ADR-0039 D7 |
+| Q5 | **Anomalies** (the ion current, an invisible patch of space near the Cradle that pushes a floating player): the owner asked for a sensor that finds them, which changes ADR-0109. Still open: when a ship's space sensor finds one, does the whole crew aboard learn it, or only each player as today? | The whole crew aboard at the time. | ADR-0109 slice 3 |
+| Q6 | **Answered (revision 5):** the gunner chooses DISABLE or DESTROY for each target, up to the whole ship (3.8.5). | — | ADR-0121 D9 |
+| Q7 | **Answered yes (revision 5):** Tactical sees everything Science sees (3.9). | — | ADR-0031, ADR-0039 D7 |
 | Q8 | Should players be able to build a warp interdictor that pulls a ship out of warp on its lane? | Yes, as its own ADR and issue after 7c. It reuses the existing INTERDICTION hazard. | ADR-0171 D5 (hazards are data only) |
 | Q9 | Should sensors in space see ships on a planet's surface (a different world)? | No. Surface and space stay separate worlds to sensors. | ADR-0163, ADR-0170 |
-| Q10 | Should a supercapital or strategic astrometric array survey nearby systems without going there? | Yes, one and two lanes out, never `hidden` features. | ADR-0169 (surveyed by going there) |
+| Q10 | **Taken as wanted (revision 5):** planets and systems surveyed from afar by the far planet and solar system scanners. | — | ADR-0169 |
 | Q11 | Should ships be able to meet, or fight, inside warp? | No. It would undo ADR-0171's sealed corridor and is far bigger than this plan. | ADR-0171 D1 |
+| Q12 | "One warp that levels up": does that mean the warp scanner's classes (as planned), or warp drives in supercapital and strategic classes too? | The scanner; a bigger warp coil is its own issue. | ADR-0171, ADR-0174 |
+| Q13 | May the far planet and solar system scanners survey the destination system during a warp transit (charts only, never ships)? | Yes. | ADR-0171 D1 |
+| Q14 | May a capital-or-bigger close-up planet scanner turn a suspected (`partial`) feature into a known one? | Yes; `hidden` stays hidden. | ADR-0169 |
+| Q15 | May the long-range ship scanner count ships in systems one or two lanes away? | Yes, at BASIC and as counts and size bands only. | none written; new |
 
 ---
 
@@ -1041,15 +1141,15 @@ Each phase is one issue and one pull request, in order. Each is shippable alone.
 |---|---|---|---|
 | **0** | **Measure the problem.** Extend `CoscoDuelIntegrationTest` and `verification/duel/` to record, for an Endeavour on ENGAGE ALL against an uncrewed Cosco (shields up and down, five minutes): distinct cells struck, hits per cell, cells destroyed by material, components damaged, which shield faces drained, and the doctrine aspect. Do the same with the aim held fixed by hand. This is the before half of every later claim. | — | no |
 | **1** | **Hold the aim in the target's frame** (3.3) and the automatic `AREA` for big hulls, with ENGAGE ALL's re-lay on misses (5.1). The Cosco case is fixed here. | 0 | no |
-| **2** | **`AimSpec`, Tactical system targeting and the targeting computer UI** (3.1, 3.2, 3.4, 3.5, 3.6): areas, mounts, weak points, core systems, subsystems, Science's mark, guided rounds, Lumen; the ADR amending ADR-0039 D7. On a small hull it works at once; on a big hull it covers what Phase 3's regional scans resolve. | 1 | yes, as the owner answered Q1 |
+| **2** | **`AimSpec`, Tactical sees everything (3.9), Tactical system targeting and the targeting computer UI** (3.1, 3.2, 3.4, 3.5, 3.6): areas, mounts, weak points, core systems, subsystems, Science's mark, guided rounds, Lumen; the ADR amending ADR-0039 D7. On a small hull it works at once; on a big hull it covers what Phase 3's regional scans resolve. | 1 | yes, as the owner answered Q1 |
 | **3** | **Regional analysis of big hulls** (4.2–4.5) and everything a scan can see (3.8.4): the survey index, `POWER_PLANT`/`POWER_STORAGE`, the map channel in chunks, power networks (3.8.3), the SCAN page. | 2 | yes, for Tactical seeing networks (Q1) |
 | **3b** | **Target sets** (3.8.1, 3.8.2, 3.8.6): pick blocks, classes and networks on the hologram; FOCUS and SPREAD; DESTROY SHIP (3.8.5). | 3 | Q6 |
 | **4** | **ENGAGE ALL aims at what ends the fight** (5.2), from its own Tactical seat. | 3 | no |
 | **5** | **Capital holograms** (7): markers and regions on the silhouette (default), the appearance shell if Q2 is accepted, orientation if Q3 is, the #507 measurements. | 3 | Q2, Q3 |
 | **6** | **New sensors** (6.3), one issue each: fire-control array, structural scanner. (The long-range array moved to 7b.) | 3 for the structural scanner, none for the others | no |
-| **7** | **Scanning in space** (8.1 to 8.3) and the astrometric array. | — | Q5 only if accepted |
-| **7b** | **Long range and planets** (8.5 to 8.7): the long-range array, the astrometric array's planet survey, star profiles, flare forecast and route exposure, the corridor kept blind, all five classes. | 7 | no |
-| **7c** | **Warp fields and interception** (8.9, 8.10): `WARP_FIELD`, the charging-field emission term, warp wakes, the intercept planner, the star map's PLAN layer. Then galaxy survey (8.8) if Q10 is yes, and the interdictor's own ADR if Q8 is yes. | 7b | Q8, Q10 |
+| **7** | **Scanning in space** (8.1 to 8.3): the survey log. | — | Q5 only if accepted |
+| **7b** | **Survey sensors** (8.6 to 8.10): close-up and far planet scanners, solar system scanner, space sensor, long-range ship scanner, all five classes; the corridor kept blind. | 7 | Q5, Q9, Q13 to Q15 |
+| **7c** | **Warp scanner and interception** (8.5, 8.12): `WARP_FIELD`, the charging-field emission term, warp wakes, the intercept planner, pursuit through warp, the star map's PLAN layer. The interdictor's own ADR if Q8 is yes. | 7b | Q8 |
 
 ### Verification for every phase
 
