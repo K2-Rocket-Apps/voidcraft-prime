@@ -30,7 +30,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * A server's player and level with vanilla's own block and movement code in them and no server round them: made
- * without their constructors, with only what that code reads. Mixin is not there either, so the accessor is spelled out.
+ * without their constructors, with only what that code reads. Mixin is not there either, so the accessor is spelled
+ * out.
  */
 final class StagedCrew extends ServerPlayer implements EntityDeckFrameAccessor {
 

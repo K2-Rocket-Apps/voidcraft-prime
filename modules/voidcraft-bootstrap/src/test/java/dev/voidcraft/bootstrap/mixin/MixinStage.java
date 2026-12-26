@@ -57,7 +57,8 @@ final class MixinStage {
         this.mixin.accept(new ClassRemapper(subclass, new SimpleRemapper(names)));
         subclass.access = Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER;
         subclass.superName = Type.getInternalName(on);
-        subclass.methods.removeIf(method -> method.name.equals("<init>") || (method.access & Opcodes.ACC_ABSTRACT) != 0);
+        subclass.methods.removeIf(method -> method.name.equals("<init>")
+                || (method.access & Opcodes.ACC_ABSTRACT) != 0);
         subclass.fields.removeIf(field -> annotation(field, Shadow.class) != null);
         subclass.innerClasses.clear();
         ClassWriter writer = new ClassWriter(0);
