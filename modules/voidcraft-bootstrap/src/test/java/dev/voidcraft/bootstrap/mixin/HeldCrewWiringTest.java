@@ -190,7 +190,7 @@ class HeldCrewWiringTest {
         ServerPlayer walker = MixinStage.unmade(ServerPlayer.class);
         Vec3[] feet = {new Vec3(28_000_000.5, 65, 0.5)};
         CrewTravel.carriedBy(player -> player == walker
-                ? Optional.of(new CrewTravel.Deck(7, Optional.of(feet[0]), new Quaterniond())) : Optional.empty());
+                ? Optional.of(new CrewTravel.Deck(7, Optional.of(feet[0]), new Quaterniond(), 0)) : Optional.empty());
         List<List<Object>> counted = new ArrayList<>();
         Operation<Void> check = arguments -> {
             counted.add(Arrays.asList(arguments));
@@ -235,6 +235,30 @@ class HeldCrewWiringTest {
         CrewGravityServerMoves.standingAt(one -> Optional.empty());
         stage.call("handleMovePlayer", GRAVITY_CONFIG, answered, (Object) null);
         assertEquals(List.of(now, then, then), sent, "on their own feet in the world");
+    }
+
+    /**
+     * Vanilla's own pass over the blocks around the server's copy, with the client's answer to the move, tells a step
+     * by where the copy was a tick ago. Seen live: a lift into a berry bush pricked whoever it put there.
+     */
+    @Test
+    void whoeverTheServerMovesAboardHasTakenNoStep() throws ReflectiveOperationException {
+        ServerPlayer player = MixinStage.unmade(ServerPlayer.class);
+        MinecraftServer server = MixinStage.unmade(MinecraftServer.class);
+        MixinStage.set(player, "server", server);
+        Vec3 there = new Vec3(150_403.5, 105, 4_200.5);
+        Operation<Void> teleport = arguments -> {
+            MixinStage.set(player, "position", there);
+            return null;
+        };
+        MixinStage stage = stage(FABRIC + "mixin.ServerGamePacketListenerGravityMixin",
+                Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl")).with("player", player);
+        for (boolean held : new boolean[] {false, true}) {
+            player.xOld = 150_400.5;
+            CrewGravityServerMoves.heldBy(one -> held);
+            stage.call("teleport(DDDFF)V", GRAVITY_CONFIG, teleport, there.x, there.y, there.z, 0.0F, 0.0F);
+            assertEquals(held ? there.x : 150_400.5, player.xOld, "held: " + held);
+        }
     }
 
     @Test

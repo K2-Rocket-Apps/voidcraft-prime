@@ -35,8 +35,9 @@ public final class HeldCrewTravel {
      * @param ship her engine id
      * @param feet their feet in her frame, as the server last accepted them
      * @param attitude her attitude, from her axes to the world's
+     * @param moves how often the server has moved them so far
      */
-    public record Footing(long ship, Vec3 feet, Quaterniondc attitude) {
+    public record Footing(long ship, Vec3 feet, Quaterniondc attitude, long moves) {
 
         public Footing {
             Objects.requireNonNull(feet, "feet");
@@ -52,6 +53,8 @@ public final class HeldCrewTravel {
 
     /** Where they stood the last time her blocks were asked, on which ship. */
     private Optional<Footing> last = Optional.empty();
+    /** The player's own tick that was. */
+    private int lastTick;
     private Optional<BlockPos> supporting = Optional.empty();
     /** The motion the last tick left their copy with, in the world. */
     private Vec3 left = Vec3.ZERO;
@@ -85,6 +88,7 @@ public final class HeldCrewTravel {
         touch(player, now);
         left = player.getDeltaMovement();
         last = footing;
+        lastTick = player.tickCount;
         return true;
     }
 
@@ -109,8 +113,10 @@ public final class HeldCrewTravel {
     /** The end of vanilla's {@code Entity.move}: the block under them, and every block they are in. */
     private void touch(ServerPlayer player, Footing now) {
         Vec3 feet = now.feet();
-        // A lift took them there, or the way round outside the hull, where a weightless tick is not this one's to see.
-        Vec3 before = last.filter(was -> was.ship() == now.ship()).map(Footing::feet)
+        // No step when a lift took them there, or the way round outside the hull: a weightless tick is another mixin's,
+        // so the last this one saw is then long ago.
+        Vec3 before = last.filter(was -> was.ship() == now.ship() && was.moves() == now.moves()
+                && player.tickCount - lastTick <= 1).map(Footing::feet)
                 .filter(was -> was.closerThan(feet, CrewTravel.LONGEST_STEP)).orElse(feet);
         Vec3 step = feet.subtract(before);
         double half = player.getBbWidth() / 2.0;

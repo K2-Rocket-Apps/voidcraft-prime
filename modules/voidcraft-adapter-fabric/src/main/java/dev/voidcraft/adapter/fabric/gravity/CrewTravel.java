@@ -21,7 +21,7 @@ import org.joml.Vector3d;
  */
 public final class CrewTravel {
 
-    /** A longer step than vanilla's own "moved too quickly" limit is a lift, a teleport or a jump, not a walk. */
+    /** Nobody walks as far as vanilla's own "moved too quickly" limit in one step, whoever moved them. */
     static final double LONGEST_STEP = 10;
 
     /**
@@ -31,8 +31,9 @@ public final class CrewTravel {
      * @param feet their feet in her frame, empty while the server has not been told
      * @param turn from her axes to the axes they walk in: none when her field holds them, her attitude when the
      *     world's gravity does
+     * @param moves how often the server has moved them so far
      */
-    public record Deck(long ship, Optional<Vec3> feet, Quaterniondc turn) {
+    public record Deck(long ship, Optional<Vec3> feet, Quaterniondc turn, long moves) {
 
         public Deck {
             Objects.requireNonNull(feet, "feet");
@@ -65,8 +66,9 @@ public final class CrewTravel {
             return moved;
         }
         if (now.isEmpty() || before.isEmpty() || now.get().ship() != before.get().ship()
+                || now.get().moves() != before.get().moves()
                 || now.get().feet().isEmpty() || before.get().feet().isEmpty()) {
-            // Stepped aboard, off, or across: the two points have no frame in common.
+            // Stepped aboard, off, or across: the two points have no frame in common. Or a lift took them.
             return Vec3.ZERO;
         }
         Vec3 step = now.get().feet().get().subtract(before.get().feet().get());

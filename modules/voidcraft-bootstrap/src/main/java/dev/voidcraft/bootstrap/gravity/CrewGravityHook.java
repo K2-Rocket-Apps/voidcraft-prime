@@ -264,15 +264,17 @@ public final class CrewGravityHook implements HeldCrew {
      */
     public Optional<CrewTravel.Deck> deckUnder(ServerPlayer player) {
         Optional<Long> field = ledger.told(player.getUUID());
+        long moved = moves.getOrDefault(player.getUUID(), 0L);
         if (field.isPresent()) {
             return Optional.of(new CrewTravel.Deck(field.get(), heldFeet(player, field.get())
-                    .map(feet -> new Vec3(feet.x(), feet.y(), feet.z())), new Quaterniond()));
+                    .map(feet -> new Vec3(feet.x(), feet.y(), feet.z())), new Quaterniond(), moved));
         }
         return carry.carriedBy(player).map(footing -> {
             Optional<Quaterniond> attitude = attitude(footing.ship());
             // Carried by a ship whose attitude is not known yet: her flight is still not theirs.
             return new CrewTravel.Deck(footing.ship(), attitude.flatMap(turned -> footing.feet())
-                    .map(feet -> new Vec3(feet.x(), feet.y(), feet.z())), attitude.orElseGet(Quaterniond::new));
+                    .map(feet -> new Vec3(feet.x(), feet.y(), feet.z())), attitude.orElseGet(Quaterniond::new),
+                    moved);
         });
     }
 
@@ -285,7 +287,8 @@ public final class CrewGravityHook implements HeldCrew {
     public Optional<HeldCrewTravel.Footing> footing(ServerPlayer player) {
         return poses ? ledger.told(player.getUUID()).flatMap(ship -> heldFeet(player, ship)
                 .flatMap(feet -> attitude(ship).map(turned -> new HeldCrewTravel.Footing(ship,
-                        new Vec3(feet.x(), feet.y(), feet.z()), turned)))) : Optional.empty();
+                        new Vec3(feet.x(), feet.y(), feet.z()), turned,
+                        moves.getOrDefault(player.getUUID(), 0L))))) : Optional.empty();
     }
 
     /** How an active ship lies: ship to world. */

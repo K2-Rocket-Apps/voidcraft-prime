@@ -16,7 +16,12 @@ class CrewTravelTest {
     private static final Vec3 HER_FLIGHT = new Vec3(-5, 0, 0);
 
     private static Optional<CrewTravel.Deck> deck(long ship, double x, Quaterniond turn) {
-        return Optional.of(new CrewTravel.Deck(ship, Optional.of(new Vec3(1_000_000 + x, 64, 1_000_000)), turn));
+        return deck(ship, x, turn, 0);
+    }
+
+    private static Optional<CrewTravel.Deck> deck(long ship, double x, Quaterniond turn, long moves) {
+        return Optional.of(new CrewTravel.Deck(ship, Optional.of(new Vec3(1_000_000 + x, 64, 1_000_000)), turn,
+                moves));
     }
 
     @Test
@@ -56,8 +61,17 @@ class CrewTravelTest {
         assertEquals(Vec3.ZERO, travel.walked(deck(8, 1, new Quaterniond()), HER_FLIGHT));
         assertEquals(Vec3.ZERO, travel.walked(deck(8, 60, new Quaterniond()), HER_FLIGHT));
         assertEquals(Vec3.ZERO, travel.walked(Optional.of(new CrewTravel.Deck(8, Optional.empty(),
-                new Quaterniond())), HER_FLIGHT));
+                new Quaterniond(), 0)), HER_FLIGHT));
         assertEquals(Vec3.ZERO, travel.walked(Optional.empty(), HER_FLIGHT));
         assertEquals(HER_FLIGHT, travel.walked(Optional.empty(), HER_FLIGHT));
+    }
+
+    @Test
+    void norIsALiftOfAFewBlocks() {
+        CrewTravel travel = new CrewTravel();
+        travel.walked(deck(7, 0, new Quaterniond(), 3), HER_FLIGHT);
+        assertEquals(Vec3.ZERO, travel.walked(deck(7, 5, new Quaterniond(), 4), HER_FLIGHT), "the lift");
+        assertEquals(STRIDE, travel.walked(deck(7, 5 + STRIDE, new Quaterniond(), 4), HER_FLIGHT)
+                .horizontalDistance(), 1e-6, "their first stride after it");
     }
 }

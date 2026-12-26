@@ -82,7 +82,8 @@ chunk loads, then named as not having survived to the move. The world chunks und
 the transfer's own tickets (and recovery's) so an unloaded chunk is never mistaken for a lost passenger. When any
 entity was moved, both levels are saved once more, destination first, before the receipt. Players keep ADR-0163's
 placement and the durable crew record: a player who logged out aboard any ship that could cross is placed aboard on
-rejoin only if her ship crossed while she was away; otherwise she wakes where she was saved.
+rejoin only if her ship crossed while she was away; otherwise she wakes where she was saved. A server that stops with
+players aboard counts as their logout (`PlanetRuntime.stop`).
 
 ### D5. The arrival obstruction walk
 

@@ -3279,6 +3279,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     gravity.placed(player, ship, feet);
                 }
             });
+            composedPlanets.useCrewReturn((player, ship, feet) -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                if (gravity != null) {
+                    ships.engineIdFor(ship).ifPresent(engine -> gravity.returned(player, engine, feet));
+                }
+            });
             composedPlanets.useHeldFeet((player, ship) -> {
                 dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
                 Optional<Long> engine = ships.engineIdFor(ship);

@@ -165,6 +165,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     private java.util.function.Function<ServerPlayer, String> fieldSays = player -> "unknown";
     /** Tells artificial gravity where a player's feet were put aboard a ship, so her field takes them there. */
     private CrewPlaced crewPlaced = (player, ship, feet) -> { };
+    /** Keeps a player who has just come back where they were put aboard, until their client says where they stand. */
+    private CrewPlaced crewReturned = (player, ship, feet) -> { };
     /** Where a ship's artificial gravity holds a player's feet in her frame, as the server last accepted them. */
     private java.util.function.BiFunction<ServerPlayer, ShipKey, Optional<ModelPoint>> heldFeet =
             (player, ship) -> Optional.empty();
@@ -624,7 +626,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
     }
 
-    private void handleJoins() {
+    void handleJoins() {
         UUID joined;
         List<UUID> later = new ArrayList<>();
         while ((joined = joins.poll()) != null) {
@@ -645,6 +647,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             // Always aboard: her saved position may be in the right dimension and still nowhere near the hull, which
             // has crossed and come back without her.
             place(player, frame.orElseThrow(), arrival.local());
+            crewReturned.placed(player, arrival.ship(), arrival.local());
             note("placed returning crew " + player.getGameProfile().getName() + " aboard ship "
                     + arrival.ship().value() + " in " + frame.orElseThrow().dimension());
             saveArrivals();
@@ -2242,6 +2245,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         this.crewPlaced = Objects.requireNonNull(placed, "placed");
     }
 
+    /** @param returned keeps a player placed aboard as they log in with a ship that flies on (ADR-0079 Amendment 6) */
+    public void useCrewReturn(CrewPlaced returned) {
+        this.crewReturned = Objects.requireNonNull(returned, "returned");
+    }
+
     /**
      * Where a ship's artificial gravity holds a player's feet (the gravity hook's last accepted feet), so the crew
      * she carries is rostered from her field rather than from one tick's world position.
@@ -3364,12 +3372,21 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
     }
 
-    /** Stops the journal writer; an unresolved record stays on disk for the next start. */
+    /**
+     * Stops the journal writer; an unresolved record stays on disk for the next start. Whoever is aboard a ship now has
+     * logged out aboard her: vanilla lets them go after this, with no tick left to write it down.
+     */
     public void stop() {
         if (transfer != null) { releaseTickets(transfer); }
         // A clean stop never saves a hull held: her velocity is given back and the record removed.
         crewHolds.keySet().removeIf(ship -> ships.holdForCrew(ship, false));
         saveCrewHold();
+        try {
+            server.getPlayerList().getPlayers().forEach(this::onDisconnect);
+            handleDepartures();
+        } catch (RuntimeException failed) {
+            LOGGER.error("Voidcraft could not write down the crew aboard while the server stops", failed);
+        }
         journal.close();
     }
 }

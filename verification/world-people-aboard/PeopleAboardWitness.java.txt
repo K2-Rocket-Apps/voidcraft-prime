@@ -89,6 +89,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -134,7 +135,7 @@ public final class PeopleAboardWitness implements ModInitializer {
     private volatile Runnable eachTick = () -> { };
 
     /** What to run, replaced by the script when it is asked for less. */
-    private static final String CASES = "14,10,water,19,17,12,15,9";
+    private static final String CASES = "14,10,water,19,17,12,15,lift,world,9";
 
     @Override
     public void onInitialize() {
@@ -200,7 +201,7 @@ public final class PeopleAboardWitness implements ModInitializer {
             if (only.contains("17")) {
                 attempt("17", () -> crash(plate));
             }
-            if (only.contains("12") || only.contains("15") || only.contains("19")) {
+            if (only.stream().anyMatch(List.of("19", "12", "15", "lift", "world")::contains)) {
                 Hull powered = hull(400, true);
                 if (only.contains("12")) {
                     attempt("12", () -> hunger(powered));
@@ -210,6 +211,12 @@ public final class PeopleAboardWitness implements ModInitializer {
                 }
                 if (only.contains("15")) {
                     attempt("15", () -> leftBehind(powered));
+                }
+                if (only.contains("lift")) {
+                    attempt("lift", () -> lift(powered));
+                }
+                if (only.contains("world")) {
+                    attempt("world", () -> leftForAnotherWorld(powered));
                 }
             }
             if (only.contains("9")) {
@@ -352,12 +359,7 @@ public final class PeopleAboardWitness implements ModInitializer {
                         && (at.getX() == well.getX() || at.getX() == well.getX() + 4);
                 level.setBlock(at, (shaft ? Blocks.WATER : Blocks.STONE).defaultBlockState(), Block.UPDATE_ALL);
             }
-            ItemStack tank = new ItemStack(SpaceSuitRegistrations.SUIT);
-            SpaceSuitItem.setTankTicks(tank, 3_000);
-            diver.player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(SpaceSuitRegistrations.HELMET));
-            diver.player.setItemSlot(EquipmentSlot.CHEST, tank);
-            diver.player.setItemSlot(EquipmentSlot.LEGS, new ItemStack(SpaceSuitRegistrations.LEGGINGS));
-            diver.player.setItemSlot(EquipmentSlot.FEET, new ItemStack(SpaceSuitRegistrations.BOOTS));
+            suit(diver.player);
             for (Crew crew : List.of(diver, bather)) {
                 crew.player.setGameMode(GameType.SURVIVAL);
                 // Too hungry to heal, so that what the water takes stays taken.
@@ -837,6 +839,98 @@ public final class PeopleAboardWitness implements ModInitializer {
                 "%.2f blocks from their place at worst in 5 s, not kept for %d ticks, not told for %d of the 60 their"
                         + " client listened, she makes %.1f m/s", behind[0], loose[0], untold[0], flown);
         return back;
+    }
+
+    private void suit(ServerPlayer player) {
+        ItemStack tank = new ItemStack(SpaceSuitRegistrations.SUIT);
+        SpaceSuitItem.setTankTicks(tank, 3_000);
+        player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(SpaceSuitRegistrations.HELMET));
+        player.setItemSlot(EquipmentSlot.CHEST, tank);
+        player.setItemSlot(EquipmentSlot.LEGS, new ItemStack(SpaceSuitRegistrations.LEGGINGS));
+        player.setItemSlot(EquipmentSlot.FEET, new ItemStack(SpaceSuitRegistrations.BOOTS));
+    }
+
+    // ---- lift: put down in a bush, and then a step in it -----------------------------------------------------------
+
+    /** A lift to the next deck ends in a berry bush, which hurts only whoever moves in it. */
+    private void lift(Hull hull) throws Exception {
+        Crew rider = join("Rider");
+        rider.board(hull, new Vector3d(0.5, 1, 0.5), true);
+        on(() -> {
+            suit(rider.player);
+            // Too hungry to heal, so that what the bush takes stays taken.
+            rider.player.getFoodData().setFoodLevel(10);
+            hull.level().setBlock(hull.cell(new BlockPos(3, 4, 0)), Blocks.DIRT.defaultBlockState(), Block.UPDATE_ALL);
+            return hull.level().setBlock(hull.cell(new BlockPos(3, 5, 0)), Blocks.SWEET_BERRY_BUSH.defaultBlockState()
+                    .setValue(SweetBerryBushBlock.AGE, 3), Block.UPDATE_ALL);
+        });
+        waitTicks(80);
+        Vector3d there = new Vector3d(3.5, 5, 0.5);
+        on(() -> {
+            rider.mortal = true;
+            Vector3d at = hull.world(there);
+            rider.player.teleportTo(hull.level(), at.x, at.y, at.z, 0, 0);
+            rider.stand(hull, there, true);
+            return null;
+        });
+        waitTicks(20);
+        on(() -> {
+            float health = rider.player.getHealth();
+            judge("lift", "a-lift-into-a-bush-is-no-step", gravity.holding(rider.player.getUUID()).isPresent()
+                    && health == rider.player.getMaxHealth() && hull.level().getBlockState(hull.cell(
+                            new BlockPos(3, 5, 0))).is(Blocks.SWEET_BERRY_BUSH), "health %.1f, held=%s", health,
+                    gravity.holding(rider.player.getUUID()));
+            rider.feet.x += 0.1;
+            return null;
+        });
+        waitTicks(5);
+        on(() -> {
+            float health = rider.player.getHealth();
+            judge("lift", "a-step-in-it-is-one", health < rider.player.getMaxHealth(), "health %.1f", health);
+            for (int up : new int[] {5, 4}) {
+                hull.level().setBlock(hull.cell(new BlockPos(3, up, 0)), Blocks.AIR.defaultBlockState(),
+                        Block.UPDATE_ALL);
+            }
+            return null;
+        });
+        leave(rider);
+    }
+
+    // ---- world: she leaves for another world while they are logged out ----------------------------------------------
+
+    /** The developer's way between worlds writes no crew down: whoever she left behind wakes where they were saved. */
+    private void leftForAnotherWorld(Hull hull) throws Exception {
+        Crew sailor = join("Rover");
+        sailor.board(hull, new Vector3d(0.5, 1, 0.5), true);
+        waitTicks(40);
+        boolean held = on(() -> gravity.holding(sailor.player.getUUID()).isPresent());
+        Vec3 left = on(() -> {
+            Vec3 at = sailor.player.position();
+            leaveNow(sailor);
+            return at;
+        });
+        waitTicks(10);
+        command("voidcraftdev ship overworld " + on(() -> hull.key().value()) + " 2000 200 2000");
+        waitTicks(100);
+        Crew back = join("Rover");
+        on(() -> {
+            back.listen();
+            return null;
+        });
+        for (String when : new String[] {"at once", "after five seconds"}) {
+            on(() -> {
+                String she = hull.level().dimension().location().toString();
+                String they = back.player.level().dimension().location().toString();
+                double off = back.player.position().distanceTo(left);
+                judge("world", "they-wake-where-they-were-saved-" + when.replace(' ', '-'),
+                        held && she.equals("minecraft:overworld") && they.equals("voidcraft:space") && off < 1,
+                        "logged out held=%s; she is in %s, they are in %s, %.2f blocks from where they logged out",
+                        held, she, they, off);
+                return null;
+            });
+            waitTicks(100);
+        }
+        leave(back);
     }
 
     // ---- 9: a block changed during a crossing --------------------------------------------------------------------
