@@ -3,6 +3,7 @@ package dev.voidcraft.domain.atmosphere;
 import dev.voidcraft.model.atmosphere.CellState;
 import dev.voidcraft.model.atmosphere.CellSubstance;
 import dev.voidcraft.model.atmosphere.SealCatalog;
+import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
 import java.util.List;
 
@@ -37,7 +38,20 @@ public final class ProductionSealCatalog {
     static final CellState BLAST_DOOR_CLOSED =
             new CellState(CellSubstance.DOOR_CLOSED, true);
 
+    private static final SealCatalog TABLE = create();
+
     private ProductionSealCatalog() {
+    }
+
+    /**
+     * Whether a block put into a hole closes it. Plating and a door do; a chest, a fence, a torch and a vent do not,
+     * nor does water or fire: air still goes out past them.
+     *
+     * @param standing what the cell holds
+     * @return true when no gas crosses the cell; a door counts as shut
+     */
+    public static boolean closes(BlockSample standing) {
+        return TABLE.classify(standing).substance().sealsGas();
     }
 
     /**

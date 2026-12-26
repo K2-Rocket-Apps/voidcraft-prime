@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.repair;
 
+import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.damage.DamageCommitObserver;
@@ -15,6 +16,7 @@ import dev.voidcraft.model.atmosphere.DamageControlTaskContext;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.block.PlanId;
@@ -204,6 +206,10 @@ public final class RepairSystem implements
         }
         TaskFingerprint fingerprint = TaskFingerprint.of(ship.ship(), kind, target);
         RepairTaskId existing = taskByTarget.get(fingerprint);
+        if (existing == null && rebuild(kind) && target instanceof RepairTarget.Block block) {
+            // What was lost here first is what is owed, not what stood in its hole since.
+            existing = rebuildAt(ship.ship(), block.cell()).map(RepairTask::id).orElse(null);
+        }
         if (existing != null) {
             return Optional.of(existing);
         }
@@ -361,13 +367,19 @@ public final class RepairSystem implements
      * took its block with it is rebuilt as a block, and the rebuild removes the destroyed record.
      */
     private boolean covered(ShipKey ship, ComponentRecord record) {
+        return rebuildAt(ship, record.placement().cell()).isPresent();
+    }
+
+    /** The rebuild owed at one cell, whichever kind of block was lost there. */
+    private Optional<RepairTask> rebuildAt(ShipKey ship, BlockCell cell) {
+        RepairTarget target = new RepairTarget.Block(cell);
         for (RepairKind kind : RepairKind.values()) {
-            if (rebuild(kind) && taskByTarget.containsKey(
-                    TaskFingerprint.of(ship, kind, new RepairTarget.Block(record.placement().cell())))) {
-                return true;
+            RepairTaskId id = rebuild(kind) ? taskByTarget.get(TaskFingerprint.of(ship, kind, target)) : null;
+            if (id != null) {
+                return Optional.ofNullable(tasks.get(id));
             }
         }
-        return false;
+        return Optional.empty();
     }
 
     private boolean blockStands(ShipHandle ship, BlockCell cell) {
@@ -389,6 +401,19 @@ public final class RepairSystem implements
     private static boolean canReplaceDamage(RepairTask task, BlockTypeId standing) {
         return vacant(standing) || (!standing.equals(task.replacement())
                 && DAMAGE_MATERIALS.profileOf(task.replacement()).remnant().equals(standing));
+    }
+
+    /**
+     * Whether a rebuild is still owed with this in its cell. The lost block closed the cell, and a chest, a fence or a
+     * torch put there does not, so none of them is the rebuild; nor is a temporary emergency cable, which expires.
+     * Whatever is put in the place of a block that let air past itself is.
+     */
+    private static boolean stillOwed(RepairTask task, BlockSample standing) {
+        if (canReplaceDamage(task, standing.type()) || standing.type().equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
+            return true;
+        }
+        return !ProductionSealCatalog.closes(standing) && !standing.type().equals(task.replacement())
+                && ProductionSealCatalog.closes(new BlockSample(standing.cell(), task.replacement(), true));
     }
 
     private static final BlockTypeId BREACH_FIELD = new BlockTypeId("voidcraft", "breach_field");
@@ -420,12 +445,10 @@ public final class RepairSystem implements
         if (!sampled.isAvailable()) {
             return 0;
         }
-        BlockTypeId standing = sampled.orElseThrow().type();
-        // Rebuilt by hand. A temporary emergency cable over a lost conduit is not a rebuild: it
-        // expires, and the conduit is still owed.
-        if (canReplaceDamage(task, standing) || standing.equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
+        if (stillOwed(task, sampled.orElseThrow())) {
             return 0;
         }
+        // Rebuilt by hand.
         interruptTask(id, RepairFaultCode.STALE_TARGET);
         discard(id);
         return 1;

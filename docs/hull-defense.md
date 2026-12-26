@@ -68,8 +68,10 @@ it loses power (the emitter unpowered, destroyed or overheated) or when it is sh
 takes hits until its integrity runs out, then collapses, and comes back up by itself after a short recovery as long as
 there is power. A hole no field could take when it opened (an emitter too hot, every field already up, her hull not yet
 scanned) is sealed as soon as one can. The destroyed blocks are still destroyed: place a block into a field cell to
-repair it, and the field gives that cell up. Water, lava or fire in a hole does not stop a field, and none of them can
-flow into one.
+repair it, and the field gives that cell up. The block has to close the cell. A chest, a fence or a torch does not: air
+goes out past it, the repair is still owed, the Defense Console says which block holds the field open, and the field
+comes back once you take that block away. Water, lava or fire in a hole does not stop a field, and none of them can flow
+into one.
 
 A field seals the **bare minimum first**: of the cells a hit took, the fewest that part her rooms from space (where her
 outer face was, when there is a choice). It holds the air in as soon as those are filled, then **patches the rest of the
