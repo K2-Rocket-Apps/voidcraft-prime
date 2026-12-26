@@ -57,6 +57,16 @@
    "set_level_for": []
   },
   {
+   "raw": "raw/drone-overworld-6.csv.gz",
+   "sha256": "c63f4918a88ff3d5c5b5a94196e47fd35233a81f547cf24ae2d2f117cb1826d4",
+   "modules": "7bef9214830e52934f4abd252d8bce85fa858b82",
+   "ticks_a_second": null,
+   "flown_again": [
+    "up"
+   ],
+   "set_level_for": []
+  },
+  {
    "raw": "raw/drone-space-1.csv.gz",
    "sha256": "f773c3ae8c9b83e9a3765f4135f4de664c3c7b2113a9efb788a6d22e9e601ca7",
    "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
@@ -106,6 +116,24 @@
     "forward"
    ],
    "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-space-6.csv.gz",
+   "sha256": "374419b7611576ee27ba87da58add29fdf7ecbd7067d2152e8cce279d64b4156",
+   "modules": "7bef9214830e52934f4abd252d8bce85fa858b82",
+   "ticks_a_second": null,
+   "flown_again": [
+    "forward"
+   ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/drone-space-7.csv.gz",
+   "sha256": "b0f2cfe1160267f0b3793f94f62e09e6d5cf78ad018c1f80c2c5318afdeb26c5",
+   "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
+   "ticks_a_second": null,
+   "flown_again": [],
+   "set_level_for": []
   }
  ],
  "environments": {
@@ -121,10 +149,12 @@
     "aa18e664-2",
     "0b25cb00-3",
     "0b25cb00-4",
-    "0b25cb00-5"
+    "0b25cb00-5",
+    "20261223-163539"
    ],
    "blocks_counted": true,
    "heights": [
+    -53.8,
     -53.8,
     -53.8,
     -53.8,
@@ -140,12 +170,13 @@
       1462450.0,
       1462450.0,
       1462450.0,
+      1462450.0,
       1462450.0
      ],
      "mean": 1462450.0,
      "spread": 0.0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 10,
+     "fleet_freedom": 19,
      "tolerance": 1.0
     },
     "blocks": {
@@ -155,12 +186,13 @@
       966,
       966,
       966,
+      966,
       966
      ],
      "mean": 966.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 10,
+     "fleet_freedom": 19,
      "tolerance": 0.0
     },
     "answers_helm": {
@@ -170,12 +202,13 @@
       0,
       0,
       0,
+      0,
       0
      ],
      "mean": 0.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 10,
+     "fleet_freedom": 19,
      "tolerance": 0.0
     }
    },
@@ -193,10 +226,14 @@
     "aa18e664-2",
     "0b25cb00-3",
     "0b25cb00-4",
-    "0b25cb00-5"
+    "0b25cb00-5",
+    "20261223-170503",
+    "20261226-065453"
    ],
    "blocks_counted": true,
    "heights": [
+    106.2,
+    106.2,
     106.2,
     106.2,
     106.2,
@@ -212,12 +249,14 @@
       1462450.0,
       1462450.0,
       1462450.0,
+      1462450.0,
+      1462450.0,
       1462450.0
      ],
      "mean": 1462450.0,
      "spread": 0.0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 10,
+     "fleet_freedom": 18,
      "tolerance": 1.0
     },
     "blocks": {
@@ -227,12 +266,14 @@
       966,
       966,
       966,
+      966,
+      966,
       966
      ],
      "mean": 966.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 10,
+     "fleet_freedom": 18,
      "tolerance": 0.0
     },
     "answers_helm": {
@@ -242,12 +283,14 @@
       0,
       0,
       0,
+      0,
+      0,
       0
      ],
      "mean": 0.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 10,
+     "fleet_freedom": 18,
      "tolerance": 0.0
     }
    },
