@@ -322,6 +322,38 @@ class PlanetTransferCoordinatorTest {
     }
 
     @Test
+    void aFenceRefusedBeforeAnythingIsFencedOrMovedCancelsTheCrossingAndKeepsTheWorldOpen() {
+        // Seen live: a block set on her deck in the last seconds before the capture line refused the fence, and the
+        // world was quarantined although her hull had not been touched.
+        Rig rig = new Rig();
+        rig.ports.refuseFence = true;
+        rig.coordinator.submit(REQUEST);
+        rig.finish();
+        var status = rig.coordinator.status(REQUEST.id());
+        assertFalse(status.contained(), "nothing was fenced or moved: there is no ownership to doubt");
+        assertFalse(status.fatalWorld());
+        assertEquals(Outcome.CANCELLED, status.outcome().orElseThrow());
+        assertEquals(Fault.CONFLICT, status.fault());
+        assertEquals(0, rig.ports.engineCalls);
+        assertEquals(0, rig.ports.reactivations, "she was never fenced, so there is nothing to give back");
+        assertEquals(Set.of(REQUEST.id()), rig.ports.released);
+        assertTrue(rig.journal.disk.active().isEmpty());
+    }
+
+    @Test
+    void aFenceRefusedWhileRecoveringAfterARestartIsStillContained() {
+        // A saved record cannot say where the hull is, so a recovery that cannot take her must keep the world closed.
+        JournalState disk = new JournalState(PlanetTransferFixtures.JOURNAL, 4, 1, 0, 0,
+                Optional.of(new Record(FIXTURE, Stage.PREPARING, true, 0)), List.of());
+        Rig rig = new Rig(disk);
+        rig.ports.refuseFence = true;
+        rig.coordinator.recover(disk);
+        rig.finish();
+        assertTrue(rig.coordinator.status(REQUEST.id()).contained());
+        assertEquals(0, rig.ports.released.size());
+    }
+
+    @Test
     void oneOperationAndOneAuthoritativeThreadOwnTheCoordinator() throws Exception {
         Rig rig = new Rig();
         assertTrue(rig.coordinator.submit(REQUEST).accepted());
@@ -563,6 +595,7 @@ class PlanetTransferCoordinatorTest {
         boolean preparePending;
         boolean destinationUnavailable;
         boolean noNewEpoch;
+        boolean refuseFence;
         boolean unsupportedHull;
         boolean changedHull;
         boolean clientPending;
@@ -596,6 +629,9 @@ class PlanetTransferCoordinatorTest {
         int fencePendingCalls;
         @Override public Fence fence(Manifest manifest, boolean recovery, TickStamp tick) {
             call("fence", TickPhase.P0_RECONCILE_LIFECYCLE);
+            if (refuseFence) {
+                return new Fence(manifest.request().id(), Progress.REFUSED, manifest.fenced(), Fault.CONFLICT);
+            }
             fences++;
             if (fencePendingCalls > 0) {
                 fencePendingCalls--;
