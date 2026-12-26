@@ -21,6 +21,9 @@ import java.util.function.Function;
  */
 public final class FreeMotion {
 
+    /** The most a body is turned at once, in radians: a step of a body that turns once in two seconds. */
+    private static final double TURN = 0.05;
+
     private final BodyMotion before;
     private final BodyMass mass;
     private final double dt;
@@ -232,9 +235,15 @@ public final class FreeMotion {
         }
         WorldVector swing = turning.plus(contactTurn);
         WorldVector spinNow = turned(before.rotation(), swing, true);
-        // Half a step first: the axis of an uneven hull moves in the step, and the middle one is the fair one.
-        Rotation middle = rotate(before.rotation(), spinNow, dt / 2.0);
-        Rotation rotation = rotate(before.rotation(), turned(middle, swing, true), dt);
+        // The axis of an uneven hull moves as she turns. One that tumbles fast is turned in many small parts, or the
+        // error of each step would give her energy.
+        int parts = (int) Math.max(1.0, Math.ceil(spinNow.length() * dt / TURN));
+        Rotation rotation = before.rotation();
+        for (int part = 0; part < parts; part++) {
+            // Half a part first: the axis in the middle is the fair one.
+            Rotation middle = rotate(rotation, turned(rotation, swing, true), dt / parts / 2.0);
+            rotation = rotate(rotation, turned(middle, swing, true), dt / parts);
+        }
         WorldVector spin = turned(rotation, turning, true);
         WorldVector arm = rotation.rotate(new ModelVector(mass.centre().x(), mass.centre().y(), mass.centre().z()));
         after = new BodyMotion(centre.plus(arm.scaled(-1.0)), rotation, velocity, spin);
