@@ -418,7 +418,7 @@ sum of the blocks in each whole plane of a body. Both are there for the research
 | The tow lines and clamps of the last step | `RegionSolver.joints` | in the axes of the two ships |
 | Marked cells, against whom, and since which step | `Marks` | cells |
 | Pairs of cells that motion pressed into each other while neither may break | `Marks.driven` | cells |
-| Wear and depth of ground cells, and who did it | `RegionSolver` | cells of the ground |
+| Wear and depth of ground cells, who did it, and how many cells above were packed into each | `RegionSolver` | cells of the ground, plain |
 | Which bodies the caller added or changed since the last step, and which blocks he took out | `EngineRegion` | plain |
 | What a body carries besides her blocks | `EngineBody.loads` | in her own axes |
 
@@ -428,9 +428,10 @@ away and done again.
 ### Saving a crash in its middle
 
 `EngineRegion.remember(body)` writes all of this down for the whole crash a body belongs to: the bodies that touch, that
-touched in the same crash, or that have a block marked against each other. `EngineRegion.start(body)` gives each of
-them with her blocks and loads. Add them to another region, or to the same one later, hand the memory to `recall`, and
-the crash goes on to the same last bit as one that was never saved (`SavedCrashTest`).
+touched in the same crash, that are tied together, or that have a block marked against each other.
+`EngineRegion.start(body)` gives each of them with her blocks, loads and landing feet. Add them to another region, or to
+the same one later, hand the memory to `recall`, and the crash goes on to the same last bit as one that was never saved
+(`SavedCrashTest`).
 
 - Each value is marked: a plain number, a value in a ship's axes, a direction, a point, or how a body lies.
   `GroupMemory.moved(turn, shift)` turns and shifts all of them, so a crash can go on in another place. Then it ends the
@@ -439,8 +440,8 @@ the crash goes on to the same last bit as one that was never saved (`SavedCrashT
 - The other ship is named by her number. When she is not there, all that was between the two is left out. A block that
   is gone by then is left out as well.
 - `recall` refuses what it cannot read, or what was written with another table of blocks, and then nothing has changed.
-- Left out on purpose: struts, which the caller sets, and blocks of other crashes that still wait to be written to the
-  world (`WorkShares.leftBehind`), which belong to the region.
+- Left out on purpose: blocks of other crashes that still wait to be written to the world (`WorkShares.leftBehind`),
+  which belong to the region.
 
 ## For whoever adds to this
 

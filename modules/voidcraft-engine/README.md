@@ -24,8 +24,11 @@ crash is solved by itself, on as many threads as the config says and with the sa
 runs in slow motion. A crash can be saved in its middle. Every block has a row in `MaterialTable`, in the versions
 `today`, `A`, `B` and `C`.
 
-**Not there yet**, and coming in the next steps of issue #1049: fluids do nothing, shields and landing feet do not push,
-and long hulls do not snap.
+Landing feet give way before they are crushed, soil gets harder the more of it is packed, shields and polarized plating
+hold others out until their joules are spent, and tow lines and clamps tie bodies into one group. A body waits for ground
+the caller does not know yet.
+
+**Not there yet**, and coming in the next steps of issue #1049: fluids do nothing, and long hulls do not snap.
 
 ## Packages
 

@@ -6,9 +6,12 @@ import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.Coast;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.body.Foot;
 import dev.voidcraft.engine.body.GivenSpeed;
 import dev.voidcraft.engine.contact.ContactId;
+import dev.voidcraft.engine.contact.Joint;
 import dev.voidcraft.engine.contact.LossCause;
+import dev.voidcraft.engine.contact.PatchKind;
 import dev.voidcraft.engine.memory.MemoryReader;
 import dev.voidcraft.engine.memory.MemoryWriter;
 import dev.voidcraft.engine.rule.BreakRule;
@@ -16,6 +19,8 @@ import dev.voidcraft.engine.rule.ContactAnswer;
 import dev.voidcraft.engine.rule.PairRule;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -50,17 +55,24 @@ final class CrashMemory {
     private final Map<BlockCell, GroundCells.Damage> ground;
     private final Stands stands;
     private final WorkShares shares;
+    private final Set<Joint> joints;
+    private final Map<RegionSolver.ShieldId, Integer> shieldsDown;
 
     CrashMemory(ContactBook book, Marks marks, Map<BlockCell, GroundCells.Damage> ground, Stands stands,
-            WorkShares shares) {
+            WorkShares shares, Set<Joint> joints, Map<RegionSolver.ShieldId, Integer> shieldsDown) {
         this.book = book;
         this.marks = marks;
         this.ground = ground;
         this.stands = stands;
         this.shares = shares;
+        this.joints = joints;
+        this.shieldsDown = shieldsDown;
     }
 
-    /** A body and all that touch it, belong to its crash or have a block marked against it, through others as well. */
+    /**
+     * A body and all that touch it, belong to its crash, are tied to it or have a block marked against it, through
+     * others as well.
+     */
     Set<Long> group(long body) {
         Set<Long> group = new TreeSet<>(Set.of(body));
         Deque<Long> more = new ArrayDeque<>(group);
@@ -70,6 +82,10 @@ final class CrashMemory {
             shares.together().stream().filter(two -> two.has(one)).forEach(two ->
                     beside.add(two.first() == one ? two.second() : two.first()));
             beside.addAll(marks.beside(one));
+            joints.stream().filter(joint -> joint.holds(new BodyId(one))).forEach(joint -> {
+                beside.add(joint.first().body().value());
+                beside.add(joint.second().body().value());
+            });
             beside.stream().filter(group::add).forEach(more::add);
         }
         return group;
@@ -100,7 +116,16 @@ final class CrashMemory {
         out.about(body.id());
         worn.forEach((cell, wear) -> out.in(cell).plain("wear", wear).plain("depth",
                 body.depthAt(cell.x(), cell.y(), cell.z()).packed()));
+        SortedMap<BlockCell, Double> feet = new TreeMap<>(GroupStep.BY_CELL);
+        body.feet().forEach((cell, foot) -> feet.put(cell, foot.in()));
+        feet.forEach((cell, gave) -> out.in(cell).plain("foot gave way by", gave));
         out.about(body.id());
+        for (PatchKind kind : PatchKind.values()) {
+            Integer down = shieldsDown.get(new RegionSolver.ShieldId(body.id(), kind));
+            if (down != null) {
+                out.one("shield that ran out", kind).plain("faces that ran out", down);
+            }
+        }
         WorkShares.Account account = shares.known(body.id().value());
         if (account != null) {
             out.plain("work owed", account.owed).plain("parts of blocks to write", account.toWrite)
@@ -146,6 +171,20 @@ final class CrashMemory {
                 deeds.add(() -> body.damage(cell, wear, depth));
             }
         }
+        while (in.comes("foot gave way by")) {
+            double gave = in.plain("foot gave way by");
+            BlockCell cell = in.cell();
+            if (body != null && body.feet().containsKey(cell)) {
+                deeds.add(() -> body.foot(cell, new Foot(body.feet().get(cell).strut(), gave)));
+            }
+        }
+        while (in.comes("shield that ran out")) {
+            PatchKind kind = in.one("shield that ran out", PatchKind.values());
+            int down = in.small("faces that ran out");
+            if (body != null) {
+                deeds.add(() -> shieldsDown.put(new RegionSolver.ShieldId(id, kind), down));
+            }
+        }
         if (in.comes("work owed")) {
             WorkShares.Account account = new WorkShares.Account();
             account.owed = in.whole("work owed");
@@ -187,6 +226,9 @@ final class CrashMemory {
         for (ContactBook.Two two : in(shares.together(), group)) {
             out.about(first(two)).against(second(two)).flag("one crash", true);
         }
+        joints.stream().filter(joint -> group.contains(joint.first().body().value())
+                && group.contains(joint.second().body().value())).sorted(Comparator.comparing(Joint::toString))
+                .forEach(joint -> write(out, joint));
         Marks mine = marks.of(with(group));
         mine.each((mark, since) -> {
             if (mark.owner() == 0) {
@@ -233,6 +275,12 @@ final class CrashMemory {
             two(in, here).ifPresent(two -> deeds.add(() -> shares.join(new BodyId(two.first()),
                     new BodyId(two.second()))));
         }
+        while (in.comes("tied by")) {
+            Joint joint = joint(in);
+            if (here.containsKey(joint.first().body()) && here.containsKey(joint.second().body())) {
+                deeds.add(() -> joints.add(joint));
+            }
+        }
         while (in.comes("marked ground") || in.comes("marked block")) {
             boolean ofGround = in.comes("marked ground");
             BlockCell cell = null;
@@ -278,6 +326,27 @@ final class CrashMemory {
             deeds.add(() -> ground.merge(cell, new GroundCells.Damage(gone, wear, depth, by, packed),
                     RegionSolver::worse));
         }
+    }
+
+    private static void write(MemoryWriter out, Joint joint) {
+        Joint.Anchor first = joint.first();
+        Joint.Anchor second = joint.second();
+        out.about(first.body()).against(second.body()).in(first.cell()).one("tied by", joint.kind())
+                .inShip("end of the tie", first.point().minus(ModelPoint.ORIGIN)).plain("length of the tie",
+                joint.length()).plain("strength of the tie", joint.strength());
+        out.about(second.body()).against(first.body()).in(second.cell()).inShip("other end of the tie",
+                second.point().minus(ModelPoint.ORIGIN));
+    }
+
+    private static Joint joint(MemoryReader in) {
+        Joint.Kind kind = in.one("tied by", Joint.Kind.values());
+        Joint.Anchor first = new Joint.Anchor(in.body(), in.cell(),
+                ModelPoint.ORIGIN.plus(in.inShip("end of the tie")));
+        double length = in.plain("length of the tie");
+        double strength = in.plain("strength of the tie");
+        ModelVector other = in.inShip("other end of the tie");
+        return new Joint(kind, first, new Joint.Anchor(in.body(), in.cell(), ModelPoint.ORIGIN.plus(other)), length,
+                strength);
     }
 
     private void write(MemoryWriter out, ContactBook.Two two, LiveContact contact) {

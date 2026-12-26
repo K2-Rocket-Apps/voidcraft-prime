@@ -66,7 +66,7 @@ public final class RegionSolver {
     private final Workers workers;
     private final CrashMemory memory;
     /** The joints of the last step. Whoever gets or loses one wakes. */
-    private Set<Joint> joints = Set.of();
+    private final Set<Joint> joints = new HashSet<>();
     /** The faces of shields and polarized plating that ran out, one bit each, while a ship is still in the box. */
     private final Map<ShieldId, Integer> shieldsDown = new HashMap<>();
 
@@ -76,7 +76,7 @@ public final class RegionSolver {
         this.config = config;
         this.shares = new WorkShares(config, book);
         this.workers = new Workers(config.workers());
-        this.memory = new CrashMemory(book, marks, ground, stands, shares);
+        this.memory = new CrashMemory(book, marks, ground, stands, shares, joints, shieldsDown);
     }
 
     /** Begins a tick. Until it ends, a crash with more work than its share has to wait. */
@@ -109,7 +109,7 @@ public final class RegionSolver {
     }
 
     /** One box around one body. */
-    private record ShieldId(BodyId body, PatchKind kind) {
+    record ShieldId(BodyId body, PatchKind kind) {
     }
 
     /**
@@ -663,7 +663,8 @@ public final class RegionSolver {
         Set<Joint> now = new HashSet<>(given);
         now.removeIf(joint -> !joints.contains(joint) && held.stream().anyMatch(joint::holds));
         joints.stream().filter(joint -> held.stream().anyMatch(joint::holds)).forEach(now::add);
-        joints = now;
+        joints.clear();
+        joints.addAll(now);
     }
 
     private static void join(List<Start> starts, Start one, Start other) {

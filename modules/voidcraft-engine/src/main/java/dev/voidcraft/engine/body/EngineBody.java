@@ -9,6 +9,7 @@ import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -535,11 +536,14 @@ public final class EngineBody implements CellGrid {
         }
     }
 
-    /** She as she is now, as if she were new. */
+    /** She as she is now, as if she were new. Her landing feet are all the way out. */
     public BodyStart start() {
         BodyCells.Builder cells = BodyCells.builder();
         forEachCell(cells::put);
-        return new BodyStart(id, kind, cells.build(), motion, loads(), List.of());
+        List<Strut> struts = new ArrayList<>(feet.values().stream().map(Foot::strut).toList());
+        struts.sort(Comparator.comparing(Strut::cell, Comparator.comparingInt(BlockCell::y)
+                .thenComparingInt(BlockCell::z).thenComparingInt(BlockCell::x)));
+        return new BodyStart(id, kind, cells.build(), motion, loads(), struts);
     }
 
     /** Weight, centre and inertia of the cells that are left and of what she carries. */
