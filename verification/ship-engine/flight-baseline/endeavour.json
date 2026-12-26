@@ -259,6 +259,21 @@
      "fleet_freedom": 10,
      "tolerance": 0.0
     },
+    "engines": {
+     "unit": "engines",
+     "values": [
+      42,
+      42,
+      42,
+      42,
+      42
+     ],
+     "mean": 42.0,
+     "spread": 0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 10,
+     "tolerance": 0.0
+    },
     "up.acceleration": {
      "unit": "m/s^2",
      "values": [
@@ -1632,6 +1647,21 @@
       1
      ],
      "mean": 1.0,
+     "spread": 0,
+     "fleet_scatter": 0.0,
+     "fleet_freedom": 10,
+     "tolerance": 0.0
+    },
+    "engines": {
+     "unit": "engines",
+     "values": [
+      42,
+      42,
+      42,
+      42,
+      42
+     ],
+     "mean": 42.0,
      "spread": 0,
      "fleet_scatter": 0.0,
      "fleet_freedom": 10,

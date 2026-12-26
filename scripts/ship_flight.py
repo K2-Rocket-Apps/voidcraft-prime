@@ -74,6 +74,7 @@ STOPS = {"up.all_stop": "up", "down.all_stop": "down", "forward.all_stop": "forw
 TURNS = {"yaw_left": (1, 1), "yaw_right": (1, -1), "pitch_up": (0, -1), "pitch_down": (0, 1),
          "roll_left": (2, -1), "roll_right": (2, 1)}
 
+KEPT = 0.8           # of the engines she holds still with; turning, a shuttle uses 16 of her 18
 ONSET = 0.5          # seconds of a push left out of its fit: the order reaching the engines
 FIT = 2.5            # seconds of a push that are fitted, before air has much to say about it
 STEEP = 1.5          # seconds of a push over which she gains the most: what her engines give at their best
@@ -98,10 +99,11 @@ KINDS = {
     "distance": ("m", 0.02, 1.0), "strayed": ("m", 0.02, 2.0), "drift": ("m", 0.02, 0.1),
     "rate": ("deg/s", math.degrees(1e-4), 0.2), "swing": ("deg/s", math.degrees(1e-4), 0.75),
     "angle": ("deg", 0.01, 0.5), "lean": ("deg", 0.01, 1.0), "course": ("deg", 0.01, 2.0),
-    "mass": ("kg", 1.0, None), "blocks": ("blocks", 0.0, None), "answer": ("1 yes, 0 no", 0.0, None),
+    "mass": ("kg", 1.0, None), "blocks": ("blocks", 0.0, None), "engines": ("engines", 0.0, None),
+    "answer": ("1 yes, 0 no", 0.0, None),
 }
 MEASURES = collections.OrderedDict(mass="mass", blocks="blocks", answers_helm="answer", lifts_off="answer",
-                                   keeps_level="answer")
+                                   keeps_level="answer", engines="engines")
 for _push in PUSHES:
     MEASURES[_push + ".acceleration"] = "acceleration"
     MEASURES[_push + ".speed"] = "speed"
@@ -603,6 +605,19 @@ def measure(flight):
     return {name: {"value": found[name], "unit": unit_of(name)} for name in MEASURES if name in found}
 
 
+def _fewest_engines(flight):
+    """The least number of engines the Helm could use at any time, which every flight of a ship has shared so far.
+
+    :raises BadRecording: when she lost some that she had while she held still
+    """
+    fewest = {leg: min(sample.engines for sample in samples) for leg, samples in flight.legs.items() if samples}
+    worst = min(fewest, key=fewest.get)
+    if fewest[worst] < KEPT * fewest["hover"]:
+        raise BadRecording(f"{flight.what}: {max(0, fewest[worst]):.0f} of the {fewest['hover']:.0f} engines she held"
+                           f" still with were left to her during {worst}")
+    return int(fewest[worst])
+
+
 def _flying(flight, legs, seconds):
     """What a ship that is off the ground does, but for the pushes and turns she was not level for."""
     first = {leg.name: legs[leg.name][0][1] for leg in PROGRAMME}
@@ -670,6 +685,7 @@ def _flying(flight, legs, seconds):
                                                   seconds[leg]))
     hover = legs["hover"]
     end = hover[-1][1]
+    found["engines"] = _fewest_engines(flight)
     found["hover.drift"] = math.dist(_place(hover, hover[-1][0] - HELD), end[2:5])
     found["hover.speed"] = math.hypot(end.vx, end.vy, end.vz)
     found["hover.lean"] = max(abs(end.pitch), abs(end.roll))
@@ -852,6 +868,9 @@ def recording(ship, flights, sources=(), least=2):
             "begun": {}, "measurements": {}, "unrepeatable": {}}
         if all("hover.drift" in m for m in measured):
             here["begun"] = _begun([flight for flight in flights if flight.env == env])
+        engines = [m["engines"]["value"] for m in measured if "engines" in m]
+        if len(set(engines)) > 1:
+            raise BadRecording(f"{ship} in {ENVIRONMENTS[env]}: another number of engines worked each time: {engines}")
         for name in MEASURES:
             values = [round(m[name]["value"], 6) for m in measured if name in m]
             turn = name.partition(".")[0]
