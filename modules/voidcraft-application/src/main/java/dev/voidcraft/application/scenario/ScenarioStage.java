@@ -177,6 +177,21 @@ public interface ScenarioStage {
     }
 
     /**
+     * Gets a rectangle ready for {@link #forceLoadInBackground}, a part of it each time this is asked. To load a few
+     * chunks the world's chunk system begins hundreds round them, and to begin them all in one tick stalled a slow
+     * server for a second (Issue #473). Ask once a tick until the answer is yes, then force them in that tick. Nothing
+     * has to be let go of if the caller gives up.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minZ lowest block z
+     * @param maxX highest block x
+     * @param maxZ highest block z
+     * @return whether it is ready
+     */
+    boolean readyToForceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ);
+
+    /**
      * Un-forces what one {@link #forceLoad} forced.
      *
      * @param forced the record {@link #forceLoad} returned
