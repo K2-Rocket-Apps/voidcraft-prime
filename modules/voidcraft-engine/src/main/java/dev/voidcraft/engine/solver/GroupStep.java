@@ -218,6 +218,7 @@ final class GroupStep {
             if (careful) {
                 look();
                 settle();
+                drop();
             }
             if (tooMany) {
                 return false;
@@ -857,12 +858,17 @@ final class GroupStep {
         Patches.Giver giver = patch.giver;
         int at = 3 * patch.number;
         double push = solve.push[patch.number];
+        // What it holds sideways follows its push one round later, so it may have rubbed and not pushed.
+        boolean onlyRubs = !(push > 0.0);
+        if (onlyRubs) {
+            push = new WorldVector(solve.slide[at], solve.slide[at + 1], solve.slide[at + 2]).length();
+        }
         if (!(push > 0.0)) {
             return;
         }
-        if (giver.owner.ground != null && solve.normal[at + 1] < -STEEP) {
+        if (!onlyRubs && giver.owner.ground != null && solve.normal[at + 1] < -STEEP) {
             patch.holder.stoodOn.add(new BlockCell(giver.x, giver.y, giver.z));
-        } else if (patch.holder.ground != null && solve.normal[at + 1] > STEEP) {
+        } else if (!onlyRubs && patch.holder.ground != null && solve.normal[at + 1] > STEEP) {
             giver.owner.stoodOn.add(new BlockCell(patch.holderX, patch.holderY, patch.holderZ));
         }
         Notes.Spot spot = notes.spot(patch.pair, giver.owner, giver.x, giver.y, giver.z);
@@ -874,6 +880,9 @@ final class GroupStep {
         spot.push(push, patch.x, patch.y, patch.z, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2],
                 sliding, giver.row, patch.holderRow);
         notes.rubbed(spot, rubbed);
+        if (onlyRubs) {
+            return;
+        }
         if (giver.foot != null) {
             // It goes in as far as it has room, and what is left after that crushes it.
             double way = pressed / push * dt;

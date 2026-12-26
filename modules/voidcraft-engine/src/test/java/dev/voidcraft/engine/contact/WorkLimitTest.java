@@ -143,7 +143,6 @@ class WorkLimitTest {
     @ParameterizedTest
     @ValueSource(ints = {2, 20})
     void aSmallWreckMayBeUsedUpInACrashThatWaits(int cells) {
-        int usedUp = 0;
         for (int place = 0; place < 60; place++) {
             EngineRegion region = new EngineRegion(cells(cells), Small.TABLE, GroundSource.space(), List.of());
             Small.add(region, ONE, BodyKind.HULL, box(PLATE, 5, 5, 4), at(0, 0, -4.05, 100));
@@ -157,9 +156,9 @@ class WorkLimitTest {
                     assertEquals(0.0, group.ledger().momentumResidual().length(), 1.0, "place " + place);
                 }
             }
-            usedUp += region.view().bodies().containsKey(THREE) ? 0 : 1;
+            // The wrecks of one block are used up, all 20 of them, and the longer ones are not.
+            assertEquals(place % 3 != 0, region.view().bodies().containsKey(THREE), "place " + place);
         }
-        assertTrue(usedUp > 20, usedUp + " of 60 wrecks were used up");
     }
 
     @Test
