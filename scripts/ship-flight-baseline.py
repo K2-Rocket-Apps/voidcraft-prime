@@ -187,7 +187,7 @@ def build(server, name, env, prefix, at, timeout):
     since = server.mark()
     staging = f"{prefix}voidcraftdev scenario "
     if name == "cosco":
-        return laid(server, Subject(name, env, int(stage(server, name, staging, at, timeout))), since)
+        return laid(server, Subject(name, env, int(stage(server, name, staging, at, timeout))), "is yours", since)
     original, gone, capped = None, True, []
     try:
         if name in CASTS:
@@ -195,9 +195,11 @@ def build(server, name, env, prefix, at, timeout):
             cores, vertical = crew_settings(server, CASTS[name][1], original, since)
         server.send(f"voidcraftdev ship copy {original}" if original else
                     f"{prefix}voidcraftdev ship spawn {name} {at}")
-        found = expect(server, r"spawned as ship#(\d+)|\[SPAWN[^]]*\].*(?:FAILED|refused|stopped)|cannot (?:spawn|copy)"
-                       r"|the most this server holds|no ship is spawned beside it|is still being built",
-                       timeout, since, f"{name} was not built in {env}")
+        # A ship that took too long to build may stand only now, so her name counts: "Endeavour 2", "USS Strake".
+        her = f"Copy of ship#{original}" if original else "(?i:(?:USS |Target )?" + re.sub(r"(\d)", r" \1", name) + ")"
+        found = expect(server, rf"\] {her} spawned as ship#(\d+)|\[SPAWN[^]]*\].*(?:FAILED|refused|stopped)"
+                       r"|cannot (?:spawn|copy)|the most this server holds|no ship is spawned beside it"
+                       r"|is still being built", timeout, since, f"{name} was not built in {env}")
         if not found.group(1):
             raise Failed(f"{name} in {env}: {found.string}")
         number = int(found.group(1))
@@ -212,7 +214,7 @@ def build(server, name, env, prefix, at, timeout):
         raise Failed(f"{name}'s scenario was not cleaned up")
     if capped:
         restart(server, number, capped)
-    return laid(server, Subject(name, env, number), since)
+    return laid(server, Subject(name, env, number), f"{her} built", since)
 
 
 def crew_settings(server, hull, number, since):
@@ -267,9 +269,9 @@ def restart(server, number, cores):
         time.sleep(2)
 
 
-def laid(server, subject, since):
+def laid(server, subject, done, since):
     """Keep what her builder says it laid, for a hull the Ship API will not count: it stops at 512 sections."""
-    found = server.wait(r"(?: built| is yours): (\d+) blocks", 2, since)
+    found = server.wait(rf" {done}: (\d+) blocks", 2, since)
     subject.blocks = found and int(found.group(1))
     return subject
 
