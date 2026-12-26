@@ -4,36 +4,43 @@ Recordings of every ship a player can spawn or cast, flown on a real headless de
 2.4.11. Voidcraft's own ship engine has to fly each of them the same way. `scripts/ship-flight-compare.py` decides
 that from numbers, so nobody has to judge it by feel.
 
-One file a ship: `<ship>.json`. The samples it was worked out from are in `raw/`. The commit, the `modules/` tree that
-was flown and the SHA-256 of every raw file are in the recording.
+One file a ship: `<ship>.json`. The samples it was worked out from are in `raw/`. The commit, the code that was flown,
+the programme and the SHA-256 of every raw file are in the recording.
 
 ## Commands
 
+Does a ship still fly as she did? Fly her on the code of this checkout, into a new folder, and compare:
+
 ```bash
-# Record what is not recorded yet: three ships in both dimensions on each server, two runs of each. Slow: about
-# twelve minutes a server, so give --boots or --ships to do it in parts. It goes on from what raw/ already holds.
-python3 scripts/ship-flight-baseline.py fly
-# One ship, or fewer servers at a time.
-python3 scripts/ship-flight-baseline.py fly --ships endeavour halcyon --boots 1
-# Hulls of a few hundred blocks: up to six on a server, a dimension at a time, because it holds six ships.
-python3 scripts/ship-flight-baseline.py fly --ships tow-tug tow-drone tow-corvette --together 6 --heap 4G
-# Hulls of 140,000 blocks and more: alone, with a larger heap. The Cosco wants 6G and a server for each dimension.
-python3 scripts/ship-flight-baseline.py fly --ships bastion concordance aeternum tempest --together 1 --heap 5G
-# The Endeavours II, IV and V reach 150 m/s. Three of them in both dimensions filled a 4 GB heap: fly them alone too.
-python3 scripts/ship-flight-baseline.py fly --ships endeavour2 endeavour4 endeavour5 --together 1 --heap 4G
+NEW=build/ship-flight/new
+python3 scripts/ship-flight-baseline.py fly --ships endeavour halcyon --runs 1 --out $NEW
+python3 scripts/ship-flight-baseline.py write --out $NEW --scatter verification/ship-engine/flight-baseline
+python3 scripts/ship-flight-compare.py verification/ship-engine/flight-baseline $NEW --ships endeavour halcyon
+```
+
+The comparison says `MATCH`, or everything that differs, and which commits it compared. It exits with 0, 1 when a ship
+differs, and 2 when a recording cannot be used.
+
+- **All ships:** the same without `--ships`. That is about three and a half hours for one run of each. `--boots 3` stops
+  after three servers, and the next `fly` goes on from what the folder holds.
+- **One flight or more:** one is enough, because `--scatter` lends it the scatter of this folder. With `--runs 1 2` less
+  is allowed, and one unlucky flight is easier to tell from a change.
+- **The folder** must be empty, or hold flights of the same code. `fly` refuses to add to flights of other code, and the
+  comparison says `UNUSABLE` for a recording that was not flown on this checkout's commit. `--any-code` judges it all
+  the same. Uncommitted changes to the mod are refused, because no commit names them.
+- **Servers:** three ships fly on one server in both dimensions, with 4 GB. `--together 6` puts up to six small hulls on
+  one, a dimension at a time, because a server holds six spawned ships. The hulls of 140,000 blocks and more and the
+  Endeavours II, IV and V get a server to themselves and the memory they need. The Cosco and the Thessaly get one for
+  each dimension. `--heap` sets another size for all of them.
+
+Without `--out` all of this works on this folder:
+
+```bash
+# Fly what is missing here. Only code that flies the ships as today's engine does belongs here; other code is refused.
+python3 scripts/ship-flight-baseline.py fly --ships tow-tug --runs 4
 # Work the recordings out again from raw/, and print the table below.
 python3 scripts/ship-flight-baseline.py write
 python3 scripts/ship-flight-baseline.py table
-
-# Record the new engine somewhere else, then compare: MATCH, or everything that differs.
-python3 scripts/ship-flight-baseline.py fly --out build/ship-flight/new
-python3 scripts/ship-flight-baseline.py write --out build/ship-flight/new
-python3 scripts/ship-flight-compare.py verification/ship-engine/flight-baseline build/ship-flight/new
-# One new flight of each ship is enough for that: its scatter is then taken from this folder.
-python3 scripts/ship-flight-baseline.py fly --out build/ship-flight/new --runs 1
-python3 scripts/ship-flight-baseline.py write --out build/ship-flight/new \
-  --scatter verification/ship-engine/flight-baseline
-
 # The tests, which `./gradlew build` runs as checkShipFlightBaseline.
 python3 -m unittest scripts/test_ship_flight.py
 ```
@@ -43,26 +50,17 @@ The recorder starts its server with `-Dvoidcraft.environment=off`. The stars' he
 a star that shuts a ship's systems down is not how she flies. A recording to compare with these needs the same switch,
 which `fly` always gives.
 
-All flights kept here were flown on one `modules/` tree, `74a55050`, from before that change was merged. The Endeavour,
-the Halcyon, the drone and the Strake were flown once more after the merge (tree `7bef9214`, one server for each
-dimension), with the same switch, and compared with their recordings:
-
-```
-MATCH endeavour: 118 measurements; begun differently, so not compared: space roll_right
-MATCH halcyon: 124 measurements
-MATCH drone: 6 measurements
-MATCH strake: 124 measurements, 5 too scattered to tell: ...
-```
-
-The first comparison of the Endeavour said `DIFFERS`, for that one roll. The Strake beside her had been set level first,
-so hers began 0.6 s late. That is why turns begun differently are no longer compared; see
-[below](#when-two-recordings-differ).
+The code is named by a digest of `modules/`, `gradle.properties` and `gradle.lockfile`, so a new version of Valkyrien
+Skies is other code as well. The flights kept here were flown on three trees of today's engine: `74a55050` (22 and 23
+December), `7bef9214` (after the merge of ADR-0180, 23 December) and `b6538647` (26 December). Nothing between them
+touches what a ship flies by, and `SAME_CODE` in `scripts/ship_flight.py` says that they count as one. That matters: the
+flights of one evening are closer to each other than to those of the next, and only flights of several evenings show it.
 
 The recorder needs JDK 17, Python 3.10 or later and one earlier online Gradle run of `runServer` in the checkout,
 because it starts Gradle with `--offline`. Run nothing else on the machine meanwhile. The Helm decides once a server
 tick, so a server that falls behind is a different pilot: a push is only good when the server kept 18 to 22 ticks for
 each second of the ship's own physics and no more than half a second went by without a sample. A push that was spoilt is
-broken off and flown again from a standstill once the server has caught up, for at most 15 minutes a server, and the
+broken off and flown again once the server has caught up and she is still, for at most 15 minutes a server, and the
 recording names it (`flown_again`). A push spoilt twice is flown by half as many ships at a time from then on: Voidcraft
 keeps the world loaded three seconds ahead of every ship, and six fast hulls going one way need more new terrain than
 one server makes. A hull of 100,000 blocks or more is always pushed by herself, for the same reason. All of that is
@@ -144,47 +142,44 @@ coast on.
 
 ## How often each ship was flown
 
-| Flown | Ships |
-|---|---|
-| five times in both dimensions | `endeavour`, `halcyon`, `drone` |
-| twice in both | `endeavour3`, `endeavour5`, `strake`, `tow-runner-endeavour`, `capture-endeavour`, `capture-strake`, `hangar-shuttle`, `bastion`, `concordance`, `aeternum`, `tempest`, `cosco` |
-| twice in space, once in the overworld | `endeavour4`, `tow-corvette`, `capture-corvette`, `damage-control-resolute`, `horizon` |
-| **once in both** | `endeavour2`, `tow-tug`, `tow-endeavour`, `thessaly` |
-| once in both, and she has no engines | `tow-drone`, `tow-bastion`, `damage-control-raider`, `fleet-corvette`, `fleet-torpedo-boat`, `shield-stress-gunboat`, `hangar-tender`, `hangar-escape-pod` |
-
-One flight says how she flew that day, not how much it would scatter. What is allowed for it comes from the other ships:
-the scatter of all the ships flown more than once, taken together. That rests on the recorder and the machine being the
-same for every ship, and it is wider for one flight than for five, by the square root in the formula below. Three things
-follow for judging a ship flown once:
-
-- A difference is real only as far as she scatters like the ships flown more often. A small one near the limit is a
-  reason to fly her again, not proof.
-- The comparison says it in words: `MATCH endeavour2: 122 measurements, ..., and the baseline flew her once`.
-- The ships marked (1) scatter more than the rest, because they tumble. One flown once is given the scatter of the other
-  marked ships that were flown more often in that dimension, where that is wider. In the overworld that hardly matters:
-  the Thessaly is judged there to 4% of her acceleration ahead. In space it does. The two corvettes hardly repeat
-  themselves there, so the Thessaly and the Tug are allowed 56% on the acceleration ahead and 11% on the speed after
-  8 s, and 8 or 9 of the numbers of each say `too scattered to tell`.
-
-How far another recording with as many flights may be from the baseline before it counts as different, in the middle of
-the ships of each kind:
-
-| Measurement | keep level, flown 1 time | keep level, flown 2 times | keep level, flown 5 times | tumble (1), flown 1 time | tumble (1), flown 2 times |
-|---|---|---|---|---|---|
-| forward acceleration | 4% | 3% | 2% | 56% | 3% |
-| speed after 8 s ahead | 6% | 4% | 2% | 11% | 3% |
-| reverse acceleration | 4% | 3% | 2% | 43% | 3% |
-| up acceleration | 23% | 16% | 10% | 22% | 16% |
-| yaw rate | 2% | 1% | 0% | 20% | 1% |
-| pitch rate | 7% | 5% | 3% | 87% | 5% |
-| roll rate | 7% | 5% | 3% | 18% | 4% |
-| time of an Emergency Stop | 12% | 12% | 8% | 41% | 15% |
-| distance of an Emergency Stop | 30% | 24% | 17% | 46% | 26% |
-
-So a comparison finds a wrong thrust, mass or turn rate long before a wrong stopping distance.
+| In the overworld | In space | Ships |
+|---|---|---|
+| 7 | 9 | `halcyon` |
+| 6 | 7 | `endeavour`, `drone` |
+| 3 | 3 | `endeavour2`, `endeavour3`, `strake`, `tow-endeavour` |
+| 2 | 3 | `endeavour4`, `tow-tug` |
+| 2 | 2 | `endeavour5`, `tow-runner-endeavour`, `capture-endeavour`, `capture-strake`, `hangar-shuttle`, `bastion`, `concordance`, `aeternum`, `tempest`, `cosco` |
+| 1 | 2 | `horizon`, `tow-corvette`, `capture-corvette`, `damage-control-resolute`: they do not lift off, so in the overworld they are only weighed |
+| **1** | **1** | `thessaly` |
+| 1 | 1 | `tow-drone`, `tow-bastion`, `damage-control-raider`, `fleet-corvette`, `fleet-torpedo-boat`, `shield-stress-gunboat`, `hangar-tender`, `hangar-escape-pod`: they have no engines |
 
 A hull without engines and a hull that does not lift off are weighed and counted, and nothing else. Those numbers come
 from her blocks, not from flying, and every repeat so far gave the same ones, so one flight is enough for them.
+
+The Thessaly is the only ship whose flying rests on one flight. What she is allowed comes from the other ships that do
+not keep level, so 13 of her numbers, 10 of them in space, are `too scattered to tell`. The comparison says so:
+`MATCH thessaly: ..., and the baseline flew her once`.
+
+How far one new flight may be from the baseline before it counts as different, in the middle of the ships of each kind,
+and for the ship allowed the most:
+
+| Measurement | keep level, flown 2 times | 3 times | 6 times or more | tumble (1), flown once | tumble (1), flown 2 or 3 times |
+|---|---|---|---|---|---|
+| acceleration ahead | 3% (to 4%) | 3% (to 5%) | 2% | 21% (to 38%) | 3% (to 123%) |
+| speed after 8 s ahead | 2% (to 8%) | 2% (to 4%) | 2% | 6% (to 9%) | 2% (to 23%) |
+| acceleration astern | 2% (to 10%) | 10% | 6% (to 10%) | 23% (to 30%) | 2% (to 75%) |
+| acceleration up | 7% (to 8%) | 6% (to 12%) | 6% (to 7%) | 13% (to 20%) | 7% (to 60%) |
+| yaw rate | 2% (to 3%) | 2% | 2% | 11% (to 13%) | 3% (to 42%) |
+| pitch rate | 10% (to 17%) | 10% | 9% (to 11%) | 34% (to 58%) | 10%, or anything |
+| roll rate | 9% (to 13%) | 9% (to 10%) | 9% (to 11%) | 12% (to 13%) | 9%, or anything |
+| distance of an All Stop | 5% (to 11%) | 4% (to 6%) | 4% (to 5%) | - | 5% (to 95%) |
+| time of an Emergency Stop | 15% (to 29%) | 19% | 20% (to 29%) | - | 15% (to 54%) |
+| distance of an Emergency Stop | 21% (to 26%) | 26% | 17% | - | 19% (to 40%) |
+| how soon a push acts, over all of them | 0.04 s (to 0.10) | 0.03 s (to 0.06) | 0.03 s | 0.06 s | 0.04 s (to 0.09) |
+| drag of the air | 0.05 (to 0.57) | 0.05 (to 0.28) | 0.05 | 0.17 | 0.05 (to 0.14) |
+
+The worst of the last column are the Tug and the two corvettes, which tumble so far that they hardly repeat themselves,
+and turn by almost nothing.
 
 ## Which ships
 
@@ -229,9 +224,15 @@ rest. Then she is told, through `/voidcraftdev helm`, to:
 5. go ahead for 4 s, then Emergency Stop for 20 s.
 
 Before each push every ship on the server is told Emergency Stop until her velocity changes by less than 0.02 m/s in
-2 s, or for 200 s at most, so that every push starts from a standstill. In space the wait after step 4 goes on with All
-Stop, so a ship that brakes slowly there still gets a time and a distance. In the air All Stop holds her height and lets
-her coast, by design, so there the recording says how fast she still was after 20 s.
+2 s, or for 200 s at most. Nearly every push starts from a standstill then. 26 of the 777 kept here did not, because
+the brakes of a few hulls leave them moving for longer than that, or for good. In space the Thessaly went to port at 51
+m/s and to starboard at 19, the Resolute began her second push ahead at 42, the Cosco her sideways pushes at 9 to 11,
+and the Endeavours II and V went astern at 4 to 9. They do so in every flight, so the numbers still compare; the speed
+at the end of such a push holds what she began it with.
+
+In space the wait after step 4 goes on with All Stop, so a ship that brakes slowly there still gets a time and a
+distance. In the air All Stop holds her height and lets her coast, by design, so there the recording says how fast she
+still was after 20 s.
 
 Some hulls have nothing to stop a turn with, or are turned by their own thrust, and are never level again after their
 first order. Such a ship is set upright and still where she is, with `/vs teleport`, before each push or turn. That is
@@ -239,7 +240,14 @@ how she would begin it fresh from her pad. The table marks her with (1), and the
 (`set_level_for`). It is never done to a ship that leans less than 15 degrees and turns slower than 3 degrees a second.
 In the overworld a ship that has sunk below 51 m is lifted again first, to 320 m, and never begins a push below 272 m
 from then on: a Strake loses 200 m to one turn and to being stopped after it. The recordings made before 23 December
-04:30 UTC were lifted to 180 m. The height makes no difference to what is measured, because a push is short.
+04:30 UTC were lifted to 180 m.
+
+The height does make a difference. The air gets thinner higher up: at 300 m it has 38% of its density at sea level, and
+the fast Endeavours climb there in one push. So the air's drag on her is measured from how she coasts
+(`forward.all_stop_drag`), and what she does ahead and astern, her stops included, is given for the air at sea level.
+How high she was when she went ahead is in the recording (`heights`). Sideways, up and down her drag is not known, so
+nothing is corrected there: `up.speed` and `up.all_stop_*` of a ship that climbs 200 m in one push scatter more than the
+rest, and are allowed more.
 
 Being stopped can also go wrong. A Strake still rolling when she is told Emergency Stop is never brought level by it:
 she rocks from side to side, and falls 300 m in half a minute. A ship that has lost half her height that way is set
@@ -258,11 +266,17 @@ steps of 1/60 s, not the clock on the wall.
 | `answers_helm` | 1 when the allocator found an engine it could use at any time in the flight. A hull that has none is weighed and counted, and nothing else |
 | `lifts_off` | 1 when Up took her clear of her pad. In the overworld a ship that stays on it is weighed and counted, and nothing else: her engines would only drag her over the ground |
 | `keeps_level` | 1 when she came to every push and turn leaning less than 15 degrees and turning slower than 3 degrees a second, without being set level |
-| `hover.drift`, `hover.speed`, `hover.lean`, `hover.turning` | how far she moves in the 6 s she is told to hold still; how fast she moves, how far she leans and how fast she turns at the end of them |
-| `*.acceleration` | straight-line fit of the speed along the way she was pushed, 0.5 s to 3.0 s after the order |
+| `engines` | the least number of engines the Helm could use at any time. It was the same in every flight of a ship. A flight in which fewer than 80% of the engines she held still with were left to her is refused |
+| `hover.drift`, `hover.speed`, `hover.lean`, `hover.turning` | how far she moves in the last 3 s of the 6 s she is told to hold still; how fast she moves, how far she leans and how fast she turns at the end of them |
+| `*.acceleration` | straight-line fit of the speed along the way she was pushed, 0.5 s to 3.0 s after the order. Up and down: the most she gains in any 1.5 s, because she reaches the speed she is held to before the 3 s are over |
 | `*.speed`, `forward.acceleration_at_end` | speed when the push ends; what she still gains in the last 1.5 s of the 8 s |
+| `*.delay`, `helm.delay` | seconds from the order until it acts: where the steepest 1.5 s of the push, drawn back as a straight line, meet the speed she began with. `helm.delay` is the mean of all seven pushes, which shows a single server tick |
+| `*.aside`, `*.rise` | the way she is thrown off to the side and up or down, as an angle to the way she was told to go. A push that gains less than 5 m/s counts as 5, so that the weak ones say nothing wild |
 | `*.all_stop_*`, `forward.emergency_stop_*` | braking fitted 0.5 s to 3.0 s after the order; time and distance until she is under 0.5 m/s along the way she was pushed (in space the Endeavour's brakes leave her creeping at up to 0.32 m/s for good); speed left when the leg ends |
+| `forward.all_stop_drag` | the air's drag on her bow as she coasts, for the air at sea level, in thousandths of a metre: at 100 m/s, 1 takes 10 m/s off her each second. In the overworld only |
+| `forward.*_climb`, `forward.*_aside` | how far she climbs and goes to the side while she stops |
 | `yaw_*.rate`, `pitch_*.rate`, `roll_*.rate` | yaw: mean of the last second. Pitch and roll: the fastest she turned on the way to the angle the Helm holds |
+| `yaw_*.moved` | how far the turn took her from where she would have coasted to: a ship that turns about another point swings round it |
 | `*.time_to_rate`, `*.held_angle` | first time at 90% of that rate; mean angle over the last second |
 | `*.all_stop_lean`, `*.all_stop_rate` | how far she leans and how fast she turns 5 s after All Stop ended the turn |
 
@@ -275,36 +289,78 @@ compared.
 
 ## When two recordings differ
 
-For each measurement, each ship and each dimension:
+For each measurement, each ship and each dimension, the most of these three is allowed:
 
-```
-allowed = t x scatter x sqrt(1 / flights here + 1 / flights there) + what a sample cannot show
-```
+1. what matters: 2% of the value. A smaller difference in how a ship flies is not worth a finding;
+2. the least amount that matters for that kind of number, for the ones that are small or should be nothing: 0.02 m/s²
+   and 0.2 m/s; 0.05 s for one delay and 0.02 s for the mean of them; 2 degrees off her course, 0.02 m/s of drift in
+   the hover, 1 degree of lean (`KINDS` in `scripts/ship_flight.py` has them all);
+3. what the flights cannot tell apart: `t x scatter x sqrt(1 / flights here + 1 / flights there) + what a sample cannot
+   show`.
 
-- `scatter` is a standard deviation: the ship's own repeats, or the whole fleet's repeats of that measurement in that
-  dimension taken together, whichever is wider. It is a share of the value, except for drift and speed left, which
-  should be near nothing and scatter by an amount. The fleet's is used because two repeats can agree by luck. A ship
-  that does not keep level never flies quite the same way twice, so she is left out of it and has her own. If she was
-  flown only once, she has that of the other ships like her where it is wider than the fleet's.
+Mass, blocks, engines and the yes or no answers have only the third, which is next to nothing.
+
+- **Every single flight** of the new recording is judged like this as well as their mean, with what is allowed for one
+  flight. So one that is 10% too strong does not hide one that is 10% too weak: `(... allowed 0.080 in flight 1 of 2)`.
+- **`scatter`** is a standard deviation: the ship's own repeats, or the repeats of all the ships that keep level taken
+  together, whichever is wider. It is a share of the value, except for what should be near nothing. The others' is used
+  because two repeats can agree by luck.
+- A ship that scatters more than three times as much in one number as all the others does so by herself, so she is left
+  out of what is lent to ships that repeat well. A ship that does not keep level never flies quite the same way twice,
+  so she is left out as well and has her own. If she was flown only once, she has that of the ships like her where it is
+  wider.
 - The square root makes that the scatter of the difference between two means. The `tolerance` in a recording is for as
   many flights on the other side as it has itself.
-- `t` is Student's factor. It allows one honest number in 30,000 to be called different, which is one false alarm in ten
-  comparisons of the whole fleet's 3,000 numbers. It grows when the scatter rests on few servers: 4.2 standard
+- **`t`** is Student's factor for one number in 30,000. It grows when the scatter rests on few servers: 4.2 standard
   deviations if it were known exactly, 5.0 from 28 pairs of servers, 7.2 from 10, 42 from 3. Ships on one server are
   not repeats of their own, because whatever its timing did, it did to all of them. So `fleet_freedom` counts servers,
   not ships, and each recording names its servers (`boots`).
 - What a sample cannot show is the last digit `inspect flight` prints, or one physics step for a time.
 
-When the repeats of a measurement scatter so much that even twice the value would pass, the comparison says `too
-scattered to tell` and names it. A baseline where that is true of most of what scatters is refused, so a recording of
-one or two ships cannot be used as a baseline by itself: record them again and compare them with this folder.
+### How often an unchanged ship DIFFERS
 
-No tolerance is typed in anywhere. They are worked out again from the values whenever a recording is read, and a
-recording whose tolerance does not follow from its values is refused. So is one with a wrong unit, a missing number,
-a single flight when no other ship's repeats say how much its numbers scatter, or samples cut short. A measurement that
-only some repeats could make, such as the time to stop of a ship that stopped once, and a yes that was once a no, are
-listed under `unrepeatable` and not compared. Something the baseline did every time and the other recording only
-sometimes is a difference.
+More often than that factor says, because a ship differs more between evenings than between two servers of one evening,
+and some of them do one of two things. Measured by taking the flights of one server out of this folder and judging them
+by the rest, for every ship and server:
+
+- with two flights or more left to judge by, **8 of 45** comparisons said `DIFFERS`, seven of them for one or two of a
+  ship's 80 to 180 numbers. The eighth is an Endeavour II flown lower than the others;
+- with one flight left, 16 of 37. Half of those are the Cosco and the two corvettes, which roll and tumble another way
+  each time; the others are the Endeavours IV and V, the Horizon, the Tug and the runner of `tow`.
+
+So a ship with one or two numbers just outside is flown again before anybody looks for a cause: `--runs 1 2`. A changed
+ship differs again in the same numbers.
+
+### What it finds
+
+Measured by changing the samples of the 63 flights of the 23 hulls that fly here, and judging each by this folder as one
+new flight. Unchanged, all 63 match.
+
+| Change | Found in | Not seen in |
+|---|---|---|
+| no turn at all; turns at half or 90% of the rate; she leans 2 degrees or turns 1 degree a second when told nothing; every push goes 3 degrees off its course; she drifts at 0.05 m/s in the hover; she turns about a point 20 m away; the engines act two ticks later | all 63 | - |
+| 3% less push ahead | 58 | the Tug, the corvette of `capture` |
+| one tick later | 50 | the Tug, the corvettes, the Resolute, the Endeavour IV, the Thessaly |
+| one tick sooner | 25 | about two flights in three |
+| she turns about a point 5 m away | 51 | hulls that turn slowly: the Strakes, the Cosco, the Resolute, the Horizon, the Thessaly |
+| 10% less lift | 54 | the four that have no lift at all |
+| 5% less lift | 47 | those, the Strake, the Endeavour V, the Thessaly |
+| 3% less lift | 40 | those, and some flights of five more |
+| no drag, or half of it | 41 | the hulls the air does not slow today, or that do not lift off |
+| she drifts at 0.02 m/s in the hover | none | that is what is allowed |
+
+When the repeats of a measurement scatter so much that even twice the value would pass, or ten times what matters for
+one that should be near nothing, the comparison says `too scattered to tell` and names it. A baseline where that is true
+of most of what scatters is refused, so a recording of one or two ships cannot be used as a baseline by itself: record
+them again and compare them with this folder.
+
+The amounts that matter are typed in. Everything else is worked out again from the values whenever a recording is read,
+and a recording whose tolerance does not follow from its values is refused. So is one with a wrong unit, a missing
+number, a single flight when no other ship's repeats say how much its numbers scatter, samples cut short, or another
+programme: the samples and the recording both say which orders were flown. A measurement that only some repeats could
+make, such as the time to stop of a ship that stopped once, and a yes that was once a no, are listed under
+`unrepeatable` and not compared; the comparison names them (`the baseline's own flights do not agree on: ...`).
+Something the baseline did every time and the other recording only sometimes is a difference.
 
 A turn is compared only when she began it alike on both sides, within 1.5 degrees of pitch and roll and 2 degrees a
 second; each recording says how she did (`begun`). A turn follows 5 s after the one before was stopped, and some ships
@@ -333,6 +389,9 @@ A ship this folder has in only one dimension is never judged: the comparison say
   each dimension.
 - How the standard Endeavours roll to starboard in space is judged only when they begin that roll as they did here. The
   Endeavour's own is recorded out of the swing back from port, at 7 degrees a second. From rest she reaches 13.
+- The height of a ship going up or sideways is not corrected for, so the lift of the Endeavours II, IV and V in the
+  overworld is judged loosely: IV reached 119 m/s going up from one height and 67 from another. In space it is not.
+- A single server tick more or less between an order and the engines shows in most ships, not in all. Two show in all.
 - `lint` counts 203,411 blocks on the Bastion in the overworld and 203,415 in space, both times she was flown, at the
   same mass. Nobody has looked for the four blocks yet.
 - No recording for ships that players build themselves, for vessels an operator declares (the default pack has none), or
