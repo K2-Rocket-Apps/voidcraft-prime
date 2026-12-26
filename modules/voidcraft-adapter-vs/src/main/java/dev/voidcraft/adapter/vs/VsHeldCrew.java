@@ -7,8 +7,14 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -146,15 +152,27 @@ public final class VsHeldCrew {
      * After Valkyrien Skies has put a returning player at the point saved: turns it into the place of someone standing
      * on her deck there. Does nothing when it left them where they were (its setting is off, or the ship is gone).
      *
+     * <p>Somebody whose ship has left for another world is put back where they were saved, whether her field held them
+     * or Valkyrien Skies carried them: it looks her up in every world and never asks which one she is in, so they stood
+     * at her place there, in the world she had left.
+     *
      * @param player the player being loaded
      * @param tag their data
      */
     public static void load(ServerPlayer player, CompoundTag tag) {
-        if (!tag.getBoolean(ON_DECK) || !tag.contains(SHIP)) {
+        if (!tag.contains(SHIP)) {
             return;
         }
         Ship ship = ValkyrienSkies.getShipById(player.level(), tag.getLong(SHIP));
         if (ship == null) {
+            return;
+        }
+        if (!isIn(ship, savedIn(player.server, tag))) {
+            ListTag at = tag.getList("Pos", Tag.TAG_DOUBLE);
+            player.setPos(at.getDouble(0), at.getDouble(1), at.getDouble(2));
+            return;
+        }
+        if (!tag.getBoolean(ON_DECK)) {
             return;
         }
         Vector3d feet = new Vector3d(tag.getDouble(X), tag.getDouble(Y), tag.getDouble(Z));
@@ -166,6 +184,19 @@ public final class VsHeldCrew {
         Vector3d eyes = ship.getShipToWorld().transformPosition(new Vector3d(feet).add(0, eye, 0));
         player.setPos(eyes.x, eyes.y - eye, eyes.z);
         returning.aboard(player, ship.getId(), new ModelPoint(feet.x, feet.y, feet.z));
+    }
+
+    /**
+     * The world a player was saved in, null when there is none of that name any more. Not {@code player.level()}:
+     * vanilla loads everybody in the Overworld and sets their own world afterwards.
+     */
+    private static ServerLevel savedIn(MinecraftServer server, CompoundTag tag) {
+        ResourceLocation name = ResourceLocation.tryParse(tag.getString("Dimension"));
+        return name == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, name));
+    }
+
+    private static boolean isIn(Ship ship, ServerLevel level) {
+        return level != null && ValkyrienSkies.api().getDimensionId(level).equals(ship.getChunkClaimDimension());
     }
 
     /** The ship whose field holds an entity, null when none does or Valkyrien Skies already carries it. */
