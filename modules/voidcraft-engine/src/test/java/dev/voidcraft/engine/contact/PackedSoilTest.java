@@ -8,6 +8,7 @@ import static dev.voidcraft.engine.contact.Small.box;
 import static dev.voidcraft.engine.contact.Small.region;
 import static dev.voidcraft.engine.contact.Small.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.EngineRegion;
 import dev.voidcraft.engine.StepInput;
@@ -15,10 +16,16 @@ import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.body.CarriedLoad;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.Gravity;
 import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.LabHull;
+import dev.voidcraft.engine.lab.Turn;
+import dev.voidcraft.model.ship.InertiaTensor;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -114,5 +121,32 @@ class PackedSoilTest {
                 Rotation.IDENTITY, new WorldVector(0, 0, 20), WorldVector.ZERO));
         run(region, StepInput.NONE, 2 * 60);
         assertEquals(3.53, region.view().body(ONE).motion().pivot().z() + 9, 0.3);
+    }
+
+    /**
+     * 3 MN on each square metre, set down pitched by 15 degrees. She falls flat but for a few degrees, and lies on soil
+     * that holds as much as she weighs. A slope of 9 degrees asks for a sixth of that sideways. Soil that is packed so
+     * hard gives that easily, so she stays in the pit she made. When it does not, she slides out along her own keel,
+     * always on to soil nobody packed, and goes down through all of it.
+     */
+    @Test
+    void aHeavyBodyThatLeansStaysInItsPit() {
+        EngineRegion region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        double mass = 300e6 / 10;
+        CarriedLoad cargo = new CarriedLoad("cargo", mass, new ModelPoint(2.5, 2, 10), new InertiaTensor(
+                mass * (16 + 400) / 12, 0, 0, 0, mass * (25 + 400) / 12, 0, 0, 0, mass * (25 + 16) / 12));
+        region.add(new BodyStart(ONE, BodyKind.HULL, box(ARMOR, 5, 4, 20).with(Small.TABLE),
+                BodyMotion.still(new WorldPoint(0, 5.2, 0), Turn.about(1, 0, 0, 15)).moving(DOWN), List.of(cargo),
+                List.of()));
+        WorldPoint start = centre(region);
+        run(region, StepInput.NONE, 12 * 60);
+        WorldPoint end = centre(region);
+        assertTrue(Math.abs(end.z() - start.z()) < 5.0, () -> "she slid from " + start + " to " + end);
+        assertEquals(Activity.RESTING, region.view().body(ONE).activity());
+    }
+
+    private static WorldPoint centre(EngineRegion region) {
+        BodyView body = region.view().body(ONE);
+        return body.motion().toRegion(body.mass().centre());
     }
 }
