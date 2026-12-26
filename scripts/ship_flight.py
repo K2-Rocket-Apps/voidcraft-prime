@@ -94,7 +94,7 @@ MATTERS = 0.02       # of a value: the owner's default is that a smaller differe
 # Each kind of number: its unit; what a sample cannot show, from the digits `inspect flight` prints and one physics step
 # of time; and the least amount that matters where 2 % of the value is less, or None where every bit of it does.
 KINDS = {
-    "acceleration": ("m/s^2", 0.001, 0.05), "last acceleration": ("m/s^2", 0.001, 0.2),
+    "acceleration": ("m/s^2", 0.001, 0.02), "last acceleration": ("m/s^2", 0.001, 0.2),
     "speed": ("m/s", 0.001, 0.2), "creep": ("m/s", 0.001, 0.02), "drag": ("1/km", 0.001, 0.05),
     "time": ("s", STEP, 0.1), "delay": ("s", 0.002, 0.05), "mean delay": ("s", 0.002, 0.02),
     "distance": ("m", 0.02, 1.0), "strayed": ("m", 0.02, 2.0), "drift": ("m", 0.02, 0.1),
