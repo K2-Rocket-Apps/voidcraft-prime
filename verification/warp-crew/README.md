@@ -63,6 +63,13 @@ added after `run4`, with the fixes that followed its review:
    (`WARP-STOOD-UP`), her bubble took two players and the boat, and its client drew the tunnel. In the third, `/vs delete`
    was followed within the second by `WARP-LOST` and `seen=GONE action=QUARANTINE`; both players and the boat were put
    out on her lane (`WARP-STRANDED`), and both clients were told once and drew nothing more of the warp.
+6. 2026-12-26, with the warp effect "Boreshot" and distant terrain in (`062ddc29b`): stopped at the first step off, as
+   `run3` did, though both clients were past their loading screens. The server told WarpLeave it had left, had it back
+   at the old spot on the bridge within 26 ticks, and told it so. Just before, the server had stood still for 0.6 s.
+   Nothing after that step was checked. The likely cause, read in the sources and not proven: a player on a deck sends
+   Valkyrien Skies' `PacketPlayerShipMotion` every tick, and its handler puts the server's copy of the player at that
+   point of the ship without asking whether a teleport is still unanswered, as Minecraft does for its own movement
+   packets. One that was on its way when the teleport came puts the player back, and the field takes hold of them there.
 
 Not run live: a player in another ship's seat inside her bubble, two ships close enough for their bubbles to overlap, a
 slow connection, a server stall longer than 2.7 s, and the pause menu (a dedicated server does not pause). Those are held

@@ -6,7 +6,7 @@ Distant terrain is drawn only in a player's own world and only over a planet's s
 in space, so no frame ever holds both. What can go wrong is what one leaves behind for the other. One real client, in a
 singleplayer world of hills with distant terrain on, does this:
 
-  1. looks up at an Endeavour over the hills; ARM is refused there, by name
+  1. looks up at an Endeavour over the hills; she has no route there, and ARM is refused for that, by name
   2. rides her to space (/voidcraftdev ship space), where the distant terrain lets go of what it held
   3. steps off while she charges, and from then on may see and hear nothing of the warp but what is outside her
   4. watches her go, and is back over the hills while the shot is still being drawn in space
@@ -261,7 +261,8 @@ def run():
     first = seen
     picture("over-the-hills")
     answer = order(ship, "arm")
-    check("over a planet ARM is refused, by name", answer == "NOT_IN_SPACE", answer)
+    # The route is asked for before the place she is in is looked at (WarpMachine.arm).
+    check("over a planet, with no route, ARM is refused by name", answer == "NO_ROUTE", answer)
 
     note("STEP aboard, to space")
     command("gamemode creative")
@@ -344,7 +345,13 @@ def run():
     off = math.dist(points[0], points[-1])
     check("she comes out of the door that was shown", off < 2, f"{off:.2f} m apart, {shown[0][4]} ticks before")
     until(ship, "IDLE", 300)
+    # Nobody may be near when she comes back to the hills. Valkyrien Skies 2.4.11 stops the server when a ship changes
+    # dimension and somebody there has a part of her within 128 m and a part beyond it ("Player not watching chunk that
+    # we thought they were"), and SEAT is 137 m from her middle. So the player waits in space.
+    command("voidcraftdev space go")
+    time.sleep(8)
     move(ship, "overworld %d %d %d %d" % (ship, *OVER))
+    over_the_hills()
     time.sleep(10)
     ok, seen = terrain("home", True, 60)
     check("she is back, and distant terrain still drawn under her", ok, seen)
