@@ -35,4 +35,15 @@ public final class OpenCells {
     public static boolean isOpen(BlockTypeId standing) {
         return Objects.requireNonNull(standing, "standing").equals(BlockTypeId.AIR) || FILLINGS.contains(standing);
     }
+
+    /**
+     * Whether a sampled cell holds a block of the ship's: what a shot, a beam or a blast can meet. A sample's own
+     * {@link BlockSample#solid()} is true of water and fire too: a live ship answers it for all that is not air.
+     *
+     * @param sample what the cell holds
+     * @return true for a block; false for air and for every one of {@link #FILLINGS}
+     */
+    public static boolean holdsBlock(BlockSample sample) {
+        return sample.solid() && !isOpen(sample.type());
+    }
 }

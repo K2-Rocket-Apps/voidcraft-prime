@@ -5,6 +5,7 @@ import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
@@ -249,7 +250,7 @@ final class FlakBurstResolver {
                     } catch (IllegalArgumentException outOfBlockIndexRange) {
                         continue;
                     }
-                    if (sample.isAvailable() && sample.orElseThrow().solid()) {
+                    if (sample.isAvailable() && OpenCells.holdsBlock(sample.orElseThrow())) {
                         best = cell;
                         bestDistance = distance;
                     }

@@ -124,8 +124,11 @@ blocks are removed, the excess goes on into the hull, and after its recovery del
 and it is still powered.
 
 The block is unbreakable in survival, has no item and no drops, gives nothing to pick-block, cannot be pushed, and is
-**replaceable**: placing a block into a field cell repairs that cell, the cluster gives it up, and the last cell ends
-the cluster. Water, lava and fire in a hole do not count as a block (`OpenCells`): a flooded hole is sealed as an empty
+**replaceable**: placing a block that closes a field cell repairs it, the cluster gives it up, and the last cell ends
+the cluster. A block that lets air past (a chest, a fence, a torch: `ProductionSealCatalog.closes`) repairs nothing. It
+is left standing, the room vents past it, no hit is stopped there, the Defense Console names it, and the cluster keeps
+the cell and fills it again once that block is gone.
+Water, lava and fire in a hole do not count as a block (`OpenCells`): a flooded hole is sealed as an empty
 one is, and a field takes back a cell that water got into. Water does not flow into a field's cell
 (`BreachFieldBlock.canPlaceLiquid`). Atmosphere treats a field cell as sealing while keeping its breach identity
 (`SealCatalog.retainsBreach`),

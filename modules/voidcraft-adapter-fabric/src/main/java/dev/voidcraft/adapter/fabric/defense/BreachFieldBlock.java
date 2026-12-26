@@ -37,7 +37,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * operator's {@code /setblock} is found and removed the next time its chunk is loaded.
  *
  * <p><b>It is replaceable.</b> A player repairing the hull places plating straight into a field cell; the field
- * system sees the structure change and the field shrinks by that cell.
+ * system sees the structure change and the field shrinks by that cell. A block that lets air past, such as a chest, is
+ * no repair: the field keeps the cell and comes back into it once that block is gone.
  *
  * <p><b>It is a field, not a physical block</b> (the owner's ruling, 2026-11-03). No phase has a collision or an
  * interaction shape: crew and entities pass through it, nothing can stand on it, it draws no outline and it cannot be

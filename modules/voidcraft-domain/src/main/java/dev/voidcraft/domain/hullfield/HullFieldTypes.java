@@ -4,6 +4,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.component.ComponentTypeDescriptor;
 import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -54,6 +55,17 @@ public final class HullFieldTypes {
      * integrity before the damage walk.
      */
     public static final BlockTypeId BREACH_FIELD_BLOCK = new BlockTypeId("voidcraft", "breach_field");
+
+    /**
+     * Whether a cell that holds this block is a hole all the same: a breach field stands in it, or water, lava or fire
+     * got into it by itself.
+     *
+     * @param type the block
+     * @return true for a breach field and for what {@link OpenCells} calls a filling; false for air
+     */
+    public static boolean leavesAHole(BlockTypeId type) {
+        return BREACH_FIELD_BLOCK.equals(type) || OpenCells.FILLINGS.contains(type);
+    }
 
     /** The {@code phase} block-state property every breach field block carries. */
     public static final String PHASE_PROPERTY = "phase";
