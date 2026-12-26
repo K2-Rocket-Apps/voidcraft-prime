@@ -345,9 +345,7 @@ public final class CrewGravityClient {
         }
         transformMissing = 0;
         Matrix4dc shipToWorld = transform.get();
-        if (!active && moved && ship == serverShip && !AcrossTheJump.boards(shipToWorld, feet,
-                new Vector3d(player.getX(), player.getY(), player.getZ()), System.nanoTime() - movedAt)) {
-            // A jump whose hull has yet to come (ADR-0171 Amendment 8): they wait for her where the server put them.
+        if (!active && yetToCome(player, shipToWorld)) {
             return true;
         }
         if ((!active || ship != serverShip) && !board(player, shipToWorld)) {
@@ -388,10 +386,19 @@ public final class CrewGravityClient {
             return;
         }
         placed.carried(serverShip).ifPresent(at -> ClientShips.engine().tickShipToWorld(player.level(), serverShip)
-                .ifPresent(shipToWorld -> {
+                .filter(shipToWorld -> !yetToCome(player, shipToWorld)).ifPresent(shipToWorld -> {
                     Vector3d eye = ShipSpaceMotion.eye(shipToWorld, vector(at), player.getEyeHeight());
                     player.setPos(eye.x(), eye.y() - player.getEyeHeight(), eye.z());
                 }));
+    }
+
+    /**
+     * Whether the ship that held them has jumped and is still where she was on this client (ADR-0171 Amendment 8):
+     * they wait for her where the server put them.
+     */
+    private static boolean yetToCome(LocalPlayer player, Matrix4dc shipToWorld) {
+        return moved && ship == serverShip && !AcrossTheJump.boards(shipToWorld, feet,
+                new Vector3d(player.getX(), player.getY(), player.getZ()), System.nanoTime() - movedAt);
     }
 
     /** The server's own gates (CrewGravityHook.mayBeHeld), as far as this client knows them. */
