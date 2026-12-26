@@ -165,6 +165,8 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     private java.util.function.Function<ServerPlayer, String> fieldSays = player -> "unknown";
     /** Tells artificial gravity where a player's feet were put aboard a ship, so her field takes them there. */
     private CrewPlaced crewPlaced = (player, ship, feet) -> { };
+    /** Keeps a player who has just come back where they were put aboard, until their client says where they stand. */
+    private CrewPlaced crewReturned = (player, ship, feet) -> { };
     /** Where a ship's artificial gravity holds a player's feet in her frame, as the server last accepted them. */
     private java.util.function.BiFunction<ServerPlayer, ShipKey, Optional<ModelPoint>> heldFeet =
             (player, ship) -> Optional.empty();
@@ -618,7 +620,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
     }
 
-    private void handleJoins() {
+    void handleJoins() {
         UUID joined;
         List<UUID> later = new ArrayList<>();
         while ((joined = joins.poll()) != null) {
@@ -2197,6 +2199,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         this.carriedBy = Objects.requireNonNull(carried, "carried");
         this.fieldSays = Objects.requireNonNull(says, "says");
         this.crewPlaced = Objects.requireNonNull(placed, "placed");
+    }
+
+    /** @param returned keeps a player placed aboard as they log in with a ship that flies on (ADR-0079 Amendment 6) */
+    public void useCrewReturn(CrewPlaced returned) {
+        this.crewReturned = Objects.requireNonNull(returned, "returned");
     }
 
     /**
