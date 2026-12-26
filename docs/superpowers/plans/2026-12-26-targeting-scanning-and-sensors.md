@@ -1,0 +1,669 @@
+# Targeting, scanning and sensors: a plan
+
+- **Status:** plan only, for the owner to approve. Nothing here is built.
+- **Date:** 2026-12-26
+- **Owner's request:** better ship targeting, scanning and sensors, built on the systems that exist, with no rule the
+  owner already set changed and nothing outside the game rules. The trigger: an Endeavour on ENGAGE ALL circles an
+  uncrewed USS Cosco, fires everything, "shoots around the hull and never gets to the other parts of it".
+- **Read before writing this:** ADR-0031 (knowledge and disclosure), ADR-0039 (sensors, scan progression, subsystem
+  targeting), ADR-0040/0041 (locks, decoys, jamming), ADR-0054 and ADR-0070 (armour), ADR-0071 (banks), ADR-0087,
+  0093, 0096, 0100, 0106 (ENGAGE ALL, PURSUE, return fire), ADR-0095 (hull boxes and standoffs), ADR-0121 (combat
+  status), ADR-0132 (Captain claims), ADR-0134 (hull silhouette), ADR-0135 (Tactical v3 and its amendments), ADR-0148
+  (stealth), ADR-0152 Amendment 19 and ADR-0154/0155 (transporter appearance shells, attitude, personnel sensing),
+  ADR-0109 (space content), ADR-0169 (navigation charts), `docs/uss-cosco.md`, `docs/tactical-console.md`,
+  `docs/component-classes.md`, and the code named below.
+
+Every phase below is meant to become its own GitHub issue with the full issue contract (`AGENTS.md`). Where a phase
+would change a decision the owner has already accepted, it is listed under **Owner decisions** (section 9) and is not
+to be built until the owner answers.
+
+---
+
+## 1. Why the Endeavour cannot hurt the Cosco today
+
+The behaviour has five causes. Each comes from the code as it stands, not from a bug in one place.
+
+### 1.1 Every gun aims at the Cosco's centre of mass
+
+`SeatAim.solved` (`voidcraft-domain/.../firecontrol/SeatAim.java`) builds every target from
+`TargetSolution.aimPoint()`. That point is the contact's believed position, which is the ship's frame anchor: her
+centre of mass. For the Cosco that is hull-relative (−0.1, 101.4, 120.8), under the saucer (`docs/uss-cosco.md`).
+`WeaponBankPlanner.Aim.pointFor` lays a mount on that point whenever it bears and reaches. ADR-0095 D7's hull-box
+fallback is used only when it does not. Against a 266 × 156 × 523 hull, the centre nearly always bears and reaches,
+so every mount fires along the line from its muzzle to her centre of mass. `WeaponRaycast` stops at the first solid
+cell on that line, which is her outer skin.
+
+### 1.2 Circling moves the point of impact every shot
+
+ENGAGE ALL flies ORBIT (ADR-0093 D2): a rounded oblong round the target's box (ADR-0095 D3), at a fixed height
+(ADR-0095 D4: the target's believed height, her centre of mass). The line from the Endeavour to the Cosco's centre
+therefore meets the skin in one horizontal band at that height. Where it meets the skin moves as she circles, so
+consecutive shots land on different cells. The dorsal saucer, the secondary hull and the nacelles, above and below
+the band, are never hit at all.
+
+### 1.3 One shot cannot get through, and the next shot lands somewhere else
+
+The Cosco's shell is `capital_hull_plate` (armour class 20, destroy cost 212) over `capital_armor` (integrity 96,
+toughness 24, armour class 64, destroy cost 2,368) everywhere (ADR-0070 D6; `CoscoHull`). By `PenetrationMath`
+(ADR-0020, ADR-0054):
+
+| Endeavour weapon (her class) | Shot | Skin cell | Capital armour cell behind it |
+|---|---:|---|---|
+| Light phaser array (×2, one each beam) | 120 | 2 shots | (120 − 64) / 24 = 2 integrity a shot: **48 shots** a cell |
+| Standard beam turret (bow) | 250 | 1 shot; the 38 left bounces off the armour | (250 − 64) / 24 = 7 a shot: **14 shots** a cell (`CoscoHull`'s own comment) |
+| Standard torpedo | 2,000, radius 4 | cut | ADR-0070 D6: no standard torpedo cuts a fresh capital armour cell in one hit |
+
+A cell that survives keeps its damage. So the armour is breached only by many hits on the same cell. The beam fires
+once a second (cycle 20). When the hits move a cell or more each second, no cell ever gets its 14. The ship spends
+her whole capacitor chipping one ring of armour. Her shots never reach the decks, the plants or the guns.
+
+### 1.4 If the Cosco's shields are up, circling also spreads the load over her six faces
+
+Damage meets the shield face that the shot crosses (ADR-0013, ADR-0021). A circling attacker crosses a new face every
+quarter turn, and each face she leaves recharges. The Cosco has at least four capital emitters on every face
+(`CoscoShieldsTest`). Whether her shields were raised in the owner's run is not known. Phase 0 measures both cases.
+
+### 1.5 Subsystem targeting exists, but no weapon uses it, and it cannot see a big ship
+
+ADR-0039 D6–D8 built "subsystem 3 of contact 7": a server-side join from a disclosed index to a component. Three
+gaps keep it from mattering:
+
+- **No weapon reads it.** `TargetSolution.subsystem()` is read by `ScienceProjector` and nothing else. Aiming at a
+  subsystem changes only the solution's quality (a stale analysis costs quality). Every shot still goes to the
+  centre of mass.
+- **Nothing sends it.** The Tactical console and the seat send `TargetSelectionPayload(token, OptionalInt.empty())`.
+  Only Lumen's `weapons_designate` tool can carry a `subsystem_index`. ENGAGE ALL designates with
+  `OptionalInt.empty()` (`EngageAllAutomation`, line ~1095).
+- **A deep scan of a big ship resolves an arbitrary sixteen.** `ComponentTruthContributor.resolvedWindow` reads the
+  first 64 records the registry returns (`DEFAULT_SCAN_LIMIT`), sorts them by key, and keeps 16
+  (`SUBSYSTEM_INVENTORY`'s cap). The Cosco has 41,293 components, and 35,795 of them are conduit, which classifies as
+  `POWER`. Her analysis is therefore sixteen low-keyed components, most likely conduit, from wherever her keys
+  started. `WEAPON_MOUNT_CELLS` is the first 8 of her mounts by key (she carries 114: 95 phaser arrays, 4 beams, a spinal mount and 14 tubes). `STRUCTURAL_WEAKNESS` is
+  chosen only from those same sixteen. So a Tactical officer who has done everything right still cannot name her
+  reactor, her shield generators or most of her guns.
+
+A sixth point limits the fix. The Endeavour's survey array, the only instrument that can produce an analysis, faces
+her bow (`EndeavourHull`, `BlockFacing.SOUTH`, a 70° cone). When ENGAGE ALL's doctrine holds the target off her beam,
+the target is outside that cone, and she never earns `DEEP` on it while she fights. Phase 0 checks which aspect the
+doctrine picks against the Cosco.
+
+### 1.6 What this means for the fix
+
+The fix is not more damage or a new weapon. It is:
+
+1. lay every gun on **one place on the target**, held in the target's own frame, so that hits pile up on the same
+   cells;
+2. let the crew choose that place, by hull area or by system, from what their sensors have actually earned;
+3. make a big ship's analysis cover the parts that matter, region by region, within the existing budgets;
+4. let ENGAGE ALL use the same three things, as a crew would.
+
+ADR-0087's "What this record does not prove" already names the follow-up: "Moving to a new firing angle when shots
+stop landing is a follow-up." This plan is that follow-up, made general.
+
+---
+
+## 2. Rules this plan keeps
+
+These come from accepted records. The plan builds inside them.
+
+- **Knowledge belongs to a seat.** The seat set is the session set (ADR-0039 D10). Fire control aims only from the
+  pressing seat's own designation and knowledge (ADR-0071; `SeatAim`).
+- **The matrix alone decides disclosure** (ADR-0031). A field with no contributor discloses nothing. A new fact gets a
+  new row; nothing reaches a client around the matrix. Confidence is a function of tier (ADR-0039 D2).
+- **Entitlement is the disclosure that happened** (ADR-0039 D7). Science (`SENSORS`) may name any subsystem it was
+  told; Tactical (`WEAPONS`) may name a mount or a weak point and nothing else; every subsystem refusal is the one
+  `SUBSYSTEM_UNAVAILABLE`.
+- **Freshness is the age of the analysis**, never a comparison with live state (ADR-0039 D6). A shot at a component
+  that has since gone simply misses.
+- **Sensors are hardware.** A ship sees with components, in the `NORMAL` power band, through `SensorMode`'s table,
+  as the best of her arrays, with the tier decided per array (ADR-0039 D1, D3, D11). Every sweep stage is bounded
+  (D12).
+- **Exterior only.** Shells are flood-filled from outside; `INTERNAL_LAYOUT` arrives only through ADR-0155's interior
+  disclosure rule (ADR-0134 D2, ADR-0155 3).
+- **Automation has no rule a crew does not.** ENGAGE ALL, PURSUE and return fire press ordinary station commands from
+  server seats; the crew outranks them (ADR-0087 D1/D2, ADR-0100, ADR-0106).
+- **The win condition is ADR-0121's.** A ship is out of the fight when it is `MISSION_KILLED` (no core weapon, no
+  propulsion, or no power) or `DESTROYED`. ENGAGE ALL already stops shooting a ship its seat sees out of the fight
+  (ADR-0121 D9).
+- **The owner asked for these**, and they stay: ENGAGE ALL fires at every target in reach at once (ADR-0106 D1), and
+  it circles (ADR-0093 D2). Section 9 asks one question about the second rule. The plan does not change it on its own.
+- **Lumen.** Every new console action is also a Lumen tool through `ConsoleActionTool`, folded into existing tools,
+  with the catalog under `LumenReply.MAX_TOOLS` (96) (`AGENTS.md`, owner's rule of 2026-11-28).
+- **Budgets:** the contact codec has 128 field entries and 121 are used. A `DEEP` contact may use 1,600 bytes
+  (`KnowledgeBudget`). Anything large travels on its own paced channel, as the hull silhouette does (ADR-0134 D1, D4).
+
+---
+
+## 3. Targeting
+
+### 3.1 One aim, chosen by the crew: `AimSpec`
+
+Today a designation is a contact plus an optional subsystem index (`TargetDesignation`, `TargetSelectionPayload`).
+It becomes a contact plus an **aim**, a closed set:
+
+| Aim | Who may choose it | What it lays the guns on | Earned by |
+|---|---|---|---|
+| `CENTRE` | anyone who may designate | the believed position (today's behaviour, kept as the default for a small hull) | a plotted contact |
+| `AREA(region)` | Tactical, Science, Conn | the chosen region of the target's exterior (3.2) | `HULL_SILHOUETTE` (BETTER, no role gate): an exterior shape is what the return already shows |
+| `MOUNT(index)` | Tactical, Conn | one disclosed weapon mount | `WEAPON_MOUNT_CELLS` (DEEP, WEAPONS) |
+| `WEAKNESS(index)` | Tactical, Conn | one disclosed weak point | `STRUCTURAL_WEAKNESS` (DEEP, WEAPONS) |
+| `SUBSYSTEM(index)` | Science, Conn | any disclosed subsystem | `SUBSYSTEM_CELLS` (DEEP, SENSORS) |
+| `SYSTEM(class)` | per class, as above | the nearest disclosed entry of that class that bears, re-chosen as entries are destroyed | the field that carried each entry |
+| `SCIENCE_MARK` | Tactical | whatever a Science seat on the same ship has marked on the same contact (3.4) | the Science seat's own entitlement |
+
+- **The wire.** `TargetSelectionPayload` gains the aim as an appended, versioned field. An old payload decodes as
+  `CENTRE`, or as `SUBSYSTEM(i)` when it carried an index. Nothing that exists changes meaning.
+- **The server join is the existing one.** `TargetSolutionService.solve` resolves every index-bearing aim through
+  `DiscoveredSubsystems` and `SubsystemIdentity`'s recorded field (ADR-0039 D7). Every refusal stays the single
+  `SUBSYSTEM_UNAVAILABLE`. `SYSTEM(class)` resolves only over entries the seat was entitled to. A class the seat holds
+  no entry of is refused the same way, so a refusal still cannot be used to count anything.
+- **`SYSTEM(class)` classes** are what ADR-0121 judges and what the owner named: `WEAPONS` (mounts, launchers),
+  `POWER` (generators and storage, 4.3), `PROPULSION`, `SHIELDS` (emitters), `SENSORS`. Point defense and EWAR are
+  available to Science only, as today.
+- **A standing setting.** The aim is desired state on the designation, like the designation itself (ADR-0039 D9). It
+  survives until the seat changes it, releases, or the contact is lost. Stored only once it solves (ADR-0039 D9's
+  rule).
+- **Tracks.** ADR-0106's track list keeps `CENTRE` aims, and a spread press lays each tracked target the same way it
+  does today. Only the designation carries a chosen aim. A seat that wants every ship disabled designates them in
+  turn, or lets ENGAGE ALL do it (section 5).
+
+### 3.2 Hull areas: where on the exterior
+
+A region is one cell of a fixed partition of the target's **hull box** (ADR-0095 D1), in the target's own axes. The
+plan reuses the partition ADR-0155 already uses for `LIFE_SIGN_REGIONS`: thirds of the hull's length, each split upper
+and lower, which gives six regions. A new partition would be a second vocabulary for the same thing. Each region is
+then named by its face: bow upper, bow lower, midships upper, and so on.
+
+- **How it aims.** The region's aim point is the centre of the region's exterior on the box face nearest the firing
+  ship, carried from the target's believed frame into the firing ship's model space. `SeatAim` already does that
+  conversion for the box (ADR-0095 D7). No target block is read to choose it.
+- **What it discloses.** Nothing new: the box is what fire control and the Helm already hold (ADR-0095 D2), and the
+  shape is what `HULL_SILHOUETTE` already earns.
+
+### 3.3 Holding the aim in the target's frame: why this fixes the Cosco
+
+This is the core of the fix, and the first thing built (Phase 1).
+
+- **The laid point.** When a seat's aim resolves to a point on or in a hull larger than one weapon's crater, fire
+  control keeps it as a point **in the target's own box frame**, not in the world. Each press carries that same
+  target-local point back into the firing ship's model space through the target's believed pose and lays every mount
+  on it. The point stays fixed on the target's hull while the attacker moves round her.
+- **Why that concentrates fire.** The first solid cell on a line from any direction to a fixed skin point is that
+  skin point, for as long as the point can be seen. So every shot from every mount hits the same few cells, wherever
+  the Endeavour flies. Once a cell is cut, later shots run on into the channel and strike deeper. Against `SUBSYSTEM`,
+  `MOUNT` or `WEAKNESS` aims the point is the component's cell, and the channel leads toward it.
+- **The default for a big hull.** A hull whose disclosed size is above a tuned threshold (default: larger than three
+  times the firing ship's own box on its longest side) gets an automatic `AREA` aim when the seat chose `CENTRE`: the
+  region whose face she sees most squarely when the aim is first laid. A small hull keeps `CENTRE` exactly as today,
+  which is what keeps `EngageAllIntegrationTest`'s drones being taken apart (ADR-0095 D7's own reason).
+- **Visibility without reading her blocks.** A point on a box face can be hit only from that face's outer half-space.
+  When the attacker passes behind it, fire control re-lays the aim on the region of the same kind on the face she now
+  sees, and keeps both points. Coming back round, she resumes the first crater. This is box geometry only. Fire
+  control never reads the target's blocks to decide where to aim. Doing so would make the aim a reading of truth.
+- **Bounded.** One laid point per face per designation (at most six), cleared with the designation, kept in
+  `TargetDesignationRegistry` beside the track list.
+
+### 3.4 Power, shields and engines from the Tactical console, without changing who may know what
+
+The owner's example: "target the power system or the weapons". Under ADR-0039 D7 a Tactical seat may name weapons
+(mounts) and weak points. A reactor or a shield generator is Science's to know.
+
+The plan keeps that rule and adds a crew route between the two stations:
+
+- **Science marks.** A new command, `voidcraft:sensor.mark_subsystem` (SENSORS, desired state, `CommandTarget.NONE`),
+  lets a Science seat mark one subsystem it was told, on one contact. The mark is stored against the Science seat's
+  observer, like a designation. It is retired with that seat (ADR-0039 D10).
+- **Tactical fires on the mark.** Tactical's `SCIENCE_MARK` aim joins, server-side, to the mark any Science seat on the
+  same ship holds on the same ship (the contact token is mapped through the target's `ShipKey`, which never leaves the
+  server). The Tactical seat is told **that** a mark exists, and its age. It is not told the class or the index, so it
+  learns nothing its own role did not earn. The Science officer's words on the voice channel are a matter for the crew.
+- **One person at both stations.** A Conn seat holds every domain (ADR-0129), and the Captain's chair can claim the
+  Science and Tactical consoles (ADR-0132). Either sees and names everything, as now. A single player on the Endeavour
+  who sits at Tactical alone gets weapons and weak points. To aim at power they need a Science seat, a crewmate, or
+  ENGAGE ALL (5.2), which seats one.
+- **The other way.** If the owner wants Tactical alone to see and name power, shields and engines, that is a new
+  WEAPONS-gated matrix row. It changes an accepted rule, so it is question Q1 in section 9, not part of this plan.
+
+### 3.5 Guided rounds
+
+Torpedoes and missiles steer to the believed guidance point (`ProjectileSystem.believedGuidancePoint`), which is the
+centre of mass. A round laid by a press with a chosen aim carries that aim's target-local point and steers to it,
+carried through the target's believed pose each guidance step, at the lock quality it already has. A round with no
+aim steers as it does today. Nothing changes in arming (ADR-0090), the lock gate, or point defense.
+
+### 3.6 The human UI
+
+Every key below goes through the station pipeline with a new, appended button id, as every console key does
+(ADR-0135 B1). The classic console gets the same ids on its Target section, where they fit; anything that does not fit
+is listed as holographic-only in the PR.
+
+**Tactical, Target page (2):**
+
+- An **AIM** row under the lock read-out: `CENTRE`, `AREA`, `WEAPONS`, `WEAK PT`, `SCI MARK`, plus `POWER`, `SHIELDS`
+  and `ENGINES` when the seat is entitled to them (a Conn seat or a claim). A key that the seat has nothing to aim at
+  is drawn dim and says why ("no deep scan", "Science has not marked one"). It never says how many entries exist.
+- **Area picking on the hologram.** Clicking the hologram picks the region under the cursor (a client-side pick on the
+  disclosed shell; the server receives a region number and validates it). The chosen region is outlined. `[` and `]`
+  step through regions, and through mounts or weak points when that aim is chosen.
+- **What the guns are laid on**, drawn on the hologram: the laid point, and each face's kept crater point, dimmer
+  (section 7). Under it: "AIM: MIDSHIPS UPPER, PORT FACE · 14 hits here" (hits counted from the seat's own fire
+  results, which already return HIT HULL per shot).
+
+**Tactical, Weapons page (3):** each family's card says what its mounts are laid on ("laid on AREA", "on MOUNT 3",
+"CENTRE"), and a mount refused because it cannot see the face says `NOT BEARING` as today.
+
+**Science console:** a **MARK FOR TACTICAL** key on each subsystem row of the analysed target. The marked row is
+highlighted. **CLEAR MARK** sits beside it.
+
+**Main viewscreen and canopy:** the reticle (`HoloTargetReticle`) gains a small aim tick on the laid point when it is
+on screen.
+
+**Lumen.** No new tool for targeting. `weapons_designate` gains an `aim` choice (centre, area with a region,
+mount/weakness/subsystem with an index, system with a class, science mark). A new Science tool, `sensors_mark`, takes
+a contact token and a subsystem index (or `clear`). Lumen's reads show only what that seat's console shows, so the
+Tactical read names the mark but not its class.
+
+### 3.7 Tests (Phase 1 and 2)
+
+- `WeaponBankPlannerTest`: a mount laid on a target-local point hits the same model point after the target turns and
+  the shooter moves; a point on a face the shooter cannot see re-lays on the visible face; a small hull keeps `CENTRE`.
+- `SeatAimTest`: the target-local point survives a pose change; `SUBSYSTEM` uses the component cell; an aim is cleared
+  with its designation and its seat.
+- `TargetSolutionServiceTest`: every new aim refuses with the one `SUBSYSTEM_UNAVAILABLE`; `SYSTEM(class)` never
+  resolves to an entry the seat was not entitled to (the generator-sharing-a-mount's-cell case of ADR-0039 D7);
+  `SCIENCE_MARK` resolves only to a mark on the same ship and the same target.
+- `SensorPayloadSecrecyTest`: a Tactical seat that fires on a Science mark is sent no class, no index and no component
+  key, at every alignment.
+- `CoscoDuelIntegrationTest` (exists) gets the acceptance case: an uncrewed Cosco, shields lowered, an Endeavour on
+  ENGAGE ALL for five simulated minutes. Before the fix: no capital armour cell destroyed (Phase 0 records the real
+  number). After: armour breached at the laid point and components on the far side of it damaged. Then the same with
+  shields raised: one face collapses before another is touched.
+
+---
+
+## 4. Scanning a ship as big as the Cosco
+
+### 4.1 What scanning is today
+
+A ship's arrays sweep every candidate in their cones each revisit. `ScanProgression` turns signal and time into a tier.
+Analysis (`DEEP`) is the survey array's alone (ADR-0039 D1). The Science console sets each array's mode
+(`sensor.set_mode`: PASSIVE, ACTIVE, FOCUSED). There is no command that says what to scan: an array scans what it
+points at, and the ship points it.
+
+### 4.2 Analysis by region, for a hull bigger than one look
+
+For a hull above the same size threshold as 3.3, one deep scan resolves **one region** (3.2's six), not the whole
+hull:
+
+- **Which region.** The region whose face the survey array sees most squarely, inside its cone and on the near side of
+  the box. This is what the instrument is physically looking at, as ADR-0155 3 discloses only compartments near the
+  observed face. A Science seat can ask for one region with a new standing setting, `voidcraft:sensor.set_scan_focus`
+  (SENSORS, desired state): the analysis then resolves that region whenever it is in the cone, and says "region not in
+  the array's view" when it is not. The ship still has to point the array.
+- **Time.** Each region is its own analysis, paid in time as ADR-0039 D2 pays a tier. The hull's tier is the deepest
+  any region earned. Each region's analysis has its own age and decays on its own, so the far side of a ship is known
+  only as well as when it was last seen.
+- **Accumulation.** `DiscoveredSubsystems` keeps, per observer and target, one discovery per region (at most six),
+  each with its own `discoveredAt`. Indices are per region (`region:index`), so an index never changes meaning while
+  another region is rescanned. It is cleared with the observer, as now (ADR-0039 D10).
+- **Small hulls** keep today's single whole-hull analysis. Nothing changes for them.
+
+### 4.3 What a regional analysis resolves
+
+`ComponentTruthContributor` keeps its contract (read from the live registry, nothing invented, bounded twice). What
+changes is which components fill the window:
+
+- **By importance, not by key.** The window is filled in class order: weapons and launchers, shield emitters,
+  generators and power storage, propulsion, sensors, EWAR, point defense, life support, doors, then conduit last. Ties
+  go by component key, so the order is still total and still the same to the truth, the projection and
+  `SubsystemIdentity`.
+- **Generators are named.** Today every power node classifies as `POWER`, so a reactor and a conduit look the same.
+  `SubsystemClass` gains `POWER_PLANT` (generators, reactor cores) and `POWER_STORAGE`, appended so every ordinal on the
+  wire keeps its meaning. They are classified by component type through `SubsystemCatalog`, the one class allowed to
+  know other subsystems' vocabularies. Conduit stays `POWER`.
+- **Bounded and incremental.** A new per-ship `SubsystemSurveyIndex` holds, for each region, the ship's classified
+  non-conduit components in that order. It is maintained from component commit events (ADR-0010's causal topology), not
+  rebuilt per sweep. For the Cosco that is about 5,400 entries in six buckets, built once and edited when a component
+  is added or removed. A scan reads at most `scanLimit` entries of one bucket.
+- **Mounts and weak points follow the region.** `WEAPON_MOUNT_CELLS` (8) and `STRUCTURAL_WEAKNESS` (4) are filled
+  from the region being analysed, nearest the observed face first. They no longer come from the first 8 mounts by key,
+  wherever those are.
+
+### 4.4 Where a big ship's map goes: a separate, paced channel
+
+Six regions of sixteen entries cannot ride in the contact report: the codec has 7 free field entries, and a `DEEP`
+contact is capped at 1,600 bytes. The plan follows ADR-0134's pattern:
+
+- **One existence row** in the matrix, `SUBSYSTEM_MAP` (DEEP; role-gated per entry, below), appended last. It takes 1
+  of the 7 free entries.
+- **A channel**, `voidcraft:subsystem_map`, sends an observer the regional map of its designated contact only: per
+  region, its age band and its entries. Each entry is a class, a ship-local cell and a health band, **only for entries
+  carried under a field the receiver's role earned**. Science gets every entry. Tactical gets mounts and weak points.
+  The channel uses the same filter as the matrix, written once and called from both places.
+- **Pacing:** sent on change only, at most one a second per observer, at most 2 KiB, never in a tick that observer was
+  sent a Science report (ADR-0134 D4's rule).
+- **The contact report itself is unchanged.** Its `SUBSYSTEM_*` fields carry the focused region (or the whole hull for a
+  small one), so every existing console and test keeps working.
+
+### 4.5 Scanning UI
+
+- **Science console, SCAN page** (new, beside the existing contact table):
+  - The analysed contact's hologram with its six regions shaded by analysis age: fresh, ageing, stale, never.
+  - Each region's state: "in the survey array's view", "out of view: bring her round to port", "analysing 40%".
+  - The **FOCUS** key per region (`sensor.set_scan_focus`). The array mode keys stay where they are.
+  - The region's subsystem rows with class, health band and **MARK FOR TACTICAL** (3.6).
+- **Tactical's Target page** shows regions as analysed or not, and the mounts and weak points that Tactical's role
+  earned.
+- **Lumen:** `sensors_set_mode` (exists) gains a `focus` choice with a region, rather than a new tool.
+
+### 4.6 Tests (Phase 3)
+
+- `ComponentTruthContributorTest`: on a generated Cosco, an analysis of the bow lower region resolves its weapons,
+  emitters and plants before any conduit, never resolves an entry from another region, and costs at most `scanLimit`
+  reads.
+- `SubsystemSurveyIndexTest`: adding and removing a component edits one bucket; a rebuild from scratch equals the
+  incremental index.
+- `DiscoveredSubsystemsTest`: one region's rescan does not move another region's indices; a region past its freshness
+  window costs quality.
+- `SensorPayloadSecrecyTest` and `KnowledgeBudgetCostTest`: the map channel carries nothing a role did not earn; the
+  report stays within its budgets; the codec's entry total stays at or below 128.
+- `SensorScaleTest`: a sweep of the Cosco costs no more than a sweep of a 514-component hull.
+
+---
+
+## 5. ENGAGE ALL, PURSUE and return fire
+
+These automations press the same keys and read the same seats. Once 3 and 4 exist, they use them as a crew would.
+
+### 5.1 It lays its guns on one place
+
+- **Phase 1 alone fixes the owner's case.** ENGAGE ALL designates with `CENTRE`, and a big target gets an automatic
+  `AREA` (3.3). Its circling Endeavour then keeps hitting one skin patch per face.
+- **It counts what lands.** From its own seat's fire results (`FireResultLedger`), it counts hits on the laid point.
+  When ten volleys in a row return MISS or bounce with nothing cut, it moves the aim to the next region on the same
+  face, and says so in `inspect combat` and its decision log. This is ADR-0087's named follow-up.
+
+### 5.2 It aims at what ends the fight
+
+ADR-0121 says what ends a fight: losing every core weapon, every drive, or all power. A target that is not yet out of
+the fight is aimed at by the first of these the automation's seats are entitled to, in this order:
+
+1. `SYSTEM(WEAPONS)`, when the target is HOSTILE or holds a guiding lock on her (it can hurt her);
+2. `SYSTEM(PROPULSION)`, when it is running (moving away);
+3. `SYSTEM(POWER)`;
+4. otherwise `AREA`, which is 5.1.
+
+- **A third seat.** For 2 and 3 to work it needs Science's entitlement. ENGAGE ALL already seats Tactical and Helm
+  (ADR-0087 D1). It also takes the ship's Science console as a server seat when the console is empty, with the same
+  lease and yield rules: any crew member who sits there or presses a control takes it back (ADR-0100). That seat marks
+  for its Tactical seat (3.4). A ship with no Science console, or one with a crew member at it, keeps aiming at weapons
+  and weak points.
+- **Pointing the survey array.** While the target is not analysed, its Helm seat flies the doctrine aspect that puts
+  the target in the survey array's cone, when the ship has one, and returns to the weapon aspect once the region it
+  needs is analysed. This is an ordinary `nav.set_autopilot` order with an aspect (ADR-0087 D6).
+- **What it shows.** The console line gains the aim: `ENGAGE ALL: engaging at 230 m · aim WEAPONS (port) · 2 done`.
+  `inspect combat` prints the aim, the laid points and their hit counts, and why the aim last moved.
+- **PURSUE & DESTROY** uses the aim the pressing seat set on its designation, if any, and otherwise the same order.
+  **Return fire** stays at `CENTRE`/`AREA` on its attacker. It is the automation that answers a shooter quickly, and it
+  does not seat Science.
+
+### 5.3 Circling or holding a bearing
+
+Circling (ADR-0093 D2) is what the owner asked for, and it stays the default. Phase 1 makes circling work against the
+Cosco by holding the aim in her frame. A circling attacker still re-lays its aim when it passes behind a face, and it
+still drags one shield face's load onto the next. Holding a bearing on the attack face would breach her faster.
+Whether ENGAGE ALL should hold a bearing against a target that is not firing on her is question Q4 in section 9. The
+plan builds Phase 1 with circling unchanged, measures both in Phase 0's harness, and gives the owner the numbers.
+
+### 5.4 Tests (Phase 4)
+
+- `EngageAllIntegrationTest`: against a fixture with a plant, a weapon and a thruster in different regions, ENGAGE ALL
+  with a Science console mission-kills it (`ShipCombatStatus.MISSION_KILLED`) without ever cutting a cell outside the
+  aimed system's region; without a Science console it aims at weapons only; a crew member sitting at Science takes the
+  seat back.
+- `CoscoDuelIntegrationTest`: the five-minute duel of 3.7, recording which capability the Cosco lost first.
+- Every existing ENGAGE ALL, PURSUE, return-fire and fleet case passes unchanged against small hulls.
+
+---
+
+## 6. Sensors
+
+### 6.1 What exists, and what each sees
+
+| Instrument | Where | Sees | Best tier | Notes |
+|---|---|---|---|---|
+| Search array (`sensor/search_array`) | component, all five classes | 1,200 m (standard) over a 240° cone; fast revisit | BETTER | never an analysis; light ×0.6 range and one tier shallower; capital ×1.5; supercapital 3,600 m; strategic 7,200 m |
+| Survey array (`sensor/survey_array`) | component, same classes | 3,200 m over 70°; slow, hot | DEEP | the only analysis instrument; supercapital 9,600 m, strategic 19,200 m |
+| Modes (both) | `SensorMode` | PASSIVE / ACTIVE / FOCUSED trade range, arc, quality, revisit, analysis time and heat | per mode ceiling | set per array by Science |
+| Transporter scan | transporter installation (ADR-0155) | life signs, crew count, tracks in disclosed compartments, interior near the observed face | DEEP + transporter lock | role TRANSPORTER; plus recon and crew-visit disclosure |
+| Naked eye | each player's sky (ADR-0109) | space objects by direction and apparent size, to 20 km; vessels within the naked-eye range | none (not a contact) | "beyond the naked-eye range detection belongs to the sensor system" |
+| Charts | per ship (ADR-0169) | systems and bodies, surveyed by being in a system or within 60 km of a body | (its own) | not sensor contacts |
+
+What the tiers disclose is ADR-0031's matrix: at `BASIC`, presence, a bearing sector, a range band, a size band and the
+motion state; at `BETTER`, the estimated position and velocity (banded), IFF, shield presence and strength band,
+weapon and engine presence, weapon class, engine output band, the hull silhouette, combat status and life-sign
+presence; at `DEEP`, exact estimates, plus role-gated facts: for Science the shield frequency and face charges, the
+subsystem inventory, health and cells, reactor output, power topology, crew count and life-sign regions; for Tactical
+the weapon mount cells and structural weak points. `HULL_INTEGRITY_BAND`, `CARGO_MANIFEST` and `INTERNAL_LAYOUT` have
+no contributor and disclose nothing.
+
+### 6.2 Rules every new sensor must follow
+
+- It is a registered component type found through `SensorTypes.SENSOR_ARRAY`'s one capability, so the sweep costs per
+  installed array (ADR-0039 D1). It is built in the classes `SensorArrayTuning.inClass` already defines.
+- Its whole behaviour is a `SensorArrayTuning` row and the existing `SensorMode` table: range, arc, best tier,
+  revisit, targets, heat, cooling and draw. Every mode of it must pass `SensorSweepTest`'s sustainability invariant.
+- It is a `NORMAL`-band continuous load and goes blind when unserved, damaged, destroyed or saturated (ADR-0039 D1,
+  D11).
+- It earns a tier through `ScanProgression`, as each array does, per array, never by summing signal (D3). Confidence
+  stays a function of tier.
+- It passes through `SpoofOverlay` and jamming (ADR-0040/0041), and it does not see a cloaked ship (ADR-0148).
+- Anything it reveals is an existing field, or a new matrix row with a contributor. Nothing reaches a client any
+  other way.
+
+### 6.3 Sensors that could be added
+
+Each is optional and its own issue. They are ordered by how much they help the problems above.
+
+1. **Fire-control array** (`sensor/fire_control_array`). Narrow (20°), short (standard 800 m), fast revisit, best tier
+   `BETTER`, cool. It sees nothing the search array does not. It earns a smaller position uncertainty and a higher lock
+   quality on the contact in its cone, through `ScanProgression`'s quality term. That is a tuning row, not a new rule.
+   Its point: ADR-0087 found small targets missed because the search array's estimate was ±2 m. A ship that fits one
+   hits a small target more often. Science sets its mode, as for every array. Whether Tactical should set it instead, because it serves the guns,
+   is decided in its own issue: `sensor.set_mode` is a SENSORS command today, and changing that is a rule change.
+2. **Structural scanner** (`sensor/structural_scanner`). Narrow (30°), very short (standard 400 m), slow and very hot.
+   Best tier `DEEP`. In a regional analysis (4.2) its region resolves twice the entries of a survey array, and its
+   interior reach extends ADR-0155 3's interior-disclosure depths (6/10/16 blocks by grade) to the scanner's own grade
+   depths. That is the same rule with a second instrument, and it still never sees past a polarized section
+   (ADR-0148). It is what a crew fits to take a capital ship apart system by system.
+3. **Passive emission array** (`sensor/emission_array`). Always PASSIVE (its mode table allows no other), 360°, long
+   (standard 4,000 m), best tier `BASIC`. It is driven only by `ShipEmissionSource`'s emission gain: a ship running
+   hot, firing, scanning actively or with shields up is heard further, and a cold, dark ship is not heard at all. It
+   gives a bearing sector, range band and motion state, nothing more, and never sees a cloaked ship. Its point: the
+   picture beyond the search array's 1,200 m, at the price of knowing nothing about what it hears.
+4. **Astrometric array** (`sensor/astrometric_array`). See section 8: it extends what a ship surveys and detects in
+   space. Against ships it is a search array with a tenth of the targets.
+
+Not proposed: a sensor that sees through cloaks (ADR-0148 says a cloaked ship is not a contact), and a sensor that
+discloses `INTERNAL_LAYOUT` other than through ADR-0155's rule.
+
+### 6.4 Tests for each new sensor
+
+Its tuning row in `SensorSweepTest` (every mode sustainable); `ScanProgressionTest` for its ceiling;
+`SensorPayloadSecrecyTest` for every role; its block, model, lang key and texture in `ClientAssetCompletenessTest`; its
+power band in `PowerAllocationSystem`'s tests; and an in-process sweep showing it earns exactly what its row allows.
+
+---
+
+## 7. The target hologram on a big ship
+
+### 7.1 What it is today
+
+The Target page draws the contact's disclosed shell, `HULL_SILHOUETTE`: at most 16 cells along the longest side at
+`BETTER`, 32 at `DEEP` (ADR-0134). On the Cosco a `DEEP` cell is about 16 blocks: the saucer, neck, secondary hull and
+nacelles are recognisable, and nothing smaller is. The shell carries no scale, no position and no orientation, so it
+turns slowly on the glass (ADR-0134 D6). Weak points, mounts and subsystems are counted but not placed, because their
+cells are in the target's block frame and the shell's placement over them is not disclosed (ADR-0135 Amendment 1).
+
+The transporter already draws hostile contacts more finely (ADR-0152 Amendment 19, ADR-0154). Its appearance shell is
+up to 64 cells at `BETTER` and one block a cell (up to 256 a side, at most four million cells) at `DEEP`, with an
+origin. It is chunked at 16 KiB, paced at one chunk a tick, and shown with the ship's attitude at `DEEP` while a lock
+holds. It is sent to a seated Transporter operator only.
+
+### 7.2 The plan: one shell service, two consumers
+
+- **Use the appearance shell for capital hulls on Tactical and Science.** For a contact whose size band is above the
+  3.3 threshold, the Target page, the Science SCAN page and the Battlespace's designated contact use the appearance
+  shell geometry instead of the 32-cell silhouette. It is built by the same `AppearanceShellService` within its own
+  budget (16 sections a tick, 8 hulls). It is sent on `voidcraft:hull_appearance` to the seat that designated the
+  contact, at the tier that seat earned, with materials reduced to the coarse class (hull, armour, glass, light,
+  engine) for a Tactical or Science seat. Its exterior-only flood fill is unchanged. Small hulls keep the silhouette.
+  This widens who receives an existing channel. It is question Q2 in section 9.
+- **Where things are on it.** The appearance shell's origin is in the target's block frame (ADR-0154 already lets it
+  carry scale at `DEEP`). With it, the page can place, from facts the seat already holds: its mounts and weak points
+  (Tactical), its subsystem map entries (Science, 4.4), the six regions with their analysis age (4.5), the laid aim
+  points with their hit counts (3.6), and the impact flashes of its own shots. Those flashes are drawn from the
+  authoritative beam endpoints every client already draws in the world, so they disclose nothing new.
+- **Orientation.** At `DEEP` while this seat's fire-control lock on the contact is `LOCKED`, the hologram turns as the
+  target does, by the same pure rule the transporter uses (`ContactAppearance`). This is issue #507's first item. #507
+  also requires a decoy's orientation to be modelled so that it is not a tell. That work is part of this phase, not
+  skipped.
+- **Interior.** Nothing inside is drawn except compartments disclosed under ADR-0155 3 (the structural scanner of 6.3
+  extends that rule). A cutaway view shows only those.
+
+### 7.3 Drawing a million-block ship
+
+- **Level of detail.** The client meshes the shell greedily (ADR-0154 5's technique), with LOD 0/1/2 by on-screen size.
+  At the Target page's size the Cosco is drawn at LOD 1 or 2. Zooming into a region switches that region to LOD 0.
+- **Zoom and pick.** Wheel to zoom, drag to orbit, as the holotank does (ADR-0135 B2). A double click on a region
+  frames it and selects it as the `AREA` aim (3.6).
+- **Budgets.** Measured, not assumed: the server's section-read cost and time-to-shell on the Cosco and the Tempest
+  (#507's third item), the shell's bytes on the wire, the client mesh memory against ADR-0154 6's 96 MiB cache, and
+  the Target page's frame time p95 against its 2.0 ms focused-view target. Recorded in ADR-0134 and
+  `voidcraft-budgets.txt`.
+
+### 7.4 Tests (Phase 5)
+
+`AppearanceShellServiceTest` for a Tactical seat's reduced materials; `HullSilhouettePipelineTest`'s rules (sent only
+from a scan that started after the contact became a subject and finished before it was last seen) for the new
+consumer; `ContactAppearanceTest` with a Tactical lock; the statistical decoy test #507 asks for; a real-client capture
+(`verification/tactical-holo/`) of the Cosco's Target page at BETTER, DEEP and DEEP with a lock, regions shaded and an
+aim point laid, with an automated interior-pixel check as ADR-0154 requires.
+
+---
+
+## 8. Scanning in space
+
+### 8.1 What exists
+
+- **Ships** in space are sensor contacts like ships anywhere: the sweep reads `ShipDirectory`.
+- **Space content** (asteroids, fields, stations, derelicts, wrecks, vessels) is told to each player by the naked-eye
+  sky: a direction, an apparent size, a kind and a look, never a coordinate (ADR-0109). Beyond the naked-eye range,
+  ADR-0109 leaves detection to the sensor system, which does not do it yet: `SensorWorldView.candidatesNear` returns
+  ships only.
+- **Hidden anomalies** (the ion current) are discovered by each player for themselves, by entering the field.
+- **Charts** are surveyed by being in a system or within 60 km of a body (ADR-0169).
+- **The environment** sample (stellar heat and dose) is shown on Science while an array works (ENV-F9).
+
+### 8.2 The plan
+
+- **A ship's survey log, beside her charts.** Space objects are not ships and have no crew of their own to be hostile.
+  So they are not seat contacts. They are the ship's own knowledge, like her charts (ADR-0169): one `SpaceSurveyLog`
+  per ship, saved with the world beside `navigation.dat`, read by every officer aboard.
+- **What fills it.** Once a second (the charts' cadence), with a bounded budget, each of her working arrays is checked
+  against the space content index for objects inside its range and cone: search arrays detect, survey arrays (and the
+  astrometric array) survey. Signal follows `ScanProgression`'s range and arc falloff, with the object's apparent size
+  in place of a hull's emission gain. Nothing is pre-computed for objects no ship is near: the content index is already
+  spatial (ADR-0109's region cells).
+- **What it says.**
+  - **Detected:** kind (rock, field, station, derelict, vessel) and a position banded like a `BETTER` estimate.
+  - **Surveyed:** exact position, size, and for a station or derelict, whether it is realized and whether it shows
+    power or life signs. Life signs come from the same `OccupancyPort` ADR-0155 uses, so a derelict with a boarder in it
+    reads as occupied.
+  - Loot, block contents and interiors are never told. A player finds those by going there.
+- **On the star map and the Helm.** Surveyed objects appear on the Helm's NAV map and as navigation targets
+  (`nav.set_target`), and as transporter destinations where ADR-0152 Amendment 22 already allows stations and
+  derelicts. A vessel bound to a ship is a ship and stays a sensor contact.
+- **Planets and systems.** The astrometric array (6.3, 4) raises the ship's chart survey range (ADR-0169's 60 km) by
+  its class, so a ship can survey a body without flying to it. Charts are still planned only on the server, from the
+  ship's own charts.
+- **Anomalies.** Under ADR-0109 a hidden anomaly is discovered by each player by entering it. A sensor that found one
+  first would change that rule, so this plan does not. It is question Q5.
+- **Science UI:** a SURVEY tab listing the log by range and kind, each row with its state (detected, surveyed, age) and
+  a SET AS NAV TARGET key for the Helm. Lumen: one read tool, `sensors_survey_log`, showing what the tab shows.
+
+### 8.3 Tests (Phase 7)
+
+`SpaceSurveyLogTest` (detected and surveyed by the rules above, bounded per second, saved and restored, a newer file
+left byte for byte as every other store does); `SpaceSurveyPayloadSecrecyTest` (no loot, no block contents, no
+undiscovered anomaly); a live run on `scripts/space-content-smoke.sh`'s fixture, flying an Endeavour past the Cradle
+Field with Science open.
+
+---
+
+## 9. Owner decisions
+
+Each of these would change a rule the owner or an accepted record set. The plan builds none of them until the owner
+answers. The default in each is what the plan does without an answer.
+
+| # | Question | Default without an answer | Record it would amend |
+|---|---|---|---|
+| Q1 | Should a Tactical seat by itself see and aim at power, shields and engines (a new WEAPONS-gated field)? | No. Tactical gets weapons, weak points, areas and Science's mark (3.4). | ADR-0039 D7, ADR-0031's matrix |
+| Q2 | May Tactical and Science seats receive the transporter's appearance shell for capital contacts, with materials reduced to five coarse classes? | No. Capital contacts keep the 32-cell silhouette, and the markers of 7.2 are drawn on it. | ADR-0152 Amendment 19 (who receives `hull_appearance`), ADR-0134 D2 (no scale) |
+| Q3 | Should the Target page turn the hologram with the target at DEEP while a lock holds, as the transporter does? | Yes, but only once #507's decoy-orientation work is done. | ADR-0134 D6 |
+| Q4 | Against a target that is not firing on her, should ENGAGE ALL hold a bearing on the attack face instead of circling? | No. She circles, as ADR-0093 decided. Phase 0 measures both and reports. | ADR-0093 D2 |
+| Q5 | May a ship's sensors detect a hidden anomaly before a player enters it, and if so, for the ship or only for each player? | No. Anomalies stay per-player discoveries. | ADR-0109 slice 3 |
+| Q6 | May ENGAGE ALL take an empty Science console as a third server seat? | Yes. It follows the same yield rules as its other two seats. | ADR-0087 D1 (a third seat beside the two) |
+
+---
+
+## 10. Phases
+
+Each phase is one issue and one pull request, in order. Each is shippable alone.
+
+| Phase | What | Depends on | Changes a rule? |
+|---|---|---|---|
+| **0** | **Measure the problem.** Extend `CoscoDuelIntegrationTest` and `verification/duel/` to record, for an Endeavour on ENGAGE ALL against an uncrewed Cosco (shields up and down, five minutes): distinct cells struck, hits per cell, cells destroyed by material, components damaged, which shield faces drained, and the doctrine aspect. Do the same with the aim held fixed by hand. This is the before half of every later claim. | — | no |
+| **1** | **Hold the aim in the target's frame** (3.3) and the automatic `AREA` for big hulls, with ENGAGE ALL's re-lay on misses (5.1). The Cosco case is fixed here. | 0 | no |
+| **2** | **`AimSpec` and the Tactical and Science UI** (3.1, 3.2, 3.4, 3.5, 3.6): areas, mounts, weak points, subsystems, Science's mark, guided rounds, Lumen. | 1 | no (Q1 is separate) |
+| **3** | **Regional analysis of big hulls** (4.2–4.5): the survey index, `POWER_PLANT`/`POWER_STORAGE`, the map channel, the SCAN page. | 2 | no |
+| **4** | **ENGAGE ALL aims at what ends the fight** (5.2), with the Science seat if Q6 is accepted. | 3 | Q6 |
+| **5** | **Capital holograms** (7): markers and regions on the silhouette (default), the appearance shell if Q2 is accepted, orientation if Q3 is, the #507 measurements. | 3 | Q2, Q3 |
+| **6** | **New sensors** (6.3), one issue each: fire-control array, structural scanner, emission array. | 3 for the structural scanner, none for the others | no |
+| **7** | **Scanning in space** (8) and the astrometric array. | — | Q5 only if accepted |
+
+### Verification for every phase
+
+The baseline set in `AGENTS.md`: `./gradlew build` (with `checkFormat`, both architecture gates and
+`ClientAssetCompletenessTest` for new blocks), `./gradlew capitalScenarioTest` for anything that touches the Cosco or
+the Tempest, `scripts/dedicated-server-smoke.sh`, and the phase's own tests above. A live check for phases 1, 2 and 4
+uses `verification/duel/` and `verification/tactical-holo/capture.sh`. Phase 5 adds the real-client hologram capture,
+and phase 7 adds the space-content smoke. Every phase also gets an independent review by a separate agent context with
+its own brief, per `AGENTS.md`.
+
+Nothing here touches the operating system's files, processes or sockets, so the Windows rule does not add steps. The
+new stores (`SpaceSurveyLog`) use the existing durable-file pattern that every other store uses, with its Windows test.
+
+### Documentation each phase updates
+
+`docs/tactical-console.md` (aim keys, Target page), the Science console's section of the same doc and
+`docs/command-experience.md`, `docs/lumen.md` (tools), `docs/dev-commands.md` (`inspect combat`'s aim lines; a new
+`/voidcraftdev inspect scan <ship> <contact>` read of the regional analysis, permissioned like `inspect lock` because it
+names a target), an ADR for each phase that makes a decision (Phases 1, 2, 3, 5 and 7 at least), `AGENTS.md`'s
+developer-tooling pointers, and `README.md` and `VISION.md` where a phase changes what they claim.
+
+---
+
+## 11. Performance and authority
+
+- **Server work** is bounded per phase. Phase 1 adds one target-local point per face per designation and no block
+  reads. Phase 3 adds one incremental index per ship, maintained from component commit events, and one bucket read per
+  deep scan. The sweep's existing budgets (`SensorSweepBudget`) are unchanged. Phase 5 uses the shell service's
+  existing budget. Phase 7 checks each ship's arrays against the content index once a second, under a per-tick cap.
+- **Network:** the map channel at most 2 KiB a second per observer; shells within ADR-0154's pacing; nothing new in the
+  per-tick Science report beyond one existence entry.
+- **Authority:** every aim is resolved on the server from the seat's own knowledge. The client sends a region number,
+  an index or a class, and the server validates it. No client ever holds another ship's component identity, true pose
+  or block contents.
+- **Multiplayer:** two Tactical seats on one ship each keep their own aim. Science's mark is visible to every Tactical
+  seat on her ship. Nothing reaches another ship's crew.
