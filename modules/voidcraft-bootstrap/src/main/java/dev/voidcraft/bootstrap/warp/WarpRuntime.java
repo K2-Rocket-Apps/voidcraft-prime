@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.warp;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.bootstrap.engine.EngineShipIds;
 import dev.voidcraft.bootstrap.engine.ShipMoves;
+import dev.voidcraft.bootstrap.planet.PlanetRuntime;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -172,6 +173,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Whose gravity holds a player, and where on her deck; nobody's until the gravity hook is composed. */
     private Function<ServerPlayer, Optional<WarpCrew.Footing>> footings = player -> Optional.empty();
+
+    /** Keeps a player who has just come back where they were put aboard, until their client says where they stand. */
+    private PlanetRuntime.CrewPlaced crewReturned = (player, ship, feet) -> { };
 
     /** What the runtime reads from the other systems; every one is committed state. */
     public record Sources(
@@ -440,6 +444,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public void useFootings(Function<ServerPlayer, Optional<WarpCrew.Footing>> holding) {
         this.footings = Objects.requireNonNull(holding, "holding");
+    }
+
+    /** @param returned keeps a player placed aboard as they log in with a ship that flies on (ADR-0079 Amendment 6) */
+    public void useCrewReturn(PlanetRuntime.CrewPlaced returned) {
+        this.crewReturned = Objects.requireNonNull(returned, "returned");
     }
 
     /**
@@ -2133,7 +2142,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
     }
 
-    private void placeRejoined() {
+    void placeRejoined() {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         for (Map.Entry<UUID, ShipKey> entry : List.copyOf(placeOnJoin.entrySet())) {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
