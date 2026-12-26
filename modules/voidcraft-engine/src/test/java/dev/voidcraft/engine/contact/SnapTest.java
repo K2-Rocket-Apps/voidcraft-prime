@@ -188,6 +188,21 @@ class SnapTest {
     }
 
     /**
+     * The two planes beside the post are loaded alike, and the first of them breaks. The rounding of a crash that was
+     * turned may not choose the other one.
+     */
+    @Test
+    void ofTwoPlanesThatAreAlikeTheFirstBreaks() {
+        Scene scene = onPost(33, 2, 80);
+        List<Change.Split> here = splits(CrashLab.run(scene));
+        for (int turn = 1; turn <= 12; turn++) {
+            List<Change.Split> there = splits(CrashLab.run(scene.turned(Turn.about(turn, 3 - turn, 2, 29 * turn))));
+            assertEquals(here.get(0).step(), there.get(0).step(), "turned the way " + turn);
+            assertEquals(here.get(0).cells(), there.get(0).cells(), "turned the way " + turn);
+        }
+    }
+
+    /**
      * One number in the config makes every plane dearer. It may not make them cheaper, or a landing could pay for one.
      */
     @Test
