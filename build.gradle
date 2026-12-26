@@ -644,6 +644,15 @@ tasks.register("testCheckCiVerification", Exec) {
 }
 tasks.named("check") { dependsOn tasks.named("testCheckCiVerification") }
 
+// The shield TNT check compares two pictures; one taken before the ship was drawn proves nothing (Issue #267).
+tasks.register("testShieldBoundaryVisual", Exec) {
+    group = "verification"
+    description = "Checks what the shield TNT check makes of finished, unfinished and unchanged pictures."
+    commandLine "python3", "-m", "unittest", "discover", "-s", "scripts", \
+            "-p", "test_shield_boundary_visual.py", "-v"
+}
+tasks.named("check") { dependsOn tasks.named("testShieldBoundaryVisual") }
+
 // The cloud session hook fires for every subagent; without its lock a dozen full builds ran at once.
 tasks.register("testSessionStartHook", Exec) {
     group = "verification"
