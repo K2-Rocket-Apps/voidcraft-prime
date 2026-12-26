@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.gravity;
 
 import dev.voidcraft.bootstrap.PeopleAboardWitness;
+import dev.voidcraft.client.gravity.ShipSpaceMotion;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -485,7 +486,12 @@ public final class CrewObstacleTour {
         Vector3d at = hull.yard(from);
         boolean there = false;
         for (int go = 0; go < 5 && !there; go++) {
-            command(client, String.format(Locale.ROOT, "tp @s %.2f %.2f %.2f 0 0", at.x, at.y + 0.01, at.z));
+            // The point of the world that has their eye where it is when they stand there. A /tp to her deck's own cell
+            // puts an upright player's feet there, which on a rolled ship leaves their eye beside or under the deck.
+            Vector3d to = rig.on(() -> ShipSpaceMotion.eye(hull.ship().getShipToWorld(),
+                    new Vector3d(at).add(0, 0.01, 0), client.player.getEyeHeight())
+                    .sub(0, client.player.getEyeHeight(), 0));
+            command(client, String.format(Locale.ROOT, "tp @s %.4f %.4f %.4f 0 0", to.x, to.y, to.z));
             for (int waited = 0; waited < 200; waited += 5) {
                 waitTicks(5);
                 if (CrewGravityClient.status().isPresent() && waited >= 10) {

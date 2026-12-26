@@ -499,7 +499,9 @@ public final class PeopleAboardWitness implements ModInitializer {
             for (int speed : List.of(0, 100)) {
                 on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d()));
                 waitTicks(5);
-                Crew runner = join("Runner");
+                // Somebody else for the runs without a field: who logged out held is kept at their place until their
+                // client answers, and the client of a runner no field holds never says it can listen.
+                Crew runner = join(held ? "Runner" : "Walker");
                 runner.board(hull, new Vector3d(0.5, 1, 0.5), held);
                 waitTicks(30);
                 on(() -> hull.place(hull.home, new Quaterniond(), new Vector3d(speed, 0, 0)));
@@ -668,6 +670,7 @@ public final class PeopleAboardWitness implements ModInitializer {
         Crew back = join("Sailor");
         double[] behind = new double[1];
         int[] loose = new int[1];
+        int[] untold = new int[1];
         for (int tick = 0; tick < 100; tick++) {
             if (tick == 40) {
                 on(() -> {
@@ -681,20 +684,23 @@ public final class PeopleAboardWitness implements ModInitializer {
                 });
             }
             waitTicks(1);
+            int now = tick;
             on(() -> {
                 Vector3d eyes = hull.ship().getWorldToShip().transformPosition(new Vector3d(back.player.getX(),
                         back.player.getEyeY(), back.player.getZ()));
                 behind[0] = Math.max(behind[0],
                         eyes.sub(0, back.player.getEyeHeight(), 0).distance(hull.yard(new Vector3d(left))));
-                loose[0] += gravity.holding(back.player.getUUID()).isEmpty() ? 1 : 0;
+                // Until it listens their client cannot be told; the server must keep them all the same.
+                loose[0] += gravity.held(back.player) ? 0 : 1;
+                untold[0] += now >= 40 && gravity.holding(back.player.getUUID()).isEmpty() ? 1 : 0;
                 return null;
             });
         }
         double flown = on(hull::speed);
         judge("15", "who-logs-in-while-she-flies-at-" + speed + "-stays-with-her",
-                behind[0] < 1 && loose[0] == 0 && flown > 0.8 * speed,
-                "%.2f blocks from their place at worst in 5 s, not held for %d ticks, she makes %.1f m/s", behind[0],
-                loose[0], flown);
+                behind[0] < 1 && loose[0] == 0 && untold[0] <= 2 && flown > 0.8 * speed,
+                "%.2f blocks from their place at worst in 5 s, not kept for %d ticks, not told for %d of the 60 their"
+                        + " client listened, she makes %.1f m/s", behind[0], loose[0], untold[0], flown);
         return back;
     }
 

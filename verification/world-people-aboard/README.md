@@ -60,6 +60,16 @@ After: `server` gives 52 passed, 0 failed, with develop's environment engine mer
 | 15 | After a second at 100 m/s the item is 95 blocks away and the dead player's 97; logged in 4,836 blocks from their place | 3.3 and 0.7 blocks; 0.00 blocks at worst in six |
 | 9 | Snow at `PREPARING`: quarantined, server stopped | Completes both ways; her blocks do not change from `FENCED` to `DESTINATION_READY`, and do again after |
 
+Run again on 2026-12-26 (a1c873f88, with develop merged once more and the logins under way added): 51 passed, 4 failed.
+All four were faults of the check. They are corrected since, and **the corrected check has not been run**:
+
+- `loose-sprint-costs-the-same`: 51.46 at rest and 296.91 at 100 m/s. The runner without a field was the one who had
+  just logged out held, so the server kept them at that place until their client answered, which this one never does.
+  Somebody else runs now.
+- `who-logs-in-while-she-flies-at-3`, `-30` and `-100`: 0.00 blocks from their place at worst, but "not held for 40
+  ticks". Those were the 40 ticks in which their client is not listening yet and cannot be told. The check now asks
+  whether the server keeps them, and counts from the moment their client listens.
+
 Two causes were found only by these runs. Snow laid before the fence moved her centre of mass, and the crossing was
 quarantined for that. Held crew were placed before Valkyrien Skies moved its ships, so the server had them 5.00 blocks
 behind her at 100 m/s.
@@ -67,6 +77,19 @@ behind her at 100 m/s.
 ## Results, client (2026-12-23, Linux, Xvfb, software rendering)
 
 After: `client` gives 10 passed, 0 failed. Before: 2 passed, 8 failed.
+
+Run again on 2026-12-26 (a1c873f88): the same 10 passed. The two after them could not be played: `hurt` and `cost`, "her
+gravity did not take the player". The check rolls her 75 degrees and then used `/tp` with a cell of her deck, which puts
+an upright player's feet there and their eye beside the deck, out of the field's reach. It names the point for the eye
+now; that has not been run.
+
+A separate rig, which is not kept here, played the same in a real client:
+
+- 2026-12-23 (b49e4a84c): one point of damage at rolls of 45, 60, 75 and 180 degrees and a pitch of 60. Held for 60 of
+  60 ticks each time, 0.04 blocks from their place at most. Magma, a berry bush, fire and a wither rose hurt them level,
+  at 30 degrees and upside down.
+- 2026-12-26 (a1c873f88): 14 logins aboard while she flies at 0 to 100 m/s, some of them turned, upside down or
+  spinning. Held in every look for nine seconds, and at their place in the last look every time.
 
 | Check | Before | After |
 |---|---|---|

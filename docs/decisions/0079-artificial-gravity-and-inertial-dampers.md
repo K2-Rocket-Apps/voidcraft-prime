@@ -434,7 +434,8 @@ from ships, or in a world without them, unless it says so.
   the place in her frame (`CrewReturns`): its copy flies with her, her field holds them, and once their client listens
   it is sent after her. The client keeps the place too until her transform and the blocks under it are there
   (`PlacedFeet`). The first report of their feet ends it, or 30 s without one, or 5 s of a field that does not reach
-  them.
+  them. A client that waits cannot move, so its wait ends after 30 s too, however often the server repeats the place:
+  once in a live run a ship's deck never came to a client that had lost her, and the player hung there for good.
   Until the client has said it loaded her, Valkyrien Skies answers each of its movement packets with a move back to
   where the packet before it had the player, which is where she was a round trip earlier. The place on her was read
   from that move, so each answer slid it aft, and at 30 m/s three of them put it off the deck. A move that answers a
