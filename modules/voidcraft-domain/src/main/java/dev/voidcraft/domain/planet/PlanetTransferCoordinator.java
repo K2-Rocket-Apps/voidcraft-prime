@@ -194,6 +194,12 @@ public final class PlanetTransferCoordinator {
         if (action == Action.FENCE) {
             if (cancelled && !recovering) { terminal(Outcome.CANCELLED); return; }
             var result = ports.fence(record.manifest(), recovering, tick);
+            if (!recovering && result.progress() == Progress.REFUSED && result.request().equals(request.id())
+                    && result.handle().ship().equals(handle.ship())) {
+                // Nothing is fenced yet and the native move has never been asked for: her owner is not in doubt, so
+                // this is an ordinary refusal. A recovery is different: what the last run did is not known.
+                cancelBeforeMove(result.fault(), tick); return;
+            }
             if (!result.request().equals(request.id()) || !result.handle().ship().equals(handle.ship())
                     || result.handle().epoch().value() < record.manifest().fenced().epoch().value()
                     || !recovering && result.handle().epoch().value() <= request.expected().epoch().value()
