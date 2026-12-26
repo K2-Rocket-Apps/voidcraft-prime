@@ -166,7 +166,7 @@
      "mean": 1200570025.0,
      "spread": 0.0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 19,
+     "fleet_freedom": 21,
      "tolerance": 1.0
     },
     "blocks": {
@@ -178,7 +178,7 @@
      "mean": 1180244.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 19,
+     "fleet_freedom": 21,
      "tolerance": 0.0
     },
     "answers_helm": {
@@ -190,7 +190,7 @@
      "mean": 1.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 19,
+     "fleet_freedom": 21,
      "tolerance": 0.0
     },
     "lifts_off": {
@@ -202,7 +202,7 @@
      "mean": 1.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 19,
+     "fleet_freedom": 21,
      "tolerance": 0.0
     },
     "keeps_level": {
@@ -214,7 +214,7 @@
      "mean": 0.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 20,
      "tolerance": 0.0
     },
     "engines": {
@@ -226,7 +226,7 @@
      "mean": 1082.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 20,
      "tolerance": 0.0
     },
     "up.acceleration": {
@@ -237,9 +237,9 @@
      ],
      "mean": 4.913666,
      "spread": 0.053783,
-     "fleet_scatter": 0.008604784,
-     "fleet_freedom": 18,
-     "tolerance": 0.234763
+     "fleet_scatter": 0.008383557,
+     "fleet_freedom": 20,
+     "tolerance": 0.22193
     },
     "up.speed": {
      "unit": "m/s",
@@ -261,9 +261,9 @@
      ],
      "mean": -0.013003,
      "spread": 0.009332,
-     "fleet_scatter": 0.012298449,
-     "fleet_freedom": 18,
-     "tolerance": 0.069996
+     "fleet_scatter": 0.012026396,
+     "fleet_freedom": 20,
+     "tolerance": 0.066499
     },
     "up.aside": {
      "unit": "deg",
@@ -273,9 +273,9 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.000528649,
-     "fleet_freedom": 17,
-     "tolerance": 0.012976
+     "fleet_scatter": 0.000554554,
+     "fleet_freedom": 19,
+     "tolerance": 0.013017
     },
     "up.rise": {
      "unit": "deg",
@@ -285,9 +285,9 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.122833617,
-     "fleet_freedom": 16,
-     "tolerance": 0.71594
+     "fleet_scatter": 0.11780041,
+     "fleet_freedom": 18,
+     "tolerance": 0.661294
     },
     "down.acceleration": {
      "unit": "m/s^2",
@@ -297,9 +297,9 @@
      ],
      "mean": 4.8587,
      "spread": 0.059432,
-     "fleet_scatter": 0.008594364,
-     "fleet_freedom": 15,
-     "tolerance": 0.248293
+     "fleet_scatter": 0.008608669,
+     "fleet_freedom": 16,
+     "tolerance": 0.242522
     },
     "down.speed": {
      "unit": "m/s",
@@ -309,9 +309,9 @@
      ],
      "mean": 9.176591,
      "spread": 0.003182,
-     "fleet_scatter": 0.009182841,
-     "fleet_freedom": 15,
-     "tolerance": 0.496866
+     "fleet_scatter": 0.00939834,
+     "fleet_freedom": 16,
+     "tolerance": 0.496659
     },
     "down.delay": {
      "unit": "s",
@@ -321,9 +321,9 @@
      ],
      "mean": -0.021561,
      "spread": 0.021647,
-     "fleet_scatter": 0.018430007,
-     "fleet_freedom": 18,
-     "tolerance": 0.103896
+     "fleet_scatter": 0.02096286,
+     "fleet_freedom": 20,
+     "tolerance": 0.114427
     },
     "down.aside": {
      "unit": "deg",
@@ -333,9 +333,9 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.000343214,
-     "fleet_freedom": 16,
-     "tolerance": 0.011972
+     "fleet_scatter": 0.000328808,
+     "fleet_freedom": 18,
+     "tolerance": 0.011818
     },
     "down.rise": {
      "unit": "deg",
@@ -345,9 +345,9 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.02463305,
-     "fleet_freedom": 18,
-     "tolerance": 0.146191
+     "fleet_scatter": 0.023630393,
+     "fleet_freedom": 20,
+     "tolerance": 0.136734
     },
     "port.acceleration": {
      "unit": "m/s^2",
@@ -357,9 +357,9 @@
      ],
      "mean": 1.469295,
      "spread": 0.007192,
-     "fleet_scatter": 0.002247128,
-     "fleet_freedom": 17,
-     "tolerance": 0.029631
+     "fleet_scatter": 0.002218725,
+     "fleet_freedom": 18,
+     "tolerance": 0.029117
     },
     "port.speed": {
      "unit": "m/s",
@@ -369,9 +369,9 @@
      ],
      "mean": 5.777632,
      "spread": 0.022419,
-     "fleet_scatter": 0.003260356,
-     "fleet_freedom": 18,
-     "tolerance": 0.105147
+     "fleet_scatter": 0.003746863,
+     "fleet_freedom": 20,
+     "tolerance": 0.117102
     },
     "port.delay": {
      "unit": "s",
@@ -381,9 +381,9 @@
      ],
      "mean": 0.061997,
      "spread": 0.0117,
-     "fleet_scatter": 0.013079799,
-     "fleet_freedom": 18,
-     "tolerance": 0.074315
+     "fleet_scatter": 0.013400123,
+     "fleet_freedom": 20,
+     "tolerance": 0.073867
     },
     "port.aside": {
      "unit": "deg",
@@ -393,9 +393,9 @@
      ],
      "mean": 0.012637,
      "spread": 0.024362,
-     "fleet_scatter": 0.024848339,
-     "fleet_freedom": 17,
-     "tolerance": 0.149894
+     "fleet_scatter": 0.028893856,
+     "fleet_freedom": 18,
+     "tolerance": 0.169748
     },
     "port.rise": {
      "unit": "deg",
@@ -405,9 +405,9 @@
      ],
      "mean": 0.009916,
      "spread": 4.1e-05,
-     "fleet_scatter": 0.003964301,
-     "fleet_freedom": 17,
-     "tolerance": 0.032319
+     "fleet_scatter": 0.003884346,
+     "fleet_freedom": 18,
+     "tolerance": 0.031476
     },
     "starboard.acceleration": {
      "unit": "m/s^2",
@@ -417,9 +417,9 @@
      ],
      "mean": 1.485848,
      "spread": 0.012906,
-     "fleet_scatter": 0.003688715,
-     "fleet_freedom": 17,
-     "tolerance": 0.052378
+     "fleet_scatter": 0.003709617,
+     "fleet_freedom": 18,
+     "tolerance": 0.051455
     },
     "starboard.speed": {
      "unit": "m/s",
@@ -429,7 +429,7 @@
      ],
      "mean": 5.8562,
      "spread": 0.043635,
-     "fleet_scatter": 0.003813833,
+     "fleet_scatter": 0.003389501,
      "fleet_freedom": 18,
      "tolerance": 0.171589
     },
@@ -441,9 +441,9 @@
      ],
      "mean": 0.068573,
      "spread": 0.000243,
-     "fleet_scatter": 0.01140326,
-     "fleet_freedom": 18,
-     "tolerance": 0.065046
+     "fleet_scatter": 0.011390335,
+     "fleet_freedom": 20,
+     "tolerance": 0.063088
     },
     "starboard.aside": {
      "unit": "deg",
@@ -453,9 +453,9 @@
      ],
      "mean": 0.003127,
      "spread": 0.027955,
-     "fleet_scatter": 0.023088195,
-     "fleet_freedom": 17,
-     "tolerance": 0.139985
+     "fleet_scatter": 0.025934843,
+     "fleet_freedom": 18,
+     "tolerance": 0.153388
     },
     "starboard.rise": {
      "unit": "deg",
@@ -477,9 +477,9 @@
      ],
      "mean": 2.597621,
      "spread": 0.010792,
-     "fleet_scatter": 0.0014788,
-     "fleet_freedom": 18,
-     "tolerance": 0.043191
+     "fleet_scatter": 0.001531468,
+     "fleet_freedom": 20,
+     "tolerance": 0.041927
     },
     "reverse.speed": {
      "unit": "m/s",
@@ -489,9 +489,9 @@
      ],
      "mean": 10.252026,
      "spread": 0.007246,
-     "fleet_scatter": 0.003703317,
-     "fleet_freedom": 18,
-     "tolerance": 0.210909
+     "fleet_scatter": 0.00362169,
+     "fleet_freedom": 20,
+     "tolerance": 0.200132
     },
     "reverse.delay": {
      "unit": "s",
@@ -501,9 +501,9 @@
      ],
      "mean": 0.059371,
      "spread": 0.005814,
-     "fleet_scatter": 0.010843931,
-     "fleet_freedom": 18,
-     "tolerance": 0.061954
+     "fleet_scatter": 0.010696043,
+     "fleet_freedom": 20,
+     "tolerance": 0.059365
     },
     "reverse.aside": {
      "unit": "deg",
@@ -513,9 +513,9 @@
      ],
      "mean": 0.035644,
      "spread": 0.020468,
-     "fleet_scatter": 0.017295954,
-     "fleet_freedom": 18,
-     "tolerance": 0.105626
+     "fleet_scatter": 0.017487577,
+     "fleet_freedom": 20,
+     "tolerance": 0.103789
     },
     "reverse.rise": {
      "unit": "deg",
@@ -537,9 +537,9 @@
      ],
      "mean": 4.064388,
      "spread": 0.001803,
-     "fleet_scatter": 0.004123457,
-     "fleet_freedom": 18,
-     "tolerance": 0.093659
+     "fleet_scatter": 0.004028574,
+     "fleet_freedom": 20,
+     "tolerance": 0.088815
     },
     "forward.speed": {
      "unit": "m/s",
@@ -549,9 +549,9 @@
      ],
      "mean": 32.400044,
      "spread": 0.122854,
-     "fleet_scatter": 0.001402105,
-     "fleet_freedom": 14,
-     "tolerance": 0.526352
+     "fleet_scatter": 0.001770772,
+     "fleet_freedom": 16,
+     "tolerance": 0.500258
     },
     "forward.delay": {
      "unit": "s",
@@ -561,9 +561,9 @@
      ],
      "mean": 0.063215,
      "spread": 0.011329,
-     "fleet_scatter": 0.014161608,
-     "fleet_freedom": 18,
-     "tolerance": 0.080297
+     "fleet_scatter": 0.014171476,
+     "fleet_freedom": 20,
+     "tolerance": 0.078004
     },
     "forward.aside": {
      "unit": "deg",
@@ -573,9 +573,9 @@
      ],
      "mean": -0.04763,
      "spread": 0.009645,
-     "fleet_scatter": 0.018723163,
-     "fleet_freedom": 15,
-     "tolerance": 0.120176
+     "fleet_scatter": 0.022440827,
+     "fleet_freedom": 18,
+     "tolerance": 0.134071
     },
     "forward.rise": {
      "unit": "deg",
@@ -585,9 +585,9 @@
      ],
      "mean": 0.008472,
      "spread": 0.016944,
-     "fleet_scatter": 0.013196172,
-     "fleet_freedom": 18,
-     "tolerance": 0.082959
+     "fleet_scatter": 0.013160379,
+     "fleet_freedom": 20,
+     "tolerance": 0.080581
     },
     "helm.delay": {
      "unit": "s",
@@ -597,9 +597,9 @@
      ],
      "mean": 0.042848,
      "spread": 0.000206,
-     "fleet_scatter": 0.004261924,
-     "fleet_freedom": 17,
-     "tolerance": 0.025994
+     "fleet_scatter": 0.004997756,
+     "fleet_freedom": 20,
+     "tolerance": 0.028804
     },
     "forward.acceleration_at_end": {
      "unit": "m/s^2",
@@ -609,9 +609,9 @@
      ],
      "mean": 4.118267,
      "spread": 0.088995,
-     "fleet_scatter": 0.014798294,
-     "fleet_freedom": 18,
-     "tolerance": 0.348921
+     "fleet_scatter": 0.009942346,
+     "fleet_freedom": 16,
+     "tolerance": 0.362661
     },
     "up.all_stop_deceleration": {
      "unit": "m/s^2",
@@ -621,9 +621,9 @@
      ],
      "mean": 2.167884,
      "spread": 0.001278,
-     "fleet_scatter": 0.040381167,
-     "fleet_freedom": 17,
-     "tolerance": 0.493854
+     "fleet_scatter": 0.040773151,
+     "fleet_freedom": 18,
+     "tolerance": 0.489698
     },
     "up.all_stop_time": {
      "unit": "s",
@@ -633,9 +633,9 @@
      ],
      "mean": 3.503669,
      "spread": 0.022894,
-     "fleet_scatter": 0.011628907,
-     "fleet_freedom": 17,
-     "tolerance": 0.246052
+     "fleet_scatter": 0.011522722,
+     "fleet_freedom": 18,
+     "tolerance": 0.239874
     },
     "up.all_stop_distance": {
      "unit": "m",
@@ -645,9 +645,9 @@
      ],
      "mean": 10.929615,
      "spread": 0.145896,
-     "fleet_scatter": 0.033748891,
-     "fleet_freedom": 17,
-     "tolerance": 2.09667
+     "fleet_scatter": 0.033604312,
+     "fleet_freedom": 18,
+     "tolerance": 2.050627
     },
     "up.all_stop_speed_left": {
      "unit": "m/s",
@@ -658,7 +658,7 @@
      "mean": 0.0,
      "spread": 0.0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 20,
      "tolerance": 0.001
     },
     "down.all_stop_deceleration": {
@@ -669,9 +669,9 @@
      ],
      "mean": 2.17016,
      "spread": 0.069971,
-     "fleet_scatter": 0.022759367,
-     "fleet_freedom": 18,
-     "tolerance": 0.274548
+     "fleet_scatter": 0.022764097,
+     "fleet_freedom": 20,
+     "tolerance": 0.266353
     },
     "down.all_stop_time": {
      "unit": "s",
@@ -681,9 +681,9 @@
      ],
      "mean": 3.478625,
      "spread": 0.004871,
-     "fleet_scatter": 0.007958814,
-     "fleet_freedom": 18,
-     "tolerance": 0.169735
+     "fleet_scatter": 0.007772399,
+     "fleet_freedom": 20,
+     "tolerance": 0.161672
     },
     "down.all_stop_distance": {
      "unit": "m",
@@ -693,9 +693,9 @@
      ],
      "mean": 11.029199,
      "spread": 0.018874,
-     "fleet_scatter": 0.019697127,
-     "fleet_freedom": 17,
-     "tolerance": 1.243066
+     "fleet_scatter": 0.024455316,
+     "fleet_freedom": 20,
+     "tolerance": 1.466565
     },
     "down.all_stop_speed_left": {
      "unit": "m/s",
@@ -705,9 +705,9 @@
      ],
      "mean": 0.002,
      "spread": 0.0,
-     "fleet_scatter": 0.00044395,
-     "fleet_freedom": 18,
-     "tolerance": 0.003455
+     "fleet_scatter": 0.000442237,
+     "fleet_freedom": 20,
+     "tolerance": 0.003372
     },
     "forward.all_stop_deceleration": {
      "unit": "m/s^2",
@@ -717,8 +717,8 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.006371998,
-     "fleet_freedom": 15,
+     "fleet_scatter": 0.006227638,
+     "fleet_freedom": 16,
      "tolerance": 0.001
     },
     "forward.all_stop_speed_left": {
@@ -741,9 +741,9 @@
      ],
      "mean": 2.598659,
      "spread": 0.006128,
-     "fleet_scatter": 0.008387683,
-     "fleet_freedom": 18,
-     "tolerance": 0.12151
+     "fleet_scatter": 0.008084664,
+     "fleet_freedom": 20,
+     "tolerance": 0.113676
     },
     "forward.emergency_stop_time": {
      "unit": "s",
@@ -753,9 +753,9 @@
      ],
      "mean": 6.770478,
      "spread": 0.135002,
-     "fleet_scatter": 0.010876883,
-     "fleet_freedom": 6,
-     "tolerance": 1.087358
+     "fleet_scatter": 0.030255998,
+     "fleet_freedom": 14,
+     "tolerance": 1.255482
     },
     "forward.emergency_stop_distance": {
      "unit": "m",
@@ -765,9 +765,9 @@
      ],
      "mean": 52.354667,
      "spread": 0.201209,
-     "fleet_scatter": 0.023327312,
-     "fleet_freedom": 12,
-     "tolerance": 7.9406
+     "fleet_scatter": 0.022080582,
+     "fleet_freedom": 14,
+     "tolerance": 7.01104
     },
     "forward.emergency_stop_speed_left": {
      "unit": "m/s",
@@ -777,9 +777,9 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.098671014,
-     "fleet_freedom": 18,
-     "tolerance": 0.546532
+     "fleet_scatter": 0.094641933,
+     "fleet_freedom": 20,
+     "tolerance": 0.50858
     },
     "forward.all_stop_drag": {
      "unit": "1/km",
@@ -801,9 +801,9 @@
      ],
      "mean": 0.005,
      "spread": 0.01,
-     "fleet_scatter": 0.008355443,
-     "fleet_freedom": 15,
-     "tolerance": 0.069167
+     "fleet_scatter": 0.004364358,
+     "fleet_freedom": 13,
+     "tolerance": 0.064152
     },
     "forward.all_stop_aside": {
      "unit": "m",
@@ -825,9 +825,9 @@
      ],
      "mean": 0.005,
      "spread": 0.01,
-     "fleet_scatter": 0.006335302,
-     "fleet_freedom": 15,
-     "tolerance": 0.061609
+     "fleet_scatter": 0.005669467,
+     "fleet_freedom": 14,
+     "tolerance": 0.062762
     },
     "forward.emergency_stop_aside": {
      "unit": "m",
@@ -837,9 +837,9 @@
      ],
      "mean": -0.033616,
      "spread": 0.027924,
-     "fleet_scatter": 0.120281911,
-     "fleet_freedom": 15,
-     "tolerance": 0.727793
+     "fleet_scatter": 0.12928366,
+     "fleet_freedom": 17,
+     "tolerance": 0.747858
     },
     "hover.drift": {
      "unit": "m",
@@ -849,9 +849,9 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.005728474,
-     "fleet_freedom": 18,
-     "tolerance": 0.051672
+     "fleet_scatter": 0.006058169,
+     "fleet_freedom": 20,
+     "tolerance": 0.052491
     },
     "hover.speed": {
      "unit": "m/s",
@@ -861,9 +861,9 @@
      ],
      "mean": 0.0,
      "spread": 0.0,
-     "fleet_scatter": 0.001397001,
-     "fleet_freedom": 18,
-     "tolerance": 0.008724
+     "fleet_scatter": 0.001461103,
+     "fleet_freedom": 20,
+     "tolerance": 0.008836
     },
     "hover.lean": {
      "unit": "deg",
@@ -874,7 +874,7 @@
      "mean": 0.0,
      "spread": 0.0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 20,
      "tolerance": 0.01
     },
     "hover.turning": {
@@ -886,7 +886,7 @@
      "mean": 0.0,
      "spread": 0.0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 20,
      "tolerance": 0.00573
     },
     "yaw_left.rate": {
@@ -897,9 +897,9 @@
      ],
      "mean": 2.79994,
      "spread": 0.005729,
-     "fleet_scatter": 0.001769744,
-     "fleet_freedom": 18,
-     "tolerance": 0.033126
+     "fleet_scatter": 0.001704881,
+     "fleet_freedom": 20,
+     "tolerance": 0.031331
     },
     "yaw_left.time_to_rate": {
      "unit": "s",
@@ -909,9 +909,9 @@
      ],
      "mean": 4.962232,
      "spread": 0.002304,
-     "fleet_scatter": 0.008873612,
-     "fleet_freedom": 17,
-     "tolerance": 0.264569
+     "fleet_scatter": 0.011064383,
+     "fleet_freedom": 20,
+     "tolerance": 0.311126
     },
     "yaw_left.moved": {
      "unit": "m",
@@ -921,9 +921,9 @@
      ],
      "mean": 0.994705,
      "spread": 0.015164,
-     "fleet_scatter": 0.006732861,
-     "fleet_freedom": 18,
-     "tolerance": 0.079283
+     "fleet_scatter": 0.006569768,
+     "fleet_freedom": 20,
+     "tolerance": 0.077507
     },
     "yaw_left.all_stop_lean": {
      "unit": "deg",
@@ -934,8 +934,8 @@
      "mean": 0.045,
      "spread": 0.01,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
-     "tolerance": 0.049094
+     "fleet_freedom": 20,
+     "tolerance": 0.047923
     },
     "yaw_left.all_stop_rate": {
      "unit": "deg/s",
@@ -945,9 +945,9 @@
      ],
      "mean": 0.407026,
      "spread": 0.024034,
-     "fleet_scatter": 0.004828824,
-     "fleet_freedom": 18,
-     "tolerance": 0.099689
+     "fleet_scatter": 0.00468453,
+     "fleet_freedom": 20,
+     "tolerance": 0.096874
     },
     "yaw_right.rate": {
      "unit": "deg/s",
@@ -957,9 +957,9 @@
      ],
      "mean": 2.551572,
      "spread": 0.019098,
-     "fleet_scatter": 0.001736605,
-     "fleet_freedom": 18,
-     "tolerance": 0.080392
+     "fleet_scatter": 0.001673363,
+     "fleet_freedom": 20,
+     "tolerance": 0.078155
     },
     "yaw_right.time_to_rate": {
      "unit": "s",
@@ -969,9 +969,9 @@
      ],
      "mean": 5.072778,
      "spread": 0.027778,
-     "fleet_scatter": 0.012025635,
-     "fleet_freedom": 18,
-     "tolerance": 0.353942
+     "fleet_scatter": 0.012559332,
+     "fleet_freedom": 20,
+     "tolerance": 0.358357
     },
     "yaw_right.moved": {
      "unit": "m",
@@ -981,9 +981,9 @@
      ],
      "mean": 1.104624,
      "spread": 0.012682,
-     "fleet_scatter": 0.005530964,
-     "fleet_freedom": 18,
-     "tolerance": 0.06958
+     "fleet_scatter": 0.00468474,
+     "fleet_freedom": 19,
+     "tolerance": 0.068789
     },
     "yaw_right.all_stop_lean": {
      "unit": "deg",
@@ -994,8 +994,8 @@
      "mean": 0.055,
      "spread": 0.01,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
-     "tolerance": 0.049094
+     "fleet_freedom": 20,
+     "tolerance": 0.047923
     },
     "yaw_right.all_stop_rate": {
      "unit": "deg/s",
@@ -1005,9 +1005,9 @@
      ],
      "mean": 0.178399,
      "spread": 0.00138,
-     "fleet_scatter": 0.003755431,
-     "fleet_freedom": 17,
-     "tolerance": 0.026872
+     "fleet_scatter": 0.003662345,
+     "fleet_freedom": 19,
+     "tolerance": 0.025655
     },
     "pitch_up.rate": {
      "unit": "deg/s",
@@ -1017,9 +1017,9 @@
      ],
      "mean": 10.880468,
      "spread": 0.045837,
-     "fleet_scatter": 0.012674715,
-     "fleet_freedom": 18,
-     "tolerance": 0.768188
+     "fleet_scatter": 0.012542429,
+     "fleet_freedom": 20,
+     "tolerance": 0.737626
     },
     "pitch_up.time_to_rate": {
      "unit": "s",
@@ -1029,9 +1029,9 @@
      ],
      "mean": 1.745582,
      "spread": 0.025192,
-     "fleet_scatter": 0.033936029,
-     "fleet_freedom": 18,
-     "tolerance": 0.344182
+     "fleet_scatter": 0.032666794,
+     "fleet_freedom": 20,
+     "tolerance": 0.322488
     },
     "pitch_up.held_angle": {
      "unit": "deg",
@@ -1041,9 +1041,9 @@
      ],
      "mean": 25.535,
      "spread": 0.097272,
-     "fleet_scatter": 0.004404189,
-     "fleet_freedom": 18,
-     "tolerance": 0.631773
+     "fleet_scatter": 0.004254772,
+     "fleet_freedom": 20,
+     "tolerance": 0.592684
     },
     "pitch_up.all_stop_lean": {
      "unit": "deg",
@@ -1053,9 +1053,9 @@
      ],
      "mean": 5.05,
      "spread": 0.0,
-     "fleet_scatter": 0.080167236,
-     "fleet_freedom": 18,
-     "tolerance": 0.453228
+     "fleet_scatter": 0.08102141,
+     "fleet_freedom": 20,
+     "tolerance": 0.444531
     },
     "pitch_up.all_stop_rate": {
      "unit": "deg/s",
@@ -1065,9 +1065,9 @@
      ],
      "mean": 3.563807,
      "spread": 0.011459,
-     "fleet_scatter": 0.084299152,
-     "fleet_freedom": 18,
-     "tolerance": 0.471802
+     "fleet_scatter": 0.083374534,
+     "fleet_freedom": 20,
+     "tolerance": 0.45288
     },
     "pitch_down.rate": {
      "unit": "deg/s",
@@ -1077,9 +1077,9 @@
      ],
      "mean": 10.459345,
      "spread": 0.040107,
-     "fleet_scatter": 0.019432358,
-     "fleet_freedom": 18,
-     "tolerance": 1.129455
+     "fleet_scatter": 0.01957651,
+     "fleet_freedom": 20,
+     "tolerance": 1.103876
     },
     "pitch_down.time_to_rate": {
      "unit": "s",
@@ -1089,9 +1089,9 @@
      ],
      "mean": 1.986705,
      "spread": 0.002458,
-     "fleet_scatter": 0.022054447,
-     "fleet_freedom": 18,
-     "tolerance": 0.258914
+     "fleet_scatter": 0.022009678,
+     "fleet_freedom": 20,
+     "tolerance": 0.25118
     },
     "pitch_down.held_angle": {
      "unit": "deg",
@@ -1101,9 +1101,9 @@
      ],
      "mean": 23.884432,
      "spread": 0.083864,
-     "fleet_scatter": 0.004444281,
-     "fleet_freedom": 18,
-     "tolerance": 0.596876
+     "fleet_scatter": 0.003746655,
+     "fleet_freedom": 19,
+     "tolerance": 0.496866
     },
     "pitch_down.all_stop_lean": {
      "unit": "deg",
@@ -1113,9 +1113,9 @@
      ],
      "mean": 7.505,
      "spread": 0.35,
-     "fleet_scatter": 0.066539313,
-     "fleet_freedom": 18,
-     "tolerance": 1.378306
+     "fleet_scatter": 0.06657159,
+     "fleet_freedom": 20,
+     "tolerance": 1.337314
     },
     "pitch_down.all_stop_rate": {
      "unit": "deg/s",
@@ -1125,9 +1125,9 @@
      ],
      "mean": 2.564027,
      "spread": 0.097433,
-     "fleet_scatter": 0.08788612,
-     "fleet_freedom": 18,
-     "tolerance": 0.491634
+     "fleet_scatter": 0.086332201,
+     "fleet_freedom": 20,
+     "tolerance": 0.468743
     },
     "roll_left.rate": {
      "unit": "deg/s",
@@ -1137,9 +1137,9 @@
      ],
      "mean": 8.107353,
      "spread": 0.378152,
-     "fleet_scatter": 0.012219133,
-     "fleet_freedom": 18,
-     "tolerance": 1.484095
+     "fleet_scatter": 0.012320284,
+     "fleet_freedom": 20,
+     "tolerance": 1.439805
     },
     "roll_left.time_to_rate": {
      "unit": "s",
@@ -1149,9 +1149,9 @@
      ],
      "mean": 3.634625,
      "spread": 0.535195,
-     "fleet_scatter": 0.013523195,
-     "fleet_freedom": 18,
-     "tolerance": 2.108983
+     "fleet_scatter": 0.013066932,
+     "fleet_freedom": 20,
+     "tolerance": 2.0463
     },
     "roll_left.held_angle": {
      "unit": "deg",
@@ -1161,9 +1161,9 @@
      ],
      "mean": 19.538939,
      "spread": 0.311212,
-     "fleet_scatter": 0.004968256,
-     "fleet_freedom": 18,
-     "tolerance": 1.226667
+     "fleet_scatter": 0.004890377,
+     "fleet_freedom": 20,
+     "tolerance": 1.190217
     },
     "roll_left.all_stop_lean": {
      "unit": "deg",
@@ -1173,9 +1173,9 @@
      ],
      "mean": 33.61,
      "spread": 9.72,
-     "fleet_scatter": 0.070995612,
-     "fleet_freedom": 18,
-     "tolerance": 38.009818
+     "fleet_scatter": 0.069831036,
+     "fleet_freedom": 20,
+     "tolerance": 36.871403
     },
     "roll_left.all_stop_rate": {
      "unit": "deg/s",
@@ -1185,9 +1185,9 @@
      ],
      "mean": 7.644128,
      "spread": 1.002863,
-     "fleet_scatter": 0.071442516,
-     "fleet_freedom": 18,
-     "tolerance": 3.926369
+     "fleet_scatter": 0.070456524,
+     "fleet_freedom": 20,
+     "tolerance": 3.808912
     },
     "roll_right.rate": {
      "unit": "deg/s",
@@ -1197,9 +1197,9 @@
      ],
      "mean": 8.379508,
      "spread": 0.00573,
-     "fleet_scatter": 0.013112456,
-     "fleet_freedom": 18,
-     "tolerance": 0.613211
+     "fleet_scatter": 0.013009429,
+     "fleet_freedom": 20,
+     "tolerance": 0.590381
     },
     "roll_right.time_to_rate": {
      "unit": "s",
@@ -1209,9 +1209,9 @@
      ],
      "mean": 2.773494,
      "spread": 0.048688,
-     "fleet_scatter": 0.014667115,
-     "fleet_freedom": 18,
-     "tolerance": 0.241573
+     "fleet_scatter": 0.014373434,
+     "fleet_freedom": 20,
+     "tolerance": 0.230467
     },
     "roll_right.held_angle": {
      "unit": "deg",
@@ -1221,9 +1221,9 @@
      ],
      "mean": 22.972273,
      "spread": 0.075455,
-     "fleet_scatter": 0.003375523,
-     "fleet_freedom": 18,
-     "tolerance": 0.438722
+     "fleet_scatter": 0.003590727,
+     "fleet_freedom": 20,
+     "tolerance": 0.452392
     },
     "roll_right.all_stop_lean": {
      "unit": "deg",
@@ -1233,9 +1233,9 @@
      ],
      "mean": 20.99,
      "spread": 6.3,
-     "fleet_scatter": 0.058793255,
-     "fleet_freedom": 18,
-     "tolerance": 24.639512
+     "fleet_scatter": 0.058009567,
+     "fleet_freedom": 20,
+     "tolerance": 23.90165
     },
     "roll_right.all_stop_rate": {
      "unit": "deg/s",
@@ -1245,9 +1245,9 @@
      ],
      "mean": 6.243383,
      "spread": 0.180038,
-     "fleet_scatter": 0.071308736,
-     "fleet_freedom": 17,
-     "tolerance": 0.722454
+     "fleet_scatter": 0.068558329,
+     "fleet_freedom": 19,
+     "tolerance": 0.698357
     }
    },
    "unrepeatable": {}
@@ -1335,7 +1335,7 @@
      "mean": 1200570025.0,
      "spread": 0.0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 19,
      "tolerance": 1.0
     },
     "blocks": {
@@ -1347,7 +1347,7 @@
      "mean": 1180244.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 19,
      "tolerance": 0.0
     },
     "answers_helm": {
@@ -1359,7 +1359,7 @@
      "mean": 1.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 19,
      "tolerance": 0.0
     },
     "lifts_off": {

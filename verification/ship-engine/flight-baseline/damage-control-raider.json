@@ -1,8 +1,8 @@
 {
  "format": "voidcraft.ship-flight/1",
  "ship": "damage-control-raider",
- "commit": "ef27fac67618d937b1f1930d6616fe988cd52bef",
- "modules": "74a55050709068a0b6f704e2886d8df1c062e14d",
+ "commit": "a4e3578f1f9c23adf946b85df82088ea28297ac1",
+ "modules": "099331c4dfc4c1e9c121952250cc1769ff975b65",
  "programme": "c8b791b687a774c2",
  "flights": [
   {
@@ -22,6 +22,14 @@
     "hover",
     "up"
    ],
+   "set_level_for": []
+  },
+  {
+   "raw": "raw/damage-control-raider-space-2.csv.gz",
+   "sha256": "52de49c27f607278ad0f202084a4f3bb3d887d0b98bbad0e67f3b2ab4204403e",
+   "modules": "099331c4dfc4c1e9c121952250cc1769ff975b65",
+   "ticks_a_second": null,
+   "flown_again": [],
    "set_level_for": []
   }
  ],
@@ -50,7 +58,7 @@
      "mean": 11088300.0,
      "spread": 0.0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 19,
+     "fleet_freedom": 21,
      "tolerance": 1.0
     },
     "blocks": {
@@ -61,7 +69,7 @@
      "mean": 7418.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 19,
+     "fleet_freedom": 21,
      "tolerance": 0.0
     },
     "answers_helm": {
@@ -72,7 +80,7 @@
      "mean": 0.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 19,
+     "fleet_freedom": 21,
      "tolerance": 0.0
     }
    },
@@ -86,10 +94,12 @@
     "climbLimit": "10.0m/s"
    },
    "boots": [
-    "20261222-220624"
+    "20261222-220624",
+    "20261226-081838"
    ],
    "blocks_counted": true,
    "heights": [
+    111.5,
     111.5
    ],
    "begun": {},
@@ -97,34 +107,37 @@
     "mass": {
      "unit": "kg",
      "values": [
+      11088300.0,
       11088300.0
      ],
      "mean": 11088300.0,
      "spread": 0.0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 19,
      "tolerance": 1.0
     },
     "blocks": {
      "unit": "blocks",
      "values": [
+      7418,
       7418
      ],
      "mean": 7418.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 19,
      "tolerance": 0.0
     },
     "answers_helm": {
      "unit": "1 yes, 0 no",
      "values": [
+      0,
       0
      ],
      "mean": 0.0,
      "spread": 0,
      "fleet_scatter": 0.0,
-     "fleet_freedom": 18,
+     "fleet_freedom": 19,
      "tolerance": 0.0
     }
    },

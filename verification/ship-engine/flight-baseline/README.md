@@ -81,9 +81,9 @@ coast on.
 | endeavour2 | space | 3 | 2,516 | 2,436 | 19.97 | - | 11.80 / 11.83 | 47.46 / 50.19 | 154.8 | 14.3 (1.8) | 14.3 (0.7) | 14.3 (0.7) | 0.06 | 51.0 s, 3932 m | still 22.0 m/s after 20 s |
 | endeavour3 | overworld | 3 | 2,516 | 2,436 | 3.95 | 0.20 | 0.74 / 0.74 | 9.93 / 9.71 | 29.5 | 14.1 (2.4) | 14.3 (0.7) | 14.1 (0.8) | 0.01 | still 19.7 m/s after 20 s | still 9.4 m/s after 20 s |
 | endeavour3 | space | 3 | 2,516 | 2,436 | 3.98 | 0.20 | 0.74 / 0.74 | 20.39 / 3.95 | 31.6 | 14.3 (2.4) | 14.3 (0.8) | 13.2 (1.0) | 0.02 | 159.2 s, 2596 m | still 12.3 m/s after 20 s |
-| endeavour4 | overworld | 2 | 4,663 | 2,436 | 19.36 | 6.79 | 19.04 / 19.06 | 46.77 / 10.67 | 128.7 | 14.2 (1.8) | 14.2 (0.7) | 14.4 (0.7) | 0.01 | still 45.2 m/s after 20 s | 9.7 s, 354 m |
-| endeavour4 (1) | space | 3 | 4,663 | 2,436 | 19.98 | 6.85 | 19.44 / 19.94 | 50.46 / 50.44 | 159.0 | 14.3 (1.8) | 14.3 (0.7) | 14.4 (0.7) | 0.01 | 25.8 s, 1931 m | 19.5 s, 642 m |
-| endeavour5 | overworld | 2 | 7,265 | 2,436 | 19.57 | 17.30 | 19.21 / 19.11 | 48.16 / 10.21 | 138.8 | 14.3 (1.8) | 14.3 (0.7) | 14.2 (0.7) | 0.01 | still 67.6 m/s after 20 s | 5.0 s, 170 m |
+| endeavour4 | overworld | 3 | 4,663 | 2,436 | 19.34 | 6.79 | 19.05 / 19.09 | 46.66 / 10.49 | 128.8 | 14.2 (1.8) | 14.1 (0.7) | 14.3 (0.7) | 0.01 | still 44.8 m/s after 20 s | 9.7 s, 353 m |
+| endeavour4 (1) | space | 4 | 4,663 | 2,436 | 19.98 | 6.85 | 19.60 / 19.96 | 50.51 / 50.37 | 159.0 | 14.3 (1.8) | 14.3 (0.7) | 14.3 (0.7) | 0.01 | 25.8 s, 1936 m | 19.6 s, 643 m |
+| endeavour5 | overworld | 3 | 7,265 | 2,436 | 19.58 | 17.28 | 19.27 / 19.24 | 48.24 / 10.17 | 139.5 | 14.3 (1.8) | 14.3 (0.7) | 14.2 (0.7) | 0.01 | still 69.4 m/s after 20 s | 4.9 s, 169 m |
 | endeavour5 | space | 2 | 7,265 | 2,436 | 19.94 | 17.54 | 19.76 / 19.62 | 50.24 / 50.32 | 157.5 | 14.3 (1.8) | 14.3 (0.7) | 14.2 (0.7) | 0.00 | 12.5 s, 768 m | 10.2 s, 260 m |
 | halcyon | overworld | 7 | 691 | 691 | 7.10 | 7.10 | 6.92 / 6.90 | 4.81 / 4.79 | 50.3 | 14.2 (1.8) | 14.5 (0.7) | 14.6 (0.7) | 0.00 | still 17.3 m/s after 20 s | 5.4 s, 57 m |
 | halcyon | space | 9 | 691 | 691 | 7.25 | 7.24 | 7.24 / 7.22 | 4.86 / 4.84 | 57.5 | 14.3 (1.8) | 14.5 (0.7) | 14.5 (0.7) | 0.00 | 10.3 s, 245 m | 6.3 s, 66 m |
@@ -110,9 +110,9 @@ coast on.
 | capture-strake (1) | overworld | 2 | 10,912 | 10,732 | 1.83 | 0.91 | 0.11 / 0.11 | 0.90 / 5.26 | 14.3 | 2.9 (5.0) | 12.4 (1.1) | 3.0 (4.4) | 0.01 | still 13.2 m/s after 20 s | 7.6 s, 30 m |
 | capture-strake (1) | space | 2 | 10,912 | 10,732 | 1.83 | 0.92 | 0.10 / 0.09 | 3.82 / 1.85 | 14.6 | 2.9 (5.0) | 12.8 (1.1) | 4.0 (4.4) | 0.01 | 15.9 s, 120 m | 8.0 s, 31 m |
 | damage-control-resolute | overworld | 1 | 2,104 | 1,328 | does not lift off | - | - | - | - | - | - | - | - | - | - |
-| damage-control-resolute (1) | space | 2 | 2,104 | 1,328 | 5.20 | 0.00 | 0.00 / 0.00 | 0.00 / 0.00 | 41.4 | 4.5 (3.3) | 5.8 (2.7) | 0.0 | 0.00 | still 42.3 m/s after 20 s | still 63.8 m/s after 20 s |
+| damage-control-resolute (1) | space | 3 | 2,104 | 1,328 | 5.20 | 0.00 | 0.00 / 0.00 | 0.00 / 0.00 | 41.4 | 4.5 (3.3) | 5.8 (2.7) | 0.0 | 0.00 | still 42.3 m/s after 20 s | still 63.8 m/s after 20 s |
 | damage-control-raider | overworld | 1 | 11,088 | 7,418 | no engines | - | - | - | - | - | - | - | - | - | - |
-| damage-control-raider | space | 1 | 11,088 | 7,418 | no engines | - | - | - | - | - | - | - | - | - | - |
+| damage-control-raider | space | 2 | 11,088 | 7,418 | no engines | - | - | - | - | - | - | - | - | - | - |
 | fleet-corvette | overworld | 1 | 514 | 417 | no engines | - | - | - | - | - | - | - | - | - | - |
 | fleet-corvette | space | 1 | 514 | 417 | no engines | - | - | - | - | - | - | - | - | - | - |
 | fleet-torpedo-boat | overworld | 1 | 520 | 425 | no engines | - | - | - | - | - | - | - | - | - | - |
@@ -146,12 +146,14 @@ coast on.
 |---|---|---|
 | 7 | 9 | `halcyon` |
 | 6 | 7 | `endeavour`, `drone` |
+| 3 | 4 | `endeavour4` |
 | 3 | 3 | `endeavour2`, `endeavour3`, `strake`, `tow-endeavour` |
-| 2 | 3 | `endeavour4`, `tow-tug` |
-| 2 | 2 | `endeavour5`, `tow-runner-endeavour`, `capture-endeavour`, `capture-strake`, `hangar-shuttle`, `bastion`, `concordance`, `aeternum`, `tempest`, `cosco` |
-| 1 | 2 | `horizon`, `tow-corvette`, `capture-corvette`, `damage-control-resolute`: they do not lift off, so in the overworld they are only weighed |
+| 3 | 2 | `endeavour5` |
+| 2 | 3 | `tow-tug` |
+| 2 | 2 | `tow-runner-endeavour`, `capture-endeavour`, `capture-strake`, `hangar-shuttle`, `bastion`, `concordance`, `aeternum`, `tempest`, `cosco` |
+| 1 | 2 or 3 | `horizon`, `tow-corvette`, `capture-corvette`, `damage-control-resolute`: they do not lift off, so in the overworld they are only weighed. `damage-control-raider`, which has no engines |
 | **1** | **1** | `thessaly` |
-| 1 | 1 | `tow-drone`, `tow-bastion`, `damage-control-raider`, `fleet-corvette`, `fleet-torpedo-boat`, `shield-stress-gunboat`, `hangar-tender`, `hangar-escape-pod`: they have no engines |
+| 1 | 1 | `tow-drone`, `tow-bastion`, `fleet-corvette`, `fleet-torpedo-boat`, `shield-stress-gunboat`, `hangar-tender`, `hangar-escape-pod`: they have no engines |
 
 A hull without engines and a hull that does not lift off are weighed and counted, and nothing else. Those numbers come
 from her blocks, not from flying, and every repeat so far gave the same ones, so one flight is enough for them.
