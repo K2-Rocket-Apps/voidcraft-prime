@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.tractor;
 
 import dev.voidcraft.adapter.fabric.tractor.TractorBeamBroadcast;
 import dev.voidcraft.adapter.fabric.tractor.TractorBeamPacket;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.tractor.TractorLinkHook;
 import dev.voidcraft.domain.tractor.TractorSystem;
 import dev.voidcraft.model.fault.ShipResult;
@@ -36,7 +36,7 @@ import net.minecraft.server.MinecraftServer;
 public final class TractorBeamBroadcastHook implements TractorLinkHook {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final TractorSystem tractors;
     private final TractorBeamCoordinator coordinator = new TractorBeamCoordinator();
 
@@ -45,7 +45,7 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook {
      * @param ships the adapter that owns the {@code ShipKey}-to-engine-id mapping and frames
      * @param tractors the authoritative tractor system
      */
-    public TractorBeamBroadcastHook(MinecraftServer server, VsShipAdapter ships, TractorSystem tractors) {
+    public TractorBeamBroadcastHook(MinecraftServer server, ReplicatedShips ships, TractorSystem tractors) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.tractors = Objects.requireNonNull(tractors, "tractors");

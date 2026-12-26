@@ -1,10 +1,10 @@
 package dev.voidcraft.bootstrap.ownership;
 
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.ownership.CrewCommandPort;
 import dev.voidcraft.application.ownership.CrewDesk;
 import dev.voidcraft.application.ownership.CrewInviteView;
 import dev.voidcraft.application.ownership.CrewTransferOffer;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.match.MatchSides;
 import dev.voidcraft.domain.ownership.CrewPolicy;
 import dev.voidcraft.domain.ownership.CrewRole;
@@ -58,7 +58,7 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
     private static volatile SurvivalOwnershipHost active;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final MatchSides matches;
     private final OwnershipBook book;
     private final FileOwnershipStore store;
@@ -68,7 +68,7 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
     private CommunicatorRegistry communicators;
     private TransportOperations transports;
 
-    private SurvivalOwnershipHost(MinecraftServer server, VsShipAdapter ships, MatchSides matches, OwnershipBook book,
+    private SurvivalOwnershipHost(MinecraftServer server, ReplicatedShips ships, MatchSides matches, OwnershipBook book,
             FileOwnershipStore store, ExecutorService writer) {
         this.server = server;
         this.ships = ships;
@@ -85,7 +85,7 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
      * @param directory {@code <world>/voidcraft/ownership}
      * @return the host, with files already loaded
      */
-    public static SurvivalOwnershipHost open(MinecraftServer server, VsShipAdapter ships, MatchSides matches,
+    public static SurvivalOwnershipHost open(MinecraftServer server, ReplicatedShips ships, MatchSides matches,
             Path directory) {
         Objects.requireNonNull(directory, "directory");
         FileOwnershipStore store = new FileOwnershipStore(directory);

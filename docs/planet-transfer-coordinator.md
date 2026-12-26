@@ -63,8 +63,9 @@ refusal or cancellation before fencing persists a cancellation receipt and relea
 request's resources. After fencing, cancellation requires fresh source ownership evidence before
 reactivation. Unknown outcomes after invocation remain recovery obligations rather than retries.
 
-The immutable model caps hulls at 512 blocks, four occupied shipyard columns and 16 passengers;
-the journal additionally caps the encoded active bundle at 1 MiB. Exceeding supported admission
+The immutable model caps hulls at 4,096 blocks, 16 occupied shipyard columns and 64 passengers, of whom
+16 may be players ([ADR-0170](decisions/0170-production-planet-handoff.md) raised the first limits of 512, four
+and 16); the journal additionally caps the encoded active bundle at 1 MiB. Exceeding supported admission
 limits is a named refusal and does not itself bring down the world.
 
 ## Verification scope
@@ -72,9 +73,8 @@ limits is a named refusal and does not itself bring down the world.
 `PlanetTransferCoordinatorTest` and `PlanetRecoveryTest` exercise every saved stage with independent
 engine and stored ownership, crashes on both sides of journal commits, failed writes, delayed and
 duplicated acknowledgements, stale frames/epochs, cancellation, timeouts and failed containment.
-`PlanetCoordinatorJournalTest` connects the coordinator to the real codec and asynchronous writer,
-then reopens it to verify durable deduplication and conflicting-payload refusal. Its storage port is
-an in-memory test store; it is not evidence of filesystem durability or live Minecraft/VS recovery.
+`PlanetJournalTest` covers the journal's own codec and store. None of these is evidence of live Minecraft/VS
+recovery; the live runs are in [`verification/issue-39-planets/runtime/`](../verification/issue-39-planets/runtime/README.md).
 
 Run:
 
@@ -82,6 +82,6 @@ Run:
 ./gradlew :voidcraft-domain:test :voidcraft-persistence:test checkFormat checkArchitectureSources --no-watch-fs
 ```
 
-Live native movement, scoped world persistence, enforceable cargo isolation, multiplayer presentation
-and crash recovery remain required later in the issue. No production transfer runtime is wired by
-this coordinator layer alone.
+This layer alone wires no transfer runtime. `PlanetRuntime` runs it on a live server
+([ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md),
+[ADR-0170](decisions/0170-production-planet-handoff.md)).

@@ -3,6 +3,8 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngageAllWords;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.model.automation.EngagementEnd;
 import dev.voidcraft.model.automation.EngagementRules;
@@ -17,7 +19,6 @@ import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.client.tactical.FireFeedbackPresentation;
 import dev.voidcraft.client.tactical.TacticalReading;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.fabric.client.seat.holo.RadarProjector;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsoleAccent;
@@ -69,7 +70,7 @@ import net.minecraft.world.entity.player.Inventory;
  * own {@code voidcraft:science_report} ({@link ScienceClientState}), its own
  * {@code voidcraft:bridge_readout} ({@link BridgeReadoutClientState}), and its own
  * {@code voidcraft:tactical_readiness} ({@link TacticalReadinessClientState}) — the latter two
- * scoped to the ship this player is standing on ({@link VsClientShipTransforms#shipCarrying}). Where
+ * scoped to the ship this player is standing on ({@link ClientShipEngine#shipCarrying}). Where
  * it is drawn is {@link TacticalConsolePanel}'s. None of it travels through
  * {@link TacticalConsoleMenu}'s vanilla {@code ContainerData}, which carries only whether the
  * console is bound and the ship's alert level for the physical light.
@@ -1121,7 +1122,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         net.minecraft.world.phys.Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
         Optional<Long> ship = radarShip();
         PlotRadar.Frame frame = radarKeeper.frame(ship,
-                ship.flatMap(id -> VsClientShipTransforms.renderShipToWorld(minecraft.level, id)));
+                ship.flatMap(id -> ClientShips.engine().renderShipToWorld(minecraft.level, id)));
         // No report is NO FEED, never an empty sky.
         Optional<PlotRadar.Picture> picture = report.map(r -> radarCache.picture(r,
                 () -> dev.voidcraft.client.hud.OverlayContacts.of(r).contacts(), eye.x, eye.y, eye.z, frame));
@@ -1187,7 +1188,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
             consoleShip = Optional.empty();
             if (minecraft.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
                     && minecraft.level.getBlockEntity(hit.getBlockPos()) instanceof BridgeStationBlockEntity) {
-                consoleShip = VsClientShipTransforms.shipOwningPlacedBlock(minecraft.level, hit.getBlockPos());
+                consoleShip = ClientShips.engine().shipOwningPlacedBlock(minecraft.level, hit.getBlockPos());
             }
         }
         if (consoleShip != null && consoleShip.isPresent()) {
@@ -1340,7 +1341,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         if (minecraft == null || minecraft.player == null) {
             return Optional.empty();
         }
-        return VsClientShipTransforms.shipCarrying(minecraft.player);
+        return ClientShips.engine().shipCarrying(minecraft.player);
     }
 
     @Override

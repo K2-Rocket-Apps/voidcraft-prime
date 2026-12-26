@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
  * The block-facing mapping, checked against Minecraft's own {@link Direction}.
  *
  * <p>This test exists because the obvious one is worthless, for exactly the reason
- * {@code VsTestShipPlanDirectionParityTest} gives about the yaw snap. {@link BlockFacing} is a
+ * {@code ShipPlatePlanDirectionParityTest} gives about the yaw snap. {@link BlockFacing} is a
  * Voidcraft enum because ADR-0002 keeps Minecraft out of every inward module, so a test that
  * asserted {@code NORTH} steps {@code -1} on z against a hand-written table would be asserting
  * the author's belief against a second copy of the same belief. If the belief were wrong, that

@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.collision.DentOverlayNetworking;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ShipApi;
 import dev.voidcraft.domain.collision.DentPresenter;
 import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.damage.MechanicalMaterialCatalog;
@@ -37,7 +37,7 @@ public final class DentProjection {
     public static final double RANGE_METRES = 96;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ShipApi ships;
     private final DentPresenter presenter;
     private final Map<ShipKey, ShipHandle> handles = new HashMap<>();
     private final BiPredicate<ShipKey, UUID> hidden;
@@ -48,7 +48,7 @@ public final class DentProjection {
      * @param damage the authoritative integrity
      * @param hidden whether a ship is hidden from a player: a stealthed ship's dents are not sent to outsiders
      */
-    public DentProjection(MinecraftServer server, VsShipAdapter ships, DamageState damage,
+    public DentProjection(MinecraftServer server, ShipApi ships, DamageState damage,
             BiPredicate<ShipKey, UUID> hidden) {
         this.server = Objects.requireNonNull(server, "server");
         this.hidden = Objects.requireNonNull(hidden, "hidden");

@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.domain.gravity.CrewFooting;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -66,20 +68,20 @@ public final class VsShipObstruction {
 
     private static boolean inTheWay(Ship ship, AABB box, Entity body) {
         if (body instanceof ServerPlayer player) {
-            Optional<VsHeldCrew.Hold> hold = VsHeldCrew.holding(player).filter(by -> by.ship() == ship.getId());
+            Optional<CrewFooting> hold = VsHeldCrew.holding(player).filter(by -> by.ship() == ship.getId());
             if (hold.isPresent()) {
                 return box.intersects(boxAt(body, VsHeldCrew.feet(hold.get(), ship, body)).deflate(ALLOWANCE));
             }
-            Optional<Vector3d> stands = VsEntityDragging.footing(player).filter(on -> on.ship() == ship.getId())
-                    .flatMap(VsEntityDragging.Footing::feet);
-            return overlaps(ship.getShipToWorld(), box, stands.map(feet -> boxAt(body,
-                    ship.getShipToWorld().transformPosition(feet))).orElseGet(body::getBoundingBox));
+            Optional<ModelPoint> stands = VsEntityDragging.footing(player).filter(on -> on.ship() == ship.getId())
+                    .flatMap(CrewFooting::feet);
+            return overlaps(ship.getShipToWorld(), box, stands.map(feet -> boxAt(body, ship.getShipToWorld()
+                    .transformPosition(new Vector3d(feet.x(), feet.y(), feet.z())))).orElseGet(body::getBoundingBox));
         }
         // A client is not told whether a field holds somebody else: it refuses only when they are in the way whichever
         // it is, and leaves the rest to the server.
         return overlaps(ship.getShipToWorld(), box, body.getBoundingBox())
                 && (!(body instanceof Player) || box.intersects(boxAt(body, VsHeldCrew.feet(
-                        new VsHeldCrew.Hold(ship.getId(), Optional.empty()), ship, body)).deflate(ALLOWANCE)));
+                        new CrewFooting(ship.getId(), Optional.empty()), ship, body)).deflate(ALLOWANCE)));
     }
 
     private static AABB boxAt(Entity body, Vector3d feet) {

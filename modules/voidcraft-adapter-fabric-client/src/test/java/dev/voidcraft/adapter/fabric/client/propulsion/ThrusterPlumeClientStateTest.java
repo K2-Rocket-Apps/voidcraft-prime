@@ -3,7 +3,7 @@ package dev.voidcraft.adapter.fabric.client.propulsion;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterTrailHistory;
+import dev.voidcraft.client.propulsion.ThrusterTrailHistory;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.space.ModelPoint;

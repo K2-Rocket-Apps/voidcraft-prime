@@ -41,7 +41,7 @@ Everything that depends on the dimension's height or `min_y`, found by reading t
 | `ContentType.MAX_RADIUS_METRES` (128) | Chosen so two radii and the margins fit 384 m. Slice 2's `Blueprints`, `RockBlueprint`, `StationDesign` and `CuratedObject` refuse a radius over it. |
 | Slice 2 (merged as `835e11d5`): `BudgetedPlacer` (clamps a job's box to the slab), `StructureAudit` (counts only cells inside it), `ActivationManager.touch` (a search radius of `MAX_RADIUS_METRES + 2 + HEIGHT`), `ObjectState` (a durable record **throws** for a `centreY` outside the slab, and the codec builds it on decode) | Read the five `SlabBand` constants. `SpaceRealizationWorld` skips any cell the live level calls `isOutsideBuildHeight`, so in a dimension shorter than the band it **silently drops blocks**. |
 | `FabricScenarioStage.buildLimits`, then `ArenaSurveyor`, `FleetScenario`, `ScenarioBuild` | Read the live level's `getMinBuildHeight()` and `getMaxBuildHeight()`. Adjust by themselves. |
-| `VsTestShipFixture`, `VsTestShipPlan.isInsideBuildHeight` | The same live reads, for the developer fixture ship. |
+| `VsTestShipFixture`, `VsTestShipPlan.isInsideBuildHeight` (now `ShipPlatePlan`) | The same live reads, for the developer fixture ship. |
 | `VsShipAdapter.readSection`, `countOccupied` | `sectionY - level.getMinSection()` with bounds checks: absolute section Y. Adjusts. |
 | `ShipHologram` (client) | `chunk.getSectionIndexFromSectionY`: absolute. Adjusts. |
 | `data/valkyrienskies/vs_dimension_parameters/voidcraft_space.json` | `maxYPos -1`. Valkyrien Skies' own comment says this is the top of the atmosphere and "not the same as the build height limit", and -1 means none. Not a consumer. |

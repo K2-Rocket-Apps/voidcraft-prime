@@ -4,11 +4,12 @@ import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewTravel;
 import dev.voidcraft.adapter.fabric.gravity.HeldCrewTravel;
-import dev.voidcraft.adapter.vs.VsEntityDragging;
-import dev.voidcraft.adapter.vs.VsHeldCrew;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
-import dev.voidcraft.adapter.vs.VsPlayerInteractionPose;
 import dev.voidcraft.application.gravity.CrewGravityService;
+import dev.voidcraft.bootstrap.engine.CrewCarry;
+import dev.voidcraft.bootstrap.engine.HeldCrew;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
+import dev.voidcraft.domain.gravity.CrewFooting;
+import dev.voidcraft.domain.gravity.PlayerInteractionPose;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -30,7 +31,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
-import org.joml.Vector3d;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,7 +38,7 @@ import org.slf4j.LoggerFactory;
  * Composition-root bridge from ADR-0079's artificial gravity to each player's client.
  *
  * <p>The rule is {@link CrewGravityService}'s. What this owns is what needs a server: which players
- * are online, which ships each may be aboard ({@link VsShipAdapter#shipsCarrying}), which engine id their
+ * are online, which ships each may be aboard ({@link ReplicatedShips#shipsCarrying}), which engine id their
  * client knows that ship by, and the one server-side effect of the field, which is that ship motion
  * never deals fall damage to anyone it holds.
  *
@@ -66,7 +66,7 @@ import org.slf4j.LoggerFactory;
  * tick (one frame read each). It runs on server ticks, not Voidcraft ticks: players move at full speed under
  * ADR-0059's slow motion, and so must the field that holds them.
  */
-public final class CrewGravityHook {
+public final class CrewGravityHook implements HeldCrew {
 
     /** How often, in server ticks, each player's membership is re-evaluated. */
     public static final int EVALUATE_EVERY_TICKS = 2;
@@ -82,7 +82,8 @@ public final class CrewGravityHook {
     /** How often, in server ticks, one player's releases and refused reports are logged at INFO. */
     private static final int LOG_EVERY_TICKS = 20;
 
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
+    private final CrewCarry carry;
     private final CrewGravityService service;
     private final CrewGravityLedger ledger = new CrewGravityLedger();
     private final CrewHoldDecision decision = new CrewHoldDecision();
@@ -116,20 +117,22 @@ public final class CrewGravityHook {
     }
 
     /**
-     * @param ships the Valkyrien Skies adapter, for the aboard lookup and engine ids
+     * @param ships the ships, for the aboard lookup and engine ids
+     * @param carry how the engine carries a player with a moving hull, which this hook takes over while a field holds
      * @param service the gravity rule
      */
-    public CrewGravityHook(VsShipAdapter ships, CrewGravityService service) {
-        this(ships, service, !"off".equalsIgnoreCase(System.getProperty("voidcraft.gravity.pose", "on"))
+    public CrewGravityHook(ReplicatedShips ships, CrewCarry carry, CrewGravityService service) {
+        this(ships, carry, service, !"off".equalsIgnoreCase(System.getProperty("voidcraft.gravity.pose", "on"))
                 && !"false".equalsIgnoreCase(System.getProperty("voidcraft.gravity.pose", "on")));
     }
 
-    CrewGravityHook(VsShipAdapter ships, CrewGravityService service, boolean poses) {
+    CrewGravityHook(ReplicatedShips ships, CrewCarry carry, CrewGravityService service, boolean poses) {
         this.ships = Objects.requireNonNull(ships, "ships");
+        this.carry = Objects.requireNonNull(carry, "carry");
         this.service = Objects.requireNonNull(service, "service");
         this.poses = poses;
         returns = new CrewReturns(service, this::activeHandle);
-        ships.setPlayerInteractionPoses(this::interactionPose);
+        carry.setPlayerInteractionPoses(this::interactionPose);
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() != ShipLifecycleState.ACTIVE) {
                 interactionPoses.forgetShip(transition.after().ship());
@@ -210,27 +213,23 @@ public final class CrewGravityHook {
     }
 
     /**
-     * Valkyrien Skies has moved its ships for this tick. In the game players get, {@link #tick} runs before it does,
-     * so the server's copy of every held player was a tick of flight behind her until their client's next report: 5 m
-     * at 100 m/s. What they dropped or shot meanwhile started there.
-     *
-     * @param server the server
+     * In the game players get, {@link #tick} runs before the engine moves its ships, so the server's copy of every
+     * held player was a tick of flight behind her until their client's next report: 5 m at 100 m/s. What they dropped
+     * or shot meanwhile started there.
      */
+    @Override
     public void shipsMoved(MinecraftServer server) {
         server.getPlayerList().getPlayers().forEach(this::placeFromReport);
     }
 
     /**
-     * A player was loaded aboard a ship whose field held them when they left. Their client cannot be told so for a
-     * second or more: until it says where they stand on her, they are kept there.
-     *
-     * @param player the player
-     * @param ship the ship's engine id
-     * @param feet where their feet are, in her frame
+     * Their client cannot be told of the hold for a second or more: until it says where they stand on her, they are
+     * kept there.
      */
-    public void returned(ServerPlayer player, long ship, Vector3d feet) {
+    @Override
+    public void returned(ServerPlayer player, long ship, ModelPoint feet) {
         if (poses) {
-            returns.returned(player.getUUID(), ship, new ModelPoint(feet.x, feet.y, feet.z), ticks);
+            returns.returned(player.getUUID(), ship, feet, ticks);
         }
     }
 
@@ -248,16 +247,13 @@ public final class CrewGravityHook {
      * Which ship carries a player in her field and where on her they stand, for what they drop, for a block put where
      * they are and for the save their logout makes: unlike {@link #heldFeet}, a player who is dying, or
      * who has left and is not saved yet, still counts.
-     *
-     * @param player a player
-     * @return what holds them, empty when no field does
      */
-    public Optional<VsHeldCrew.Hold> carrying(ServerPlayer player) {
+    @Override
+    public Optional<CrewFooting> carrying(ServerPlayer player) {
         return leaving.of(player)
-                .or(() -> ledger.told(player.getUUID()).map(ship -> new VsHeldCrew.Hold(ship, lastFeet(player, ship)
-                        .map(feet -> new Vector3d(feet.x(), feet.y(), feet.z())))))
-                .or(() -> returns.of(player.getUUID()).map(place -> new VsHeldCrew.Hold(place.ship(), Optional.of(
-                        new Vector3d(place.feet().x(), place.feet().y(), place.feet().z())))));
+                .or(() -> ledger.told(player.getUUID()).map(ship -> new CrewFooting(ship, lastFeet(player, ship))))
+                .or(() -> returns.of(player.getUUID()).map(place ->
+                        new CrewFooting(place.ship(), Optional.of(place.feet()))));
     }
 
     /**
@@ -272,8 +268,12 @@ public final class CrewGravityHook {
             return Optional.of(new CrewTravel.Deck(field.get(), heldFeet(player, field.get())
                     .map(feet -> new Vec3(feet.x(), feet.y(), feet.z())), new Quaterniond()));
         }
-        return VsEntityDragging.footing(player).map(footing -> new CrewTravel.Deck(footing.ship(),
-                footing.feet().map(feet -> new Vec3(feet.x, feet.y, feet.z)), footing.attitude()));
+        return carry.carriedBy(player).map(footing -> {
+            Optional<Quaterniond> attitude = attitude(footing.ship());
+            // Carried by a ship whose attitude is not known yet: her flight is still not theirs.
+            return new CrewTravel.Deck(footing.ship(), attitude.flatMap(turned -> footing.feet())
+                    .map(feet -> new Vec3(feet.x(), feet.y(), feet.z())), attitude.orElseGet(Quaterniond::new));
+        });
     }
 
     /**
@@ -284,11 +284,15 @@ public final class CrewGravityHook {
      */
     public Optional<HeldCrewTravel.Footing> footing(ServerPlayer player) {
         return poses ? ledger.told(player.getUUID()).flatMap(ship -> heldFeet(player, ship)
-                .flatMap(feet -> activeHandle(ship).flatMap(handle -> ships.state().frameOf(handle).value())
-                        .map(frame -> new HeldCrewTravel.Footing(ship, new Vec3(feet.x(), feet.y(), feet.z()),
-                                new Quaterniond(frame.rotation().x(), frame.rotation().y(), frame.rotation().z(),
-                                        frame.rotation().w())))))
-                : Optional.empty();
+                .flatMap(feet -> attitude(ship).map(turned -> new HeldCrewTravel.Footing(ship,
+                        new Vec3(feet.x(), feet.y(), feet.z()), turned)))) : Optional.empty();
+    }
+
+    /** How an active ship lies: ship to world. */
+    private Optional<Quaterniond> attitude(long ship) {
+        return activeHandle(ship).flatMap(handle -> ships.state().frameOf(handle).value()).map(frame ->
+                new Quaterniond(frame.rotation().x(), frame.rotation().y(), frame.rotation().z(),
+                        frame.rotation().w()));
     }
 
     /**
@@ -543,16 +547,16 @@ public final class CrewGravityHook {
                 && !player.isDeadOrDying() && !player.isRemoved();
     }
 
-    private VsPlayerInteractionPose interactionPose(ServerPlayer player, ShipHandle queriedShip) {
+    private PlayerInteractionPose interactionPose(ServerPlayer player, ShipHandle queriedShip) {
         if (!poses || !ledger.held(player.getUUID()) || !mayBeHeld(player)) {
-            return VsPlayerInteractionPose.WORLD;
+            return PlayerInteractionPose.WORLD;
         }
         Optional<Report> report = freshReport(player);
         Optional<ShipHandle> heldShip = ledger.told(player.getUUID()).flatMap(this::activeHandle);
         if (report.isEmpty() || heldShip.isEmpty() || !heldShip.get().equals(queriedShip)) {
-            return VsPlayerInteractionPose.UNAVAILABLE;
+            return PlayerInteractionPose.UNAVAILABLE;
         }
-        return new VsPlayerInteractionPose(true,
+        return new PlayerInteractionPose(true,
                 interactionPoses.fresh(player.getUUID(), queriedShip, ticks, POSE_FRESH_TICKS));
     }
 
@@ -703,7 +707,7 @@ public final class CrewGravityHook {
         }
         Optional<WorldPoint> now = service.positionAt(handle.get(), feet.get(), player.getEyeHeight());
         now.ifPresent(at -> {
-            VsEntityDragging.forget(player);
+            carry.forgetCarrier(player);
             player.setPos(at.x(), at.y(), at.z());
             lastPlaced.put(player.getUUID(), new WorldPoint(player.getX(), player.getY(), player.getZ()));
         });

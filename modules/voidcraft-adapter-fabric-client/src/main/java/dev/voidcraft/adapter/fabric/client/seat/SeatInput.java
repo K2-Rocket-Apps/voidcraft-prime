@@ -7,8 +7,8 @@ import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.seat.holo.SeatCameraFeed;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.hud.OverlayContact;
 import dev.voidcraft.client.hud.OverlayContacts;
 import dev.voidcraft.client.seat.HoldTimer;
@@ -361,7 +361,7 @@ public final class SeatInput {
         // (COMPONENT_UNAVAILABLE, which the solo shuttle smoke saw on the Halcyon's flanks): it is left out. With no
         // report yet, every face is asked, as before.
         java.util.Set<ShieldRegion> bare = java.util.EnumSet.noneOf(ShieldRegion.class);
-        VsClientShipTransforms.shipCarrying(player)
+        ClientShips.engine().shipCarrying(player)
                 .flatMap(dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState::projection)
                 .ifPresent(report -> report.shields().stream().filter(face -> face.emitters() == 0)
                         .forEach(face -> bare.add(face.region())));
@@ -477,7 +477,7 @@ public final class SeatInput {
         if (player == null) {
             return Optional.empty();
         }
-        return VsClientShipTransforms.shipCarrying(player).flatMap(TacticalReadinessClientState::report);
+        return ClientShips.engine().shipCarrying(player).flatMap(TacticalReadinessClientState::report);
     }
 
     /** @return how far through the stand-up hold the sneak key is, 0 to 1 */

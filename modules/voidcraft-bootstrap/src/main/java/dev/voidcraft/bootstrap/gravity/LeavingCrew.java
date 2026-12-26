@@ -1,6 +1,6 @@
 package dev.voidcraft.bootstrap.gravity;
 
-import dev.voidcraft.adapter.vs.VsHeldCrew;
+import dev.voidcraft.domain.gravity.CrewFooting;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 final class LeavingCrew<P> {
 
-    private final Map<P, Optional<VsHeldCrew.Hold>> left = new ConcurrentHashMap<>();
+    private final Map<P, Optional<CrewFooting>> left = new ConcurrentHashMap<>();
 
     /**
      * A player's connection has closed.
@@ -24,7 +24,7 @@ final class LeavingCrew<P> {
      * @param player the player
      * @param hold what held them, empty when nothing did
      */
-    void left(P player, Optional<VsHeldCrew.Hold> hold) {
+    void left(P player, Optional<CrewFooting> hold) {
         left.put(player, hold);
     }
 
@@ -32,7 +32,7 @@ final class LeavingCrew<P> {
      * @param player a player
      * @return what held them when they left, empty when nothing did or they have not left
      */
-    Optional<VsHeldCrew.Hold> of(P player) {
+    Optional<CrewFooting> of(P player) {
         return left.getOrDefault(player, Optional.empty());
     }
 

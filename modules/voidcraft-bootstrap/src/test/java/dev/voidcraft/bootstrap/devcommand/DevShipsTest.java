@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.VsTestShipPlan;
-import dev.voidcraft.adapter.vs.VsTestShipSpawn;
+import dev.voidcraft.domain.vessel.ShipPlatePlan;
+import dev.voidcraft.domain.vessel.ShipPlateSpawn;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
@@ -54,7 +54,7 @@ class DevShipsTest {
         assertEquals(1, harness.shipSpawner().requests().size());
         RecordingShipSpawner.Request request = harness.shipSpawner().requests().get(0);
         assertEquals(overworld, request.dimension());
-        assertEquals(new VsTestShipPlan(94, 64, 100), request.plan());
+        assertEquals(new ShipPlatePlan(94, 64, 100), request.plan());
     }
 
     @Test
@@ -66,7 +66,7 @@ class DevShipsTest {
 
         RecordingShipSpawner.Request request = harness.shipSpawner().requests().get(0);
         // No standoff and no facing: the console form means exactly where it says.
-        assertEquals(new VsTestShipPlan(8, -60, 8), request.plan());
+        assertEquals(new ShipPlatePlan(8, -60, 8), request.plan());
     }
 
     @Test
@@ -86,7 +86,7 @@ class DevShipsTest {
     @Test
     @DisplayName("spawnfixture reports the engine ship id and says the Voidcraft id is not minted yet")
     void spawnFixtureReportsTheEngineShipId() {
-        harness.shipSpawner().willReturn(new VsTestShipSpawn(41L, -6, 63, 12, 49, 0));
+        harness.shipSpawner().willReturn(new ShipPlateSpawn(41L, -6, 63, 12, 49, 0));
 
         String reply = DevShips.spawnFixtureShip(
                 harness.context(),
@@ -107,7 +107,7 @@ class DevShipsTest {
     void spawnFixtureWarnsWhenTheEngineTookADifferentFootprint() {
         // 43 of 49 plate cells consumed and 7 blocks taken from outside the plan: what a widened
         // upstream assembler footprint would look like from here.
-        harness.shipSpawner().willReturn(new VsTestShipSpawn(41L, 0, 64, 0, 43, 7));
+        harness.shipSpawner().willReturn(new ShipPlateSpawn(41L, 0, 64, 0, 43, 7));
 
         String reply = DevShips.spawnFixtureShipAt(
                 harness.context(), new DimensionKey("minecraft", "overworld"), 0, 64, 0);
@@ -120,7 +120,7 @@ class DevShipsTest {
     @Test
     @DisplayName("a matching footprint carries no warning")
     void spawnFixtureIsQuietWhenTheEngineMatchedThePlan() {
-        harness.shipSpawner().willReturn(new VsTestShipSpawn(41L, 0, 64, 0, 49, 0));
+        harness.shipSpawner().willReturn(new ShipPlateSpawn(41L, 0, 64, 0, 49, 0));
 
         String reply = DevShips.spawnFixtureShipAt(
                 harness.context(), new DimensionKey("minecraft", "overworld"), 0, 64, 0);

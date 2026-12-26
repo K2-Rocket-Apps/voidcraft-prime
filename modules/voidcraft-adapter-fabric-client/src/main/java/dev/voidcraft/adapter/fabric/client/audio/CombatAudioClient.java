@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.audio;
 
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.CueRateLimiter;
 import dev.voidcraft.client.audio.CuePlay;
@@ -137,7 +137,7 @@ public final class CombatAudioClient {
                     stop();
                     return;
                 }
-                VsClientShipTransforms.renderShipToWorld(level, ship).ifPresentOrElse(transform -> {
+                ClientShips.engine().renderShipToWorld(level, ship).ifPresentOrElse(transform -> {
                     Vector3d world = transform.transformPosition(new Vector3d(anchor.x(), anchor.y(), anchor.z()));
                     x = world.x;
                     y = world.y;

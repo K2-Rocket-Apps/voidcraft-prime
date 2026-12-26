@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.hud;
 
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.hud.TacticalOverlay;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,8 +20,8 @@ import net.minecraft.world.phys.Vec3;
  * hits ship blocks — every ship's, the target's own hull included. So a hit counts only when the block
  * belongs to the ship carrying the operator ({@link #occludes}): a ship in plain sight within reach would
  * otherwise be ghosted as "through hull" by its own plating and lose its lead pip. Which ship owns the hit
- * block, and which carries the player, is asked of the client adapter
- * ({@link VsClientShipTransforms}), so this class still names no Valkyrien Skies type. The ray uses
+ * block, and which carries the player, is asked of the
+ * {@link ClientShipEngine}, so this class still names no Valkyrien Skies type. The ray uses
  * visual shapes, so glass — a bridge window — does not block: a
  * contact seen through a window is in sight. It starts {@link #SKIP_METRES} from the eye so the console
  * the operator sits at does not count, and stops at {@link #REACH_METRES}: the question is whether the
@@ -89,7 +90,7 @@ public final class OverlayLineOfSight implements TacticalOverlay.LineOfSight {
         // A ship block comes back at its level-stored (shipyard) position, which is what the ownership
         // lookup takes; a world block is owned by no ship.
         Optional<Long> hitShip = hitBlock
-                ? VsClientShipTransforms.shipOwningPlacedBlock(minecraft.level, hit.getBlockPos())
+                ? ClientShips.engine().shipOwningPlacedBlock(minecraft.level, hit.getBlockPos())
                 : Optional.empty();
         return occludes(hitBlock, hitShip, observerShip);
     }

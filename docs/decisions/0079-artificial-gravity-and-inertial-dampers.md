@@ -401,7 +401,7 @@ powered dampers cannot absorb).
   of Slowness II, a knockdown three of Slowness IV, Weakness and Nausea, and an injury a knockdown plus vanilla
   "flew into a wall" damage. Each assessment is logged on `voidcraft/collision` as `crew <ship> <player> <tier> ...`.
 - **Mobs too (2026-12-22).** A crash threw the crew about and left a cow beside them standing. Every living mob the hull
-  carries (`VsShipAdapter.mobsAboard`: Valkyrien Skies drags it on her deck, or it sits in her seat) is now assessed
+  carries (`CrewedShips.mobsAboard`: Valkyrien Skies drags it on her deck, or it sits in her seat) is now assessed
   after the players by the same rules: as standing, or as seated when it rides something. The gate, the dampers, the
   tiers and the once-a-pulse ledger are the same.
 
@@ -413,7 +413,8 @@ from ships, or in a world without them, unless it says so.
 
 - **What is in the way.** A held player walked through rock, other ships and boats. The client now gathers, once a
   tick, what is near their step and is not part of her: world blocks, the blocks of other loaded ships and the entities
-  vanilla collides with (`VsCrewSurroundings`). Her own blocks are still resolved by vanilla's
+  vanilla collides with (`CrewDeckCollision.around`; the engine answers only for the other ships,
+  `ClientShipEngine.solidsOfOtherShips`). Her own blocks are still resolved by vanilla's
   `Entity.collideBoundingBox`. The rest is turned relative to her, which vanilla cannot sweep, so
   `ShipSpaceObstacles` sweeps the player's upright box against turned ones and slides along what it meets, as vanilla
   does: nothing they are already inside stops them, and a surface up to about 45 degrees is a floor. What she carries
@@ -422,8 +423,8 @@ from ships, or in a world without them, unless it says so.
   touches or stands on it now does (`CrewDeckEffects`). Vanilla's own methods run with the player's position put in her
   frame for the length of the call, on the client, which is where vanilla decides them for a player.
 - **What they let go of.** An item dropped, a thing thrown or shot, and what they leave when they die now start with
-  her speed at their feet (`VsHeldCrew`). They had none: D7 forgets Valkyrien Skies' drag of a held player every tick,
-  and that drag is what Valkyrien Skies reads to add a ship's speed to a drop.
+  her speed at their feet (`ShipEngine.setHeldCrew`, `VsHeldCrew`). They had none: D7 forgets Valkyrien Skies' drag of
+  a held player every tick, and that drag is what Valkyrien Skies reads to add a ship's speed to a drop.
 - **Where they log out.** For the same reason a held player's saved position was a world point she had left behind.
   Their place on her deck is now saved with them and given back when they log in, if she is still in that world. It is
   the feet the server last accepted in her frame, not a world position read through her pose, which can be from another

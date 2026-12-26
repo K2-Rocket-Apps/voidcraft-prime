@@ -245,7 +245,8 @@ door anywhere opens for the people who walk up to it.
 
 ### Running her live
 
-She has not yet been run on a live server; these are the commands a live run should use. The server
+Her real-client runs are recorded in [`verification/uss-cosco/`](../verification/uss-cosco/README.md) (the last,
+on 2026-09-29, passed 38 of 47 checks). These are the commands to run her by hand. The server
 needs heap for a million-block ship (ADR-0069 measured 2.6 GB for the 1M probe; give it 6 GB), and
 Valkyrien Skies' `shipLoadDistance` (128 m by default) is shorter than she is — raise it in the server's
 Valkyrien Skies config, as `scripts/combat-scenario-smoke.sh` does, or her far end unloads. The mod

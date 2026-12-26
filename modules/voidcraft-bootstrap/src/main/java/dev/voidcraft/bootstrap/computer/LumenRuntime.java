@@ -3,12 +3,12 @@ package dev.voidcraft.bootstrap.computer;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.fabric.computer.ConsoleTools;
 import dev.voidcraft.adapter.fabric.computer.LumenBridge;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.automation.EngageAllAutomation;
 import dev.voidcraft.application.computer.ComputerTool;
 import dev.voidcraft.application.computer.LumenService;
 import dev.voidcraft.application.computer.ShipComputerSeats;
 import dev.voidcraft.application.station.StationGateway;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.computer.ComputerPowerPort;
 import dev.voidcraft.domain.computer.ShipComputers;
@@ -75,7 +75,7 @@ public final class LumenRuntime {
      * @param claims the console claims, whose yielding ones end with a ship's computer
      * @return the runtime
      */
-    public static LumenRuntime start(MinecraftServer server, LumenServerConfig config, VsShipAdapter ships,
+    public static LumenRuntime start(MinecraftServer server, LumenServerConfig config, ReplicatedShips ships,
             StationGateway gateway, StationPermissions permissions, MatchSideRegistry matchSides,
             ComponentRegistry components, PowerAllocationSystem allocation, HelmSystem helm,
             EngageAllAutomation engageAll, ConsoleClaims claims) {
@@ -101,7 +101,7 @@ public final class LumenRuntime {
      * @param planet each ship's latest planet transition progress, as her crew was told it
      * @return the runtime
      */
-    public static LumenRuntime start(MinecraftServer server, LumenServerConfig config, VsShipAdapter ships,
+    public static LumenRuntime start(MinecraftServer server, LumenServerConfig config, ReplicatedShips ships,
             StationGateway gateway, StationPermissions permissions, MatchSideRegistry matchSides,
             ComponentRegistry components, PowerAllocationSystem allocation, HelmSystem helm,
             EngageAllAutomation engageAll, ConsoleClaims claims,

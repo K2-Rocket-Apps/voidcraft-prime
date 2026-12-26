@@ -8,8 +8,8 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.graphics.TerrainLodSettings;
 import dev.voidcraft.client.terrain.TerrainFlightPrediction;
 import dev.voidcraft.client.terrain.TerrainFlightPrediction.Point;
@@ -294,7 +294,7 @@ public final class TerrainLodPass {
         List<Tile> next = forecast;
         if (nextMotionSample == 0 || now - nextMotionSample >= 0) {
             nextMotionSample = now + TerrainFlightPrediction.SAMPLE_NS;
-            var hull = VsClientShipTransforms.carryingMotion(camera.getEntity()).orElse(null);
+            var hull = ClientShips.engine().carryingMotion(camera.getEntity()).orElse(null);
             Point at = hull == null ? new Point(eye.x, eye.y, eye.z) : point(hull.position());
             boolean jump = flight.sample(now, hull == null ? Long.MIN_VALUE : hull.shipId(),
                     at, hull == null ? null : point(hull.velocity()));

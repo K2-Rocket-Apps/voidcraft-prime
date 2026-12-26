@@ -3,7 +3,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
+import dev.voidcraft.adapter.fabric.client.camera.CameraCollisionGeometry;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;

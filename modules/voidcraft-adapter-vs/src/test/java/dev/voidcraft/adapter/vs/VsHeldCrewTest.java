@@ -2,6 +2,8 @@ package dev.voidcraft.adapter.vs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.voidcraft.domain.gravity.CrewFooting;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.Optional;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
@@ -26,14 +28,14 @@ class VsHeldCrewTest {
     @Test
     void theyStandWhereTheServerLastAcceptedNotWhereSheHasFlownFromSince() {
         // Seen live: the player's copy was placed by one pose of hers, and the save read it through the next.
-        Vector3d feet = VsHeldCrew.feet(new VsHeldCrew.Hold(7, Optional.of(FEET)), pose(1 / 60.0).invert(),
-                eyes(pose(0)), EYE_HEIGHT);
+        CrewFooting accepted = new CrewFooting(7, Optional.of(new ModelPoint(FEET.x, FEET.y, FEET.z)));
+        Vector3d feet = VsHeldCrew.feet(accepted, pose(1 / 60.0).invert(), eyes(pose(0)), EYE_HEIGHT);
         assertEquals(0, feet.distance(FEET), 1e-6, "blocks from where they stand on her deck");
     }
 
     @Test
     void whenTheServerHasAcceptedNothingTheirPlaceInTheWorldDecides() {
-        Vector3d feet = VsHeldCrew.feet(new VsHeldCrew.Hold(7, Optional.empty()), pose(0).invert(), eyes(pose(0)),
+        Vector3d feet = VsHeldCrew.feet(new CrewFooting(7, Optional.empty()), pose(0).invert(), eyes(pose(0)),
                 EYE_HEIGHT);
         assertEquals(0, feet.distance(FEET), 1e-6, "their feet hang under their eyes along her up");
     }

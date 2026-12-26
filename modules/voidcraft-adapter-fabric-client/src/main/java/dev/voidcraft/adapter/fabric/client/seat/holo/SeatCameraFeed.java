@@ -1,12 +1,12 @@
 package dev.voidcraft.adapter.fabric.client.seat.holo;
 
+import dev.voidcraft.adapter.fabric.client.camera.ChaseCameraCollision;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatInput;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderTargets;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer;
-import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.helm.SeatExteriorCamera;
 import dev.voidcraft.client.seat.SeatMode;
 import dev.voidcraft.client.seat.holo.SeatFrame;
@@ -55,13 +55,13 @@ public final class SeatCameraFeed {
                 || ship.isEmpty() || !ViewscreenRenderer.supported()) {
             return;
         }
-        VsClientShipTransforms.blockExtent(level, ship.get()).ifPresent(extent -> {
+        ClientShips.engine().blockExtent(level, ship.get()).ifPresent(extent -> {
             ViewscreenPose pose = SeatExteriorCamera.feed(render, extent, frame, angle);
             Vec3 eye = new Vec3(pose.eye().x(), pose.eye().y(), pose.eye().z());
             Vector3d chair = render.transformPosition(new Vector3d(frame.x() + 0.5, frame.y() + 1.29,
                     frame.z() + 0.5));
             double limit = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0 * 0.75;
-            double clear = VsChaseCameraCollision.clearFraction(level, eye, eye, 0.2);
+            double clear = ChaseCameraCollision.clearFraction(level, eye, eye, 0.2);
             if (eye.distanceToSqr(new Vec3(chair.x, chair.y, chair.z)) <= limit * limit
                     && Double.isFinite(clear) && clear == 1) {
                 available = true;

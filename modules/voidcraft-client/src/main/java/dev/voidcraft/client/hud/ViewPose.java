@@ -11,7 +11,7 @@ import java.util.Objects;
  * basis is orthonormal and right-handed as the engine's camera is: {@code right = forward × up}.
  * Nothing here names an engine type, so a camera, a ship-mounted viewscreen and a weapon sight can
  * each build one — the first from the game camera, the other two through {@link #onShip} from the
- * ship frame the Valkyrien Skies adapter supplies ({@code VsClientShipTransforms}), and from nowhere
+ * ship frame the client's ship engine supplies ({@code ClientShipEngine}), and from nowhere
  * else.
  *
  * <p>The observer's own velocity is part of the view because a closing rate and a lead pip are
@@ -145,7 +145,7 @@ public record ViewPose(
      * space by the ship's model-to-world transform.
      *
      * <p>This is the one conversion from ship-local to world space the overlay makes, and the
-     * transform it takes is the one {@code VsClientShipTransforms.renderShipToWorld} returns: a
+     * transform it takes is the one {@code ClientShipEngine.renderShipToWorld} returns: a
      * rigid transform, possibly uniformly scaled, as sixteen column-major values (JOML's
      * {@code Matrix4dc.get(double[])}). Directions are carried by its rotation alone and
      * re-normalised, so a scaled ship still yields a unit basis. As the ship turns, the view turns with

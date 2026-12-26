@@ -1,8 +1,8 @@
 package dev.voidcraft.bootstrap.devcommand;
 
-import dev.voidcraft.adapter.vs.VsTestShipPlan;
-import dev.voidcraft.adapter.vs.VsTestShipSpawn;
-import dev.voidcraft.adapter.vs.VsTestShipSpawnException;
+import dev.voidcraft.domain.vessel.ShipPlateException;
+import dev.voidcraft.domain.vessel.ShipPlatePlan;
+import dev.voidcraft.domain.vessel.ShipPlateSpawn;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,18 +19,18 @@ import java.util.List;
  */
 final class RecordingShipSpawner implements DevShipSpawner {
 
-    record Request(DimensionKey dimension, VsTestShipPlan plan) {
+    record Request(DimensionKey dimension, ShipPlatePlan plan) {
     }
 
     private final List<Request> requests = new ArrayList<>();
-    private VsTestShipSpawn nextResult = new VsTestShipSpawn(7L, 106, 64, 100, 49, 0);
+    private ShipPlateSpawn nextResult = new ShipPlateSpawn(7L, 106, 64, 100, 49, 0);
     private String nextRefusal;
 
     @Override
-    public VsTestShipSpawn spawn(DimensionKey dimension, VsTestShipPlan plan) {
+    public ShipPlateSpawn spawn(DimensionKey dimension, ShipPlatePlan plan) {
         requests.add(new Request(dimension, plan));
         if (nextRefusal != null) {
-            throw new VsTestShipSpawnException(nextRefusal);
+            throw new ShipPlateException(nextRefusal);
         }
         return nextResult;
     }
@@ -39,7 +39,7 @@ final class RecordingShipSpawner implements DevShipSpawner {
         return List.copyOf(requests);
     }
 
-    void willReturn(VsTestShipSpawn result) {
+    void willReturn(ShipPlateSpawn result) {
         nextResult = result;
         nextRefusal = null;
     }

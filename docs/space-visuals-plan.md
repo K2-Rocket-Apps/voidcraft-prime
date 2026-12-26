@@ -165,7 +165,7 @@ The survey below is file-verified at the commit this work started from, `bfc6de3
 |---|---|---|---|
 | 6 | Bloom and glare on the enhanced path: the star's glare, engines, beams and shields | #260 after #249 | ADR-0060 D9's reduced-resolution target; off under shader packs and `flashReduced` |
 | 7 | Combat lit by the star: shield sheen, beam and hull-impact light tinted by the star's colour, debris lit by the sunlight pass | #255, #257 | reads `SunVisibility`, never decides anything |
-| 8 | Planet to orbit to surface: altitude-driven sky blend in the planet's dimension (stars fading in, clouds and rain fading out), the planet drawn underfoot, and the transfer itself | #39 (architecture), #41 (handoff) | the cube renderer and `BodyPresentation` are the visual half #40 asked for; the frames and transfer are not here |
+| 8 | Planet to orbit to surface: altitude-driven sky blend in the planet's dimension (stars fading in, clouds and rain fading out), the planet drawn underfoot, and the transfer itself | #39 (architecture), #41 (handoff) | the cube renderer and `BodyPresentation` are the visual half #40 asked for. The transfer is built ([ADR-0163](decisions/0163-planet-orbit-and-surface-transitions.md), [ADR-0170](decisions/0170-production-planet-handoff.md)); the sky blend is not |
 | 9 | Vacuum sound: muffle by the listener's compartment pressure (ADR-0034) rather than by dimension | a new issue | needs a client-visible pressure signal; Genesis filters every sound in space, which would be wrong inside a pressurised bridge |
 | 10 | A nebula kind: a coloured volume as content, drawn by the backdrop's method at its own position | a new issue (VISION D-008 extension) | ADR-0109's kinds are append-only |
 | 11 | Distant ships as lit glyphs beyond 192 m | #261 | disclosure-governed |
@@ -238,7 +238,9 @@ capture record, with every picture and its pass or fail against these goals, is 
 
 ## 7. Honest gaps
 
-- **No surface.** Flying into a planet's drawn body lands nowhere; the client says so once. #39 and #41.
+- **No surface inside the drawn body.** Flying into a planet's cube lands nowhere; the client says so once. A crossing
+  to a planet's surface world is asked for at the Helm instead (`/helm orbit enter`,
+  [ADR-0170](decisions/0170-production-planet-handoff.md), #39 and #41).
 - **Close orbit is a chase at today's orbital clock.** Earth's orbit is 240,000 ticks, about 0.78 km/s in world terms (10x slower since ADR-0126 Amendment 1).
   #39 owns body and orbit frames, and whether planets should move that fast.
 - **The interior near fade is an approximation.** The sunlight pass cannot tell an interior from an exterior, so it

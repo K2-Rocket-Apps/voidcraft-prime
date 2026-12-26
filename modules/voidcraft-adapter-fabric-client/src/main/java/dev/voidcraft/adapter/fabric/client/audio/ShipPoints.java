@@ -1,6 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.audio;
 
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -28,7 +28,7 @@ public final class ShipPoints {
      *     position, which is far out of anyone's earshot
      */
     public static Optional<Vector3d> ofBlock(Level level, BlockPos pos) {
-        Optional<Long> ship = VsClientShipTransforms.shipOwningPlacedBlock(level, pos);
+        Optional<Long> ship = ClientShips.engine().shipOwningPlacedBlock(level, pos);
         Vector3d centre = new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
         return ship.isEmpty() ? Optional.of(centre) : ofShip(level, ship.get(), centre.x, centre.y, centre.z);
     }
@@ -44,7 +44,7 @@ public final class ShipPoints {
      * @return the point in world space, or empty when this client is not drawing the ship
      */
     public static Optional<Vector3d> ofShip(Level level, long shipId, double x, double y, double z) {
-        return VsClientShipTransforms.renderShipToWorld(level, shipId)
+        return ClientShips.engine().renderShipToWorld(level, shipId)
                 .map(transform -> transform.transformPosition(new Vector3d(x, y, z)));
     }
 }

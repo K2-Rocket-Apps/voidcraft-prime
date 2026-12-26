@@ -2,10 +2,10 @@ package dev.voidcraft.bootstrap.gravity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import dev.voidcraft.adapter.vs.VsHeldCrew;
+import dev.voidcraft.domain.gravity.CrewFooting;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.List;
 import java.util.Optional;
-import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test;
  */
 class LeavingCrewTest {
 
-    private static final Optional<VsHeldCrew.Hold> ON_DECK =
-            Optional.of(new VsHeldCrew.Hold(6, Optional.of(new Vector3d(-28_669_956.5, 129, 12_290_047.5))));
+    private static final Optional<CrewFooting> ON_DECK =
+            Optional.of(new CrewFooting(6, Optional.of(new ModelPoint(-28_669_956.5, 129, 12_290_047.5))));
 
     private final LeavingCrew<String> crew = new LeavingCrew<>();
 

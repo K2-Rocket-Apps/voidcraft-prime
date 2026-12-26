@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "seeded",
+  "entrypoints": {
+    "main": [
+      "dev.voidcraft.adapter.vs.VsShipPhysicsAdapter"
+    ]
+  }
+}

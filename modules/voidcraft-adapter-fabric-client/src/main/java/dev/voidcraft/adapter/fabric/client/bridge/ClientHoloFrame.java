@@ -2,9 +2,9 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.hud.OverlayContact;
 import dev.voidcraft.client.hud.OverlayContacts;
@@ -64,7 +64,7 @@ final class ClientHoloFrame {
         f.motion = tank.motion;
         f.trails = tank.trails;
         Optional<Long> carrying = minecraft.player == null ? Optional.empty()
-                : VsClientShipTransforms.shipCarrying(minecraft.player);
+                : ClientShips.engine().shipCarrying(minecraft.player);
         f.science = source == Source.SEAT ? ScienceClientState.current() : shipPicture(carrying);
         ScienceProjection current = f.science.orElse(null);
         if (current != decoded) {

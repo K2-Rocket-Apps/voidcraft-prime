@@ -1,7 +1,7 @@
 // Fixture source for the ADR-0002 boundary rule prototype. Not gameplay code.
 package dev.voidcraft.adapter.fabric.client;
 
-import dev.voidcraft.adapter.vs.client.VsClientTransformAdapter;
+import dev.voidcraft.adapter.fabric.client.ship.VsClientShipEngine;
 import dev.voidcraft.client.ShieldImpactPresenter;
 import dev.voidcraft.contract.ReplicationStreamId;
 
@@ -19,8 +19,7 @@ import java.util.List;
  */
 public final class VoidcraftClientTransport implements ClientModInitializer {
 
-    private final ShieldImpactPresenter presenter = new ShieldImpactPresenter();
-    private final VsClientTransformAdapter transforms = new VsClientTransformAdapter();
+    private final ShieldImpactPresenter presenter = new ShieldImpactPresenter(new VsClientShipEngine());
 
     @Override
     public void onInitializeClient() {

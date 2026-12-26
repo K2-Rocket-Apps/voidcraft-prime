@@ -1,14 +1,14 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.domain.gravity.CrewFooting;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
-import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
-import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 import org.valkyrienskies.mod.common.util.EntityDraggingInformation;
 import org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider;
@@ -40,27 +40,18 @@ public final class VsEntityDragging {
     /**
      * Where a player a ship carries stands on her, as their own client last said.
      *
-     * @param ship the ship's engine id
-     * @param feet their feet in her frame, empty until the client has said
-     * @param attitude her attitude, ship to world
-     */
-    public record Footing(long ship, Optional<Vector3d> feet, Quaterniondc attitude) {
-    }
-
-    /**
      * @param player a player
      * @return where they stand on the ship that carries them, empty when none does
      */
-    public static Optional<Footing> footing(ServerPlayer player) {
+    public static Optional<CrewFooting> footing(ServerPlayer player) {
         OptionalLong carrier = carrier(player);
-        Ship ship = carrier.isEmpty() ? null : ValkyrienSkies.getShipById(player.level(), carrier.getAsLong());
-        if (ship == null) {
+        if (carrier.isEmpty() || ValkyrienSkies.getShipById(player.level(), carrier.getAsLong()) == null) {
             return Optional.empty();
         }
         Vector3dc feet = ((IEntityDraggingInformationProvider) player).getDraggingInformation()
                 .getServerRelativePlayerPosition();
-        return Optional.of(new Footing(ship.getId(), Optional.ofNullable(feet).map(Vector3d::new),
-                ship.getTransform().getShipToWorldRotation()));
+        return Optional.of(new CrewFooting(carrier.getAsLong(),
+                Optional.ofNullable(feet).map(at -> new ModelPoint(at.x(), at.y(), at.z()))));
     }
 
     /** Clears the drag state; a later stand on a ship sets it again in the ordinary way. */

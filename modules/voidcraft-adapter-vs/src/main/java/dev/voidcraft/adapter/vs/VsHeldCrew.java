@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.domain.gravity.CrewFooting;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -36,16 +38,6 @@ public final class VsHeldCrew {
     private static final String ON_DECK = "voidcraft:on_deck";
     private static final double SAME_PLACE = 1e-3;
 
-    /**
-     * A field's hold on a player.
-     *
-     * @param ship the engine id of the ship whose field it is
-     * @param feet their feet in her frame, as the server last accepted them, empty when it does not know. Their world
-     *     position is no substitute under way: it is hers of an earlier moment of the tick, metres behind at speed
-     */
-    public record Hold(long ship, Optional<Vector3d> feet) {
-    }
-
     /** Told of a player loaded where a field held them. */
     @FunctionalInterface
     public interface Returning {
@@ -55,10 +47,10 @@ public final class VsHeldCrew {
          * @param ship the engine id of the ship they are aboard
          * @param feet their feet in her frame
          */
-        void aboard(ServerPlayer player, long ship, Vector3d feet);
+        void aboard(ServerPlayer player, long ship, ModelPoint feet);
     }
 
-    private static volatile Function<ServerPlayer, Optional<Hold>> held = player -> Optional.empty();
+    private static volatile Function<ServerPlayer, Optional<CrewFooting>> held = player -> Optional.empty();
     private static volatile Consumer<MinecraftServer> placing = server -> { };
     private static volatile Returning returning = (player, ship, feet) -> { };
 
@@ -70,7 +62,7 @@ public final class VsHeldCrew {
      * @param placed puts the server's copy of every held player where their ship now has them
      * @param returned keeps a player loaded aboard a ship where they are on her until their client is ready
      */
-    public static void heldBy(Function<ServerPlayer, Optional<Hold>> holding, Consumer<MinecraftServer> placed,
+    public static void heldBy(Function<ServerPlayer, Optional<CrewFooting>> holding, Consumer<MinecraftServer> placed,
             Returning returned) {
         held = Objects.requireNonNull(holding, "holding");
         placing = Objects.requireNonNull(placed, "placed");
@@ -94,7 +86,7 @@ public final class VsHeldCrew {
     }
 
     /** What holds an entity on this server. */
-    static Optional<Hold> holding(Entity entity) {
+    static Optional<CrewFooting> holding(Entity entity) {
         return entity instanceof ServerPlayer player ? held.apply(player) : Optional.empty();
     }
 
@@ -173,12 +165,12 @@ public final class VsHeldCrew {
         double eye = player.getEyeHeight();
         Vector3d eyes = ship.getShipToWorld().transformPosition(new Vector3d(feet).add(0, eye, 0));
         player.setPos(eyes.x, eyes.y - eye, eyes.z);
-        returning.aboard(player, ship.getId(), feet);
+        returning.aboard(player, ship.getId(), new ModelPoint(feet.x, feet.y, feet.z));
     }
 
     /** The ship whose field holds an entity, null when none does or Valkyrien Skies already carries it. */
     private static Ship shipHolding(Entity entity) {
-        Optional<Hold> hold = holding(entity);
+        Optional<CrewFooting> hold = holding(entity);
         if (hold.isEmpty() || VsEntityDragging.carrier(entity).equals(OptionalLong.of(hold.get().ship()))) {
             return null;
         }
@@ -186,7 +178,7 @@ public final class VsHeldCrew {
     }
 
     /** The feet in her frame of somebody her field holds. */
-    static Vector3d feet(Hold hold, Ship ship, Entity body) {
+    static Vector3d feet(CrewFooting hold, Ship ship, Entity body) {
         return feet(hold, ship.getWorldToShip(), new Vector3d(body.getX(), body.getEyeY(), body.getZ()),
                 body.getEyeHeight());
     }
@@ -198,8 +190,8 @@ public final class VsHeldCrew {
      * @param eyeHeight how high their eyes are above their feet
      * @return their feet in her frame
      */
-    static Vector3d feet(Hold hold, Matrix4dc worldToShip, Vector3dc eyes, double eyeHeight) {
-        return hold.feet().map(Vector3d::new).orElseGet(() -> worldToShip.transformPosition(eyes, new Vector3d())
-                .sub(0, eyeHeight, 0));
+    static Vector3d feet(CrewFooting hold, Matrix4dc worldToShip, Vector3dc eyes, double eyeHeight) {
+        return hold.feet().map(at -> new Vector3d(at.x(), at.y(), at.z()))
+                .orElseGet(() -> worldToShip.transformPosition(eyes, new Vector3d()).sub(0, eyeHeight, 0));
     }
 }

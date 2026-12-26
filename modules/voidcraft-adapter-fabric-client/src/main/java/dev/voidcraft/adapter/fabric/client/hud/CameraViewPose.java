@@ -1,7 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.hud;
 
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.hud.ViewPose;
 import java.util.Optional;
 import net.minecraft.client.Camera;
@@ -21,7 +22,7 @@ import org.joml.Vector3f;
  * ship through the world and turns the camera with the hull itself — so the believed positions in the
  * Science report, which are world positions, project straight into it, and no ship frame is read
  * here. The one ship-frame question the view asks is how fast the eye is moving, and that goes
- * through {@link VsClientShipTransforms}, the only place a Valkyrien Skies type is named. Off a ship,
+ * through {@link ClientShipEngine}, so this names no type of the engine's. Off a ship,
  * the eye moves as the player does.
  *
  * <p>The field of view is the one the world was rendered with this frame, read as
@@ -62,8 +63,8 @@ public final class CameraViewPose {
         } catch (IllegalArgumentException degenerateCamera) {
             return Optional.empty();
         }
-        Optional<Vector3d> carried = VsClientShipTransforms.shipCarrying(minecraft.player)
-                .flatMap(ship -> VsClientShipTransforms.worldVelocityAt(minecraft.level, ship, eye.x, eye.y, eye.z));
+        Optional<Vector3d> carried = ClientShips.engine().shipCarrying(minecraft.player)
+                .flatMap(ship -> ClientShips.engine().worldVelocityAt(minecraft.level, ship, eye.x, eye.y, eye.z));
         if (carried.isPresent()) {
             Vector3d velocity = carried.get();
             return Optional.of(pose.withObserverVelocity(velocity.x, velocity.y, velocity.z));

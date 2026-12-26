@@ -1,6 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.propulsion;
 
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry;
+import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import java.util.Comparator;

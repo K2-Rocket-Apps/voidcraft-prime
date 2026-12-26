@@ -1,16 +1,22 @@
 package dev.voidcraft.adapter.fabric.client.gravity;
 
-import dev.voidcraft.adapter.vs.client.gravity.VsCrewSurroundings;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.gravity.ShipSpaceFooting;
 import dev.voidcraft.client.gravity.ShipSpaceObstacles;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
+import org.joml.primitives.AABBd;
 
 /**
  * What stops somebody a ship's gravity holds: her own blocks, by Minecraft's own collision where they are stored, and
@@ -42,17 +48,35 @@ final class CrewDeckCollision {
      * @return what is not part of her
      */
     static ShipSpaceObstacles around(Entity body, long ship, AABB box, double reach) {
-        List<VsCrewSurroundings.Solid> solids = VsCrewSurroundings.around(body, ship, box.inflate(reach));
-        if (solids.isEmpty()) {
+        Level level = body.level();
+        Optional<Matrix4dc> holder = ClientShips.engine().tickShipToWorld(level, ship);
+        if (holder.isEmpty()) {
             return ShipSpaceObstacles.NONE;
         }
-        List<ShipSpaceObstacles.Box> boxes = new ArrayList<>(solids.size());
-        for (VsCrewSurroundings.Solid solid : solids) {
-            AABB at = solid.box();
-            boxes.add(ShipSpaceObstacles.Box.seenFrom(solid.toShip(), new Vector3d(at.minX, at.minY, at.minZ),
-                    new Vector3d(at.maxX, at.maxY, at.maxZ)));
+        Matrix4dc worldToShip = new Matrix4d(holder.get()).invert();
+        AABB inWorld = seen(holder.get(), box.inflate(reach));
+        List<ShipSpaceObstacles.Box> boxes = new ArrayList<>();
+        // What vanilla's own movement asks the world for.
+        for (VoxelShape shape : level.getBlockCollisions(body, inWorld)) {
+            shape.toAabbs().forEach(solid -> boxes.add(box(worldToShip, solid)));
         }
-        return new ShipSpaceObstacles(boxes);
+        for (VoxelShape shape : level.getEntityCollisions(body, inWorld)) {
+            shape.toAabbs().forEach(solid -> boxes.add(box(worldToShip, solid)));
+        }
+        for (ClientShipEngine.ShipSolid solid : ClientShips.engine().solidsOfOtherShips(level, ship, inWorld)) {
+            boxes.add(box(new Matrix4d(worldToShip).mul(solid.shipToWorld()), solid.box()));
+        }
+        return boxes.isEmpty() ? ShipSpaceObstacles.NONE : new ShipSpaceObstacles(boxes);
+    }
+
+    private static ShipSpaceObstacles.Box box(Matrix4dc toShip, AABB at) {
+        return ShipSpaceObstacles.Box.seenFrom(toShip, new Vector3d(at.minX, at.minY, at.minZ),
+                new Vector3d(at.maxX, at.maxY, at.maxZ));
+    }
+
+    private static AABB seen(Matrix4dc to, AABB box) {
+        AABBd there = new AABBd(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ).transform(to);
+        return new AABB(there.minX, there.minY, there.minZ, there.maxX, there.maxY, there.maxZ);
     }
 
     /** Whether nothing at all is in a box: vanilla's {@code noCollision}, with the rest of the world counted. */

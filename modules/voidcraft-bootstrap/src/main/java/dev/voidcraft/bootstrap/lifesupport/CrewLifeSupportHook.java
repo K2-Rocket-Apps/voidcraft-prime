@@ -4,10 +4,10 @@ import dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitItem;
 import dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.fabric.space.SpaceWeightless;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.lifesupport.CrewAir;
 import dev.voidcraft.application.lifesupport.WeightlessDriftCheck;
 import dev.voidcraft.application.lifesupport.WeightlessPush;
+import dev.voidcraft.bootstrap.engine.CrewedShips;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.lifesupport.SuitTankLedger;
@@ -94,7 +94,7 @@ public final class CrewLifeSupportHook {
         void respire(ShipKey ship, Map<CompartmentId, Integer> breaths);
     }
 
-    private final VsShipAdapter ships;
+    private final CrewedShips ships;
     private final CrewAir air;
     private final Predicate<ServerPlayer> heldByGravity;
     private final Respirator respirator;
@@ -127,7 +127,7 @@ public final class CrewLifeSupportHook {
      * @param acceleration what the ion currents push a weightless player at a position, in metres per tick per tick:
      *     zero outside every field
      */
-    public CrewLifeSupportHook(VsShipAdapter ships, CrewAir air, Predicate<ServerPlayer> heldByGravity,
+    public CrewLifeSupportHook(CrewedShips ships, CrewAir air, Predicate<ServerPlayer> heldByGravity,
             Respirator respirator, Function<WorldPoint, WorldVector> acceleration) {
         this.acceleration = Objects.requireNonNull(acceleration, "acceleration");
         this.ships = Objects.requireNonNull(ships, "ships");

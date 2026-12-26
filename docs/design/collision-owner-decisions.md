@@ -8,6 +8,10 @@ Issue [#658](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/658) (code
 This is the one place where the repository owner answers each collision decision. Every issue that a row blocks
 links back here, to the row's anchor (`#d-01` to `#d-19`).
 
+> **Engine note (2026-12-22).** These answers were given for collisions on Valkyrien Skies 2.4.11, which still moves
+> every ship today. The owner has since approved replacing it with Voidcraft's own ship engine, phase by phase; none of
+> that engine is built yet. The answers below stay as they were given.
+
 ## How the answers were taken
 
 The owner answered in a Claude Code session on **2026-11-14**. An agent drafted each question with the plan's
@@ -78,7 +82,8 @@ the named issue reports. The blocked work does not start before then.
   recommendation above, as ADR-0166 D1 to D4 describe it.
 - **Status:** ANSWERED. A2 #645 builds its witness from Voidcraft's own pre- and post-step body states and a swept
   check of hull geometry (ADR-0166 D2, D3). An engine contact may raise a witness's confidence; it never creates one
-  and is never required. Damage-on-contact stays blocked while #599 is open (ADR-0166 D5).
+  and is never required. ADR-0166 D5 blocked damage-on-contact while #599 was open; #599 closed on 2026-11-18
+  ([ADR-0167](../decisions/0167-actuator-frames-expire-on-a-stalled-server.md)).
 
 ### D-03
 
@@ -263,6 +268,8 @@ the named issue reports. The blocked work does not start before then.
   play. A Fleet Battle match forces it off. Operators can still turn it off per server or per dimension. This
   changes the epic's off-by-default invariant (ADR-0161 D3). *Recommendation (agent):* a behaviour whose issue has
   not yet passed its own live acceptance stays switched off until it does.
+- **Built so far:** every implemented gate has been on by default since 2026-12-12. The Fleet Battle half is not wired:
+  nothing in the match code turns crash damage off ([`collisions.md`](../collisions.md), "Gates").
 
 ### D-19
 

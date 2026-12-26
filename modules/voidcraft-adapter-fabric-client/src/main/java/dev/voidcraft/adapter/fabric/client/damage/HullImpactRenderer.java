@@ -1,6 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.damage;
 
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.damage.HullImpactSparkBudget;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
@@ -49,7 +49,7 @@ public final class HullImpactRenderer {
         if (client.level == null) {
             return;
         }
-        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
+        Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(client.level, shipId);
         if (transform.isEmpty()) {
             return;
         }
