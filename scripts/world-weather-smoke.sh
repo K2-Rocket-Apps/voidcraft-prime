@@ -447,7 +447,7 @@ done
 {
     echo "# world weather live check"
     echo "commit: $(git rev-parse --short HEAD)"
-    echo "client mods: $(cd "${client_dir}/mods" && ls | tr '\n' ' ')"
+    echo "client mods:$(cd "${client_dir}/mods" && ls | sed 's/^/ /' | tr -d '\n')"
 } > "${summary_file}"
 python3 -I scripts/world-weather-judge.py "${report_dir}" | tee -a "${summary_file}"
 [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
