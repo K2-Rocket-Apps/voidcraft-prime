@@ -440,6 +440,11 @@ from ships, or in a world without them, unless it says so.
   from that move, so each answer slid it aft, and at 30 m/s three of them put it off the deck. A move that answers a
   movement packet now goes to where she has the player at that moment (`CrewGravityServerMoves.standing`); a command's
   move still goes where it says.
+  A connection closes on a network thread, at any point of a tick, and the player can be saved a tick later. What held
+  them was forgotten at the start of that tick, so now and then the place was not saved at all; it is kept until they
+  are off the server's list (`LeavingCrew`). The client cleared its count of the server's moves (Issue #513) in a task
+  that leaving a level can throw away, and then the server dropped every report of the next connection; the count now
+  starts anew when a connection begins.
 - **Which ship.** Somebody not held yet was judged by the smallest ship around them alone. A small ship without a
   generator a few blocks away therefore hid the field of the ship they stood on. Every ship around them is asked now:
   the smallest whose field holds them takes them, and one that cannot be read yet is waited for.
