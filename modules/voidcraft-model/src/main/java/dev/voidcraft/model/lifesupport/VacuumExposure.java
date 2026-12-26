@@ -17,6 +17,8 @@ package dev.voidcraft.model.lifesupport;
  *       after that. Three hits kill a full-health player, so death takes two and a half seconds and
  *       is never a single tick: there is a moment to get back through the airlock, and an eye that
  *       crosses a door seam for a tick is not hurt. An unsealed tank is not breathed from.
+ *   <li><b>Head under water</b> ({@link #underWater}): a sealed suit's tank is breathed as in vacuum. Water does
+ *       vacuum's harm to nobody and fills no tank; who drowns, and when, stays Minecraft's own affair.
  * </ul>
  */
 public final class VacuumExposure {
@@ -62,10 +64,7 @@ public final class VacuumExposure {
      * @return the next state
      */
     public static Step step(boolean breathable, boolean sealed, int tankTicks, int exposedTicks) {
-        if (tankTicks != NO_TANK && (tankTicks < 0 || tankTicks > TANK_CAPACITY_TICKS)) {
-            throw new IllegalArgumentException(
-                    "tankTicks must be NO_TANK or in [0, " + TANK_CAPACITY_TICKS + "], got " + tankTicks);
-        }
+        requireTank(tankTicks);
         if (exposedTicks < 0) {
             throw new IllegalArgumentException("exposedTicks must not be negative, got " + exposedTicks);
         }
@@ -82,7 +81,26 @@ public final class VacuumExposure {
     }
 
     /**
-     * What the vanilla air-bubble bar should show for a player in vacuum: the tank's fraction of
+     * One tick with the head under water, where there is air but none to breathe.
+     *
+     * @param sealed whether all four suit pieces are worn
+     * @param tankTicks the worn tank's level, or {@link #NO_TANK}
+     * @return the next state: a tick of air less in a sealed suit's tank, and never any harm
+     */
+    public static Step underWater(boolean sealed, int tankTicks) {
+        requireTank(tankTicks);
+        return new Step(sealed && tankTicks > 0 ? tankTicks - 1 : tankTicks, 0, false);
+    }
+
+    private static void requireTank(int tankTicks) {
+        if (tankTicks != NO_TANK && (tankTicks < 0 || tankTicks > TANK_CAPACITY_TICKS)) {
+            throw new IllegalArgumentException(
+                    "tankTicks must be NO_TANK or in [0, " + TANK_CAPACITY_TICKS + "], got " + tankTicks);
+        }
+    }
+
+    /**
+     * What the vanilla air-bubble bar should show for a player living off their tank: its fraction of
      * full, or empty when there is no tank. It is how the tank reaches the HUD without a packet.
      *
      * @param tankTicks the worn tank's level, or {@link #NO_TANK}

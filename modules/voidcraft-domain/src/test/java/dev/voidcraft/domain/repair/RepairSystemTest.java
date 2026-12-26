@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.ShipStructureChange;
+import dev.voidcraft.model.block.StructureChangeKind;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairFaultCode;
@@ -25,9 +27,13 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RepairSystemTest {
 
@@ -56,6 +62,104 @@ class RepairSystemTest {
                 plate, "damage:refilled", new TickStamp(1)).orElseThrow();
         assertEquals(RepairStatus.REFUSED, occupied.repairs().start(
                 new RepairRequest(new RepairActionKey(ACTOR, 1), replaced, target), new TickStamp(2)).status());
+    }
+
+    /** What ran into the hole does not fill it: the plate is still owed, and goes in over the water. */
+    @ParameterizedTest
+    @ValueSource(strings = {"water", "lava", "bubble_column", "fire", "soul_fire"})
+    void aFloodedHoleIsRepairedLikeAnEmptyOne(String filling) {
+        RepairFixtures fixtures = RepairFixtures.hull(SHIP, CELL, BlockTypeId.AIR);
+        RepairTarget target = new RepairTarget.Block(CELL);
+        RepairTaskId task = fixtures.repairs().report(SHIP, RepairKind.HULL_SEAL, target, "damage:flooded",
+                new TickStamp(1L)).orElseThrow();
+        fixtures.blocks().place(CELL, new BlockTypeId("minecraft", filling));
+        fixtures.repairs().onStructureChanged(new ShipStructureChange(SHIP, BlockRegion.of(CELL),
+                StructureChangeKind.BLOCKS_MIXED, new TickStamp(1L), Optional.empty()));
+        fixtures.repairs().settle(new TickStamp(1L));
+        assertEquals(1, fixtures.repairs().tasks(SHIP).size(), filling + " is not a rebuild: the plate is still owed");
+
+        RepairRequest request = new RepairRequest(new RepairActionKey(ACTOR, 1L), task, target);
+        assertEquals(RepairStatus.STARTED, fixtures.repairs().start(request, new TickStamp(2L)).status());
+        for (long tick = 3L; tick <= 5L; tick++) {
+            fixtures.repairs().advance(new TickStamp(tick));
+        }
+        fixtures.repairs().commit(new TickStamp(5L));
+        assertEquals(RepairStatus.COMPLETED, fixtures.repairs().resultOf(request.key()).orElseThrow().status());
+        assertEquals(new BlockTypeId("voidcraft", "hull_plating"), fixtures.blocks().typeAt(CELL));
+    }
+
+    /**
+     * A chest, a fence or a torch in the hole lets the air out past it, so it is not the rebuilt plate: the plate is
+     * still owed. It is never put in over somebody's block, and goes in once that block is gone.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"chest", "oak_fence", "torch"})
+    void aBlockThatLetsAirPastIsNotTheRebuiltPlate(String leaky) {
+        BlockTypeId stands = new BlockTypeId("minecraft", leaky);
+        RepairFixtures fixtures = RepairFixtures.hull(SHIP, CELL, BlockTypeId.AIR);
+        RepairTarget target = new RepairTarget.Block(CELL);
+        RepairTaskId task = fixtures.repairs().report(SHIP, RepairKind.HULL_SEAL, target, "damage:holed",
+                new TickStamp(1L)).orElseThrow();
+        putInto(fixtures, stands);
+        assertEquals(1, fixtures.repairs().tasks(SHIP).size(), leaky + " closes nothing: the plate is still owed");
+        assertEquals(RepairStatus.REFUSED, fixtures.repairs().start(
+                new RepairRequest(new RepairActionKey(ACTOR, 1L), task, target), new TickStamp(2L)).status());
+        assertEquals(stands, fixtures.blocks().typeAt(CELL), "somebody's block is not built over");
+
+        putInto(fixtures, BlockTypeId.AIR);
+        assertEquals(RepairStatus.STARTED, fixtures.repairs().start(
+                new RepairRequest(new RepairActionKey(ACTOR, 2L), task, target), new TickStamp(2L)).status());
+
+        putInto(fixtures, new BlockTypeId("minecraft", "stone"));
+        assertEquals(0, fixtures.repairs().tasks(SHIP).size(), "stone closes the hole: nothing is owed any more");
+    }
+
+    /** What stood there let air past itself, so whatever a crew puts back in its place is the rebuild. */
+    @ParameterizedTest
+    @ValueSource(strings = {"chest", "oak_fence", "stone"})
+    void aLostChestIsRebuiltByWhateverIsPutInItsPlace(String put) {
+        RepairFixtures fixtures = RepairFixtures.hull(SHIP, CELL, BlockTypeId.AIR);
+        fixtures.repairs().report(SHIP, RepairKind.HULL_SEAL, new RepairTarget.Block(CELL),
+                new BlockTypeId("minecraft", "chest"), "damage:chest", new TickStamp(1L)).orElseThrow();
+        putInto(fixtures, new BlockTypeId("minecraft", put));
+        assertEquals(0, fixtures.repairs().tasks(SHIP).size());
+    }
+
+    /** A chest that stood in a lost conduit's hole and burns there leaves the conduit owed, not a chest beside it. */
+    @Test
+    void whatIsLostInAHoleIsNotOwedBesideWhatStoodThereFirst() {
+        RepairFixtures fixtures = RepairFixtures.hull(SHIP, CELL, BlockTypeId.AIR);
+        BlockTypeId conduit = new BlockTypeId("voidcraft", "power_conduit");
+        RepairTaskId task = fixtures.repairs().report(SHIP, RepairKind.CONDUIT, new RepairTarget.Block(CELL),
+                conduit, "damage:conduit", new TickStamp(1L)).orElseThrow();
+        putInto(fixtures, new BlockTypeId("minecraft", "chest"));
+        fixtures.blocks().place(CELL, BlockTypeId.AIR);
+        fixtures.repairs().reportDestroyedBlocks(SHIP,
+                java.util.Map.of(CELL, new BlockTypeId("minecraft", "chest")), "fire", new TickStamp(2L));
+        assertEquals(java.util.List.of(task),
+                fixtures.repairs().tasks(SHIP).stream().map(owed -> owed.id()).toList());
+    }
+
+    private static void putInto(RepairFixtures fixtures, BlockTypeId type) {
+        fixtures.blocks().place(CELL, type);
+        fixtures.repairs().onStructureChanged(new ShipStructureChange(SHIP, BlockRegion.of(CELL),
+                StructureChangeKind.BLOCKS_MIXED, new TickStamp(1L), Optional.empty()));
+        fixtures.repairs().settle(new TickStamp(1L));
+    }
+
+    /** A crew can run an emergency cable through a flooded cell, as they can through an empty one. */
+    @ParameterizedTest
+    @ValueSource(strings = {"water", "lava", "bubble_column", "fire", "soul_fire"})
+    void anEmergencyCableGoesIntoAFloodedCell(String filling) {
+        RepairFixtures.TestBlocks blocks = new RepairFixtures.TestBlocks(SHIP);
+        AtomicLong planIds = new AtomicLong(1L);
+        EmergencyCableSystem cables =
+                new EmergencyCableSystem(EmergencyCableTuning.defaults(), blocks, planIds::getAndIncrement);
+        RepairFixtures fixtures = RepairFixtures.with(blocks, cables);
+        blocks.place(CELL, new BlockTypeId("minecraft", filling));
+        Optional<RepairStatus> started = fixtures.repairs().startEmergencyCable(new RepairActionKey(ACTOR, 1L), SHIP,
+                CELL, "crew:cable", new TickStamp(2L)).map(result -> result.status());
+        assertEquals(Optional.of(RepairStatus.STARTED), started);
     }
 
     @Test

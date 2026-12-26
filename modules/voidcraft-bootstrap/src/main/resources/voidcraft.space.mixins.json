@@ -6,7 +6,8 @@
     "LivingEntityAirSupplyMixin",
     "PlayerTravelWeightlessMixin",
     "ServerEntityImpulseMixin",
-    "ServerGamePacketListenerWeightlessMixin"
+    "ServerGamePacketListenerWeightlessMixin",
+    "ServerLevelWeatherMixin"
   ],
   "injectors": {
     "defaultRequire": 1

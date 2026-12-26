@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.vs.client.space.VsClientShipContact;
 import dev.voidcraft.model.space.BlockRegion;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -76,6 +77,14 @@ final class VsClientShipEngine implements ClientShipEngine {
     public Optional<Touch> touching(Level level, AABB box) {
         return VsClientShipContact.touching(level, box).map(touch ->
                 new Touch(touch.shipId(), touch.velocityX(), touch.velocityY(), touch.velocityZ()));
+    }
+
+    @Override
+    public List<ShipSolid> solidsOfOtherShips(Level level, long shipId, AABB box) {
+        List<ShipSolid> solids = new ArrayList<>();
+        VsClientShipContact.solidsOfOthers(level, shipId, box, (shipToWorld, solid) ->
+                solids.add(new ShipSolid(shipToWorld, solid)));
+        return solids;
     }
 
     @Override

@@ -14,6 +14,7 @@ import dev.voidcraft.domain.collision.CollisionBodyPort;
 import dev.voidcraft.domain.collision.CollisionGeometryPort;
 import dev.voidcraft.domain.collision.CollisionMaterialPort;
 import dev.voidcraft.domain.collision.CollisionStepRing;
+import dev.voidcraft.domain.gravity.CrewFooting;
 import dev.voidcraft.domain.gravity.PlayerInteractionPose;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
@@ -46,6 +47,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 
 /**
  * One server's {@link VsShipAdapter}, with the few adapter classes that stand beside it. The adapter module may not
@@ -114,6 +116,16 @@ final class VsShipWorld implements ShipWorld {
     }
 
     @Override
+    public List<ShipKey> shipsCarrying(ServerPlayer player) {
+        return adapter.shipsCarrying(player);
+    }
+
+    @Override
+    public List<Mob> mobsAboard(ShipKey ship) {
+        return adapter.mobsAboard(ship);
+    }
+
+    @Override
     public Optional<ShipKey> shipMountedBy(ServerPlayer player) {
         return adapter.shipMountedBy(player);
     }
@@ -161,6 +173,11 @@ final class VsShipWorld implements ShipWorld {
     @Override
     public void forgetCarrier(Entity entity) {
         VsEntityDragging.forget(entity);
+    }
+
+    @Override
+    public Optional<CrewFooting> carriedBy(ServerPlayer player) {
+        return VsEntityDragging.footing(player);
     }
 
     @Override

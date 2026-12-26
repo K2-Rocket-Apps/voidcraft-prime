@@ -1,9 +1,11 @@
 package dev.voidcraft.bootstrap.engine.vs;
 
 import dev.voidcraft.adapter.vs.AssemblerAttribution;
+import dev.voidcraft.adapter.vs.VsHeldCrew;
 import dev.voidcraft.adapter.vs.VsServerSettings;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.bootstrap.engine.AssemblyWatch;
+import dev.voidcraft.bootstrap.engine.HeldCrew;
 import dev.voidcraft.bootstrap.engine.ShipEngine;
 import dev.voidcraft.bootstrap.engine.ShipLoadDistances;
 import dev.voidcraft.bootstrap.engine.ShipWorld;
@@ -41,6 +43,15 @@ public final class VsShipEngine implements ShipEngine {
                 watch.assembled(before, after, player);
             }
         });
+    }
+
+    @Override
+    public void setHeldCrew(HeldCrew crew) {
+        if (crew == null) {
+            VsHeldCrew.clear();
+        } else {
+            VsHeldCrew.heldBy(crew::carrying, crew::shipsMoved, crew::returned);
+        }
     }
 
     @Override

@@ -29,6 +29,22 @@ public interface ShipEngine {
      */
     void watchAssemblies(AssemblyWatch watch);
 
+    /**
+     * Sets who knows the crew an artificial gravity field holds. The engine carries nobody a field holds
+     * ({@link CrewCarry#forgetCarrier}), and must still do for them what it does for the crew it carries itself:
+     *
+     * <ul>
+     *   <li>what they drop moves on with their ship, and what they shoot or throw starts with her velocity there;</li>
+     *   <li>they are saved with their place in her frame, are put back there on her deck when they are loaded, and
+     *       {@link HeldCrew#returned} is told;</li>
+     *   <li>a block may not be put into them, judged by where they stand on her;</li>
+     *   <li>{@link HeldCrew#shipsMoved} is called once a tick, after the ships and those they carry have moved.</li>
+     * </ul>
+     *
+     * @param crew who knows them, or null once a server has stopped: players are saved after everything else has ended
+     */
+    void setHeldCrew(HeldCrew crew);
+
     /** @return the ship load distances the engine is running with */
     ShipLoadDistances loadDistances();
 

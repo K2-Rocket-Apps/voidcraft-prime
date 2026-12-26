@@ -7,8 +7,8 @@ Phase 8: the game still runs on VS, and those files are still what makes it work
 | List | What is in it | Rows |
 |---|---|---|
 | [`vs-patches.tsv`](ship-engine-inventory/vs-patches.tsv) | Every change VS 2.4.11 makes to Minecraft or to another mod | 342 |
-| [`voidcraft-mixins.tsv`](ship-engine-inventory/voidcraft-mixins.tsv) | Every change Voidcraft itself makes, and whether VS is the reason | 94 |
-| [`collision-sources.tsv`](ship-engine-inventory/collision-sources.tsv) | Every crash source file on `develop` and on pull request #996, and the files that use them | 182 |
+| [`voidcraft-mixins.tsv`](ship-engine-inventory/voidcraft-mixins.tsv) | Every change Voidcraft itself makes, and whether VS is the reason | 118 |
+| [`collision-sources.tsv`](ship-engine-inventory/collision-sources.tsv) | Every crash source file on `develop` and on pull request #996, and the files that use them | 183 |
 
 The files are tab-separated, with one header line, and open in any spreadsheet. The totals on this page were counted
 when the lists were made. Where the two differ, the lists are right.
@@ -78,15 +78,15 @@ Five more mixin classes in VS's source are in neither list, so they never run an
 
 | Is VS the reason? | Mixins | Keep | Drop |
 |---|---|---|---|
-| Yes | 20 | 1 | 19 |
-| Partly | 18 | 18 | 0 |
-| No | 56 | 56 | 0 |
-| Total | 94 | 75 | 19 |
+| Yes | 22 | 1 | 21 |
+| Partly | 26 | 26 | 0 |
+| No | 70 | 70 | 0 |
+| Total | 118 | 97 | 21 |
 
-- The 19 that go repair or watch VS: its packets and threads, what it sends about a ship, its player identity, its
-  particle pass, its mounted camera, how far it moves the far plane, its assembler, its move between worlds, and the
-  clean-up of a deleted ship's chunks.
-- The 18 "partly" ones keep their purpose and lose a VS half, such as how a cloaked ship's crew stay hidden.
+- The 21 that go repair or watch VS: its packets and threads, what it sends about a ship, its player identity, its
+  particle pass, its mounted camera, how far it moves the far plane, its assembler, its move between worlds, the
+  moment it has moved its ships, the ticks of a held hull's chunks, and the clean-up of a deleted ship's chunks.
+- The 26 "partly" ones keep their purpose and lose a VS half, such as how a cloaked ship's crew stay hidden.
 - One looks like a VS repair and is not. `ExplosionFinalizeMixin` keeps a match arena safe from blasts and is how a
   creeper or TNT reaches shields and hulls. Only the part that takes hull blocks out of Minecraft's list goes.
 - A `-` in the phase column means no phase has to build anything for that row.
@@ -99,7 +99,7 @@ Five more mixin classes in VS's source are in neither list, so they never run an
 carry over. **Scrap**: not carried over.
 
 Only files whose job is crashes are counted here. Fifteen more files only use crash code (`uses` in the list), such as
-the damage engine, and five have "collision" in their name but are about cameras, walking or block shapes (`other`).
+the damage engine, and six have "collision" in their name but are about cameras, walking or block shapes (`other`).
 Their decision is about the crash part alone: warp and planets are not crash code, and each only loses a call.
 
 | | Files | Lines | Keep | Rework | Scrap |

@@ -7,6 +7,7 @@ modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabr
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/collision/CollisionEffectsClient.java	126	152	crash	keep	Draws sparks and dust at a ship-local point from a server event
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/collision/ContactInbox.java	-	77	crash	scrap	Buffers a private stream of bent hull shapes for one surveyed pair; change lists with versions replace it
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/collision/HullSections.java	-	68	crash	scrap	Rebuilds the hull sections of one surveyed pair; the engine reports changed sections itself
+modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/gravity/CrewDeckCollision.java	115	-	other	keep	What somebody held on a deck walks into; asks whichever engine moves the ships
 modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/menu/AccessibilityPage.java	77	77	uses	keep	Only opens the crash sound settings
 modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/collision/CollisionEventNetworking.java	56	56	crash	keep	The channel for a crash event; its contents name no engine
 modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/adapter/fabric/collision/ContactShape.java	-	77	crash	scrap	Wire form of the bent shapes of one surveyed pair; change lists replace it

@@ -57,10 +57,10 @@ public final class MaterialCatalog {
 
     /**
      * Registers a type a hit passes straight through: the damage walk neither spends energy on it
-     * nor destroys it, as if its cell were empty. An emergency breach field (ADR-0148) is the one
-     * such block: the energy it absorbs is taken from its own integrity before the walk, so the
-     * walk must treat its cells as the hole they are. A type may not be both a material and
-     * pass-through.
+     * nor destroys it, as if its cell were empty. An emergency breach field (ADR-0148) is one: the
+     * energy it absorbs is taken from its own integrity before the walk, so the walk must treat its
+     * cells as the hole they are. Water, lava and fire ({@code OpenCells}) are the others. A type
+     * may not be both a material and pass-through.
      *
      * @param type the block type
      */

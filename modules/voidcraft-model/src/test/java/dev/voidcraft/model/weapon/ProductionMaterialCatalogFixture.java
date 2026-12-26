@@ -1,6 +1,7 @@
 package dev.voidcraft.model.weapon;
 
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.MaterialId;
 import dev.voidcraft.model.damage.MaterialProfile;
@@ -29,6 +30,7 @@ final class ProductionMaterialCatalogFixture {
         c.register(new BlockTypeId("voidcraft", "capital_armor"),
                 new MaterialProfile(new MaterialId("voidcraft", "capital_armor"), 96, 24, 64, slag)); // 2368
         c.registerPassThrough(new BlockTypeId("voidcraft", "breach_field"));
+        OpenCells.FILLINGS.forEach(c::registerPassThrough);
         return c;
     }
 

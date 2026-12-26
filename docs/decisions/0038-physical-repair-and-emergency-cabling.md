@@ -74,6 +74,21 @@ refilled with a different block, an emergency cable over a lost conduit, is auth
 is. Only a `DESTROYED` record is touched; a merely damaged component remains the `COMPONENT`
 family's work and keeps its identity, extension, and history.
 
+Water, lava or fire that got into a hole is not a rebuild (`OpenCells`). The plate that stood there is still owed, a
+component is not repaired in a cell that holds only water, and an emergency cable goes into a flooded cell as it goes
+into an empty one. A destroyed component keeps its `DESTROYED` record there too, while the water stands in the hole and
+after it has drained: discovery asks whether the cell's rebuild is still owed (`RepairSystem.owesRebuild`,
+`IncrementalComponentDiscovery.useVacantCells`), so the ship's condition goes on counting the loss.
+
+Nor is a block that lets air past the rebuild of one that did not (`ProductionSealCatalog.closes`). A chest, a fence or
+a torch in the hole of a hull plate leaves the plate owed. The repair refuses to start while it stands there, because a
+repair never overwrites what a player put down, and starts again once it is gone. Any block that closes the cell settles
+the work, and so does whatever is put in the place of a lost chest.
+
+A component block put back by hand is a new component, as one the repair puts back is: it works at once. The `DESTROYED`
+record of the one that was lost goes when the block is placed (`RepairSystem.lostBlockAt`,
+`IncrementalComponentDiscovery.useLostCells`).
+
 ADR-0017 deliberately represented damaged cooling paths as retained reactor cooling damage until
 this issue supplied a physical repair contract. A committed generator strike now raises that fault
 without reducing an existing worse value; a `COOLANT_PATH` task repairs the named reactor fault in

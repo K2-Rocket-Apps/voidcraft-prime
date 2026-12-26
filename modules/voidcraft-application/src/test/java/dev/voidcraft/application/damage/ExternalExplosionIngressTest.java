@@ -520,6 +520,24 @@ class ExternalExplosionIngressTest {
     }
 
     @Test
+    void anExplosionThatReachesOnlyWaterOnAShipIsNoHitOnHer() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        fixture.world().authorBlockChange(fixture.ship(), new dev.voidcraft.model.block.BlockMutation.SetBlock(
+                FakeShipWorld.PLATE_HATCH, new BlockTypeId("minecraft", "water")));
+        List<BlockCell> vanillaAffected = new ArrayList<>(List.of(FakeShipWorld.PLATE_HATCH));
+        double before = fixture.dorsalCharge();
+
+        ExternalExplosionIngress.IngressResult result = fixture.ingress().intercept(
+                FakeShipWorld.OVERWORLD, fixture.exteriorOrigin(ShieldRegion.DORSAL), 4.0F, vanillaAffected);
+        fixture.driver().resolve();
+        fixture.driver().commit();
+
+        assertEquals(0, result.submittedShipCount(), "no block of hers could have been destroyed");
+        assertEquals(before, fixture.dorsalCharge(), 1.0e-9, "so her field has nothing to stop");
+        assertTrue(vanillaAffected.isEmpty(), "and the engine still never changes a cell of hers");
+    }
+
+    @Test
     void aShipWhoseListedCellsAreAllEmptyIsReachedButUntouched() {
         Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
         WorldPoint origin = fixture.exteriorOrigin(ShieldRegion.DORSAL);

@@ -10,14 +10,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -34,16 +37,18 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * operator's {@code /setblock} is found and removed the next time its chunk is loaded.
  *
  * <p><b>It is replaceable.</b> A player repairing the hull places plating straight into a field cell; the field
- * system sees the structure change and the field shrinks by that cell.
+ * system sees the structure change and the field shrinks by that cell. A block that lets air past, such as a chest, is
+ * no repair: the field keeps the cell and comes back into it once that block is gone.
  *
  * <p><b>It is a field, not a physical block</b> (the owner's ruling, 2026-11-03). No phase has a collision or an
  * interaction shape: crew and entities pass through it, nothing can stand on it, it draws no outline and it cannot be
  * clicked or targeted. It still seals the cell for the atmosphere (by its type, {@code ProductionSealCatalog}) and is
  * still drawn: {@code phase=forming} has no model (the client draws the projection reaching the hole and the honeycomb
  * spreading over it); {@code stable} and {@code unstable} show the animated honeycomb. Repairing a hole is done by
- * placing plating against the hole's rim, into the field's cell, which takes it over.
+ * placing plating against the hole's rim, into the field's cell, which takes it over. Water and lava do not flow into
+ * a field's cell and a bucket cannot be emptied into it.
  */
-public final class BreachFieldBlock extends Block {
+public final class BreachFieldBlock extends Block implements LiquidBlockContainer {
 
     /** How often a field block asks whether it is still owned: every 5 s. */
     public static final int CHECK_TICKS = 100;
@@ -121,6 +126,18 @@ public final class BreachFieldBlock extends Block {
 
     @Override
     public boolean canBeReplaced(BlockState state, Fluid fluid) {
+        return false;
+    }
+
+    @Override
+    public boolean canPlaceLiquid(BlockGetter level, BlockPos pos, BlockState state, Fluid fluid) {
+        // Flowing water asks this and nothing else: without it a block with no collision is washed away like a torch,
+        // and a field over a hole that lies in water would be gone a moment after it formed.
+        return false;
+    }
+
+    @Override
+    public boolean placeLiquid(LevelAccessor level, BlockPos pos, BlockState state, FluidState fluid) {
         return false;
     }
 
