@@ -3321,12 +3321,21 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
     }
 
-    /** Stops the journal writer; an unresolved record stays on disk for the next start. */
+    /**
+     * Stops the journal writer; an unresolved record stays on disk for the next start. Whoever is aboard a ship now has
+     * logged out aboard her: vanilla lets them go after this, with no tick left to write it down.
+     */
     public void stop() {
         if (transfer != null) { releaseTickets(transfer); }
         // A clean stop never saves a hull held: her velocity is given back and the record removed.
         crewHolds.keySet().removeIf(ship -> ships.holdForCrew(ship, false));
         saveCrewHold();
+        try {
+            server.getPlayerList().getPlayers().forEach(this::onDisconnect);
+            handleDepartures();
+        } catch (RuntimeException failed) {
+            LOGGER.error("Voidcraft could not write down the crew aboard while the server stops", failed);
+        }
         journal.close();
     }
 }
