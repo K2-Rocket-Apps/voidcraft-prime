@@ -17,11 +17,11 @@ import java.util.Optional;
  * shape and attitude a seat that can navigate by a ship sees of her, so a standoff is flown from her
  * skin rather than from a point deep inside a capital hull. Its position error is the estimate's own.
  *
- * @param position the believed world position
- * @param velocity the believed world velocity, m/s
  * <p>Its outline (ADR-0095 Amendment 1) is the target's silhouette as the seat has been shown it (ADR-0134),
  * about the same box: what a circle round a big hull is drawn round, since her box is mostly empty space.
  *
+ * @param position the believed world position
+ * @param velocity the believed world velocity, m/s
  * @param hull the target's hull box at the believed position, empty when nothing measures it
  * @param outline the target's shell as the seat was shown it, about {@code hull}; empty when it was not shown one
  */

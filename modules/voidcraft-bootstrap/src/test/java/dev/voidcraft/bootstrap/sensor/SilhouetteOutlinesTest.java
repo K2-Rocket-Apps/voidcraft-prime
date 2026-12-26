@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.sensor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
@@ -91,6 +92,20 @@ class SilhouetteOutlinesTest {
 
         assertEquals(1.0, outline(ScanTier.DEEP).orElseThrow().cellMetres(), 1e-9);
         assertTrue(outline(ScanTier.BASIC).isEmpty(), "a detection carries no silhouette (ADR-0134)");
+    }
+
+    @Test
+    void anOutlineIsBuiltOnceAShellWhereverSheIs() {
+        settle();
+        // The same hull 300 m on and turned: the box's centre in her model space comes back through a different
+        // transform, which is not exact in floating point.
+        ShipFrame moved = new ShipFrame(FakeShipWorld.DEEP_SPACE, ModelPoint.ORIGIN,
+                new WorldPoint(217.31, 41.07, -93.9), Rotation.ofAxisAngle(0, 1, 0, 0.73), 1.0);
+        HullBox there = HullBox.of(moved, new ModelPoint(6, 3, 16), new ModelVector(6, 3, 16));
+
+        HullOutline here = outline(ScanTier.BETTER).orElseThrow();
+        assertSame(here, outlines.outlineOf(SEAT, target, there, ScanTier.BETTER, tick, new TickStamp(tick))
+                .orElseThrow(), "one outline a shell: it is about her box, wherever her box is");
     }
 
     @Test

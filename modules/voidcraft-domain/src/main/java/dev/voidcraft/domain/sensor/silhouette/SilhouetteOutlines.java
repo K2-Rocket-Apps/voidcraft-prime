@@ -62,6 +62,9 @@ public final class SilhouetteOutlines implements HullOutlines {
             return Optional.empty();
         }
         shells.demand(shape.get(), now);
+        // The newest shell finished by the seat's last return. Unlike the replication, no start is required: the
+        // seat holds the field now, so the shape is its to fly by; when it was first told decides only when a client
+        // is sent the shell (ADR-0134), not whether the Helm may use it.
         Optional<HullSilhouetteService.Shells> built = shells.shells(shape.get(), Long.MIN_VALUE, observedTick);
         if (built.isEmpty()) {
             return Optional.empty();
@@ -74,7 +77,11 @@ public final class SilhouetteOutlines implements HullOutlines {
         ModelPoint centre = shape.get().equals(target)
                 ? box.axes().toModel(box.centre())
                 : middle(found.extent());
-        Key key = new Key(shape.get(), found.generation(), resolution, centre, scale);
+        // Keyed on the scan itself (a hull forgotten and scanned again counts its generations from 1 again) and on
+        // the centre to a millimetre, which the round trip through a moving frame does not keep exactly.
+        centre = new ModelPoint(millimetre(centre.x()), millimetre(centre.y()), millimetre(centre.z()));
+        Key key = new Key(shape.get(), found.generation(), found.startedTick(), found.finishedTick(), resolution,
+                centre, scale);
         HullOutline outline = kept.get(key);
         if (outline == null) {
             outline = outline(found, resolution, centre, scale);
@@ -113,6 +120,11 @@ public final class SilhouetteOutlines implements HullOutlines {
                 (extent.min().y() + extent.max().y() + 1) / 2.0, (extent.min().z() + extent.max().z() + 1) / 2.0);
     }
 
-    private record Key(ShipKey shape, long generation, int resolution, ModelPoint centre, double scale) {
+    private static double millimetre(double metres) {
+        return Math.rint(metres * 1000.0) / 1000.0;
+    }
+
+    private record Key(ShipKey shape, long generation, long startedTick, long finishedTick, int resolution,
+            ModelPoint centre, double scale) {
     }
 }

@@ -402,11 +402,13 @@ final class AutopilotRun {
 
     /**
      * ADR-0095 Amendment 1: how far from a target's box centre, along a level direction, a circle at a given
-     * height clears the plating the seat was shown (its outline): the farthest shell cell that lies across her line
-     * within her own half-beam and above or below it within her own half-height (each with the cell's half-size
-     * and {@value #OUTLINE_MARGIN_METRES} m besides), out to that cell's corner, plus the standoff and her own reach
-     * back. A cell she would pass by, above, below or beside her, is no reason to stand off; with none in her way
-     * the circle comes in to the standoff from the centre. Every cell is visited once: at most
+     * height clears the plating the seat was shown (its outline). It is the farthest shell cell, out to its corner,
+     * that lies above or below her line within her own half-height, and across it within her own half-beam and the
+     * standoff (so plating she would circle on into counts before she is beside it). Each test allows the cell's
+     * corner, since a cell turned with its hull reaches that far, and {@value #OUTLINE_MARGIN_METRES} m. The
+     * standoff and her own reach back are added. A cell she would pass above, below or well beside is no reason to
+     * stand off; with none near her line the circle comes in to the standoff from the centre. An outline with no
+     * cells is a failed scan, not an empty hull, and the circle is the box's. Every cell is visited once: at most
      * {@link HullOutline#MAX_CELLS}.
      *
      * @param away the level unit direction from the target's centre to her
@@ -419,13 +421,15 @@ final class AutopilotRun {
      */
     static double outlineRadius(WorldVector away, double height, double standoffMetres, HullBox target,
             HullOutline outline, Optional<HullBox> own) {
-        double half = outline.cellMetres() / 2.0;
-        double corner = half * Math.sqrt(3.0);
+        if (outline.cells() == 0) {
+            return clearRadius(away, standoffMetres, Optional.of(target), own);
+        }
+        double corner = outline.cellMetres() / 2.0 * Math.sqrt(3.0);
         WorldVector across = new WorldVector(-away.z(), 0.0, away.x());
         double ownUp = own.map(box -> box.reach(new WorldVector(0.0, 1.0, 0.0))).orElse(0.0);
         double ownAcross = own.map(box -> box.reach(across)).orElse(0.0);
-        double above = half + ownUp + OUTLINE_MARGIN_METRES;
-        double beside = half + ownAcross + OUTLINE_MARGIN_METRES;
+        double above = corner + ownUp + OUTLINE_MARGIN_METRES;
+        double beside = corner + ownAcross + standoffMetres + OUTLINE_MARGIN_METRES;
         double rise = height - target.centre().y();
         double farthest = 0.0;
         for (int cell = 0; cell < outline.cells(); cell++) {

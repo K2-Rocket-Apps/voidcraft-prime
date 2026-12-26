@@ -112,19 +112,45 @@ class AutopilotStandoffTest {
     }
 
     @Test
-    void platingBesideHerLineIsClearedOnlyWhenHerOwnBeamWouldMeetIt() {
+    void platingBesideHerLineIsClearedWhenItLiesWithinHerStandoffOfIt() {
         HullBox target = cosco(Rotation.IDENTITY).hull().orElseThrow();
         HullBox own = HullBox.of(at(new WorldPoint(0, 100, -400), Rotation.IDENTITY), new ModelPoint(0, 0, 0),
                 ENDEAVOUR);
-        // 40 m to port of her line: past her own 14 m beam and the cell's 8 m half, so she passes it by.
-        HullOutline beside = new HullOutline(16.0, new double[] {40, 0, -200});
-        // 15 m to port: within them, so she stands off it.
+        // 120 m to port of her line: past her 14 m beam, the cell's corner and her 77 m standoff, so she passes
+        // it by.
+        HullOutline beside = new HullOutline(16.0, new double[] {120, 0, -200});
+        // 60 m to port: clear of her beam, but she would come within her standoff of it as she circles on.
+        HullOutline ahead = new HullOutline(16.0, new double[] {60, 0, -200});
+        // 15 m to port: in her way.
         HullOutline inLine = new HullOutline(16.0, new double[] {15, 0, -200});
+        WorldVector astern = new WorldVector(0, 0, -1);
 
-        assertEquals(77.0 + 25.0, AutopilotRun.outlineRadius(new WorldVector(0, 0, -1), TARGET.y(), 77.0, target,
-                beside, Optional.of(own)), 1e-9, "nothing in her way: her standoff from the centre");
-        assertEquals(200.0 + 8.0 * Math.sqrt(3.0) + 77.0 + 25.0, AutopilotRun.outlineRadius(
-                new WorldVector(0, 0, -1), TARGET.y(), 77.0, target, inLine, Optional.of(own)), 1e-9);
+        assertEquals(77.0 + 25.0, AutopilotRun.outlineRadius(astern, TARGET.y(), 77.0, target, beside,
+                Optional.of(own)), 1e-9, "nothing near her line: her standoff from the centre");
+        assertEquals(200.0 + 8.0 * Math.sqrt(3.0) + 77.0 + 25.0,
+                AutopilotRun.outlineRadius(astern, TARGET.y(), 77.0, target, ahead, Optional.of(own)), 1e-9);
+        assertEquals(200.0 + 8.0 * Math.sqrt(3.0) + 77.0 + 25.0,
+                AutopilotRun.outlineRadius(astern, TARGET.y(), 77.0, target, inLine, Optional.of(own)), 1e-9);
+    }
+
+    @Test
+    void aCellIsMeasuredToItsCornerAboveAndBelowHer() {
+        HullBox target = cosco(Rotation.IDENTITY).hull().orElseThrow();
+        // 15 m above her line: beyond the cell's 8 m half and 2 m, but within its 13.9 m corner and 2 m.
+        HullOutline above = new HullOutline(16.0, new double[] {0, 15, -100});
+
+        assertEquals(100.0 + 8.0 * Math.sqrt(3.0) + 77.0, AutopilotRun.outlineRadius(new WorldVector(0, 0, -1),
+                TARGET.y(), 77.0, target, above, Optional.empty()), 1e-9);
+    }
+
+    @Test
+    void anEmptyOutlineIsNoReasonToComeInsideHerBox() {
+        HullBox target = cosco(Rotation.IDENTITY).hull().orElseThrow();
+        WorldVector astern = new WorldVector(0, 0, -1);
+
+        assertEquals(AutopilotRun.clearRadius(astern, 77.0, Optional.of(target), Optional.empty()),
+                AutopilotRun.outlineRadius(astern, TARGET.y(), 77.0, target, new HullOutline(16.0, new double[0]),
+                        Optional.empty()), 1e-9, "a shell with no cells is a failed scan, not an empty hull");
     }
 
     @Test
