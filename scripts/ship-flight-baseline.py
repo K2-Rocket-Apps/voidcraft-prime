@@ -70,6 +70,7 @@ CASTS = {
     "hangar-escape-pod": ("hangar {at}", "Escape Pod"),
     "cosco": ("sandbox ship cosco {at}", "USS Cosco"),
 }
+ENGINEERS = ("Tug", "Endeavour", "USS Strake", "Resolute", "Raider", "Hammer")  # aboard, and cap her warp cores
 CRAFT = {"Shuttle": "launch", "Escape Pod": "pod"}  # docked as blocks until the hangar builds them as ships
 # What could not be recorded: (ship, overworld or space) and why.
 GAPS = {}
@@ -221,6 +222,8 @@ def crew_settings(server, hull, number, since):
     """What a scenario's crew set on a hull, which is not in her blocks: how many warp cores have what cap, and how Up
     and Down fly."""
     cores = server.wait(rf"\] {hull}: engineer set (\d+) warp cores to their coolable line \((\d+) W", 2, since)
+    if hull in ENGINEERS and not cores:
+        raise Failed(f"nothing says how the {hull}'s engineer set her warp cores")
     since = server.mark()
     server.send(f"voidcraftdev inspect flight {number}")
     return cores and cores.groups(), expect(server, r"1a nav: .* vertical=(\w+)", 60, since,
