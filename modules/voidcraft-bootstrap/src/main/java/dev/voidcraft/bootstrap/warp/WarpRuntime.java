@@ -1548,13 +1548,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                             seat.map(ShipKey::toString).orElse("none"));
                     continue;
                 }
-                boolean outside = !WarpCrew.inside(extent.get(),
-                        frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ())), 0);
+                ModelPoint now = entity instanceof ServerPlayer player ? personOf(player).feetIn(frame.get())
+                        : frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ()));
+                boolean outside = !WarpCrew.inside(extent.get(), now, 0);
                 // Her own seat holds a player wherever they read. A boat does not: whoever rides it off her is off her.
                 if (!outside || seat.isPresent() || !rider.player() && entity.isPassenger()) {
                     if (outsideSince.remove(rider.id()) == null && driftLogged.add(rider.id())) {
-                        ModelPoint now = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
-                                entity.getZ()));
                         LOGGER.info("WARP-ABOARD ship={} rider={} placed={} now={}", ship, rider.name(),
                                 rider.local(), now);
                     }
@@ -1566,8 +1565,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 if (!outsideSince.containsKey(rider.id())) {
                     LOGGER.info("WARP-OUTSIDE ship={} rider={} world=({}, {}, {}) local={} frame={}", ship,
                             rider.name(), Math.round(entity.getX()), Math.round(entity.getY()),
-                            Math.round(entity.getZ()), frame.get().toModel(new WorldPoint(entity.getX(),
-                                    entity.getY(), entity.getZ())), frame.get().worldAnchor());
+                            Math.round(entity.getZ()), now, frame.get().worldAnchor());
                 }
                 long since = outsideSince.computeIfAbsent(rider.id(), ignored -> clock);
                 if (clock - since < BUBBLE_GRACE_TICKS) {
@@ -1657,7 +1655,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
         return new WarpCrew.Person(player.getUUID(), new DimensionKey(level.getNamespace(), level.getPath()),
                 new WorldPoint(player.getX(), player.getY(), player.getZ()), player.isAlive(),
-                ships.shipMountedBy(player), player.latency / MILLISECONDS_PER_TICK);
+                ships.shipMountedBy(player), player.latency / MILLISECONDS_PER_TICK, player.getEyeHeight());
     }
 
     /** Exactly what her bubble would take if she moved now: who stands in it, and nobody on any other ground. */
@@ -1769,7 +1767,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             WarpCrew.Person person = personOf(player);
             if (WarpCrew.aboard(person, bubble) && riders.size() < MAX_PLAYERS) {
                 riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(),
-                        frame.get().toModel(person.at()),
+                        person.feetIn(frame.get()),
                         ShipCrewCarrier.lookAboard(frame.get(), player.getYRot(), player.getXRot())));
             }
         }

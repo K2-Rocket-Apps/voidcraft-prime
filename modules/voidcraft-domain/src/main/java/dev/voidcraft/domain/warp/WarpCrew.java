@@ -30,6 +30,8 @@ public final class WarpCrew {
     public static final int MARGIN = 4;
     /** The longest round trip a player's position is allowed for, ticks: a dead connection is not allowed for. */
     public static final double MAX_ROUND_TRIP_TICKS = 10;
+    /** How high a standing player's eye is, metres. */
+    public static final double STANDING_EYE_HEIGHT = 1.62;
 
     private WarpCrew() {
     }
@@ -43,9 +45,10 @@ public final class WarpCrew {
      * @param alive whether they are alive
      * @param seat the ship whose seat they sit in, if they sit in one
      * @param roundTripTicks how long a packet takes to their client and back, server ticks
+     * @param eyeHeight how high their eye is over {@code at}, metres
      */
     public record Person(UUID id, DimensionKey dimension, WorldPoint at, boolean alive, Optional<ShipKey> seat,
-            double roundTripTicks) {
+            double roundTripTicks, double eyeHeight) {
         public Person {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(dimension, "dimension");
@@ -53,9 +56,28 @@ public final class WarpCrew {
             Objects.requireNonNull(seat, "seat");
         }
 
+        /** Someone standing, or in a seat, at their full height. */
+        public Person(UUID id, DimensionKey dimension, WorldPoint at, boolean alive, Optional<ShipKey> seat,
+                double roundTripTicks) {
+            this(id, dimension, at, alive, seat, roundTripTicks, STANDING_EYE_HEIGHT);
+        }
+
         /** Someone on their feet, on a connection with no delay to speak of. */
         public Person(UUID id, DimensionKey dimension, WorldPoint at, boolean alive) {
             this(id, dimension, at, alive, Optional.empty(), 0);
+        }
+
+        /**
+         * Where their feet are in a hull's own frame, as her gravity reads them: their eye, then their height down her
+         * own up. On a tilted hull that is not the point their position is: a jump that put them back by their position
+         * moved them up to twice their eye height across her deck.
+         *
+         * @param frame the hull's frame
+         * @return their feet, in her frame
+         */
+        public ModelPoint feetIn(ShipFrame frame) {
+            ModelPoint eye = frame.toModel(new WorldPoint(at.x(), at.y() + eyeHeight, at.z()));
+            return new ModelPoint(eye.x(), eye.y() - eyeHeight / frame.scale(), eye.z());
         }
     }
 
@@ -134,7 +156,7 @@ public final class WarpCrew {
      */
     private static boolean inside(Person person, Hull hull) {
         double late = 1 + Math.max(0, Math.min(MAX_ROUND_TRIP_TICKS, person.roundTripTicks())) / WarpHulls.LAG_TICKS;
-        return inside(hull.extent(), hull.frame().toModel(person.at()), hull.slack() * late);
+        return inside(hull.extent(), person.feetIn(hull.frame()), hull.slack() * late);
     }
 
     /**
@@ -180,12 +202,12 @@ public final class WarpCrew {
             return 0;
         }
         return bubble.state().inWarp() && bubble.hull().filter(hull -> inside(hull.extent(),
-                hull.frame().toModel(person.at()), 0)).isPresent() ? 1 : 2;
+                person.feetIn(hull.frame()), 0)).isPresent() ? 1 : 2;
     }
 
     /** How far outside a hull's block extent a player reads, metres of her frame: nothing inside it. */
     private static double distance(Person person, Hull hull) {
-        ModelPoint local = hull.frame().toModel(person.at());
+        ModelPoint local = person.feetIn(hull.frame());
         ModelPoint near = nearest(hull.extent(), local, 0, 0);
         double x = local.x() - near.x();
         double y = local.y() - near.y();
@@ -213,7 +235,7 @@ public final class WarpCrew {
      */
     public static Optional<ModelPoint> stoodAt(Person person, Bubble bubble, Optional<ModelPoint> carriedAt) {
         Optional<Hull> hull = bubble.hull();
-        Optional<ModelPoint> read = hull.map(h -> h.frame().toModel(person.at()));
+        Optional<ModelPoint> read = hull.map(h -> person.feetIn(h.frame()));
         if (read.isPresent() && inside(hull.get().extent(), read.get(), 0)) {
             return read;
         }
