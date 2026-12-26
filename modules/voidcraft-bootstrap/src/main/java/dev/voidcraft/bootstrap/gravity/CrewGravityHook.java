@@ -375,7 +375,7 @@ public final class CrewGravityHook implements HeldCrew {
             // The join itself, naming the place they were loaded at.
             return;
         }
-        Optional<Long> told = ledger.told(player.getUUID()).or(() -> returning.map(CrewReturns.Place::ship));
+        Optional<Long> told = returns.heldBy(player.getUUID(), ledger.told(player.getUUID()));
         if (!poses || told.isEmpty()) {
             return;
         }

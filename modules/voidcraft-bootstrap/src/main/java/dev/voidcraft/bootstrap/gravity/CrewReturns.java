@@ -89,7 +89,7 @@ final class CrewReturns {
      * @return whether she holds them there
      */
     boolean placed(UUID player, Optional<Long> told, long ship, ModelPoint feet, Verdict there) {
-        boolean held = CrewHoldDecision.placed(told, ship, there);
+        boolean held = CrewHoldDecision.placed(heldBy(player, told), ship, there);
         if (held) {
             moved(player, ship, feet);
         } else {
@@ -104,6 +104,15 @@ final class CrewReturns {
      */
     Optional<Place> of(UUID player) {
         return Optional.ofNullable(places.get(player));
+    }
+
+    /**
+     * @param player a player
+     * @param told the ship their client was last told holds them
+     * @return the ship that holds them, told or not: a returning player's client cannot be told yet
+     */
+    Optional<Long> heldBy(UUID player, Optional<Long> told) {
+        return told.or(() -> of(player).map(Place::ship));
     }
 
     /**
