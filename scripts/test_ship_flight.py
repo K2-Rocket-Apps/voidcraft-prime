@@ -1868,6 +1868,51 @@ class TheRecorder(unittest.TestCase):
             self.assertEqual(before, (old / "endeavour.json").read_bytes())
             self.assertEqual([], flight.compare(*(flight.load(each / "endeavour.json") for each in (old, new))))
 
+    def test_samples_say_which_programme_was_flown_and_are_not_taken_for_another(self):
+        # Checked: with All Stop after `forward` changed to Emergency Stop, `write` put the new programme's name on
+        # samples of the old one, and they matched.
+        first, = flight.read_log(fly(Ship()))
+        legs = [leg._replace(maneuver="estop") if leg.name == "forward_all_stop" else leg for leg in flight.PROGRAMME]
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder, "raw")
+            flight.write_raw(path, first)
+            flight.measure(flight.read_raw(path))
+            with unittest.mock.patch.object(flight, "PROGRAMME", tuple(legs)):
+                with self.assertRaisesRegex(flight.BadRecording, "endeavour in space, run 1: .* another programme"):
+                    flight.measure(flight.read_raw(path))
+                # and what the recorder flies now it calls by its new name
+                record, server = load("ship-flight-baseline"), FakeServer([Ship()])
+                with unittest.mock.patch.object(record.time, "sleep", server.sleep):
+                    record.fly(server, [record.identify(server, record.Subject("endeavour", "SPACE", 1))], 1, COMMIT,
+                               MODULES)
+                now, = flight.read_log(server.lines)
+                flight.write_raw(path, now)
+                flight.measure(flight.read_raw(path))
+            with self.assertRaisesRegex(flight.BadRecording, "another programme"):
+                flight.measure(flight.read_raw(path))
+
+    def test_the_name_of_a_programme_covers_how_it_is_measured(self):
+        named = flight.programme_digest()
+        for constant in ("ONSET", "FIT", "STEEP", "BITES", "WEAK", "SLOW", "SETTLED", "HELD", "STOPPED"):
+            with unittest.mock.patch.object(flight, constant, 2 * getattr(flight, constant)):
+                self.assertNotEqual(named, flight.programme_digest(), constant)
+
+    def test_a_recording_whose_samples_are_gone_does_not_stay(self):
+        # Checked: her file stayed, still matched, and nothing it says followed from anything any more.
+        record = load("ship-flight-baseline")
+        with tempfile.TemporaryDirectory() as folder:
+            out = pathlib.Path(folder)
+            for run in (1, 2):
+                for ship in ("endeavour", "strake"):
+                    record.keep(out, flight.read_log(fly(Ship(ship), run=run)))
+            record.write(out)
+            for path in out.glob("raw/strake-*"):
+                path.unlink()
+            (out / "endeavour.json").write_text("not touched")
+            with self.assertRaisesRegex(record.Failed, r"strake\.json .* no samples"):
+                record.write(out)
+            self.assertEqual("not touched", (out / "endeavour.json").read_text())
+
     def test_a_flight_that_cannot_be_used_does_not_cost_the_others(self):
         record = load("ship-flight-baseline")
         flown = [*flight.read_log(fly(Ship("halcyon"))), *flight.read_log(fly(Ship(), steps_per_tick=2, every=3))]
@@ -1943,6 +1988,39 @@ class TheRecorder(unittest.TestCase):
             record.keep(out, flight.read_log(fly(Ship("endeavour", env="ATMOSPHERE"))))
             self.assertEqual([(1, [("halcyon", "ATMOSPHERE"), ("strake", "ATMOSPHERE"), ("strake", "SPACE")])],
                              record.missing(out, ships, envs, (1,), 2))
+
+    def test_a_hull_that_needs_a_server_to_herself_gets_one_and_the_memory_for_it(self):
+        # Checked: the README's own command for a new recording put the fast Endeavours, which filled 4 GB together,
+        # on one server of 3 GB, and the Bastion beside the Thessaly.
+        record = load("ship-flight-baseline")
+        booted = []
+
+        def boot(wanted, run, heap, log):
+            booted.append((sorted({ship for ship, _ in wanted}), len(wanted), heap))
+            log.write_text("")
+            return []
+
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(record, "boot", boot), \
+                contextlib.redirect_stdout(io.StringIO()), unittest.mock.patch.object(sys, "argv", [
+                    "", "fly", "--runs", "1", "--out", folder, "--logs", folder]):
+            self.assertEqual(0, record.main())
+        alone = {"cosco": (1, "6G"), "thessaly": (1, "5G"), "bastion": (2, "5G"), "concordance": (2, "5G"),
+                 "aeternum": (2, "5G"), "tempest": (2, "5G"), "endeavour2": (2, "4G"), "endeavour4": (2, "4G"),
+                 "endeavour5": (2, "4G")}
+        for ship, (flights, heap) in alone.items():
+            hers = [each for each in booted if ship in each[0]]
+            self.assertEqual([([ship], flights, heap)] * (2 // flights), hers)
+        self.assertEqual(sorted(record.SHIPS), sorted({ship for ships, _, _ in booted for ship in ships}))
+        self.assertLessEqual({heap for ships, _, heap in booted if ships[0] not in alone}, {"4G"})
+
+    def test_it_says_when_there_is_nothing_to_fly(self):
+        record = load("ship-flight-baseline")
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(record, "code", lambda: (
+                COMMIT, MODULES)), contextlib.redirect_stdout(io.StringIO()) as said, unittest.mock.patch.object(
+                    sys, "argv", ["", "fly", "--ships", "halcyon", "--runs", "1", "--envs", "SPACE", "--out", folder]):
+            record.keep(pathlib.Path(folder), flight.read_log(fly(Ship("halcyon", env="SPACE"))))
+            self.assertEqual(0, record.main())
+        self.assertIn(f"nothing to fly: {folder} holds every flight asked for", said.getvalue())
 
     def test_the_cosco_has_a_server_to_herself_in_each_dimension(self):
         # She stands in the scenario that built her, and a server runs one scenario at a time.
@@ -2142,6 +2220,26 @@ class TheCompareCommand(unittest.TestCase):
         code, said = self.run_it(fleet(swinging(0, 30))[0], base)
         self.assertEqual(0, code, said)
         self.assertRegex(said, r"(?m)^MATCH endeavour: .*the baseline's own flights do not agree on: .*space roll_ri")
+
+    def test_only_the_ships_named_are_judged(self):
+        # Checked: two ships flown on new code and compared with the whole folder gave 30 times UNUSABLE and exit 2.
+        ships = fleet(recording())
+        with tempfile.TemporaryDirectory() as folder:
+            old, new = pathlib.Path(folder, "old"), pathlib.Path(folder, "new")
+            for out, documents in (old, ships), (new, ships[:1]):
+                out.mkdir()
+                for each in documents:
+                    (out / f"{each['ship']}.json").write_text(json.dumps(each))
+            for arguments, wanted in (((), 2), (("--ships", ships[0]["ship"]), 0), (("--ships", "nobody"), 2)):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), \
+                        unittest.mock.patch.object(flight, "code_of", lambda root: MODULES):
+                    try:
+                        code = load("ship-flight-compare").main([str(old), str(new), *arguments])
+                    except SystemExit as bad:
+                        code = bad.code
+                self.assertEqual(wanted, code, out.getvalue())
+                self.assertEqual("nobody" not in arguments, f"MATCH {ships[0]['ship']}" in out.getvalue())
 
     def test_a_ship_the_baseline_has_only_half_of_is_not_judged(self):
         base = fleet(recording())[0]
