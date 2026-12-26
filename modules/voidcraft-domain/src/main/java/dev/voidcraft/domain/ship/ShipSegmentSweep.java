@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.ship;
 
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldClassification;
@@ -346,7 +347,7 @@ public final class ShipSegmentSweep {
                         liveFrame.toModel(to),
                         cell -> {
                             ShipResult<BlockSample> sample = blocks.sample(handle, cell);
-                            return sample.isAvailable() && sample.orElseThrow().solid();
+                            return sample.isAvailable() && OpenCells.holdsBlock(sample.orElseThrow());
                         },
                         cap);
             } catch (IllegalArgumentException outOfBlockIndexRange) {

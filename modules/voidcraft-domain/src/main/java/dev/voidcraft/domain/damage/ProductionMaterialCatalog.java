@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.damage;
 
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.damage.MaterialCatalog;
 import dev.voidcraft.model.damage.MaterialId;
 import dev.voidcraft.model.damage.MaterialProfile;
@@ -298,6 +299,8 @@ public final class ProductionMaterialCatalog {
         // An emergency breach field is not a material at all: a hit on it is taken from the field's own integrity
         // before the walk, which then passes through its cells as the hole they are.
         catalog.registerPassThrough(new BlockTypeId("voidcraft", "breach_field"));
+        // Water, lava or fire that got into a hole takes nothing from a hit: the cell is as open as it was.
+        OpenCells.FILLINGS.forEach(catalog::registerPassThrough);
     }
 
     private static void register(
