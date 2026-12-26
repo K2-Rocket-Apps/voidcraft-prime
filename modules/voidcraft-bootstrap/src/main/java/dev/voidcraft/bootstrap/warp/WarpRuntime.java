@@ -170,6 +170,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** Metres between candidate arrival points, sideways off the lane. */
     public static final double CLEARANCE_STEP = 400;
 
+    /** Whose gravity holds a player, and where on her deck; nobody's until the gravity hook is composed. */
+    private Function<ServerPlayer, Optional<WarpCrew.Footing>> footings = player -> Optional.empty();
+
     /** What the runtime reads from the other systems; every one is committed state. */
     public record Sources(
             ComponentRegistry registry,
@@ -427,6 +430,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public void useArrivalHook(BiConsumer<ShipKey, WarpLeg> hook) {
         this.arrivalHook = Objects.requireNonNull(hook, "hook");
+    }
+
+    /**
+     * What her gravity knows of where her crew stand (ADR-0079 Amendment 6): their position in the world is behind her
+     * while she flies.
+     *
+     * @param holding whose gravity holds a player, and where on her deck, the leaving included
+     */
+    public void useFootings(Function<ServerPlayer, Optional<WarpCrew.Footing>> holding) {
+        this.footings = Objects.requireNonNull(holding, "holding");
     }
 
     /**
@@ -1548,7 +1561,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                             seat.map(ShipKey::toString).orElse("none"));
                     continue;
                 }
-                ModelPoint now = entity instanceof ServerPlayer player ? personOf(player).feetIn(frame.get())
+                ModelPoint now = entity instanceof ServerPlayer player ? personOf(player).feetIn(ship, frame.get())
                         : frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ()));
                 boolean outside = !WarpCrew.inside(extent.get(), now, 0);
                 // Her own seat holds a player wherever they read. A boat does not: whoever rides it off her is off her.
@@ -1655,7 +1668,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
         return new WarpCrew.Person(player.getUUID(), new DimensionKey(level.getNamespace(), level.getPath()),
                 new WorldPoint(player.getX(), player.getY(), player.getZ()), player.isAlive(),
-                ships.shipMountedBy(player), player.latency / MILLISECONDS_PER_TICK, player.getEyeHeight(), Optional.empty());
+                ships.shipMountedBy(player), player.latency / MILLISECONDS_PER_TICK, player.getEyeHeight(),
+                footings.apply(player));
     }
 
     /** Exactly what her bubble would take if she moved now: who stands in it, and nobody on any other ground. */
@@ -1767,7 +1781,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             WarpCrew.Person person = personOf(player);
             if (WarpCrew.aboard(person, bubble) && riders.size() < MAX_PLAYERS) {
                 riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(),
-                        person.feetIn(frame.get()),
+                        person.feetIn(ship.ship(), frame.get()),
                         ShipCrewCarrier.lookAboard(frame.get(), player.getYRot(), player.getXRot())));
             }
         }

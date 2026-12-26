@@ -3349,6 +3349,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     dev.voidcraft.bootstrap.warp.WarpConfig.load(
                             net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
             dev.voidcraft.bootstrap.warp.WarpRuntime composedWarp = warp;
+            composedWarp.useFootings(player -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                return gravity == null ? Optional.empty() : gravity.carrying(player).flatMap(on ->
+                        on.feet().flatMap(feet -> ships.shipKeyForEngine(on.ship()).map(ship ->
+                                new dev.voidcraft.domain.warp.WarpCrew.Footing(ship, feet))));
+            });
             dev.voidcraft.bootstrap.navigation.NavigationRuntime navigating = navigation;
             if (navigating != null) {
                 // ADR-0169 D5's hook, as #43 was to supply it: each ship's star map plans with her own drive.

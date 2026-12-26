@@ -83,14 +83,20 @@ public final class WarpCrew {
         }
 
         /**
-         * Where their feet are in a hull's own frame, as her gravity reads them: their eye, then their height down her
-         * own up. On a tilted hull that is not the point their position is: a jump that put them back by their position
-         * moved them up to twice their eye height across her deck.
+         * Where their feet are in a ship's own frame. If her gravity holds them, where it holds them: their position
+         * is behind her at speed. Otherwise as it would read them: their eye, then their height down her own up. On a
+         * tilted hull that is not the point their position is: a jump that put them back by their position moved them
+         * up to twice their eye height across her deck.
          *
-         * @param frame the hull's frame
+         * @param ship the ship
+         * @param frame her frame
          * @return their feet, in her frame
          */
-        public ModelPoint feetIn(ShipFrame frame) {
+        public ModelPoint feetIn(ShipKey ship, ShipFrame frame) {
+            Optional<Footing> held = footing.filter(on -> on.ship().equals(ship));
+            if (held.isPresent()) {
+                return held.get().feet();
+            }
             ModelPoint eye = frame.toModel(new WorldPoint(at.x(), at.y() + eyeHeight, at.z()));
             return new ModelPoint(eye.x(), eye.y() - eyeHeight / frame.scale(), eye.z());
         }
@@ -169,9 +175,9 @@ public final class WarpCrew {
      * makes of {@link WarpHulls#LAG_TICKS}, and by as much again for each {@link WarpHulls#LAG_TICKS} of their round
      * trip. A hull at rest has exactly her bubble.
      */
-    private static boolean inside(Person person, Hull hull) {
+    private static boolean inside(Person person, ShipKey ship, Hull hull) {
         double late = 1 + Math.max(0, Math.min(MAX_ROUND_TRIP_TICKS, person.roundTripTicks())) / WarpHulls.LAG_TICKS;
-        return inside(hull.extent(), person.feetIn(hull.frame()), hull.slack() * late);
+        return inside(hull.extent(), person.feetIn(ship, hull.frame()), hull.slack() * late);
     }
 
     /**
@@ -187,7 +193,7 @@ public final class WarpCrew {
             return person.seat().get().equals(bubble.ship());
         }
         return bubble.riders().contains(person.id())
-                || bubble.hull().filter(hull -> inside(person, hull)).isPresent();
+                || bubble.hull().filter(hull -> inside(person, bubble.ship(), hull)).isPresent();
     }
 
     /**
@@ -203,7 +209,8 @@ public final class WarpCrew {
     public static Optional<ShipKey> shipOf(Person person, Collection<Bubble> bubbles) {
         return bubbles.stream().filter(bubble -> aboard(person, bubble))
                 .min(Comparator.<Bubble>comparingInt(bubble -> rank(person, bubble))
-                        .thenComparingDouble(bubble -> bubble.hull().map(hull -> distance(person, hull))
+                        .thenComparingDouble(bubble -> bubble.hull()
+                                .map(hull -> distance(person, bubble.ship(), hull))
                                 .orElse(Double.MAX_VALUE))
                         .thenComparingLong(bubble -> bubble.hull().map(hull -> hull.extent().cellCount())
                                 .orElse(Long.MAX_VALUE))
@@ -217,12 +224,12 @@ public final class WarpCrew {
             return 0;
         }
         return bubble.state().inWarp() && bubble.hull().filter(hull -> inside(hull.extent(),
-                person.feetIn(hull.frame()), 0)).isPresent() ? 1 : 2;
+                person.feetIn(bubble.ship(), hull.frame()), 0)).isPresent() ? 1 : 2;
     }
 
     /** How far outside a hull's block extent a player reads, metres of her frame: nothing inside it. */
-    private static double distance(Person person, Hull hull) {
-        ModelPoint local = person.feetIn(hull.frame());
+    private static double distance(Person person, ShipKey ship, Hull hull) {
+        ModelPoint local = person.feetIn(ship, hull.frame());
         ModelPoint near = nearest(hull.extent(), local, 0, 0);
         double x = local.x() - near.x();
         double y = local.y() - near.y();
@@ -250,11 +257,11 @@ public final class WarpCrew {
      */
     public static Optional<ModelPoint> stoodAt(Person person, Bubble bubble, Optional<ModelPoint> carriedAt) {
         Optional<Hull> hull = bubble.hull();
-        Optional<ModelPoint> read = hull.map(h -> person.feetIn(h.frame()));
+        Optional<ModelPoint> read = hull.map(h -> person.feetIn(bubble.ship(), h.frame()));
         if (read.isPresent() && inside(hull.get().extent(), read.get(), 0)) {
             return read;
         }
-        return carriedAt.or(() -> read.filter(local -> inside(person, hull.get()))
+        return carriedAt.or(() -> read.filter(local -> inside(person, bubble.ship(), hull.get()))
                 .map(local -> nearest(hull.get().extent(), local, MARGIN, 2 * MARGIN)));
     }
 }
