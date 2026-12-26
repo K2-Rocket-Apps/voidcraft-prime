@@ -517,6 +517,65 @@ tasks.register("checkWarpBlocks", Exec) {
     commandLine "python3", "scripts/render-warp-blocks.py", "--check"
 }
 
+tasks.register("checkFiveClassWeapons", Exec) {
+    group = "verification"
+    description = "Fails when the supercapital and strategic weapon and defence models differ from their script."
+    commandLine "python3", "scripts/render-five-class-weapons.py", "--check"
+}
+
+tasks.register("testFiveClassWeapons", Exec) {
+    group = "verification"
+    description = "Checks what sets the supercapital and strategic weapon and defence models apart."
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "scripts", "-p", "test_five_class_weapons.py", "-v"
+}
+
+tasks.register("checkFiveClassMachines", Exec) {
+    group = "verification"
+    description = "Fails when the supercapital and strategic machine models differ from their script."
+    commandLine "python3", "scripts/render-five-class-machines.py", "--check"
+}
+
+tasks.register("testFiveClassMachines", Exec) {
+    group = "verification"
+    description = "Checks the supercapital and strategic machine models' shapes, states and nozzle mouths."
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "scripts", "-p", "test_five_class_machines.py", "-v"
+}
+
+tasks.register("checkFiveClassFlak", Exec) {
+    group = "verification"
+    description = "Fails when the supercapital and strategic flak cannons and turrets differ from their script."
+    commandLine "python3", "scripts/render-five-class-flak.py", "--check"
+}
+
+tasks.register("testFiveClassFlak", Exec) {
+    group = "verification"
+    description = "Checks the supercapital and strategic flak turrets' shape, reach, clipping and cost."
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "scripts", "-p", "test_five_class_flak.py", "-v"
+}
+
+tasks.register("testFiveClassModels", Exec) {
+    group = "verification"
+    description = "Checks the supercapital and strategic models' shared rules on every committed family."
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "scripts", "-p", "test_five_class_models.py", "-v"
+}
+
+tasks.register("checkFiveClassTextures", Exec) {
+    group = "verification"
+    description = "Fails when the supercapital and strategic plate and armour textures differ from their script."
+    commandLine "python3", "scripts/render-five-class-textures.py", "--check"
+}
+
+tasks.register("testFiveClassTextures", Exec) {
+    group = "verification"
+    description = "Checks the supercapital and strategic plates and armour."
+    commandLine "python3", "-m", "unittest", "discover", "-s",
+            "scripts", "-p", "test_five_class_textures.py", "-v"
+}
+
 tasks.register("checkTransporterConsole", Exec) {
     group = "verification"
     description = "Fails when the Transporter Operations console's assets differ from their script."
@@ -536,7 +595,11 @@ tasks.register("checkAssetPipeline", Exec) {
     dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs"),
             tasks.named("checkComputerBlocks"), tasks.named("checkTransporterBlocks"),
             tasks.named("checkTransporterConsole"), tasks.named("checkTransporterEffects"),
-            tasks.named("checkWarpBlocks")
+            tasks.named("checkFiveClassFlak"), tasks.named("testFiveClassFlak"),
+            tasks.named("checkWarpBlocks"), tasks.named("checkFiveClassWeapons"),
+            tasks.named("testFiveClassWeapons"), tasks.named("checkFiveClassMachines"),
+            tasks.named("testFiveClassMachines"), tasks.named("testFiveClassModels"),
+            tasks.named("checkFiveClassTextures"), tasks.named("testFiveClassTextures")
     commandLine "python3", "scripts/asset_pipeline.py", "verify"
 }
 
