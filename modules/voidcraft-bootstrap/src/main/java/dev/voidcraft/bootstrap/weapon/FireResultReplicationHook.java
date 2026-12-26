@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.weapon;
 
 import dev.voidcraft.adapter.fabric.bridge.TacticalFireFeedback;
 import dev.voidcraft.adapter.fabric.tactical.FireResultSend;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.EngineShipIds;
 import dev.voidcraft.contract.tactical.FireResultProjection;
 import dev.voidcraft.domain.firecontrol.FireResultLedger;
 import dev.voidcraft.domain.station.StationProtocol;
@@ -50,7 +50,7 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
     private static final String VERBOSE_PROPERTY = "voidcraft.bridgeDiagnostics";
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final EngineShipIds ships;
     private final StationProtocol stations;
     private final FireResultLedger ledger;
     private final FireResultCoordinator coordinator = new FireResultCoordinator();
@@ -68,7 +68,7 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
      * @param ledger the server's fire results
      */
     public FireResultReplicationHook(
-            MinecraftServer server, VsShipAdapter ships, StationProtocol stations, FireResultLedger ledger) {
+            MinecraftServer server, EngineShipIds ships, StationProtocol stations, FireResultLedger ledger) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.stations = Objects.requireNonNull(stations, "stations");

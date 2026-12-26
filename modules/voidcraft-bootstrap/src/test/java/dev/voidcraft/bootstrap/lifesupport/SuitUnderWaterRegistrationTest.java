@@ -6,8 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitItem;
 import dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations;
 import dev.voidcraft.adapter.vs.StandInEngine;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.lifesupport.CrewAir;
+import dev.voidcraft.bootstrap.engine.CrewedShips;
+import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.CompartmentLookup;
@@ -16,12 +17,12 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldVector;
 import java.io.PrintStream;
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -52,7 +53,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -70,8 +70,6 @@ import org.junit.jupiter.api.Test;
 class SuitUnderWaterRegistrationTest {
 
     private static final int HALF = VacuumExposure.TANK_CAPACITY_TICKS / 2;
-
-    private static StandInEngine engine;
 
     @BeforeAll
     static void suitsAreRegistered() throws ReflectiveOperationException {
@@ -92,12 +90,6 @@ class SuitUnderWaterRegistrationTest {
             System.setOut(out);
             System.setErr(err);
         }
-        engine = StandInEngine.install(OptionalLong.empty());
-    }
-
-    @AfterAll
-    static void engineBack() {
-        engine.close();
     }
 
     @Test
@@ -158,6 +150,13 @@ class SuitUnderWaterRegistrationTest {
         assertTrue(inBubbles.tank() >= HALF, "a bubble column: " + inBubbles.tank());
     }
 
+    /** One of the ship interfaces on a server with no ship: nobody is aboard anything, and nothing touches a hull. */
+    private static <T> T noShips(Class<T> port) {
+        return port.cast(Proxy.newProxyInstance(port.getClassLoader(), new Class<?>[] {port}, (self, method, args) ->
+                method.getReturnType() == Optional.class ? Optional.empty()
+                        : method.getReturnType() == boolean.class ? (Object) false : null));
+    }
+
     private static void setField(Object registry, String name, Object value) throws ReflectiveOperationException {
         Field field = MappedRegistry.class.getDeclaredField(name);
         field.setAccessible(true);
@@ -198,8 +197,7 @@ class SuitUnderWaterRegistrationTest {
             PlayerList players = StandInEngine.allocate(DedicatedPlayerList.class);
             StandInEngine.set(PlayerList.class, players, "players", List.of(swimmer));
             StandInEngine.set(MinecraftServer.class, swimmer.server, "playerList", players);
-            VsShipAdapter ships = StandInEngine.adapter(swimmer.server);
-            CrewAir air = new CrewAir(ships.state(), new CrewAir.Rooms() {
+            CrewAir air = new CrewAir(noShips(ShipStatePort.class), new CrewAir.Rooms() {
                 @Override
                 public Optional<CompartmentLookup> lookup(ShipKey ship) {
                     return Optional.empty();
@@ -210,7 +208,7 @@ class SuitUnderWaterRegistrationTest {
                     return Optional.empty();
                 }
             });
-            swimmer.hook = new CrewLifeSupportHook(ships, air, player -> true,
+            swimmer.hook = new CrewLifeSupportHook(noShips(CrewedShips.class), air, player -> true,
                     (ship, breaths) -> { }, at -> new WorldVector(0.0, 0.0, 0.0));
             return swimmer;
         }

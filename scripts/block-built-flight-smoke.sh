@@ -235,7 +235,7 @@ PY
     # could not answer for its first four revisions.
     echo "setblock $((ax + 1)) ${ay} $((az + 2)) voidcraft:thruster[facing=down]"
     # And a main engine, which carries an alignment cone the thrusters do not.
-    # At az+3, the last row of the 7x7 plate (VsTestShipPlan.PLATE_RADIUS = 3),
+    # At az+3, the last row of the 7x7 plate (ShipPlatePlan.PLATE_RADIUS = 3),
     # so it is bolted to hull rather than hanging off the end of it.
     echo "setblock ${ax} ${ay} $((az + 3)) voidcraft:main_engine[facing=north]"
     sleep 6

@@ -1,6 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.shield;
 
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.client.weapon.WeaponImpactSparkBudget;
 import java.lang.ref.WeakReference;
@@ -66,7 +66,7 @@ public final class ShieldImpactClientState {
             return Optional.empty();
         }
         if (aboardResolvedAtTick != clientTick || aboardResolvedFor != entity.getId()) {
-            Optional<Long> resolved = VsClientShipTransforms.shipCarrying(entity);
+            Optional<Long> resolved = ClientShips.engine().shipCarrying(entity);
             aboardKnown = resolved.isPresent();
             aboardShipId = resolved.orElse(0L);
             aboardResolvedAtTick = clientTick;
@@ -112,7 +112,7 @@ public final class ShieldImpactClientState {
         if (level == null) {
             return;
         }
-        EFFECTS.pruneAbsentShips(ship -> VsClientShipTransforms.isLoaded(level, ship), clientTick,
+        EFFECTS.pruneAbsentShips(ship -> ClientShips.engine().isLoaded(level, ship), clientTick,
                 ABSENT_SHIP_GRACE_TICKS);
     }
 

@@ -6,15 +6,18 @@ says `warp=REQUIRED`, and the warp drive flies that leg.
 
 ## Which ships have it
 
-Warp coils are blocks (`voidcraft:warp_coil_light`, `voidcraft:warp_coil`, `voidcraft:warp_coil_capital`) fed from
-the ship's power network. The Endeavours (all three), the Bastion and the Strake are built with them; the Tempest, the
-Cosco and the Halcyon are not. Any hull with coils on a powered network can warp.
+Warp coils are blocks (`voidcraft:warp_coil_light`, `voidcraft:warp_coil`, `voidcraft:warp_coil_capital`,
+`voidcraft:warp_coil_supercapital`, `voidcraft:warp_coil_strategic`) fed from the ship's power network. All five
+Endeavours, the Strake, the Horizon, the Bastion, the Thessaly, the Concordance and the Aeternum are built with them;
+the Tempest, the Cosco and the Halcyon are not. Any hull with coils on a powered network can warp.
 
 | Class | Charge | Sustain | Speed |
 |---|---|---|---|
 | light | 50 W a coil | 12 W | 0.7x |
 | standard | 100 W | 25 W | 1.0x |
 | capital | 400 W | 100 W | 1.4x |
+| supercapital | 1,600 W | 400 W | 1.7x |
+| strategic | 6,400 W | 1,600 W | 2.0x |
 
 The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scaled by her mass. Transit takes
 `seconds_per_light_year` (30 by default) a light-year over the coils' speed.

@@ -63,7 +63,7 @@ saved: after a restart every damper is full.
 
 ## Crew effects of a crash (Issue #681)
 
-With `gate.crewEffects=true` in `config/voidcraft-collision.properties`, what a hull's dampers cannot absorb of a
+With `gate.crewEffects` on in [`collisions.md`](collisions.md) (the default), what a hull's dampers cannot absorb of a
 crash reaches the players aboard her (ADR-0079 Amendment 5). Seated crew feel about a third of it, crew standing in a
 field feel the part across the deck in full and the part into the deck at 0.6, and crew aboard with no field feel
 half as much again. The felt change picks a tier: a jolt from 0.5 m/s (nothing yet; E2 adds the shake), a stagger from

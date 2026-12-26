@@ -31,7 +31,7 @@ import net.minecraft.server.MinecraftServer;
  * <p><b>Simpler than {@code ShieldImpactBroadcastHook} by construction, not by omission.</b> A shield
  * impact event carries a ship-local anchor that must be converted to a world point through a live
  * {@code ShipFrame} before it can be broadcast, which is why that hook depends on
- * {@code VsShipAdapter} and {@code ShieldSystem}. Task 15's projectile presentation events, by
+ * {@code ReplicatedShips} and {@code ShieldSystem}. Task 15's projectile presentation events, by
  * contrast, already carry {@link WorldPoint}/{@code WorldVector} world-space fields directly (Task 1's
  * design, confirmed by re-reading the actual committed
  * {@code ProjectileLaunchEvent}/{@code ProjectileImpactEvent}/{@code ProjectileMissEvent}/

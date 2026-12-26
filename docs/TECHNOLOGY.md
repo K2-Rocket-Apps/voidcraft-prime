@@ -1,5 +1,10 @@
 # Technology Baseline
 
+> **Engine note (2026-12-22).** Valkyrien Skies 2.4.11 is pinned, still moves every ship, and must be installed by
+> players. [ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md) replaces it with Voidcraft's own ship engine and
+> removes it, VS Core and the physics backends in Phase 8. Until then these pins stand, and nothing here is upgraded for
+> that work. This page describes the build as it is today.
+
 Issue #424 adds an off-game, Python-standard-library Blockbench Java-block exporter and
 drift gate for committed client assets. Its supported source subset, commands, seeded
 failure tests, and real-client capture are documented in
@@ -76,8 +81,9 @@ org.valkyrienskies:valkyrienskies-120-fabric:2.4.11
 ```
 
 with VS Core `api`, `internal`, `impl`, and `util` selected transitively at
-`1.1.0+cf208d8b56`. Direct source use is limited to Core `api`; the runtime
-presence of artifacts named `internal`/`impl` does not authorize imports.
+`1.1.0+cf208d8b56`. Direct source use is limited to Core `api` and the mod's `api`,
+apart from the named classes described below; the runtime presence of artifacts
+named `internal`/`impl` does not authorize imports.
 
 Issue #494's [ADR-0127](decisions/0127-canonical-vs-active-chunk-serialization.md) records one
 adapter-scoped exception: a required common mixin registers canonical active-column serialization
@@ -99,7 +105,7 @@ The harness commits strict per-matrix locks, SHA-256 dependency verification wit
 
 Voidcraft gameplay may use only the approved public API exposed through its adapter. A dependency artifact named `internal` does not authorize domain code to rely on unstable internal symbols. Every required VS symbol must be inventoried as public, beta, experimental, or internal.
 
-[ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) turns that rule into a machine-readable module boundary: only `voidcraft-adapter-vs` may name a Valkyrien Skies package, and only through `org.valkyrienskies.core.api` and `org.valkyrienskies.mod.api`. The four implementation package prefixes remain forbidden everywhere, including inside the adapter. Issue #4 wired that rule as two failing Gradle verification tasks: `checkArchitectureSources` runs the reviewed ADR-0002 engine over source, and `checkArchitectureBytecode` runs a new check over compiled classes as the authoritative gate ADR-0002 required. Both depend on the JDK alone and add nothing to the pinned dependency graph — the bytecode gate parses class files directly rather than taking a bytecode library.
+[ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) turns that rule into a machine-readable module boundary: only `voidcraft-adapter-vs` and `voidcraft-adapter-vs-client` may name a Valkyrien Skies package, and by default only through `org.valkyrienskies.core.api` and `org.valkyrienskies.mod.api`. The four implementation package prefixes are forbidden everywhere, the adapters included, except for single classes named one by one in a `permit` or `permit-test` line of [`module-rules.txt`](../verification/issue-2-architecture/rules/module-rules.txt). Issue #4 wired that rule as two failing Gradle verification tasks: `checkArchitectureSources` runs the reviewed ADR-0002 engine over source, and `checkArchitectureBytecode` runs a new check over compiled classes as the authoritative gate ADR-0002 required. Both depend on the JDK alone and add nothing to the pinned dependency graph — the bytecode gate parses class files directly rather than taking a bytecode library.
 
 ## Required Phase 0/1 verification matrix
 
@@ -109,7 +115,7 @@ Voidcraft gameplay may use only the approved public API exposed through its adap
 | Do both Fabric combinations work? | **Both passed at runtime on Linux x86-64 ([ADR-0005](decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md)):** a headless dedicated server and two Xvfb clients completed the full lifecycle on each pair, with MixinExtras 0.5.4 initialising on the candidate. The conservative pair stays the baseline. |
 | Which mapping/tooling stack works? | **Selected:** Mojang mappings, Fabric Loom 1.10.5, Gradle 8.12, JDK 17. Minecraft-typed VS calls use the Java adapter due published Kotlin metadata. |
 | Which VS APIs are used? | **Inventoried and compile-probed in ADR-0001.** Stable, beta, experimental, internal, thread, and missing-lifecycle surfaces are explicit. |
-| Are native physics backends deployable? | **Qualified on Linux x86-64 only ([ADR-0005](decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md)).** All three backends boot, simulate, and restart there. Windows, macOS, and AArch64 are still unqualified — no run has happened on them. The negative experiments also show two ways a broken backend still starts a server, including a misspelt backend name silently falling back to Classic. |
+| Are native physics backends deployable? | **Qualified on Linux x86-64 only ([ADR-0005](decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md)).** All three backends boot, simulate, and restart there. The backend matrix has not been run on Windows, macOS or AArch64. The game itself has been run on Windows, for example in [`verification/issue-870-luna-mars/`](../verification/issue-870-luna-mars/README.md). The negative experiments also show two ways a broken backend still starts a server, including a misspelt backend name silently falling back to Classic. |
 | What do force methods mean? | **Measured by [ADR-0011](decisions/0011-force-torque-cadence-and-backend-policy.md).** A `Wrench` is newtons and newton-metres. `applyModelForce` at the centre of mass plus `applyModelTorque` agrees with `applyModelForce` at a point (same yaw sign, peaks within a factor of two). An off-centre force produces the expected torque; removing a pad moves CoM by 1.5 m and changes the lever arm. Horizontal force into a landed hull is not a units test — the body has to be airborne. `PhysShip.isSleeping` stayed false on this fixture; never-slept is recorded, not dressed as a wake. |
 | How do threads communicate? | **Design approved by [ADR-0002](decisions/0002-boundaries-authority-tick-thread-model.md) and verified against an executable model:** a latest-wins actuator command slot published in phase P10, a bounded result ring drained in phase P1, an immutability gate on every cross-thread payload, seven named result-rejection rules, and epoch-scoped rejection instead of joining the VS physics thread. The model is single threaded, so it proves ordering and staleness but not the Java memory model; ADR-0002 specifies the required primitives and Issue #7 owns the concurrency tests. [ADR-0005](decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md) observed the split for real — force applied on `Physics thread`, samples written by `Server thread`, no sample ever produced on the wrong one — and found that `physTick`'s `delta`, documented as milliseconds, measures seconds. [ADR-0011](decisions/0011-force-torque-cadence-and-backend-policy.md) confirmed that delta is `1/60` s on every backend, ~3 physics steps per server tick, and that the held wrench is replace-per-step of the command (accumulated impulse over the tick). |
 | How does lifecycle behave? | **States, transitions, epochs, and error classes approved by ADR-0002; the runtime observations behind them are now in [ADR-0005](decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md).** A ship keeps one id, one slug, and its persisted attachment across free fall, a force burst, every player leaving, a client reconnect, a server restart, and a shipyard edit. The server does not unload a ship on player distance in 2.4.11 — the client does — so ADR-0002's `SUSPENDED` state has no server-side trigger on this release. Cutting a ship in half changes its mass and nothing else: no second ship, no identity change, and no connectivity-graph reaction. |

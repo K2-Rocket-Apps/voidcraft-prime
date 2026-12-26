@@ -296,6 +296,9 @@ tasks.named("test", Test) {
     // little room that CI ran out of heap in DrydockSupportsTest's third Cosco plan on a change that added no memory of
     // its own (PR #755). The capital task keeps its own 4 GB for the scenario-scale runs.
     maxHeapSize = "2g"
+    // VsPatchInventoryTest compares this folder with the pinned Valkyrien Skies jar (ADR-0183).
+    inputs.files(fileTree("docs/ship-engine-inventory")).withPropertyName("shipEngineInventory")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // A test tagged "registry" reopens Minecraft's frozen built-in registries and runs Voidcraft's production registration
@@ -640,6 +643,15 @@ tasks.register("testCheckCiVerification", Exec) {
             "-p", "test_check_ci_verification.py", "-v"
 }
 tasks.named("check") { dependsOn tasks.named("testCheckCiVerification") }
+
+// The shield TNT check compares two pictures; one taken before the ship was drawn proves nothing (Issue #267).
+tasks.register("testShieldBoundaryVisual", Exec) {
+    group = "verification"
+    description = "Checks what the shield TNT check makes of finished, unfinished and unchanged pictures."
+    commandLine "python3", "-m", "unittest", "discover", "-s", "scripts", \
+            "-p", "test_shield_boundary_visual.py", "-v"
+}
+tasks.named("check") { dependsOn tasks.named("testShieldBoundaryVisual") }
 
 // The cloud session hook fires for every subagent; without its lock a dozen full builds ran at once.
 tasks.register("testSessionStartHook", Exec) {

@@ -1,7 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.space;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
-import dev.voidcraft.adapter.vs.client.space.VsClientShipContact;
 import dev.voidcraft.client.space.WeightlessMotion;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
@@ -21,7 +22,7 @@ import net.minecraft.world.phys.Vec3;
  * not: {@code PlayerTravelGravityMixin} asks the crew gravity client first and this second.
  *
  * <p><b>Touching</b> is a geometric probe each tick — the player's box moved {@link #CONTACT_MARGIN}
- * in each of the six world directions, against ship blocks (through {@link VsClientShipContact},
+ * in each of the six world directions, against ship blocks (through {@link ClientShipEngine#touching},
  * which also gives the hull's velocity there) and world blocks — not the last move's collision
  * flags. A review found that a player who stopped against a wall set no flag on their next,
  * zero-length move, lost contact, and could never push off again. The directions that touch are the
@@ -78,11 +79,11 @@ public final class WeightlessClient {
             box = box.expandTowards(0, 0.3, 0);
         }
         List<WorldVector> faces = new ArrayList<>(2);
-        Optional<VsClientShipContact.Touch> hull = Optional.empty();
+        Optional<ClientShipEngine.Touch> hull = Optional.empty();
         boolean standingOnHull = false;
         for (Vec3 direction : DIRECTIONS) {
             AABB probe = box.move(direction.scale(CONTACT_MARGIN));
-            Optional<VsClientShipContact.Touch> ship = VsClientShipContact.touching(player.level(), probe);
+            Optional<ClientShipEngine.Touch> ship = ClientShips.engine().touching(player.level(), probe);
             if (ship.isPresent() || !player.level().noCollision(player, probe)) {
                 faces.add(new WorldVector(direction.x, direction.y, direction.z));
                 if (hull.isEmpty()) {

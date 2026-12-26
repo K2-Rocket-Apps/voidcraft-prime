@@ -3,8 +3,8 @@ package dev.voidcraft.adapter.fabric.client.weapon;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.client.weapon.WeaponTracerGeometry;
 import dev.voidcraft.client.weapon.WeaponTracerEffects;
+import dev.voidcraft.client.weapon.WeaponTracerGeometry;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.weapon.WeaponBeamDetail;
 import dev.voidcraft.model.weapon.WeaponKind;

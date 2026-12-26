@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.shipmove;
 
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ShipMoves;
 import dev.voidcraft.model.planet.PlanetFrames.Motion;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -39,7 +39,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Issue #745's {@code /voidcraftdev ship space} and {@code ship overworld}: moves a ship, and every player aboard her,
  * to {@code voidcraft:space} or back to the Overworld for testing. The ship is fenced and moved by
- * {@link VsShipAdapter#beginDeveloperRelocation}, the planet transfer's qualified native route; once the engine holds
+ * {@link ShipMoves#beginDeveloperRelocation}, the planet transfer's qualified native route; once the engine holds
  * her in the destination and she is ACTIVE again, each player is put back at the point of her deck they stood on, by
  * the planet transfer's own placement ({@link ShipCrewCarrier}). A ship sent to space is remembered where she left,
  * so {@code ship overworld} with no point brings her back there.
@@ -59,10 +59,10 @@ public final class DevSpaceRelocation {
     static final int ARRIVAL_TICKS = 200;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ShipMoves ships;
     private final Predicate<ShipKey> refusedShips;
     private final SpaceRelocationPlanner planner = new SpaceRelocationPlanner();
-    private final ShipCrewCarrier crew = new ShipCrewCarrier();
+    private final ShipCrewCarrier crew;
     /** Where each ship this command sent to space stood in the Overworld when she left; this run only. */
     private final Map<ShipKey, WorldPoint> origins = new HashMap<>();
     private Pending pending;
@@ -94,9 +94,10 @@ public final class DevSpaceRelocation {
     /**
      * @param refusedShips ships that may not be moved, such as a match's
      */
-    public DevSpaceRelocation(MinecraftServer server, VsShipAdapter ships, Predicate<ShipKey> refusedShips) {
+    public DevSpaceRelocation(MinecraftServer server, ShipMoves ships, Predicate<ShipKey> refusedShips) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
+        this.crew = new ShipCrewCarrier(ships);
         this.refusedShips = Objects.requireNonNull(refusedShips, "refusedShips");
     }
 
@@ -217,7 +218,7 @@ public final class DevSpaceRelocation {
         for (ChunkPos pos : tickets) { destination.getChunkSource().addRegionTicket(TICKET, pos, 1, pos); }
         ShipHandle fenced;
         try {
-            aboard.forEach(rider -> ShipCrewCarrier.release(rider.player()));
+            aboard.forEach(rider -> crew.release(rider.player()));
             fenced = ships.beginDeveloperRelocation(handle, new Motion(accepted.target(), WorldVector.ZERO,
                     WorldVector.ZERO));
         } catch (RuntimeException refused) {

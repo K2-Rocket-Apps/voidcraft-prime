@@ -1,9 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.seat;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
 import dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.seat.ComparisonSteering;
 import dev.voidcraft.client.seat.ExperimentalSteering;
 import dev.voidcraft.client.seat.FighterAssists;
@@ -462,8 +462,8 @@ public final class FighterFlightInput {
                 || client.player == null || client.level == null) {
             return null;
         }
-        return VsClientShipTransforms.shipCarrying(client.player)
-                .flatMap(id -> VsClientShipTransforms.renderShipToWorld(client.level, id))
+        return ClientShips.engine().shipCarrying(client.player)
+                .flatMap(id -> ClientShips.engine().renderShipToWorld(client.level, id))
                 .map(matrix -> matrix.getNormalizedRotation(new Quaterniond()).normalize()).orElse(null);
     }
 

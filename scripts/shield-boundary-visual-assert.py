@@ -6,12 +6,17 @@ anchor. This deliberately excludes the centre's TNT flash: it asks for changed p
 surrounding 12..110 pixel annulus, where the expanding shield ripple is rendered. It complements
 the temporary probe injected immediately after ShieldFieldRenderer's tessellator completion;
 together the checks distinguish a decoded packet or a generic TNT particle from a shield draw.
+
+``--still-beyond RADIUS`` first asks that the picture farther than RADIUS pixels from the centre, where neither the
+ripple nor the blast reaches, is the same in both captures. A baseline taken before the client had drawn the ship and
+the ground differs there over about 30 % of the view (CI runs 51012063687, 51904365605); a finished one over 0.02 %.
+Without this a ship drawn late counts as the field's change, or hides that there was one.
 """
 
 from __future__ import annotations
 
+import argparse
 import struct
-import sys
 import zlib
 from pathlib import Path
 
@@ -76,15 +81,45 @@ def read_png(path: Path) -> tuple[int, int, int, bytes]:
     return width, height, channels, bytes(rows)
 
 
+#: The share of the still part of the view that may differ between two captures of a finished view.
+STILL_SHARE = 0.01
+
+
+def differs(before: bytes, after: bytes, index: int) -> bool:
+    return sum(abs(after[index + channel] - before[index + channel]) for channel in range(3)) >= 36
+
+
+def share_differing_beyond(baseline: tuple, impact: tuple, still_beyond: float) -> float:
+    """The share of the pixels farther than ``still_beyond`` from the centre that differ (every second one read)."""
+    width, height, channels, before = baseline
+    changed = total = 0
+    for y in range(0, height, 2):
+        for x in range(0, width, 2):
+            if (x - width / 2.0) ** 2 + (y - height / 2.0) ** 2 > still_beyond ** 2:
+                total += 1
+                changed += differs(before, impact[3], (y * width + x) * channels)
+    if not total:
+        raise SystemExit(f"FAIL: nothing of the {width}x{height} picture is beyond {still_beyond:g} pixels")
+    return changed / total
+
+
 def main() -> int:
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: shield-boundary-visual-assert.py BASELINE.png IMPACT.png")
-    baseline = read_png(Path(sys.argv[1]))
-    impact = read_png(Path(sys.argv[2]))
+    parser = argparse.ArgumentParser(description="Did the DORSAL field annulus change between two captures?")
+    parser.add_argument("--still-beyond", type=float, metavar="RADIUS")
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("impact", type=Path)
+    asked = parser.parse_args()
+    baseline = read_png(asked.baseline)
+    impact = read_png(asked.impact)
     if baseline[:3] != impact[:3]:
         raise SystemExit("FAIL: screenshots use different dimensions or colour channels")
     width, height, channels, before = baseline
     _, _, _, after = impact
+    if asked.still_beyond is not None:
+        share = share_differing_beyond(baseline, impact, asked.still_beyond)
+        print(f"shield-boundary visual beyond {asked.still_beyond:g} px changed={share:.4%}")
+        if share > STILL_SHARE:
+            raise SystemExit("FAIL: the first picture was not finished: the view away from the impact changed too")
     centre_x = width / 2.0
     centre_y = height / 2.0
     changed = 0
@@ -95,8 +130,7 @@ def main() -> int:
             if radius < 12 or radius > 110:
                 continue
             index = (y * width + x) * channels
-            delta = sum(abs(after[index + channel] - before[index + channel]) for channel in range(3))
-            if delta >= 36:
+            if differs(before, after, index):
                 changed += 1
                 if sum(after[index:index + 3]) > sum(before[index:index + 3]) + 24:
                     brightened += 1

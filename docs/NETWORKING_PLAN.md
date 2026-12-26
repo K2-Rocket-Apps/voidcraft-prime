@@ -72,7 +72,9 @@ the checker refuses any other value.
 ### Per-observer budgets
 
 Voidcraft traffic only; vanilla Minecraft and Valkyrien Skies traffic is
-additional and is not budgeted here.
+additional and is not budgeted here. When Voidcraft's own ship engine
+([ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md)) sends ship movement and hull
+blocks, they count in these numbers.
 
 | Tier | Observers | Mean | p95 | Burst multiple | Hard per-tick ceiling | Interest-set maximum |
 |---|---:|---:|---:|---:|---:|---:|

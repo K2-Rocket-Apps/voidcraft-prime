@@ -20,7 +20,8 @@ rotation and republishes the inverse view for the sky and particles, for either 
 The boom sweeps the real near-plane clearance volume against visual shapes through `VsChaseCameraCollision`,
 including the carrying hull, other loaded ships and static world. Collision retracts immediately; no exterior
 anchor is used because an F5 player may be inside the carrying hull. A clear segment restores the ordinary
-four-block distance. This is camera-only geometry, not player collision.
+four-block distance. This is camera-only geometry, not player collision. (The class is `ChaseCameraCollision` in
+`voidcraft-adapter-fabric-client` now; the captures here are of the older one.)
 
 `LevelRendererGravityAvatarMixin` scopes just the local player's main-world draw. Inside vanilla's pushed living
 model stack the base is corrected to interpolated render-transform feet and the ship quaternion is applied before

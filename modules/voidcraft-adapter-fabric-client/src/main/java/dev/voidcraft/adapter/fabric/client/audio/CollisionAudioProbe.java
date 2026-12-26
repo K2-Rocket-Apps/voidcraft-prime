@@ -1,6 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.audio;
 
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.contract.collision.CollisionEventProjection;
 import dev.voidcraft.contract.collision.CollisionEventWire;
 import dev.voidcraft.model.collision.CollisionCue;
@@ -42,7 +42,7 @@ final class CollisionAudioProbe {
             return;
         }
         if (age == 10) {
-            var transform = VsClientShipTransforms.renderShipToWorld(client.level, seed.engineId());
+            var transform = ClientShips.engine().renderShipToWorld(client.level, seed.engineId());
             if (transform.isEmpty()) {
                 return;
             }

@@ -2,8 +2,8 @@ package dev.voidcraft.adapter.fabric.client.tractor;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
-import dev.voidcraft.adapter.vs.client.tractor.TractorBeamGeometry;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.tractor.TractorBeamGeometry;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
 import dev.voidcraft.model.tractor.TractorBeamSample;

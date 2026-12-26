@@ -10,9 +10,9 @@ import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertDrawing;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.alert.ShipAlertBoard;
 import dev.voidcraft.client.alert.ShipAlertPresentation;
 import dev.voidcraft.client.hud.OverlayContact;
@@ -145,7 +145,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             swapping = false;
             HoloWeaponsPage.reset();
             long ship = minecraft == null || minecraft.player == null ? Long.MIN_VALUE
-                    : VsClientShipTransforms.shipCarrying(minecraft.player).orElse(Long.MIN_VALUE);
+                    : ClientShips.engine().shipCarrying(minecraft.player).orElse(Long.MIN_VALUE);
             if (ship != lastShip) {
                 // Another ship: her cameras, their turn and the glide start afresh.
                 lastShip = ship;
@@ -310,7 +310,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         }
         f.readouts = readouts;
         f.reportHeldTicks = ScienceClientState.ticksSinceReport();
-        f.ship = minecraft.player == null ? Optional.empty() : VsClientShipTransforms.shipCarrying(minecraft.player);
+        f.ship = minecraft.player == null ? Optional.empty() : ClientShips.engine().shipCarrying(minecraft.player);
         f.readout = f.ship.flatMap(BridgeReadoutClientState::readout).filter(BridgeReadoutProjection::available);
         f.readiness = f.ship.flatMap(TacticalReadinessClientState::report);
         Optional<ViewPose> pose = CameraViewPose.of(minecraft, f.layout.width(), f.layout.height());
@@ -372,8 +372,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         }
         long id = f.ship.get();
         f.own = OwnShipHull.of(level, id);
-        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(level, id);
-        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, id);
+        Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(level, id);
+        Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, id);
         if (transform.isEmpty() || extent.isEmpty()) {
             return;
         }
@@ -533,7 +533,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         if (minecraft == null || minecraft.player == null) {
             return null;
         }
-        Optional<ShipAlertBoard.Display> display = VsClientShipTransforms.shipCarrying(minecraft.player)
+        Optional<ShipAlertBoard.Display> display = ClientShips.engine().shipCarrying(minecraft.player)
                 .flatMap(ship -> ShipAlertClientState.display(ship, 1));
         if (display.isEmpty() || display.get().rows().isEmpty()) {
             return null;

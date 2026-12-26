@@ -7,7 +7,7 @@ import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock;
 import dev.voidcraft.adapter.fabric.drone.DroneBayControllerBlockEntity;
 import dev.voidcraft.adapter.fabric.drone.RepairDroneEntity;
 import dev.voidcraft.adapter.fabric.drone.RepairDroneRegistrations;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.atmosphere.AirlockTuning;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
@@ -55,7 +55,7 @@ import org.slf4j.LoggerFactory;
 /** Runs the installed lift and hatch banks; every door command must be committed before the drone can cross. */
 public final class PhysicalDroneBays implements DroneBayDoorPort {
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final ComponentRegistry components;
     private final CompartmentTopologySystem topology;
     private final CompartmentAtmosphereSystem atmosphere;
@@ -70,7 +70,7 @@ public final class PhysicalDroneBays implements DroneBayDoorPort {
     private final Map<ShipKey, DroneBayTiming> timings = new HashMap<>();
     private static final AirlockTuning PUMP = AirlockTuning.defaults();
 
-    public PhysicalDroneBays(MinecraftServer server, VsShipAdapter ships, ComponentRegistry components,
+    public PhysicalDroneBays(MinecraftServer server, ReplicatedShips ships, ComponentRegistry components,
             CompartmentTopologySystem topology, CompartmentAtmosphereSystem atmosphere, ExteriorAirPort exterior,
             DecompressionSystem doors, DroneBayPower power) {
         this.server = server;

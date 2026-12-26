@@ -1,12 +1,12 @@
 package dev.voidcraft.bootstrap.computer;
 
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.computer.ComputerConsoles;
 import dev.voidcraft.application.computer.LumenCaller;
 import dev.voidcraft.application.computer.LumenCallers;
 import dev.voidcraft.application.computer.ShipComputerSeats;
 import dev.voidcraft.application.station.PhysicalStationHost;
 import dev.voidcraft.application.station.StationGateway;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.contract.computer.LumenConsole;
 import dev.voidcraft.domain.computer.ShipComputers;
 import dev.voidcraft.domain.match.MatchSideRegistry;
@@ -64,7 +64,7 @@ public final class ServerLumenCallers implements LumenCallers {
     private static final int MAX_REMEMBERED = 256;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final StationGateway gateway;
     private final StationPermissions permissions;
     private final MatchSideRegistry matchSides;
@@ -84,7 +84,7 @@ public final class ServerLumenCallers implements LumenCallers {
      * @param seats each ship's own computer seat
      * @param anywhereAboard whether the operator lets a player use the computer from anywhere aboard
      */
-    public ServerLumenCallers(MinecraftServer server, VsShipAdapter ships, StationGateway gateway,
+    public ServerLumenCallers(MinecraftServer server, ReplicatedShips ships, StationGateway gateway,
             StationPermissions permissions, MatchSideRegistry matchSides, ShipComputers computers,
             ShipComputerSeats seats, BooleanSupplier anywhereAboard) {
         this.server = Objects.requireNonNull(server, "server");

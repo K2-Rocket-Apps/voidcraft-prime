@@ -7,8 +7,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.transporter.TransporterNetworking;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.transporter.InhibitorRipple;
 import dev.voidcraft.model.transporter.InhibitorMode;
 import java.util.ArrayDeque;
@@ -89,8 +89,8 @@ public final class InhibitorRippleClient {
             return;
         }
         walkedAt = clientTick;
-        Optional<Long> ship = VsClientShipTransforms.shipCarrying(client.player);
-        Optional<Matrix4dc> toWorld = ship.flatMap(id -> VsClientShipTransforms.renderShipToWorld(client.level, id));
+        Optional<Long> ship = ClientShips.engine().shipCarrying(client.player);
+        Optional<Matrix4dc> toWorld = ship.flatMap(id -> ClientShips.engine().renderShipToWorld(client.level, id));
         if (ship.isEmpty() || toWorld.isEmpty()) {
             faces = List.of();
             return;
@@ -138,7 +138,7 @@ public final class InhibitorRippleClient {
         if (mode < 0 || faces.isEmpty() || client.level == null || context.camera() == null) {
             return;
         }
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(client.level, walkedShip);
+        Optional<Matrix4dc> toWorld = ClientShips.engine().renderShipToWorld(client.level, walkedShip);
         if (toWorld.isEmpty() || client.player == null) {
             return;
         }

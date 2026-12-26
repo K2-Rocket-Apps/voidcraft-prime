@@ -108,33 +108,34 @@ antivirus exclusion for the world folder.
 ## Collision configuration
 
 `config/voidcraft-collision.properties` holds the collision gates, caps and the joule-to-EU calibration (Issue #660;
-reference in [`collisions.md`](collisions.md)). It is optional. Without it every gate is off and collisions do nothing.
-Read the `Collisions:` line at boot (logger `voidcraft/collision`): it says whether collisions are `ON` or `OFF`, which
-gates are on, whether a calibration is present, and why. A missing, unreadable, corrupt, oversized or newer-version
-file, an unknown key, a value above a ceiling, or a gate turned on before its behaviour exists leaves collisions
-**off** and says so; the server keeps running. `-Dvoidcraft.collision=off` switches collisions off for the run whatever
-the file says.
+reference in [`collisions.md`](collisions.md)). It is optional. **Without it crash damage is on:** every implemented
+gate, both dimensions and a default calibration. Read the `Collisions:` line at boot (logger `voidcraft/collision`): it
+says whether collisions are `ON` or `OFF`, which gates are on, whether a calibration is present, and why. An unreadable,
+corrupt, oversized or newer-version file, an unknown key, a value above a ceiling, or a gate turned on before its
+behaviour exists turns collisions **off** and says so; the server keeps running. `-Dvoidcraft.collision=off` switches
+collisions off for the run whatever the file says.
 
 | Key | Default and allowed values |
 |---|---|
 | `version` | `1`. A newer number refuses the file. |
-| `gate.<name>` | `false`. Names: `shipTerrainDamage`, `shipShipDamage`, `terrainDeformation`, `kineticShields`, `shieldOnShield`, `scrapeDamage`, `structuralShock`, `crewEffects`, `collisionVfx`. `true` is refused until the behaviour exists. |
+| `gate.<name>` | `true` for `shipTerrainDamage`, `shipShipDamage`, `kineticShields`, `scrapeDamage`, `structuralShock` and `crewEffects`; set `false` to turn one off. `false` for `terrainDeformation`, `shieldOnShield` and `collisionVfx`, where `true` is refused until the behaviour exists. |
 | `dimension.overworld`, `dimension.space` | `true`. No other dimension ever has collisions. |
 | `caps.max_joules_per_episode`, `caps.max_cells_per_patch`, `caps.max_pending_per_ship`, `caps.max_pending_server`, `caps.max_impact_speed` | Placeholders, bounded by fixed ceilings. |
-| `calibration.version`, `calibration.eu_per_rate`, `calibration.joules_per_rate`, `calibration.max_eu` | None: conversion refuses. One EU never equals one joule. |
+| `calibration.version`, `calibration.eu_per_rate`, `calibration.joules_per_rate`, `calibration.max_eu` | Version 1: 1 EU for every 1,000 J, at most 1,000,000,000 EU. Give the first three together or none. One EU never equals one joule. |
 
-A Fleet Battle match turns collision gates off whatever this file says. `/voidcraftdev collision config` shows the
-effective values and where each came from, and `... config reload` re-reads the file.
+A Fleet Battle match does not turn these gates off yet: a match ship takes crash damage from the ground, and from a
+ship of the other side unless the server runs with `-Dvoidcraft.match.ramming=off`. `/voidcraftdev collision config`
+shows the effective values and where each came from, and `... config reload` re-reads the file.
 
 ## Planet transitions
 
-Issue #41 ([ADR-0170](decisions/0170-production-planet-handoff.md)): a pilot asks to enter or leave Earth's orbit from
-a Helm console (`/helm orbit`), and the server decides. `config/voidcraft-planets.properties` is optional:
+Issue #41 ([ADR-0170](decisions/0170-production-planet-handoff.md)): a pilot asks to enter or leave the orbit of
+Earth, Luna or Mars from a Helm console (`/helm orbit`), and the server decides. `config/voidcraft-planets.properties` is optional:
 
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | Admit requests. `false` (or `-Dvoidcraft.planets=off`) refuses them all by name; a transfer the last run left unresolved still recovers. |
-| `autobind` | `true` | Bind Earth to the Overworld on the first tick its frame is known, once. A binding is frozen when made (ADR-0163 D1). |
+| `autobind` | `true` | On the first tick Earth's frame is known, bind Earth to the Overworld, and Luna and Mars to their own surface worlds, once each. A binding is frozen when made (ADR-0163 D1). |
 
 `/vcadmin planet status` shows the journal, the transfer in flight, the queue, the last answers with their refusals,
 the switches and where they came from, and the measured costs; `/vcadmin planet compat <ship>` shows how each

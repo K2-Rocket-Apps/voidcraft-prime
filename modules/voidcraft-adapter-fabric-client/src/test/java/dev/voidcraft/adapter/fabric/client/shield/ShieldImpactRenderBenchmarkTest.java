@@ -3,8 +3,8 @@ package dev.voidcraft.adapter.fabric.client.shield;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.client.shield.ShieldBubbleGeometry;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.shield.ShieldBubbleGeometry;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;

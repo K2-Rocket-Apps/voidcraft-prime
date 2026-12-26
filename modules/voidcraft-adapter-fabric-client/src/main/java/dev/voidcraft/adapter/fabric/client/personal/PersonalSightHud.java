@@ -2,9 +2,9 @@ package dev.voidcraft.adapter.fabric.client.personal;
 
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
 import dev.voidcraft.adapter.fabric.personal.PhaserItem;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.client.hud.ViewPose;
 import dev.voidcraft.client.hud.ViewProjection;
 import dev.voidcraft.client.personal.PersonalSight;
@@ -46,9 +46,9 @@ import net.minecraft.world.phys.Vec3;
  * <p>The holographic sight shows only what this client already draws and the holder could see for themselves: a
  * body is marked only when nothing solid stands between the holder's eye and it (a ray through the client's own
  * world, so a hull's walls hide its crew), never when invisible, a spectator or hidden with a cloaked or
- * camouflaged ship ({@code VsShipHide}, the renderer's own rule), and only within the weapon's marking range; a
- * hidden ship is never ranged; and a name a team hides from its name tags is not shown. It is switched on and off
- * from the weapon's settings screen (Sneak + Use).
+ * camouflaged ship ({@code ClientShipEngine.hides}, the renderer's own rule), and only within the weapon's marking
+ * range; a hidden ship is never ranged; and a name a team hides from its name tags is not shown. It is switched on
+ * and off from the weapon's settings screen (Sneak + Use).
  */
 public final class PersonalSightHud {
 
@@ -106,7 +106,8 @@ public final class PersonalSightHud {
         AABB around = player.getBoundingBox().inflate(reach);
         for (Entity entity : client.level.getEntities(player, around, e -> e instanceof LivingEntity)) {
             LivingEntity body = (LivingEntity) entity;
-            if (!body.isAlive() || body.isInvisibleTo(player) || body.isSpectator() || VsShipHide.hidesEntity(body)) {
+            if (!body.isAlive() || body.isInvisibleTo(player) || body.isSpectator()
+                    || ClientShips.engine().hidesEntity(body)) {
                 continue;
             }
             Vec3 centre = body.getBoundingBox().getCenter();
@@ -133,8 +134,9 @@ public final class PersonalSightHud {
     }
 
     private static boolean hidden(Minecraft client, HitResult hit) {
-        return hit instanceof BlockHitResult blockHit && (VsShipHide.hidesBlock(client.level, blockHit.getBlockPos())
-                || VsShipHide.hidesPoint(client.level, hit.getLocation().x, hit.getLocation().y,
+        return hit instanceof BlockHitResult blockHit
+                && (ClientShips.engine().hidesBlock(client.level, blockHit.getBlockPos())
+                || ClientShips.engine().hidesPoint(client.level, hit.getLocation().x, hit.getLocation().y,
                         hit.getLocation().z));
     }
 

@@ -5,6 +5,12 @@
 > **Repository:** `K2-Rocket-Apps/voidcraft-prime`; implementation target `develop`.
 > **Conventions:** `[BASELINE]` verified in source during planning; `[PLANNED]` previously discussed; `[PROPOSED]` candidate; `[OPEN]` unresolved.
 
+> **Which direction applies now (2026-12-22).** This plan is kept unchanged as the record of the collision work done on
+> Valkyrien Skies 2.4.11, which still moves every ship. What was built from it is in [`collisions.md`](../collisions.md).
+> The owner has approved replacing Valkyrien Skies with Voidcraft's own ship engine, in which ships are meant to crush
+> into each other and the ground instead of bouncing. Where this plan assumes Valkyrien Skies stays as the engine, that
+> newer decision wins: see [ADR-0183](../decisions/0183-voidcraft-owns-its-ship-engine.md).
+
 **Source of truth:** This document becomes the primary design reference when its documentation PR is merged into `develop`. Implementation issues must re-check live code, tests, and qualified Valkyrien Skies behavior; apparent physics formulas are not proof of available engine APIs.
 
 ---

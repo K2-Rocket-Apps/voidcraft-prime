@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.collision.CollisionEventNetworking;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.contract.collision.CollisionEventWire;
 import dev.voidcraft.domain.collision.CollisionCueBook;
 import dev.voidcraft.model.collision.CollisionCue;
@@ -31,7 +31,7 @@ public final class CollisionEventProjection {
     public static final double RANGE_METRES = 160;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final CollisionCueBook book;
     private final BiPredicate<ShipKey, UUID> hidden;
     private long sent;
@@ -45,7 +45,7 @@ public final class CollisionEventProjection {
      * @param book the cues the crash drivers commit into
      * @param hidden whether a ship is hidden from a player (stealthed and they are not aboard)
      */
-    public CollisionEventProjection(MinecraftServer server, VsShipAdapter ships, CollisionCueBook book,
+    public CollisionEventProjection(MinecraftServer server, ReplicatedShips ships, CollisionCueBook book,
             BiPredicate<ShipKey, UUID> hidden) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");

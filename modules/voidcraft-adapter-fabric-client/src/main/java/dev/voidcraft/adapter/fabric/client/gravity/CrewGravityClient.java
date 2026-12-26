@@ -1,10 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.gravity;
 
+import dev.voidcraft.adapter.fabric.client.camera.CameraCollisionGeometry;
+import dev.voidcraft.adapter.fabric.client.camera.ChaseCameraCollision;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
-import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
-import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
 import dev.voidcraft.model.block.BlockCollisionBox;
@@ -201,7 +201,7 @@ public final class CrewGravityClient {
         if (!active || player == null) {
             return Optional.empty();
         }
-        return VsClientShipTransforms.tickShipToWorld(player.level(), ship)
+        return ClientShips.engine().tickShipToWorld(player.level(), ship)
                 .map(toWorld -> new Matrix4d(toWorld).invert());
     }
 
@@ -304,7 +304,7 @@ public final class CrewGravityClient {
         boolean wanted = serverHeld && !player.isPassenger() && !player.isSpectator() && !player.isFallFlying()
                 && !player.isSleeping();
         Optional<Matrix4dc> transform = wanted
-                ? VsClientShipTransforms.tickShipToWorld(level, serverShip)
+                ? ClientShips.engine().tickShipToWorld(level, serverShip)
                 : Optional.empty();
         if (transform.isEmpty()) {
             if (active && wanted && ship == serverShip && transformMissing < TRANSFORM_GRACE_TICKS) {
@@ -360,7 +360,7 @@ public final class CrewGravityClient {
         }
         yaw += yawDelta * 0.15;
         pitch = Mth.clamp(pitch + pitchDelta * 0.15, -90.0, 90.0);
-        Optional<Matrix4dc> render = VsClientShipTransforms.renderShipToWorld(entity.level(), ship);
+        Optional<Matrix4dc> render = ClientShips.engine().renderShipToWorld(entity.level(), ship);
         if (render.isPresent()) {
             faceWorld(entity, render.get());
         }
@@ -395,7 +395,7 @@ public final class CrewGravityClient {
             Vec3 anchor = new Vec3(pose.eye().x, pose.eye().y, pose.eye().z);
             Vec3 eye = new Vec3(wanted.x, wanted.y, wanted.z);
             double radius = CameraCollisionGeometry.nearPlaneRadius(RenderSystem.getProjectionMatrix());
-            double clear = VsChaseCameraCollision.clearFraction(entity.level(), anchor, eye, radius);
+            double clear = ChaseCameraCollision.clearFraction(entity.level(), anchor, eye, radius);
             // Retract immediately, including initial overlap. Keep a centimetre off an obstructing visual shape.
             double distance = clear == 1 ? 4 : Math.max(0, 4 * clear - 0.01);
             Vector3d resolved = new Vector3d(pose.eye()).lerp(wanted, distance / 4);
@@ -414,7 +414,7 @@ public final class CrewGravityClient {
         if (!renders(entity)) {
             return Optional.empty();
         }
-        Optional<Matrix4dc> render = VsClientShipTransforms.renderShipToWorld(entity.level(), ship);
+        Optional<Matrix4dc> render = ClientShips.engine().renderShipToWorld(entity.level(), ship);
         if (render.isEmpty()) {
             return Optional.empty();
         }
@@ -437,7 +437,7 @@ public final class CrewGravityClient {
         if (!renders(entity)) {
             return Optional.empty();
         }
-        return VsClientShipTransforms.renderShipToWorld(entity.level(), ship).map(render -> new AvatarPose(
+        return ClientShips.engine().renderShipToWorld(entity.level(), ship).map(render -> new AvatarPose(
                 ShipSpaceMotion.toWorldPoint(render, new Vector3d(feetOld).lerp(feet, partialTick)),
                 render.getNormalizedRotation(new Quaterniond()), (float) yaw, (float) pitch));
     }
@@ -457,7 +457,7 @@ public final class CrewGravityClient {
         if (!cameraPlaced || !renders(entity)) {
             return Optional.empty();
         }
-        return VsClientShipTransforms.renderShipToWorld(entity.level(), ship)
+        return ClientShips.engine().renderShipToWorld(entity.level(), ship)
                 .map(render -> render.getNormalizedRotation(new Quaterniond()));
     }
 
@@ -568,7 +568,7 @@ public final class CrewGravityClient {
         lastRelease = String.format(java.util.Locale.ROOT, "%s from ship %d at feet (%.2f, %.2f, %.2f)", cause, ship,
                 feet.x(), feet.y(), feet.z());
         LOGGER.info("Issue #513: the local player was let go: {}", lastRelease);
-        Optional<Matrix4dc> transform = VsClientShipTransforms.tickShipToWorld(player.level(), ship);
+        Optional<Matrix4dc> transform = ClientShips.engine().tickShipToWorld(player.level(), ship);
         if (transform.isEmpty()) {
             // No hull to read a velocity from: they leave with what they had, never with a teleport's step.
             if (player.getDeltaMovement().length() > MAX_CARRIED_PER_TICK) {
@@ -581,7 +581,7 @@ public final class CrewGravityClient {
         // velocity is not theirs to keep as well: handing it over too would count her motion twice and
         // fling them along the deck at her speed. Only off her deck do they leave with it.
         if (!overDeck(player.level(), feet)) {
-            Optional<Vector3d> carried = VsClientShipTransforms.worldVelocityAt(player.level(), ship,
+            Optional<Vector3d> carried = ClientShips.engine().worldVelocityAt(player.level(), ship,
                     player.getX(), player.getEyeY(), player.getZ());
             carried.ifPresent(perSecond -> world.add(perSecond.x() / 20.0, perSecond.y() / 20.0,
                     perSecond.z() / 20.0));

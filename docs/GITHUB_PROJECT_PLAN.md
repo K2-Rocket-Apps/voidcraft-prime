@@ -2,6 +2,8 @@
 
 This document mirrors the planned GitHub milestones, labels, issues, and native `blocked by` relationships. GitHub issues are the executable units of work; `VISION.md` remains the canonical feature/progress tracker.
 
+Milestones 1 and 2 describe the start on Valkyrien Skies, which still moves every ship. On 2026-12-22 the owner approved replacing it with Voidcraft's own ship engine, in ten phases of its own that are separate from the milestones below and not listed here.
+
 ## Milestones
 
 | Phase | Milestone | Exit gate |

@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.match;
 
 import dev.voidcraft.adapter.fabric.match.MatchGuardProbe;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ShipApi;
 import dev.voidcraft.domain.match.MatchSides;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -30,7 +30,7 @@ public final class MatchGuardProbeTargets implements Supplier<List<MatchGuardPro
     private final MinecraftServer server;
     private final Supplier<MatchRuntime> runtime;
     private final MatchSides sides;
-    private final VsShipAdapter ships;
+    private final ShipApi ships;
 
     /**
      * @param server the live server
@@ -39,7 +39,7 @@ public final class MatchGuardProbeTargets implements Supplier<List<MatchGuardPro
      * @param ships the Valkyrien Skies adapter
      */
     public MatchGuardProbeTargets(MinecraftServer server, Supplier<MatchRuntime> runtime, MatchSides sides,
-            VsShipAdapter ships) {
+            ShipApi ships) {
         this.server = Objects.requireNonNull(server, "server");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.sides = Objects.requireNonNull(sides, "sides");

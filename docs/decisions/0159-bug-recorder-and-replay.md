@@ -87,3 +87,10 @@ it could not verify (ship state, other actors, timing).
   reproduction are phase 4; a unified diagnostics GUI over every inspector and automatic incident detection are
   phase 5. Each is a follow-up issue.
 - Two payload channels are added (46 in all).
+
+## Amendment 1 (2026-12-26): a tag outlives the tick it came in
+
+D4 forgets a tag at the end of the tick it came in. A tag and its press are two packets, and a tick can end between
+them; the press then reached the server with action 0 and was joined to nothing (CI run 51395749686, press 549). A tag
+now lives until the end of the next tick. The next action of the same player still replaces it, and a press still uses
+it up, so nothing is attributed twice.

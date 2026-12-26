@@ -4,6 +4,9 @@ import dev.voidcraft.domain.vessel.AssembledPlate;
 import dev.voidcraft.domain.vessel.Labelled;
 import dev.voidcraft.domain.vessel.ShipConstructionException;
 import dev.voidcraft.domain.vessel.ShipConstructionPort;
+import dev.voidcraft.domain.vessel.ShipPlateException;
+import dev.voidcraft.domain.vessel.ShipPlatePlan;
+import dev.voidcraft.domain.vessel.ShipPlateSpawn;
 import dev.voidcraft.domain.vessel.SiteReport;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -143,10 +146,10 @@ public final class VsShipConstruction implements ShipConstructionPort {
         if (!SLUG.matcher(label).matches()) {
             throw new ShipConstructionException("the label \"" + label + "\" is not a slug the engine accepts");
         }
-        VsTestShipSpawn spawn;
+        ShipPlateSpawn spawn;
         try {
-            spawn = fixture.spawn(dimension, new VsTestShipPlan(plateCentre.x(), plateCentre.y(), plateCentre.z()));
-        } catch (VsTestShipSpawnException refused) {
+            spawn = fixture.spawn(dimension, new ShipPlatePlan(plateCentre.x(), plateCentre.y(), plateCentre.z()));
+        } catch (ShipPlateException refused) {
             throw new ShipConstructionException(refused.getMessage(), refused);
         }
         if (!spawn.matchedThePlan()) {

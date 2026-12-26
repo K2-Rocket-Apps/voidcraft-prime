@@ -5,7 +5,7 @@ hull latches a cell on another and holds it at a length, reels it in, or pushes 
 critically damped spring, tows it on a tether, or docks it at a hangar bay. This page is how to build,
 power and operate one and what it does when it fails. The simulation's decisions — why the force rides
 each ship's one actuator frame, how the spring is tuned and why it is stable, how the line and
-protection are checked — are [ADR-0072](decisions/0072-tractor-beam-simulation.md); the three classes,
+protection are checked — are [ADR-0072](decisions/0072-tractor-beam-simulation.md); the first three classes,
 the tow tether and the dock are [ADR-0081](decisions/0081-tractor-classes-tow-and-dock.md); what a
 watcher is shown of a beam, and when, is [ADR-0073](decisions/0073-tractor-beam-presentation.md); the
 plan the work follows is [`superpowers/plans/2026-09-27-tractor-beams.md`](superpowers/plans/2026-09-27-tractor-beams.md).
@@ -23,14 +23,17 @@ Discovery turns the placed block into one `voidcraft:tractor/emitter` component 
 facing as its ship-local axis. Turning the block re-authors the axis; breaking it removes exactly that
 emitter and ends any beam it held (`EMITTER_DESTROYED`). A sample with no facing authors nothing.
 
-The emitter comes in three classes, each its own block, which discovery reads as the component's
-grade ([ADR-0070](decisions/0070-component-classes-and-capital-armour.md)):
+The emitter comes in five classes, each its own block, which discovery reads as the component's
+grade ([ADR-0070](decisions/0070-component-classes-and-capital-armour.md),
+[ADR-0174](decisions/0174-supercapital-and-strategic-component-classes.md)):
 
 | Block | Class | Force | Range | Draw engaged |
 |---|---|---|---|---|
 | `voidcraft:tractor_emitter_light` | light, for shuttles and small hulls | 0.5 MN | 64 m | 20–120 W |
 | `voidcraft:tractor_emitter` | standard | 1.5 MN | 96 m | 40–240 W |
 | `voidcraft:tractor_emitter_capital` | capital, a flagship's | 12 MN | 160 m | 240–1,440 W |
+| `voidcraft:tractor_emitter_supercapital` | supercapital | 60 MN | 224 m | 800–4,800 W |
+| `voidcraft:tractor_emitter_strategic` | strategic | 240 MN | 288 m | 2,400–14,400 W |
 
 A standard beam out-pulls a maneuvering thruster (250 kN) and loses to a main engine at full burn
 (2.5 MN), so a disabled hull can be towed and a hull under power can break free. A light beam loses to

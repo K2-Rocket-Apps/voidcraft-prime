@@ -2,7 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertDrawing;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.alert.ShipAlertBoard;
 import dev.voidcraft.client.alert.ShipAlertPresentation;
 import java.util.List;
@@ -55,7 +55,7 @@ public final class ConsoleAlertStrip {
             return;
         }
         int rows = placement.rows();
-        Optional<ShipAlertBoard.Display> display = VsClientShipTransforms.shipCarrying(minecraft.player)
+        Optional<ShipAlertBoard.Display> display = ClientShips.engine().shipCarrying(minecraft.player)
                 .flatMap(ship -> ShipAlertClientState.display(ship, Math.max(1, rows)));
         if (display.isEmpty()) {
             return;
