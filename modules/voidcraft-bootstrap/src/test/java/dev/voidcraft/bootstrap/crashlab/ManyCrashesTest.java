@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.crashlab;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,6 +48,7 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -191,7 +193,7 @@ class ManyCrashesTest {
     @ParameterizedTest
     @ValueSource(ints = {2, 4})
     void theSameBitsOnMoreThreads(int threads) {
-        sameOnThreads(threads, 600);
+        sameOnThreads(threads, 600).forEach(Crashes::accepted);
     }
 
     @Tag(Crashes.LONG)
@@ -201,17 +203,33 @@ class ManyCrashesTest {
         sameOnThreads(threads, 10_000);
     }
 
-    /**
-     * Four crashes at a time, one lot after the other, until there were enough steps. The bits of all lots are compared
-     * first, so that one crash the judge refuses does not hide whether the threads agree.
-     */
-    private static void sameOnThreads(int threads, int steps) {
+    /** What the judge says of the same lots is a mark of its own and has nothing to do with threads. */
+    @Tag(Crashes.LONG)
+    @Test
+    void theJudgeAcceptsEveryLotOfTheThreadTest() {
+        List<Executable> lots = new ArrayList<>();
+        int done = 0;
+        for (long seed = 1; done < 10_000; seed++) {
+            CrashRun run = CrashLab.run(lot(seed));
+            lots.add(() -> Crashes.accepted(run));
+            done += (int) run.report().steps();
+        }
+        assertAll(lots);
+    }
+
+    /** Four crashes at once. */
+    private static Scene lot(long seed) {
+        return Scene.together("lot " + seed, List.of(pair("shuttle", "halcyon", seed),
+                pair("escape_pod", "tow_tug", seed), pair("survey_skiff", "capture_corvette", seed),
+                pair("endeavour3", "fleet_corvette", seed)));
+    }
+
+    /** One lot after the other until there were enough steps. */
+    private static List<CrashRun> sameOnThreads(int threads, int steps) {
         List<CrashRun> alone = new ArrayList<>();
         int done = 0;
         for (long seed = 1; done < steps; seed++) {
-            Scene lot = Scene.together("lot " + seed, List.of(pair("shuttle", "halcyon", seed),
-                    pair("escape_pod", "tow_tug", seed), pair("survey_skiff", "capture_corvette", seed),
-                    pair("endeavour3", "fleet_corvette", seed)));
+            Scene lot = lot(seed);
             CrashRun one = CrashLab.run(lot);
             Story more = CrashLab.run(lot.withWorkers(threads)).story();
             assertEquals(Optional.empty(), one.story().differsFrom(more));
@@ -220,7 +238,7 @@ class ManyCrashesTest {
         }
         System.out.printf(Locale.ROOT, "%d lots, %d steps: the same bits on 1 and on %d threads%n", alone.size(), done,
                 threads);
-        alone.forEach(Crashes::accepted);
+        return alone;
     }
 
     // At one steady speed
