@@ -192,12 +192,15 @@ final class Mover {
     }
 
     /**
-     * Puts two bodies that move as one now back to how they lay when their blocks last had room. Their common centre
-     * of mass stays where it is, unless one of the two never moves.
+     * Puts two bodies that move as one now back to how they lay when their blocks last had room. The lighter one goes
+     * back: a small wreck that spins would turn a whole ship with it. Their common centre of mass stays where it is,
+     * unless one of the two never moves.
      */
     static void putBack(Mover one, Mover two) {
-        Mover moves = two.still ? one : two;
-        Mover stays = two.still ? two : one;
+        boolean first = two.still
+                || !one.still && one.body.mass().kilograms() < two.body.mass().kilograms();
+        Mover moves = first ? one : two;
+        Mover stays = first ? two : one;
         WorldPoint from = moves.middle();
         moves.lie(stays);
         if (!stays.still) {
