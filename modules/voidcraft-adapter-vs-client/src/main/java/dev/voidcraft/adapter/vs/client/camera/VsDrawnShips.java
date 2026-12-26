@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs.client.camera;
 
+import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -28,7 +29,7 @@ public final class VsDrawnShips {
     }
 
     /**
-     * Shows a visitor the loaded ships of a level until it has seen enough.
+     * Shows a visitor the loaded ships of a level until it has seen enough, but none this player must not see.
      *
      * <p>The public spatial index uses tick bounds. It can exclude a moving hull's interpolated render position, so
      * this enumerates only loaded ships and leaves the visitor to reject each in double-precision model space before
@@ -52,7 +53,7 @@ public final class VsDrawnShips {
             Visitor visitor) {
         for (ClientShip ship : ships) {
             var box = ship.getShipAABB();
-            if (box == null || !ship.getChunkClaimDimension().equals(dimension)) {
+            if (box == null || !ship.getChunkClaimDimension().equals(dimension) || VsShipHide.hides(ship.getId())) {
                 continue;
             }
             if (!visitor.visit(ship.getRenderTransform().getShipToWorld(),

@@ -159,7 +159,8 @@ public interface ClientShipEngine {
     }
 
     /**
-     * Shows a visitor every ship drawn in a level, where she is drawn this frame, until it has seen enough.
+     * Shows a visitor every ship drawn in a level, where she is drawn this frame, until it has seen enough. A ship
+     * kept out of this player's frame ({@link #hides}) is not one: whatever stopped at her would give her away.
      *
      * @param level the client level
      * @param visitor what to show them to
