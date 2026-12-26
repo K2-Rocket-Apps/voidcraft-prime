@@ -571,6 +571,10 @@ their feet on her deck, on both sides, and a warp jumps her 7,900 km between two
   the eye, then its height down her own up. They were taken by the player's position. Those are one point on a level
   hull, but a planet lets a ship go tilted in space, and there her next jump put a rider 2.6 blocks from where they
   stood.
+- Whom her gravity holds stands where it holds them (`WarpRuntime.useFootings`). A player's position is up to five ticks
+  behind a ship in flight, so who logged out of her at speed was remembered at the nearest point of her bubble to it,
+  up to four metres outside her hull, and was put there if she had warped before they came back. A jump itself was not
+  touched by this: a spin-up holds her still.
 
 ## Consequences
 
