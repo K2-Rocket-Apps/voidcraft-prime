@@ -8,11 +8,11 @@ copy of the engine as it was at `d1ba5b20a`, with the real blocks of the 29 ship
 **Yes, there is a rule that breaks ships in hard crashes and never by lying still.** It is rule G below. Strength
 alone can not do it.
 
-- **While they do not crash.** 130 runs of ten simulated minutes each: standing on their keel, on landing feet, on
+- **While they do not crash.** 203 runs of ten simulated minutes each: standing on their keel, on landing feet, on
   legs only at their two ends, lying on their side, with another ship on their back, as a wreck, and towed. The rule
-  broke a ship in 0 of them. The closest it came was 2.0% of a break. Strength alone broke a ship in 107 of them, the
-  first engine's rule in 83.
-- **In crashes.** The rule breaks 27 of the 29 ships in at least one hard crash.
+  broke a ship in 0 of them. The closest it came was 3.7% of a break. Strength alone broke a ship in 172 of them, the
+  first engine's rule in 142.
+- **In crashes.** The rule breaks 29 of the 29 ships in at least one hard crash.
 
 | Ship | Blocks | Own weight, held at her ends | Slowest hit that could ever pay, m/s | Breaks while she does not crash | Breaks in a crash |
 | --- | ---: | ---: | ---: | --- | --- |
@@ -26,25 +26,25 @@ alone can not do it.
 | Fleet corvette | 370 | 1.0x | 7.3 | no, in 9 runs of 10 min | yes, 43% off (on a ridge at 30 m/s) |
 | Fleet torpedo boat | 378 | 1.1x | 7.3 | no, in 9 runs of 10 min | yes, 42% off (on a ridge at 30 m/s) |
 | Shield gunboat | 508 | 1.1x | 4.6 | no, in 9 runs of 10 min | yes, 39% off (on a ridge at 30 m/s) |
-| Halcyon | 691 | 1.9x | 5.5 | not in 25 s; ten minutes not run yet | yes, 47% off (on a ridge at 30 m/s) |
+| Halcyon | 691 | 1.9x | 5.5 | no, in 9 runs of 10 min | yes, 47% off (on a ridge at 30 m/s) |
 | Target drone | 917 | 2.8x | 5.3 | no, in 9 runs of 10 min | yes, 45% off (on a ridge at 30 m/s) |
-| Resolute | 1,279 | 0.5x | 9.7 | not in 25 s; ten minutes not run yet | yes, 48% off (on a ridge at 30 m/s) |
+| Resolute | 1,279 | 0.5x | 9.7 | no, in 9 runs of 10 min | yes, 48% off (on a ridge at 30 m/s) |
 | Shield bastion | 1,598 | 1.6x | 7.1 | no, in 9 runs of 10 min | yes, 45% off (on a ridge at 30 m/s) |
-| Tender | 1,722 | 1.2x | 7.1 | not in 25 s; ten minutes not run yet | yes, 46% off (on a ridge at 30 m/s) |
-| Endeavour | 2,388 | 7.2x | 2.7 | not in 25 s; ten minutes not run yet | yes, 46% off (on a ridge at 30 m/s) |
+| Tender | 1,722 | 1.2x | 7.1 | no, in 9 runs of 10 min | yes, 46% off (on a ridge at 30 m/s) |
+| Endeavour | 2,388 | 7.2x | 2.7 | no, in 9 runs of 10 min | yes, 46% off (on a ridge at 30 m/s) |
 | Endeavour 2 | 2,388 | 5.6x | 4.2 | no, in 9 runs of 10 min | yes, 44% off (on a ridge at 30 m/s) |
-| Endeavour 3 | 2,388 | 7.2x | 2.7 | not in 25 s; ten minutes not run yet | yes, 46% off (on a ridge at 30 m/s) |
+| Endeavour 3 | 2,388 | 7.2x | 2.7 | no, in 9 runs of 10 min | yes, 46% off (on a ridge at 30 m/s) |
 | Endeavour 4 | 2,388 | 8.2x | 3.6 | no, in 9 runs of 10 min | yes, 46% off (on a ridge at 30 m/s) |
-| Endeavour 5 | 2,388 | 12.6x | 2.8 | not in 25 s; ten minutes not run yet | yes, 47% off (on a ridge at 30 m/s) |
-| Raider | 7,369 | 2.3x | 3.4 | not in 25 s; ten minutes not run yet | yes, 50% off (on a ridge at 30 m/s) |
+| Endeavour 5 | 2,388 | 12.6x | 2.8 | no, in 9 runs of 10 min | yes, 47% off (on a ridge at 30 m/s) |
+| Raider | 7,369 | 2.3x | 3.4 | no, in 9 runs of 10 min | yes, 50% off (on a ridge at 30 m/s) |
 | Strake | 10,729 | 14.9x | 4.1 | not in 25 s; ten minutes not run yet | yes, 45% off (on a ridge at 30 m/s) |
-| Horizon | 16,931 | 6.3x | 3.9 | not in 25 s; ten minutes not run yet | yes, 48% off (on a ridge at 30 m/s) |
+| Horizon | 16,931 | 6.3x | 3.9 | no, in 9 runs of 10 min | yes, 48% off (on a ridge at 30 m/s) |
 | Concordance | 147,283 | 6.1x | 8.2 | no: 10 min towed, 3 s standing | yes, 37% off (on a ridge at 30 m/s) |
 | Aeternum | 166,089 | 10.2x | 5.5 | no: 10 min towed, 3 s standing | yes, 42% off (T-bone at 60 m/s) |
 | Bastion | 203,415 | 11.7x | 3.3 | no: 10 min towed, 3 s standing | yes, 47% off (on a ridge at 30 m/s) |
 | Thessaly | 234,646 | 5.3x | 7.1 | no: 10 min towed, 3 s standing | yes, 42% off (T-bone at 60 m/s) |
-| Tempest | 243,709 | 13.7x | 4.3 | no: 10 min towed, 3 s standing | not seen |
-| Cosco | 1,180,244 | 32.7x | 2.7 | no: 10 min towed, 3 s standing | not seen |
+| Tempest | 243,709 | 13.7x | 4.3 | no: 10 min standing and towed | yes, 36% off (on a ridge at 30 m/s) |
+| Cosco | 1,180,244 | 32.7x | 2.7 | no: 10 min towed, 3 s standing | yes, 35% off (T-bone at 60 m/s) |
 
 The six capital ships could not be tried standing for as long as the others. See [Capital ships](#capital-ships).
 
@@ -91,16 +91,16 @@ landing at 2 m/s can not break any whole ship, however long she stays.
 All rules watched the same runs at the same time. Watching changes nothing: all 253 pairs of the 23 smaller ships gave
 the same steps, depth, separation and lost blocks as without it.
 
-| Rule | A plane breaks when | 130 runs of ten minutes at rest: breaks in | 253 random crashes at 60 m/s: breaks someone in |
+| Rule | A plane breaks when | 203 runs of ten minutes at rest: breaks in | 253 random crashes at 60 m/s: breaks someone in |
 | --- | --- | ---: | ---: |
-| A | the load is above what it holds | 107 | 253 |
-| B | as A, for long enough. This is the first engine's rule | 83 | 251 |
+| A | the load is above what it holds | 172 | 253 |
+| B | as A, for long enough. This is the first engine's rule | 142 | 251 |
 | C | the hit can pay for it, whatever the load | 0 | 251 |
 | D | A and C | 0 | 251 |
 | E | the parts come apart and the hit can pay, all loads | 0 | 236 |
 | F | E, but only pushes that take closing speed away | 0 | 236 |
 | **G** | F, and pressing does not count | **0** | **234** |
-| H | G, but the hit does not have to pay | 8 | 238 |
+| H | G, but the hit does not have to pay | 26 | 238 |
 
 - C to G are all safe at rest, because in all of them a hit has to pay. H shows that this is what does it: without it
   the same rule breaks ships that lie still.
@@ -137,19 +137,19 @@ J.
 | Fleet corvette | 9 | 8 | 7 | 0 | 0.1% |
 | Fleet torpedo boat | 9 | 8 | 7 | 0 | 0.1% |
 | Shield gunboat | 9 | 8 | 4 | 0 | 0.1% |
-| Halcyon | 0 | 0 | 0 | 0 | - |
+| Halcyon | 9 | 7 | 5 | 0 | 0.6% |
 | Target drone | 9 | 8 | 8 | 0 | 0.5% |
-| Resolute | 0 | 0 | 0 | 0 | - |
+| Resolute | 9 | 8 | 6 | 0 | 1.5% |
 | Shield bastion | 9 | 8 | 4 | 0 | 0.4% |
-| Tender | 0 | 0 | 0 | 0 | - |
-| Endeavour | 0 | 0 | 0 | 0 | - |
+| Tender | 9 | 7 | 5 | 0 | 0.2% |
+| Endeavour | 9 | 9 | 9 | 0 | 3.7% |
 | Endeavour 2 | 9 | 9 | 9 | 0 | 1.5% |
-| Endeavour 3 | 0 | 0 | 0 | 0 | - |
+| Endeavour 3 | 9 | 9 | 9 | 0 | 3.7% |
 | Endeavour 4 | 9 | 9 | 9 | 0 | 2.0% |
-| Endeavour 5 | 0 | 0 | 0 | 0 | - |
-| Raider | 0 | 0 | 0 | 0 | - |
+| Endeavour 5 | 9 | 9 | 9 | 0 | 3.1% |
+| Raider | 9 | 7 | 7 | 0 | 1.3% |
 | Strake | 0 | 0 | 0 | 0 | - |
-| Horizon | 0 | 0 | 0 | 0 | - |
+| Horizon | 9 | 8 | 8 | 0 | 1.6% |
 
 "Breaks" means a part of at least 5% of the weight comes off. "G came nearest" is how close G came to that: 100% is a
 break.
@@ -174,7 +174,7 @@ MN.
 | Thessaly | on her keel, or lab feet | 3 | breaks | holds | 0 |
 | Thessaly | on legs at her ends | 3 | breaks | breaks | 0.4% |
 | Thessaly | towed at the bow, 240 MN | 600 | holds | holds | 0 |
-| Tempest | on her keel, or lab feet | 3 | breaks | breaks | 1.9% |
+| Tempest | on her keel, or lab feet | 600 | breaks | breaks | 1.9% |
 | Tempest | on legs at her ends | 3 | breaks | breaks | 1.4% |
 | Tempest | towed at the bow, 240 MN | 600 | breaks | breaks | 0 |
 | Cosco | on her keel, or lab feet | 3 | breaks | breaks | 5.8% |
@@ -194,6 +194,15 @@ first try, which lasted 25 s. G broke the ship that fell in all three:
 
 In a fourth pile, a shuttle on a shield gunboat, the shuttle fell and nothing broke. So these are crashes, and the
 rule treats them as crashes. That the legs of a raider give way is a question of blocks, not of this rule.
+
+### A parked ship that is hit
+
+Six ships stood on legs at their two ends, which is the most their own weight can load them, and a shuttle of 203 t
+came down on them at 15, 20, 30 and 50 m/s. With G:
+
+- Strake, Horizon and Tender stay whole at every speed.
+- Halcyon loses a piece at 50 m/s, Endeavour 5 from 20 m/s, Endeavour 3 at every speed.
+- Each piece is 5 to 25% of the ship. No ship breaks in half, and none breaks before the shuttle touches her.
 
 ## Ships that crash
 
@@ -229,8 +238,8 @@ first into the side of her twin at 60 m/s. And there are the random crashes of t
 | Aeternum | holds | 42% | not run | not run |
 | Bastion | 47% | 37% | not run | not run |
 | Thessaly | holds | 42% | not run | not run |
-| Tempest | not run | not run | not run | not run |
-| Cosco | not run | not run | not run | not run |
+| Tempest | 36% | 36% | not run | not run |
+| Cosco | holds | 35% | not run | not run |
 
 A number is the share of the weight in the smaller part, when a plane breaks. "Random crashes" are the seeded pairs of
 the crash lab: each of the 23 smaller ships against the 22 others.
@@ -291,6 +300,11 @@ Then a ship breaks into two or three parts, and the judge passed all 11 crashes:
 The rest are Endeavour 3 nose to nose at 200 m/s and the T-bone at 100 m/s, one cut each ship. The energy sums stayed
 closed: 0.0% unpaid. The two pass marks of depth for Endeavour 3 nose to nose, 15 and 25 blocks, still hold.
 
+The same real cut in the 253 random pairs of the 23 smaller ships, at 60 m/s: 250 pass every rule of the judge, and a
+ship snaps in 167 of them, 213 cuts in all. Three pairs come apart too fast: Halcyon into Horizon 9.7%, Endeavour into
+Raider 12.3%, Endeavour 4 into Endeavour 5 17.6%. In that copy torn hulls did not hook into each other yet, and the
+judge looked at the biggest part of each ship only.
+
 ## What a builder needs
 
 - `FirstTouch` has what the rule needs: the closing energy of each pair at first touch. The live contact has to keep
@@ -314,10 +328,14 @@ closed: 0.0% unpaid. The two pass marks of depth for Endeavour 3 nose to nose, 1
   moment could pay together. That was not tried.
 - All speeds here come from three columns of the block table: `tear_mj`, `static_kpa` and `shear_kpa`. When the owner
   changes them, the speeds change. Rest stays safe as long as the slowest hit that could pay is faster than a landing.
-- **Not finished when this was written:** the ten-minute runs of the ships that say so in the table, the crashes of
-  the Tempest and the Cosco, longer runs of standing capital ships, and the random pairs with a real cut.
-- On the ridge the raider breaks at 1 m/s already. She stands on stone legs, so she may fall from the ridge first.
-  This is being looked at.
+- **Not run:** ten minutes standing for the capital ships other than the Tempest, and ten minutes of the Strake. Those
+  of the Strake are running now.
+- **The Raider breaks on the ridge even when she starts at 1 m/s, and that is a real fall.** She starts a block above
+  the ridge, so she touches it at 4.5 m/s and not at 1: that hit is worth 110 MJ. She stands on stone legs that hold a
+  twentieth of her weight. They are crushed, 494 blocks go, and she comes down 15 blocks. Only then, 69 steps after
+  the touch, does a plane part, and the 110 MJ can pay its 61 MJ. The Horizon does the same at 1 and 3 m/s, loses no
+  block and stays whole. So what breaks the Raider is the fall through her own legs. Set down where she touches at 2
+  m/s or slower she has 22 MJ, and her weakest plane needs 60.
 
 ## What the owner has to choose
 
@@ -338,12 +356,15 @@ files. Nothing of it is in the repository.
 | --- | --- | --- |
 | Sums of all ships | `Ships all` | static |
 | At rest, 25 s | `Rest small keel,feet,ends,stack,side,tow1 1500` | rest-first |
-| At rest, ten minutes | `Rest <ship> keel,feet,ends,side,stack,wreck,ewreck,tow1,tow2 36000` | ten-1, ten-2a to 2d |
-| Capital ships | `Rest <ships> keel,ends,tow4 200`, `Rest <ships> tow4 36000` | captime, ten-captow |
+| At rest, ten minutes | `Rest <ship> keel,feet,ends,side,stack,wreck,ewreck,tow1,tow2 36000` | ten-1, ten-2a, ten-2b, ten-3 |
+| Capital ships | `Rest <ships> keel,ends,tow4 200`, `Rest <ships> tow4 36000` | captime, ten-captow, ten-cap-tempest |
 | Crashes | `Crash ridge:<ship>:30 tbone:<ship>:60` | crash-ridge, crash-first, cap-<ship> |
 | Random pairs | `Crash list small253.txt 60` | pairs253 |
 | Speeds | `Crash sweep small <scene>:@ <speeds>` | sweep-flat, sweep-ridge, sweep-tbone |
 | Real cuts | `Crash <scenes>` with `-Dcut=6 -Dleast=0.25 -Dwhole=true -Dcheck=true` | whole-cuts |
+| Real cuts, random pairs | `Crash list small253.txt 60` with `-Dcut=6 -Dleast=0.25 -Dwhole=true -Dboth=true` | pairs253-whole-first, pairs253-whole-rest |
+| A parked ship that is hit | `Rest <ships> nudge5,nudge10,nudge20,nudge40 600` | nudge |
+| The Raider, slowly on the ridge | `Crash ridge:raider:1 ridge:raider:2 ridge:raider:4 ridge:horizon:1 ridge:horizon:3` | ridge-slow |
 
 The load on a plane is the push and the twist that the blocks in front of it must give to the blocks behind it, so
 that the hull speeds up as one stiff body. Weight pulls on every block alike and drops out. What the plane holds, from
