@@ -1,6 +1,10 @@
 # Targeting, scanning and sensors: a plan
 
 - **Status:** plan only, for the owner to approve. Nothing here is built.
+- **Revision 2 (2026-12-26):** the owner answered question 1: Tactical targets the enemy's systems itself, as in
+  Star Trek ("target their shields", "target their engines"), and the console should feel like futuristic tactical
+  targeting. Section 3.4 is now that design, section 3.6 is its UI, and ENGAGE ALL no longer needs a Science seat
+  (question 6 is withdrawn). Science's mark stays as an extra for a crewed bridge.
 - **Date:** 2026-12-26
 - **Owner's request:** better ship targeting, scanning and sensors, built on the systems that exist, with no rule the
   owner already set changed and nothing outside the game rules. The trigger: an Endeavour on ENGAGE ALL circles an
@@ -110,9 +114,11 @@ These come from accepted records. The plan builds inside them.
   pressing seat's own designation and knowledge (ADR-0071; `SeatAim`).
 - **The matrix alone decides disclosure** (ADR-0031). A field with no contributor discloses nothing. A new fact gets a
   new row; nothing reaches a client around the matrix. Confidence is a function of tier (ADR-0039 D2).
-- **Entitlement is the disclosure that happened** (ADR-0039 D7). Science (`SENSORS`) may name any subsystem it was
-  told; Tactical (`WEAPONS`) may name a mount or a weak point and nothing else; every subsystem refusal is the one
-  `SUBSYSTEM_UNAVAILABLE`.
+- **Entitlement is the disclosure that happened** (ADR-0039 D7). A seat may name only a subsystem carried by a field
+  its role earned, recorded per component at scan time; every subsystem refusal is the one `SUBSYSTEM_UNAVAILABLE`.
+  Today Tactical earns mounts and weak points. The owner's answer to Q1 adds one WEAPONS-gated disclosure, the
+  target's **core systems** (3.4). That is an amendment to ADR-0039 D7 and ADR-0031's matrix, written as an ADR in
+  Phase 2. The mechanism (recorded field, server join, one refusal) is unchanged.
 - **Freshness is the age of the analysis**, never a comparison with live state (ADR-0039 D6). A shot at a component
   that has since gone simply misses.
 - **Sensors are hardware.** A ship sees with components, in the `NORMAL` power band, through `SensorMode`'s table,
@@ -148,7 +154,7 @@ It becomes a contact plus an **aim**, a closed set:
 | `MOUNT(index)` | Tactical, Conn | one disclosed weapon mount | `WEAPON_MOUNT_CELLS` (DEEP, WEAPONS) |
 | `WEAKNESS(index)` | Tactical, Conn | one disclosed weak point | `STRUCTURAL_WEAKNESS` (DEEP, WEAPONS) |
 | `SUBSYSTEM(index)` | Science, Conn | any disclosed subsystem | `SUBSYSTEM_CELLS` (DEEP, SENSORS) |
-| `SYSTEM(class)` | per class, as above | the nearest disclosed entry of that class that bears, re-chosen as entries are destroyed | the field that carried each entry |
+| `SYSTEM(class)` | Tactical, Science, Conn | the nearest disclosed entry of that class that bears, re-chosen as entries are destroyed | Tactical: the new `TARGET_SYSTEMS` disclosure (3.4); Science: `SUBSYSTEM_CELLS` |
 | `SCIENCE_MARK` | Tactical | whatever a Science seat on the same ship has marked on the same contact (3.4) | the Science seat's own entitlement |
 
 - **The wire.** `TargetSelectionPayload` gains the aim as an appended, versioned field. An old payload decodes as
@@ -158,8 +164,8 @@ It becomes a contact plus an **aim**, a closed set:
   `SUBSYSTEM_UNAVAILABLE`. `SYSTEM(class)` resolves only over entries the seat was entitled to. A class the seat holds
   no entry of is refused the same way, so a refusal still cannot be used to count anything.
 - **`SYSTEM(class)` classes** are what ADR-0121 judges and what the owner named: `WEAPONS` (mounts, launchers),
-  `POWER` (generators and storage, 4.3), `PROPULSION`, `SHIELDS` (emitters), `SENSORS`. Point defense and EWAR are
-  available to Science only, as today.
+  `POWER` (generators and storage, 4.3), `PROPULSION`, `SHIELDS` (emitters), `SENSORS`. Tactical may choose every one
+  of them (3.4). Point defense, EWAR, life support and doors stay Science's, as today.
 - **A standing setting.** The aim is desired state on the designation, like the designation itself (ADR-0039 D9). It
   survives until the seat changes it, releases, or the contact is lost. Stored only once it solves (ADR-0039 D9's
   rule).
@@ -203,26 +209,41 @@ This is the core of the fix, and the first thing built (Phase 1).
 - **Bounded.** One laid point per face per designation (at most six), cleared with the designation, kept in
   `TargetDesignationRegistry` beside the track list.
 
-### 3.4 Power, shields and engines from the Tactical console, without changing who may know what
+### 3.4 Tactical targets the enemy's systems: "target their shield generators"
 
-The owner's example: "target the power system or the weapons". Under ADR-0039 D7 a Tactical seat may name weapons
-(mounts) and weak points. A reactor or a shield generator is Science's to know.
+The owner's answer to Q1: Tactical picks the system itself, as a tactical officer does in Star Trek. So a Tactical seat
+is told where the target's core systems are, and may aim at them, once its ship has analysed the part of the hull they
+are in. The design keeps every mechanism ADR-0039 built; it adds one disclosure to the Tactical role.
 
-The plan keeps that rule and adds a crew route between the two stations:
-
-- **Science marks.** A new command, `voidcraft:sensor.mark_subsystem` (SENSORS, desired state, `CommandTarget.NONE`),
-  lets a Science seat mark one subsystem it was told, on one contact. The mark is stored against the Science seat's
-  observer, like a designation. It is retired with that seat (ADR-0039 D10).
-- **Tactical fires on the mark.** Tactical's `SCIENCE_MARK` aim joins, server-side, to the mark any Science seat on the
-  same ship holds on the same ship (the contact token is mapped through the target's `ShipKey`, which never leaves the
-  server). The Tactical seat is told **that** a mark exists, and its age. It is not told the class or the index, so it
-  learns nothing its own role did not earn. The Science officer's words on the voice channel are a matter for the crew.
-- **One person at both stations.** A Conn seat holds every domain (ADR-0129), and the Captain's chair can claim the
-  Science and Tactical consoles (ADR-0132). Either sees and names everything, as now. A single player on the Endeavour
-  who sits at Tactical alone gets weapons and weak points. To aim at power they need a Science seat, a crewmate, or
-  ENGAGE ALL (5.2), which seats one.
-- **The other way.** If the owner wants Tactical alone to see and name power, shields and engines, that is a new
-  WEAPONS-gated matrix row. It changes an accepted rule, so it is question Q1 in section 9, not part of this plan.
+- **What Tactical is told: core systems.** A new disclosure, `TARGET_SYSTEMS`, carries for each **core system** the
+  analysis resolved: its class, its ship-local cell and its health band. Core systems are exactly the families
+  ADR-0121 judges a ship by, plus the two a gunner wants down first:
+  - `WEAPONS`: weapon mounts and launchers (already Tactical's under `WEAPON_MOUNT_CELLS`);
+  - `SHIELDS`: shield emitters;
+  - `PROPULSION`: engines and thrusters;
+  - `POWER`: generators, reactor cores and power storage (`POWER_PLANT`, `POWER_STORAGE`, 4.3), never conduit;
+  - `SENSORS`: sensor arrays.
+- **What Tactical is still not told.** Everything else stays Science's under the matrix as it is: the shield frequency
+  and per-face charges, the exact reactor output and power topology, crew count and life signs, point defense, EWAR,
+  life support, doors, and every non-core component. A gunner knows what to shoot; the science officer knows how the
+  ship works.
+- **When.** At `DEEP`, as every subsystem fact is. On a big hull it is per region (4.2): a gunner can target the shield
+  generators the ship's survey array has analysed, and is told "not yet scanned" for the rest. The knowledge ages as
+  any analysis does (ADR-0039 D6). A system destroyed since the scan is still shown until a rescan, and a shot at it
+  simply goes on into the hole.
+- **How it travels.** Not in the contact report, which has 7 free field entries. `TARGET_SYSTEMS` is a matrix row of
+  one existence entry (DEEP, WEAPONS or SENSORS) that gates the core-system entries on the subsystem map channel
+  (4.4). The matrix decides who may be told; the channel carries what.
+- **Entitlement, written down.** `SubsystemIdentity` gains `disclosedAsTargetSystem`, recorded at scan time like
+  `disclosedAsMount` (ADR-0039 D7). `TargetSolutionService.entitled` accepts a WEAPONS seat for a component carried that
+  way. The generator-sharing-a-mount's-cell defect ADR-0039 D7 fixed stays fixed: entitlement is by the field that
+  carried the component, never by its cell.
+- **One person at both stations** is unchanged: a Conn seat holds every domain (ADR-0129), and the Captain's chair can
+  claim consoles (ADR-0132).
+- **Science's mark stays, as an extra.** On a crewed bridge, Science may still mark any subsystem it was told,
+  including the non-core ones Tactical is not (`voidcraft:sensor.mark_subsystem`, SENSORS, desired state). Tactical's
+  `SCIENCE_MARK` aim fires on it, server-side, and Tactical is told only that a mark exists and its age, not its class.
+  Example: Science finds a power junction that feeds the shields, and Tactical fires on the mark.
 
 ### 3.5 Guided rounds
 
@@ -237,11 +258,25 @@ Every key below goes through the station pipeline with a new, appended button id
 (ADR-0135 B1). The classic console gets the same ids on its Target section, where they fit; anything that does not fit
 is listed as holographic-only in the PR.
 
-**Tactical, Target page (2):**
+**Tactical, Target page (2): the targeting computer.** The owner wants it to feel like futuristic tactical
+targeting. Everything below is drawn in the existing holographic console style (`HoloChrome`, `HoloPen`; ADR-0135
+Amendment 3), from facts the seat holds.
 
-- An **AIM** row under the lock read-out: `CENTRE`, `AREA`, `WEAPONS`, `WEAK PT`, `SCI MARK`, plus `POWER`, `SHIELDS`
-  and `ENGINES` when the seat is entitled to them (a Conn seat or a claim). A key that the seat has nothing to aim at
-  is drawn dim and says why ("no deep scan", "Science has not marked one"). It never says how many entries exist.
+- **System keys.** A row of large lit keys under the hologram: **WEAPONS**, **SHIELDS**, **ENGINES**, **POWER**,
+  **SENSORS**, then **HULL AREA**, **WEAK PT**, **SCI MARK** and **CENTRE**. Number keys 6 to 0 press the first five.
+  Each system key shows that system's health band as a segmented bar, read from `TARGET_SYSTEMS`. A key the seat has
+  nothing for is dim and says why ("NOT SCANNED", "NONE FOUND IN SCANNED AREA"). It never says how many entries exist.
+- **The lock-on sequence.** Pressing a system key plays the console's existing lock sequence (ADR-0135 B3), on the
+  system: the hologram turns that system's entries amber, a sub-reticle flies from the hull to the nearest entry that
+  bears, brackets close on it, and the read-out says `TARGETING SHIELD GENERATORS · 3 LOCATED · 1 BEARING`. Then
+  `LOCKED: SHIELD GENERATOR, PORT MIDSHIPS` and a lock tone from the existing combat cues. When that entry reads
+  destroyed on a rescan, the reticle jumps to the next one and says `NEXT SHIELD GENERATOR`.
+- **System status beside the hologram.** A column per targeted system: entries located, how many read disabled, the
+  analysis age as a fading bar, and the shield face the next shot crosses (the face, not its charge: charges stay
+  Science's).
+- **Consequences, read from the seat's own facts.** When a system class reads all disabled on the last analysis, its
+  key flashes `OFFLINE` (for example `ENGINES OFFLINE`). When the contact's disclosed combat status turns
+  `MISSION_KILLED` (ADR-0121, already disclosed at `BETTER`), the page says `TARGET DISABLED`.
 - **Area picking on the hologram.** Clicking the hologram picks the region under the cursor (a client-side pick on the
   disclosed shell; the server receives a region number and validates it). The chosen region is outlined. `[` and `]`
   step through regions, and through mounts or weak points when that aim is chosen.
@@ -252,8 +287,11 @@ is listed as holographic-only in the PR.
 **Tactical, Weapons page (3):** each family's card says what its mounts are laid on ("laid on AREA", "on MOUNT 3",
 "CENTRE"), and a mount refused because it cannot see the face says `NOT BEARING` as today.
 
-**Science console:** a **MARK FOR TACTICAL** key on each subsystem row of the analysed target. The marked row is
-highlighted. **CLEAR MARK** sits beside it.
+**Science console:** a **MARK FOR TACTICAL** key on each subsystem row of the analysed target, for the systems
+Tactical cannot see by itself. The marked row is highlighted. **CLEAR MARK** sits beside it.
+
+**Seat and canopy (Halcyon, any Conn seat):** the same system keys on the seat's tactical page, so a solo pilot can
+say "target their engines" with one key. The canopy's target glass outlines the chosen system on the silhouette.
 
 **Main viewscreen and canopy:** the reticle (`HoloTargetReticle`) gains a small aim tick on the laid point when it is
 on screen.
@@ -272,6 +310,9 @@ Tactical read names the mark but not its class.
 - `TargetSolutionServiceTest`: every new aim refuses with the one `SUBSYSTEM_UNAVAILABLE`; `SYSTEM(class)` never
   resolves to an entry the seat was not entitled to (the generator-sharing-a-mount's-cell case of ADR-0039 D7);
   `SCIENCE_MARK` resolves only to a mark on the same ship and the same target.
+- `SensorPayloadSecrecyTest`: a Tactical seat is sent the core systems' class, cell and health band at `DEEP`, and
+  never a non-core component, the shield frequency, face charges, reactor output or topology, at every alignment; a
+  `BETTER` contact sends no core system at all.
 - `SensorPayloadSecrecyTest`: a Tactical seat that fires on a Science mark is sent no class, no index and no component
   key, at every alignment.
 - `CoscoDuelIntegrationTest` (exists) gets the acceptance case: an uncrewed Cosco, shields lowered, an Endeavour on
@@ -334,11 +375,12 @@ changes is which components fill the window:
 Six regions of sixteen entries cannot ride in the contact report: the codec has 7 free field entries, and a `DEEP`
 contact is capped at 1,600 bytes. The plan follows ADR-0134's pattern:
 
-- **One existence row** in the matrix, `SUBSYSTEM_MAP` (DEEP; role-gated per entry, below), appended last. It takes 1
-  of the 7 free entries.
+- **Two existence rows** in the matrix, appended last: `SUBSYSTEM_MAP` (DEEP, SENSORS) and `TARGET_SYSTEMS` (DEEP,
+  WEAPONS; 3.4). They take 2 of the 7 free entries, leaving 5.
 - **A channel**, `voidcraft:subsystem_map`, sends an observer the regional map of its designated contact only: per
   region, its age band and its entries. Each entry is a class, a ship-local cell and a health band, **only for entries
-  carried under a field the receiver's role earned**. Science gets every entry. Tactical gets mounts and weak points.
+  carried under a field the receiver's role earned**. Science gets every entry. Tactical gets mounts, weak points and
+  the core systems (`TARGET_SYSTEMS`, 3.4).
   The channel uses the same filter as the matrix, written once and called from both places.
 - **Pacing:** sent on change only, at most one a second per observer, at most 2 KiB, never in a tick that observer was
   sent a Science report (ADR-0134 D4's rule).
@@ -393,11 +435,8 @@ the fight is aimed at by the first of these the automation's seats are entitled 
 3. `SYSTEM(POWER)`;
 4. otherwise `AREA`, which is 5.1.
 
-- **A third seat.** For 2 and 3 to work it needs Science's entitlement. ENGAGE ALL already seats Tactical and Helm
-  (ADR-0087 D1). It also takes the ship's Science console as a server seat when the console is empty, with the same
-  lease and yield rules: any crew member who sits there or presses a control takes it back (ADR-0100). That seat marks
-  for its Tactical seat (3.4). A ship with no Science console, or one with a crew member at it, keeps aiming at weapons
-  and weak points.
+- **Its own Tactical seat is enough.** Since Tactical is told the core systems (3.4), ENGAGE ALL's existing Tactical
+  server seat (ADR-0087 D1) can aim at weapons, engines and power by itself. It needs no third seat.
 - **Pointing the survey array.** While the target is not analysed, its Helm seat flies the doctrine aspect that puts
   the target in the survey array's cone, when the ship has one, and returns to the weapon aspect once the region it
   needs is analysed. This is an ordinary `nav.set_autopilot` order with an aspect (ADR-0087 D6).
@@ -608,12 +647,11 @@ answers. The default in each is what the plan does without an answer.
 
 | # | Question | Default without an answer | Record it would amend |
 |---|---|---|---|
-| Q1 | Should a Tactical seat by itself see and aim at power, shields and engines (a new WEAPONS-gated field)? | No. Tactical gets weapons, weak points, areas and Science's mark (3.4). | ADR-0039 D7, ADR-0031's matrix |
+| Q1 | Should a Tactical seat by itself see and aim at power, shields and engines (a new WEAPONS-gated field)? | **Answered: yes** (2026-12-26). Built in Phase 2 as 3.4 describes. | ADR-0039 D7, ADR-0031's matrix |
 | Q2 | May Tactical and Science seats receive the transporter's appearance shell for capital contacts, with materials reduced to five coarse classes? | No. Capital contacts keep the 32-cell silhouette, and the markers of 7.2 are drawn on it. | ADR-0152 Amendment 19 (who receives `hull_appearance`), ADR-0134 D2 (no scale) |
 | Q3 | Should the Target page turn the hologram with the target at DEEP while a lock holds, as the transporter does? | Yes, but only once #507's decoy-orientation work is done. | ADR-0134 D6 |
 | Q4 | Against a target that is not firing on her, should ENGAGE ALL hold a bearing on the attack face instead of circling? | No. She circles, as ADR-0093 decided. Phase 0 measures both and reports. | ADR-0093 D2 |
 | Q5 | May a ship's sensors detect a hidden anomaly before a player enters it, and if so, for the ship or only for each player? | No. Anomalies stay per-player discoveries. | ADR-0109 slice 3 |
-| Q6 | May ENGAGE ALL take an empty Science console as a third server seat? | Yes. It follows the same yield rules as its other two seats. | ADR-0087 D1 (a third seat beside the two) |
 
 ---
 
@@ -625,9 +663,9 @@ Each phase is one issue and one pull request, in order. Each is shippable alone.
 |---|---|---|---|
 | **0** | **Measure the problem.** Extend `CoscoDuelIntegrationTest` and `verification/duel/` to record, for an Endeavour on ENGAGE ALL against an uncrewed Cosco (shields up and down, five minutes): distinct cells struck, hits per cell, cells destroyed by material, components damaged, which shield faces drained, and the doctrine aspect. Do the same with the aim held fixed by hand. This is the before half of every later claim. | — | no |
 | **1** | **Hold the aim in the target's frame** (3.3) and the automatic `AREA` for big hulls, with ENGAGE ALL's re-lay on misses (5.1). The Cosco case is fixed here. | 0 | no |
-| **2** | **`AimSpec` and the Tactical and Science UI** (3.1, 3.2, 3.4, 3.5, 3.6): areas, mounts, weak points, subsystems, Science's mark, guided rounds, Lumen. | 1 | no (Q1 is separate) |
+| **2** | **`AimSpec`, Tactical system targeting and the targeting computer UI** (3.1, 3.2, 3.4, 3.5, 3.6): areas, mounts, weak points, core systems, subsystems, Science's mark, guided rounds, Lumen; the ADR amending ADR-0039 D7. On a small hull it works at once; on a big hull it covers what Phase 3's regional scans resolve. | 1 | yes, as the owner answered Q1 |
 | **3** | **Regional analysis of big hulls** (4.2–4.5): the survey index, `POWER_PLANT`/`POWER_STORAGE`, the map channel, the SCAN page. | 2 | no |
-| **4** | **ENGAGE ALL aims at what ends the fight** (5.2), with the Science seat if Q6 is accepted. | 3 | Q6 |
+| **4** | **ENGAGE ALL aims at what ends the fight** (5.2), from its own Tactical seat. | 3 | no |
 | **5** | **Capital holograms** (7): markers and regions on the silhouette (default), the appearance shell if Q2 is accepted, orientation if Q3 is, the #507 measurements. | 3 | Q2, Q3 |
 | **6** | **New sensors** (6.3), one issue each: fire-control array, structural scanner, emission array. | 3 for the structural scanner, none for the others | no |
 | **7** | **Scanning in space** (8) and the astrometric array. | — | Q5 only if accepted |
