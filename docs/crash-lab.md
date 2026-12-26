@@ -64,8 +64,10 @@ of the ship.
 `LabKeel` says by hand sum whether her lowest layer carries her on rock with a fifth to spare. It has to do that while
 she stays level: a keel that is strong at the bow and weak at the stern lets her tip over the stern, however much it
 holds in all (`keel` and `level` in the print). A ship that cannot is set down on `LabFeet`, and the run prints `FOR THE
-OWNER`. `Seat` finds where on the back of a ship another one stands. Two Endeavours exactly above each other would tip:
-the blocks that touch are not under the upper one's centre of mass. Ten blocks further forward she stands, leaning.
+OWNER`. The legs of the feet are blocks too and weigh as much as the ship on a capital, so they are counted. `Seat`
+finds where on the back of a ship another one stands. Two Endeavours exactly above each other would tip: the blocks that
+touch are not under the upper one's centre of mass. Ten blocks further forward she stands, leaning. `Stack` says who
+stands on whom: her twin if there is a place, else a tow drone, else she stands on the drone.
 
 `LabFloat` says by hand sum how she swims, upright and with every door shut: what water cannot reach from outside
 keeps the water out. Lift in g is what her engines and thrusters that push up are rated for, divided by her weight. Both
