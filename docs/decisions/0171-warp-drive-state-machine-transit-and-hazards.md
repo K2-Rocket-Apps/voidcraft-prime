@@ -547,6 +547,27 @@ Each is as said above now, with a test that failed first (`ViewShakeHookTest`, `
 as the longest it can, a hull is known by its beam as well as its height and length, and the blocks are drawn with an
 alpha of 0 unless a shader pack is on, so that the sun does not light them twice.
 
+## Amendment 10 (2026-12-26): one mover at a time, and who her gravity holds
+
+A warp and a planet crossing both move the whole ship, and neither knew of the other. Engage pressed in the last
+seconds before Earth's capture line quarantined the world three times out of three.
+
+- **A crossing in hand refuses ENGAGE** (`BLOCKED`, "planet crossing", `WarpBlockers`), from the moment it is armed
+  until she is handed back.
+- **An engaged drive refuses a crossing** (`warp`, a `TransferCompatibility` participant), and an orbit entry still on
+  its way to the planet ends as `CANCELLED` by name when she engages.
+- **A spin-up that space ends for vents.** An ordinary warp did not look where she was once she had engaged. If she is
+  no longer in open space during the three seconds, the field is vented (`NOT_IN_SPACE`) as in a gravity well, and
+  nothing sends her to the corridor from a planet's sky.
+
+Artificial gravity ([ADR-0079](0079-artificial-gravity-and-inertial-dampers.md) Amendment 6) now places held crew by
+their feet on her deck, on both sides, and a warp jumps her 7,900 km between two ticks:
+
+- The client keeps a held player where they stand until its own copy of her has made the jump too. It carried them back
+  to where she had been.
+- Who logs in aboard is remembered through a jump that comes before their client is ready. The jump's own re-seating
+  had forgotten them.
+
 ## Consequences
 
 - A warp costs two native moves and the chunks prepared for her; the space between systems is never loaded.

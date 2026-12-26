@@ -362,3 +362,29 @@ move did, so the transfer was quarantined, and a quarantine stops the server.
 
 A chest's contents are not blocks: what a player moves in or out of one during that second is still counted as a
 change. `scripts/people-aboard-smoke.py server --cases 9` lays a snow layer on her deck at every stage, down and up.
+
+### A9. A hull that never stops changing (2026-12-26)
+
+A8 counts her again after a change. A lamp on a redstone clock changes every other tick, a count of an Endeavour takes
+about thirteen, so she was counted for ever: she flew on into the planet uncounted, and when the entry timed out she was
+armed again at once.
+
+- **She is held still to be counted.** When a second count in a row is overtaken by a change, `VsShipTransfer` holds
+  the ticking of her chunks (random and scheduled ticks, so the clock stops) and the blocks her own systems paint (coil
+  and reactor glow, doors) until she is counted, refused or let go. What a player builds or breaks, and a hit, still
+  go through: they are not kept out before the fence.
+- **Ten seconds, then an answer.** What nothing aboard decides, such as a command block that sets one of her blocks
+  every tick, can still overtake every count. After 200 ticks the entry is refused `UNAVAILABLE`: "her blocks could not
+  be counted in 10 seconds: something on her keeps changing". Nothing was fenced, so she is free to fly on and to ask
+  again.
+- **An entry ends with the crossing it was armed for.** A refused or cancelled crossing left its approach alive, which
+  armed the next one in the same tick.
+
+### A10. A locked world is a screen, not a crash (2026-12-26)
+
+The pre-launch guard (ADR-0163 D5) keeps a quarantined world closed by throwing before the save is touched. In a game
+opened alone that ended the whole client. Minecraft's own world screens go on after an `IOException` and after nothing
+else, so on a client `PlanetWorldAccess.beforeAccess` tells the player first (`LockedWorld`: which of the three reasons
+it is, that nothing was changed, and to restore a backup or keep the save and the log) and then throws that. The world
+is as closed as before, for opening, editing, copying and deleting it from the game. A dedicated server has no reader
+and ends at the same `VOIDCRAFT_PLANET_STARTUP_REFUSED` line as before.

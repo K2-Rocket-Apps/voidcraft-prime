@@ -34,6 +34,8 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
    console.
 4. **ENGAGE** (the Helm), once the field is full and she is slow enough (40 m/s), in open space, out of a gravity
    well and not cloaked (a cloaked ship cannot go to warp, and a ship in warp cannot raise her cloak). A 3 s spin-up, then the bubble forms and she is in subspace.
+   An orbit entry still on its way to the planet ends when she engages. Once the crossing itself has begun, ENGAGE is
+   refused until she is over the planet.
 5. **Transit.** The bore, the barrel of glass blocks her drive has built round her, is behind every clear window and on
    the viewscreen, and its light is in her rooms; the HUD strip and the warp panel show the lane, the
    run and the ETA. Weapons, flight, tractors and transporters are off while in warp.

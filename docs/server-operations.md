@@ -142,6 +142,9 @@ the switches and where they came from, and the measured costs; `/vcadmin planet 
 system's state would cross for one ship. Both are read only. A quarantined transfer (ADR-0163 D5) keeps the world
 closed until an operator resolves it by hand; nothing here unquarantines.
 
+A dedicated server ends at `VOIDCRAFT_PLANET_STARTUP_REFUSED` on such a world. A player who opens one alone is told on
+the screen why it stays closed and goes back to their worlds.
+
 ## Run a match
 
 All `/vcadmin` subcommands use `voidcraft.admin.operator` with vanilla

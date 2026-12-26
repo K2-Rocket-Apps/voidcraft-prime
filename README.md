@@ -45,7 +45,7 @@ Counts are for `develop` at `cccf5c932` plus the ship engine decision: files fro
 |---|---|
 | Commits on `develop` | **1,947** through `cccf5c932` |
 | ADR Markdown files in `docs/decisions/` | **188**; some numbers are used twice |
-| Java files under `modules/` | **3,716 production** (`src/main`) and **1,851 test-source** (`src/test`) |
+| Java files under `modules/` | **3,718 production** (`src/main`) and **1,855 test-source** (`src/test`) |
 | Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
 | Top-level directories under `verification/` | **182** |
 | Tracked files under `scripts/` | **212** |
