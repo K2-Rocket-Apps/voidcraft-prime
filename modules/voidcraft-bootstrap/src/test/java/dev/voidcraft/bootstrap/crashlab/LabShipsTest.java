@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.crashlab;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The ships the crash lab loads are the ships of the game. The list below was written from another program that read
@@ -164,6 +166,25 @@ class LabShipsTest {
         assertEquals(1.65, seat.share(), 0.005);
         assertTrue(Seat.find(Crashes.ship("raider"), Crashes.ship("raider"), Crashes.TODAY).isEmpty(), "raider");
         assertTrue(Seat.find(Crashes.ship("raider"), Crashes.ship("tow_drone"), Crashes.TODAY).isPresent(), "drone");
+    }
+
+    /** A stone that sticks out over the edge of the back below would tear off. */
+    @Test
+    void aShipOnStoneStandsOnAnotherOnlyWithAllOfIt() {
+        LabHull drone = Crashes.ship("tow_drone");
+        assertEquals(9, Seat.find(Crashes.ship("raider"), drone, Crashes.TODAY).orElseThrow().cells());
+        LabHull pod = Crashes.ship("escape_pod");
+        assertTrue(Seat.find(pod, drone, Crashes.TODAY).isEmpty(), "three of the nine stones hang over the pod's edge");
+        assertTrue(Seat.find(Crashes.ship("shuttle"), pod, Crashes.TODAY).isPresent(), "a pod on a shuttle");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"raider", "shield_bastion", "fleet_corvette"})
+    void feetForSoilHoldAShipOnStoneAboveTheGround(String name) {
+        LabHull ship = Crashes.ship(name);
+        LabHull onFeet = assertDoesNotThrow(() -> LabFeet.onSoil(ship, Crashes.TODAY, 2.0)).hull();
+        double deep = LabKeel.onRock(onFeet, Crashes.TODAY).depthInSoil(Crashes.TODAY, 2.0).orElseThrow();
+        assertTrue(deep <= ship.cell(0).y() - onFeet.cell(0).y() - 0.5, () -> "she stops " + deep + " deep");
     }
 
     @Test

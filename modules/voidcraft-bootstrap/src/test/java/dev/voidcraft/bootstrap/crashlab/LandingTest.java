@@ -33,6 +33,7 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -219,13 +220,15 @@ class LandingTest {
 
     /**
      * Her keel has to carry her and whatever stands on her. A ship whose keel does not is put on lab feet, and the
-     * owner is told. On her back stands another of her kind, or a small drone where her back has no place for one.
+     * owner is told. On her back stands another of her kind, or a tow drone where her back has no place for one. A ship
+     * whose back has no place for either stands on the back of a shuttle.
      */
     private static void setDownOnRock(String name, boolean plate, double speed, int ships, int steps) {
-        LabHull hull = plate ? Crashes.withPlate(name) : Crashes.ship(name);
-        LabHull small = Crashes.ship("tow_drone");
-        boolean ownKind = Seat.find(hull, hull, Crashes.TODAY).isPresent();
-        LabHull upper = ownKind ? hull : small;
+        LabHull she = plate ? Crashes.withPlate(name) : Crashes.ship(name);
+        Optional<LabHull> onHer = Stream.of(she, Crashes.ship("tow_drone"))
+                .filter(ship -> ships > 1 && Seat.find(she, ship, Crashes.TODAY).isPresent()).findFirst();
+        LabHull hull = ships == 1 || onHer.isPresent() ? she : Crashes.ship("shuttle");
+        LabHull upper = onHer.orElse(she);
         LabKeel keel = LabKeel.onRock(hull, Crashes.TODAY);
         double onHerBack = ships == 1 ? 0 : LabKeel.onRock(upper, Crashes.TODAY).kilograms();
         LabFeet lowest = LabFeet.none(hull);
@@ -235,7 +238,8 @@ class LandingTest {
                     + " own weight, so she lands on %d lab feet%n", name, plate, ships, keel.cells(), keel.share(),
                     lowest.feet().size());
         }
-        String title = name + (plate ? " with her plate" : "") + " on rock at " + speed + " m/s";
+        String title = (hull == she ? name : hull.name()) + (plate ? " with her plate" : "") + " on rock at " + speed
+                + " m/s";
         Scene scene;
         if (ships == 1) {
             scene = Landing.one(title, lowest, Rotation.IDENTITY, speed, ground("rock"), Crashes.TODAY, steps);
