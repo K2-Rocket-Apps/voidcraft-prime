@@ -952,8 +952,10 @@ public final class PeopleAboardWitness implements ModInitializer {
         private double hunger;
 
         void tick() {
-            Packet<?> sent;
-            while ((sent = received.poll()) != null) {
+            // What the answers bring comes next tick, as it does to a client. Valkyrien Skies answers a move beside a
+            // ship the client has not loaded with another move, so answering that one too would never end.
+            for (int waiting = received.size(); waiting > 0; waiting--) {
+                Packet<?> sent = received.remove();
                 if (sent instanceof ClientboundPlayerPositionPacket moved) {
                     moves++;
                     player.connection.handleAcceptTeleportPacket(
