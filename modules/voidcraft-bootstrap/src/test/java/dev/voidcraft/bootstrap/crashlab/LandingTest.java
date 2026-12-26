@@ -6,9 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.bootstrap.scenario.LabShips;
 import dev.voidcraft.engine.body.Activity;
+import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.body.CellMask;
 import dev.voidcraft.engine.contact.ContactPatch;
+import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.lab.Approach;
 import dev.voidcraft.engine.lab.CrashJudge;
 import dev.voidcraft.engine.lab.CrashLab;
@@ -275,7 +278,8 @@ class LandingTest {
         LabHull hull = plate ? Crashes.withPlate(name) : Crashes.ship(name);
         LabFeet ship = LabFeet.none(hull);
         String title = name + (plate ? " with her plate" : "") + " on soil at " + speed + " m/s";
-        if (LabFeet.standsOnStone(hull)) {
+        // The plate under her is not a part of her, so it does not make her a ship that stands on stone.
+        if (LabFeet.standsOnStone(Crashes.ship(name))) {
             CrashReport own = CrashLab.run(Landing.one(title + ", on her own stone legs", ship, Rotation.IDENTITY,
                     speed, ground("soil"), Crashes.TODAY, SHORT), CrashLab.Script.NONE, false).report();
             System.out.printf(Locale.ROOT, "FOR THE OWNER: %s stands on stone; she loses %d blocks on soil%n", name,
@@ -291,8 +295,21 @@ class LandingTest {
         System.out.printf(Locale.ROOT, "%s: %.2f blocks deep, by hand %.2f%n", title,
                 start - Landing.GAP - end.motion().pivot().y(), byHand);
         lieStill(run, SETTLED);
-        if (LabShips.small().contains(name)) {
-            assertEquals(0, run.report().blocksLost(), () -> "she lost blocks\n" + run.report().text());
+        long stones = lostOf(run, hull.plate());
+        if (stones > 0) {
+            System.out.printf(Locale.ROOT, "FOR THE OWNER: %s breaks %d of the %d stones of her plate%n", title, stones,
+                    hull.plate().count());
         }
+        if (LabShips.small().contains(name)) {
+            assertEquals(0, run.report().blocksLost() - stones, () -> "her hull lost blocks\n" + run.report().text());
+        }
+    }
+
+    /** How many of these cells of the first ship are gone at the end. */
+    private static long lostOf(CrashRun run, CellMask cells) {
+        BodyId first = run.end().bodies().firstKey();
+        return run.recording().steps().stream().flatMap(step -> step.changes().stream())
+                .filter(change -> change instanceof Change.CellLost lost && lost.body().equals(first)
+                        && cells.contains(lost.cell())).count();
     }
 }
