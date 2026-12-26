@@ -454,11 +454,20 @@ the spin; none is made.
 `endeavour` with `endeavour3` passed at 60 m/s without hooks, with 3.4%, and has 17.4% now. It was close before as well:
 without hooks it failed at 59, 61 and 62 m/s.
 
-Those are the numbers of the day the hooks came in. Now that hulls also come apart, and a crash no longer depends on the
-way it faces, 12 of the 406 come apart faster than 5%: `endeavour4` from `endeavour5` (29%) and `aeternum` (19%),
-`aeternum` from `tempest` (16%) and `strake` (10%), `endeavour3` from `bastion` (10%), `fleet_torpedo_boat` from
-`halcyon` (12%) and `cosco` (5%), `endeavour` from `tempest` (7%) and `raider` (6%), `survey_skiff` from `bastion` (7%),
-`tender` from `tempest` (6%) and `resolute` from `cosco` (5%). Nothing else is refused in any pair.
+Those are the numbers of the day the hooks came in. Hulls also come apart now, they snap, and the lab takes off what two
+that hang together do as one turning body ([crash lab](crash-lab.md)). Of the 406 pairs 22 come apart faster than 5%.
+Nothing else is refused in any pair. A ship snaps in 278 of them, 364 times in all and four times at most
+(`aeternum` with `thessaly`).
+
+| Why | Pairs, and how fast they come apart |
+|---|---|
+| A big part that turns levers the other ship away while the two touch | `strake` `bastion` 17.7%, `endeavour4` `endeavour5` 14.2%, `endeavour3` `bastion` 8.3%, `endeavour` `horizon` 7.5%, `endeavour2` `endeavour3` 7.4%, `endeavour2` `cosco` 7.2%, `endeavour5` `cosco` 6.6%, `strake` `horizon` 5.4% |
+| What is left of a small ship tumbles, and a much bigger one throws it off | `fleet_torpedo_boat` `concordance` 9.3%, `shield_gunboat` `tempest` 8.9%, `target_drone` `bastion` 7.8%, `endeavour4` `aeternum` 7.3%, `fleet_corvette` `aeternum` 7.1%, `shield_bastion` `aeternum` 6.5%, `resolute` `cosco` 5.3% (she does not snap) |
+| Two that hung together and turned as one tear loose | TORN |
+| A part hangs on one part of the other ship, and the two turn together away from a part that broke off her | `shield_bastion` `raider` 11.4%, `resolute` `strake` 8.8%, `target_drone` `strake` 7.9%, `endeavour` `endeavour3` 7.5% |
+
+In every one the speed comes out of spin, and there is always more spin than that: 2.2 MJ of it against 0.9 MJ in the
+parting for `shield_gunboat` and `tempest`, 529 MJ against 128 MJ for `strake` and `bastion`.
 
 ## The sums
 
