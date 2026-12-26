@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves;
 import dev.voidcraft.adapter.fabric.gravity.CrewTravel;
+import dev.voidcraft.adapter.fabric.gravity.HeldCrewTravel;
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
@@ -37,7 +38,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * and vanilla's to one it does not believe or to a move the client has not acknowledged for a second.
  *
  * <p>And it measures hunger and travel statistics by what the player walked, not by what the ship flew
- * ({@link CrewTravel}).
+ * ({@link CrewTravel}), and turns the jump the handler gives the server's copy of them to her deck
+ * ({@link HeldCrewTravel}).
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerGravityMixin {
@@ -83,6 +85,12 @@ public abstract class ServerGamePacketListenerGravityMixin {
             to = CrewGravityServerMoves.standing(player).orElse(to);
         }
         teleport.call(to.x, to.y, to.z, yaw, pitch);
+    }
+
+    @WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayer;jumpFromGround()V"))
+    private void voidcraft$jumpOffTheirDeck(ServerPlayer moved, Operation<Void> jump) {
+        HeldCrewTravel.jump(moved, () -> jump.call(moved));
     }
 
     @WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE",

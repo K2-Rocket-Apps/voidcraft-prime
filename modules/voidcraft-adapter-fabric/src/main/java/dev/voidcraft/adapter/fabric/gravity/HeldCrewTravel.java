@@ -89,13 +89,17 @@ public final class HeldCrewTravel {
     }
 
     /**
-     * The jump vanilla gives the server's copy of a player whose client has left the ground.
+     * The jump vanilla gives the server's copy of a player whose client has left the ground. A held one's goes up from
+     * her deck: whatever hurts them before it has died away sends it to their client.
      *
      * @param player a player on the server
      * @param vanilla vanilla's jump
      */
     public static void jump(ServerPlayer player, Runnable vanilla) {
+        Vec3 before = player.getDeltaMovement();
         vanilla.run();
+        footings.apply(player).ifPresent(footing -> player.setDeltaMovement(HeldCrewMotion.jumped(before,
+                player.getDeltaMovement(), player.getLookAngle(), footing.attitude())));
     }
 
     private static double whole(double motion, double before) {

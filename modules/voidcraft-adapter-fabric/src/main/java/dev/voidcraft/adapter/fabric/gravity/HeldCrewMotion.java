@@ -35,4 +35,24 @@ public final class HeldCrewMotion {
         attitude.transform(felt);
         return new Vec3(felt.x, felt.y, felt.z);
     }
+
+    /**
+     * Vanilla's jump, turned to her deck. It sets the way up and pushes who sprints ahead, along the world's axes.
+     *
+     * @param before the copy's motion before the jump, in the world, blocks a tick
+     * @param jumped its motion after it
+     * @param look the way they look, in the world
+     * @param attitude her attitude, from her axes to the world's
+     * @return the motion of a jump up from her deck, ahead the way they look along it
+     */
+    public static Vec3 jumped(Vec3 before, Vec3 jumped, Vec3 look, Quaterniondc attitude) {
+        Vector3d felt = attitude.transformInverse(new Vector3d(before.x, before.y, before.z));
+        felt.y = jumped.y;
+        Vector3d ahead = attitude.transformInverse(new Vector3d(look.x, look.y, look.z)).mul(1, 0, 1);
+        if (ahead.length() > 1e-4) {
+            felt.add(ahead.normalize(Math.hypot(jumped.x - before.x, jumped.z - before.z)));
+        }
+        attitude.transform(felt);
+        return new Vec3(felt.x, felt.y, felt.z);
+    }
 }
