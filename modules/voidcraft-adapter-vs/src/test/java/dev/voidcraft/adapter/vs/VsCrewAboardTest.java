@@ -248,6 +248,14 @@ class VsCrewAboardTest {
     /** What the engine mixes into every entity. */
     private interface Dragged extends IEntityDraggingInformationProvider {
 
+        /** Its engine type is named here alone: a class of this module names none in what it shows. */
+        Object dragging();
+
+        @Override
+        default EntityDraggingInformation getDraggingInformation() {
+            return (EntityDraggingInformation) dragging();
+        }
+
         @Override
         default boolean vs$shouldDrag() {
             return true;
@@ -267,7 +275,7 @@ class VsCrewAboardTest {
         }
 
         @Override
-        public EntityDraggingInformation getDraggingInformation() {
+        public Object dragging() {
             return dragging;
         }
     }
@@ -287,7 +295,7 @@ class VsCrewAboardTest {
         }
 
         @Override
-        public EntityDraggingInformation getDraggingInformation() {
+        public Object dragging() {
             return dragging;
         }
     }
