@@ -178,6 +178,11 @@ final class PushSolve {
         }
     }
 
+    /** Newton seconds that stop two bodies at a patch where they close this fast, if nothing else pushes them. */
+    double stops(int patch, double closing) {
+        return closing * stiff[patch] / STIFF;
+    }
+
     private double lightness(int body, double[] arms, int patch, double[] kilograms, double[][] inverseInertia) {
         if (place[body] < 0) {
             return 0.0;

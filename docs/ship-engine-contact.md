@@ -73,7 +73,8 @@ the point; three rounds are done, because the sideways hold depends on the push.
 
 A push that stops two bodies before the end of the part acted only for a share of it. The bodies are moved with the time
 at which each push acted, so light ones do not stop too late. Only the part of a push that took away what the two closed
-with came early. The rest bears a weight or an engine against them, all the time, and moves nobody: a pile lies still.
+with came early, and never more than stops the two by that patch alone. The rest bears a weight or an engine against
+them, all the time, and moves nobody: a pile lies still, and one that leans does too.
 
 ## Making room
 
