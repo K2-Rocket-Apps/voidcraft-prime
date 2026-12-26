@@ -1,0 +1,92 @@
+AUTOBIND Earth bound: revision 1
+BIND luna [03:19:16] [Server thread/INFO] (Minecraft) luna bound: revision 1, half-extent 39542 m, atmosphere 0 m, gravity 0.165 g, in voidcraft:luna
+PHASE luna-spawn
+SHIP ship#1 origin=(700000, 101, 48) model=(-28669951.544432387, 132.36574994038688, 12290050.406485902) world=(700000.4555676132, 105.36574994038688, 51.406485902145505) stand=(0.0444323867559433, -2.365749940386877, 11.093514097854495)
+AHEAD luna ahead: ship 1 set at 1282147,129,361522, 1200 m outside sol/earth/luna's capture line (3520 m from its centre, inscribed radius 1320 m) where it will be in 120 s; body now at 1378996,0,338362 moving 705 m/s
+WHERE luna-set ship=1 epoch=3 dim=voidcraft:space at=1282147.4,128.5,361522.0 t=2427.6
+BOARD ship#1 PlanetA boarded PlanetA onto ship 1 in voidcraft:space at WorldPoint[x=1282147.4067050263, y=126.18, z=361533.0454450667]
+INVENTORY luna-before PlanetA [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+POWER luna-before ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+FLIGHT luna-before ship=1 speed=0.0 t=2446.6 nav=lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+PHASE luna-request
+REQUEST luna submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth/luna); the command bus applies it on the next tick and l answer=PLANET-REQUEST request enter-orbit sol/earth/luna ship 1 by actor#1: accepted
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282147.4,128.5,361522.2 t=2447.4
+FLIGHT luna-approach ship=1 speed=2.3 t=2449.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282330.6,128.5,363403.9) distance=1890.3m bearing=354 eta=893s braking=0.17m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=INTERCEPTING boundaryM=70046 closingMps=900 relativeMps=910 etaS=94 accel=1.987 flying=true at=1282148,129,361529 speed=7.7 bodyAt=1356633,0,347280
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282155.9,128.6,361628.2 t=2454.9
+FLIGHT luna-approach ship=1 speed=25.5 t=2456.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282435.2,128.6,363480.4) distance=1870.6m bearing=351 eta=74s braking=0.14m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=INTERCEPTING boundaryM=62802 closingMps=882 relativeMps=889 etaS=87 accel=1.987 flying=true at=1282158,129,361669 speed=26.8 bodyAt=1350240,0,349535
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282163.7,128.7,361770.9 t=2460.4
+FLIGHT luna-approach ship=1 speed=28.1 t=2462.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282307.7,128.7,363391.2) distance=1621.5m bearing=355 eta=58s braking=0.15m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=INTERCEPTING boundaryM=57631 closingMps=872 relativeMps=878 etaS=82 accel=1.987 flying=true at=1282166,129,361816 speed=27.8 bodyAt=1345598,0,351090
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282172.9,128.8,361917.6 t=2465.9
+FLIGHT luna-approach ship=1 speed=28.3 t=2467.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282403.0,128.8,363480.0) distance=1572.7m bearing=352 eta=56s braking=0.23m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=INTERCEPTING boundaryM=52570 closingMps=861 relativeMps=866 etaS=76 accel=1.987 flying=true at=1282176,129,361962 speed=28.1 bodyAt=1340997,0,352562
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282184.1,128.8,362063.5 t=2471.4
+FLIGHT luna-approach ship=1 speed=26.8 t=2473.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282196.0,128.8,363512.1) distance=1442.9m bearing=360 eta=54s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=INTERCEPTING boundaryM=47626 closingMps=850 relativeMps=855 etaS=70 accel=1.987 flying=true at=1282188,129,362107 speed=26.7 bodyAt=1336438,0,353952
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282200.5,128.9,362205.4 t=2476.9
+FLIGHT luna-approach ship=1 speed=26.9 t=2478.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282250.2,128.9,363450.9) distance=1241.6m bearing=358 eta=46s braking=0.37m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=INTERCEPTING boundaryM=42803 closingMps=840 relativeMps=845 etaS=65 accel=1.987 flying=true at=1282206,129,362248 speed=26.8 bodyAt=1331924,0,355262
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282214.7,128.9,362344.6 t=2482.4
+FLIGHT luna-approach ship=1 speed=25.1 t=2484.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282374.9,128.9,363473.9) distance=1133.9m bearing=352 eta=45s braking=2.02m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=INTERCEPTING boundaryM=37697 closingMps=828 relativeMps=833 etaS=59 accel=1.987 flying=true at=1282220,129,362397 speed=24.0 bodyAt=1327051,0,356600
+POWER luna-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282241.1,129.1,362572.5 t=2492.4
+FLIGHT luna-approach ship=1 speed=23.4 t=2494.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282340.3,129.1,363433.4) distance=861.6m bearing=353 eta=37s braking=1.90m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=INTERCEPTING boundaryM=29555 closingMps=806 relativeMps=810 etaS=49 accel=1.987 flying=true at=1282244,129,362620 speed=22.0 bodyAt=1319055,0,358624
+POWER luna-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282252.2,129.2,362741.1 t=2500.4
+FLIGHT luna-approach ship=1 speed=21.6 t=2502.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282180.8,129.2,363648.5) distance=904.5m bearing=5 eta=42s braking=0.11m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=INTERCEPTING boundaryM=23411 closingMps=789 relativeMps=793 etaS=41 accel=1.987 flying=true at=1282254,129,362787 speed=22.0 bodyAt=1312777,0,360061
+POWER luna-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282258.9,129.3,362910.9 t=2508.4
+FLIGHT luna-approach ship=1 speed=19.7 t=2510.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282314.5,129.3,363424.0) distance=511.9m bearing=354 eta=26s braking=1.99m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=INTERCEPTING boundaryM=17611 closingMps=773 relativeMps=777 etaS=33 accel=1.987 flying=true at=1282262,129,362950 speed=18.5 bodyAt=1306609,0,361340
+POWER luna-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282275.9,129.3,363051.9 t=2516.4
+FLIGHT luna-approach ship=1 speed=16.6 t=2518.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282295.2,129.3,363380.3) distance=325.6m bearing=357 eta=20s braking=1.99m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=UNREACHABLE boundaryM=12149 closingMps=755 relativeMps=760 etaS=-1 accel=1.987 flying=true at=1282280,129,363085 speed=15.6 bodyAt=1300555,0,362465
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282285.9,129.4,363162.5 t=2523.9
+FLIGHT luna-approach ship=1 speed=15.1 t=2525.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282295.2,129.3,363380.3) distance=214.7m bearing=358 eta=14s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=UNREACHABLE boundaryM=7949 closingMps=735 relativeMps=743 etaS=-1 accel=1.987 flying=true at=1282287,129,363194 speed=15.0 bodyAt=1294987,0,363384
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282290.2,129.4,363244.0 t=2529.4
+FLIGHT luna-approach ship=1 speed=14.8 t=2531.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282295.2,129.3,363380.3) distance=133.4m bearing=358 eta=9s braking=0.90m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=UNREACHABLE boundaryM=5519 closingMps=715 relativeMps=729 etaS=-1 accel=1.987 flying=true at=1282290,129,363274 speed=14.1 bodyAt=1290972,0,363976
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282286.9,129.4,363316.8 t=2534.9
+FLIGHT luna-approach ship=1 speed=10.8 t=2536.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282295.2,129.3,363380.3) distance=61.6m bearing=352 eta=6s braking=2.01m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=UNREACHABLE boundaryM=2983 closingMps=674 relativeMps=718 etaS=-1 accel=1.987 flying=true at=1282285,129,363337 speed=8.9 bodyAt=1287016,0,364500
+WHERE luna-approach ship=1 epoch=3 dim=voidcraft:space at=1282289.3,129.4,363364.0 t=2540.4
+FLIGHT luna-approach ship=1 speed=7.8 t=2542.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1282295.2,129.3,363380.3) distance=15.7m bearing=340 eta=2s braking=0.40m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE luna-approach verdict=UNREACHABLE boundaryM=2511 closingMps=657 relativeMps=717 etaS=-1 accel=1.987 flying=true at=1282286,129,363346 speed=8.2 bodyAt=1286303,0,364588
+WHERE luna-approach unreadable
+FLIGHT luna-approach ship=1 speed=22.1 t=2567.7 nav=lever=100.0% autopilot=OFF lastRelease=SHIP_UNLOADED power=E4 S4 W4 vertical=FULL env=ATMOSPHERE climbLimit=500.0m/s
+SOLVE luna-approach verdict=UNREACHABLE boundaryM=2511 closingMps=657 relativeMps=717 etaS=-1 accel=1.987 flying=true at=1282286,129,363346 speed=8.2 bodyAt=1286303,0,364588
+POWER luna-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+END luna-approach PLANET planet transfer 1 DESCEND ended DESTINATION after=128s
+WHERE luna-arrived ship=1 epoch=5 dim=voidcraft:luna at=-126117.5,10695.0,2643.9 t=2583.4
+FLIGHT luna-arrived ship=1 speed=41.8 t=2585.4 nav=lever=100.0% autopilot=OFF lastRelease=SHIP_UNLOADED power=E4 S4 W4 vertical=FULL env=ATMOSPHERE climbLimit=500.0m/s
+CREW luna-arrived PlanetA dim=voidcraft:luna pos=-126101.88447809937,10548.447906502746,2651.6315346714505
+INVENTORY luna-after PlanetA [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+POWER luna-arrived ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+OUTCOME luna PLANET planet transfer 1 DESCEND ended DESTINATION
+STATUS (Minecraft) planet journal usable, generation 11, allocated 1, receipts 1
+STATUS watch none
+STATUS measured: transfers 1, admit->invoke 88 ticks, invoke->terminal 31 ticks, native move 282447 us, scoped save 2005330 us, most census cells in a tick 1024
+STATUS pending arrivals 0
+STATUS requests enabled (defaults (no voidcraft-planets.properties)), autobind true, bindings 3, queued 0 of 8, ships on surface worlds 1
+STATUS approaches 0 of 16
+STATUS   request enter-orbit sol/earth/luna ship 1 by actor#1: accepted
+STATUS   autobind: luna bound: revision 1, half-extent 39542 m, atmosphere 0 m, gravity 0.165 g, in voidcraft:luna
+STATUS   autobind: mars bound: revision 1, half-extent 77143 m, atmosphere 2314 m, gravity 0.379 g, in voidcraft:mars
+STATUS   interception of Luna by ship 1: accepted for actor#1
+STATUS   interception of Luna by ship 1: INTERCEPT autopilot engaged under lease 4
+STATUS   planet transfer DESCEND admitted for ship 1
+STATUS   interception of Luna by ship 1: crossing armed: the capture line is 100 ticks off
+STATUS   left voidcraft:repair_drone 77daf6f8-0b91-4cd6-b488-7b711fdf6aa5: it is never saved, so it cannot cross
+STATUS   held ship 1 still while 1 crew change dimension
+STATUS   planet transfer 1 DESCEND ended DESTINATION in 10119 ms
+STATUS   interception of Luna by ship 1: ended with the crossing DESTINATION
+STATUS   ship 1: Captured by Luna: upper orbit, flying relative to the planet
+STATUS   her crew is held aboard; let go ship 1 after 41 ticks
+witness restored

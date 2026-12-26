@@ -2,9 +2,13 @@
 """Renders ADR-0174's supercapital and strategic class variants, and their hull materials.
 
 Deterministic and dependency-free (standard library only), like the other render-*.py scripts, so
-`python3 scripts/render-five-class-textures.py` regenerates every file it owns byte for byte. It reuses
-`render-component-class-textures.py`'s PNG reader and writer and touches nothing that script, or any other
-family's script, writes: it only *adds* `_supercapital` and `_strategic` assets.
+`python3 scripts/render-five-class-textures.py` regenerates every file it owns byte for byte, and
+`python3 scripts/render-five-class-textures.py --check` changes nothing and fails when a committed file differs
+from what it would write. It reuses `render-component-class-textures.py`'s PNG reader and touches nothing that
+script, or any other family's script, writes: it only *adds* `_supercapital` and `_strategic` assets.
+
+A family whose two upper classes have a model of their own is listed in `OWN_MODELS` below, and this script then
+writes nothing for it: its own script does (docs/design/five-class-model-look.md, scripts/five_class_models.py).
 
 Two jobs:
 
@@ -34,6 +38,7 @@ The block ids are the Fabric `*Ids` constants and `GradedBlocks.variant`'s rule;
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,8 +52,10 @@ _spec = importlib.util.spec_from_file_location(
     "component_class_textures", ROOT / "scripts" / "render-component-class-textures.py")
 _base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_base)
+sys.path.insert(0, str(ROOT / "scripts"))
+from five_class_models import png_bytes  # noqa: E402
+
 read_png = _base.read_png
-write_png = _base.write_png
 tint = _base.tint
 darken = _base.darken
 shade = _base.shade
@@ -72,9 +79,26 @@ FAMILIES = (
     "transporter_core", "pattern_buffer", "transporter_inhibitor", "holo_projector",
 )
 
-# Textures a renderer names in code rather than through a model: the flak turret's housing and barrel
-# (`FlakCannonRenderer`, by suffix).
-CODE_TEXTURES = ("flak_cannon_housing", "flak_cannon_barrel")
+# The families whose supercapital and strategic models are drawn by a script of their own. This is the one place that
+# says so: a family listed here gets no blockstate, model, item model or texture from this script, so running it can
+# never overwrite them, and `--check` only makes sure the family's own files exist. Add a family's standard block id in
+# the same change that commits its own models, and delete any texture `--check` then reports as left over.
+OWN_MODELS = (
+    # scripts/render-five-class-machines.py
+    "reactor_core", "power_storage", "power_conduit", "main_engine", "thruster", "lift_engine", "warp_coil",
+    "life_support_unit", "gravity_generator", "search_array", "survey_array", "transporter_core",
+    "transporter_inhibitor", "pattern_buffer", "holo_projector",
+    # scripts/render-five-class-weapons.py
+    "beam_mount", "phaser_array", "pointdefense_mount", "launcher_mount", "nullstar_launcher", "spinal_mount",
+    "launcher_magazine", "decoy_launcher", "jammer_array", "tractor_emitter", "shield_emitter", "hull_field_emitter",
+    "cloaking_device",
+    # scripts/render-five-class-flak.py, turrets and all
+    "flak_cannon",
+)
+
+# Textures a renderer names in code rather than through a model, by family: the flak turret's housing and barrel
+# (`FlakCannonRenderer`, by suffix), for as long as its class has no model of its own.
+CODE_TEXTURES = {"flak_cannon": ("flak_cannon_housing", "flak_cannon_barrel")}
 
 VIOLET_WHITE = (198, 176, 240)
 VIOLET_DARK = (88, 62, 140)
@@ -158,8 +182,16 @@ def marked(rows, grade):
 
 # ------------------------------------------------------------------------------- model rewriting
 
+def _text(path):
+    return path.read_text(encoding="utf-8")
+
+
+def _encoded(model):
+    return (json.dumps(model, indent=2) + "\n").encode("utf-8")
+
+
 def _load(name):
-    return json.loads((MODELS / f"{name}.json").read_text())
+    return json.loads(_text(MODELS / f"{name}.json"))
 
 
 def _resolved_textures(name, seen=()):
@@ -175,7 +207,7 @@ def _resolved_textures(name, seen=()):
     return textures
 
 
-def _variant_name(block, name, grade):
+def variant_name(block, name, grade):
     """`warp_coil_idle` -> `warp_coil_strategic_idle`; `beam_mount` -> `beam_mount_strategic`."""
     if name == block:
         return f"{block}_{grade}"
@@ -184,7 +216,7 @@ def _variant_name(block, name, grade):
     return f"{name}_{grade}"
 
 
-def _variant_model(block, name, grade, derived_textures):
+def _variant_model(files, block, name, grade, derived_textures):
     model = _load(name)
     textures = {}
     for key, value in _resolved_textures(name).items():
@@ -201,21 +233,20 @@ def _variant_model(block, name, grade, derived_textures):
         # A family's own parent is derived too, so its elements carry the variant; a shared template keeps
         # its geometry and simply has every texture it binds overridden above.
         if parent_name == block or parent_name.startswith(block + "_"):
-            variant_parent = _variant_name(block, parent_name, grade)
-            _write_model(block, parent_name, grade, derived_textures)
+            variant_parent = variant_name(block, parent_name, grade)
+            _add_model(files, block, parent_name, grade, derived_textures)
             model["parent"] = f"voidcraft:block/{variant_parent}"
     return model
 
 
-def _write_model(block, name, grade, derived_textures):
-    out = MODELS / f"{_variant_name(block, name, grade)}.json"
-    model = _variant_model(block, name, grade, derived_textures)
-    out.write_text(json.dumps(model, indent=2) + "\n")
+def _add_model(files, block, name, grade, derived_textures):
+    files[MODELS / f"{variant_name(block, name, grade)}.json"] = _encoded(
+        _variant_model(files, block, name, grade, derived_textures))
 
 
 def _rewrite_refs(text, block, grade, names):
     for name in sorted(names, key=len, reverse=True):
-        text = text.replace(f'"voidcraft:block/{name}"', f'"voidcraft:block/{_variant_name(block, name, grade)}"')
+        text = text.replace(f'"voidcraft:block/{name}"', f'"voidcraft:block/{variant_name(block, name, grade)}"')
     return text
 
 
@@ -232,51 +263,70 @@ def _models_named(text):
         start = end
 
 
-def render_variants():
-    derived = set()
+def variant_blockstate(block, grade):
+    """The standard block's blockstate with every model renamed to the class's: a class never has other states."""
+    text = _text(STATES / f"{block}.json")
+    return _rewrite_refs(text, block, grade, _models_named(text))
+
+
+def _variant_files(block, grade, derived):
+    """One family's files in one class, by path; the textures they need are added to `derived`."""
+    files = {}
+    variant = f"{block}_{grade}"
+    state_models = _models_named(_text(STATES / f"{block}.json"))
+    for name in sorted(state_models):
+        _add_model(files, block, name, grade, derived_textures=derived)
+    if block not in state_models and (MODELS / f"{block}.json").exists():
+        # A family whose blockstate names only state models (the warp coil's) still has a base model named
+        # for the block, which the asset completeness check reads; derive it too.
+        _add_model(files, block, block, grade, derived_textures=derived)
+    files[STATES / f"{variant}.json"] = variant_blockstate(block, grade).encode("utf-8")
+    item = json.loads(_text(ITEMS / f"{block}.json"))
+    if "textures" in item:
+        # A self-contained item model (the flak cannon's): rewrite its textures like a block model.
+        textures = {}
+        for key, value in item["textures"].items():
+            if value.startswith("voidcraft:block/"):
+                texture = value.split("/", 1)[1]
+                derived.add(texture)
+                textures[key] = f"voidcraft:block/{texture}_{grade}"
+            else:
+                textures[key] = value
+        item["textures"] = textures
+    parent = item.get("parent", "")
+    if parent.startswith("voidcraft:block/"):
+        parent_name = parent.split("/", 1)[1]
+        if parent_name not in state_models:
+            _add_model(files, block, parent_name, grade, derived_textures=derived)
+        item["parent"] = f"voidcraft:block/{variant_name(block, parent_name, grade)}"
+    files[ITEMS / f"{variant}.json"] = _encoded(item)
+    return files
+
+
+def _checked(own_models):
+    unknown = sorted(set(own_models) - set(FAMILIES))
+    if unknown:
+        raise ValueError(f"OWN_MODELS names no graded family: {', '.join(unknown)}")
+    return own_models
+
+
+def variant_outputs(own_models):
+    """Every class variant this script writes, by path: nothing at all for a family in `own_models`."""
+    files, derived = {}, set()
     for block in FAMILIES:
-        state_text = (STATES / f"{block}.json").read_text()
-        item_text = (ITEMS / f"{block}.json").read_text()
-        state_models = _models_named(state_text)
+        if block in _checked(own_models):
+            continue
         for grade in GRADES:
-            variant = f"{block}_{grade}"
-            for name in sorted(state_models):
-                _write_model(block, name, grade, derived_textures=derived)
-            if block not in state_models and (MODELS / f"{block}.json").exists():
-                # A family whose blockstate names only state models (the warp coil's) still has a base model named
-                # for the block, which the asset completeness check reads; derive it too.
-                _write_model(block, block, grade, derived_textures=derived)
-            (STATES / f"{variant}.json").write_text(_rewrite_refs(state_text, block, grade, state_models))
-            item = json.loads(item_text)
-            if "textures" in item:
-                # A self-contained item model (the flak cannon's): rewrite its textures like a block model.
-                textures = {}
-                for key, value in item["textures"].items():
-                    if value.startswith("voidcraft:block/"):
-                        texture = value.split("/", 1)[1]
-                        derived.add(texture)
-                        textures[key] = f"voidcraft:block/{texture}_{grade}"
-                    else:
-                        textures[key] = value
-                item["textures"] = textures
-            parent = item.get("parent", "")
-            if parent.startswith("voidcraft:block/"):
-                parent_name = parent.split("/", 1)[1]
-                if parent_name not in state_models:
-                    _write_model(block, parent_name, grade, derived_textures=derived)
-                item["parent"] = f"voidcraft:block/{_variant_name(block, parent_name, grade)}"
-            (ITEMS / f"{variant}.json").write_text(json.dumps(item, indent=2) + "\n")
-            print(f"wrote assets for voidcraft:{variant}")
-    for texture in CODE_TEXTURES:
-        derived.add(texture)
+            files.update(_variant_files(block, grade, derived))
+        derived.update(CODE_TEXTURES.get(block, ()))
     for texture in sorted(derived):
-        source = TEXTURES / f"{texture}.png"
-        rows = read_png(source)
+        rows = read_png(TEXTURES / f"{texture}.png")
         meta = TEXTURES / f"{texture}.png.mcmeta"
         for grade in GRADES:
-            write_png(TEXTURES / f"{texture}_{grade}.png", marked(rows, grade))
+            files[TEXTURES / f"{texture}_{grade}.png"] = png_bytes(marked(rows, grade))
             if meta.exists():
-                (TEXTURES / f"{texture}_{grade}.png.mcmeta").write_text(meta.read_text())
+                files[TEXTURES / f"{texture}_{grade}.png.mcmeta"] = meta.read_bytes()
+    return files
 
 
 # --------------------------------------------------------------------------------- hull materials
@@ -386,24 +436,78 @@ def strategic_armour():
     return rows
 
 
-def _write_cube(block):
-    (STATES / f"{block}.json").write_text(
-        '{\n  "variants": {\n    "": {\n      "model": "voidcraft:block/%s"\n    }\n  }\n}\n' % block)
-    (MODELS / f"{block}.json").write_text(
-        '{\n  "parent": "block/cube_all",\n  "textures": {\n    "all": "voidcraft:block/%s"\n  }\n}\n' % block)
-    (ITEMS / f"{block}.json").write_text('{\n  "parent": "voidcraft:block/%s"\n}\n' % block)
-    print(f"wrote assets for voidcraft:{block}")
+def _cube(block):
+    return {
+        STATES / f"{block}.json":
+            ('{\n  "variants": {\n    "": {\n      "model": "voidcraft:block/%s"\n    }\n  }\n}\n' % block).encode(),
+        MODELS / f"{block}.json":
+            ('{\n  "parent": "block/cube_all",\n  "textures": {\n    "all": "voidcraft:block/%s"\n  }\n}\n'
+             % block).encode(),
+        ITEMS / f"{block}.json": ('{\n  "parent": "voidcraft:block/%s"\n}\n' % block).encode(),
+    }
 
 
-def render_hull():
+def hull_outputs():
+    files = {}
     for block, draw in (("supercapital_hull_plate", supercapital_hull_plate),
                         ("supercapital_armor", supercapital_armour),
                         ("strategic_hull_plate", strategic_hull_plate),
                         ("strategic_armor", strategic_armour)):
-        write_png(TEXTURES / f"{block}.png", draw())
-        _write_cube(block)
+        files[TEXTURES / f"{block}.png"] = png_bytes(draw())
+        files.update(_cube(block))
+    return files
+
+
+# -------------------------------------------------------------------------------- writing and checking
+
+def outputs(own_models=None):
+    """Every file this script owns, by path. `own_models` defaults to the committed `OWN_MODELS`."""
+    own = OWN_MODELS if own_models is None else own_models
+    return {**variant_outputs(own), **hull_outputs()}
+
+
+def stale(files):
+    """The outputs that are missing on disk, or differ from what is there, in order."""
+    return [path for path, data in sorted(files.items()) if not path.is_file() or path.read_bytes() != data]
+
+
+def missing_own_models(own_models):
+    """The files a family with its own model must still have, and does not: every registered block needs these three."""
+    needed = [folder / f"{block}_{grade}.json" for block in own_models for grade in GRADES
+              for folder in (STATES, MODELS, ITEMS)]
+    return [path for path in needed if not path.is_file()]
+
+
+def left_over(own_models):
+    """Class textures no model or renderer names any more, which a family's own models leave behind."""
+    if not own_models:
+        return []
+    named = {f"{texture}_{grade}" for block, textures in CODE_TEXTURES.items() if block not in own_models
+             for texture in textures for grade in GRADES}
+    for folder in (MODELS, ITEMS):
+        for path in folder.glob("*.json"):
+            named |= _models_named(_text(path))
+    mine = set(variant_outputs(())) - set(variant_outputs(own_models))
+    return sorted(path for path in mine if path.suffix == ".png" and path.is_file() and path.stem not in named)
+
+
+def main(arguments):
+    if arguments not in ([], ["--check"]):
+        print("usage: render-five-class-textures.py [--check]")
+        return 2
+    files = outputs()
+    if arguments:
+        problems = [f"stale: {path}" for path in stale(files)]
+        problems += [f"missing, though its family is in OWN_MODELS: {path}" for path in missing_own_models(OWN_MODELS)]
+        problems += [f"left over, no model names it: {path}" for path in left_over(OWN_MODELS)]
+        print("\n".join(problems + [f"five-class assets: {'STALE' if problems else 'current'} ({len(files)} files, "
+                                    f"{len(OWN_MODELS)} families with their own model)"]))
+        return 1 if problems else 0
+    for path, data in files.items():
+        path.write_bytes(data)
+    print(f"wrote {len(files)} files; left alone: {', '.join(OWN_MODELS) or 'no family'}")
+    return 0
 
 
 if __name__ == "__main__":
-    render_variants()
-    render_hull()
+    sys.exit(main(sys.argv[1:]))

@@ -148,9 +148,10 @@ public final class ThrusterPlumeGeometry {
         // The published position is the actuator's own cell centre — inside an opaque block once
         // thrusters have real ones — and the renderer disables depth writes, not the depth test.
         // The plume therefore starts a block half-extent out along the exhaust, the way
-        // ShieldFieldRenderer lifts its field off the hull it hugs.
+        // ShieldFieldRenderer lifts its field off the hull it hugs, or at the mouth of a nozzle
+        // that stands further out than that.
         Vector3d root = new Vector3d(axis)
-                .mul(ThrusterPlumeStyle.NOZZLE_OFFSET_METRES)
+                .mul(emission.nozzleOffsetMetres())
                 .add(cell);
         Vector3d right = unitPerpendicular(axis, root);
         Vector3d cross = new Vector3d(axis).cross(right).normalize();
@@ -266,15 +267,19 @@ public final class ThrusterPlumeGeometry {
                 0.72, 0.0, 0.0, 0.72, emission.palette());
     }
 
-    /** The exact nozzle mouth in world space, for depositing fixed-position trail history. */
+    /**
+     * The exact nozzle mouth in world space, for depositing fixed-position trail history.
+     *
+     * @param nozzleOffsetMetres how far the mouth is from the actuator's cell centre
+     */
     public static ThrusterTrailHistory.WorldPoint nozzleWorld(
-            Matrix4dc shipToWorld, ActuatorPlumeSample sample) {
+            Matrix4dc shipToWorld, ActuatorPlumeSample sample, double nozzleOffsetMetres) {
         Vector3d axis = direction(shipToWorld, sample.exhaustDirection());
         if (axis.lengthSquared() < DEGENERATE_EPSILON) {
             throw new IllegalArgumentException("collapsed exhaust direction");
         }
         Vector3d mouth = position(shipToWorld, sample.position())
-                .add(axis.normalize().mul(ThrusterPlumeStyle.NOZZLE_OFFSET_METRES));
+                .add(axis.normalize().mul(nozzleOffsetMetres));
         return new ThrusterTrailHistory.WorldPoint(mouth.x, mouth.y, mouth.z);
     }
 
@@ -469,13 +474,23 @@ public final class ThrusterPlumeGeometry {
      *
      * @param sample the authoritative per-actuator state
      * @param intensity the faded magnitude, in {@code (0, 1]}
+     * @param palette the colours its nozzle burns in
+     * @param nozzleOffsetMetres how far its nozzle's mouth is from its cell centre, at least
+     *     {@link ThrusterPlumeStyle#NOZZLE_OFFSET_METRES}
      */
     public record Emission(
-            ActuatorPlumeSample sample, double intensity, ThrusterPlumeStyle.Palette palette) {
+            ActuatorPlumeSample sample, double intensity, ThrusterPlumeStyle.Palette palette,
+            double nozzleOffsetMetres) {
 
         public Emission(ActuatorPlumeSample sample, double intensity) {
             this(sample, intensity,
                     ThrusterPlumeStyle.defaultPalette(sample.actuatorClass()));
+        }
+
+        /** A plume from a nozzle that ends at its block's own face. */
+        public Emission(
+                ActuatorPlumeSample sample, double intensity, ThrusterPlumeStyle.Palette palette) {
+            this(sample, intensity, palette, ThrusterPlumeStyle.NOZZLE_OFFSET_METRES);
         }
 
         public Emission {
@@ -484,6 +499,11 @@ public final class ThrusterPlumeGeometry {
             if (!Double.isFinite(intensity) || intensity <= 0.0 || intensity > 1.0) {
                 throw new IllegalArgumentException(
                         "intensity must be in (0, 1], got " + intensity);
+            }
+            if (!Double.isFinite(nozzleOffsetMetres)
+                    || nozzleOffsetMetres < ThrusterPlumeStyle.NOZZLE_OFFSET_METRES) {
+                throw new IllegalArgumentException(
+                        "a plume must start outside its own block, got " + nozzleOffsetMetres);
             }
         }
     }

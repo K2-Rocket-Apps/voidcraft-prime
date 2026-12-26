@@ -124,9 +124,12 @@ final class LumenManual {
                 + " usable route and destination, open space clear of gravity wells and blockers, and a full field;"
                 + " only the working coils charge and carry her. She is as vulnerable as ever while it charges and"
                 + " spins up, and it fails, as any warp does, when power, coils or the destination are lost.");
-        TOPICS.put("planets", "A ship within rendezvous range of a bound planet can ask to enter orbit: she is"
-                + " placed above the surface, at the point beneath her or at a chart point, and comes down by ordinary"
-                + " flight. From upper orbit she can ask to leave and is returned to space. Only hulls within the"
+        TOPICS.put("planets", "A ship in space can ask to enter a bound planet's orbit: the Helm's INTERCEPT"
+                + " autopilot flies her with her own engines onto the planet's predicted track, and she is captured"
+                + " into upper orbit only when its capture line physically reaches her, arriving where she crossed"
+                + " with her own velocity. A hull whose thrusters cannot fly the interception is refused. The pilot"
+                + " may take the stick at any time; pressing enter orbit again hands it back. From upper orbit she"
+                + " can ask to leave and is returned to space. Only hulls within the"
                 + " crossing limit may cross, a transfer is queued and staged, and her crew alone are told its"
                 + " progress. Cancel withdraws a request that has not yet moved her.");
         TOPICS.put("defense", "Hull field emitters polarize the hull: a polarized section turns part of each hit,"

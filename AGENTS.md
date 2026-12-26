@@ -202,6 +202,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`verification/issue-424-asset-pipeline/README.md`](verification/issue-424-asset-pipeline/README.md)
   for editing limits and the real-client screenshot harness.
 
+- The supercapital and strategic models are generated: `python3 scripts/render-five-class-weapons.py`, `...-flak.py`,
+  `...-machines.py` and `...-textures.py` (`--check`, `--preview DIR`), on the shared kit `scripts/five_class_models.py`
+  (`sheet DIR` draws a family's five classes side by side). `checkAssetPipeline` runs every check and its tests. The look,
+  the quad budgets and how to add a family are in [`docs/design/five-class-model-look.md`](docs/design/five-class-model-look.md).
+
 - `/voidcraftdev lint <ship> [ship-class]` runs Issue #138's read-only shipyard checks over
   published power, propulsion, atmosphere, shield, component, and station views. It reports
   `[PASS]`/`[WARN]`/`[FAIL]` lines with ship-local coordinates and a `LINT_JSON` record, and
@@ -1076,6 +1081,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`verification/endeavour-planet/README.md`](verification/endeavour-planet/README.md).
   `verification/planet-ascent-helm/capture.sh` flies her up from her Helm console in a singleplayer client
   (`ASCENT_STALL=<ms>` adds client frame hitches), the case that left the owner behind (A5). Same Gradle rule.
+- **Physical orbit entry** ([ADR-0181](docs/decisions/0181-physical-planetary-approach.md)): ENTER ORBIT (and warp's
+  arrival) engages the INTERCEPT autopilot, which `PlanetIntercept` (pure, domain) re-solves every 10 ticks from the
+  body's ephemeris and her own thrust (`HelmSystem.interceptAcceleration`); she flies onto the body's track on her
+  engines and is handed to the surface world only when the capture line reaches her, at her own pose. Nothing moves
+  her but her engines. `planet status` lists approaches; each solve logs `PLANET-INTERCEPT`. `/voidcraftdev planet
+  ahead <ship> <s> [<m>] [body=...]` sets a hull at rest on a body's track (fixture). `python3
+  scripts/planet-intercept-live.py` flies Earth, Luna and Mars with two real clients (judged by
+  `scripts/planet-intercept-judge.py`; evidence in `verification/planet-intercept/`). Same Gradle rule.
 - **Navigation** (Issue #42, [ADR-0169](docs/decisions/0169-navigation-destinations-routes-and-helm-map.md),
   [`docs/navigation.md`](docs/navigation.md)): `data/voidcraft/navigation/charts.json` (and an operator's
   `<world>/voidcraft/navigation-charts.json`) is the Galaxy-to-Surface hierarchy over the celestial registry;
