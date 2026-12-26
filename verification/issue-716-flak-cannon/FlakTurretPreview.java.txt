@@ -1,48 +1,94 @@
 package dev.voidcraft.adapter.fabric.client.assetpreview;
 
+import dev.voidcraft.adapter.fabric.client.weapon.FlakCannonRenderer;
 import dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClientState;
 import dev.voidcraft.adapter.fabric.weapon.FlakCannonBlockEntity;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.weapon.FlakTurretMotion;
 import dev.voidcraft.model.component.ComponentGrade;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBic;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /**
- * Issue #716 temporary real-client evidence harness, installed and removed by capture.sh: the three flak
- * classes drawn by the real block entity renderer, laid on a target, charged, and recoiling from a shot.
+ * Issue #716 temporary real-client evidence harness, installed and removed by capture.sh: the five flak
+ * classes drawn by the real block entity renderer, laid on a target, charged, and firing; the two largest
+ * set flush in a hull, far away, with their own section out of view, on a real ship, and as items.
  * The turret state is injected into the same client table a server's packets fill.
  */
 public final class FlakTurretPreview {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/flak-preview");
     private static final String TAG = "ASSETPREVIEW";
-    private static final String[] IDS = {"flak_cannon_light", "flak_cannon", "flak_cannon_capital", "flak_cannon"};
-    private static final ComponentGrade[] GRADES = {
-        ComponentGrade.LIGHT, ComponentGrade.STANDARD, ComponentGrade.CAPITAL, ComponentGrade.STANDARD};
-    private static final String[] FACINGS = {"up", "up", "up", "east"};
-    private static final BlockPos[] AT = {
-        new BlockPos(8, -60, 8), new BlockPos(12, -60, 8), new BlockPos(16, -60, 8), new BlockPos(21, -59, 8)};
-    private static final double[][] AIM = {{0.8, 1.0, 0.9}, {-0.7, 1.1, 0.8}, {0.5, 0.9, 1.0}, {1.0, 0.35, 0.6}};
-    private static final int[] CHARGE = {255, 170, 255, 90};
+    private static final ComponentGrade[] GRADES = {ComponentGrade.LIGHT, ComponentGrade.STANDARD,
+        ComponentGrade.CAPITAL, ComponentGrade.SUPERCAPITAL, ComponentGrade.STRATEGIC};
+    private static final int GROUND = -60;
+
+    /** One turret the harness keeps laid: where, which class, which way it is mounted and where it looks. */
+    private record Gun(BlockPos at, ComponentGrade grade, String facing, double[] aim, int charge) {
+    }
+
+    private record Step(String name, int delay, Runnable action) {
+    }
+
+    /** The server's ticks between the shells of a Barrage: the closest two barrels ever fire. */
+    private static final int STAGGER_TICKS = 4;
+
+    /** A picture taken in the frame that shows a gun this many ticks after the last barrel of a volley. */
+    private record Volley(String name, Gun gun, double earliest, double latest) {
+    }
+
+    private static final List<Gun> GUNS = new ArrayList<>();
+    private static final List<Step> STEPS = new ArrayList<>();
     private static final AtomicInteger PENDING = new AtomicInteger();
-    private static int phase;
+    private static final List<Float> FRAMES = new ArrayList<>();
+    private static int index;
     private static int delay;
     private static int attempts;
-    private static int shotIndex;
-    private static boolean inject;
+    private static boolean tracking = true;
+    private static boolean started;
+    private static boolean finished;
+    private static Volley volley;
+    private static int volleyTicks = -1;
+    private static String measuring;
+    private static long measureEnd;
+    private static long lastFrame;
+    private static long shipId;
 
     private FlakTurretPreview() {
     }
@@ -50,97 +96,303 @@ public final class FlakTurretPreview {
     public static void register() {
         LOGGER.info("{} installed", TAG);
         ClientTickEvents.END_CLIENT_TICK.register(FlakTurretPreview::tick);
+        WorldRenderEvents.END.register(context -> frame(context.tickDelta()));
+    }
+
+    /** One tick of a volley: every barrel once, left to right, as fast as the server ever fires them. */
+    private static void fire(Gun gun) {
+        int barrel = volleyTicks / STAGGER_TICKS;
+        if (volleyTicks++ % STAGGER_TICKS != 0) {
+            return;
+        }
+        FlakTurretClientState.shot(gun.at().asLong(), barrel, gun.aim()[0], gun.aim()[1], gun.aim()[2], gun.grade());
+        if (barrel == FlakTurretMotion.spec(gun.grade()).barrels() - 1) {
+            volleyTicks = -1;
+        }
+    }
+
+    private static String id(ComponentGrade grade) {
+        return grade == ComponentGrade.STANDARD ? "flak_cannon" : "flak_cannon_" + name(grade);
+    }
+
+    private static String name(ComponentGrade grade) {
+        return grade.name().toLowerCase(Locale.ROOT);
     }
 
     private static void tick(Minecraft client) {
-        if (inject) {
-            for (int i = 0; i < AT.length; i++) {
-                FlakTurretClientState.status(AT[i].asLong(), AIM[i][0], AIM[i][1], AIM[i][2], true, CHARGE[i]);
-            }
+        for (Gun gun : GUNS) {
+            FlakTurretClientState.status(gun.at().asLong(), gun.aim()[0], gun.aim()[1], gun.aim()[2], tracking,
+                    gun.charge());
         }
-        if (phase == 99) {
+        if (volleyTicks >= 0) {
+            fire(volley.gun());
+        }
+        if (finished || volley != null || measuring != null || PENDING.get() > 0) {
             return;
         }
         if (delay > 0) {
             delay--;
             return;
         }
-        switch (phase) {
-            case 0 -> createWorld(client);
-            case 1 -> place(client);
-            case 2 -> verify(client);
-            case 3 -> shoot(client, "flak-turrets-overview", 4);
-            case 4 -> {
-                if (PENDING.get() == 0) {
-                    shotIndex = 0;
-                    phase = 5;
-                }
-            }
-            case 5 -> {
-                if (shotIndex == 3) {
-                    phase = 20;
-                    return;
-                }
-                BlockPos p = AT[shotIndex];
-                // South-east of the mount, looking back at it, a little above.
-                command(client, String.format(java.util.Locale.ROOT, "tp @s %.2f -60 %.2f 150 18",
-                        p.getX() + 0.5 + 1.5, p.getZ() + 0.5 + 2.6));
-                phase = 6;
-                delay = 30;
-            }
-            case 6 -> shoot(client, "flak-" + GRADES[shotIndex].name().toLowerCase() + "-laid", 7);
-            case 7 -> {
-                if (PENDING.get() == 0) {
-                    fire(shotIndex);
-                    phase = 8;
-                    delay = GRADES[shotIndex] == ComponentGrade.LIGHT ? 0 : 1;
-                }
-            }
-            case 8 -> shoot(client, "flak-" + GRADES[shotIndex].name().toLowerCase() + "-recoil", 9);
-            case 9 -> {
-                if (PENDING.get() == 0) {
-                    shotIndex++;
-                    phase = 5;
-                    delay = 20;
-                }
-            }
-            case 20 -> {
-                LOGGER.info("{} DONE", TAG);
-                phase = 99;
-            }
-            default -> fail("invalid phase " + phase);
+        if (!started) {
+            createWorld(client);
+            return;
+        }
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        if (index == 0 && STEPS.isEmpty()) {
+            script(client);
+        }
+        if (index == STEPS.size()) {
+            LOGGER.info("{} DONE", TAG);
+            finished = true;
+            return;
+        }
+        Step step = STEPS.get(index++);
+        delay = step.delay();
+        try {
+            step.action().run();
+        } catch (RuntimeException e) {
+            fail(step.name() + ": " + e);
         }
     }
 
-    private static void fire(int i) {
-        ComponentGrade grade = GRADES[i];
-        int shells = grade == ComponentGrade.CAPITAL ? 3 : 1;
-        for (int s = 0; s < shells; s++) {
-            FlakTurretClientState.shot(AT[i].asLong(), shells > 1 ? s : -1, AIM[i][0], AIM[i][1], AIM[i][2], grade);
+    // ------------------------------------------------------------------ the script
+
+    private static void script(Minecraft client) {
+        step("prepare", 20, () -> prepare(client));
+        step("row", 60, () -> {
+            double[][] aims = {{0.8, 1.0, 0.9}, {-0.7, 1.1, 0.8}, {0.5, 0.9, 1.0}, {-0.6, 1.0, 0.9}, {0.6, 1.1, 0.8}};
+            for (int i = 0; i < GRADES.length; i++) {
+                place(client, new Gun(new BlockPos(8 + 4 * i, GROUND, 8), GRADES[i], "up", aims[i], 255));
+            }
+            command(client, "setblock 29 -59 8 minecraft:smooth_stone");
+            place(client, new Gun(new BlockPos(30, -59, 8), ComponentGrade.SUPERCAPITAL, "east",
+                    new double[] {1.0, 0.35, 0.6}, 120));
+            look(client, 18.5, -58.6, 8.5, 18.5, -55.6, 18.5);
+        });
+        step("verify", 40, () -> verify(client));
+        step("quads", 1, () -> quads(client));
+        shot(client, "flak-turrets-overview");
+        step("close row", 30, () -> look(client, 16.5, -58.3, 8.5, 16.5, -57.2, 16.4));
+        shot(client, "flak-turrets-row");
+        step("side", 30, () -> look(client, 16.5, -58.9, 8.5, 31.5, -56.5, 16.0));
+        shot(client, "flak-turrets-side");
+        for (int i = 0; i < GRADES.length; i++) {
+            int at = i;
+            boolean mesh = GRADES[i].aboveCapital();
+            step("near " + name(GRADES[i]), 40, () -> near(client, GUNS.get(at), mesh ? 2.7 : 2.0));
+            shot(client, "flak-" + name(GRADES[i]) + "-laid");
+            step("fire " + name(GRADES[i]), 40, () -> volley(new Volley("flak-" + name(GRADES[at]) + "-firing",
+                    GUNS.get(at), 0.2, 1.6)));
+            step("heat " + name(GRADES[i]), 40, () -> volley(new Volley("flak-" + name(GRADES[at]) + "-hot",
+                    GUNS.get(at), 5.0, 8.0)));
         }
-        LOGGER.info("{} fired {} shell(s) from {}", TAG, shells, grade);
+        step("night", 60, () -> {
+            tracking = false;
+            command(client, "time set midnight");
+            look(client, 20.5, -58.6, 8.5, 21.5, -56.6, 14.5);
+        });
+        shot(client, "flak-turrets-night");
+        for (int i = 2; i < GRADES.length; i++) {
+            int at = i;
+            step("night near " + name(GRADES[i]), 40, () -> {
+                tracking = true;
+                near(client, GUNS.get(at), 3.4);
+            });
+            step("night fire " + name(GRADES[i]), 40, () -> volley(new Volley("flak-" + name(GRADES[at])
+                    + "-firing-night", GUNS.get(at), 0.2, 1.6)));
+        }
+        step("noon", 10, () -> {
+            tracking = true;
+            command(client, "time set noon");
+        });
+
+        // Set flush in a hull, laid as low as each class goes, with hull on every side of the block.
+        step("hull", 60, () -> {
+            command(client, "fill 4 -60 36 14 -58 44 voidcraft:supercapital_hull_plate");
+            command(client, "fill 15 -60 36 25 -58 44 voidcraft:strategic_hull_plate");
+            place(client, new Gun(new BlockPos(13, -58, 40), ComponentGrade.SUPERCAPITAL, "up",
+                    new double[] {-0.5, 0.0, 1.0}, 255));
+            place(client, new Gun(new BlockPos(16, -58, 40), ComponentGrade.STRATEGIC, "up",
+                    new double[] {0.5, 0.0, 1.0}, 255));
+            look(client, 15.0, -56.8, 40.8, 15.0, -55.3, 45.6);
+        });
+        shot(client, "flak-flush-in-hull");
+
+        // How they thin out: the middle and far levels of detail, through a narrow lens.
+        step("far", 60, () -> {
+            client.options.fov().set(30);
+            look(client, 18.5, -58.6, 8.5, 18.5, -50.0, -36.5);
+        });
+        shot(client, "flak-turrets-45m");
+        step("farther", 60, () -> look(client, 18.5, -58.6, 8.5, 18.5, -45.0, -98.5));
+        shot(client, "flak-turrets-107m");
+
+        // The block's own 16-block section ends at y -48: from just above it, looking up, only what stands out of the
+        // section is in view.
+        step("edge", 80, () -> {
+            client.options.fov().set(70);
+            command(client, "fill 60 -60 8 60 -50 8 voidcraft:strategic_hull_plate");
+            place(client, new Gun(new BlockPos(60, -49, 8), ComponentGrade.STRATEGIC, "up",
+                    new double[] {0.1, 1.0, 0.1}, 255));
+            look(client, 60.5, -44.8, 8.5, 60.5, -47.6, 12.1);
+        });
+        shot(client, "flak-section-out-of-view");
+
+        step("frames capital", 80, () -> grid(client, ComponentGrade.CAPITAL));
+        shot(client, "flak-grid-capital");
+        step("measure capital", 5, () -> measure("64 capital"));
+        step("frames strategic", 80, () -> grid(client, ComponentGrade.STRATEGIC));
+        shot(client, "flak-grid-strategic");
+        step("measure strategic", 5, () -> measure("64 strategic"));
+
+        step("ship", 80, () -> {
+            command(client, "fill 100 -60 0 115 -60 15 air");
+            command(client, "tp @s 200 -50 30");
+        });
+        step("spawn", 80, () -> command(client, "voidcraftdev ship spawnfixture 200 -58 8"));
+        step("ship guns", 80, () -> armShip(client));
+        step("ship view", 60, () -> lookAtShip(client));
+        shot(client, "flak-on-ship");
+
+        items(client);
     }
 
-    private static void shoot(Minecraft client, String name, int next) {
-        for (int i = 0; i < AT.length; i++) {
-            FlakTurretClientState.Pose pose = FlakTurretClientState.pose(AT[i].asLong(),
-                    new FlakTurretClientState.Mount(facingIndex(FACINGS[i]), GRADES[i]), 0.0, false);
-            LOGGER.info("{} {} pose {} {}: yaw {} elevation {} recoil {} heat {} kick {} charge {} tracking {}",
-                    TAG, name, GRADES[i], FACINGS[i], Math.round(pose.yaw()), Math.round(pose.elevation()),
-                    java.util.Arrays.toString(pose.recoil()), java.util.Arrays.toString(pose.heat()),
-                    pose.housingKick(), pose.charge(), pose.tracking());
+    private static void items(Minecraft client) {
+        step("item stand", 80, () -> {
+            command(client, "gamemode creative");
+            look(client, 41.5, -58.8, -22.5, 41.5, -58.0, -16.5);
+        });
+        step("items", 40, () -> {
+            for (int i = 0; i < GRADES.length; i++) {
+                command(client, "item replace entity @s hotbar." + i + " with voidcraft:" + id(GRADES[i]));
+                command(client, String.format(Locale.ROOT, "summon minecraft:item %.1f -59.5 -20.5 "
+                        + "{Item:{id:\"voidcraft:%s\",Count:1b},PickupDelay:32767,NoGravity:1b}",
+                        38.5 + 1.5 * i, id(GRADES[i])));
+                command(client, String.format(Locale.ROOT, "setblock %d -58 -23 minecraft:smooth_stone", 38 + 2 * i));
+                command(client, String.format(Locale.ROOT, "summon minecraft:item_frame %d -58 -22 "
+                        + "{Facing:3b,Item:{id:\"voidcraft:%s\",Count:1b}}", 38 + 2 * i, id(GRADES[i])));
+            }
+            client.options.guiScale().set(4);
+            client.resizeDisplay();
+            client.options.hideGui = false;
+            client.gui.getChat().clearMessages(true);
+        });
+        step("hold strategic", 40, () -> hold(client, 4));
+        shot(client, "flak-item-strategic");
+        step("hold supercapital", 40, () -> hold(client, 3));
+        shot(client, "flak-item-supercapital");
+        step("hold capital", 40, () -> hold(client, 2));
+        shot(client, "flak-item-capital");
+        step("third person", 40, () -> {
+            hold(client, 4);
+            client.options.hideGui = true;
+            client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        });
+        shot(client, "flak-item-third-person");
+    }
+
+    private static void hold(Minecraft client, int slot) {
+        client.player.getInventory().selected = slot;
+        client.gui.getChat().clearMessages(true);
+    }
+
+    private static void step(String name, int wait, Runnable action) {
+        STEPS.add(new Step(name, wait, action));
+    }
+
+    private static void shot(Minecraft client, String name) {
+        step(name, 2, () -> {
+            for (Gun gun : GUNS) {
+                FlakTurretClientState.Pose pose = pose(gun, 0.0);
+                LOGGER.info("{} {} pose {} {}: yaw {} elevation {} charge {} tracking {}", TAG, name, gun.grade(),
+                        gun.facing(), Math.round(pose.yaw()), Math.round(pose.elevation()), pose.charge(),
+                        pose.tracking());
+            }
+            int drawn = drawnOnce();
+            LOGGER.info("{} {} drew {} big turrets", TAG, name, drawn);
+            grab(client, name);
+        });
+    }
+
+    // ------------------------------------------------------------------ frames
+
+    /** Runs at the end of every world pass: fires and catches a muzzle flash, and times frames. */
+    private static void frame(float partialTick) {
+        Minecraft client = Minecraft.getInstance();
+        long now = System.nanoTime();
+        if (measuring != null) {
+            if (lastFrame != 0) {
+                FRAMES.add((now - lastFrame) / 1e6f);
+            }
+            lastFrame = now;
+            if (now > measureEnd) {
+                float[] sorted = new float[FRAMES.size()];
+                for (int i = 0; i < sorted.length; i++) {
+                    sorted[i] = FRAMES.get(i);
+                }
+                Arrays.sort(sorted);
+                LOGGER.info("{} FRAMES {} n={} p50Ms={} p95Ms={}", TAG, measuring, sorted.length,
+                        sorted[sorted.length / 2], sorted[(int) (sorted.length * 0.95)]);
+                measuring = null;
+            }
+            return;
         }
+        if (volley == null) {
+            return;
+        }
+        FlakTurretClientState.Pose pose = pose(volley.gun(), partialTick);
+        double last = pose.sinceShot()[pose.sinceShot().length - 1];
+        if (volleyTicks < 0 && last >= volley.earliest() && last <= volley.latest()) {
+            LOGGER.info("{} {} caught {} ticks after the last shot: recoil {} heat {}", TAG, volley.name(), last,
+                    Arrays.toString(pose.recoil()), Arrays.toString(pose.heat()));
+            grab(client, volley.name());
+            volley = null;
+            attempts = 0;
+        } else if (volleyTicks < 0 && (last < 0 || last > volley.latest())) {
+            if (++attempts > 60) {
+                fail("no frame showed " + volley.name());
+                volley = null;
+                return;
+            }
+            volleyTicks = 0;
+        }
+    }
+
+    private static void volley(Volley wanted) {
+        volley = wanted;
+    }
+
+    private static void measure(String name) {
+        FRAMES.clear();
+        lastFrame = 0;
+        measureEnd = System.nanoTime() + 10_000_000_000L;
+        measuring = name;
+    }
+
+    /** How many turrets the renderer has drawn since the last world pass began, each counted once. */
+    private static int drawnOnce() {
+        try {
+            Field field = FlakCannonRenderer.class.getDeclaredField("DRAWN");
+            field.setAccessible(true);
+            return ((Collection<?>) field.get(null)).size();
+        } catch (ReflectiveOperationException e) {
+            fail("the renderer keeps no list of what it drew: " + e);
+            return -1;
+        }
+    }
+
+    private static void grab(Minecraft client, String name) {
         PENDING.incrementAndGet();
         Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message -> {
             LOGGER.info("{} shot {}: {}", TAG, name, message.getString());
             PENDING.decrementAndGet();
         });
-        phase = next;
     }
 
-    private static int facingIndex(String facing) {
-        return "east".equals(facing) ? 5 : 1;
-    }
+    // ------------------------------------------------------------------ the world
 
     private static void createWorld(Minecraft client) {
         if (client.screen instanceof AccessibilityOnboardingScreen) {
@@ -152,57 +404,142 @@ public final class FlakTurretPreview {
             return;
         }
         client.options.pauseOnLostFocus = false;
+        client.options.bobView().set(false);
         GLFW.glfwSetWindowSize(client.getWindow().getWindow(), 1280, 720);
         LevelSettings settings = new LevelSettings(
                 "flak-preview", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
                 new GameRules(), WorldDataConfiguration.DEFAULT);
         client.createWorldOpenFlows().createFreshLevel(
                 "flak-preview", settings, new WorldOptions(716L, false, false),
-                registries -> registries.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
                         .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
-        phase = 1;
-        delay = 40;
+        started = true;
+        delay = 60;
     }
 
-    private static void place(Minecraft client) {
-        if (client.level == null || client.player == null || client.player.connection == null) {
-            return;
-        }
+    private static void prepare(Minecraft client) {
         client.options.hideGui = true;
-        command(client, "gamemode creative");
+        client.getTutorial().setStep(TutorialSteps.NONE);
+        command(client, "gamemode spectator");
         command(client, "gamerule doDaylightCycle false");
+        command(client, "gamerule doWeatherCycle false");
+        command(client, "gamerule doMobSpawning false");
+        command(client, "gamerule sendCommandFeedback false");
         command(client, "weather clear");
         command(client, "time set noon");
-        command(client, "setblock 20 -59 8 minecraft:smooth_stone");
-        command(client, "setblock 20 -60 8 minecraft:smooth_stone");
-        for (int i = 0; i < AT.length; i++) {
-            command(client, "setblock " + AT[i].getX() + " " + AT[i].getY() + " " + AT[i].getZ() + " voidcraft:"
-                    + IDS[i] + "[facing=" + FACINGS[i] + "]");
-        }
-        command(client, "tp @s 14.5 -59 15.5 180 20");
-        phase = 2;
-        delay = 30;
+        command(client, "fill 2 -61 2 36 -61 14 minecraft:smooth_stone");
+    }
+
+    private static void place(Minecraft client, Gun gun) {
+        GUNS.removeIf(old -> old.at().equals(gun.at()));
+        GUNS.add(gun);
+        command(client, "setblock " + gun.at().getX() + " " + gun.at().getY() + " " + gun.at().getZ() + " voidcraft:"
+                + id(gun.grade()) + "[facing=" + gun.facing() + "]");
     }
 
     private static void verify(Minecraft client) {
-        if (client.level == null || client.player == null) {
-            fail("client world disappeared");
-            return;
-        }
-        for (int i = 0; i < AT.length; i++) {
-            if (!(client.level.getBlockEntity(AT[i]) instanceof FlakCannonBlockEntity)) {
+        for (Gun gun : GUNS) {
+            if (!(client.level.getBlockEntity(gun.at()) instanceof FlakCannonBlockEntity)) {
                 if (++attempts > 20) {
-                    fail("no flak block entity at " + AT[i] + ": " + client.level.getBlockState(AT[i]));
+                    fail("no flak block entity at " + gun.at() + ": " + client.level.getBlockState(gun.at()));
                     return;
                 }
-                place(client);
+                index--;
                 return;
             }
-            LOGGER.info("{} {} {} block entity at {}", TAG, IDS[i], FACINGS[i], AT[i]);
         }
-        inject = true;
-        phase = 3;
-        delay = 60;
+        attempts = 0;
+        LOGGER.info("{} {} turrets stand", TAG, GUNS.size());
+    }
+
+    /** Baked quads of each class's block model, counted as the block render audit counts them. */
+    private static void quads(Minecraft client) {
+        for (Gun gun : GUNS.subList(0, GRADES.length)) {
+            BlockState state = client.level.getBlockState(gun.at());
+            BakedModel model = client.getBlockRenderer().getBlockModel(state);
+            int quads = model.getQuads(state, null, RandomSource.create(42L)).size();
+            for (Direction side : Direction.values()) {
+                quads += model.getQuads(state, side, RandomSource.create(42L)).size();
+            }
+            LOGGER.info("{} base {} quads={} particle={} missing={}", TAG, id(gun.grade()), quads,
+                    model.getParticleIcon().contents().name(), model == client.getModelManager().getMissingModel());
+        }
+    }
+
+    /** 64 turrets of a class in view at once, 10 to 26 blocks away, scanning idle. */
+    private static void grid(Minecraft client, ComponentGrade grade) {
+        for (int i = 0; i < 64; i++) {
+            BlockPos at = new BlockPos(100 + 2 * (i % 8), GROUND, 2 * (i / 8));
+            command(client, "setblock " + at.getX() + " " + at.getY() + " " + at.getZ() + " voidcraft:" + id(grade)
+                    + "[facing=up]");
+        }
+        look(client, 107.5, -60.0, 7.5, 107.5, -51.0, 24.5);
+    }
+
+    // ------------------------------------------------------------------ the ship
+
+    private static void armShip(Minecraft client) {
+        for (int dy = 4; dy >= -6; dy--) {
+            for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level, 200.5, -57.5 + dy, 8.5)) {
+                AABBic hull = ship.getShipAABB();
+                if (hull == null) {
+                    continue;
+                }
+                shipId = ship.getId();
+                int y = hull.maxY();
+                int z = (hull.minZ() + hull.maxZ()) / 2;
+                LOGGER.info("{} ship {} shipyard box {}", TAG, shipId, hull);
+                place(client, new Gun(new BlockPos(hull.minX() + 1, y, z), ComponentGrade.SUPERCAPITAL, "up",
+                        new double[] {-0.4, 1.0, 0.9}, 255));
+                place(client, new Gun(new BlockPos(hull.maxX() - 2, y, z), ComponentGrade.STRATEGIC, "up",
+                        new double[] {0.4, 1.0, 0.9}, 255));
+                command(client, "voidcraftdev ship list");
+                return;
+            }
+        }
+        if (++attempts > 30) {
+            fail("the fixture ship was not found");
+            return;
+        }
+        index--;
+    }
+
+    private static void lookAtShip(Minecraft client) {
+        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
+        if (toWorld.isEmpty()) {
+            fail("ship " + shipId + " has no render transform");
+            return;
+        }
+        Gun gun = GUNS.get(GUNS.size() - 1);
+        Vector3d at = toWorld.get().transformPosition(
+                new Vector3d(gun.at().getX() - 1.0, gun.at().getY() + 0.8, gun.at().getZ() + 0.5));
+        look(client, at.x, at.y, at.z, at.x + 1.6, at.y + 1.0, at.z + 4.2);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static FlakTurretClientState.Pose pose(Gun gun, double partialTick) {
+        return FlakTurretClientState.pose(gun.at().asLong(), new FlakTurretClientState.Mount(
+                Direction.byName(gun.facing()).get3DDataValue(), gun.grade()), partialTick, false);
+    }
+
+    /** From in front of a gun and to one side, a little above, looking back at it. */
+    private static void near(Minecraft client, Gun gun, double away) {
+        double x = gun.at().getX() + 0.5;
+        double y = gun.at().getY() + (gun.grade().aboveCapital() ? 1.3 : 0.8);
+        double z = gun.at().getZ() + 0.5;
+        double side = gun.aim()[0] > 0 ? -0.55 : 0.55;
+        look(client, x, y, z, x + side * away, y + 0.3 * away, z + 0.8 * away);
+    }
+
+    private static void look(Minecraft client, double x, double y, double z, double fromX, double fromY,
+            double fromZ) {
+        double dx = x - fromX;
+        double dy = y - fromY;
+        double dz = z - fromZ;
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", fromX, fromY - 1.62, fromZ,
+                Math.toDegrees(Math.atan2(-dx, dz)),
+                Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))));
     }
 
     private static void command(Minecraft client, String value) {
@@ -211,6 +548,6 @@ public final class FlakTurretPreview {
 
     private static void fail(String reason) {
         LOGGER.error("{} FAILED {}", TAG, reason);
-        phase = 99;
+        finished = true;
     }
 }

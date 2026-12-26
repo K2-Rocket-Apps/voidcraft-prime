@@ -44,6 +44,22 @@ class WarpSystemJumpTest {
     }
 
     @Test
+    @DisplayName("ADR-0181 D6: a jump to an enterable body drops out beyond its capture cube's corners and a lead"
+            + " of its own travel, never inside the line")
+    void aJumpToAnEnterableBodyDropsOutBeyondItsCaptureCube() {
+        // Earth: 191.4 km inscribed, moving 783 m/s; the chart's own 180 km would be inside the cube.
+        double earth = WarpRuntime.captureDropDistance(180_000, 191_400, 783);
+        assertEquals(191_400 * Math.sqrt(3) + 20 * 783, earth, 1e-6);
+        assertTrue(earth > 191_400 * Math.sqrt(3), "beyond every corner of the turning cube");
+        // Luna: a 1.32 km line closing at 1.7 km/s gets 20 s of its travel to arm and fence, not the chart's 7.2 km.
+        double luna = WarpRuntime.captureDropDistance(0.9 * 8_000, 1_320, 1_706);
+        assertEquals(1_320 * Math.sqrt(3) + 20 * 1_706, luna, 1e-6);
+        // A body that barely moves still gets the 2 km lead; a chart distance beyond all of it is kept.
+        assertEquals(500 * Math.sqrt(3) + 2_000, WarpRuntime.captureDropDistance(0, 500, 1), 1e-6);
+        assertEquals(900_000, WarpRuntime.captureDropDistance(900_000, 191_400, 783), 1e-6);
+    }
+
+    @Test
     @DisplayName("a body at rest is approached from the side she came from")
     void approachesAStillBodyFromHerSide() {
         WorldPoint body = new WorldPoint(1_000_000, 0, 0);
