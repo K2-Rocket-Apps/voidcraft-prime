@@ -1,6 +1,6 @@
 package dev.voidcraft.bootstrap.warp;
 
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.CrewedShips;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.Optional;
 import net.minecraft.server.MinecraftServer;
@@ -22,7 +22,7 @@ public final class WarpCrewMessages {
      * @param ship the ship
      * @param text the line
      */
-    public static void send(MinecraftServer server, VsShipAdapter ships, ShipKey ship, String text) {
+    public static void send(MinecraftServer server, CrewedShips ships, ShipKey ship, String text) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             Optional<ShipKey> aboard = ships.shipCarrying(player);
             if (aboard.isPresent() && aboard.get().equals(ship)) {

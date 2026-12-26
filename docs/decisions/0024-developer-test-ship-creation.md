@@ -4,7 +4,7 @@
 - **Decision date:** 2026-08-17
 - **Owner:** the pull request that introduced `/voidcraftdev ship spawnfixture`
 - **Verification:** [`scripts/dev-ship-spawn-smoke.sh`](../../scripts/dev-ship-spawn-smoke.sh),
-  `VsTestShipPlanTest`, `VsTestShipPlanDirectionParityTest`, `DevShipsTest`
+  `ShipPlatePlanTest`, `ShipPlatePlanDirectionParityTest`, `DevShipsTest`
 
 ## Context
 
@@ -151,7 +151,7 @@ The command still needs `-Dvoidcraft.devCommands=true` to *despawn* a vessel; sp
 
 ## Rollback
 
-Delete `VsTestShipFixture`, `VsTestShipPlan`, `VsTestShipSpawn`, `VsTestShipSpawnException`,
+Delete `VsTestShipFixture`, `ShipPlatePlan`, `ShipPlateSpawn`, `ShipPlateException`,
 `DevShipSpawner`, the `spawnfixture` command node, the two gateway methods, and
 `scripts/dev-ship-spawn-smoke.sh`. Nothing else depends on them; the suite returns to requiring a
 hand-assembled hull.

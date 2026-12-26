@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.warp.WarpCoilGlow;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ProjectedShips;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
@@ -47,7 +47,7 @@ public final class WarpCoilProjection {
     }
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ProjectedShips ships;
     private final Map<ShipKey, Look> shown = new HashMap<>();
     private final Map<ShipKey, Integer> since = new HashMap<>();
 
@@ -55,7 +55,7 @@ public final class WarpCoilProjection {
      * @param server the running server
      * @param ships frames, so a cell is addressed in the ship's own level
      */
-    public WarpCoilProjection(MinecraftServer server, VsShipAdapter ships) {
+    public WarpCoilProjection(MinecraftServer server, ProjectedShips ships) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
     }
@@ -118,7 +118,7 @@ public final class WarpCoilProjection {
             return false;
         }
         boolean[] applied = {false};
-        VsShipAdapter.runProjectedStateMutation(() -> applied[0] = level.setBlock(position, target,
+        ships.runProjectedStateMutation(() -> applied[0] = level.setBlock(position, target,
                 Block.UPDATE_CLIENTS));
         return applied[0];
     }

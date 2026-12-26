@@ -2,7 +2,10 @@
 
 This developer range measures real Valkyrien Skies motion on a dedicated server. It adds no damage, contact detector,
 physics correction, or player feature. A1 (#644, ADR-0166) measured what the pinned engine reports about contacts
-with it; A2 owns production witnesses. #599 remains open, so this tool makes no capital-readiness claim.
+with it; A2 owns production witnesses. This tool makes no capital-readiness claim.
+
+The engine measured here is today's Valkyrien Skies 2.4.11. Its replacement by Voidcraft's own ship engine is approved
+but not built, so nothing measured on this page describes the new engine.
 
 ## Commands
 

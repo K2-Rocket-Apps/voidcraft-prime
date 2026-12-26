@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.atmosphere;
 
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.CrewedShips;
 import dev.voidcraft.domain.atmosphere.CrewDoorSystem;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -32,7 +32,7 @@ import net.minecraft.server.level.ServerPlayer;
  * Composition-root bridge from players to {@link CrewDoorSystem} (Issue #279, ADR-0049 D8).
  *
  * <p>What this owns is what needs a server: which players are online and which ship each is aboard
- * ({@link VsShipAdapter#shipCarrying}), where their feet are in that ship's own frame (the server's record of
+ * ({@link CrewedShips#shipCarrying}), where their feet are in that ship's own frame (the server's record of
  * their eye, through her live frame), which ship owns a door block a player used
  * ({@code ShipLocatorPort.shipOwningPlacedBlock}), and telling a player why a door did not open, on their
  * action bar. Every rule is the domain's.
@@ -55,7 +55,7 @@ public final class CrewDoorHook {
     private record PendingUse(ServerPlayer player, DimensionKey dimension, BlockCell placement, boolean sneaking) {
     }
 
-    private final VsShipAdapter ships;
+    private final CrewedShips ships;
     private final CrewDoorSystem doors;
     private final Map<UUID, PendingUse> pending = new LinkedHashMap<>();
     private java.util.function.BiPredicate<UUID, ShipKey> doorsAllowed = (player, ship) -> true;
@@ -64,7 +64,7 @@ public final class CrewDoorHook {
      * @param ships the Valkyrien Skies adapter, for the aboard lookup, frames and block ownership
      * @param doors the crew door rule
      */
-    public CrewDoorHook(VsShipAdapter ships, CrewDoorSystem doors) {
+    public CrewDoorHook(CrewedShips ships, CrewDoorSystem doors) {
         this.ships = Objects.requireNonNull(ships, "ships");
         this.doors = Objects.requireNonNull(doors, "doors");
     }

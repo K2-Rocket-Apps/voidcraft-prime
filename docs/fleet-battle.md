@@ -142,7 +142,8 @@ request a second. Seats no human holds will be crewed by NPCs once #336 lands; u
 
 `/vcmatch` is **not** a developer command. It needs no `-Dvoidcraft.devCommands`, and is not under `/voidcraftdev`.
 It has its own permission node, `voidcraft.match.operator`, which resolves to vanilla operator level **3** (the level of
-`/ban`) until a permissions API is composed (#324). `-Dvoidcraft.match.permissionLevel=<3-4>` changes the level.
+`/ban`). `-Dvoidcraft.match.permissionLevel=<3-4>` changes the level. `/vcadmin` is the fuller operator surface, with an
+operator-run queue and a node a permissions mod can decide ([`server-operations.md`](server-operations.md)).
 
 | Command | Does |
 |---|---|
@@ -269,6 +270,6 @@ exception anywhere in the runtime's tick each **fail the match**: it is logged w
 | NPC crew in every seat no human holds, their handover and reclaim (seats, boarding, kits and crew repair are done) | #336, then #316 item 5 |
 | Bot crew that fight | #317 |
 | Death, respawn aboard and the reclaim grace (role kits and stored inventories are #316's, done) | #318 |
-| A lobby and queue that start matches | #322 |
-| A fuller admin surface and a permissions-API node | #324 |
+| A lobby and queue that start matches without an operator | #322 |
+| Crash damage switched off in a match (owner decision D-18): a match ship still takes it from the ground and from the other side's ships ([`collisions.md`](collisions.md)) | none yet |
 | Several matches at once | #333 |

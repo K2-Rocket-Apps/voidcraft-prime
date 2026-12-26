@@ -247,7 +247,7 @@ it does not use a production path, it says so here.
   thrusters and doors are discovered. The live run places every block and lets discovery author
   it.
 - **Magazines are linked to their launchers when they are registered.** Production's
-  `MagazineAssociation.reconcile` is not composed.
+  `LauncherMagazineAssociationSystem.reconcile` is not composed.
 - **Repair starts through `RepairSystem.start`**, with the crew member placed within reach by the
   Ship API and a crew kit standing in for a player inventory. Production reaches the same call
   through the Fabric repair gateway when a player uses a tool. The live run does that.

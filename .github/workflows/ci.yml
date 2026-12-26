@@ -141,8 +141,10 @@ jobs:
           # Issue #233 linked the completed sensor-array work #133 from VISION.md.
           # Issue #248 (ADR-0060) added the rendering-pipeline initiative, #248-#264, to
           # docs/GITHUB_PROJECT_PLAN.md: 17 more planned issues.
-          test "${issue_link_count}" -eq 69 || {
-            echo "Expected links to 69 planned issues; found ${issue_link_count}." >&2
+          # Issue #1048 (ADR-0183) brought VISION.md up to date and linked three more: #784, #809
+          # and #870.
+          test "${issue_link_count}" -eq 72 || {
+            echo "Expected links to 72 planned issues; found ${issue_link_count}." >&2
             exit 1
           }
 

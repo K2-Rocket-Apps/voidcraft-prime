@@ -12,6 +12,9 @@
 #   permit          <module-id|*> <package-prefix>
 #   permit-test     <module-id|*> <package-prefix>
 #   signature-forbid <module-id|*> <package-prefix> <code>
+#   confine         <module-id> <package-prefix> <place> <code>
+#   forbid-text     <module-id|*> <text> <code>
+#   permit-text     <module-id|*> <text> <place|*>
 #
 # * "allowlist" modules may reference only their own package prefix, the
 #   packages of modules named in an "allow" edge, and prefixes granted by
@@ -26,6 +29,19 @@
 #   or protected declaration, even when the module is permitted to use the type
 #   internally. This is what stops the VS adapter from handing a raw Valkyrien
 #   Skies object to a caller that is not allowed to name one.
+# * "confine" narrows an "allow" edge, or a module's own packages, to one place:
+#   inside that module only that place may name the prefix, whether as a type,
+#   in a string or in a resource. Several lines for one prefix add up. Main
+#   sources, classes and resources only; a test may still name it.
+# * "forbid-text" is for a name that is not a package, such as a mod's registry
+#   namespace: no string in a class, no resource and no resource path of that
+#   module may contain it, in any letter case. "permit-text" lifts it in one
+#   place, or with "*" in the whole module. Tests are free here too.
+# * A <place> is exact. It is a package (not the packages below it), a class
+#   (with the classes nested in it), a resource's path below the module's source
+#   root, or a folder of resources when it ends in "/".
+# * A string is read in the compiled class, where constants are already joined
+#   and slashes count as dots. A name put together at run time cannot be seen.
 # * "permit-test" applies only under a module's own <source-root>/src/test/
 #   tree. A nested src/test/ under src/main/ does not grant the exception.
 # * For one reference the longest matching "permit"/"permit-test"/"forbid" prefix wins; at
@@ -256,6 +272,27 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreCon
 # raw VS object returned to a caller moves VS operations outside the adapter
 # without any module naming a VS package.
 signature-forbid * org.valkyrienskies         VS_IN_PUBLIC_SIGNATURE
+# The composition root may build on the ship engine's adapter, but only one small package of it may know which engine
+# that is. Every other class there asks dev.voidcraft.bootstrap.engine for its ships, so another engine is a second
+# binding rather than an edit to every hook. The first prefix covers the adapter's client half too. The two
+# mixin configs are here because the mod ships the adapter's mixins from this module's resources. The second holds the
+# one mixin that may be missing beside another mod.
+confine voidcraft-bootstrap dev.voidcraft.adapter.vs dev.voidcraft.bootstrap.engine.vs SHIP_ENGINE_OUTSIDE_BINDING
+confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraft.mixins.json SHIP_ENGINE_OUTSIDE_BINDING
+confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraft.unload-pace.mixins.json SHIP_ENGINE_OUTSIDE_BINDING
+# Only the selector class names the binding, and the binding's own classes name each other.
+confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine.ShipEngines SHIP_ENGINE_OUTSIDE_BINDING
+confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine.vs SHIP_ENGINE_OUTSIDE_BINDING
+# The engine's registry namespace is an item id, a data path or a mod id, so no package rule sees it. What is permitted
+# below is what the mod still needs from the engine while it plays on it: the binding reads the engine's block masses,
+# the metadata depends on it, and the data files tell it our masses, our dimensions and how a seat moves with a ship.
+forbid-text * valkyrienskies SHIP_ENGINE_NAMESPACE
+permit-text voidcraft-adapter-vs valkyrienskies *
+permit-text voidcraft-adapter-vs-client valkyrienskies *
+permit-text voidcraft-bootstrap valkyrienskies dev.voidcraft.bootstrap.engine.vs
+permit-text voidcraft-bootstrap valkyrienskies src/main/resources/fabric.mod.json
+permit-text voidcraft-bootstrap valkyrienskies src/main/resources/data/voidcraft/vs_entities/seat.json
+permit-text voidcraft-bootstrap valkyrienskies src/main/resources/data/valkyrienskies/
 
 # --------------------------------------------------------------------------
 # GeckoLib containment (ADR-0173)
