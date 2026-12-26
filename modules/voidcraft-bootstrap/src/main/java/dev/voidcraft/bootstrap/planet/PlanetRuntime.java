@@ -1861,8 +1861,10 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (t.tickets.size() < censusChunks(t).size()) {
             newChunks = Math.max(0, ticketCensusChunks(t, WorkBudget.standard()));
         }
-        if (t.source == null) { t.source = new PlanetCensus(sourceLevel.orElseThrow(), t.extent); }
-        if (t.destination == null) { t.destination = new PlanetCensus(destinationLevel.orElseThrow(), t.extent); }
+        if (t.source == null) { t.source = new PlanetCensus(sourceLevel.orElseThrow(), t.extent,
+                transfers.hull(id)); }
+        if (t.destination == null) { t.destination = new PlanetCensus(destinationLevel.orElseThrow(), t.extent,
+                transfers.hull(id)); }
         int cells = 0;
         int allowance = Math.min(budget.cells(), WorkBudget.MAX_CELLS);
         cells += t.source.advance(allowance);

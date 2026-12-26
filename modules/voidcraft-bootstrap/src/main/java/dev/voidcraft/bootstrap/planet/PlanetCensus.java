@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.planet;
 
+import dev.voidcraft.domain.ship.ShipTransferPort;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import java.nio.ByteBuffer;
@@ -9,6 +10,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -20,7 +22,11 @@ import net.minecraft.world.level.block.state.BlockState;
  * port's own survey computes, so a destination census compares directly with the manifest's.
  */
 final class PlanetCensus {
-    private final ServerLevel level;
+    /** One shipyard cell: its block state as text, empty for air, null while its chunk is not loaded. */
+    @FunctionalInterface
+    interface Cells { String at(BlockCell cell); }
+
+    private final Cells cells;
     private final BlockRegion extent;
     private final MessageDigest digest;
     private final Set<Long> columns = new HashSet<>();
@@ -28,14 +34,27 @@ final class PlanetCensus {
     private int blocks;
     private String fingerprint;
 
-    PlanetCensus(ServerLevel level, BlockRegion extent) {
-        this.level = Objects.requireNonNull(level, "level");
+    PlanetCensus(ServerLevel level, BlockRegion extent, Optional<ShipTransferPort.Hull> known) {
+        this(cellsOf(Objects.requireNonNull(level, "level")), extent, known);
+    }
+
+    /** @param known what each cell should hold now, when this run has followed her since it surveyed her */
+    PlanetCensus(Cells cells, BlockRegion extent, Optional<ShipTransferPort.Hull> known) {
+        this.cells = Objects.requireNonNull(cells, "cells");
         this.extent = Objects.requireNonNull(extent, "extent");
         try {
             digest = MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
+    }
+
+    private static Cells cellsOf(ServerLevel level) {
+        return cell -> {
+            if (!level.hasChunk(cell.x() >> 4, cell.z() >> 4)) { return null; }
+            BlockState state = level.getBlockState(new BlockPos(cell.x(), cell.y(), cell.z()));
+            return state.isAir() ? "" : state.toString();
+        };
     }
 
     /** Reads at most {@code budget} cells; returns how many it read. */
@@ -48,15 +67,15 @@ final class PlanetCensus {
             BlockCell cell = new BlockCell((int) (extent.min().x() + cursor % width),
                     (int) (extent.min().y() + cursor / width / depth),
                     (int) (extent.min().z() + cursor / width % depth));
-            if (!level.hasChunk(cell.x() >> 4, cell.z() >> 4)) {
+            String state = cells.at(cell);
+            if (state == null) {
                 break;
             }
-            BlockState state = level.getBlockState(new BlockPos(cell.x(), cell.y(), cell.z()));
             used++;
-            if (!state.isAir()) {
+            if (!state.isEmpty()) {
                 blocks++;
                 columns.add(((long) Math.floorDiv(cell.x(), 16) << 32) ^ (Math.floorDiv(cell.z(), 16) & 0xffffffffL));
-                byte[] bytes = state.toString().getBytes(StandardCharsets.UTF_8);
+                byte[] bytes = state.getBytes(StandardCharsets.UTF_8);
                 digest.update(ByteBuffer.allocate(16).putInt(cell.x()).putInt(cell.y()).putInt(cell.z())
                         .putInt(bytes.length).array());
                 digest.update(bytes);
@@ -76,6 +95,14 @@ final class PlanetCensus {
 
     int columns() {
         return columns.size();
+    }
+
+    /**
+     * Whether every cell held what it should have held at the moment it was read. Unlike the fingerprint, this is not
+     * upset by a door or a lamp that changed since the manifest was written.
+     */
+    boolean asKnown() {
+        return false;
     }
 
     /** Only once complete. */
