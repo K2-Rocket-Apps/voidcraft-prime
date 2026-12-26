@@ -37,6 +37,11 @@ final class Snapping {
      * is so much of the root of its strength times the second moment of it.
      */
     private static final double BEND = Math.sqrt(0.75);
+    /**
+     * A plane goes before one that comes earlier only when it has more by a millionth. Two planes that are the same but
+     * for rounding would break by chance otherwise, and another one after the crash was turned.
+     */
+    private static final double MORE = 1.0 + 1e-6;
 
     private final EngineBody body;
     private final HullSums sums;
@@ -239,7 +244,7 @@ final class Snapping {
                 return;
             }
             double score = Math.min(hit, motion(section, over)) / section.need;
-            if (score >= most[0] && (best[0] == null || score > most[0])) {
+            if (score >= (best[0] == null ? most[0] : most[0] * MORE)) {
                 most[0] = score;
                 best[0] = new Cut(section.axis, section.plane, section.need);
             }
