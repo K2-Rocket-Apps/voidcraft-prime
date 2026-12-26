@@ -215,7 +215,7 @@ public final class CrewGravityClient {
         serverShip = 0L;
         active = false;
         cameraPlaced = false;
-        placed.forget();
+        placed.arrived();
         positionPackets = 0L;
     }
 
@@ -317,7 +317,7 @@ public final class CrewGravityClient {
             PlacedFeet.Step step = placed.step(serverShip, transform.isPresent(),
                     placed.on(serverShip).map(at -> deckChunksPresent(level, vector(at))).orElse(false));
             if (step == PlacedFeet.Step.WAIT || step == PlacedFeet.Step.CARRY) {
-                // She is on her way here. carryToPlace has them where she is; the server ends the wait.
+                // She is on her way here. carryToPlace has them where she is.
                 player.setDeltaMovement(Vec3.ZERO);
                 return true;
             }
@@ -558,6 +558,7 @@ public final class CrewGravityClient {
         EFFECTS.reset();
         jumpCooldown = 0;
         active = true;
+        placed.arrived();
         boardings++;
         return true;
     }

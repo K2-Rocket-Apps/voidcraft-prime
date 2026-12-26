@@ -59,6 +59,14 @@ class PlacedFeetTest {
         assertEquals(Optional.of(FEET), placed.carried(SHIP + 1), "another ship may still come");
     }
 
+    @Test
+    void whoStoodOnHerWaitsAfreshTheNextTime() {
+        waitForHalfAMinute();
+        placed.arrived();
+        assertEquals(Step.NONE, placed.step(SHIP, true, true), "they stand there");
+        waitForHalfAMinute();
+    }
+
     private void waitForHalfAMinute() {
         for (int tick = 0; tick < HALF_A_MINUTE; tick++) {
             if (tick % SAID_AGAIN_EVERY == 0) {
