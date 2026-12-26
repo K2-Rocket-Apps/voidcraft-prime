@@ -99,6 +99,27 @@ class DroneNavigatorTest {
     }
 
     @Test
+    void aHoldFlushWithTwoReservationsDepartsThroughTheCornerCell() {
+        DroneNavigator nav = new DroneNavigator(new DroneRig.Airspace());
+        // The second Bastion bay in use, and the place beside its hatch where a drone that gave way to it hovers.
+        BlockRegion shaft = BlockRegion.between(new BlockCell(5, 30, -84), new BlockCell(8, 51, -81));
+        BlockRegion hatch = BlockRegion.between(new BlockCell(3, 40, -84), new BlockCell(10, 40, -81));
+        ModelPoint hold = new ModelPoint(3.13, 41.93, -81.5);
+        DroneAirframeBounds body = DroneAirframeBounds.of(ComponentGrade.CAPITAL, false);
+        for (BlockRegion region : List.of(shaft, hatch)) {
+            assertFalse(DroneTraffic.intersects(hold, hold, body, region), "the hold itself is clear");
+        }
+        var request = new DroneNavigator.Request(SHIP, hold.containingCell(), new BlockCell(14, 39, -83),
+                ComponentGrade.CAPITAL, false).avoiding(List.of(shaft, hatch));
+        var from = nav.departureAvoiding(request, hold, new TickStamp(1));
+        assertTrue(from.isPresent(), "open space on the free side must be a way out of the hold");
+        for (BlockRegion region : List.of(shaft, hatch)) {
+            assertFalse(DroneTraffic.intersects(hold, from.orElseThrow().centreInModel(), body, region));
+        }
+        assertInstanceOf(DroneNavigator.Plan.Found.class, finish(nav, request.startingAt(from.orElseThrow()), 2));
+    }
+
+    @Test
     void aSameCellPhysicalArrivalUsesTheCheckedDetourInsteadOfAnUncheckedDirectConnector() {
         BlockCell obstruction = new BlockCell(0, 0, 2);
         BlockCollisionBox thinShape = new BlockCollisionBox(.4375, 0, .5625, .5, 1, .625);
