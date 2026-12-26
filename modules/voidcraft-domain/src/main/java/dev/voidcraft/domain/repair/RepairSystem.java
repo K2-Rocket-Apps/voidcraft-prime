@@ -288,6 +288,23 @@ public final class RepairSystem implements
         return rebuildAt(ship, cell).isPresent();
     }
 
+    /**
+     * Whether the block damage took from a cell is still owed there, whatever the cell holds now: asked by component
+     * discovery, so a destroyed component keeps its destroyed record while water runs into its hole and out again.
+     *
+     * @param ship the ship
+     * @param cell the cell
+     * @return true from the loss until the cell is rebuilt; a cell that cannot be read is taken to be owed still
+     */
+    public boolean owesRebuild(ShipKey ship, BlockCell cell) {
+        Optional<RepairTask> owed = rebuildAt(ship, cell);
+        if (owed.isEmpty()) {
+            return false;
+        }
+        var sampled = blocks.sample(owed.orElseThrow().ship(), cell);
+        return !sampled.isAvailable() || stillOwed(owed.orElseThrow(), sampled.orElseThrow());
+    }
+
     @Override
     public void onComponentEvent(ComponentEvent event) {
         Objects.requireNonNull(event, "event");

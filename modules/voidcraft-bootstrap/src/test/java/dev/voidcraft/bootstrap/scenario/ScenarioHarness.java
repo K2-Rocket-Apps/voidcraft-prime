@@ -532,7 +532,7 @@ final class ScenarioHarness {
         // The live block port reads whole sections (ADR-0069); the in-process stand-in does too.
         world.sectionReads(true);
         discovery = new IncrementalComponentDiscovery(registry, rules, world.blocks(), world.lifecycle());
-        discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes.BREACH_FIELD_BLOCK::equals);
+        discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes::leavesAHole);
         components = new ComponentTickDriver(discovery, 8_192, 512);
 
         shields = new ShieldSystem(registry, Optional.of(journal), Optional.of(world.blocks()));
@@ -600,7 +600,6 @@ final class ScenarioHarness {
         world.lifecycle().addLifecycleListener(hullFields);
         damage.addCommitObserver(hullFields);
         damage.useHullFields(hullFields);
-        discovery.useVacantCells(hullFields::ownsHole);
         hullFields.forbidStealthWhere(ship -> sides.sideOf(ship).isPresent());
         transporters = dev.voidcraft.bootstrap.transporter.HarnessTransporters.of(registry, allocation,
                 world.state(), world.blocks(), Optional.of(world.directory()));
@@ -706,6 +705,7 @@ final class ScenarioHarness {
         registry.addCommitListener(repairs);
         world.blocks().addStructureListener(repairs);
         burnRepairs[0] = repairs;
+        discovery.useVacantCells((ship, cell) -> hullFields.ownsHole(ship, cell) || repairs.owesRebuild(ship, cell));
         discovery.useLostCells(repairs::lostBlockAt);
 
         automationActors = new ServerAutomationActors(world.directory());

@@ -1169,8 +1169,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 discoveryCatalog,
                 ships.blocks(),
                 ships.lifecycle());
-        // ADR-0148: a breach field stands in a destroyed cell; what was destroyed there stays destroyed.
-        discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes.BREACH_FIELD_BLOCK::equals);
+        // A breach field (ADR-0148), water or fire in a destroyed cell: what was destroyed there stays destroyed.
+        discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes::leavesAHole);
         ShieldSystem shields = new ShieldSystem(
                 registry, Optional.of(discovery.journal()), Optional.of(ships.blocks()));
         // Issue #131: a placed emitter block authors a bare component through discovery; this is
@@ -1308,7 +1308,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
         damage.addCommitObserver(hullFieldSystem);
         damage.useHullFields(hullFieldSystem);
         hullFields = hullFieldSystem;
-        discovery.useVacantCells(hullFieldSystem::ownsHole);
         // The owner's ruling: a Fleet Battle allows neither camouflage nor the cloak; survival allows both.
         hullFieldSystem.forbidStealthWhere(ship -> matchSides.sideOf(ship).isPresent());
         // Issue #43 (the owner, 2026-11-22): a cloaked ship cannot go to warp (a warp blocker below), and a ship in
@@ -1871,6 +1870,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         registry.addCommitListener(repairs);
         ships.blocks().addStructureListener(repairs);
         burnRepairs.set(repairs);
+        // ADR-0038, ADR-0148: a cell a field owns, or whose lost block is still owed, is a hole whatever is in it.
+        discovery.useVacantCells((ship, cell) -> hullFieldSystem.ownsHole(ship, cell)
+                || repairs.owesRebuild(ship, cell));
         // ADR-0038: a component block put back by hand in the hole of a lost one is a new component.
         discovery.useLostCells(repairs::lostBlockAt);
         // No automation principal is registered until trusted server automation state exists.
