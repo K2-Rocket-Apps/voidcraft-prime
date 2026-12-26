@@ -19,6 +19,9 @@
   Tactical sees everything Science sees and can shoot at any of it, while Science runs the sensors (3.9); and the gunner
   chooses DISABLE or DESTROY for each target, up to the whole ship (3.8.5). Q6, Q7 and Q10 are answered; Q12 to Q15
   are new.
+- **Revision 6 (2026-12-26):** warp factors 1 to 9 and the warp chase by slipstream into the target's bubble
+  (8.15); Science's map, which grows with her sensors (8.16); the five Endeavours fitted with all six sensors (8.17);
+  and strict test-driven development for every phase (10). Q8, Q11 and Q12 are answered; Q16 to Q19 are new.
 - **Date:** 2026-12-26
 - **Owner's request:** better ship targeting, scanning and sensors, built on the systems that exist, with no rule the
   owner already set changed and nothing outside the game rules. The trigger: an Endeavour on ENGAGE ALL circles an
@@ -946,10 +949,8 @@ your guns. **Pursuit through warp**: a PURSUE (or ENGAGE ALL) order on that cont
 Helm server seat, so an automated ship follows her across. The Engineering confirmation is still asked of a crew
 member at Engineering, as for any warp (ADR-0171).
 
-**Not possible under the current rules, said plainly:** getting into her warp field, fighting in warp, or tracking her
-during the trip. Every ship in warp is alone and unarmed (ADR-0171 D1). Reopening that is Q11. Pulling her out of warp
-needs a player-built interdictor that adds the existing INTERDICTION lane hazard where it waits. That is a new
-mechanic with its own ADR: Q8.
+**Getting into her bubble** and fighting there is planned in 8.15 (revision 6), which changes ADR-0171's rule that
+every ship in warp is alone and unarmed. Tracking her along the lane itself stays impossible: 8.15.5 says why.
 
 #### 8.6 Close-up planet scanner (`sensor/planet_scanner`)
 
@@ -1096,8 +1097,8 @@ Every number comes from the ship's own sensors and charts, never the server's tr
 | Six separate sensors, five classes each | Yes; each class adding a capability is new for sensors but is fixed data | — |
 | Warp scanning and intercept | Yes: one new knowledge field and a new emission term; arrival points are already fixed | — |
 | Pursuit across warp by an automated ship | Yes: the same warp keys from the Helm server seat; Engineering is still asked | — |
-| Pull her out of warp | New mechanic, an interdictor | Q8 |
-| Get into her warp field, fight or track her in warp | Against ADR-0171 D1 (each ship in warp is alone and unarmed); not planned | Q11 |
+| Pull her out of warp | Set aside for the warp chase (revision 6) | Q8 |
+| Get into her warp bubble and fight there | Changes ADR-0171 D1 and the warp rules; planned in 8.15 | Q11, Q16 to Q18 |
 | Planets and systems scanned from afar, the galaxy | Changes ADR-0169 (surveyed by going there) | Q10 |
 | Suspected planet features resolved | Changes ADR-0169's concealment rule for `partial` | Q14 |
 | Ships on a planet's surface | Sensors do not see across worlds today | Q9 |
@@ -1105,6 +1106,194 @@ Every number comes from the ship's own sensors and charts, never the server's tr
 | Scanning in warp | New: charts and catalog only, never ships | Q13 |
 | Anomalies found by sensors | Changes ADR-0109 (found by entering them) | Q5 |
 | Ships in other solar systems | New: cross-system listening | Q15 |
+
+#### 8.15 Warp factors and the warp chase: slipstream into her bubble (revision 6)
+
+The owner's words: "I want a thing that you can get in a warp bubble, calculate it, go fast enough, get a slipstream.
+[...] their warp bubble going and a slipstream into their bubble. We appear behind or above or below, wherever our
+targets go, and we intercept if we have like a faster warp field versus that ship. [...] I want different warps, like
+warp 1 to 9 on different ships [...] light could be like only warp 1 through 3, and I want different speeds for that."
+And: "You're still in the ship when you do it. [...] if I would be a spectator above the ships, that's what I would
+see. [...] They stay inside the ship."
+
+This reopens the warp rule Q11 asked about: the owner wants ships to meet in warp. It is planned as close to the
+existing drive as it can be. Every rule it changes is listed in 8.15.6.
+
+##### 8.15.1 Warp factors 1 to 9
+
+Warp coils already come in all five classes, each with a speed (`WarpCoilRatings`): 0.7× light, 1.0× standard, 1.4×
+capital, 1.7× supercapital, 2.0× strategic, against a standard coil's light-year in 30 s. (`docs/warp.md`'s table still
+lists only three classes and must be brought up to date.) The plan puts nine warp factors on top of that, so **each
+class's top factor is exactly today's speed**, and nothing gets faster than it is now:
+
+| Warp factor | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|
+| Speed | 0.3× | 0.5× | 0.7× | 0.85× | 1.0× | 1.2× | 1.4× | 1.7× | 2.0× |
+| Light coils | ✓ | ✓ | ✓ top | | | | | | |
+| Standard | ✓ | ✓ | ✓ | ✓ | ✓ top | | | | |
+| Capital | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ top | | |
+| Supercapital | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ top | |
+| Strategic | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ top |
+
+The owner gave light (1 to 3). The other four rows are the suggested answer (Q16).
+
+- **Cost.** A lower factor is slower but cheaper and cooler: sustain watts and coil heat scale with the square of the
+  factor's speed against the class's top speed, so the top factor costs exactly what warp costs today. Running at the
+  top factor is how a ship overheats her coils, and the existing overheat drop-out applies.
+- **Mixed coils.** A hull with coils of several classes is capped at the top factor of her lowest working class, so one
+  strategic coil cannot lift a light hull to warp 9 (Q18). A coil destroyed in transit can lower her cap, and the drive
+  drops to it.
+- **Orders.** The Helm sets the factor on the warp panel (WARP 1 to 9, only her available ones lit) before ENGAGE, and
+  may change it **during** a transit: a new station command, `warp.set_factor`, under the Helm lease. The ETA and the
+  lane run follow the new speed from that tick, and the journal records it so a crash replays it.
+
+##### 8.15.2 The chase: how a slipstream works
+
+1. **Read her.** Your warp scanner (8.5) reads her at capital class or better: her lane and her coil class. Once she
+   has gone, the reading lives on as her **warp wake** (15 or 30 minutes at supercapital and strategic, the time her
+   wake can be followed).
+2. **Calculate.** Select the wake and press SLIPSTREAM. The planner knows when she left, her factor (read at capital,
+   or assumed her class's top if unread), the lane's length, and your available factors. It works out whether, and
+   when, you catch her: you catch her if your factor is higher than hers and the catch comes before her trip ends.
+   "HER WARP 5 · YOURS 7 · CATCH IN 18 S, 62% DOWN THE LANE." If you cannot catch her, it says so and offers
+   INTERCEPT (8.5): arrive where she comes out.
+3. **Choose where you appear:** BEHIND, ABOVE or BELOW her, 400 m off her hull, clear of it.
+4. **Go.** Your drive arms, charges and engages as any warp does (Engineering still confirms if crewed). Your transit is
+   on her lane, at your factor. The planner re-checks every second. If she raises her factor until she is as fast as
+   you or faster, the catch fails and you go on to her arrival point.
+5. **Join.** At the catch, your hull is moved into **her** subspace slot by the same fenced native move that put you in
+   your own (`beginFencedMove`), at the chosen place. Her bubble now holds both ships. From then on you ride her
+   transit: her lane, her factor, her hazards.
+
+##### 8.15.3 Inside her bubble
+
+- **Both ships are free to fly and fight inside it.** Today a ship in warp is held still (`setStatic`) with weapons,
+  flight, tractors and transporters off. In a bubble holding two ships, **flight, sensors and weapons switch on**,
+  between those ships only (the suggested answer to Q17; the owner asked to intercept and kill this way). Tractors and
+  transporters stay off.
+- **The bubble has an edge,** 1,500 m from her. A ship that flies past it is dropped out of warp at the lane point
+  where the bubble was, as a player who steps out of a bubble is today.
+- **How it ends:**
+  - **She arrives:** every ship in the bubble comes out at her arrival point together, in the same places relative to
+    her, so the fight goes on in real space.
+  - **She aborts:** the bubble drops out, and both ships with it, at that lane point.
+  - **Her coils are destroyed or overheat:** her bubble collapses (the existing drop-out), and both drop out together.
+    That is how a pursuer forces a fight into real space.
+  - **You abort:** you drop out alone at that lane point.
+- **Hazards** are hers: you meet the ones left on her lane from the join on.
+- **Your coils** keep your own bubble's place in the journal, so if you leave hers you are not stranded.
+
+##### 8.15.4 What the crew see, from inside their own ship
+
+Nobody is moved to an outside view. Every player stays aboard, at their station, and sees through the windows, the
+viewscreen and their consoles:
+
+- **Before the catch:** the warp tunnel (ADR-0171 Amendment 6) on every window. Ahead in it, her bubble as a bright
+  knot that grows as you close. The HUD strip and warp panel read "PURSUIT · HER WARP 5 · YOURS 7 · CONTACT 14 S".
+- **The join:** the tunnel bends into a slipstream, a ribbon of light, that pulls into her bubble. Then her hull
+  appears for real beside you, where you chose.
+- **In her bubble:** her ship, as solid as in space; the bubble wall shimmering 1,500 m out; the tunnel beyond it.
+  Consoles work as in a fight in space.
+- **Her crew** hear "WARP BUBBLE BREACHED · VESSEL IN SLIPSTREAM" and see your hull appear. If they have a warp
+  scanner, they see you coming first: "VESSEL CLOSING IN SLIPSTREAM · CONTACT 14 S".
+
+##### 8.15.5 What really happens in the world (the spectator's view)
+
+What the owner described as "a spectator above the ships" is what the game world must actually hold:
+
+- **At the departure point:** her bubble forms and flashes off along her lane's heading. Later, yours forms and flashes
+  off along the same line, trailing a slipstream ribbon.
+- **In subspace:** her slot holds both hulls, the bubble's wall and your slipstream ribbon trailing into it. These are
+  real things in the world, drawn for anyone there, including a third player aboard either ship.
+- **At her arrival:** both bubbles break open together and both ships appear at her arrival point.
+
+**What cannot be done, and why.** A spectator floating on the lane between two stars sees nothing go past. In the game
+a ship in warp does not physically fly the lane: at warp speed she would cross thousands of kilometres a second, and
+neither Minecraft nor Valkyrien Skies can load or simulate the world that fast. The trip happens in subspace, and the
+lane is a line on the map. The chase is therefore real in subspace and at both ends, not along the lane itself.
+
+##### 8.15.6 Rules and decisions this changes
+
+| Rule | Today | Planned |
+|---|---|---|
+| ADR-0171 D1: one ship to a slot, held still | each ship alone in her own slot, `setStatic` | two or more ships may share a bubble, free to fly |
+| "Weapons, flight, tractors and transporters are off in warp" (ADR-0171, `docs/warp.md`) | all off | flight, sensors and weapons on between ships sharing a bubble; the rest still off |
+| Sensors ignore the corridor (8.4) | all of it | all but the ships in your own bubble |
+| The coil speed table | one speed per coil class | nine factors, each class's top factor equal to today's speed |
+| Warp orders | ARM, CONFIRM, ENGAGE, ABORT, RESUME, RETURN | + SET FACTOR (also in transit), SLIPSTREAM |
+| ADR-0171 D5 hazards fixed per transit | each ship meets her own | a ship that joins a bubble meets its owner's remaining ones |
+| Warp journal and recovery (`WarpRecovery`) | one ship, one slot | a shared bubble recovered as one: every ship in it placed again or dropped out together, never duplicated, after a crash at any stage |
+| Bubble edge (`docs/warp.md`, "Who goes with her") | players only | hulls too |
+| Q8 interdictor, Q11 meeting in warp | Q8 proposed, Q11 not planned | Q11 answered yes; the interdictor is set aside (Q8) |
+
+Server cost: a shared bubble is two active hulls in one slot, as a fight in space is. The corridor sector's chunks are
+already loaded for a slot, so nothing else is loaded.
+
+#### 8.16 Science's screen: one map that grows with her sensors (revision 6)
+
+The owner's words: "an intuitive way for Science to find. Like a battle space or something. [...] Really intuitive,
+really nice. You can select solar system [in a] zoomed-out view. Select planets if it has the far range sensors. It
+levels up with each level of your sensor, and what sensors you have. If you have more sensors, it unlocks more
+screens and makes it way more powerful."
+
+**How it looks is the owner's design.** A playable design demo of the Tactical and Science screens is being made
+separately. Once the owner is happy with it, Voidcraft copies that design exactly. This plan fixes **what each screen
+shows and what unlocks it**, not its layout, colours or motion, so the design can be dropped in without changing the
+plan. Phase 7e waits for the approved design.
+
+**One map, zoomed in and out.** Science opens on a battlespace around the ship and zooms out by levels. Each level is a
+screen, and each unlocks when the ship has the sensor it needs:
+
+| Zoom level | What it shows | Unlocked by |
+|---|---|---|
+| **Ship** | the hull, her sensors, what each is doing, their cones, heat and power | always |
+| **Battlespace** (a few km) | contacts from the search and survey arrays, scan progress, decoys and doubtful contacts, the regional scan of a big hull (4.2) | search and survey arrays |
+| **Local space** (to 100 km) | rocks, stations, derelicts, anomalies | space sensor; reach by its class (8.9) |
+| **Long range** (to 6,000 km) | far ship contacts and how loud each is | long-range ship scanner (8.10) |
+| **Planet** (select a planet) | its sites, hazards, belt, temperature, ships in orbit | close-up planet scanner (8.6) |
+| **System** (select a system) | the star, its planets, flares, route exposure, lanes | solar system scanner (8.8); planets in it are selectable only with the far planet scanner (8.7) |
+| **Galaxy** | the systems around her, out one or two lanes | supercapital or strategic solar system scanner |
+| **Warp** overlay (on any level) | charging fields, wakes, INTERCEPT and SLIPSTREAM solutions | warp scanner (8.5, 8.15) |
+
+- **It levels up with each class.** A screen the ship lacks the sensor for is shown locked, with the sensor it needs
+  ("FIT A SPACE SENSOR"). A screen she has shows everything her best sensor's class allows, and greys out what the next
+  class would add ("CAPITAL: POWER AND LIFE SIGNS ON DERELICTS"). So a crew sees at once what an upgrade buys.
+- **More sensors, more power.** Two sensors of a kind cover more sky or follow more things at once, as two arrays do
+  today. The map always says which sensor saw each thing and how old it is.
+- **Selecting.** Click a system, planet, object or contact to select it. Then Science can point a sensor at it, mark it
+  for Tactical, set it as the Helm's navigation target, or open INTERCEPT. Each is an existing or planned station
+  command, so the server still decides.
+- **Tactical sees the same map** (3.9), and Lumen reads it through `sensors_long_range`.
+
+#### 8.17 Fitting the Endeavours with every new sensor (revision 6)
+
+The owner asked for the Endeavours to get all the new sensors. Each of the five Endeavours gets one of each of the six
+(8.4), in her own class, beside the search and survey arrays she already has:
+
+| Ship | Class of the new sensors | Her plant (four cores) | Warp factors | Extra sensor draw |
+|---|---|---|---|---|
+| Endeavour (1) | standard, like her current arrays | 4,096 W | 1 to 3 (light coils) | ~730 W (about 18% of her plant) |
+| Endeavour 2 | capital | 16,384 W | 1 to 7 | ~730 W (about 4.5%) |
+| Endeavour 3 | standard | 4,096 W | 1 to 5 | ~730 W (about 18%) |
+| Endeavour 4 | supercapital | 65,536 W (about 59,000 coolable) | 1 to 8 | ~2,920 W (about 5%) |
+| Endeavour 5 | strategic | 262,144 W (about 210,000 coolable) | 1 to 9 | ~7,300 W (about 3.5%) |
+
+- **Power.** The suggested standard draws are 120 W for the warp scanner, 80 W for the close-up planet scanner, 150 W
+  for the far planet scanner, 100 W for the solar system scanner, 80 W for the space sensor and 200 W for the
+  long-range ship scanner, 730 W in all. That is the same at light and capital (today's rule, R19 of the five-class
+  plan), ×4 at supercapital and ×10 at strategic. On the standard Endeavours that is a real share of the plant, so each
+  sensor can be switched off from Science, and the Ship zoom level shows what each one draws. Phase 7f checks her power
+  budget in combat (shields, weapons and sensors at once) with the allocator's own test.
+- **Heat.** Each sensor has its own heat and cooling, as every array does. Nothing adds to the hull's heat.
+- **Space.** Each sensor is one block. Six blocks fit on her 2,388-block hull. She stays under the planet-crossing
+  limit of 4,096 blocks in 16 shipyard columns (ADR-0170 Amendment 1). The directional ones (warp scanner and the two
+  planet scanners) face the bow beside her survey array; the long-range ship scanner and space sensor see all round, so
+  they go anywhere on the conduit. Each is wired to her trunk through a breaker, as her arrays are.
+- **How.** `EndeavourHull` places the standard blocks, and `EndeavourRefit` already swaps every graded family to the
+  hull's class for Endeavours 2 to 5, so each new sensor family is added to its table. `ScenarioDefaultCastSnapshotTest`
+  and the five Endeavours' fingerprints change, deliberately, in the same commit as their new tests.
+- **Endeavour 1 is the slowest at warp.** Her coils are light, so she reaches only warp 3. Refitting her with standard
+  coils would give her warp 5; that is a change to her design and is left to the owner (Q19).
 
 ---
 
@@ -1122,20 +1311,37 @@ answers. The default in each is what the plan does without an answer.
 | Q5 | **Anomalies** (the ion current, an invisible patch of space near the Cradle that pushes a floating player): the owner asked for a sensor that finds them, which changes ADR-0109. Still open: when a ship's space sensor finds one, does the whole crew aboard learn it, or only each player as today? | The whole crew aboard at the time. | ADR-0109 slice 3 |
 | Q6 | **Answered (revision 5):** the gunner chooses DISABLE or DESTROY for each target, up to the whole ship (3.8.5). | — | ADR-0121 D9 |
 | Q7 | **Answered yes (revision 5):** Tactical sees everything Science sees (3.9). | — | ADR-0031, ADR-0039 D7 |
-| Q8 | Should players be able to build a warp interdictor that pulls a ship out of warp on its lane? | Yes, as its own ADR and issue after 7c. It reuses the existing INTERDICTION hazard. | ADR-0171 D5 (hazards are data only) |
+| Q8 | Should players be able to build a warp interdictor that pulls a ship out of warp on its lane? | **Set aside (revision 6):** the owner chose the warp chase (8.15) instead. | ADR-0171 D5 |
 | Q9 | Should sensors in space see ships on a planet's surface (a different world)? | No. Surface and space stay separate worlds to sensors. | ADR-0163, ADR-0170 |
 | Q10 | **Taken as wanted (revision 5):** planets and systems surveyed from afar by the far planet and solar system scanners. | — | ADR-0169 |
-| Q11 | Should ships be able to meet, or fight, inside warp? | No. It would undo ADR-0171's sealed corridor and is far bigger than this plan. | ADR-0171 D1 |
-| Q12 | "One warp that levels up": does that mean the warp scanner's classes (as planned), or warp drives in supercapital and strategic classes too? | The scanner; a bigger warp coil is its own issue. | ADR-0171, ADR-0174 |
+| Q11 | **Answered yes (revision 6):** ships may meet in warp by slipstream (8.15). | — | ADR-0171 D1 |
+| Q12 | **Answered (revision 6):** both. The warp scanner levels up by class, and warp drives get factors 1 to 9 by coil class (8.15.1). | — | ADR-0171 |
 | Q13 | May the far planet and solar system scanners survey the destination system during a warp transit (charts only, never ships)? | Yes. | ADR-0171 D1 |
 | Q14 | May a capital-or-bigger close-up planet scanner turn a suspected (`partial`) feature into a known one? | Yes; `hidden` stays hidden. | ADR-0169 |
 | Q15 | May the long-range ship scanner count ships in systems one or two lanes away? | Yes, at BASIC and as counts and size bands only. | none written; new |
+| Q16 | Which warp factors do standard, capital, supercapital and strategic coils reach? (Light: 1 to 3, the owner's.) | Standard 1 to 5, capital 1 to 7, supercapital 1 to 8, strategic 1 to 9, each top factor equal to today's speed. | ADR-0171 |
+| Q17 | Inside a shared warp bubble, may the ships fly and fight? | Yes: flight, sensors and weapons on between them; tractors and transporters off. | ADR-0171 D1 |
+| Q18 | A hull with mixed coil classes: which factors? | The top factor of her lowest working class. | ADR-0171 |
+| Q19 | Should Endeavour 1 be refitted with standard coils (warp 5) instead of light ones (warp 3)? | No; she stays as designed. | `EndeavourHull` |
 
 ---
 
 ## 10. Phases
 
 Each phase is one issue and one pull request, in order. Each is shippable alone.
+
+**Strict test-driven development (the owner's rule for this plan, 2026-12-26).** Every piece of every phase, the warp
+work included, is built test first:
+
+1. **Red.** Write the test for the next small behaviour, run it, and see it fail for the right reason. Commit it on
+   its own ("test: ... (red)"), as the environment work did (#1033 to #1041: a red commit before each green one).
+2. **Green.** Write the least code that makes it pass, and run the whole module's tests. Commit.
+3. **Refactor** with every test green, then run `./gradlew build`.
+
+No production code is written before a failing test asks for it. A pull request lists its red and green commits in
+pairs. A live check (a smoke script or a real-client capture) comes after the in-process tests it builds on are green,
+and its judge script is written, and seen to fail on a seeded defect, before the feature it judges. A phase's test
+list in its section is the order its red tests are written in.
 
 | Phase | What | Depends on | Changes a rule? |
 |---|---|---|---|
@@ -1150,6 +1356,9 @@ Each phase is one issue and one pull request, in order. Each is shippable alone.
 | **7** | **Scanning in space** (8.1 to 8.3): the survey log. | — | Q5 only if accepted |
 | **7b** | **Survey sensors** (8.6 to 8.10): close-up and far planet scanners, solar system scanner, space sensor, long-range ship scanner, all five classes; the corridor kept blind. | 7 | Q5, Q9, Q13 to Q15 |
 | **7c** | **Warp scanner and interception** (8.5, 8.12): `WARP_FIELD`, the charging-field emission term, warp wakes, the intercept planner, pursuit through warp, the star map's PLAN layer. The interdictor's own ADR if Q8 is yes. | 7b | Q8 |
+| **7d** | **Warp factors and the warp chase** (8.15): factors 1 to 9 and SET FACTOR, SLIPSTREAM, the shared bubble, its edge and endings, the crew's view, the world's effects, crash recovery of a shared bubble. Its own ADR, amending ADR-0171. | 7c | yes (8.15.6; Q16 to Q18) |
+| **7e** | **Science's map** (8.16), to the owner's approved design. | 7b, 7c, the design | no |
+| **7f** | **The Endeavours fitted** (8.17) with all six sensors. | 7b, 7c | Q19 only if Endeavour 1's coils change |
 
 ### Verification for every phase
 
