@@ -108,6 +108,21 @@ class WarpLanePointsTest {
                 path + "'s centre comes over her that many ticks after she has dropped out");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"sol/earth", "sol/earth/luna", "sol/mars", "sol/venus"})
+    @DisplayName("whoever is outside is shown her door, three seconds before she comes, where she then comes out of it")
+    void theDoorOpensWhereSheComesOut(String path) {
+        CelestialKey body = key(path);
+        for (long left : new long[] {60, 25, 1}) {
+            WarpLanePoints.Out told = lanes.comingOut(jumpTo(body), LEFT, NOW, left).orElseThrow();
+            // What the runtime places her at on the tick she gets there, by the same leg.
+            WorldPoint out = lanes.at(jumpTo(body), LEFT, 1000, true, NOW + left).orElseThrow();
+            assertEquals(0, apart(out, told.point()), 0.01, "metres between her door and her, " + left
+                    + " ticks before she comes out ahead of " + path);
+            assertEquals(lanes.direction(jumpTo(body), LEFT, NOW + left), told.along(), "she lies as she will then");
+        }
+    }
+
     @Test
     @DisplayName("a lane between two stars ends short of the far one, whenever she gets there")
     void aLaneEndsShortOfTheFarStar() {
