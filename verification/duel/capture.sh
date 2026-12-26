@@ -13,6 +13,7 @@
 #   DUEL_COSCO_ENGAGES=0  leave the Cosco's guns cold (shows the Endeavour's hits on her shields)
 #   DUEL_SIDE=bow the Endeavour 160 m dead ahead of the Cosco's bow; only the Cosco engages
 #   DUEL_FRAMES   the most fight frames to take (default 60)
+#   DUEL_SILHOUETTE_STANDOFF=off  ORBIT round the Cosco's box, as before ADR-0095 Amendment 1 (the before half)
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -111,7 +112,8 @@ export DISPLAY="${display_number}"
 
 echo "==> launching the development client (-Xmx${heap}) with the duel tour installed on ${DISPLAY}"
 setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
-    -Dvoidcraft.bridgeDiagnostics=true "-Dvoidcraft.runHeap=${heap}" > "${log}" 2>&1 &
+    -Dvoidcraft.bridgeDiagnostics=true "-Dvoidcraft.runHeap=${heap}" \
+    ${DUEL_SILHOUETTE_STANDOFF:+"-Dvoidcraft.helm.silhouetteStandoff=${DUEL_SILHOUETTE_STANDOFF}"} > "${log}" 2>&1 &
 launcher_pid=$!
 sleep 1
 process_group="$(ps -o pgid= -p "${launcher_pid}" 2>/dev/null | tr -d ' ' || echo "")"

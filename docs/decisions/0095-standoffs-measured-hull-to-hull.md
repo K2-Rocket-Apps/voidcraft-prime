@@ -212,4 +212,3 @@ ahead of three facing it squarely: the three fire, and the three worst-facing ar
     `carriedWithinReachTheEndeavoursFireCutsHer` is Phase 0's control.
 - **Risk.** Collision is still only not aimed at. The band is her own half-height and half-beam plus a cell, so a
   part narrower than a cell can still be closer than the standoff. The 60 m standoff is far larger than either.
-
