@@ -157,6 +157,9 @@ def main() -> int:
                     break
                 time.sleep(1)
     finally:
+        # Asked to stop once more, it goes on with this: broken off here, it would leave its game and harness behind.
+        for asked in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(asked, signal.SIG_IGN)
         for stop in (signal.SIGTERM, signal.SIGKILL):
             for process in game_processes():
                 os.kill(process, stop)
