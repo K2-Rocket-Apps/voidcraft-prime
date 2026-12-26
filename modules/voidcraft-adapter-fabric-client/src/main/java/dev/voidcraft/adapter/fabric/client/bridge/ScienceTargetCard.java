@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.tactical.TargetPageModel;
@@ -55,7 +56,7 @@ final class ScienceTargetCard {
             return java.util.Optional.of(ClientHoloFrame.Source.SEAT);
         }
         java.util.Optional<Long> ship = minecraft.player == null ? java.util.Optional.empty()
-                : dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.shipCarrying(minecraft.player);
+                : ClientShips.engine().shipCarrying(minecraft.player);
         if (SHIP_SELECTION.in(ClientHoloFrame.shipPicture(ship))) {
             return java.util.Optional.of(ClientHoloFrame.Source.SHIP_TACTICAL);
         }

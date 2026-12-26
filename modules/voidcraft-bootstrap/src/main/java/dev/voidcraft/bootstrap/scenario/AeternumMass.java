@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import dev.voidcraft.bootstrap.engine.ShipEngines;
 import dev.voidcraft.model.propulsion.ThrusterRatings;
 import java.io.IOException;
 import java.io.InputStream;
@@ -8,7 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** Estimate from the same registered Valkyrien Skies block-mass table used by the hull tests. */
+/** Estimate from the same block-mass table the ship engine is given, which the hull tests also read. */
 final class AeternumMass {
     static final double GRAVITY = 9.81;
     static final double TARGET_G = 2.5;
@@ -19,8 +20,7 @@ final class AeternumMass {
 
     private static Map<String, Double> masses() {
         Map<String, Double> result = new HashMap<>();
-        try (InputStream in = AeternumMass.class.getResourceAsStream(
-                "/data/valkyrienskies/vs_mass/voidcraft_five_class.json")) {
+        try (InputStream in = ShipEngines.selected().blockMassTable("voidcraft_five_class")) {
             if (in == null) {
                 throw new IllegalStateException("Missing five-class block mass table");
             }

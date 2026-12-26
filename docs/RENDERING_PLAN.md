@@ -8,6 +8,10 @@ roadmap. The work is tracked by [#248](https://github.com/CrazyMan28/voidcraft-p
 
 Base audited: `origin/main` at `ef2f8bc2be2263a9e6985c570fd5ea39b2e33dbc` (#247).
 
+> **Engine note (2026-12-22).** Valkyrien Skies still moves and draws every ship today. The owner has approved
+> replacing it with Voidcraft's own ship engine, phase by phase. That engine does not move or draw any ship yet, and
+> Valkyrien Skies leaves the build only in Phase 8. This page describes today's engine.
+
 ## The rule this plan runs under
 
 ```text
@@ -36,12 +40,13 @@ Every world effect already follows the same six-part chain, invented separately 
 | Receiver: defensive decode, hand-off to the client thread, reset on join and disconnect | `voidcraft-adapter-fabric-client` | `WeaponFireClientNetworking` |
 | Store: lifetime, coalescing, hard caps; engine-agnostic and unit-tested | `voidcraft-client` | `WeaponTracerEffects` |
 | Style and level of detail: per-kind table, LOD ladder, caps pinned by tests | `voidcraft-model` | `WeaponTracerStyle`, `WeaponBeamDetail` |
-| Geometry: to camera-relative space in `double` — ship-anchored effects in `voidcraft-adapter-vs-client`, world-space ones (`ProjectileBodyGeometry`, `TorpedoTrailGeometry`, `ImpactGeometry`) in `voidcraft-adapter-fabric-client` | as stated | `WeaponTracerGeometry` |
+| Geometry: to camera-relative space in `double` — ship-anchored effects in `voidcraft-client`, world-space ones (`ProjectileBodyGeometry`, `TorpedoTrailGeometry`, `ImpactGeometry`) in `voidcraft-adapter-fabric-client` | as stated | `WeaponTracerGeometry` |
 | Renderer: GL state, `Tesselator`, vanilla program | `voidcraft-adapter-fabric-client` | `WeaponBeamRenderer` |
 
-`VsClientShipTransforms` (in the `shield` package, for historical reasons) is the only place a
-Valkyrien Skies type is named on the client. It returns JOML values from
-`ClientShip.getRenderTransform()`, the frame-interpolated transform.
+A renderer asks `ClientShips.engine()` where a ship is drawn. The answer is a JOML value, the
+frame-interpolated transform, and `ClientShipEngine` names no Valkyrien Skies type. `VsClientShipEngine` is the one
+class of the client modules that names `voidcraft-adapter-vs-client`, where `VsClientShipTransforms` reads
+`ClientShip.getRenderTransform()`; `ClientShipBoundaryTest` fails the build when anything else does.
 
 `weapon_fire` is the one channel not derived after commit: `WeaponFireEvent` is emitted inside
 `WeaponSystem.resolveFire` straight after the raycast, before the `DamageRequest` is submitted, so its
@@ -214,7 +219,7 @@ Module placement follows ADR-0023 D3's split, and no new module edge or `permit`
 |---|---|
 | `voidcraft-model` | a shared detail-tier and priority vocabulary once two families need it; styles stay per family |
 | `voidcraft-client` | the pure budget logic (#170), the clock service's pure core, lifetime helpers, the palette service (#252) |
-| `voidcraft-adapter-vs-client` | the per-frame ship transform cache; `VsClientShipTransforms` moved to a neutral package |
+| `voidcraft-adapter-vs-client` | the per-frame ship transform cache, behind `ClientShipEngine` |
 | `voidcraft-adapter-fabric-client` | the orchestrator, frame context, passes, material registry, lifecycle composition, diagnostics |
 | `voidcraft-client` resources | `shaders/core/*`, effect textures |
 

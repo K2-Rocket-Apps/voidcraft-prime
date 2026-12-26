@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -31,8 +32,10 @@ import java.util.stream.Stream;
  *
  * <p>Honest limits, so nobody reads more into a green run than it earns: a
  * reference assembled at runtime from string fragments is invisible here, and so
- * is one that only exists in a resource this gate does not read. The ADR-0002
- * source scan covers reflection-by-string and mod metadata; the two gates are
+ * is one that only exists in a resource this gate does not read. A name the
+ * compiler could join is one string by now and is found, as is the first part of
+ * one that is finished at runtime, if that part already carries the refused
+ * prefix. The ADR-0002 source scan reads the resources; the two gates are
  * complementary and both run in CI.</p>
  */
 public final class BytecodeBoundaryCheck {
@@ -49,6 +52,7 @@ public final class BytecodeBoundaryCheck {
 
     private static final String ORIGIN_REFERENCE = "BYTECODE";
     private static final String ORIGIN_SIGNATURE = "BYTECODE_PUBLIC_SIGNATURE";
+    private static final String ORIGIN_CONSTANT = "BYTECODE_CONSTANT";
     private static final String ORIGIN_PACKAGE = "PACKAGE";
 
     private record ClassRoot(Path path, boolean testSource) {
@@ -118,12 +122,15 @@ public final class BytecodeBoundaryCheck {
                 }
 
                 for (String reference : parsed.referencedTypes()) {
-                    ModuleRules.Decision decision = rules.resolve(module, reference, classRoot.testSource());
+                    ModuleRules.Decision decision = rules.resolveFrom(module, parsed.binaryName(), reference,
+                            classRoot.testSource());
                     if (!decision.allowed()) {
                         violations.add(new Violation(parsed.binaryName(), decision.code(),
                                 module.id(), reference, ORIGIN_REFERENCE));
                     }
                 }
+
+                violations.addAll(analyseConstants(rules, module, parsed, classRoot.testSource()));
 
                 for (String exposed : parsed.exposedTypes()) {
                     ModuleRules.Decision decision = rules.resolveSignature(module, exposed);
@@ -139,6 +146,35 @@ public final class BytecodeBoundaryCheck {
                 .thenComparing(Violation::code)
                 .thenComparing(Violation::symbol)
                 .thenComparing(Violation::origin));
+        return violations;
+    }
+
+    /**
+     * Names held as text rather than as references: a string given to {@code Class.forName}, a mixin's target, an item
+     * id. A class that refers to a type also holds its name as text, so a name already reported as a reference is not
+     * reported again, and a class may always hold its own.
+     */
+    private static Set<Violation> analyseConstants(ModuleRules rules, ModuleRules.Module module, ClassFile parsed,
+                                                   boolean testSource) {
+        Set<Violation> violations = new LinkedHashSet<>();
+        String className = parsed.binaryName();
+        for (String constant : parsed.constants()) {
+            boolean refused = false;
+            for (String name : rules.namesIn(constant)) {
+                ModuleRules.Decision decision = rules.resolveFrom(module, className, name, testSource);
+                if (decision.allowed() || name.equals(className)) {
+                    continue;
+                }
+                refused = true;
+                if (!parsed.referencedTypes().contains(name)) {
+                    violations.add(new Violation(className, decision.code(), module.id(), name, ORIGIN_CONSTANT));
+                }
+            }
+            ModuleRules.Decision text = rules.resolveText(module, className, constant, testSource);
+            if (!refused && !text.allowed()) {
+                violations.add(new Violation(className, text.code(), module.id(), text.detail(), ORIGIN_CONSTANT));
+            }
+        }
         return violations;
     }
 

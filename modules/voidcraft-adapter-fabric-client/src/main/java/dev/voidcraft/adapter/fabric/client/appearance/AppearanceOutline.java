@@ -3,7 +3,7 @@ package dev.voidcraft.adapter.fabric.client.appearance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.voidcraft.adapter.fabric.appearance.AppearanceToolItem;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.model.appearance.AppearanceSelection;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.Optional;
@@ -92,10 +92,10 @@ public final class AppearanceOutline {
 
     private static void box(Level level, PoseStack poses, VertexConsumer lines, Vec3 camera, int minX, int minY,
             int minZ, int maxX, int maxY, int maxZ, int rgb, float alpha) {
-        Optional<Long> ship = VsClientShipTransforms.shipOwningPlacedBlock(level, new BlockPos(minX, minY, minZ));
+        Optional<Long> ship = ClientShips.engine().shipOwningPlacedBlock(level, new BlockPos(minX, minY, minZ));
         Matrix4d toCamera = new Matrix4d().translation(-camera.x, -camera.y, -camera.z);
         if (ship.isPresent()) {
-            Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(level, ship.get());
+            Optional<Matrix4dc> shipToWorld = ClientShips.engine().renderShipToWorld(level, ship.get());
             if (shipToWorld.isEmpty()) {
                 return;
             }

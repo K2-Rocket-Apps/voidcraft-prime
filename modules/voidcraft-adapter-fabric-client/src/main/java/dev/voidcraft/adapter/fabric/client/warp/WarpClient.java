@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.warp.WarpPalette;
@@ -9,7 +10,6 @@ import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -99,14 +99,14 @@ public final class WarpClient {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::forget));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(WarpClient::forget));
         // Before the level drags its entities: a player placed aboard a hull that teleported (a warp jump, a drop-out)
-        // is not dragged by the jump as well (VsClientDragGuard).
+        // is not dragged by the jump as well.
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             if (client.player != null) {
-                VsClientDragGuard.guard(client.player).ifPresent(ship -> LOGGER.info(
+                ClientShips.engine().releaseFromTeleportedShip(client.player).ifPresent(ship -> LOGGER.info(
                         "WARP-CLIENT drag guard: not dragged by ship {}'s teleport", ship));
                 if (DIAGNOSTICS && VISUALS.current().state() != Warp.State.IDLE
                         && client.player.tickCount % 20 == 0) {
-                    VsClientDragGuard.describe(client).forEach(line -> LOGGER.info("WARP-CLIENT {}", line));
+                    ClientShips.engine().describeShips(client).forEach(line -> LOGGER.info("WARP-CLIENT {}", line));
                 }
             }
         });

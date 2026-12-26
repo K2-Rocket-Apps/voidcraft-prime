@@ -12,6 +12,10 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
+**Engine note (2026-12-22).** Valkyrien Skies 2.4.11 is today's engine and players
+still need it. The owner has approved replacing it with Voidcraft's own ship engine.
+This module stays until Phase 8 of that work takes Valkyrien Skies out of the build.
+
 Issue #4 created the structure and its enforcement. Issue #7 populated it with
 the live Valkyrien Skies implementation of the Ship API, approved by
 [ADR-0007](../../docs/decisions/0007-ship-api-adapters-bridge-and-conformance.md):
@@ -65,5 +69,6 @@ callback has fired four times since the disable so that it is never a second con
 `VsDisabledDragQueue` finds the controller's block-change queue by shape on the live object and removes up to 32,768
 events or 2 ms of them a pass. It names no implementation class, but it does read an implementation object's private
 field, which ADR-0082 D6 records as a narrow exception to ADR-0001's prohibition. `module-rules.txt` carries one
-`permit` for the controller's class, for `VsCapitalDragRealControllerTest` (the real pinned controller, which is what
-holds the shape); the permit is module-wide, so that only a test uses it is held by review, not by the gate.
+`permit-test` line for the controller's class, for `VsCapitalDragRealControllerTest` (the real pinned controller,
+which is what holds the shape). It applies only under this module's own `src/test/` tree (Issue #390): a production
+class that names the controller fails both architecture gates.

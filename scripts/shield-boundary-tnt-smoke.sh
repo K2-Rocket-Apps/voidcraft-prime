@@ -408,8 +408,12 @@ PY
 )"
     observer "camera ${camera_x} ${camera_y} ${camera_z} ${twx} ${camera_target_y} ${twz}" \
         || { echo "stop"; return 0; }
-    sleep 2
-    observer "capture 01-dorsal-before-tnt" || { echo "stop"; return 0; }
+    # Taken by the observer once the ship is in the view and the client has nothing left to draw. Two seconds after the
+    # camera was placed, a slow CI client had drawn neither the ship nor most of the ground (runs 51012063687,
+    # 51904365605 and 51927788266), and the frame with the ripple was then compared with an almost empty one.
+    observer "capture-finished 01-dorsal-before-tnt ${twx} ${twy} ${twz}" || { echo "stop"; return 0; }
+    wait_for_client_line "SHIELD-BOUNDARY-OBSERVER CAPTURE 01-dorsal-before-tnt" 90 \
+        || { echo "stop"; return 0; }
 
     mark PRECHARGED
     echo "voidcraftdev inspect shield ${target}"
@@ -519,8 +523,16 @@ baseline_png="${client_dir}/screenshots/01-dorsal-before-tnt.png"
 impact_png="${client_dir}/screenshots/02-dorsal-external-tnt.png"
 test -s "${baseline_png}" || fail "the real client did not capture its DORSAL baseline"
 test -s "${impact_png}" || fail "the real client did not capture its external-TNT DORSAL frame"
-python3 scripts/shield-boundary-visual-assert.py "${baseline_png}" "${impact_png}" \
+# Kept before they are judged, so a run that fails on them uploads them too.
+mkdir -p "${visual_dir}"
+cp "${baseline_png}" "${visual_dir}/01-dorsal-before-tnt.png"
+cp "${impact_png}" "${visual_dir}/02-dorsal-external-tnt.png"
+grep 'SHIELD-BOUNDARY-OBSERVER' "${client_log}" > "${visual_dir}/client-observer.txt"
+# 200 px: the ripple and the blast's smoke stay inside it in every run looked at.
+python3 scripts/shield-boundary-visual-assert.py --still-beyond 200 "${baseline_png}" "${impact_png}" \
     || fail "the DORSAL field annulus did not change in the real client framebuffer"
+grep -qE 'SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt .*ship=true drawn=true changed=[0-9.]+$' \
+    "${client_log}" || fail "the real client never held a finished, still view of the ship before the TNT"
 # Both facts are read from the frame that was captured: the observer logs the live ripples and the number of
 # impact-disc draws since arming in the same client tick it grabs the framebuffer. The EFFECTS and RENDERED lines
 # that follow are read a command round trip (about a second, longer on the CI runner) later, after the ripple's
@@ -532,10 +544,6 @@ grep -qE 'SHIELD-BOUNDARY-OBSERVER LIVE-CAPTURE 02-dorsal-external-tnt after [0-
     || fail "the shield renderer did not draw the localized impact disc before the frame was captured (the capture timed out)"
 grep -qE 'SHIELD-BOUNDARY-OBSERVER RENDERED .*flareDraws=[1-9]' "${client_log}" \
     || fail "the shield renderer never completed a localized impact-disc draw"
-mkdir -p "${visual_dir}"
-cp "${baseline_png}" "${visual_dir}/01-dorsal-before-tnt.png"
-cp "${impact_png}" "${visual_dir}/02-dorsal-external-tnt.png"
-grep 'SHIELD-BOUNDARY-OBSERVER' "${client_log}" > "${visual_dir}/client-observer.txt"
 
 python3 - "${log_file}" "${summary_file}" <<'PY'
 import re

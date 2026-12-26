@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.sensor;
 
 import dev.voidcraft.adapter.fabric.sensor.TacticalPictureSend;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.contract.sensor.TacticalPictureProjection;
 import dev.voidcraft.domain.ship.ProximityQuery;
 import dev.voidcraft.domain.ship.ProximityVerdict;
@@ -44,7 +44,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class TacticalPictureReplicationHook {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final ViewscreenDisplayIndex displays;
     private final TacticalPictureCadence cadence = new TacticalPictureCadence();
     private final Map<ShipKey, Long> engineIds = new LinkedHashMap<>();
@@ -58,7 +58,7 @@ public final class TacticalPictureReplicationHook {
      * @param displays which screens each ship reported showing a picture
      */
     public TacticalPictureReplicationHook(
-            MinecraftServer server, VsShipAdapter ships, ViewscreenDisplayIndex displays) {
+            MinecraftServer server, ReplicatedShips ships, ViewscreenDisplayIndex displays) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.displays = Objects.requireNonNull(displays, "displays");

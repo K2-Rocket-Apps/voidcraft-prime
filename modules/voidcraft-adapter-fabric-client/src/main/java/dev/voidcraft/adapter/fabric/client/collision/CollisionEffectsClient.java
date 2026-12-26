@@ -4,8 +4,8 @@ import dev.voidcraft.adapter.fabric.client.audio.CollisionAudioClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.collision.CollisionEventNetworking;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.collision.CollisionEffectPlan;
 import dev.voidcraft.contract.collision.CollisionEventProjection;
 import dev.voidcraft.contract.collision.CollisionEventWire;
@@ -72,7 +72,7 @@ public final class CollisionEffectsClient {
         if (client.level == null) {
             return;
         }
-        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, event.engineId());
+        Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(client.level, event.engineId());
         if (transform.isEmpty()) {
             return;
         }

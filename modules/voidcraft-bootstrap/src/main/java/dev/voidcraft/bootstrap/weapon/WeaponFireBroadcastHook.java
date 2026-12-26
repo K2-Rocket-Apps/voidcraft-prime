@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.weapon;
 
 import dev.voidcraft.adapter.fabric.weapon.WeaponFireBroadcast;
 import dev.voidcraft.adapter.fabric.weapon.WeaponFirePacket;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.weapon.WeaponFireEffectHook;
 import dev.voidcraft.domain.weapon.WeaponFireEvent;
 import dev.voidcraft.model.fault.ShipResult;
@@ -25,13 +25,13 @@ import net.minecraft.server.MinecraftServer;
 public final class WeaponFireBroadcastHook implements WeaponFireEffectHook {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
 
     /**
      * @param server the running server, used to find the players near a shot
      * @param ships the adapter that owns the {@code ShipKey}-to-engine-id mapping and transforms
      */
-    public WeaponFireBroadcastHook(MinecraftServer server, VsShipAdapter ships) {
+    public WeaponFireBroadcastHook(MinecraftServer server, ReplicatedShips ships) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
     }
