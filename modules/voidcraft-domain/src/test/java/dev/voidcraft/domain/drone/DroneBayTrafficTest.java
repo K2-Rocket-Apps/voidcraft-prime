@@ -79,6 +79,34 @@ class DroneBayTrafficTest {
     }
 
     @Test
+    void anOutboundDroneFliesRoundABayInUseInsteadOfWaitingForItsPump() {
+        MechanicalBays doors = new MechanicalBays();
+        doors.pressureTicks = 1265;
+        DroneRig rig = returningFleet(doors, DroneState.HOLDING, false, true, 74);
+        DroneId outbound = DroneId.of(SHIP.ship(), 1);
+        rig.drones.command(SHIP.ship(), new DroneCommand.SetAuto(false));
+        DroneFleetSnapshot saved = rig.drones.snapshot(SHIP.ship()).orElseThrow();
+        // On the far side of the second bay, which has just taken its own drone in, with a plate for the near side.
+        rig.drones.install(new DroneFleetSnapshot(saved.ship(), saved.behavior(), saved.locker(),
+                saved.lockerCapacity(), saved.bays(), saved.drones().stream().map(drone -> drone.id().equals(outbound)
+                        ? new DroneSnapshot(drone.id(), drone.bay(), drone.grade(), drone.designation(), drone.state(),
+                                drone.health(), drone.battery(), new ModelPoint(.5, 41.5, -82.5),
+                                List.of(new RepairMaterial(PLATING, 1)), List.of(), false) : drone).toList(),
+                saved.nextActionSequence()));
+        var task = rig.destroy(PLATING, new BlockCell(14, 39, -83));
+        assertTrue(rig.drones.command(SHIP.ship(), new DroneCommand.AssignTask(outbound, task.id())).isEmpty());
+        for (int tick = 0; tick < 400 && rig.drones.repairsCompleted() == 0; tick++) {
+            rig.step();
+            assertSeparated(doors.units.get());
+        }
+        assertEquals(DroneState.DOCKING, rig.drones.drone(DroneId.of(SHIP.ship(), 2)).orElseThrow().state(),
+                "the bay is still busy with its own drone");
+        assertEquals(1, rig.drones.repairsCompleted(),
+                "thirty blocks round the shaft take 150 ticks, the pump 1,265: "
+                        + rig.drones.consoleReport(SHIP.ship()).orElseThrow().units());
+    }
+
+    @Test
     void anAirborneReturnerRecoversBeforeItsNeighbourStartsAnotherLongLaunch() {
         MechanicalBays doors = new MechanicalBays();
         doors.pressureTicks = 1403;
