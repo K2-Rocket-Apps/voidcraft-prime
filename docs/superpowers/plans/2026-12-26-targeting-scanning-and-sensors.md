@@ -38,7 +38,8 @@ m off the plating at her height, the same weapons cut over 100 blocks and struck
 is measured to the silhouette's plating at her height
 ([ADR-0095 Amendment 1](../../decisions/0095-standoffs-measured-hull-to-hull.md)). It uses knowledge the seat already
 holds, and changes no rule. Measured with ENGAGE ALL flown and nothing scripted: 0 blocks with the circle round the
-box, and 108 blocks with 3 components struck round the silhouette. Sections 3 to 8 stand as written for later
+box, and 27 blocks with 1 component struck round the silhouette. A narrower clearance came closer and cut more (108
+blocks), but gave her no look-ahead along the circle. Sections 3 to 8 stand as written for later
 phases, but any part that assumed 3.3 must be measured again before it is built.
 
 ## Summary

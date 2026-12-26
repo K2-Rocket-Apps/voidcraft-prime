@@ -188,10 +188,13 @@ ahead of three facing it squarely: the three fire, and the three worst-facing ar
 - **Decision.** When the Helm seat's contact holds `HULL_SILHOUETTE` (ADR-0134: the coarse 16-cell shell at
   `BETTER`, the fine 32-cell one at `DEEP`), its fix carries that silhouette as a `HullOutline` about the target's
   box (`NavFix.outline`, from `SilhouetteOutlines`). ORBIT's radius in a direction is then measured to the farthest
-  shell cell she would meet there: across her line within her own half-beam, and above or below it within her own
-  half-height, each plus the cell's half-size and 2 m. It reaches out to that cell's corner, then adds the standoff
-  and her own reach back (`AutopilotRun.outlineRadius`). A part she would pass beside, above or below is no reason
-  to stand off. With no silhouette the circle is D3's, round the box.
+  shell cell near her line, out to that cell's corner, plus the standoff and her own reach back
+  (`AutopilotRun.outlineRadius`). A cell counts when it lies above or below her line within her own half-height,
+  and across it within her own half-beam plus half the standoff. That half is her look-ahead along the circle, so
+  plating she would circle on into is stood off before she is beside it. Each test also allows the cell's corner,
+  since a cell turned with its hull reaches that far, and 2 m. A part she would pass well above, below or beside is
+  no reason to stand off. An outline with no cells is a failed scan, and the circle is the box's. With no
+  silhouette the circle is D3's, round the box.
 - **Rules kept.** The outline is what the seat was shown: the same shell Tactical's target glass draws, gated by
   the same knowledge field. A decoy wears its launcher's shell about its own box, as on the glass. A shell finished
   after the seat's last return is not used. No truth is read: the Helm still flies on the believed position, and
@@ -208,7 +211,13 @@ ahead of three facing it squarely: the three fire, and the three worst-facing ar
   - `SilhouetteStandoffSwitchTest`.
   - `CoscoDuelIntegrationTest.anUncrewedCoscoIsCutWhenTheCircleClearsHerPlatingRatherThanHerBox`
     (`./gradlew capitalScenarioTest`): ENGAGE ALL flown, nothing scripted. With the switch off: 0 blocks, 0
-    components. With it on: 108 cells damaged, 108 blocks removed, 3 components struck.
+    components. With it on: 27 cells damaged, 27 blocks removed, 1 component struck.
+  - How wide the strip is decides how close she comes, measured in the same duel (blocks removed / components
+    struck): the cell's half-size and no look-ahead, 108 / 3; the corner, 32 / 1; the corner and half the standoff
+    (as built), 27 / 1; the corner and the whole standoff, 0 / 0, since on the Cosco that clears nearly her whole
+    box again. The narrower strips came closer to the plating, so half the standoff was kept, trading hits for
+    clearance. The first version was the half-size one, and the independent review found it gave no look-ahead.
     `carriedWithinReachTheEndeavoursFireCutsHer` is Phase 0's control.
-- **Risk.** Collision is still only not aimed at. The band is her own half-height and half-beam plus a cell, so a
-  part narrower than a cell can still be closer than the standoff. The 60 m standoff is far larger than either.
+- **Risk.** Collision is still only not aimed at. Plating more than half the standoff beside her line is not stood
+  off until she turns towards it, so she can pass that close to it, and a part narrower than a cell can be missed
+  by a coarse shell.

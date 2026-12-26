@@ -116,10 +116,10 @@ class AutopilotStandoffTest {
         HullBox target = cosco(Rotation.IDENTITY).hull().orElseThrow();
         HullBox own = HullBox.of(at(new WorldPoint(0, 100, -400), Rotation.IDENTITY), new ModelPoint(0, 0, 0),
                 ENDEAVOUR);
-        // 120 m to port of her line: past her 14 m beam, the cell's corner and her 77 m standoff, so she passes
-        // it by.
+        // 120 m to port of her line: past her 14 m beam, the cell's corner and half her 77 m standoff, so she
+        // passes it by.
         HullOutline beside = new HullOutline(16.0, new double[] {120, 0, -200});
-        // 60 m to port: clear of her beam, but she would come within her standoff of it as she circles on.
+        // 60 m to port: clear of her beam, but within half her standoff of her line as she circles on.
         HullOutline ahead = new HullOutline(16.0, new double[] {60, 0, -200});
         // 15 m to port: in her way.
         HullOutline inLine = new HullOutline(16.0, new double[] {15, 0, -200});

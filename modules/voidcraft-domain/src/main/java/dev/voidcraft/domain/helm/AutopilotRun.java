@@ -401,10 +401,17 @@ final class AutopilotRun {
     static final double OUTLINE_MARGIN_METRES = 2.0;
 
     /**
+     * The share of the standoff a cell beside her line may lie within and still count: her look-ahead along the
+     * circle, so plating she would circle on into is stood off before she is beside it. Measured on the Cosco
+     * (ADR-0095 Amendment 1): the whole standoff clears nearly her whole box again, and half keeps her in reach.
+     */
+    static final double OUTLINE_LOOKAHEAD = 0.5;
+
+    /**
      * ADR-0095 Amendment 1: how far from a target's box centre, along a level direction, a circle at a given
      * height clears the plating the seat was shown (its outline). It is the farthest shell cell, out to its corner,
-     * that lies above or below her line within her own half-height, and across it within her own half-beam and the
-     * standoff (so plating she would circle on into counts before she is beside it). Each test allows the cell's
+     * that lies above or below her line within her own half-height, and across it within her own half-beam and half
+     * the standoff (so plating she would circle on into counts before she is beside it). Each test allows the cell's
      * corner, since a cell turned with its hull reaches that far, and {@value #OUTLINE_MARGIN_METRES} m. The
      * standoff and her own reach back are added. A cell she would pass above, below or well beside is no reason to
      * stand off; with none near her line the circle comes in to the standoff from the centre. An outline with no
@@ -429,7 +436,7 @@ final class AutopilotRun {
         double ownUp = own.map(box -> box.reach(new WorldVector(0.0, 1.0, 0.0))).orElse(0.0);
         double ownAcross = own.map(box -> box.reach(across)).orElse(0.0);
         double above = corner + ownUp + OUTLINE_MARGIN_METRES;
-        double beside = corner + ownAcross + standoffMetres + OUTLINE_MARGIN_METRES;
+        double beside = corner + ownAcross + OUTLINE_LOOKAHEAD * standoffMetres + OUTLINE_MARGIN_METRES;
         double rise = height - target.centre().y();
         double farthest = 0.0;
         for (int cell = 0; cell < outline.cells(); cell++) {
