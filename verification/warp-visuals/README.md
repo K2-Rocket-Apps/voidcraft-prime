@@ -43,13 +43,13 @@ evidence goes to `build/reports/warp-outside/<name>/`; whether the pictures are 
 `ground.py <name>` runs one real client under Xvfb (display `:85`) in a singleplayer world of hills, always the same
 seed, with [distant terrain](../../docs/distant-terrain.md) on. The two never share a frame: distant terrain is drawn
 over a planet's surface, and a ship can only go to warp in space. The run is about what one leaves behind for the other.
-An Endeavour over the hills has no route and is refused ARM for it (`NO_ROUTE`), is taken to space with
+An Endeavour among the hills has no route and is refused ARM for it (`NO_ROUTE`), is taken to space with
 `/voidcraftdev ship space` and charges; the player steps off while she does, and from then on the client's own numbers
 must say that nothing of the inside is drawn and nothing of it sounds. She goes, the player is back over the hills while
 the shot is still drawn, and the hills must look the same before and during her warp home. Then she jumps to Earth, and
 must come out of the door the server said three seconds before, though the planet moves 39 m every tick. At the end she
-stands over the hills again. `WarpGroundWitness.java.txt` makes the world, types the commands and says what is drawn and
-heard. The evidence goes to `build/reports/warp-ground/<name>/`.
+stands among the hills again. `WarpGroundWitness.java.txt` makes the world, types the commands and says what is drawn
+and heard. The evidence goes to `build/reports/warp-ground/<name>/`.
 
 It was run once, on 2026-12-26, and did not reach its end. Everything up to and with the jump to Earth passed but one
 check: the script expected ARM over the hills to be refused as `NOT_IN_SPACE`, and the drive asks for the route first.
@@ -58,7 +58,13 @@ and she came out 0.00 m from the door shown 60 ticks before. Then the server sto
 `Player not watching chunk that we thought they were`, from Valkyrien Skies 2.4.11. When a ship changes dimension, it
 first tells the players there of the parts of her within 128 m and then takes all of her back from them, and it throws
 if somebody had only a part. The player stood 137 m from her middle. A warp stays in one dimension and cannot meet this.
-The script now expects `NO_ROUTE` and has the player wait in space while she is put back; neither has been run since.
+
+That run has no picture of her with the hills. `ship spawn` lays a ship's pad on the ground, and the script looked up at
+a point 215 m high where she never was: `over-the-hills.png` is byte for byte the picture taken while she was away, and
+no check asked. So nobody has yet seen a ship drawn before distant terrain in this run, going or coming back.
+
+The script now expects `NO_ROUTE`, watches her where she stands, brings her back there while the player waits in space,
+and fails if she is not in both pictures (on the pictures of that run this check fails). It has not been run since.
 
 All these runs build their ships 40 km from the middle of Sol, so their servers run with `-Dvoidcraft.environment=off`:
 with its heat and radiation on, hull and crew burn there (ADR-0180).

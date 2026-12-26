@@ -6,14 +6,14 @@ Distant terrain is drawn only in a player's own world and only over a planet's s
 in space, so no frame ever holds both. What can go wrong is what one leaves behind for the other. One real client, in a
 singleplayer world of hills with distant terrain on, does this:
 
-  1. looks up at an Endeavour over the hills; she has no route there, and ARM is refused for that, by name
+  1. sees an Endeavour on her pad among the hills; she has no route there, and ARM is refused for that, by name
   2. rides her to space (/voidcraftdev ship space), where the distant terrain lets go of what it held
   3. steps off while she charges, and from then on may see and hear nothing of the warp but what is outside her
   4. watches her go, and is back over the hills while the shot is still being drawn in space
   5. sees the same hills, pixel for pixel or near it, before and during her warp home
   6. has her jump to a planet, with nobody aboard: the door those outside are shown three seconds before she comes is
      where she comes out of it, though the planet moves 40 m every tick (ADR-0181 D6)
-  7. looks up at her again, back over the hills
+  7. sees her again, back where she stood
 
 WarpGroundWitness makes the world, types the commands and says what is drawn and heard; SpaceVisualsWitness takes the
 pictures and says what WarpVisuals draws. PASS or FAIL per assertion. The renderer here is Mesa's software one, so
@@ -51,8 +51,8 @@ report = root / "build/reports/warp-ground" / options.name
 report.mkdir(parents=True)
 game, log = report / "client", report / "client.log"
 SOL, CENTAURI, EARTH = "voidcraft:sol", "voidcraft:centauri", "voidcraft:sol/earth"
-OVER = (0, 215, 0)  # where she is built, over the hills
-SEAT = "-75 150 -95 facing 0 205 0"  # where the ground is watched from, her over it
+BESIDE = (0, 215, 0)  # "ship spawn" lays her pad on the ground near this, whatever the height
+SEAT = "-75 150 -95 facing 0 205 0"  # where the ground is watched from until she stands: seat()
 started, lines = [], []
 sequence = 0
 client = None
@@ -222,6 +222,19 @@ def plan(ship, destination):
     wait("confirmed .*warp=REQUIRED", 45, command(f"voidcraftdev nav plan {ship} confirm {destination} fastest"))
 
 
+def seat(x, y, z):
+    """Where she and the hills behind her are both in view, with all of her within the 128 m a client is sent her."""
+    return f"{x - 50} {y + 65} {z - 50} facing {x} {y + 30} {z}"
+
+
+def apart(one, other):
+    """How many of a thousand pixels differ between two pictures by more than 16 of 255 in some colour."""
+    pair = [Image.open(game / "screenshots" / (name + ".png")).convert("RGB") for name in (one, other)]
+    red, green, blue = ImageChops.difference(*pair).split()
+    changed = ImageChops.lighter(ImageChops.lighter(red, green), blue).point(lambda value: 255 * (value > 16))
+    return ImageStat.Stat(changed).mean[0] / 255 * 1000
+
+
 def over_the_hills():
     command("gamemode spectator")
     command("execute in minecraft:overworld run tp @s " + SEAT)
@@ -242,6 +255,7 @@ def move(ship, where, timeout=60):
 
 
 def run():
+    global SEAT
     data = prepare()
     print("Launching", report, flush=True)
     start(data)
@@ -252,12 +266,15 @@ def run():
     visuals("hidegui on")
     over_the_hills()
     found = wait(r"spawned as ship#(\d+) at cell\((-?\d+), (-?\d+), (-?\d+)\)", 600,
-                 command("voidcraftdev ship spawn endeavour %d %d %d" % OVER))
+                 command("voidcraftdev ship spawn endeavour %d %d %d" % BESIDE))
     ship, x, y, z = map(int, found.groups())
+    SEAT = seat(x, y, z)
+    over_the_hills()
+    time.sleep(5)
 
     note("STEP over the hills")
     ok, seen = terrain("hills", True, 240)
-    check("distant terrain is drawn under her", ok, seen)
+    check("distant terrain is drawn round her", ok, seen)
     first = seen
     picture("over-the-hills")
     answer = order(ship, "arm")
@@ -347,21 +364,23 @@ def run():
     until(ship, "IDLE", 300)
     # Nobody may be near when she comes back to the hills. Valkyrien Skies 2.4.11 stops the server when a ship changes
     # dimension and somebody there has a part of her within 128 m and a part beyond it ("Player not watching chunk that
-    # we thought they were"), and SEAT is 137 m from her middle. So the player waits in space.
+    # we thought they were"): it did on 2026-12-26. So the player waits in space.
     command("voidcraftdev space go")
     time.sleep(8)
-    move(ship, "overworld %d %d %d %d" % (ship, *OVER))
+    move(ship, f"overworld {ship}")
     over_the_hills()
     time.sleep(10)
     ok, seen = terrain("home", True, 60)
-    check("she is back, and distant terrain still drawn under her", ok, seen)
+    check("she is back, and distant terrain still drawn round her", ok, seen)
     picture("back-over-the-hills")
 
-    shots = game / "screenshots"
-    pair = [Image.open(shots / (name + ".png")).convert("RGB")
-            for name in ("hills-while-she-is-away", "hills-while-she-warps-home")]
-    apart = max(ImageStat.Stat(ImageChops.difference(*pair)).mean)
-    check("the hills look the same while she warps in space", apart < 1, f"{apart:.3f} of 255 apart")
+    away = "hills-while-she-is-away"
+    same = apart(away, "hills-while-she-warps-home")
+    check("the hills look the same while she warps in space", same < 1, f"{same:.2f} of 1000 pixels")
+    for name in ("over-the-hills", "back-over-the-hills"):
+        seen = apart(away, name)
+        check(f"she is in the picture {name}", seen > 5,
+              f"{seen:.2f} of 1000 pixels are not the hills without her")
     text = log.read_text("utf-8", "replace")
     errors = sorted(set(re.findall(r"GLERROR (.*)", text)))
     check("no OpenGL error", not errors, errors[:5] or "")

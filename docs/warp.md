@@ -215,5 +215,5 @@ stay) and `-Dvoidcraft.warp.sky=plain` (the shader-pack version, without a pack)
   joined halfway. The same Gradle rule.
 - `python3 verification/warp-visuals/ground.py <name>` (Xvfb, one real client in its own world of hills): the warp beside
   [distant terrain](distant-terrain.md), which is only drawn over a planet's surface in a player's own world. A ship
-  over the hills is refused ARM, is taken to space, and warps away and home; the player steps off while she charges and
+  among the hills is refused ARM, is taken to space, and warps away and home; the player steps off while she charges and
   must see and hear nothing of the inside after it. The same Gradle rule.
