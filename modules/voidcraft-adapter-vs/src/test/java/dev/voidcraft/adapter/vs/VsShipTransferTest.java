@@ -36,7 +36,9 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -219,6 +221,123 @@ class VsShipTransferTest {
         assertTrue(failure.get() instanceof IllegalStateException);
     }
 
+    // The world stays live while she crosses: a door, a lamp or a crew member may change a block at any tick.
+
+    @Test
+    void aReportedBlockChangeIsFollowedWithoutWalkingTheHullAgain() {
+        Rig rig = new Rig(2_374, 12);
+        String before = rig.inspectAll().hullFingerprint();
+        int walked = rig.reads;
+        rig.set(new BlockCell(5, 0, 3), "minecraft:oak_door[open=true]");
+        Inspection after = rig.port.inspect(ID, rig.record.handle(), WorkBudget.cachedOnly(), new TickStamp(30));
+        assertEquals(Progress.READY, after.progress(), "one known change does not make her hull unknown");
+        assertFalse(before.equals(after.hullFingerprint()));
+        assertEquals(walked + 1, rig.reads, "only the changed cell is read again");
+        Rig fresh = new Rig(2_374, 12);
+        fresh.cells.put(new BlockCell(5, 0, 3), "minecraft:oak_door[open=true]");
+        assertEquals(fresh.inspectAll().hullFingerprint(), after.hullFingerprint(), "as a whole new survey reads her");
+        rig.set(new BlockCell(5, 0, 3), "");
+        assertEquals(2_373, rig.port.inspect(ID, rig.record.handle(), WorkBudget.cachedOnly(), new TickStamp(31))
+                .hullBlocks());
+    }
+
+    @Test
+    void changesDuringTheWalkAreInTheSurveyWhetherTheirCellWasReadYetOrNot() {
+        Rig rig = new Rig(PlanetTransfer.MAX_HULL_BLOCKS, PlanetTransfer.MAX_COLUMNS);
+        assertEquals(Progress.PENDING,
+                rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), TICK).progress());
+        rig.set(new BlockCell(7, 0, 0), "minecraft:white_carpet");
+        rig.set(new BlockCell(255, 1, 7), "minecraft:white_carpet");
+        rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), new TickStamp(11));
+        rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), new TickStamp(12));
+        Inspection done = rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), new TickStamp(13));
+        assertEquals(Progress.READY, done.progress(), "the walk goes on where it was");
+        Rig fresh = new Rig(PlanetTransfer.MAX_HULL_BLOCKS, PlanetTransfer.MAX_COLUMNS);
+        fresh.cells.put(new BlockCell(7, 0, 0), "minecraft:white_carpet");
+        fresh.cells.put(new BlockCell(255, 1, 7), "minecraft:white_carpet");
+        assertEquals(fresh.inspectAll().hullFingerprint(), done.hullFingerprint());
+    }
+
+    @Test
+    void aBlockChangedBetweenTheSurveyAndTheFenceDoesNotRefuseTheFence() {
+        Rig rig = new Rig(50, 1);
+        assertEquals(Progress.READY, rig.inspectAll().progress());
+        rig.set(new BlockCell(1, 0, 1), "minecraft:white_carpet");
+        ShipHandle before = rig.record.handle();
+        assertEquals(Progress.READY, rig.port.fence(ID, before, before.epoch(), false, TICK).progress());
+    }
+
+    @Test
+    void aBlockBuiltOnTopOfHerGrowsTheSurveyWithoutAnotherWalk() {
+        Rig rig = new Rig(50, 1);
+        assertEquals(50, rig.inspectAll().hullBlocks());
+        int walked = rig.reads;
+        rig.box = BlockRegion.between(new BlockCell(0, 0, 0), new BlockCell(15, 1, 7));
+        rig.set(new BlockCell(3, 1, 0), "minecraft:white_carpet");
+        Inspection grown = rig.port.inspect(ID, rig.record.handle(), WorkBudget.cachedOnly(), new TickStamp(30));
+        assertEquals(Progress.READY, grown.progress());
+        assertEquals(51, grown.hullBlocks());
+        assertEquals(rig.box, grown.extent().orElseThrow());
+        assertEquals(walked + 1, rig.reads);
+        ShipHandle before = rig.record.handle();
+        assertEquals(Progress.READY, rig.port.fence(ID, before, before.epoch(), false, TICK).progress());
+    }
+
+    @Test
+    void aChangeNobodyReportedStillInvalidatesTheSurveyAlsoWhenALaterOneIsReported() {
+        Rig rig = new Rig(50, 1);
+        assertEquals(Progress.READY, rig.inspectAll().progress());
+        rig.version++; // a write the hook did not see
+        rig.set(new BlockCell(1, 0, 1), "minecraft:white_carpet");
+        assertEquals(Progress.PENDING, rig.port.inspect(ID, rig.record.handle(), WorkBudget.cachedOnly(),
+                new TickStamp(30)).progress());
+    }
+
+    @Test
+    void theNativeMoveNeedsTheManifestOfTheHullAsSheIsNow() {
+        Rig rig = new Rig(50, 1);
+        Manifest old = rig.fence();
+        rig.set(new BlockCell(1, 0, 1), "minecraft:white_carpet");
+        assertEquals(Fault.CONFLICT, rig.port.moveOnce(new Invocation(old, rig.record.handle(), rig.motion(),
+                old.request().destination(), TICK.tick()), TICK).fault());
+        assertEquals(0, rig.nativeCalls);
+        Inspection now = rig.port.inspect(ID, rig.record.handle(), WorkBudget.cachedOnly(), TICK);
+        assertEquals(Progress.READY, now.progress(), "she is fenced and still known");
+        Manifest current = new Manifest(old.request(), old.requestFingerprint(), old.fenced(), now.hullBlocks(),
+                now.occupiedColumns(), now.hullFingerprint(), old.passengers(), old.checkpoints());
+        assertEquals(Fault.NONE, rig.port.moveOnce(new Invocation(current, rig.record.handle(), rig.motion(),
+                old.request().destination(), TICK.tick()), TICK).fault());
+        assertEquals(1, rig.nativeCalls);
+    }
+
+    @Test
+    void afterTheMoveHerHullIsWhatWasSurveyedAndChangedSinceButNeverWhatTheMoveItselfLost() {
+        Rig rig = new Rig(50, 1);
+        BlockCell lost = new BlockCell(2, 0, 0);
+        BlockCell lamp = new BlockCell(4, 0, 0);
+        Manifest manifest = rig.fence();
+        assertEquals("minecraft:stone", rig.port.hull(ID).map(hull -> hull.at(lost)).orElse("unknown"));
+        rig.duringMove = () -> rig.set(lost, "");
+        assertEquals(Fault.NONE, rig.port.moveOnce(new Invocation(manifest, rig.record.handle(), rig.motion(),
+                manifest.request().destination(), TICK.tick()), TICK).fault());
+        rig.set(lamp, "minecraft:redstone_lamp[lit=true]");
+        rig.port.inspect(ID, rig.record.handle(), WorkBudget.cachedOnly(), new TickStamp(11));
+        var hull = rig.port.hull(ID).orElseThrow();
+        assertEquals("minecraft:stone", hull.at(lost), "a block the engine lost is still looked for");
+        assertEquals("minecraft:redstone_lamp[lit=true]", hull.at(lamp));
+        assertEquals("", hull.at(new BlockCell(15, 0, 7)), "air inside the surveyed box");
+        assertEquals(null, hull.at(new BlockCell(0, 9, 0)), "nothing is known outside it");
+    }
+
+    @Test
+    void aRecoveryKnowsOnlyTheDurableManifest() {
+        Rig rig = new Rig(50, 1, false);
+        ShipHandle original = rig.record.handle();
+        assertEquals(Progress.READY, rig.port.fence(ID, original, new ShipEpoch(900), true, TICK).progress());
+        assertEquals(Progress.READY, rig.inspectAll().progress());
+        assertTrue(rig.port.hull(ID).isEmpty(), "what she held before the restart is in the journal, not here");
+    }
+
     static final class Rig implements VsShipTransfer.Host {
         final VsShipRecord record;
         final VsShipTransfer port = new VsShipTransfer(this);
@@ -226,6 +345,9 @@ class VsShipTransferTest {
         final int columns;
         int nativeColumns;
         final List<ShipLifecycleTransition> transitions = new ArrayList<>();
+        final Map<BlockCell, String> cells = new HashMap<>();
+        BlockRegion box;
+        Runnable duringMove = () -> { };
         int reads;
         int nativeCalls;
         int ticksInspected;
@@ -258,16 +380,23 @@ class VsShipTransferTest {
                     position, Rotation.ofAxisAngle(1, 2, 3, 0.8), scale),
                     new WorldVector(3, -4, 12), new WorldVector(0.1, 0.2, 0.3));
         }
+        /** One block change as the game reports it: written first, then counted and named. */
+        void set(BlockCell cell, String state) {
+            cells.put(cell, state);
+            version++;
+            port.cellChanged(record.key(), dimension, cell, version);
+        }
         @Override public VsShipRecord record(ShipKey key) { return record.key().equals(key) ? record : null; }
         @Override public VsShipTransfer.Sample sample(VsShipRecord ignored) {
             if (!available) { return null; }
-            return new VsShipTransfer.Sample(motion(), BlockRegion.between(new BlockCell(0, 0, 0),
+            return new VsShipTransfer.Sample(motion(), box != null ? box : BlockRegion.between(new BlockCell(0, 0, 0),
                     new BlockCell(columns * 16 - 1, (count - 1) / (columns * 128), 7)),
                     nativeColumns, version, binding, constraints);
         }
         @Override public String cell(DimensionKey world, BlockCell at) {
             reads++;
             if (!resident) { return null; }
+            if (cells.containsKey(at)) { return cells.get(at); }
             int index = at.x() + columns * 16 * (at.z() + 8 * at.y());
             return index < count ? cellState : "";
         }
@@ -276,6 +405,7 @@ class VsShipTransferTest {
         @Override public void release(VsShipRecord ignored) { }
         @Override public void move(VsShipRecord ignored, Motion destination) {
             nativeCalls++; movedTo = destination; dimension = destination.frame().dimension();
+            duringMove.run();
             if (throwAfterMove) { throw new IllegalStateException("native moved then threw"); }
         }
         Inspection inspectAll() {

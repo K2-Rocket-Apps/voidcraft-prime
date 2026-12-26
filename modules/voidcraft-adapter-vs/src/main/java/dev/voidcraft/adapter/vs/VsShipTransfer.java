@@ -96,6 +96,25 @@ final class VsShipTransfer implements ShipTransferPort {
                 new Usage(used, 0, 0), oversized ? Fault.CAPACITY : mismatch ? Fault.CONFLICT : Fault.NONE);
     }
 
+    /**
+     * One reported block change on a ship, after it was made. Called by the adapter for every successful block write
+     * on any ship; only the ship of the operation in hand matters here.
+     *
+     * @param key the ship
+     * @param dimension the dimension the block was changed in
+     * @param cell the changed cell
+     * @param structureVersion her structure version with this change counted
+     */
+    void cellChanged(ShipKey key, DimensionKey dimension, BlockCell cell, long structureVersion) {
+        requireOwner();
+    }
+
+    @Override
+    public Optional<Hull> hull(Id id) {
+        requireOwner();
+        return Optional.empty();
+    }
+
     @Override
     public Optional<ShipHandle> handleOf(ShipKey key) {
         requireOwner();

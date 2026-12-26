@@ -12,6 +12,7 @@ import dev.voidcraft.model.planet.PlanetTransfer.Fault;
 import dev.voidcraft.model.planet.PlanetTransfer.Id;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.thread.CalledIn;
@@ -39,6 +40,26 @@ public interface ShipTransferPort {
             Objects.requireNonNull(fault, "fault");
         }
     }
+
+    /** Her hull as one operation knows it: what was surveyed, followed through every block change reported since. */
+    @FunctionalInterface
+    interface Hull {
+        /** @return the cell's block state as text, empty for air, null for a cell outside the surveyed box */
+        String at(BlockCell cell);
+    }
+
+    /**
+     * What each of her cells should hold now. The world stays live while she crosses: a door, a lamp or a crew member
+     * can change a block at any tick, and every such change is reported to the adapter. A census that finds exactly
+     * this hull has found all of her. What the native move itself writes is never taken for such a change, so a block
+     * the move loses is still missed.
+     *
+     * @param request the operation
+     * @return empty until this run has surveyed her whole, and always for a recovery after a restart: that run knows
+     *     only the durable manifest
+     */
+    @CalledIn(TickPhase.P8_COMMIT)
+    Optional<Hull> hull(Id request);
 
     /** Counts resident hull cells incrementally. Never loads chunks; an unreadable cell remains pending. */
     @CalledIn(TickPhase.P8_COMMIT)
