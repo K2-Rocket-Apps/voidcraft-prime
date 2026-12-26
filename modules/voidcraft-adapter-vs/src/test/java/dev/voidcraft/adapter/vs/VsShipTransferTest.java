@@ -109,6 +109,37 @@ class VsShipTransferTest {
         assertEquals(0, rig.nativeCalls);
     }
 
+    /** A lamp on a redstone clock, a conduit that glows brighter and darker: something of hers always changes. */
+    @Test
+    void aLampThatNeverStopsFlippingDoesNotKeepHerFromBeingCounted() {
+        Rig rig = new Rig(PlanetTransfer.MAX_HULL_BLOCKS, PlanetTransfer.MAX_COLUMNS);
+        int ready = 0;
+        for (int tick = 1; tick <= 60; tick++) {
+            if (tick % 2 == 0 && !rig.held) { rig.version++; }
+            ready += rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), new TickStamp(tick)).progress()
+                    == Progress.READY ? 1 : 0;
+        }
+        assertTrue(ready > 40, "counted, and still counted while her destination loads: " + ready + " of 60 ticks");
+        assertEquals(Progress.READY, rig.port.fence(ID, rig.record.handle(), rig.record.handle().epoch(), false,
+                new TickStamp(61)).progress());
+    }
+
+    @Test
+    void nothingOfHersWaitsForOneChangeNorOnceSheIsLetGo() {
+        Rig rig = new Rig(PlanetTransfer.MAX_HULL_BLOCKS, PlanetTransfer.MAX_COLUMNS);
+        for (int tick = 1; tick <= 20; tick++) {
+            if (tick == 3) { rig.version++; }
+            rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), new TickStamp(tick));
+            assertFalse(rig.held, "a carpet laid on her deck, tick " + tick);
+        }
+        for (int tick = 21; tick <= 40; tick++) {
+            rig.version++;
+            rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), new TickStamp(tick));
+        }
+        rig.port.release(ID);
+        assertFalse(rig.held, "her crossing was refused");
+    }
+
     @Test
     void duplicateInspectionWithinOneTickCannotMultiplyTheCellBudget() {
         Rig rig = new Rig(PlanetTransfer.MAX_HULL_BLOCKS, PlanetTransfer.MAX_COLUMNS);
