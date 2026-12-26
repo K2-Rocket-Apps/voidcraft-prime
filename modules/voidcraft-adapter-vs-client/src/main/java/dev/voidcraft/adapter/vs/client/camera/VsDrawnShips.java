@@ -45,9 +45,14 @@ public final class VsDrawnShips {
         // A ship's blocks are stored in the level itself, at her shipyard cells, so one reader serves every ship.
         Function<BlockPos, VoxelShape> shapes = pos -> level.hasChunkAt(pos) ? level.getBlockState(pos)
                 .getVisualShape(level, pos, CollisionContext.empty()) : Shapes.empty();
-        for (ClientShip ship : ships.getLoadedShips()) {
+        visit(ships.getLoadedShips(), ValkyrienSkies.api().getDimensionId(level), shapes, visitor);
+    }
+
+    static void visit(Iterable<? extends ClientShip> ships, String dimension, Function<BlockPos, VoxelShape> shapes,
+            Visitor visitor) {
+        for (ClientShip ship : ships) {
             var box = ship.getShipAABB();
-            if (box == null || !ship.getChunkClaimDimension().equals(ValkyrienSkies.api().getDimensionId(level))) {
+            if (box == null || !ship.getChunkClaimDimension().equals(dimension)) {
                 continue;
             }
             if (!visitor.visit(ship.getRenderTransform().getShipToWorld(),
