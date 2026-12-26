@@ -152,6 +152,41 @@ class FlakProjectileTest {
         assertTrue(misses.isEmpty());
     }
 
+    /** Water lying on a hull is not the hull: a shell that passes over it is not near her. */
+    @Test
+    void waterOnAHullDoesNotFuseAShellThatPassesOverIt() {
+        flood();
+        // Standard: 2 m proximity. The path passes 1.8 m over the water and 3.8 m over the hull under it.
+        spawn(ProjectileTuning.flak(ComponentGrade.STANDARD, 200), new WorldPoint(95.0, 3.8, 0.5), 30, 0L);
+
+        assertTrue(tick(21L).isEmpty());
+        assertEquals(List.of(), bursts, "it flies on past her");
+    }
+
+    @Test
+    void waterOnAHullTakesNoneOfABurstOverIt() {
+        flood();
+        // Standard: radius 3, by the same path. The fuse runs out over the middle of her.
+        spawn(ProjectileTuning.flak(ComponentGrade.STANDARD, 36), new WorldPoint(95.0, 3.8, 0.5), 30, 0L);
+
+        List<?> submitted = tick(21L);
+
+        assertEquals(1, bursts.size());
+        assertEquals(FlakFuseTrigger.TIMED, bursts.get(0).trigger());
+        assertEquals(List.of(), bursts.get(0).hits(), "no hull of hers is within its burst");
+        assertTrue(submitted.isEmpty(), "so nothing is damaged");
+    }
+
+    /** The two upper layers of the hull are gone, and the hole is full of water. */
+    private void flood() {
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                world.place(new BlockCell(x, 0, z), new BlockTypeId("minecraft", "water"));
+                world.place(new BlockCell(x, 1, z), new BlockTypeId("minecraft", "water"));
+            }
+        }
+    }
+
     @Test
     void timedFuseBurstsExactlyAtItsDistanceAndAnEmptySkyIsAMiss() {
         spawn(ProjectileTuning.flak(ComponentGrade.LIGHT, 40), new WorldPoint(0, 0.5, 500.5), 0, 0L);

@@ -44,7 +44,12 @@ final class WeaponRaycastFixture implements ShipBlockPort {
     }
 
     void placeSolid(BlockCell cell) {
-        solidCells.put(cell, STONE);
+        place(cell, STONE);
+    }
+
+    /** Puts a block in a cell. As the Ship API does, the sample calls every block that is not air solid. */
+    void place(BlockCell cell, BlockTypeId type) {
+        solidCells.put(cell, type);
     }
 
     private final java.util.Set<BlockCell> unreadable = new java.util.HashSet<>();
