@@ -115,6 +115,15 @@ class SavedCrashTest {
         return filled(SavedCrashTest::space, SavedCrashTest::threeBars);
     }
 
+    /**
+     * A beam flies sideways into the end of a bar, a bit aside, and snaps there in step 12. Exactly in front of it the
+     * sides of their blocks would be in one plane, and rounding would say which of them touch.
+     */
+    private static void snaps(EngineRegion region) {
+        Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 33, 1, 2), at(-16.3, 0.2, -2.01, 80));
+        Small.add(region, TWO, BodyKind.FIXED, box(PLATE, 1, 1, 24), at(0, 0, 0, 0));
+    }
+
     /** A corner of armor goes through a beam and breaks it into pieces. */
     private static void corner(EngineRegion region) {
         corner(region, new WorldPoint(0.31, 0.17, -11.7), Turn.about(1, 2, 0.4, 40));
@@ -243,6 +252,8 @@ class SavedCrashTest {
                         List.of(0, 1, 4, 9, 20, 60)),
                 new Case("a corner through a beam that did not drive", space, SavedCrashTest::corner, protectedTwo,
                         protectedTwo, 80, List.of(3, 12)),
+                new Case("a beam that snaps", space, SavedCrashTest::snaps, none, none, 120,
+                        List.of(3, 9, 10, 11, 12, 30)),
                 new Case("a corner that breaks off crumbs", space, SavedCrashTest::crumbs, none, none, 80,
                         List.of(5, 9, 12)),
                 new Case("three in a row, with hooks", space, SavedCrashTest::threeBars, none, none, 160,
@@ -357,6 +368,8 @@ class SavedCrashTest {
     void theCasesAreAboutWhatTheySay() {
         assertTrue(after(named("a corner through a beam").region(), StepInput.NONE, 160).view().bodies().size() > 2,
                 "nothing broke off the beam");
+        assertTrue(told(Small.run(named("a beam that snaps").region(), StepInput.NONE, 20), Change.Split.class) > 0,
+                "the beam did not snap");
         EngineRegion soil = named("into soil under power").region();
         assertTrue(told(Small.run(soil, StepInput.NONE, 240), Change.GroundLost.class) > 0, "no ground broke");
         assertEquals(Activity.RESTING, after(named("a pile that goes to rest").region(), StepInput.NONE,
