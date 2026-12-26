@@ -79,7 +79,9 @@ class CrewCodecTest {
             // constants are written by name and no old file names them, so this is additive and only the pin moved.
             // ADR-0171 Amendment 5 appends Warp.Intent.EMERGENCY (carried by WarpPayload): written by name, and no
             // old file names it, so this is additive and only the pin moved.
-            "51aa23d81a2742f29df74eaa7b6b20fdf8a13e4311681f93ef9e2de69be74361";
+            // ADR-0181 appends AutopilotMode.INTERCEPT (carried by AutopilotPayload): written by name, and no old
+            // file names it, so this is additive and only the pin moved.
+            "1a820735450161c8e50a9a0a63cc58a2b72d0c8cd9d4dc270c736a83701f1de7";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

@@ -40,6 +40,11 @@ duplicate, never queued twice.
 
 ### D2. Route stages and orbital insertion
 
+> **Superseded in part by [ADR-0181](0181-physical-planetary-approach.md) (2026-12-23):** the insertion below no
+> longer exists. An accepted `ENTER_ORBIT` flies an interception on the INTERCEPT autopilot, and the transfer is
+> made only when the body's capture line reaches her, at her own pose. `LEAVE_ORBIT`, the surface leg and the
+> developer approach are unchanged.
+
 `ENTER_ORBIT` is valid from the body's space dimension within its **rendezvous range**: Chebyshev height above the
 face at most `max(100 km, 2R)` (290 km for Earth). A hull cannot match a body moving at orbital speed, so it is
 **inserted**: `PlanetInsertion.insert` takes ADR-0163's capture projection of her own motion at the move's tick and

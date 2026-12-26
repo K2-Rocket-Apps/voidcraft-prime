@@ -4,9 +4,9 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.transporter.TransporterCondition;
 import dev.voidcraft.adapter.fabric.transporter.TransporterEquipmentBlockEntity;
+import dev.voidcraft.adapter.fabric.transporter.TransporterIds;
 import dev.voidcraft.adapter.fabric.transporter.TransporterMachineBlock;
 import dev.voidcraft.adapter.fabric.transporter.TransporterMotion;
-import dev.voidcraft.adapter.fabric.transporter.TransporterRegistrations;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.TransporterLoopController;
@@ -84,9 +84,9 @@ public final class TransporterLoopClient {
                 || before == TransporterCondition.DAMAGED && now == TransporterCondition.OFFLINE);
     }
 
-    private static boolean isCore(Block block) {
-        return block == TransporterRegistrations.CORE_BLOCK || block == TransporterRegistrations.CORE_LIGHT_BLOCK
-                || block == TransporterRegistrations.CORE_CAPITAL_BLOCK;
+    /** @return whether a block is a transporter core of any class, which hums, scans and charges */
+    public static boolean isCore(Block block) {
+        return TransporterIds.isCore(block);
     }
 
     private static void tick(Minecraft client) {

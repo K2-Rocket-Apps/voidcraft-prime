@@ -8,7 +8,7 @@ import dev.voidcraft.domain.planet.PlanetTransferCoordinator;
 import dev.voidcraft.domain.planet.PlanetTransferPorts;
 import dev.voidcraft.domain.planet.PlanetTransforms;
 import dev.voidcraft.domain.planet.ArrivalClearance;
-import dev.voidcraft.domain.planet.PlanetInsertion;
+import dev.voidcraft.domain.planet.PlanetIntercept;
 import dev.voidcraft.domain.planet.PlanetTransitionDesk;
 import dev.voidcraft.domain.planet.PlanetTransitionRequests;
 import dev.voidcraft.domain.planet.PlanetTransitionValidator;
@@ -79,6 +79,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalLong;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -244,6 +246,88 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     }
 
     /**
+     * ADR-0181: what the planetary interception reads of the Helm and of space, supplied by the composition root. The
+     * runtime never moves a hull: it solves where she should fly, the Helm's INTERCEPT autopilot flies her there with
+     * her own thrusters, and the crossing is armed only when her own motion carries her over the capture line.
+     */
+    public interface Interception {
+        /** @return the acceleration her working, fed thrusters give her along her bow, m/s^2; empty when unknown */
+        OptionalDouble acceleration(ShipKey ship);
+
+        /** @return an upper bound on the body's centre speed through space, m/s; empty when unknown */
+        OptionalDouble speedBound(CelestialKey body);
+
+        /** @return whether her Helm is flying the INTERCEPT autopilot now */
+        boolean flying(ShipKey ship);
+
+        /** Ends her INTERCEPT autopilot, if it is still flying; anything else at the Helm is left alone. */
+        void release(ShipKey ship, TickStamp tick);
+
+        /** Re-engages INTERCEPT under the lease that engaged it, if that lease still holds the Helm. */
+        boolean resume(ShipKey ship, long tokenId, TickStamp tick);
+
+        static Interception none() {
+            return new Interception() {
+                @Override public OptionalDouble acceleration(ShipKey ship) { return OptionalDouble.empty(); }
+                @Override public OptionalDouble speedBound(CelestialKey body) { return OptionalDouble.empty(); }
+                @Override public boolean flying(ShipKey ship) { return false; }
+                @Override public void release(ShipKey ship, TickStamp tick) { }
+                @Override public boolean resume(ShipKey ship, long tokenId, TickStamp tick) { return false; }
+            };
+        }
+    }
+
+    /** One accepted orbit entry being flown (ADR-0181). Not durable: a restart ends it, and the Helm holds. */
+    private static final class Approach {
+        final ShipKey ship;
+        final PlanetBinding binding;
+        Ask ask;
+        final long number;
+        final long startedAt;
+        long tokenId;
+        PlanetIntercept.Plan plan;
+        Optional<WorldPoint> aim = Optional.empty();
+        /** The tick the aim's crossing was solved for: she passes the aim by then (ADR-0181). */
+        OptionalLong arriveBy = OptionalLong.empty();
+        long solvedAt = -1;
+        long feasibleAt;
+        OptionalLong crossing = OptionalLong.empty();
+        long seenAt;
+        boolean armed;
+        String lastLog = "";
+
+        Approach(ShipKey ship, PlanetBinding binding, Ask ask, long number, long tick, PlanetIntercept.Plan plan) {
+            this.ship = ship; this.binding = binding; this.ask = ask; this.number = number; this.startedAt = tick;
+            this.plan = plan; this.aim = plan.aim(); this.solvedAt = tick; this.feasibleAt = tick; this.seenAt = tick;
+            if (plan.aim().isPresent()) { this.arriveBy = OptionalLong.of(plan.interceptTick()); }
+        }
+    }
+
+    /** At most this many orbit entries are flown at once; a further one is refused QUEUE_FULL. */
+    static final int MAX_APPROACHES = 16;
+    /** Ticks between re-solves of one interception (staggered by ship). */
+    static final int SOLVE_EVERY_TICKS = 10;
+    /** The crossing is armed (the transfer begun) when her own motion carries her over the line within this. */
+    static final long ARM_LEAD_TICKS = 100;
+    /** The hull is fenced when the crossing is this close: from the fence she coasts on her own momentum. */
+    static final long FENCE_LEAD_TICKS = 12;
+    /** A fenced hull whose crossing is further off than this is let go, and the interception flown again. */
+    static final long READY_WAIT_TICKS = 60;
+    /** An armed hull that is no longer predicted to cross for this long is let go before the fence. */
+    static final int LOST_TICKS = 40;
+    /** How long an interception may have no solution because she has no thrust before it is refused INCAPABLE. */
+    static final long NO_THRUST_GRACE_TICKS = 200;
+    /** How long an interception may have no solution at all before it is refused. */
+    static final long NO_SOLUTION_GRACE_TICKS = 600;
+    /** How long her hull may be unreadable (unloaded, another fence) before the approach ends. */
+    static final long UNSEEN_GRACE_TICKS = 200;
+    /** Ships keep a margin from the space dimension's floor and ceiling when an aim point is put. */
+    private static final double BAND_MARGIN = 64;
+
+    private final Map<ShipKey, Approach> approaches = new LinkedHashMap<>();
+    private Interception interception = Interception.none();
+
+    /**
      * A crew member who logged out aboard the watched ship: her UUID, ship, deck position and the dimension she was
      * saved in. A transfer carries her in its roster without an entity; when she next joins in a dimension her ship has
      * left, she is placed aboard, never duplicated.
@@ -295,6 +379,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         boolean atMove;
         /** The crew asked to cancel; a cancel the coordinator made for a refusal is told as that refusal. */
         boolean userCancelled;
+        /** ADR-0181: the crossing of an orbit entry being flown; armed by her own motion, not by a request. */
+        boolean approach;
+        /** The crossing slipped before the move: the approach goes on and the interception is flown again. */
+        boolean rearm;
+        int lostTicks;
         Transfer(ShipKey ship, PlanetBinding binding, Direction direction, ShipHandle handle) {
             this.ship = ship; this.binding = binding; this.direction = direction; this.handle = handle;
         }
@@ -623,6 +712,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (transfer == null) {
             observeApproach(tick);
         }
+        tendApproaches(tick);
         if (transfer == null && !quarantined && journal.usable()) {
             startNext(tick);
         }
@@ -714,6 +804,33 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             }
         } else {
             releaseBackoff.put(done.ship, tick.tick() + RELEASE_BACKOFF_TICKS);
+        }
+        // Any approach of hers, not only the one this transfer was armed for: a capture begun some other way (the
+        // developer watch) that arrives must not leave an approach to be "abandoned" on the surface (found by review).
+        Approach flown = done.approach || outcome == PlanetTransfer.Outcome.DESTINATION
+                ? approaches.get(done.ship) : null;
+        if (flown != null && outcome != PlanetTransfer.Outcome.DESTINATION && done.rearm
+                && outcome != PlanetTransfer.Outcome.QUARANTINED) {
+            // ADR-0181: the crossing slipped before the native move (she was not where her momentum said she would be
+            // when the line came). Nothing moved; the interception goes on and the Helm flies it again.
+            flown.armed = false;
+            flown.crossing = OptionalLong.empty();
+            flown.solvedAt = -1;
+            if (!interception.resume(done.ship, flown.tokenId, tick)) {
+                // Nobody holds her Helm any more (the fence ended the lease), or the crew took the stick back: an
+                // entry nobody is flying is ended by name rather than left to drift until the cap.
+                endApproach(flown, Phase.REFUSED, Refusal.MISSED, "the crossing slipped (" + lastDiagnostic
+                        + ") and no one is flying the interception now; ask again from the Helm");
+                return;
+            }
+            interceptLog(flown, "crossing slipped (" + lastDiagnostic + "); flying the interception again");
+            publish(done.ship, done.passengers, approachProgress(flown, "the crossing slipped: " + lastDiagnostic));
+            return;
+        }
+        if (flown != null) {
+            approaches.remove(done.ship);
+            interception.release(done.ship, tick);
+            interceptLog(flown, "ended with the crossing " + outcome);
         }
         if (done.ask.isPresent()) {
             Phase phase;
@@ -807,6 +924,291 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
     }
 
+    // ------------------------------------------------------------------------------------------------------------
+    // ADR-0181: the physical planetary approach
+    // ------------------------------------------------------------------------------------------------------------
+
+    /** Supplied by the composition root: the Helm's capability and INTERCEPT control, and the bodies' speed bounds. */
+    public void useInterception(Interception interception) {
+        this.interception = Objects.requireNonNull(interception, "interception");
+    }
+
+    /**
+     * A bound body's capture radius in space (ADR-0181): the inscribed sphere of the rotating cube's capture line.
+     *
+     * @param body the body
+     * @return world metres, empty for a body bound to no surface world
+     */
+    public OptionalDouble captureRadiusOf(CelestialKey body) {
+        return bindings.bindings().stream().filter(b -> b.body().equals(body)).findFirst()
+                .map(b -> OptionalDouble.of(PlanetIntercept.captureRadius(b))).orElse(OptionalDouble.empty());
+    }
+
+    @Override
+    public boolean approaching(ShipKey ship) {
+        return approaches.containsKey(ship);
+    }
+
+    @Override
+    public void interceptEngaged(ShipKey ship, long tokenId, boolean engaged) {
+        Approach flown = approaches.get(ship);
+        if (flown == null) { return; }
+        if (engaged) { flown.tokenId = tokenId; }
+        interceptLog(flown, engaged ? "INTERCEPT autopilot engaged under lease " + tokenId
+                : "the press's lease does not fly her: the interception is flown by hand");
+    }
+
+    /**
+     * Where a ship's INTERCEPT autopilot flies her this tick: the aim point of the interception last solved for her,
+     * with the interception's cruise. Empty while she has no interception in hand; the autopilot then holds.
+     *
+     * @param ship the flying ship
+     * @return the aim
+     */
+    public Optional<dev.voidcraft.model.helm.InterceptAim> interceptAim(ShipKey ship) {
+        Approach flown = approaches.get(ship);
+        // Armed she still flies it: the fence takes the stick when it comes, and holding still for up to 100 ticks
+        // would brake her off the crossing she armed for.
+        if (flown == null || flown.aim.isEmpty()) { return Optional.empty(); }
+        return Optional.of(new dev.voidcraft.model.helm.InterceptAim(flown.aim.orElseThrow(),
+                PlanetIntercept.INTERCEPT_CRUISE_METRES_PER_SECOND, flown.arriveBy));
+    }
+
+    /** The interception a crew member's Helm reads, as last published. */
+    public Optional<PlanetTransition.Approach> approachOf(ShipKey ship) {
+        Approach flown = approaches.get(ship);
+        return flown == null ? Optional.empty() : Optional.of(telemetry(flown));
+    }
+
+    private static String point(WorldPoint p) {
+        return Math.round(p.x()) + "," + Math.round(p.y()) + "," + Math.round(p.z());
+    }
+
+    private PlanetIntercept.Track trackOf(PlanetBinding binding) {
+        CelestialKey key = binding.body();
+        OptionalDouble known = interception.speedBound(key);
+        double bound;
+        if (known.isPresent()) {
+            bound = known.getAsDouble();
+        } else {
+            // Without the analytic bound, a generous multiple of the body's speed now: a circular orbit's speed is
+            // constant, so only a parent's turning can make the vector sum larger, and never by more than twice.
+            bound = geometry.apply(key, now.tick()).map(g -> 2 * g.frame().linearVelocity().length() + 1).orElse(1e4);
+        }
+        return new PlanetIntercept.Track() {
+            @Override public Optional<BodyFrame> at(long tick) {
+                return geometry.apply(key, tick).map(PlanetGeometry::frame);
+            }
+            @Override public double speedBound() { return bound; }
+        };
+    }
+
+    private PlanetIntercept.Band band() {
+        Optional<ServerLevel> space = levelOf(SPACE);
+        if (space.isEmpty()) { return new PlanetIntercept.Band(-384 + BAND_MARGIN, 639 - BAND_MARGIN); }
+        ServerLevel level = space.orElseThrow();
+        return new PlanetIntercept.Band(level.getMinBuildHeight() + BAND_MARGIN,
+                level.getMaxBuildHeight() - BAND_MARGIN);
+    }
+
+    /** Solves her interception from her pose and velocity now, with her thrusters as the Helm reports them. */
+    private PlanetIntercept.Plan solve(ShipKey ship, PlanetBinding binding, WorldPoint at, WorldVector velocity,
+            long tick) {
+        double acceleration = interception.acceleration(ship).orElse(0);
+        return PlanetIntercept.solve(binding, trackOf(binding), at, velocity,
+                new PlanetIntercept.Capability(Math.max(0, acceleration),
+                        PlanetIntercept.INTERCEPT_CRUISE_METRES_PER_SECOND), band(), tick);
+    }
+
+    /** Ticks until her own motion (coasting) carries her over the body's capture line; zero once she is over it. */
+    private OptionalLong crossingTicks(PlanetBinding binding, Motion motion, long tick) {
+        if (!motion.frame().dimension().equals(SPACE)) { return OptionalLong.empty(); }
+        return PlanetIntercept.ticksToCapture(binding, trackOf(binding), motion.frame().worldAnchor(),
+                motion.linearVelocity(), tick, ARM_LEAD_TICKS * 4);
+    }
+
+    /** As above, for the hull of the crossing in flight, read from the transfer port (fenced or not). */
+    private OptionalLong crossingNow(Transfer t, TickStamp tick) {
+        var inspection = transfers.inspect(t.id, t.handle, WorkBudget.cachedOnly(), tick);
+        if (inspection.motion().isEmpty()) { return OptionalLong.empty(); }
+        return crossingTicks(t.binding, inspection.motion().orElseThrow(), tick.tick());
+    }
+
+    /**
+     * P8: every interception being flown, a bounded number (at most {@link #MAX_APPROACHES}). Each is re-solved every
+     * {@link #SOLVE_EVERY_TICKS} from her pose, her velocity and her thrusters now, so the plan follows the body and
+     * any damage she takes; her crossing is predicted every tick once it is near, and the transfer is armed only when
+     * her own motion will carry her over the capture line within {@link #ARM_LEAD_TICKS}.
+     */
+    private void tendApproaches(TickStamp tick) {
+        if (approaches.isEmpty()) { return; }
+        for (Approach flown : new ArrayList<>(approaches.values())) {
+            if (!approaches.containsKey(flown.ship)) { continue; }
+            if (flown.armed) {
+                if (transfer == null || !transfer.ship.equals(flown.ship)) { flown.armed = false; }
+                else { continue; }
+            }
+            tendApproach(flown, tick);
+        }
+    }
+
+    private void tendApproach(Approach flown, TickStamp tick) {
+        ShipKey ship = flown.ship;
+        if (hooks.destroyed().test(ship)) {
+            endApproach(flown, Phase.REFUSED, Refusal.SHIP_DESTROYED, "she was destroyed during the approach");
+            return;
+        }
+        Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+        Optional<dev.voidcraft.model.ship.ShipKinematics> motion = handle.filter(h -> ships.directory().stateOf(ship)
+                .value().filter(ShipLifecycleState.ACTIVE::equals).isPresent())
+                .flatMap(h -> ships.state().kinematicsOf(h).value());
+        if (motion.isEmpty()) {
+            if (tick.tick() - flown.seenAt > UNSEEN_GRACE_TICKS) {
+                endApproach(flown, Phase.REFUSED, Refusal.SHIP_NOT_ACTIVE, "her hull could not be read");
+            }
+            return;
+        }
+        flown.seenAt = tick.tick();
+        var k = motion.orElseThrow();
+        if (!k.frame().dimension().equals(SPACE)) {
+            endApproach(flown, Phase.REFUSED, Refusal.WRONG_DIMENSION, "she left space during the approach");
+            return;
+        }
+        WorldPoint at = k.frame().worldAnchor();
+        WorldVector velocity = k.linearVelocityMetresPerSecond();
+        boolean due = flown.solvedAt < 0 || tick.tick() - flown.solvedAt >= SOLVE_EVERY_TICKS
+                && Math.floorMod(tick.tick() + ship.value(), SOLVE_EVERY_TICKS) == 0;
+        if (due) {
+            flown.plan = solve(ship, flown.binding, at, velocity, tick.tick());
+            flown.solvedAt = tick.tick();
+            if (flown.plan.aim().isPresent()) {
+                flown.aim = flown.plan.aim();
+                flown.arriveBy = OptionalLong.of(flown.plan.interceptTick());
+            }
+            if (flown.plan.feasible()) { flown.feasibleAt = tick.tick(); }
+            LOGGER.info("PLANET-INTERCEPT ship={} body={} verdict={} boundaryM={} closingMps={} relativeMps={} "
+                    + "etaS={} accel={} aim={} flying={} at={} speedMps={} bodyAt={}", ship.value(),
+                    flown.binding.body().path(), flown.plan.verdict(), Math.round(flown.plan.distanceToBoundary()),
+                    Math.round(flown.plan.closing()), Math.round(flown.plan.relativeSpeed()),
+                    flown.plan.etaSeconds().isPresent() ? Math.round(flown.plan.etaSeconds().getAsDouble()) : -1,
+                    String.format(Locale.ROOT, "%.3f", flown.plan.planningAcceleration()),
+                    flown.aim.map(PlanetRuntime::point).orElse("none"), interception.flying(ship), point(at),
+                    String.format(Locale.ROOT, "%.1f", velocity.length()),
+                    geometry.apply(flown.binding.body(), tick.tick()).map(g -> point(g.frame().centre()))
+                            .orElse("none"));
+        }
+        // The crossing is predicted each tick only once it could be near: inside the distance the body and she can
+        // close within the arming lead, with a margin.
+        double near = (trackOf(flown.binding).speedBound() + velocity.length()) * ARM_LEAD_TICKS / 20.0 * 1.5;
+        flown.crossing = flown.plan.distanceToBoundary() <= near || flown.plan.verdict()
+                == PlanetIntercept.Verdict.CAPTURING
+                ? crossingTicks(flown.binding, new Motion(k.frame(), velocity, k.angularVelocityRadiansPerSecond()),
+                        tick.tick())
+                : OptionalLong.empty();
+        if (flown.crossing.isPresent() && flown.crossing.getAsLong() <= ARM_LEAD_TICKS) {
+            arm(flown, handle.orElseThrow(), tick);
+            if (flown.armed) { return; }
+        }
+        if (!flown.plan.feasible() && flown.crossing.isEmpty()) {
+            long without = tick.tick() - flown.feasibleAt;
+            if (flown.plan.verdict() == PlanetIntercept.Verdict.NO_THRUST && without > NO_THRUST_GRACE_TICKS) {
+                endApproach(flown, Phase.REFUSED, Refusal.INCAPABLE, String.format(Locale.ROOT,
+                        "her thrusters give %.3f m/s^2: she cannot fly the interception",
+                        flown.plan.planningAcceleration()));
+                return;
+            }
+            if (without > NO_SOLUTION_GRACE_TICKS) {
+                endApproach(flown, Phase.REFUSED, Refusal.MISSED, "no interception of " + bodyName(flown.binding)
+                        + " she can fly is left (" + flown.plan.verdict() + ")");
+                return;
+            }
+        }
+        if (tick.tick() - flown.startedAt > PlanetIntercept.HORIZON_TICKS + NO_SOLUTION_GRACE_TICKS) {
+            endApproach(flown, Phase.REFUSED, Refusal.MISSED, "she did not reach the capture line in "
+                    + (PlanetIntercept.HORIZON_TICKS + NO_SOLUTION_GRACE_TICKS) / 1200 + " minutes");
+            return;
+        }
+        if (Math.floorMod(tick.tick() + ship.value(), 10) == 0) {
+            publish(ship, List.of(), approachProgress(flown, statusLine(flown)));
+        }
+    }
+
+    /** Begins the crossing's transfer, when the slot is free; she keeps flying it until her hull is fenced. */
+    private void arm(Approach flown, ShipHandle handle, TickStamp tick) {
+        if (transfer != null || allocationToken != 0 || quarantined || !journal.usable() || haltRequested) { return; }
+        if (heldForCrew(flown.ship)) { return; }
+        if (!begin(handle, Direction.DESCEND, flown.binding)) { return; }
+        Ask ask = new Ask(handle, flown.ask.intent(), flown.ask.body(), flown.ask.target(), flown.ask.requester(),
+                flown.ask.key(), tick);
+        transfer.ask = Optional.of(ask);
+        transfer.number = flown.number;
+        transfer.approach = true;
+        flown.armed = true;
+        interceptLog(flown, "crossing armed: the capture line is " + flown.crossing.getAsLong() + " ticks off");
+        publish(flown.ship, List.of(), approachProgress(flown, "crossing the capture line"));
+    }
+
+    private void endApproach(Approach flown, Phase phase, Refusal refusal, String detail) {
+        approaches.remove(flown.ship);
+        interception.release(flown.ship, now);
+        interceptLog(flown, "ended " + phase + (refusal == Refusal.NONE ? "" : " " + refusal) + ": " + detail);
+        if (refusal != Refusal.NONE) { desk.amend(flown.ask.key(), Answer.refused(refusal, detail)); }
+        publish(flown.ship, List.of(), progress(flown.number, flown.ask, phase, refusal, 0, 0, 0, detail));
+        if (refusal != Refusal.NONE) { tellCrew(flown.ship, "Orbit entry abandoned: " + detail); }
+    }
+
+    private void interceptLog(Approach flown, String line) {
+        LOGGER.info("PLANET-INTERCEPT ship={} body={} request={} {}", flown.ship.value(), flown.binding.body().path(),
+                flown.number, line);
+        note("interception of " + bodyName(flown.binding) + " by ship " + flown.ship.value() + ": " + line);
+    }
+
+    private PlanetTransition.Approach telemetry(Approach flown) {
+        PlanetIntercept.Plan plan = flown.plan;
+        PlanetTransition.ApproachStatus status;
+        if (flown.armed || flown.crossing.isPresent() && flown.crossing.getAsLong() <= ARM_LEAD_TICKS) {
+            status = PlanetTransition.ApproachStatus.CAPTURE_IMMINENT;
+        } else if (!plan.feasible()) {
+            status = PlanetTransition.ApproachStatus.NO_SOLUTION;
+        } else if (!interception.flying(flown.ship)) {
+            status = PlanetTransition.ApproachStatus.MANUAL;
+        } else if (holdingForBody(flown)) {
+            status = PlanetTransition.ApproachStatus.HOLDING_FOR_BODY;
+        } else {
+            status = PlanetTransition.ApproachStatus.INTERCEPTING;
+        }
+        double eta = flown.crossing.isPresent() ? flown.crossing.getAsLong() / 20.0
+                : plan.etaSeconds().isPresent() ? plan.etaSeconds().getAsDouble() : -1;
+        double distance = Double.isFinite(plan.distanceToBoundary()) ? plan.distanceToBoundary() : 0;
+        return new PlanetTransition.Approach(status, distance, plan.closing(), plan.relativeSpeed(), eta,
+                plan.planningAcceleration());
+    }
+
+    /** She has reached her aim point and waits there for the body to sweep over her. */
+    private boolean holdingForBody(Approach flown) {
+        Optional<ShipFrame> frame = ships.directory().resolve(flown.ship).value()
+                .flatMap(h -> ships.state().frameOf(h).value());
+        return frame.isPresent() && flown.aim.isPresent()
+                && frame.orElseThrow().worldAnchor().distanceTo(flown.aim.orElseThrow()) < 64;
+    }
+
+    private String statusLine(Approach flown) {
+        return switch (telemetry(flown).status()) {
+            case INTERCEPTING -> "flying to meet " + bodyName(flown.binding);
+            case HOLDING_FOR_BODY -> "holding on " + bodyName(flown.binding) + "'s track for it to arrive";
+            case MANUAL -> "interception plotted: flying by hand";
+            case CAPTURE_IMMINENT -> "capture line ahead";
+            case NO_SOLUTION -> "no interception she can fly: " + flown.plan.verdict();
+        };
+    }
+
+    private PlanetTransition.Progress approachProgress(Approach flown, String detail) {
+        String bounded = detail.length() > PlanetTransition.Progress.MAX_DETAIL
+                ? detail.substring(0, PlanetTransition.Progress.MAX_DETAIL) : detail;
+        return new PlanetTransition.Progress(flown.number, flown.ask.body(), flown.ask.intent(), Phase.APPROACHING,
+                Refusal.NONE, 0, 0, 0, PlanetRegion.SPACE, bounded, Optional.of(telemetry(flown)));
+    }
+
     /** Inward (descending) lines are ADR-0163's; outward ones say the hull is climbing. */
     private static String regionLine(PlanetRegion from, PlanetRegion region) {
         boolean climbing = region.ordinal() < from.ordinal();
@@ -882,8 +1284,25 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
         Motion destination;
         SurfaceMotion relative;
+        Motion crossingPose = source;
+        PlanetGeometry crossingBody = body.orElseThrow();
+        if (t.approach) {
+            // ADR-0181: the arrival is checked where her own motion carries her over the line; the native move then
+            // places her from the pose she actually has at that tick.
+            OptionalLong ahead = crossingTicks(t.binding, source, tick.tick());
+            Optional<PlanetGeometry> then = ahead.isPresent()
+                    ? geometry.apply(t.binding.body(), tick.tick() + ahead.getAsLong()) : Optional.empty();
+            if (then.isPresent()) {
+                double seconds = ahead.getAsLong() / 20.0;
+                ShipFrame f = source.frame();
+                crossingPose = new Motion(new ShipFrame(f.dimension(), f.modelAnchor(),
+                        f.worldAnchor().plus(source.linearVelocity().scaled(seconds)), f.rotation(), f.scale()),
+                        source.linearVelocity(), source.angularVelocity());
+                crossingBody = then.orElseThrow();
+            }
+        }
         try {
-            Optional<Destination> found = destinationFor(t, source, body.orElseThrow(),
+            Optional<Destination> found = destinationFor(t, crossingPose, crossingBody,
                     inspection.extent().orElseThrow());
             if (found.isEmpty()) {
                 abandon("no clear arrival within " + ArrivalClearance.MAX_CANDIDATES + " candidates: "
@@ -956,11 +1375,10 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         SurfaceMotion relative;
         Motion destination;
         if (t.direction == Direction.DESCEND) {
-            relative = t.ask.isPresent()
-                    ? (t.atMove ? PlanetInsertion.insertAtMove(t.binding, body.frame(), source,
-                            t.ask.orElseThrow().target())
-                            : PlanetInsertion.insert(t.binding, body.frame(), source, t.ask.orElseThrow().target()))
-                    : PlanetTransforms.captureAssisted(t.binding, body.frame(), source, false);
+            // ADR-0181: she arrives exactly where and how she crossed: her own position projected through the body's
+            // frame at her actual height on the capture line, her attitude, and her own velocity (ADR-0163 D4's
+            // ASSISTED_PILOT). No insertion moves her anywhere she did not fly.
+            relative = PlanetTransforms.captureAssisted(t.binding, body.frame(), source, false);
             destination = new Motion(PlanetTransforms.surfaceFrame(t.binding, relative), relative.linearVelocity(),
                     relative.angularVelocity());
         } else {
@@ -1214,8 +1632,24 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (newChunks < 0) {
             return new Preparation(Progress.REFUSED, Optional.empty(), Usage.none(), Fault.CAPACITY);
         }
-        return new Preparation(censusChunksHeld(t) ? Progress.READY : Progress.PENDING,
-                Optional.of(manifest(t, request)), new Usage(cells, newChunks, t.tickets.size()), Fault.NONE);
+        boolean loaded = censusChunksHeld(t);
+        if (loaded && t.approach) {
+            // ADR-0181: the hull is not fenced (her systems detached) until the line is a moment away.
+            OptionalLong ahead = crossingNow(t, tick);
+            if (ahead.isEmpty()) {
+                if (++t.lostTicks > LOST_TICKS) {
+                    t.rearm = true;
+                    lastDiagnostic = "she is no longer on course to cross the capture line";
+                    return new Preparation(Progress.REFUSED, Optional.empty(), Usage.none(), Fault.CONFLICT);
+                }
+                loaded = false;
+            } else {
+                t.lostTicks = 0;
+                loaded = ahead.getAsLong() <= FENCE_LEAD_TICKS;
+            }
+        }
+        return new Preparation(loaded ? Progress.READY : Progress.PENDING, Optional.of(manifest(t, request)),
+                new Usage(cells, newChunks, t.tickets.size()), Fault.NONE);
     }
 
     private Manifest manifest(Transfer t, Request request) {
@@ -1352,8 +1786,19 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 return new Completion(id, handle, Progress.REFUSED, Usage.none(), Fault.CONFLICT);
             }
         }
-        return new Completion(id, handle, censusChunksHeld(transfer)
-                ? Progress.READY : Progress.PENDING, Usage.none(), Fault.NONE);
+        boolean loaded = censusChunksHeld(transfer);
+        if (loaded && transfer.approach) {
+            // ADR-0181: the native move is made only once her own motion has carried her across the capture line.
+            OptionalLong ahead = crossingNow(transfer, tick);
+            if (ahead.isEmpty() || ahead.getAsLong() > READY_WAIT_TICKS) {
+                transfer.rearm = true;
+                lastDiagnostic = ahead.isEmpty() ? "she coasted clear of the capture line"
+                        : "the capture line is " + ahead.getAsLong() + " ticks off";
+                return new Completion(id, handle, Progress.REFUSED, Usage.none(), Fault.CONFLICT);
+            }
+            loaded = ahead.getAsLong() == 0;
+        }
+        return new Completion(id, handle, loaded ? Progress.READY : Progress.PENDING, Usage.none(), Fault.NONE);
     }
 
     @Override
@@ -1974,15 +2419,51 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             return replay.orElseThrow();
         }
         Answer answer;
+        Approach flying = approaches.get(ask.ship().ship());
         if (ask.intent() == Intent.CANCEL) {
             answer = cancelFor(ask);
             desk.record(ask, answer);
+        } else if (flying != null && ask.intent() == Intent.ENTER_ORBIT) {
+            // ADR-0181: pressing ENTER ORBIT again while it is flown hands the stick back to the interception (the
+            // handler engages it under this press's lease); asking for another body while one is flown is BUSY.
+            if (flying.ask.body().equals(ask.body())) {
+                answer = new Answer(Refusal.NONE, false, 0, "interception resumed");
+                desk.recordUnqueued(ask, answer);
+                interceptLog(flying, "resumed by " + ask.requester());
+                publish(ask.ship().ship(), List.of(), approachProgress(flying, "interception resumed"));
+            } else {
+                answer = Answer.refused(Refusal.BUSY, "she is already flying an interception of "
+                        + bodyName(flying.binding));
+                desk.record(ask, answer);
+                publish(ask.ship().ship(), List.of(), progress(0, ask, Phase.REFUSED, answer.refusal(), 0, 0, 0,
+                        answer.detail()));
+            }
         } else {
-            PlanetTransitionValidator.Verdict verdict = PlanetTransitionValidator.validate(ask, facts(ask, true));
+            PlanetTransitionValidator.Facts facts = facts(ask, true);
+            PlanetTransitionValidator.Verdict verdict = PlanetTransitionValidator.validate(ask, facts);
+            if (verdict.accepted() && ask.intent() == Intent.ENTER_ORBIT && approaches.size() >= MAX_APPROACHES) {
+                verdict = new PlanetTransitionValidator.Verdict(Refusal.QUEUE_FULL,
+                        MAX_APPROACHES + " interceptions are already being flown");
+            }
+            ShipKey ship = ask.ship().ship();
+            if (verdict.accepted() && ask.intent() == Intent.ENTER_ORBIT) {
+                // ADR-0181: an orbit entry is flown. It takes no place in the transfer queue: only its crossing does,
+                // when her own motion carries her over the capture line.
+                answer = new Answer(Refusal.NONE, false, 0, "interception");
+                long number = desk.recordUnqueued(ask, answer);
+                PlanetBinding binding = facts.binding().orElseThrow();
+                Approach started = new Approach(ship, binding, ask, number, now.tick(),
+                        facts.intercept().orElseThrow());
+                approaches.put(ship, started);
+                interceptLog(started, "accepted for " + ask.requester() + ask.target().map(t -> "; the landing target "
+                        + t + " is not used: she arrives where she crosses the capture line (ADR-0181)").orElse(""));
+                publish(ship, List.of(), approachProgress(started, "interception plotted"));
+                remember(ask, answer);
+                return answer;
+            }
             answer = verdict.accepted() ? new Answer(Refusal.NONE, false, desk.size() + 1, "")
                     : Answer.refused(verdict.refusal(), verdict.detail());
             long number = desk.record(ask, answer);
-            ShipKey ship = ask.ship().ship();
             if (answer.accepted()) {
                 publish(ship, List.of(), progress(number, ask, Phase.QUEUED, Refusal.NONE, desk.position(ship), 0, 0,
                         "request accepted"));
@@ -2011,6 +2492,11 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
             publish(ship, List.of(), progress(queued.orElseThrow().number(), queued.orElseThrow().ask(),
                     Phase.CANCELLED, Refusal.NONE, 0, 0, 0, "withdrawn before it began"));
             return new Answer(Refusal.NONE, false, 0, "withdrawn");
+        }
+        Approach flown = approaches.get(ship);
+        if (flown != null && (transfer == null || !transfer.ship.equals(ship))) {
+            endApproach(flown, Phase.CANCELLED, Refusal.NONE, "interception cancelled by " + ask.requester());
+            return new Answer(Refusal.NONE, false, 0, "interception cancelled");
         }
         if (transfer == null || !transfer.ship.equals(ship)) {
             return Answer.refused(Refusal.NOTHING_TO_CANCEL, "");
@@ -2042,18 +2528,25 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         Optional<PlanetGeometry> body = geometry.apply(ask.body(), now.tick());
         boolean active = ships.directory().stateOf(ship).value().filter(ShipLifecycleState.ACTIVE::equals).isPresent();
         Optional<ShipHandle> current = ships.directory().resolve(ship).value();
-        boolean inHand = (fresh && desk.queued(ship)) || transfer != null && transfer.ship.equals(ship);
+        boolean inHand = (fresh && desk.queued(ship)) || transfer != null && transfer.ship.equals(ship)
+                || approaches.containsKey(ship);
         PlanetTransitionValidator.Location location = new PlanetTransitionValidator.Location.Elsewhere("unreadable");
         PlanetTransitionValidator.Crew crew = new PlanetTransitionValidator.Crew(0, 0);
         Optional<ShipFrame> frame = current.flatMap(h -> ships.state().frameOf(h).value());
+        Optional<PlanetIntercept.Plan> intercept = Optional.empty();
         if (frame.isPresent() && binding.isPresent()) {
             location = locate(ship, binding.orElseThrow(), body, frame.orElseThrow());
             crew = countAboard(current.orElseThrow(), frame.orElseThrow());
+            if (ask.intent() == Intent.ENTER_ORBIT && location instanceof PlanetTransitionValidator.Location.InSpace) {
+                intercept = current.flatMap(h -> ships.state().kinematicsOf(h).value())
+                        .map(k -> solve(ship, binding.orElseThrow(), k.frame().worldAnchor(),
+                                k.linearVelocityMetresPerSecond(), now.tick()));
+            }
         }
         boolean usable = journal.usable() && !quarantined && !haltRequested;
         return new PlanetTransitionValidator.Facts(usable, config.enabled(), body.isPresent(), binding, active,
                 current.map(h -> h.epoch().value()).orElse(-1L), inHand, hooks.destroyed().test(ship),
-                hooks.policy().apply(ship), location, crew, compatibility.blockers(ship), desk.size());
+                hooks.policy().apply(ship), location, crew, compatibility.blockers(ship), desk.size(), intercept);
     }
 
     /**
@@ -2073,20 +2566,17 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         if (frame.isEmpty()) { return Optional.empty(); }
         DimensionKey dimension = frame.orElseThrow().dimension();
         Optional<dev.voidcraft.model.celestial.CelestialKey> nearest = Optional.empty();
-        boolean nearestInRange = false;
         double best = Double.POSITIVE_INFINITY;
         for (PlanetBinding binding : bindings.bindings()) {
             if (binding.surface().equals(dimension)) { return Optional.of(binding.body()); }
             Optional<PlanetGeometry> body = geometry.apply(binding.body(), now.tick());
             if (body.isEmpty() || !dimension.equals(body.orElseThrow().frame().dimension())) { continue; }
-            double chart = PlanetInsertion.heightOf(binding, PlanetTransforms.bodyPoint(binding,
-                    body.orElseThrow().frame(), frame.orElseThrow().worldAnchor()));
-            if (!Double.isFinite(chart)) { continue; }
-            boolean inRange = chart <= PlanetInsertion.rendezvousHeight(binding);
-            double drawn = chart * PlanetTransforms.spaceScale(binding);
-            if (inRange && !nearestInRange || inRange == nearestInRange && drawn < best) {
+            // ADR-0181: as drawn in space, her distance to each body's capture line; the nearest is meant.
+            double drawn = PlanetIntercept.boundaryDistance(binding, body.orElseThrow().frame(),
+                    frame.orElseThrow().worldAnchor());
+            if (!Double.isFinite(drawn)) { continue; }
+            if (drawn < best) {
                 best = drawn;
-                nearestInRange = inRange;
                 nearest = Optional.of(binding.body());
             }
         }
@@ -2107,7 +2597,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
         if (body.isPresent() && frame.dimension().equals(body.orElseThrow().frame().dimension())) {
             WorldVector b = PlanetTransforms.bodyPoint(binding, body.orElseThrow().frame(), frame.worldAnchor());
-            return new PlanetTransitionValidator.Location.InSpace(PlanetInsertion.heightOf(binding, b));
+            return new PlanetTransitionValidator.Location.InSpace(PlanetApproach.faceHeight(binding, b));
         }
         return new PlanetTransitionValidator.Location.Elsewhere(frame.dimension().toString());
     }
@@ -2403,6 +2893,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                         ? words[1] : "").orElseThrow(() -> new IllegalArgumentException(
                         "usage: planet bind <luna|mars>")), tick);
                 case "park" -> park(words, tick);
+                case "ahead" -> ahead(words, tick);
                 case "approach" -> approach(words);
                 case "board" -> board(words);
                 case "cancel" -> cancel();
@@ -2411,6 +2902,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 case "compat" -> compat(words);
                 default -> List.of("usage: planet bind-earth | bind <luna|mars>"
                         + " | park <ship> <face> <u> <v> <height> [body=<earth|luna|mars>] | approach <ship>"
+                        + " | ahead <ship> <seconds> [<outside-metres>] [body=<earth|luna|mars>]"
                         + " | board <ship> <player> <dx> <dy> <dz>"
                         + " | request <ship> enter-orbit [<face> <u> <v>] [body=<earth|luna|mars>]"
                         + " | request <ship> leave-orbit | request <ship> cancel | compat <ship> | where <ship>"
@@ -2484,6 +2976,59 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
      * this tick. Earth moves about 0.78 km/s through the space dimension (ADR-0126 Amendment 1), faster than a hull
      * holds station under thrust; normal flight to that point is #41's approach controller, not this issue's.
      */
+    /**
+     * A rig placement (ADR-0181's live runs): sets a hull at rest where the body's centre will be {@code seconds} from
+     * now, then {@code outside} metres beyond its capture line sideways (horizontal, square to its velocity), at
+     * y 128 in space. A developer fixture move, like {@code park}; the body then comes to her and passes her by unless
+     * she flies the interception onto its track.
+     */
+    private List<String> ahead(String[] all, TickStamp tick) {
+        if (transfer != null) { throw new IllegalStateException("a transfer is in flight"); }
+        PlanetBinding binding = bindingNamed(all);
+        String[] words = withoutBody(all);
+        ShipKey ship = new ShipKey(Long.parseLong(words[1]));
+        double seconds = Double.parseDouble(words[2]);
+        double outside = words.length > 3 ? Double.parseDouble(words[3]) : 0;
+        ShipHandle handle = ships.directory().resolve(ship).value().orElseThrow(
+                () -> new IllegalStateException("no such ship"));
+        ShipFrame current = ships.state().frameOf(handle).value().orElseThrow(
+                () -> new IllegalStateException("ship has no readable pose"));
+        if (!current.dimension().equals(SPACE)) { throw new IllegalStateException("she is not in space"); }
+        if (!crewAboard(handle, current).isEmpty()) {
+            throw new IllegalStateException("crew are aboard ship " + ship.value() + "; move them off first");
+        }
+        long lead = Math.round(seconds * 20);
+        BodyFrame body = geometry.apply(binding.body(), tick.tick() + lead).orElseThrow(
+                () -> new IllegalStateException("the body has no pose")).frame();
+        WorldVector v = body.linearVelocity();
+        double across = Math.hypot(v.x(), v.z());
+        WorldVector side = across < 1e-6 ? new WorldVector(1, 0, 0) : new WorldVector(-v.z() / across, 0,
+                v.x() / across);
+        double radius = PlanetIntercept.captureRadius(binding);
+        WorldPoint centre = body.centre();
+        // Beyond the band the rotating cube sweeps as the body passes (out to about sqrt(2) times its inscribed radius
+        // sideways), then `outside` further: a hull left standing there is not taken. She must fly to be.
+        double high = radius;
+        PlanetIntercept.Track track = trackOf(binding);
+        for (int step = 0; step < 200; step++) {
+            WorldPoint probe = new WorldPoint(centre.x() + side.x() * high, 128.5, centre.z() + side.z() * high);
+            if (PlanetIntercept.ticksToCapture(binding, track, probe, WorldVector.ZERO, tick.tick(),
+                    lead + 2 * Math.round(radius / Math.max(1, v.length()) * 20)).isEmpty()) {
+                break;
+            }
+            high += 500;
+        }
+        high += outside;
+        WorldPoint spot = new WorldPoint(centre.x() + side.x() * high, 128.5, centre.z() + side.z() * high);
+        ShipFrame target = new ShipFrame(SPACE, current.modelAnchor(), spot, current.rotation(), current.scale());
+        ships.placeForFixture(handle, new Motion(target, WorldVector.ZERO, WorldVector.ZERO));
+        WorldPoint now = geometry.apply(binding.body(), tick.tick()).orElseThrow().frame().centre();
+        return List.of("ahead: ship " + ship.value() + " set at " + point(spot) + ", " + Math.round(outside)
+                + " m outside " + binding.body().path() + "'s capture line (" + Math.round(high)
+                + " m from its centre, inscribed radius " + Math.round(radius) + " m) where it will be in "
+                + Math.round(seconds) + " s; body now at " + point(now) + " moving " + Math.round(v.length()) + " m/s");
+    }
+
     private List<String> park(String[] all, TickStamp tick) {
         if (transfer != null) { throw new IllegalStateException("a transfer is in flight"); }
         PlanetBinding binding = bindingNamed(all);
@@ -2669,6 +3214,17 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         for (PlanetTransitionDesk.Entry entry : desk.entries()) {
             out.add("  queued #" + entry.number() + " " + entry.ask().intent().word() + " ship "
                     + entry.ask().ship().ship().value() + " by " + entry.ask().requester());
+        }
+        out.add("approaches " + approaches.size() + " of " + MAX_APPROACHES);
+        for (Approach flown : approaches.values()) {
+            String eta = flown.plan.etaSeconds().isPresent()
+                    ? Math.round(flown.plan.etaSeconds().getAsDouble()) + " s" : "-";
+            String crossing = flown.crossing.isPresent() ? flown.crossing.getAsLong() + " ticks" : "-";
+            out.add("  approach #" + flown.number + " ship " + flown.ship.value() + " " + bodyName(flown.binding)
+                    + " " + statusLine(flown) + (flown.armed ? ", armed" : "") + ": " + flown.plan.verdict()
+                    + " boundary " + Math.round(flown.plan.distanceToBoundary()) + " m, closing "
+                    + Math.round(flown.plan.closing()) + " m/s, relative " + Math.round(flown.plan.relativeSpeed())
+                    + " m/s, eta " + eta + ", crossing " + crossing);
         }
         for (String answer : answers) { out.add("  " + answer); }
         for (String event : events) { out.add("  " + event); }

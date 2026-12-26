@@ -391,6 +391,33 @@ class CompartmentAtmosphereSystemTest {
         assertEquals(pressure(A), pressure(C), 1e-6, "splitting a room leaves both at one pressure");
     }
 
+    /**
+     * The topology of one version can be published twice: by the job that rebuilt it, and then by the engine that
+     * was still catching up, which may have numbered a room the job had not seen differently.
+     */
+    @Test
+    @DisplayName("rooms that are numbered afresh at the same version keep their own air")
+    void roomsNumberedAfreshAtTheSameVersionKeepTheirAir() {
+        topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, 1L)
+                .room(A, 4, cell(0), cell(1))
+                .room(B, 40, cell(10), cell(11))
+                .link(ConnectionKind.DOOR, false, 1, A, B)
+                .build());
+        solve();
+        double small = moles(A);
+        double large = moles(B);
+
+        topology.publish(SHIP, new AtmosphereTopologyStub.Builder(SHIP, 1L)
+                .room(B, 4, cell(0), cell(1))
+                .room(C, 40, cell(10), cell(11))
+                .link(ConnectionKind.DOOR, false, 1, B, C)
+                .build());
+        AtmosphereShipView view = solve();
+        assertEquals(small, moles(B), 1e-9, "the small room's air stayed in it");
+        assertEquals(large, moles(C), 1e-9, "and the large room's in it");
+        assertEquals(0.0, view.vacuumLossMoles(), 1e-12);
+    }
+
     @Test
     @DisplayName("a room that ceases to exist has its gas vented rather than silently dropped")
     void deletedCompartmentsVentTheirGas() {

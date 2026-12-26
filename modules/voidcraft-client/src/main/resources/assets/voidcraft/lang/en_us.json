@@ -228,6 +228,7 @@
   "voidcraft.helm.autopilot.mode.follow": "FOLLOW",
   "voidcraft.helm.autopilot.mode.cruise": "CRUISE",
   "voidcraft.helm.autopilot.mode.orbit": "ORBIT",
+  "voidcraft.helm.autopilot.mode.intercept": "INTERCEPT",
   "voidcraft.helm.autopilot.status.off": "OFF",
   "voidcraft.helm.autopilot.status.holding": "HOLDING",
   "voidcraft.helm.autopilot.status.en_route": "EN ROUTE",
