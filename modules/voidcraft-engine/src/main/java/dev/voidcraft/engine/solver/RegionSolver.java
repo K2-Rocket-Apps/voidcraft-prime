@@ -604,8 +604,8 @@ public final class RegionSolver {
             more = false;
             for (Start held : starts) {
                 for (Start other : starts) {
-                    if (held.why == HeldReason.GROUND_UNKNOWN && !other.held && !other.idle && other.reach.meets(held.reach)
-                            && touches(other, held, cells)) {
+                    if (held.why == HeldReason.GROUND_UNKNOWN && !other.held && !other.idle
+                            && other.reach.meets(held.reach) && touches(other, held, cells)) {
                         hold(starts, other.crash);
                         more = true;
                     }
@@ -916,7 +916,7 @@ public final class RegionSolver {
             for (GroupStep group : groups) {
                 work += group.work();
                 blocks += group.blocks();
-                changed |= !group.told().isEmpty();
+                changed |= !group.told().isEmpty() && !group.hangs();
                 for (Breakup.Piece piece : group.pieces()) {
                     after.add(piece.body.id());
                     left.put(piece.body.id(), left.get(piece.parent.body.id()));

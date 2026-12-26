@@ -257,8 +257,11 @@ wreck is however late it swerves. For ground and bodies that are not stepped eit
 second, and at once when somebody comes to rest, when a body is added or changed, and when the ground is changed.
 
 **Hooked bodies.** Two hulls whose hooks hold never come apart. When no block of them moves faster than 1 cm/s against
-the rest, they coast as one body round their common centre, and wake together. Hooks that still tear are not over: two
-small hulls that turned fast tore for up to eight minutes before they parted, and were stepped all that time.
+the rest, they coast as one body round their common centre, and wake together. A body that turns round another is half a
+step behind at the end of a step, and that much more is allowed (`Coasts.together`). Two that turn as one lose a little
+speed at their hooks in every step that is taken, which wears blocks, but their crash still counts as over
+(`GroupStep.hangs`). So while somebody is near them, and they are stepped, hooks that hold two hulls turning fast wear
+out in minutes; while they coast, nothing wears.
 
 ## Overlap that no motion caused
 

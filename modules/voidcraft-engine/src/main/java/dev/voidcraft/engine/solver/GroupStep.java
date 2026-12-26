@@ -348,6 +348,16 @@ final class GroupStep {
         return changes;
     }
 
+    /**
+     * Whether its bodies only hang on each other in space and move as one now. When they turn, every step takes a
+     * little speed from them at their hooks, and that wears blocks. It does not take them apart.
+     */
+    boolean hangs() {
+        return breakup.pieces.isEmpty() && changes.stream().allMatch(change -> change instanceof Change.CellDamaged)
+                && movers.stream().noneMatch(mover -> mover.still || mover.gone)
+                && Coasts.together(movers.stream().map(mover -> mover.body).toList()).isPresent();
+    }
+
     /** Finds the blocks that are in each other where the bodies are now. */
     private void look() {
         for (Mover mover : movers) {

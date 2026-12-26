@@ -82,7 +82,11 @@ final class Coasts {
         for (EngineBody body : bodies) {
             WorldVector velocity = speed.plus(spin.cross(centre(body).minus(middle)));
             BodyMotion now = body.motion();
-            if (velocity.minus(now.velocity()).length() + spin.minus(now.spin()).length() * radius(body) > AS_ONE) {
+            // The speeds are those of the middle of the last step. One that turns has turned on for half a step since.
+            double behind = 0.5 * RegionConfig.STEP * spin.dot(spin)
+                    * (centre(body).minus(middle).length() + radius(body));
+            if (velocity.minus(now.velocity()).length() + spin.minus(now.spin()).length() * radius(body)
+                    > AS_ONE + behind) {
                 return Optional.empty();
             }
             coasts.add(new Coast(new BodyMotion(now.pivot(), now.rotation(), velocity, spin), middle, speed, 0, LOOK));
