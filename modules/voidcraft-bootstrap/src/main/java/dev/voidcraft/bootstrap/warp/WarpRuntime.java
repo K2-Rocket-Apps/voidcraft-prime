@@ -1107,9 +1107,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             point = Optional.of(new WorldPoint(fallback.x(), CORRIDOR_Y, fallback.z()));
         }
         Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
-        Rotation heading = headingAlong(ship.ship(), leg).orElse(frame.get().rotation());
-        WorldPoint clear = clearArrival(ship.ship(), frame.get(), extent, point.get(), heading, leg);
-        WorldVector velocity = direction(ship.ship(), leg).map(d -> new WorldVector(d.x() * speedFor(move),
+        Optional<WorldVector> along = direction(ship.ship(), leg);
+        Rotation heading = along.map(WarpRuntime::heading).orElse(frame.get().rotation());
+        WorldPoint clear = clearArrival(ship.ship(), frame.get(), extent, point.get(), heading, along);
+        WorldVector velocity = along.map(d -> new WorldVector(d.x() * speedFor(move),
                 d.y() * speedFor(move), d.z() * speedFor(move))).orElse(WorldVector.ZERO);
         Motion target = new Motion(new ShipFrame(frame.get().dimension(), frame.get().modelAnchor(), clear, heading,
                 frame.get().scale()), velocity, WorldVector.ZERO);
@@ -2332,11 +2333,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (opening.seen.isEmpty() || placed && !opening.placed) {
             opening.placed = placed;
             WarpLeg leg = record.leg().orElseThrow();
-            Rotation heading = headingAlong(ship.ship(), leg).orElse(opening.frame.rotation());
+            Optional<WarpLanePoints.Out> out = lanes((lanes, now) -> lanes.comingOut(leg, left(ship.ship()), now,
+                    WarpMachine.ticksLeft(record, clock)));
+            Optional<WorldVector> along = out.flatMap(WarpLanePoints.Out::along);
+            Rotation heading = along.map(WarpRuntime::heading).orElse(opening.frame.rotation());
             Optional<WorldPoint> point = placed ? journal.target()
-                    : lanePoint(ship.ship(), leg, 1000, true, WarpMachine.ticksLeft(record, clock))
-                            .map(at -> clearArrival(ship.ship(), opening.frame,
-                                    ships.blocks().extentOf(ship).value(), at, heading, leg));
+                    : out.map(o -> clearArrival(ship.ship(), opening.frame, ships.blocks().extentOf(ship).value(),
+                            o.point(), heading, along));
             opening.seen = point.map(at -> seen(ship, new ShipFrame(opening.frame.dimension(),
                     opening.frame.modelAnchor(), at, heading, opening.frame.scale()), WorldVector.ZERO));
         }
@@ -2579,57 +2582,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return sources.navigation().get().flatMap(nav -> nav.space().worldPositionOf(system, nav.tick()));
     }
 
-    /** The world point a leg starts from: for an in-system jump, where she left normal space when that is known. */
-    private Optional<WorldPoint> startOf(ShipKey ship, WarpLeg leg) {
-        if (leg.inSystem() && departedFrom.containsKey(ship)) {
-            return Optional.of(departedFrom.get(ship));
-        }
-        return systemPoint(leg.from());
+    /** What a leg's points and directions are worked out with now; empty while there is no navigation. */
+    private <T> Optional<T> lanes(java.util.function.BiFunction<WarpLanePoints, Long, Optional<T>> ask) {
+        return sources.navigation().get().flatMap(nav -> ask.apply(new WarpLanePoints(nav, captureRadius,
+                config.arrivalStandoffMetres()), nav.tick()));
     }
 
-    /**
-     * The world point a leg ends at: the far star's root for a lane, and for an in-system jump to a body, the point
-     * just ahead of it on its orbit ({@link #systemArrival}); a jump back to a system's root ends at its root.
-     */
-    private Optional<WorldPoint> endOf(ShipKey ship, WarpLeg leg) {
-        return endOf(ship, leg, 0);
-    }
-
-    /** The same, {@code ahead} ticks from now: a planet does not wait for whoever is on her way to it. */
-    private Optional<WorldPoint> endOf(ShipKey ship, WarpLeg leg, long ahead) {
-        if (!leg.inSystem()) {
-            return systemPoint(leg.to());
-        }
-        Optional<NavigationService> nav = sources.navigation().get();
-        if (nav.isEmpty()) {
-            return Optional.empty();
-        }
-        Optional<dev.voidcraft.model.navigation.Destination> body = nav.get().catalog().destination(leg.to())
-                .filter(d -> d.tier() == dev.voidcraft.model.navigation.DestinationTier.BODY);
-        Optional<WorldPoint> now = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + ahead);
-        if (body.isEmpty() || now.isEmpty()) {
-            return now;
-        }
-        Optional<WorldPoint> later = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + ahead + 20);
-        double distance = SYSTEM_ARRIVAL_SHARE * body.get().arrivalRadiusMetres();
-        java.util.OptionalDouble capture = captureRadius.apply(leg.to());
-        double speed = later.map(l -> Math.hypot(l.x() - now.get().x(), l.z() - now.get().z())).orElse(0.0);
-        if (capture.isPresent()) {
-            // ADR-0181: outside the capture line, on the body's own predicted track, so it sweeps over her. The line
-            // is a turning cube whose corners stand sqrt(3) times its inscribed radius from the centre: beyond them
-            // she cannot drop out already inside it, whichever way the body has turned (found by review).
-            distance = captureDropDistance(distance, capture.getAsDouble(), speed);
-            if (speed > 1e-3) {
-                long lead = Math.round(distance / speed * 20);
-                Optional<WorldPoint> onTrack = nav.get().space()
-                        .worldPositionOf(leg.to(), nav.get().tick() + ahead + lead);
-                if (onTrack.isPresent()) {
-                    return Optional.of(new WorldPoint(onTrack.get().x(), CORRIDOR_Y, onTrack.get().z()));
-                }
-            }
-        }
-        return Optional.of(systemArrival(now.get(), later.orElse(now.get()),
-                startOf(ship, leg).orElse(now.get()), distance));
+    /** Where she left normal space, when this run knows. */
+    private Optional<WorldPoint> left(ShipKey ship) {
+        return Optional.ofNullable(departedFrom.get(ship));
     }
 
     /**
@@ -2680,61 +2641,29 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     private Optional<WorldVector> direction(ShipKey ship, WarpLeg leg) {
-        Optional<WorldPoint> from = startOf(ship, leg);
-        Optional<WorldPoint> to = leg.inSystem() ? endOf(ship, leg) : systemPoint(leg.to());
-        if (from.isEmpty() || to.isEmpty()) {
-            return Optional.empty();
-        }
-        double dx = to.get().x() - from.get().x();
-        double dz = to.get().z() - from.get().z();
-        double length = Math.hypot(dx, dz);
-        return length < 1 ? Optional.empty() : Optional.of(new WorldVector(dx / length, 0, dz / length));
+        return lanes((lanes, now) -> lanes.direction(leg, left(ship), now));
     }
 
     private Optional<Rotation> headingAlong(ShipKey ship, WarpLeg leg) {
-        return direction(ship, leg).map(d -> Rotation.ofAxisAngle(0, 1, 0, Math.atan2(d.x(), d.z())));
+        return direction(ship, leg).map(WarpRuntime::heading);
     }
 
-    /**
-     * The world point a permille along a leg's lane names: the two system roots, interpolated, and short of the far
-     * star by the arrival standoff at the lane's end. An in-system jump runs from where she started to her drop-out
-     * point beside the body, with no standoff.
-     */
+    private static Rotation heading(WorldVector along) {
+        return Rotation.ofAxisAngle(0, 1, 0, Math.atan2(along.x(), along.z()));
+    }
+
+    /** The world point a permille along a leg's lane names now ({@link WarpLanePoints#at}). */
     Optional<WorldPoint> lanePoint(ShipKey ship, WarpLeg leg, int permille, boolean arrival) {
-        return lanePoint(ship, leg, permille, arrival, 0);
-    }
-
-    private Optional<WorldPoint> lanePoint(ShipKey ship, WarpLeg leg, int permille, boolean arrival, long ahead) {
-        Optional<WorldPoint> from = startOf(ship, leg);
-        Optional<WorldPoint> to = leg.inSystem() ? endOf(ship, leg, ahead) : systemPoint(leg.to());
-        Optional<WorldVector> dir = direction(ship, leg);
-        if (from.isEmpty() || to.isEmpty() || dir.isEmpty()) {
-            return leg.inSystem() && arrival ? to : Optional.empty();
-        }
-        double length = Math.hypot(to.get().x() - from.get().x(), to.get().z() - from.get().z());
-        if (leg.inSystem()) {
-            boolean toBody = sources.navigation().get().flatMap(n -> n.catalog().destination(leg.to()))
-                    .map(d -> d.tier() == dev.voidcraft.model.navigation.DestinationTier.BODY).orElse(false);
-            double standoff = toBody ? 0.0 : Math.min(length, config.arrivalStandoffMetres());
-            double along = arrival ? length - standoff
-                    : Math.min(length - standoff, Math.max(0.0, length * permille / 1000.0));
-            return Optional.of(new WorldPoint(from.get().x() + dir.get().x() * along, CORRIDOR_Y,
-                    from.get().z() + dir.get().z() * along));
-        }
-        double along = arrival ? length - config.arrivalStandoffMetres()
-                : Math.min(length - config.arrivalStandoffMetres(),
-                        Math.max(config.arrivalStandoffMetres(), length * permille / 1000.0));
-        return Optional.of(new WorldPoint(from.get().x() + dir.get().x() * along, CORRIDOR_Y,
-                from.get().z() + dir.get().z() * along));
+        return lanes((lanes, now) -> lanes.at(leg, left(ship), permille, arrival, now));
     }
 
     /** Steps the arrival sideways off the lane until no other hull's box overlaps hers. */
     private WorldPoint clearArrival(ShipKey ship, ShipFrame frame, Optional<BlockRegion> extent, WorldPoint point,
-            Rotation heading, WarpLeg leg) {
+            Rotation heading, Optional<WorldVector> along) {
         if (extent.isEmpty()) {
             return point;
         }
-        WorldVector side = direction(ship, leg).map(d -> new WorldVector(-d.z(), 0, d.x()))
+        WorldVector side = along.map(d -> new WorldVector(-d.z(), 0, d.x()))
                 .orElse(new WorldVector(1, 0, 0));
         for (int i = 0; i < CLEARANCE_CANDIDATES; i++) {
             double offset = (i % 2 == 0 ? 1 : -1) * CLEARANCE_STEP * ((i + 1) / 2);
