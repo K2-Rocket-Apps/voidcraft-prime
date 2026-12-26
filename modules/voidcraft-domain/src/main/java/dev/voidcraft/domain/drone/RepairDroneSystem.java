@@ -1322,7 +1322,7 @@ public final class RepairDroneSystem
             }
             requestBayYield(fleet, drone, owner, now);
             if (drone.yieldGoal == null || drone.yieldGoal.equals(drone.pose)) {
-                if (drone.yieldGoal != null && drone.state.homebound() && bypassBayHold(fleet, drone, now)) {
+                if (drone.yieldGoal != null && bypassBayHold(fleet, drone, now)) {
                     return false;
                 }
                 if (drone.yieldGoal != null && now.tick() - owner.lastBayProgressTick <= 1) {
@@ -1386,9 +1386,12 @@ public final class RepairDroneSystem
             return false;
         }
         Bay home = fleet.bays.get(drone.bay);
-        DroneNavigator.Request request = new DroneNavigator.Request(fleet.ship, drone.pose.containingCell(),
-                home.site.mouth(), drone.cls.grade(), true, drone.state == DroneState.DAMAGED)
-                .avoiding(regions).arrivingAt(home.site.mouthPosition());
+        boolean homebound = drone.state.homebound();
+        DroneNavigator.Request request = (homebound ? new DroneNavigator.Request(fleet.ship,
+                drone.pose.containingCell(), home.site.mouth(), drone.cls.grade(), true,
+                drone.state == DroneState.DAMAGED).arrivingAt(home.site.mouthPosition())
+                : new DroneNavigator.Request(fleet.ship, drone.pose.containingCell(), drone.assignment.cell,
+                        drone.cls.grade(), false)).avoiding(regions);
         Optional<BlockCell> from = navigator.departureAvoiding(request, drone.pose, now);
         if (from.isEmpty()) {
             return false;
@@ -1396,7 +1399,9 @@ public final class RepairDroneSystem
         DroneNavigator.Plan result = plan(drone, request.startingAt(from.orElseThrow()), now);
         if (result instanceof DroneNavigator.Plan.Found found) {
             drone.setRoute(found.path());
-            drone.verifiedReturnTicks = flightEstimate(drone.cls, found.path());
+            if (homebound) {
+                drone.verifiedReturnTicks = flightEstimate(drone.cls, found.path());
+            }
             drone.bayYieldOwner = null;
             drone.yieldGoal = null;
             drone.waitStarted = -1;
