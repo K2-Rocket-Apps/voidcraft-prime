@@ -190,7 +190,7 @@ class HeldCrewWiringTest {
         ServerPlayer walker = MixinStage.unmade(ServerPlayer.class);
         Vec3[] feet = {new Vec3(28_000_000.5, 65, 0.5)};
         CrewTravel.carriedBy(player -> player == walker
-                ? Optional.of(new CrewTravel.Deck(7, Optional.of(feet[0]), new Quaterniond())) : Optional.empty());
+                ? Optional.of(new CrewTravel.Deck(7, Optional.of(feet[0]), new Quaterniond(), 0)) : Optional.empty());
         List<List<Object>> counted = new ArrayList<>();
         Operation<Void> check = arguments -> {
             counted.add(Arrays.asList(arguments));

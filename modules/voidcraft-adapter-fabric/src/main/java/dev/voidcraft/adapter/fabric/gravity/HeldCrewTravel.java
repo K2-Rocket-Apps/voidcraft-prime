@@ -35,8 +35,9 @@ public final class HeldCrewTravel {
      * @param ship her engine id
      * @param feet their feet in her frame, as the server last accepted them
      * @param attitude her attitude, from her axes to the world's
+     * @param moves how often the server has moved them so far
      */
-    public record Footing(long ship, Vec3 feet, Quaterniondc attitude) {
+    public record Footing(long ship, Vec3 feet, Quaterniondc attitude, long moves) {
 
         public Footing {
             Objects.requireNonNull(feet, "feet");

@@ -40,7 +40,7 @@ class HeldCrewTravelTest {
         world.put(IN.below(), Blocks.IRON_BLOCK);
         crew.setOnGround(true);
         HeldCrewTravel.standingAt(player -> Optional.of(new Footing(6, feet,
-                new Quaterniond().rotateZ(Math.PI))));
+                new Quaterniond().rotateZ(Math.PI), 0)));
     }
 
     @AfterEach
@@ -187,7 +187,7 @@ class HeldCrewTravelTest {
 
     private Quaterniond lying(int roll) {
         Quaterniond attitude = new Quaterniond().rotateZ(Math.toRadians(roll));
-        HeldCrewTravel.standingAt(player -> Optional.of(new Footing(6, feet, attitude)));
+        HeldCrewTravel.standingAt(player -> Optional.of(new Footing(6, feet, attitude, 0)));
         return attitude;
     }
 

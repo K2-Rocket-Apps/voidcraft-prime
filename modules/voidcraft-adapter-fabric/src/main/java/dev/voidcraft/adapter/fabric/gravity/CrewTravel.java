@@ -31,8 +31,9 @@ public final class CrewTravel {
      * @param feet their feet in her frame, empty while the server has not been told
      * @param turn from her axes to the axes they walk in: none when her field holds them, her attitude when the
      *     world's gravity does
+     * @param moves how often the server has moved them so far
      */
-    public record Deck(long ship, Optional<Vec3> feet, Quaterniondc turn) {
+    public record Deck(long ship, Optional<Vec3> feet, Quaterniondc turn, long moves) {
 
         public Deck {
             Objects.requireNonNull(feet, "feet");
