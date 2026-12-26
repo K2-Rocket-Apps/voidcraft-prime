@@ -691,6 +691,11 @@ class ComparingTwoRecordings(unittest.TestCase):
         self.assertIn(("space", "forward.acceleration"), found)
         self.assertIn("allowed 0.080", str(found["space", "forward.acceleration"]))
 
+    def test_a_weak_push_that_is_weaker_still_is_a_difference(self):
+        # An Endeavour gains 0.2 m/s each second astern. 0.05 either way was called nothing that matters.
+        base = fleet(recording(jitter=0.001, accel=0.2))[0]
+        self.assertIn(("space", "reverse.acceleration"), self.differences(recording(jitter=0.001, accel=0.17), base))
+
     def test_a_flight_that_differs_is_not_hidden_by_one_that_differs_the_other_way(self):
         # Checked: one flight 10 % weaker and one 10 % stronger passed for all ten ships it was tried on.
         found = self.differences(recording(jitter=0.2))
