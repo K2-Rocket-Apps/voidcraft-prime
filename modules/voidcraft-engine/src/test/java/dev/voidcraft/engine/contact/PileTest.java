@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.engine.EngineRegion;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.StepResult;
+import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
@@ -32,6 +33,7 @@ import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.Meeting;
 import dev.voidcraft.engine.lab.Scene;
 import dev.voidcraft.engine.lab.Turn;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -78,6 +80,36 @@ class PileTest {
             assertEquals(0.0, worn(lying, ids[body]), 1e-3, ids[body] + " is worn by lying still");
         }
         assertTrue(then[0] > -0.2 && worn(landing, ONE) < 1.0, () -> "the lowest one landed at " + then[0]);
+    }
+
+    /**
+     * A beam of ten blocks with a foot under its far end, so it leans, and a weight on the end that lies on the rock.
+     * The blocks at the foot are pushed hard while the beam hardly goes up there, because the weight turns it back.
+     */
+    @Test
+    void aBeamThatLeansUnderAWeightLiesStill() {
+        LabHull.Builder beam = LabHull.builder("a beam with a foot");
+        for (int x = 0; x < 2; x++) {
+            for (int z = 0; z < 10; z++) {
+                beam.put(x, 1, z, ARMOR);
+            }
+            beam.put(x, 0, 9, ARMOR);
+        }
+        Rotation lean = Turn.about(1, 0, 0, -Math.toDegrees(Math.asin(1.0 / 9.0)));
+        BodyMotion lying = BodyMotion.still(new WorldPoint(0, -0.95, 0), lean);
+        EngineRegion region = region(LabGround.rock(TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, beam.build(), lying);
+        add(region, TWO, BodyKind.HULL, box(ARMOR, 2, 3, 2),
+                BodyMotion.still(lying.toRegion(new ModelPoint(0, 2.02, 1)), lean));
+        run(region, StepInput.NONE, 15 * SECOND);
+        BodyMotion one = region.view().body(ONE).motion();
+        BodyMotion two = region.view().body(TWO).motion();
+        run(region, StepInput.NONE, 5 * SECOND);
+        assertEquals(0.0, region.view().body(ONE).motion().pivot().minus(one.pivot()).length(), 1e-3,
+                "the beam went on in 5 seconds");
+        assertEquals(0.0, region.view().body(TWO).motion().pivot().minus(two.pivot()).length(), 1e-3,
+                "the weight went on in 5 seconds");
+        assertEquals(Activity.RESTING, region.view().body(ONE).activity());
     }
 
     /**
