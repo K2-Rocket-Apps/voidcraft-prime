@@ -45,12 +45,16 @@ public final class HeldCrewTravel {
     }
 
     private static final int UNLIT = Integer.MIN_VALUE;
+    /** What vanilla takes for no motion at all along one of the world's axes, at the start of every tick. */
+    private static final double ROUNDED_AWAY = 0.003;
 
     private static volatile Function<ServerPlayer, Optional<Footing>> footings = player -> Optional.empty();
 
     /** Where they stood the last time her blocks were asked, on which ship. */
     private Optional<Footing> last = Optional.empty();
     private Optional<BlockPos> supporting = Optional.empty();
+    /** The motion the last tick left their copy with, in the world. */
+    private Vec3 left = Vec3.ZERO;
     /** How far the fire they stand in has got with them; vanilla forgets it when their copy stands in none. */
     private int kindled = UNLIT;
 
@@ -68,14 +72,24 @@ public final class HeldCrewTravel {
         if (footing.isEmpty()) {
             last = Optional.empty();
             supporting = Optional.empty();
+            left = Vec3.ZERO;
             kindled = UNLIT;
             return false;
         }
         Footing now = footing.get();
-        player.setDeltaMovement(HeldCrewMotion.after(player.getDeltaMovement(), now.attitude()));
+        // The world's axes are not hers: rounded along them, part of an old blow would never die away on a ship that
+        // leans far over, and the next one would send it to their client.
+        Vec3 motion = player.getDeltaMovement();
+        player.setDeltaMovement(HeldCrewMotion.after(new Vec3(whole(motion.x, left.x), whole(motion.y, left.y),
+                whole(motion.z, left.z)), now.attitude()));
         touch(player, now);
+        left = player.getDeltaMovement();
         last = footing;
         return true;
+    }
+
+    private static double whole(double motion, double before) {
+        return motion == 0 && Math.abs(before) < ROUNDED_AWAY ? before : motion;
     }
 
     /** The end of vanilla's {@code Entity.move}: the block under them, and every block they are in. */
