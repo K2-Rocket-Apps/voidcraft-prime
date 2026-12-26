@@ -457,6 +457,9 @@ from ships, or in a world without them, unless it says so.
   the blocks they stand on and in where they really are, so magma, fire, berry bushes and wither roses hurt on a ship
   that is upside down. The damage itself is done with them at their place in the world (`ServerPlayerDeckHurtMixin`):
   the sound, the push and what they drop belong there.
+  Two things vanilla does along the world's axes are undone or turned to her deck, because the next blow sent them on:
+  it drops motion under 0.003 a tick, which on a ship leaning about 75 degrees kept part of an old push alive for good,
+  and it gives the copy a jump when the client leaves the ground.
 - **Shots under way.** Valkyrien Skies asks what a shot meets with the ships lying still, and they fly on before it
   asks again. Shot aft at 40 m/s an arrow was asked about one block of every three, and two of six went through a
   one-block wall. `VsShotPath` asks each ship about the way the shot takes over her, from where she was last asked

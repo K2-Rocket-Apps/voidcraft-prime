@@ -13,7 +13,7 @@ The hulls are built 150 km from Sol, in the Cradle's sheltered zone (ADR-0180 Am
 fails; `scripts/test_people_aboard_smoke.py` checks that on every build.
 
 ```bash
-python3 scripts/people-aboard-smoke.py server                 # about 4 minutes
+python3 scripts/people-aboard-smoke.py server                 # about 5 minutes
 python3 scripts/people-aboard-smoke.py server --cases 9       # one case
 python3 scripts/people-aboard-smoke.py client                 # one real client under Xvfb
 python3 scripts/people-aboard-smoke.py client --largest-ship  # and one held player's step timed aboard the USS Cosco
@@ -29,6 +29,7 @@ the ship is.
 |---|---|
 | 14 | Times a 10-block fall of an item, an arrow, TNT, a boat, a minecart, a snowball, an experience orb and a falling block in the Overworld, on Luna and on Mars. |
 | 10 | Uses a bed on Luna, on Mars, in space and in the Overworld, and reads what the player is told. |
+| water | Stands two survival players in a shaft of water for 420 ticks, one in a suit and one without. Then takes the field emitters out of a Strake, shoots a hole in her, puts water into it and gives her the emitters back; when a breach field has closed the hole, puts water beside it. |
 | 19 | Turns a ship and has one player build into another and into a cow, and beside them. Again at 100 m/s, twenty times. |
 | 17 | Puts one crash pulse through the crew effects hook with a cow aboard and a cow outside. |
 | 12 | Sprints for 10 s at 0 and at 100 m/s, held by a field and not. |
@@ -61,7 +62,7 @@ After: `server` gives 52 passed, 0 failed, with develop's environment engine mer
 | 9 | Snow at `PREPARING`: quarantined, server stopped | Completes both ways; her blocks do not change from `FENCED` to `DESTINATION_READY`, and do again after |
 
 Run again on 2026-12-26 (a1c873f88, with develop merged once more and the logins under way added): 51 passed, 4 failed.
-All four were faults of the check. They are corrected since, and **the corrected check has not been run**:
+All four were faults of the check, and are corrected since:
 
 - `loose-sprint-costs-the-same`: 51.46 at rest and 296.91 at 100 m/s. The runner without a field was the one who had
   just logged out held, so the server kept them at that place until their client answered, which this one never does.
@@ -69,6 +70,16 @@ All four were faults of the check. They are corrected since, and **the corrected
 - `who-logs-in-while-she-flies-at-3`, `-30` and `-100`: 0.00 blocks from their place at worst, but "not held for 40
   ticks". Those were the 40 ticks in which their client is not listening yet and cannot be told. The check now asks
   whether the server keeps them, and counts from the moment their client listens.
+
+Run once more the same day (db348044b), behind the ship engine's interfaces, with the water and weather fixes merged and
+the `water` case added: 60 passed, 0 failed.
+
+| Case | Result |
+|---|---|
+| water, a suit | Full health after 420 ticks under water, 2,599 of 3,000 ticks of air left; without a suit 8 of 20 health and no breath |
+| water, a flooded hole | One cell shot away and full of water; a breach field closed it 20 ticks after her three emitters came back, and stayed with water beside it |
+| 12 | 5.57 held and not held, at rest and at 100 m/s |
+| 15 | Logins at 3, 30 and 100 m/s: 0.00 blocks from their place at worst in 5 s, kept in every tick |
 
 Two causes were found only by these runs. Snow laid before the fence moved her centre of mass, and the crossing was
 quarantined for that. Held crew were placed before Valkyrien Skies moved its ships, so the server had them 5.00 blocks
@@ -81,7 +92,23 @@ After: `client` gives 10 passed, 0 failed. Before: 2 passed, 8 failed.
 Run again on 2026-12-26 (a1c873f88): the same 10 passed. The two after them could not be played: `hurt` and `cost`, "her
 gravity did not take the player". The check rolls her 75 degrees and then used `/tp` with a cell of her deck, which puts
 an upright player's feet there and their eye beside the deck, out of the field's reach. It names the point for the eye
-now; that has not been run.
+now.
+
+Run twice more the same day (db348044b), behind the ship engine's interfaces, the second time `hurt` alone with every
+change of the player's motion written down:
+
+| Check | First | Second |
+|---|---|---|
+| One point of damage at roll 75 | 0.17 blocks from their place | 0.16 and 0.17 |
+| Three seconds on magma at roll 75 | **0.51, over the limit of 0.5** | **0.51 and 0.52** |
+| Both at roll 45 | not played | 0.00 and 0.01 |
+| Both at roll 180 | 0.00 | 0.00 |
+
+The other 11 checks of the first run passed. Two faults were behind the 0.51, both in the server's copy of the player
+and both only on a ship that leans far: vanilla dropped small motion along the world's axes, which kept 0.02 blocks a
+tick along the deck alive for good, and gave the copy a jump up the world's axis (ADR-0079 Amendment 6, "The server's
+copy"). Both are corrected. The tests of `HeldCrewTravelTest` failed before and pass now; **a client has not been run
+since**.
 
 A separate rig, which is not kept here, played the same in a real client:
 
