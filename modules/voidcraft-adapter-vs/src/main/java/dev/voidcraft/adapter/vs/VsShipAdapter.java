@@ -924,7 +924,7 @@ public final class VsShipAdapter {
         int depth = PROJECTED_STATE_MUTATION_DEPTH.get();
         PROJECTED_STATE_MUTATION_DEPTH.set(depth + 1);
         try {
-            mutation.run();
+            VsCrossingHold.showing(mutation);
         } finally {
             if (depth == 0) {
                 PROJECTED_STATE_MUTATION_DEPTH.remove();
@@ -2682,10 +2682,14 @@ public final class VsShipAdapter {
 
         @Override public void publish(ShipLifecycleTransition transition) { VsShipAdapter.this.publish(transition); }
 
-        @Override public void hold(VsShipRecord record, boolean still) {
-            if (still) { VsCrossingHold.begin(server, record.engineId()); }
-            else { VsCrossingHold.end(server); }
+        @Override public void still(VsShipRecord record) {
+            LOGGER.info("planet crossing: ship={} keeps changing, so she is kept still to be counted", record.key());
+            VsCrossingHold.still(server, record.engineId());
         }
+
+        @Override public void hold(VsShipRecord record) { VsCrossingHold.begin(server, record.engineId()); }
+
+        @Override public void letGo() { VsCrossingHold.end(server); }
 
         /** The source dimension's physics tickets were held for the fence; hand back any the move left behind. */
         @Override public void release(VsShipRecord record) {

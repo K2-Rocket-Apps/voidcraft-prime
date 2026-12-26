@@ -17,21 +17,41 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * pistons: all of it waits and goes on afterwards) and no block of hers can be set. Every other ship and all of the
  * world are untouched, and with no crossing under way each question costs one field read.
  *
+ * <p>A hull whose blocks never stop changing (a lamp on a redstone clock, a conduit that glows) could never be counted
+ * before her fence either. She is kept still for that count, which asks less: her chunks do not tick and what only
+ * shows her state waits, while players, damage and repairs still change her blocks and have her counted again.
+ *
  * <p>Set and cleared on the server thread by {@link VsShipTransfer}.
  */
 public final class VsCrossingHold {
 
-    private record Held(MinecraftServer server, long engineShipId) {
+    private record Held(MinecraftServer server, long engineShipId, boolean whole) {
     }
 
     /** Null when no crossing is under way, which is nearly always. */
     private static volatile Held held;
+    /** Whether the block being set only shows what the simulation already decided. */
+    private static final ThreadLocal<Boolean> SHOWING = ThreadLocal.withInitial(() -> false);
 
     private VsCrossingHold() {
     }
 
+    static void still(MinecraftServer server, long engineShipId) {
+        held = new Held(server, engineShipId, false);
+    }
+
     static void begin(MinecraftServer server, long engineShipId) {
-        held = new Held(server, engineShipId);
+        held = new Held(server, engineShipId, true);
+    }
+
+    static void showing(Runnable change) {
+        boolean outer = SHOWING.get();
+        SHOWING.set(true);
+        try {
+            change.run();
+        } finally {
+            SHOWING.set(outer);
+        }
     }
 
     static void end(MinecraftServer server) {
@@ -44,10 +64,12 @@ public final class VsCrossingHold {
     /**
      * @param level any level
      * @param position a block in it
-     * @return whether that block is part of a hull a crossing holds still
+     * @return whether that block may not be set now, because a crossing holds the hull it is part of
      */
     public static boolean holds(Level level, BlockPos position) {
-        return held != null && holds(level, position.getX() >> 4, position.getZ() >> 4);
+        Held now = held;
+        return now != null && (now.whole() || SHOWING.get())
+                && holds(level, position.getX() >> 4, position.getZ() >> 4);
     }
 
     /**

@@ -136,8 +136,10 @@ class VsShipTransferTest {
             rig.version++;
             rig.port.inspect(ID, rig.record.handle(), WorkBudget.standard(), new TickStamp(tick));
         }
+        assertTrue(rig.held, "she never stopped changing");
+        rig.gone = true;
         rig.port.release(ID);
-        assertFalse(rig.held, "her crossing was refused");
+        assertFalse(rig.held, "her crossing was refused, and she may come back");
     }
 
     @Test
@@ -295,6 +297,7 @@ class VsShipTransferTest {
         boolean indexes;
         boolean throwAfterMove;
         boolean held;
+        boolean gone;
         String cellState = "minecraft:stone";
         String binding = "vs-2.4.11/700";
         DimensionKey dimension = SPACE;
@@ -318,7 +321,9 @@ class VsShipTransferTest {
                     position, Rotation.ofAxisAngle(1, 2, 3, 0.8), scale),
                     new WorldVector(3, -4, 12), new WorldVector(0.1, 0.2, 0.3));
         }
-        @Override public VsShipRecord record(ShipKey key) { return record.key().equals(key) ? record : null; }
+        @Override public VsShipRecord record(ShipKey key) {
+            return record.key().equals(key) && !gone ? record : null;
+        }
         @Override public VsShipTransfer.Sample sample(VsShipRecord ignored) {
             if (!available) { return null; }
             return new VsShipTransfer.Sample(motion(), BlockRegion.between(new BlockCell(0, 0, 0),
@@ -334,7 +339,9 @@ class VsShipTransferTest {
         @Override public void publish(ShipLifecycleTransition transition) { transitions.add(transition); }
         @Override public boolean indexesReady(ShipHandle handle) { return indexes; }
         @Override public void release(VsShipRecord ignored) { }
-        @Override public void hold(VsShipRecord ignored, boolean still) { held = still; }
+        @Override public void still(VsShipRecord ignored) { held = true; }
+        @Override public void hold(VsShipRecord ignored) { held = true; }
+        @Override public void letGo() { held = false; }
         @Override public void move(VsShipRecord ignored, Motion destination) {
             nativeCalls++; movedTo = destination; dimension = destination.frame().dimension();
             if (throwAfterMove) { throw new IllegalStateException("native moved then threw"); }

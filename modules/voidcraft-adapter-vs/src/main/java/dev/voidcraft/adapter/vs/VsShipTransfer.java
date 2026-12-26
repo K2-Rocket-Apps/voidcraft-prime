@@ -45,15 +45,23 @@ final class VsShipTransfer implements ShipTransferPort {
         boolean indexesReady(ShipHandle handle);
         void move(VsShipRecord record, Motion destination);
         void release(VsShipRecord record);
-        /** Nothing but the transfer may change her blocks while this is on: from her fence until she is handed back. */
-        void hold(VsShipRecord record, boolean still);
+        /** Nothing of hers changes by itself from now on, so that she can be counted. */
+        void still(VsShipRecord record);
+        /** Nothing but the transfer may change her blocks from now on: from her fence until she is handed back. */
+        void hold(VsShipRecord record);
+        /** Ends either. */
+        void letGo();
     }
+
+    /** One change is a carpet laid on her deck. A second is something of hers that never stops. */
+    private static final int CHANGES_BEFORE_SHE_IS_STILL = 2;
 
     private final Host host;
     private final Thread owner = Thread.currentThread();
     private Id request;
     private ShipKey ship;
     private Survey survey;
+    private int changes;
     private ShipHandle fenced;
     private boolean recovery;
     private boolean attempted;
@@ -71,7 +79,10 @@ final class VsShipTransfer implements ShipTransferPort {
         if (sample == null) { return unavailable(id, handle, Fault.UNKNOWN); }
         Fault refusal = eligibility(sample);
         if (refusal != Fault.NONE) { return unavailable(id, handle, refusal); }
-        if (survey == null || !survey.sameHull(sample)) { survey = new Survey(sample); }
+        if (survey == null || !survey.sameHull(sample)) {
+            if (survey != null && fenced == null && ++changes == CHANGES_BEFORE_SHE_IS_STILL) { host.still(record); }
+            survey = new Survey(sample);
+        }
         if (inspectionTick != tick.tick()) {
             if (tick.tick() < inspectionTick) { return unavailable(id, handle, Fault.CONFLICT); }
             inspectionTick = tick.tick(); inspectedThisTick = 0;
@@ -116,7 +127,7 @@ final class VsShipTransfer implements ShipTransferPort {
         try {
             ShipLifecycleTransition transition = record.fenceTransfer(id, handle, minimumEpoch, tick);
             fenced = record.handle(); recovery = recovering;
-            host.hold(record, true);
+            host.hold(record);
             host.publish(transition);
             return new Fence(id, Progress.READY, fenced, Fault.NONE);
         } catch (IllegalStateException unavailable) {
@@ -165,7 +176,7 @@ final class VsShipTransfer implements ShipTransferPort {
         }
         record.observeDimension(dimension, tick).ifPresent(host::publish);
         var transition = record.resumeTransfer(id, handle, dimension, host.indexesReady(handle), tick);
-        if (transition.isPresent()) { host.hold(record, false); }
+        if (transition.isPresent()) { host.letGo(); }
         transition.ifPresent(host::publish);
         return new Completion(id, handle, transition.isPresent() ? Progress.READY : Progress.PENDING,
                 Usage.none(), Fault.NONE);
@@ -179,10 +190,12 @@ final class VsShipTransfer implements ShipTransferPort {
         if (record != null && record.transferOwned()) {
             throw new IllegalStateException("cannot release an unresolved transfer fence");
         }
-        if (record != null) { host.hold(record, false); host.release(record); }
+        // Hers or not any more: she may have been unloaded while she was counted, and come back.
+        host.letGo();
+        if (record != null) { host.release(record); }
         // Whatever became of the record, the one-use momentum hook never outlives its operation.
         VsTransferReload.stop();
-        request = null; ship = null; survey = null; fenced = null; recovery = false; attempted = false;
+        request = null; ship = null; survey = null; changes = 0; fenced = null; recovery = false; attempted = false;
     }
 
     private void requireOwner() {
