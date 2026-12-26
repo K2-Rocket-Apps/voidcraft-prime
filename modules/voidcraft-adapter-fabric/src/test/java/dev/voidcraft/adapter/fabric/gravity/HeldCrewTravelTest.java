@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
+import org.joml.Vector3d;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -110,6 +111,21 @@ class HeldCrewTravelTest {
         assertEquals(new Vec3(0.3, 0, 0), crew.getDeltaMovement(), "what the blow left them with");
     }
 
+    /** Vanilla begins every tick by dropping what is under 0.003 of a motion, along each of the world's axes. */
+    @Test
+    void whatABlowLeftIsGoneBeforeTheNextOne() {
+        for (int roll = 0; roll <= 180; roll += 5) {
+            Quaterniond attitude = lying(roll);
+            crew.setDeltaMovement(inTheWorld(new Vector3d(0.4, 0.4, 0), attitude));
+            for (int tick = 0; tick < 100; tick++) {
+                Vec3 left = crew.getDeltaMovement();
+                crew.setDeltaMovement(rounded(left.x), rounded(left.y), rounded(left.z));
+                travel.travel(crew);
+            }
+            assertEquals(0, inHerFrame(attitude).x, 1e-4, "still thrown along the deck, at roll " + roll);
+        }
+    }
+
     @Test
     void somebodyMovedMeanwhileIsNotPutBack() {
         world.put(IN.below(), Blocks.MAGMA_BLOCK);
@@ -135,6 +151,26 @@ class HeldCrewTravelTest {
         HeldCrewTravel.standingAt(player -> Optional.empty());
         assertFalse(travel.travel(crew));
         assertEquals(List.of(), harms());
+    }
+
+    private Quaterniond lying(int roll) {
+        Quaterniond attitude = new Quaterniond().rotateZ(Math.toRadians(roll));
+        HeldCrewTravel.standingAt(player -> Optional.of(new Footing(6, feet, attitude)));
+        return attitude;
+    }
+
+    private Vector3d inHerFrame(Quaterniond attitude) {
+        Vec3 motion = crew.getDeltaMovement();
+        return attitude.transformInverse(new Vector3d(motion.x, motion.y, motion.z));
+    }
+
+    private static Vec3 inTheWorld(Vector3d motion, Quaterniond attitude) {
+        Vector3d turned = attitude.transform(motion);
+        return new Vec3(turned.x, turned.y, turned.z);
+    }
+
+    private static double rounded(double motion) {
+        return Math.abs(motion) < 0.003 ? 0 : motion;
     }
 
     private List<String> harms() {
