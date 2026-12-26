@@ -84,6 +84,21 @@ class HeldCrewTravelTest {
         assertEquals(List.of("hurt 1.0"), harms());
     }
 
+    /** A weightless player's tick is another mixin's, which leaves this one with where they last stood on her deck. */
+    @Test
+    void aLiftOrAWayRoundOutsideTheHullIsNoStep() {
+        travel.travel(crew);
+        feet = FEET.add(0, 0, 40);
+        BlockPos there = BlockPos.containing(feet);
+        world.put(there.below(), Blocks.IRON_BLOCK);
+        world.put(there, Blocks.SWEET_BERRY_BUSH.defaultBlockState().setValue(SweetBerryBushBlock.AGE, 3));
+        travel.travel(crew);
+        assertEquals(List.of(), harms(), "put down in a bush, not walking in it");
+        feet = feet.add(0.1, 0, 0);
+        travel.travel(crew);
+        assertEquals(List.of("hurt 1.0"), harms(), "and then a step in it");
+    }
+
     @Test
     void theBlowAndWhateverTheyDropDyingOfItAreWhereTheyAreInTheWorld() {
         world.put(IN.below(), Blocks.MAGMA_BLOCK);
