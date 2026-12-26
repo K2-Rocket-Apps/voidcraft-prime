@@ -3,7 +3,10 @@ package dev.voidcraft.engine.lab;
 import dev.voidcraft.engine.RegionView;
 import dev.voidcraft.engine.TickResult;
 import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.record.CrashRecording;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -32,6 +35,22 @@ public record CrashRun(Scene scene, CrashReport report, CrashRecording recording
     public double slowMotion() {
         long steps = Math.max(1, Math.min(report.steps(), slowest(end)));
         return ticks.size() * (double) scene.config().stepsPerTick() / steps;
+    }
+
+    /** How many blocks each piece had that came off, the biggest first: wrecks that fly on, and debris. */
+    public String pieces() {
+        List<Integer> wrecks = new ArrayList<>();
+        List<Integer> debris = new ArrayList<>();
+        recording.steps().stream().flatMap(step -> step.changes().stream()).forEach(change -> {
+            if (change instanceof Change.Split split) {
+                wrecks.add(split.cells().count());
+            } else if (change instanceof Change.Debris fallen) {
+                debris.add(fallen.cells().count());
+            }
+        });
+        wrecks.sort(Comparator.reverseOrder());
+        debris.sort(Comparator.reverseOrder());
+        return wrecks.size() + " wrecks " + wrecks + ", " + debris.size() + " times debris " + debris;
     }
 
     /** How many steps the body finished that had to wait the most. When nobody is left nobody waits. */

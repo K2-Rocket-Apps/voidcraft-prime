@@ -4,11 +4,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.bootstrap.scenario.LabShips;
+import dev.voidcraft.engine.EngineRegion;
 import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.StepInput;
+import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.TickResult;
+import dev.voidcraft.engine.body.Activity;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.Approach;
 import dev.voidcraft.engine.lab.CrashLab;
+import dev.voidcraft.engine.lab.CrashReport;
 import dev.voidcraft.engine.lab.CrashRun;
 import dev.voidcraft.engine.lab.LabBody;
 import dev.voidcraft.engine.lab.LabFeet;
@@ -19,25 +29,32 @@ import dev.voidcraft.engine.lab.Meeting;
 import dev.voidcraft.engine.lab.Scene;
 import dev.voidcraft.engine.lab.Story;
 import dev.voidcraft.engine.lab.Turn;
+import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * P2-8, P2-9 and P2-11: crashes with a limit on their work, the same crashes on more threads, and many ships at once.
+ * P2-8, P2-9 and P2-11: crashes with a limit on their work, the same crashes on more threads and at one steady speed,
+ * and many ships at once.
  */
 class ManyCrashesTest {
 
@@ -134,6 +151,41 @@ class ManyCrashesTest {
         keptToItsShare(run);
     }
 
+    // At most so many cells a step
+
+    @ParameterizedTest
+    @ValueSource(doubles = {2.0, 40.0})
+    void aFlatBellyOnSoilTakesNoMoreCellsAStepThanItMay(double speed) {
+        flatOnSoil("endeavour3", speed, 40);
+    }
+
+    /** One layer under a Cosco is many thousands of cells. */
+    @Tag(Crashes.LONG)
+    @ParameterizedTest
+    @ValueSource(doubles = {2.0, 40.0})
+    void aCoscoFlatOnSoilTakesNoMoreThanTwoThousandCellsAStep(double speed) {
+        flatOnSoil("cosco", speed, 2_000);
+    }
+
+    private static void flatOnSoil(String name, double speed, int cells) {
+        RegionConfig like = RegionConfig.STANDARD;
+        Scene scene = Landing.one(name + " flat on soil at " + speed + " m/s", LabFeet.none(Crashes.ship(name)),
+                Rotation.IDENTITY, speed, LabGround.soil(Crashes.TODAY), Crashes.TODAY, 240);
+        CrashRun run = CrashLab.run(scene.with(new RegionConfig(like.workers(), like.stepsPerTick(),
+                like.forceFrameSteps(), cells, like.workPerGroupTick(), like.workPerTick(), like.worldBlocksPerTick(),
+                like.patchesPerGroup())), CrashLab.Script.NONE, false);
+        System.out.print(run.report().text());
+        long most = run.recording().steps().stream().mapToLong(step -> step.changes().stream().filter(change ->
+                change instanceof Change.CellLost || change instanceof Change.GroundLost).count()).max().orElse(0);
+        System.out.printf(Locale.ROOT, "%s: at most %d cells in one step, %.1f times slower%n", scene.title(), most,
+                run.slowMotion());
+        assertEquals("[]", run.report().faults().toString(), run.report()::text);
+        assertTrue(run.report().meeting().touchedAt() >= 0, () -> "she never touched it\n" + run.report().text());
+        assertTrue(most <= cells, () -> most + " cells came off in one step");
+        // At 2 m/s a ship may be stopped before anything breaks. At 40 the limit has to be what holds her up.
+        assertTrue(speed < 40 || most == cells, () -> "only " + most + " cells came off in one step");
+    }
+
     // P2-9
 
     @ParameterizedTest
@@ -162,6 +214,29 @@ class ManyCrashesTest {
             assertEquals(Optional.empty(), one.story().differsFrom(more));
             done += (int) one.report().steps();
         }
+    }
+
+    // At one steady speed
+
+    @ParameterizedTest
+    @CsvSource({"halcyon, endeavour3, 5", "endeavour3, fleet_corvette, 3"})
+    void aCrashIsTheSameWhenAllOfItFliesAtOneSteadySpeed(String one, String other, long seed) {
+        Scene scene = pair(one, other, seed);
+        CrashReport still = accepted(CrashLab.run(scene));
+        for (WorldVector speed : List.of(new WorldVector(24, -19.2, 25.6), new WorldVector(-120, 96, 128))) {
+            CrashReport flying = accepted(CrashLab.run(scene.flying(speed)));
+            System.out.printf(Locale.ROOT, "%s: %d blocks and %.3f MJ, standing still %d and %.3f: %.3f%%, %.3f%%%n",
+                    flying.title(), flying.blocksLost(), flying.damage() / 1e6, still.blocksLost(),
+                    still.damage() / 1e6, 100.0 * (flying.blocksLost() - still.blocksLost()) / still.blocksLost(),
+                    100.0 * (flying.damage() - still.damage()) / still.damage());
+            assertEquals(still.blocksLost(), flying.blocksLost(), Math.max(1.0, 0.01 * still.blocksLost()));
+            assertEquals(still.damage(), flying.damage(), 0.01 * still.damage());
+        }
+    }
+
+    private static CrashReport accepted(CrashRun run) {
+        Crashes.accepted(run);
+        return run.report();
     }
 
     // P2-11
@@ -230,6 +305,72 @@ class ManyCrashesTest {
     void coscoRamsACapitalShip(String other) {
         Crashes.accepted(CrashLab.run(Approach.noseToNose(Crashes.ship("cosco"), Crashes.ship(other), 60.0,
                 Crashes.TODAY)));
+    }
+
+    /** A Cosco goes through ten ships in a row. Then two hours go by with nobody near the wrecks. */
+    @Tag(Crashes.LONG)
+    @Test
+    void twoHoursAfterTenCoscoRamsNobodyCostsAnything() {
+        EngineRegion region = new EngineRegion(RegionConfig.STANDARD, Crashes.TODAY, GroundSource.space(), List.of());
+        LabHull cosco = Crashes.ship("cosco");
+        LabHull other = Crashes.ship("endeavour3");
+        Rotation level = Rotation.IDENTITY;
+        add(region, 1, cosco, Approach.centredAt(cosco, Crashes.TODAY, level, WorldPoint.ORIGIN).moving(
+                AHEAD.scaled(60)));
+        // Far enough for a second of flight before the first of them.
+        double bow = 60 + Approach.reach(cosco, Crashes.TODAY, level, AHEAD);
+        for (int index = 0; index < 10; index++) {
+            bow += 40 + Approach.reach(other, Crashes.TODAY, level, AHEAD.scaled(-1));
+            add(region, 2 + index, other, Approach.centredAt(other, Crashes.TODAY, level,
+                    new WorldPoint(7 * (index % 3) - 7, 5 * (index % 2), bow)));
+            bow += Approach.reach(other, Crashes.TODAY, level, AHEAD);
+        }
+        double before = median(region, 60, StepInput.NONE);
+        Set<BodyId> hit = new HashSet<>();
+        long calm = 0;
+        long steps = 0;
+        while (calm < 120) {
+            StepResult step = region.step(nobodyNear(region));
+            step.groups().forEach(group -> hit.addAll(group.bodies()));
+            calm = region.view().bodies().values().stream().allMatch(body -> body.activity() == Activity.COASTING)
+                    ? calm + 1 : 0;
+            steps++;
+            assertTrue(steps < 60 * 60 * 30, () -> "after half an hour somebody does not coast yet: " + region.view());
+        }
+        assertTrue(hit.size() > 10, () -> "only " + hit.size() + " bodies touched anybody");
+        int bodies = region.view().bodies().size();
+        for (int step = 0; step < 2 * 60 * 60 * 60; step++) {
+            StepResult result = region.step(nobodyNear(region));
+            assertEquals(List.of(), result.groups());
+            assertEquals(List.of(), result.changes());
+        }
+        assertTrue(region.view().bodies().values().stream().allMatch(body ->
+                body.activity() == Activity.COASTING));
+        System.out.printf(Locale.ROOT, "eleven ships cost %.1f us a step before they met. All coast %d steps later."
+                + " After two hours %d bodies cost %.1f us a step%n", before, steps, bodies,
+                median(region, 600, nobodyNear(region)));
+    }
+
+    private static void add(EngineRegion region, long id, LabHull ship, BodyMotion motion) {
+        region.add(new BodyStart(new BodyId(id), BodyKind.HULL, ship.with(Crashes.TODAY), motion, List.of(),
+                List.of()));
+    }
+
+    private static StepInput nobodyNear(EngineRegion region) {
+        return new StepInput(List.of(), BreakRules.ALL_BREAK, List.of(), region.view().bodies().keySet(),
+                new TreeMap<>());
+    }
+
+    /** Microseconds of the middle one of so many steps. */
+    private static double median(EngineRegion region, int steps, StepInput input) {
+        long[] nanos = new long[steps];
+        for (int step = 0; step < steps; step++) {
+            long from = System.nanoTime();
+            region.step(input);
+            nanos[step] = System.nanoTime() - from;
+        }
+        Arrays.sort(nanos);
+        return nanos[steps / 2] / 1e3;
     }
 
     static Stream<String> names() {
