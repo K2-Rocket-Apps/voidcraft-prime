@@ -2224,7 +2224,8 @@ class TheCompareCommand(unittest.TestCase):
 
     def test_only_the_ships_named_are_judged(self):
         # Checked: two ships flown on new code and compared with the whole folder gave 30 times UNUSABLE and exit 2.
-        ships = fleet(recording())
+        base = fleet(recording())[0]
+        ships = [base, dict(base, ship="halcyon")]
         with tempfile.TemporaryDirectory() as folder:
             old, new = pathlib.Path(folder, "old"), pathlib.Path(folder, "new")
             for out, documents in (old, ships), (new, ships[:1]):

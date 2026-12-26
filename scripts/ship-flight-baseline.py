@@ -72,6 +72,14 @@ CASTS = {
 }
 ENGINEERS = ("Tug", "Endeavour", "USS Strake", "Resolute", "Raider", "Hammer")  # aboard, and cap her warp cores
 CRAFT = {"Shuttle": "launch", "Escape Pod": "pod"}  # docked as blocks until the hangar builds them as ships
+# Hulls that need a server to themselves: the dimensions one server can take, and its heap. Those of 140,000 blocks and
+# more do for the terrain they need, and the Cosco stands in the scenario that built her, of which a server runs one.
+# The Thessaly brakes at 0.12 m/s^2 and takes 25 minutes for each dimension. The Endeavours II, IV and V reach 150 m/s,
+# and three of them in both dimensions filled 4 GB.
+ALONE = {"cosco": (1, "6G"), "thessaly": (1, "5G"), "bastion": (2, "5G"), "concordance": (2, "5G"),
+         "aeternum": (2, "5G"), "tempest": (2, "5G"), "endeavour2": (2, "4G"), "endeavour4": (2, "4G"),
+         "endeavour5": (2, "4G")}
+HEAP = "4G"  # for the others
 # What could not be recorded: (ship, overworld or space) and why.
 GAPS = {}
 SHIPS = ("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "halcyon", "strake", "drone",
@@ -626,14 +634,16 @@ def missing(out, ships, envs, runs, together):
     boots = []
     for run in runs:
         wanted = {ship: [env for env in envs if not raw_path(out, ship, env, run).exists()] for ship in ships}
-        left = [ship for ship in ships if wanted[ship] and ship != "cosco"]
+        left = [ship for ship in ships if wanted[ship] and ship not in ALONE]
         for n in range(0, len(left), together):
             flights = [[(ship, env) for ship in left[n:n + together] if env in wanted[ship]] for env in envs]
             if sum(map(len, flights)) <= STANDING:
                 flights = [sum(flights, [])]
             boots += [(run, each) for each in flights if each]
-        # She stands in the scenario that built her, and a server runs one scenario at a time.
-        boots += [(run, [("cosco", env)]) for env in wanted.get("cosco", ())]
+        for ship in ships:
+            each = ALONE[ship][0] if ship in ALONE else 1
+            hers = [(ship, env) for env in wanted[ship] if ship in ALONE]
+            boots += [(run, hers[n:n + each]) for n in range(0, len(hers), each)]
     return boots
 
 
@@ -734,9 +744,9 @@ def main():
     parser.add_argument("--runs", nargs="+", type=int, default=[1, 2])
     parser.add_argument("--envs", nargs="+", default=list(PLACES), choices=PLACES)
     parser.add_argument("--together", type=int, default=3, choices=range(1, 7), help="ships on one server, a dimension"
-                        " at a time where both would be more than it holds")
+                        " at a time where both would be more than it holds; some hulls always fly alone")
     parser.add_argument("--boots", type=int, default=0, help="stop after this many servers; 0 records everything")
-    parser.add_argument("--heap", default="3G")
+    parser.add_argument("--heap", help=f"of each server; without it what its ships need, {HEAP} for most")
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
     parser.add_argument("--scatter", type=pathlib.Path, help="with write: recordings, such as the baseline, whose"
                         " repeats say how much a ship scatters that was flown only once in --out")
@@ -751,13 +761,16 @@ def main():
             return 0
         beside(options.out, options.ships)
         boots = missing(options.out, options.ships, options.envs, options.runs, options.together)
+        if not boots:
+            print(f"nothing to fly: {options.out} holds every flight asked for")
         refused = []
         for run, wanted in boots[:options.boots or None]:
             names = "-".join(dict.fromkeys(ship for ship, _ in wanted))
             where = {flight.ENVIRONMENTS[env] for _, env in wanted}
             log = options.logs / "-".join([names, *(where if len(where) == 1 else ()), f"{run}.log"])
             started = time.time()
-            refused += boot(wanted, run, options.heap, log)
+            heap = options.heap or ALONE.get(wanted[0][0], (0, HEAP))[1]
+            refused += boot(wanted, run, heap, log)
             refused += keep(options.out, flight.read_log(log.read_text(encoding="utf-8").splitlines()))
             print(f"run {run} of {names}: {len(wanted)} flights, {time.time() - started:.0f} s", flush=True)
         for each in refused:
