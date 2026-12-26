@@ -126,12 +126,9 @@ final class WarpLanePoints {
      * @param tick the celestial tick
      */
     Optional<WorldPoint> at(WarpLeg leg, Optional<WorldPoint> left, int permille, boolean arrival, long tick) {
-        return at(leg, left, permille, arrival, end(leg, left, tick), direction(leg, left, tick), tick);
-    }
-
-    private Optional<WorldPoint> at(WarpLeg leg, Optional<WorldPoint> left, int permille, boolean arrival,
-            Optional<WorldPoint> to, Optional<WorldVector> dir, long tick) {
         Optional<WorldPoint> from = start(leg, left, tick);
+        Optional<WorldPoint> to = end(leg, left, tick);
+        Optional<WorldVector> dir = direction(leg, left, tick);
         if (from.isEmpty() || to.isEmpty() || dir.isEmpty()) {
             return leg.inSystem() && arrival ? to : Optional.empty();
         }
@@ -150,7 +147,8 @@ final class WarpLanePoints {
     }
 
     /**
-     * Where a ship still on her way will come out at the leg's end, and how she will face.
+     * Where a ship still on her way will come out at the leg's end, and how she will face: distance and direction both
+     * as they will be on the tick she gets there, or a planet's own way in the meantime puts her door beside her.
      *
      * @param leg the leg
      * @param left where she left normal space
@@ -158,7 +156,7 @@ final class WarpLanePoints {
      * @param ahead ticks until she comes out
      */
     Optional<Out> comingOut(WarpLeg leg, Optional<WorldPoint> left, long now, long ahead) {
-        Optional<WorldVector> along = direction(leg, left, now);
-        return at(leg, left, 1000, true, end(leg, left, now + ahead), along, now).map(point -> new Out(point, along));
+        long then = now + ahead;
+        return at(leg, left, 1000, true, then).map(point -> new Out(point, direction(leg, left, then)));
     }
 }
