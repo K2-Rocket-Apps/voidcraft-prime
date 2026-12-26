@@ -7,7 +7,7 @@ final class Rest {
 
     /** One second on something solid. No corner of the body may come further than this in it, in metres. */
     private static final int STEPS = 60;
-    private static final double CREEP = 1e-3;
+    private static final double CREEP = 2e-3;
     /** Two seconds on water, which never lies quite still. */
     private static final int STEPS_ON_WATER = 120;
     private static final double CREEP_ON_WATER = 0.05;

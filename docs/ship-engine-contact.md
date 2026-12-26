@@ -268,7 +268,7 @@ new block is whole.
 
 ## Lying still
 
-A body goes to rest (`Activity.RESTING`) when it lies on something solid and no corner of it has come further than 1 mm
+A body goes to rest (`Activity.RESTING`) when it lies on something solid and no corner of it has come further than 2 mm
 in one second (`Rest`). The way it came is counted, not its speed, so a tall ship that slowly tips over is never put to
 sleep half way. What touches goes to rest as one group in one step, or not at all. The little motion that is left is
 heat in the ledger. A resting body has no speed, forgets who gave her any, and is not worked on: no group, no change, no
