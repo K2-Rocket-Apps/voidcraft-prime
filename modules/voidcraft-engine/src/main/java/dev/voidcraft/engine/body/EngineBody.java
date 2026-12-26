@@ -36,6 +36,8 @@ public final class EngineBody implements CellGrid {
     private static final double UNITS = 16.0;
     /** The most cells a body may span along x, y and z. */
     private static final int[] MOST = {4096, 512, 4096};
+    /** When more than one block in so many goes at once, the sums of the planes are added up anew. */
+    private static final int MUCH = 8;
 
     private final BodyId id;
     private final BodyKind kind;
@@ -395,6 +397,22 @@ public final class EngineBody implements CellGrid {
         return hull;
     }
 
+    /** Keeps the sums of the planes, when there are any, for a block that came (1) or went (-1). */
+    private void keep(int x, int y, int z, int material, int sign) {
+        if (hull == null) {
+            return;
+        }
+        if (!hull.has(x, y, z)) {
+            hull = null;
+            return;
+        }
+        if (hull.owner != owner) {
+            hull = hull.copy();
+            hull.owner = owner;
+        }
+        hull.count(this, x, y, z, material, sign);
+    }
+
     /** Sets both damage numbers of a cell that is there. */
     public void damage(BlockCell cell, double wear, CellDepth depth) {
         if (materialAt(cell.x(), cell.y(), cell.z()) == 0) {
@@ -428,6 +446,7 @@ public final class EngineBody implements CellGrid {
         own(x, y, z).put(CellSection.index(cell.x(), cell.y(), cell.z()), material, table.row(material).touches());
         cellCount++;
         count(cell.x(), cell.y(), cell.z(), material, 1);
+        keep(cell.x(), cell.y(), cell.z(), material, 1);
         recentre(before);
         return true;
     }
@@ -450,6 +469,7 @@ public final class EngineBody implements CellGrid {
         }
         cellCount--;
         count(cell.x(), cell.y(), cell.z(), material, -1);
+        keep(cell.x(), cell.y(), cell.z(), material, -1);
         if (cellCount > 0) {
             recentre(before);
         }
@@ -467,6 +487,10 @@ public final class EngineBody implements CellGrid {
     public EngineBody split(List<BlockCell> cells, Set<String> carried) {
         BodyMass before = mass();
         EngineBody piece = new EngineBody(this);
+        if (cells.size() > cellCount / MUCH) {
+            // To add it up anew is less work than to take so much away.
+            hull = null;
+        }
         for (BlockCell cell : cells) {
             int x = cell.x() >> 4;
             int y = cell.y() >> 4;
@@ -495,6 +519,7 @@ public final class EngineBody implements CellGrid {
             }
             piece.count(cell.x(), cell.y(), cell.z(), material, 1);
             count(cell.x(), cell.y(), cell.z(), material, -1);
+            keep(cell.x(), cell.y(), cell.z(), material, -1);
         }
         cellCount -= cells.size();
         piece.cellCount = cells.size();

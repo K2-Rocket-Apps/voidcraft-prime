@@ -58,9 +58,9 @@ class RememberedFieldsTest {
 
     @Test
     void aBodyRemembersWhatTheListSays() {
-        // The grid holds material, wear and depth of each cell. Planes, cellCount, sums and mass follow from it.
+        // The grid holds material, wear and depth of each cell. Planes, cellCount, sums, hull and mass follow from it.
         keeps(EngineBody.class, "id", "kind", "table", "owner", "grid", "gridX", "gridY", "gridZ", "sizeX", "sizeY",
                 "sizeZ", "planes", "loads", "given", "motion", "activity", "coast", "calmSteps", "crept",
-                "finishedSteps", "feet", "left", "cellCount", "sums", "mass");
+                "finishedSteps", "feet", "left", "cellCount", "sums", "mass", "hull");
     }
 }

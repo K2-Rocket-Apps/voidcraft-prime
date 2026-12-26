@@ -27,6 +27,8 @@ public final class HullSums {
     public static final int SHEAR = 5;
     public static final int TEAR = 6;
     public static final int JOINTS = 7;
+    /** A part of a ship has to have one in so many of the weight she had when she was whole, or it is no half of her. */
+    private static final int PARTS = 4;
     /** One kilogram in the units the weights are kept in. */
     public static final double KILOGRAM = 16.0;
     /** One newton against pull in the units it is kept in: times squares of places it has to stay a whole number. */
@@ -161,6 +163,33 @@ public final class HullSums {
     /** One number of the plane below the layer with this cell number. Places are doubled. */
     public long plane(int axis, int plane, int number) {
         return plane < low[axis] || plane > end[axis] ? 0 : planes[axis][(plane - low[axis]) * PLANE + number];
+    }
+
+    /** Whether a part with this weight is half a ship, and no splinter of one that weighed so much. */
+    public static boolean half(long part, long whole) {
+        return PARTS * part >= whole;
+    }
+
+    /**
+     * What it takes to tear the weakest plane that has half a ship on both sides, in joules. It is infinite when there
+     * is none.
+     */
+    double weakest(long whole) {
+        long all = 0;
+        for (int layer = low[0]; layer < end[0]; layer++) {
+            all += layer(0, layer, 0);
+        }
+        double least = Double.POSITIVE_INFINITY;
+        for (int axis = 0; axis < 3; axis++) {
+            long below = 0;
+            for (int plane = low[axis] + 1; plane < end[axis]; plane++) {
+                below += layer(axis, plane - 1, 0);
+                if (half(below, whole) && half(all - below, whole) && plane(axis, plane, JOINTS) > 0) {
+                    least = Math.min(least, plane(axis, plane, TEAR));
+                }
+            }
+        }
+        return least;
     }
 
     /** Whether both say the same of every plane and layer; layers without a block make no difference. */
