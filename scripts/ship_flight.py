@@ -75,6 +75,9 @@ TURNS = {"yaw_left": (1, 1), "yaw_right": (1, -1), "pitch_up": (0, -1), "pitch_d
 
 ONSET = 0.5          # seconds of a push left out of its fit: the order reaching the engines
 FIT = 2.5            # seconds of a push that are fitted, before air has much to say about it
+STEEP = 1.5          # seconds of a push over which she gains the most: what her engines give at their best
+BITES = 0.25         # seconds' worth of that which she has gained when the push is said to have begun to act
+WEAK = 0.05          # m/s^2, below which a push has no beginning to be found
 SETTLED = 1.0        # seconds at the end of a turn that count as the rate or the angle she held
 STOPPED = 0.5        # m/s, below which she counts as stopped: the Endeavour's brakes leave her creeping at 0.3 in space
 LONGEST_GAP = 0.5    # seconds without a sample that a leg may hold
@@ -84,7 +87,7 @@ TICKS_A_SECOND = (18.0, 22.0)  # the Helm decides once a server tick, so a slow 
 # What a sample cannot show, from the digits `inspect flight` prints and one physics step of time.
 STEP = 1.0 / 60.0
 KINDS = {
-    "acceleration": ("m/s^2", 0.001), "speed": ("m/s", 0.001), "time": ("s", STEP), "distance": ("m", 0.02),
+    "acceleration": ("m/s^2", 0.001), "speed": ("m/s", 0.001), "time": ("s", STEP), "delay": ("s", 0.002), "distance": ("m", 0.02),
     "rate": ("deg/s", math.degrees(1e-4)), "angle": ("deg", 0.01), "drift": ("m", 0.02), "mass": ("kg", 1.0),
     "blocks": ("blocks", 0.0), "answer": ("1 yes, 0 no", 0.0),
 }
@@ -93,6 +96,8 @@ MEASURES = collections.OrderedDict(mass="mass", blocks="blocks", answers_helm="a
 for _push in PUSHES:
     MEASURES[_push + ".acceleration"] = "acceleration"
     MEASURES[_push + ".speed"] = "speed"
+    MEASURES[_push + ".delay"] = "delay"
+MEASURES["helm.delay"] = "delay"
 MEASURES["forward.acceleration_at_end"] = "acceleration"
 for _stop in STOPS:
     MEASURES[_stop + "_deceleration"] = "acceleration"
@@ -111,7 +116,8 @@ for _turn in TURNS:
     MEASURES[_turn + ".all_stop_lean"] = "angle"
     MEASURES[_turn + ".all_stop_rate"] = "rate"
 # Near nothing by design, so their scatter is an amount and not a share of the value.
-ABSOLUTE = ({"hover.drift", "hover.speed", "hover.lean", "hover.turning"} | {_stop + "_speed_left" for _stop in STOPS}
+ABSOLUTE = ({name for name, kind in MEASURES.items() if kind == "delay"}
+            | {"hover.drift", "hover.speed", "hover.lean", "hover.turning"} | {_stop + "_speed_left" for _stop in STOPS}
             | {_turn + _left for _turn in TURNS for _left in (".all_stop_lean", ".all_stop_rate")})
 
 # How often one number of a ship that did not change may be called different. A whole fleet is about 3,000 numbers, so
@@ -409,6 +415,25 @@ def _slope(points):
     return statistics.linear_regression([t for t, _ in points], [v for _, v in points]).slope
 
 
+def _steepest(points, seconds):
+    """The most she gains a second over any STEEP seconds of a push."""
+    ends = [(t, _at(points, t)) for t in (n * 0.05 for n in range(round(seconds / 0.05) + 1))]
+    count = round(STEEP / 0.05) + 1
+    return max((_slope(ends[n:n + count]) for n in range(len(ends) - count + 1)), key=abs)
+
+
+def _delay(points, strength):
+    """Seconds from the order until a push acts: when she has gained BITES seconds' worth of it, less those.
+
+    That is a line through hundreds of steps, so it tells a hundredth of a second, which no single sample does.
+    """
+    if abs(strength) < WEAK:
+        return None
+    way = math.copysign(1.0, strength)
+    when = _first([(t, way * (v - points[0][1])) for t, v in points], lambda gained: gained - BITES * abs(strength))
+    return None if when is None else when - BITES
+
+
 def _at(points, when):
     """The value at a time, on the straight line between the samples either side of it."""
     for (t0, v0), (t1, v1) in zip(points, points[1:]):
@@ -484,15 +509,25 @@ def _flying(flight, legs, seconds):
     level = {leg: is_level(sample, slack=4 / 3) for leg, sample in first.items()}
     found = {"keeps_level": int(not flight.levelled
                                 and all(level[name] for name in ("hover", *TURNS, *PUSHES, "forward_again")))}
-    for name, (axis, sign) in PUSHES.items():
+    delays = []
+    for name, (axis, sign) in {**PUSHES, "forward_again": PUSHES["forward"]}.items():
         if not level[name]:
             continue
         along = _along(axis, sign, legs[name][0][1].heading)
         speeds = [(t, along(sample)) for t, sample in legs[name]]
+        delay = _delay(speeds, _steepest(speeds, seconds[name]))
+        if delay is not None:
+            delays.append(delay)
+        if name == "forward_again":
+            continue
+        if delay is not None:
+            found[name + ".delay"] = delay
         found[name + ".acceleration"] = _slope([(t, v) for t, v in speeds if ONSET <= t <= ONSET + FIT])
         found[name + ".speed"] = _at(speeds, seconds[name])
         if name == "forward":
             found[name + ".acceleration_at_end"] = _slope([(t, v) for t, v in speeds if t >= seconds[name] - 1.5])
+    if len(delays) == len(PUSHES) + 1:
+        found["helm.delay"] = statistics.fmean(delays)
     for name, push in STOPS.items():
         if not level["forward_again" if name == "forward.emergency_stop" else push]:
             continue
