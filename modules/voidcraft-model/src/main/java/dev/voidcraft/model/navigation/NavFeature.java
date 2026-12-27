@@ -43,7 +43,9 @@ public record NavFeature(FeatureCategory category, String label, int severity, C
         if (!level.atLeast(ChartLevel.SURVEYED) || concealment == Concealment.HIDDEN) {
             return java.util.Optional.empty();
         }
-        return java.util.Optional.of(concealment == Concealment.NONE
+        boolean named = concealment == Concealment.NONE
+                || (concealment == Concealment.PARTIAL && level.atLeast(ChartLevel.RESOLVED));
+        return java.util.Optional.of(named
                 ? DisclosedFeature.known(category, label, severity, blocking)
                 : DisclosedFeature.suspected(category));
     }
