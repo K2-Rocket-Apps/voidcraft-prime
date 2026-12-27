@@ -277,6 +277,41 @@ public final class SpaceSurveyService {
     }
 
     /**
+     * What her working charting instruments add to her charts (ADR-0184 D5): the best of each part over them all.
+     * Bounded by the instruments she carries.
+     *
+     * @param ship the ship
+     * @return her reach; {@link dev.voidcraft.domain.navigation.InstrumentReach#NONE} with none working
+     */
+    public dev.voidcraft.domain.navigation.InstrumentReach reachOf(ShipKey ship) {
+        dev.voidcraft.domain.navigation.InstrumentReach reach = dev.voidcraft.domain.navigation.InstrumentReach.NONE;
+        for (ComponentRecord record : registry.byCapability(ship, SurveyInstrumentTypes.SURVEY_INSTRUMENT)) {
+            Optional<SurveyInstrumentTypes.Row> row = SurveyInstrumentTypes.rowOf(record);
+            if (row.isPresent() && working(ship, record)) {
+                reach = reach.max(SurveyInstrumentTypes.reachOf(record.typeId(), row.get()));
+            }
+        }
+        return reach;
+    }
+
+    /**
+     * How far ahead her working solar system scanners see a flare coming (plan 8.7).
+     *
+     * @param ship the ship
+     * @return the longest horizon, in ticks; 0 with none working
+     */
+    public long flareHorizonTicks(ShipKey ship) {
+        long horizon = 0;
+        for (ComponentRecord record : registry.byCapability(ship, SurveyInstrumentTypes.SURVEY_INSTRUMENT)) {
+            if (!record.typeId().equals(SurveyInstrumentTypes.STELLAR_SCANNER) || !working(ship, record)) {
+                continue;
+            }
+            horizon = Math.max(horizon, SurveyInstrumentTypes.rowOf(record).orElseThrow().flareWarningTicks());
+        }
+        return horizon;
+    }
+
+    /**
      * @param ship the ship
      * @param record a survey instrument
      * @return whether it works now: in service, healthy enough, and served
