@@ -245,6 +245,24 @@ class TargetSolutionServiceTest {
             }
         }
 
+        /** The Target page's part keys step through exactly the parts the seat's own analysis resolved. */
+        @Test
+        void toldPartsAreTheSeatsOwnAnalysisInIndexOrder() {
+            Scene scene = analysedBy(2L, SweepFixtures.tactical());
+            List<Integer> told = scene.service.toldParts(scene.observer, scene.contact().token());
+            List<Integer> expected = new java.util.ArrayList<>();
+            for (var identity : scene.fixture.discovered.discoveryOf(scene.observer.id(), SweepFixtures.TARGET_SHIP)
+                    .orElseThrow().subsystems()) {
+                expected.add(identity.index());
+            }
+            java.util.Collections.sort(expected);
+            assertFalse(told.isEmpty());
+            assertEquals(expected, told);
+            assertTrue(analysedBy(3L, SweepFixtures.helm()).service.toldParts(
+                    analysedBy(3L, SweepFixtures.helm()).observer, scene.contact().token()).isEmpty(),
+                    "a token the seat does not hold names nothing");
+        }
+
         @Test
         void aSeatThatWasToldNothingIsRefusedASystemAsItIsASubsystem() {
             Scene scene = analysedBy(3L, SweepFixtures.helm());
