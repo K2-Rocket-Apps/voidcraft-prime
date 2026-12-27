@@ -144,6 +144,38 @@ public final class SurveyInstrumentTypes {
     }
 
     /**
+     * What one working instrument adds to its ship's charts (ADR-0184 D5). The space sensor adds nothing: it fills the
+     * survey log instead.
+     *
+     * @param type the instrument
+     * @param row its class's row
+     * @return its reach
+     */
+    public static dev.voidcraft.domain.navigation.InstrumentReach reachOf(ComponentTypeId type, Row row) {
+        Set<SurveyCapability> reveals = row.reveals();
+        dev.voidcraft.domain.navigation.InstrumentReach reach = dev.voidcraft.domain.navigation.InstrumentReach.NONE;
+        if (type.equals(PLANET_SCANNER)) {
+            return reach.withBodySurvey(row.tuning().rangeMetres(),
+                    reveals.contains(SurveyCapability.RESOLVE_SUSPECTED));
+        }
+        if (type.equals(DEEP_PLANET_SCANNER)) {
+            reach = reach.withBodySurvey(row.tuning().rangeMetres(), false);
+            if (reveals.contains(SurveyCapability.OWN_SYSTEM_ALL)) {
+                reach = reach.withWholeSystem();
+            }
+            int lanes = reveals.contains(SurveyCapability.TWO_LANES) ? 2
+                    : reveals.contains(SurveyCapability.ONE_LANE) ? 1 : 0;
+            return reach.withLanes(lanes, 0, false);
+        }
+        if (type.equals(STELLAR_SCANNER)) {
+            int lanes = reveals.contains(SurveyCapability.TWO_LANE_SYSTEMS) ? 2
+                    : reveals.contains(SurveyCapability.ONE_LANE_SYSTEMS) ? 1 : 0;
+            return reach.withLanes(0, lanes, reveals.contains(SurveyCapability.LANE_STARS));
+        }
+        return reach;
+    }
+
+    /**
      * @param type a component type
      * @return whether it is a survey instrument
      */
