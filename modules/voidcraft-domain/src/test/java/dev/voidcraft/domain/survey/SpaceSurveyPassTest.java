@@ -72,7 +72,7 @@ class SpaceSurveyPassTest {
         SpaceSurveyPass.Eye eye = SpaceSurveyPass.Eye.surveyArray(HERE, EAST, 70, 3200, ComponentGrade.STANDARD);
         List<SurveyReading> readings = pass(true).observe(List.of(eye), List.of(
                 object("station", ContentClass.STATION, 400, 0, 40),
-                object("faint", ContentClass.ASTEROID, 3100, 0, 2)), FACTS);
+                object("faint", ContentClass.ASTEROID, 2700, 0, 2)), FACTS);
         SurveyReading station = only(readings, "station").orElseThrow();
         assertEquals(SurveyState.SURVEYED, station.state());
         assertEquals(HERE.x() + 400, station.position().x());
