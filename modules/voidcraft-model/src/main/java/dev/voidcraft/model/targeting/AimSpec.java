@@ -12,7 +12,8 @@ import java.util.OptionalInt;
  * are subsystems of the same discovery, so they are {@link Subsystem} aims too; the plan's separate keys for them step
  * through that one index space.
  *
- * <p>It travels as a kind and one integer argument ({@link #kind()}, {@link #argument()}); the kinds' numbers are a wire
+ * <p>It travels as a kind and one integer argument ({@link #kind()}, {@link #argument()}); the kinds' numbers are a
+ * wire
  * format and are only ever appended.
  */
 public sealed interface AimSpec {

@@ -24,7 +24,8 @@ public final class AimPoints {
      * The middle of an area's exterior on the face of it that a gun at {@code from} sees most squarely.
      *
      * <p>An area is one sixth of the box (ADR-0155's partition): her longer horizontal axis in thirds from its negative
-     * end, each split at her middle height. Its exterior faces are the box faces it touches: the top or the bottom, both
+     * end, each split at her middle height. Its exterior faces are the box faces it touches: the top or the bottom,
+     * both
      * sides, and an end for the two end thirds. Of those, the one whose outward normal points most nearly at the gun is
      * chosen, so a point on it can be struck; from a direction none faces, the one nearest to facing it.
      *

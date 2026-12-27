@@ -169,7 +169,8 @@ public final class TargetSolutionService {
 
     /**
      * Every entry a {@code SYSTEM} aim may lay on (plan 3.4): each subsystem of its class the seat's own analysis
-     * resolved and the seat is entitled to, in the analysis's order. The caller chooses the one that bears. Empty for any
+     * resolved and the seat is entitled to, in the analysis's order. The caller chooses the one that bears. Empty for
+     * any
      * other aim, for a contact the seat does not hold, and for a seat that was told no entry of the class; the caller
      * cannot tell those apart, which is the point.
      *
@@ -332,13 +333,16 @@ public final class TargetSolutionService {
      * Whether this observer's role earned the field that actually carried this subsystem.
      *
      * <p>The check is against the disclosure that happened, recorded on {@link SubsystemIdentity} at scan time, rather
-     * than against the subsystem's coordinates. Matching coordinates looks equivalent and is not: the component registry
+     * than against the subsystem's coordinates. Matching coordinates looks equivalent and is not: the component
+     * registry
      * does not enforce one component per cell, so a generator sharing a cell with a weapon mount would be authorised by
-     * the mount's disclosure. Every identity of an analysis is carried by {@code SUBSYSTEM_CELLS}, and a mount or a weak
+     * the mount's disclosure. Every identity of an analysis is carried by {@code SUBSYSTEM_CELLS}, and a mount or a
+     * weak
      * point also by its own field.
      *
-     * <p>The answer is the disclosure matrix's own gate, never a second table: a role {@code SUBSYSTEM_CELLS} admits may
-     * name any part (Science, and since the targeting plan's rule R2 Tactical, which the matrix admits wherever it admits
+     * <p>The answer is the disclosure matrix's own gate, never a second table: a role {@code SUBSYSTEM_CELLS} admits
+     * may name any part (Science, and since the targeting plan's rule R2 Tactical, which the matrix admits wherever it
+     * admits
      * Science); a role admitted only to {@code WEAPON_MOUNT_CELLS} or {@code STRUCTURAL_WEAKNESS} may name what those
      * carried; a role holding neither may name nothing.
      */

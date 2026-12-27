@@ -289,7 +289,8 @@ class TargetSolutionServiceTest {
             fixture.world.present(SweepFixtures.candidate(
                     SweepFixtures.TARGET_SHIP, new WorldPoint(0, 64, -200), EmissionProfile.SILENT));
             ObserverContext science = SweepFixtures.observer(1L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.science());
-            ObserverContext tactical = SweepFixtures.observer(2L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.tactical());
+            ObserverContext tactical =
+                    SweepFixtures.observer(2L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.tactical());
             fixture.ledger.register(science);
             fixture.ledger.register(tactical);
             fixture.run(10L, 400);

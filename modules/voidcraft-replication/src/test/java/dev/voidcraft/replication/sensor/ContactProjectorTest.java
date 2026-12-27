@@ -51,7 +51,8 @@ class ContactProjectorTest {
     }
 
     @Test
-    @DisplayName("a deep scan discloses Science's intelligence to Science and Tactical, gunnery to Tactical, none to Helm")
+    @DisplayName(
+            "a deep scan discloses Science's intelligence to Science and Tactical, gunnery to Tactical, none to Helm")
     void deepTierByRole() {
         ObserverContext science = KnowledgeFixtures.science(1L);
         ObserverContext tactical = KnowledgeFixtures.tactical(2L);
