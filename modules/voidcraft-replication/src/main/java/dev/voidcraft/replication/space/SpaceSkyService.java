@@ -949,6 +949,27 @@ public final class SpaceSkyService {
     }
 
     /**
+     * A crew member learned of a hidden anomaly from their ship's space sensor (plan 8.9, Q5's default): recorded
+     * and announced exactly as a fly-in is, against the same durable cap.
+     *
+     * @param player the crew member
+     * @param anomaly the anomaly the sensor found
+     * @return what the ledger did
+     */
+    public DiscoveryLedger.Outcome discoverBySensor(ActorKey player, CelestialKey anomaly) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(anomaly, "anomaly");
+        DiscoveryLedger.Outcome outcome = discoveries.record(player, anomaly);
+        if (outcome == DiscoveryLedger.Outcome.RECORDED) {
+            pendingDiscoveries.add(new DiscoveryEvent(player, anomaly, outcome));
+        } else if (outcome == DiscoveryLedger.Outcome.STATE_CAP && reportedAtCap.add(new Discovery(player, anomaly))) {
+            refusedPairs++;
+            pendingDiscoveries.add(new DiscoveryEvent(player, anomaly, outcome));
+        }
+        return outcome;
+    }
+
+    /**
      * What a position's discovery did.
      *
      * @param player who was in the field
