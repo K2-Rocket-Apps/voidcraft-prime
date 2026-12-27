@@ -394,4 +394,14 @@ public interface BridgeStatusSource {
     default java.util.List<Long> fireControlArrayComponentKeys(ShipKey ship) {
         return java.util.List.of();
     }
+
+    /**
+     * The ship's fire-control arrays in one word: how many, and the mode they share (ADR-0183).
+     *
+     * @param ship the ship
+     * @return a {@link FireControlStatusWord} word; 0 when a source knows none
+     */
+    default int fireControlStatusWord(ShipKey ship) {
+        return 0;
+    }
 }

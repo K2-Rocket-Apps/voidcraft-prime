@@ -227,6 +227,18 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public int fireControlStatusWord(ShipKey ship) {
+        List<dev.voidcraft.model.sensor.SensorMode> modes = components.byCapability(ship, SensorTypes.SENSOR_ARRAY)
+                .stream()
+                .filter(record -> SensorTypes.firesControl(record.typeId()))
+                .flatMap(record -> record.extension().stream())
+                .filter(dev.voidcraft.model.sensor.SensorExtension.class::isInstance)
+                .map(extension -> ((dev.voidcraft.model.sensor.SensorExtension) extension).mode())
+                .toList();
+        return dev.voidcraft.adapter.fabric.bridge.FireControlStatusWord.encode(modes);
+    }
+
+    @Override
     public List<Long> fireControlArrayComponentKeys(ShipKey ship) {
         return components.byCapability(ship, SensorTypes.SENSOR_ARRAY).stream()
                 .filter(record -> SensorTypes.firesControl(record.typeId()))

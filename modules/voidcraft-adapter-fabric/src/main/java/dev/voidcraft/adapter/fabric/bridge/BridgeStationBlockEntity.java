@@ -93,7 +93,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * Tactical's status array size: presence, the ship's alert, and ENGAGE ALL's state (ADR-0087). The
      * rest of this console's readout is per observer, not per hull, and travels its own channels.
      */
-    public static final int TACTICAL_STATUS_SIZE = 3 + EngageAllWords.WORDS;
+    public static final int TACTICAL_STATUS_SIZE = 4 + EngageAllWords.WORDS;
     /**
      * The width of the one status array every console's menu syncs: the widest role's words, then the
      * main viewer's ({@link #VIEWER_IDX}).
@@ -309,6 +309,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int TAC_IDX_ENGAGE = 2;
     /** Automatic Nullstar opt-in status, synchronized with all Tactical consoles. */
     public static final int TAC_IDX_NULLSTAR_AUTO = TAC_IDX_ENGAGE + EngageAllWords.WORDS;
+    /**
+     * The ship's fire-control arrays: how many, and the mode they share ({@link FireControlStatusWord}, ADR-0183), so
+     * Tactical's fire-control keys light the mode in force. A per-hull fact about her own hardware, like the alert.
+     */
+    public static final int TAC_IDX_FIRE_CONTROL = TAC_IDX_NULLSTAR_AUTO + 1;
 
     /** {@code voidcraft:reactor.scram} through button id 1. */
     public static final int BUTTON_REACTOR_SCRAM = 1;
@@ -542,6 +547,12 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * {@link #selection}.
      */
     private final ConsoleSelection scienceSelection = new ConsoleSelection();
+    /**
+     * Tactical's fire-control mode presses still to be sent (ADR-0183): a press reaches every fire-control array the
+     * ship has, at most {@value ConsoleSelection#APPLY_PER_TICK} a tick like every apply-to-all press. Tactical has no
+     * array cursor; a ship fits one or two of these arrays and the crew want every one in the mode they chose.
+     */
+    private final ConsoleSelection fireControlSelection = new ConsoleSelection();
     /** A chair's per-page status words (ADR-0130 D5), sent to its occupant; empty on every console. */
     private final java.util.Map<dev.voidcraft.contract.seat.SeatPage, SimpleContainerData> seatPages =
             new java.util.EnumMap<>(dev.voidcraft.contract.seat.SeatPage.class);
@@ -625,6 +636,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     private void drainSelection(StationGateway gateway, ServerLevel serverLevel, TickStamp now) {
         drainSelection(gateway, serverLevel, now, selection, role.equals(StationRoles.SCIENCE));
         drainSelection(gateway, serverLevel, now, scienceSelection, true);
+        drainSelection(gateway, serverLevel, now, fireControlSelection, true);
     }
 
     private void drainSelection(StationGateway gateway, ServerLevel serverLevel, TickStamp now,
@@ -872,6 +884,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             target.set(TAC_IDX_ENGAGE + index, engage[index]);
         }
         target.set(TAC_IDX_NULLSTAR_AUTO, source.engageNullstarEnabled(shipKey) ? 1 : 0);
+        target.set(TAC_IDX_FIRE_CONTROL, source.fireControlStatusWord(shipKey));
         for (int index = TACTICAL_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
             target.set(index, 0);
         }
@@ -977,6 +990,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         host.sessionOf(actor).ifPresent(session -> {
             selection.forget(session);
             scienceSelection.forget(session);
+            fireControlSelection.forget(session);
         });
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         if (gateway == null || !(level instanceof ServerLevel serverLevel)) {
@@ -1281,6 +1295,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         host.sessionOf(actor).ifPresent(session -> {
             selection.forget(session);
             scienceSelection.forget(session);
+            fireControlSelection.forget(session);
         });
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
         if (gateway == null || !(level instanceof ServerLevel serverLevel)) {
@@ -1970,6 +1985,9 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (window.isPresent()) {
             return window;
         }
+        if (TacticalFireControlButtons.modeOf(buttonId).isPresent()) {
+            return handleFireControlButton(gateway, session, handle, buttonId, now);
+        }
         if (TacticalTractorButtons.keyOf(buttonId).isPresent()) {
             return handleTractorButton(gateway, session, handle, buttonId, now, player, serverLevel);
         }
@@ -2441,21 +2459,42 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         return submitSensorMode(gateway, session, handle, buttonId, targets.get(0), now);
     }
 
-    /** One sensor-mode command, to one array. */
+    /**
+     * Tactical's fire-control mode keys (ADR-0183): {@code voidcraft:sensor.set_fire_control_mode} to every
+     * fire-control array of the ship, the first now and the rest queued as an apply-to-all press is.
+     */
+    private Optional<CommandAcknowledgement> handleFireControlButton(
+            StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        java.util.List<Long> arrays = BridgeStationBridge.statusSource()
+                .flatMap(source -> host.ship().map(source::fireControlArrayComponentKeys))
+                .orElse(java.util.List.of());
+        if (arrays.isEmpty()) {
+            return Optional.empty();
+        }
+        if (arrays.size() > 1) {
+            fireControlSelection.enqueue(session, buttonId, arrays.subList(1, arrays.size()));
+        }
+        return submitSensorMode(gateway, session, handle, buttonId, arrays.get(0), now);
+    }
+
+    /** One sensor-mode command, to one array: Science's keys order Science's command, Tactical's its own. */
     private Optional<CommandAcknowledgement> submitSensorMode(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, long array, TickStamp now) {
-        dev.voidcraft.model.sensor.SensorMode mode = switch (buttonId) {
+        Optional<dev.voidcraft.model.sensor.SensorMode> fireControl = TacticalFireControlButtons.modeOf(buttonId);
+        dev.voidcraft.model.sensor.SensorMode mode = fireControl.orElse(switch (buttonId) {
             case BUTTON_SCIENCE_SENSOR_MODE_PASSIVE -> dev.voidcraft.model.sensor.SensorMode.PASSIVE;
             case BUTTON_SCIENCE_SENSOR_MODE_ACTIVE -> dev.voidcraft.model.sensor.SensorMode.ACTIVE;
             case BUTTON_SCIENCE_SENSOR_MODE_FOCUSED -> dev.voidcraft.model.sensor.SensorMode.FOCUSED;
             default -> null;
-        };
+        });
         if (mode == null) {
             return Optional.empty();
         }
+        StationCommandKind kind = fireControl.isPresent()
+                ? StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE : StationCommandKinds.SENSOR_SET_MODE;
         return Optional.of(gateway.submit(
                 new CommandEnvelope(
-                        session, NEXT_SEQUENCE.incrementAndGet(), StationCommandKinds.SENSOR_SET_MODE,
+                        session, NEXT_SEQUENCE.incrementAndGet(), kind,
                         handle, host.station().orElseThrow(),
                         new CommandTarget.OnComponent(new ComponentKey(array)),
                         new CommandPayload.SensorModePayload(mode)),
