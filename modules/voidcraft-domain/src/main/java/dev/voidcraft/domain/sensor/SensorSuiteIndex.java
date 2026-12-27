@@ -6,8 +6,9 @@ import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.sensor.SensorContribution;
-import dev.voidcraft.model.sensor.SensorExtension;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.sensor.SensorExtension;
+import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -88,8 +89,10 @@ public final class SensorSuiteIndex {
         // The type's hardware, in the array's own class (Issue #271). Applied on top of the
         // lookup rather than inside it, so a test that drives hardware the shipped catalog does
         // not contain still gets the class scaling every shipped array gets.
-        Optional<SensorArrayTuning> tuning = tunings.apply(array.typeId())
-                .map(hardware -> hardware.inClass(array.grade()));
+        // A listener's reach is its own per-class table, not the class scaling (plan 8.10).
+        boolean listening = SensorTypes.isListener(array.typeId());
+        Optional<SensorArrayTuning> tuning = listening ? SensorTypes.tuningOf(array.typeId(), array.grade())
+                : tunings.apply(array.typeId()).map(hardware -> hardware.inClass(array.grade()));
         if (tuning.isEmpty()) {
             return Optional.empty();
         }
@@ -102,10 +105,12 @@ public final class SensorSuiteIndex {
                 array.key(),
                 array.placement(),
                 tuning.get(),
-                runtime.stateOf(ship, array.key(), sensor.mode()),
+                // A listener is always passive, whatever mode it was set to (ADR-0184 D5).
+                runtime.stateOf(ship, array.key(), listening ? SensorMode.PASSIVE : sensor.mode()),
                 healthPermille(array.health()),
                 power.powered(ship, array.key()),
-                array.operatingState()));
+                array.operatingState(),
+                listening));
     }
 
     private static int healthPermille(ComponentHealth health) {
