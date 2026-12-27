@@ -1131,6 +1131,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   round a hull whose silhouette the seat holds (`BETTER`/`DEEP`), ENGAGE ALL's circle clears its plating, not its box
   (`SilhouetteOutlines`, `AutopilotRun.outlineRadius`). `-Dvoidcraft.helm.silhouetteStandoff=off` restores the box for
   a before-and-after; `CoscoDuelIntegrationTest` (`capitalScenarioTest`) measures both.
+- **Scanning in space** ([ADR-0184](docs/decisions/0184-scanning-in-space-survey-instruments-and-the-long-range-array.md)):
+  every ship's survey log of space objects (`SpaceSurveyLog`, `<world>/voidcraft/navigation/space-survey.dat`), the
+  space sensor, planet, far planet and solar system scanners (`SurveyInstrumentTypes`, five classes each, their own
+  capability so the sweep never reads them), the listening `long_range_array`, and a blind warp corridor
+  (`CorridorBlindness`). `/voidcraftdev inspect survey <ship>` prints the log, reach and flare horizon; Lumen's
+  `survey_log` reads the same `SurveyReport`. Switches in `config/voidcraft-sensors.properties`,
+  `-Dvoidcraft.sensors.space=off`. `python3 scripts/render-sensor-blocks.py` (`checkSensorBlocks`) draws the blocks.
+  See [`docs/space-content.md`](docs/space-content.md) and [`docs/navigation.md`](docs/navigation.md).
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).

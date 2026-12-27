@@ -727,6 +727,26 @@ rotation, and removal. A headless server terminal has no seated Science or Tacti
 does not fabricate a client contact; `SensorArrayPlacementIntegrationTest` covers the real
 authoritative sweep and its two-observer disclosure boundary.
 
+## Scanning in space (`inspect survey`)
+
+ADR-0184 adds `voidcraft:long_range_array` and the four survey instruments (`planet_scanner`, `deep_planet_scanner`,
+`stellar_scanner`, `space_sensor`), each in five classes (`_light`, standard, `_capital`, `_supercapital`,
+`_strategic`). Each is a six-way facing block and a continuous power load, fitted like an array above. The long-range
+array is a ship sensor array that only listens (passive, all round, BASIC at best); it shows in `inspect component` as
+`voidcraft:sensor/long_range_array`. The instruments show as `voidcraft:sensor/<name>` under the capability
+`voidcraft:sensor/survey_instrument`, which the ship sweep never reads.
+
+`/voidcraftdev inspect survey <ship>` prints, in order: the operator's sensor switches and where they came from; the
+ship's survey log summary; her charting **reach** (what her working planet, far planet and solar system scanners add to
+the navigation survey); her **flare forecast** horizon; then each logged object nearest first, with its class, its
+deepest reading, its distance and world bearing from her (0 north, 90 east), its uncertainty, radius, whether it is
+built and shows life signs, and an anomaly's strength. It prints no coordinate. A ship outside `voidcraft:space` has no
+distance or bearing. At most 24 rows; the summary says how many were left out.
+
+Typical faults: an instrument that adds nothing is unpowered, below its minimum health or switched off by the operator
+(`sensors.survey_from_afar=false`); an empty log with a space sensor fitted means nothing is in its range, or scanning in
+space is off (the first line says so).
+
 ## Building a shield array by hand
 
 **A shield array no longer has to come from `fixture install` either.** Issue #131 registered a

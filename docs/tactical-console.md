@@ -43,7 +43,9 @@ each run showed.
   (`HoloTargetReticle`): the same fly-in, bracket slam, closing rings, lock flash, degraded shake and shatter.
 - **The Science console** leads each contact row with the console's relation mark and shows a target card: the
   seat's own designation, or otherwise the ship's Tactical target, with its hologram, lock, range and closing rate
-  (`ScienceTargetCard`).
+  (`ScienceTargetCard`). A long-range array (ADR-0184 D9) adds contacts to the same picture: heard all round from
+  their emissions, never better than BASIC, so a contact only it holds shows no class until another array scans it.
+  The survey log of space objects is not on this console yet (Lumen's `survey_log`, `inspect survey`).
 - **The Tactical console's monitor face** wears the holographic style; its words are unchanged.
 
 ## Layout (classic console)
