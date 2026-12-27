@@ -72,4 +72,18 @@ class SpaceSkyServiceSurveyTest {
         List<SpaceObject> near = service(new ContentTuning(1_000, Set.of(ION))).surveyCandidates(SHIP, 10_000, 8);
         assertEquals(List.of("hulk", "far_rock"), near.stream().map(object -> object.key().path()).toList());
     }
+
+    @Test
+    @DisplayName("a crew member told of an anomaly by the ship's sensor has discovered it, as if they flew into it")
+    void sensorDiscovery() {
+        SpaceSkyService service = service(ContentTuning.none());
+        CelestialKey current = new CelestialKey("voidcraft", "near_current");
+        dev.voidcraft.model.actor.ActorKey crew = new dev.voidcraft.model.actor.ActorKey(31);
+        assertEquals(dev.voidcraft.domain.content.DiscoveryLedger.Outcome.RECORDED,
+                service.discoverBySensor(crew, current));
+        assertEquals(dev.voidcraft.domain.content.DiscoveryLedger.Outcome.ALREADY,
+                service.discoverBySensor(crew, current));
+        assertTrue(service.discoverySnapshot().contains(new dev.voidcraft.model.content.Discovery(crew, current)));
+        assertEquals(1, service.drainDiscoveries().size(), "announced once, as a fly-in is");
+    }
 }
