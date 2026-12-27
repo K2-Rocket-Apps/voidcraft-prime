@@ -2444,6 +2444,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 .map(SuiteAssessment::capability);
         TargetSolutionService targetSolutions = new TargetSolutionService(
                 knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
+        // Plan 3.1: a retired ship's Science marks, and the marks others hold on her, go with her.
+        ships.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == ShipLifecycleState.RETIRED) {
+                targetSolutions.marks().forgetShip(transition.after().ship());
+            }
+        });
         // Issue #26's DefaultLockQualityProvider said in its own javadoc that it was "deliberately
         // not real sensors" and named this issue as what replaces it. It is replaced rather than
         // wrapped: a range falloff underneath knowledge would let a ship lock a hull nobody has
