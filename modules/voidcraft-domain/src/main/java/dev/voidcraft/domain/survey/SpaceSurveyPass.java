@@ -35,7 +35,7 @@ import java.util.function.Predicate;
  *   <li>A search array detects. A survey array and the space sensor from standard survey what they hold at or
  *       above the {@code BETTER} floor, and detect what they hold more weakly.
  *   <li>Only the space sensor finds anomalies, within its anomaly reach, and only while the operator's switch allows
- *       it (ADR-0186 D4, the R6 change to ADR-0109).
+ *       it (ADR-0184 D4, the R6 change to ADR-0109).
  *   <li>The warp corridor is blind both ways: nothing in it is read and nothing in it reads (plan 8.4).
  * </ul>
  *

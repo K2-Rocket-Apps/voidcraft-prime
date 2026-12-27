@@ -33,7 +33,7 @@ import java.util.Set;
  * the sweep queries; each declares {@link #SURVEY_INSTRUMENT}, and a pass costs per installed instrument.
  *
  * <p>Each is built in all five classes, and each class's row is fixed data: a reach, a costed tuning, and the set of
- * {@link SurveyCapability capabilities} it reveals, which always holds the class below's (ADR-0186 D3, the R16 change
+ * {@link SurveyCapability capabilities} it reveals, which always holds the class below's (ADR-0184 D3, the R16 change
  * to ADR-0174). Draw is the plan's standard draw at light, standard and capital, and four and ten times it from
  * supercapital up, as every array pays.
  */
@@ -88,7 +88,7 @@ public final class SurveyInstrumentTypes {
         BLOCKS.put(STELLAR_SCANNER, new BlockTypeId("voidcraft", "stellar_scanner"));
         BLOCKS.put(SPACE_SENSOR, new BlockTypeId("voidcraft", "space_sensor"));
         // Plan 8.6: reach from the body. Supercapital and strategic add reach; ships in orbit and on the surface are
-        // not read (Q9's default keeps surface and space separate worlds to sensors; ADR-0186 D6).
+        // not read (Q9's default keeps surface and space separate worlds to sensors; ADR-0184 D6).
         table(PLANET_SCANNER, 80, new long[] {100_000, 200_000, 400_000, 800_000, 1_600_000}, new long[5],
                 new long[5], List.of(
                         EnumSet.of(SurveyCapability.BODY_ENVIRONMENT),

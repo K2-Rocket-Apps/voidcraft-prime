@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 
 /**
- * Every ship's survey log (plan 8.2, ADR-0186 D1): the space objects her instruments have detected or surveyed. Space
+ * Every ship's survey log (plan 8.2, ADR-0184 D1): the space objects her instruments have detected or surveyed. Space
  * objects are not ships and have no crew of their own to be hostile, so they are not seat contacts: like her charts
  * (ADR-0169), this is the ship's own knowledge, read by every officer aboard.
  *
