@@ -2964,6 +2964,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         (ship, tick) -> navigationOrigin(ships, ship, tick),
                         () -> server.overworld().getGameTime());
         navigation = navigationRuntime;
+        // ADR-0184 D5: her working planet, far planet and solar system scanners carry her charts further.
+        navigationRuntime.useInstrumentReach(ship -> {
+            dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime scanning = survey;
+            return scanning == null ? dev.voidcraft.domain.navigation.InstrumentReach.NONE
+                    : scanning.service().map(service -> service.reachOf(ship))
+                            .orElse(dev.voidcraft.domain.navigation.InstrumentReach.NONE);
+        });
         // Issue #43: the star map draws the ships her own sensors hold, as disclosed to her crew.
         navigationRuntime.useContacts(new dev.voidcraft.bootstrap.navigation.NavigationContacts(knowledge));
         stationBus.register(new dev.voidcraft.domain.station.RouteHandler(navigationRuntime.service()));
