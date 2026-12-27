@@ -6,6 +6,7 @@ import dev.voidcraft.domain.navigation.HullBoxes;
 import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.ObserverDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
+import dev.voidcraft.domain.targeting.SubsystemAimPoint;
 import dev.voidcraft.domain.targeting.TargetDesignation;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.domain.targeting.TargetSelection;
@@ -20,7 +21,9 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.StationSession;
+import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
@@ -48,6 +51,9 @@ import java.util.OptionalInt;
 @FunctionalInterface
 @CalledOn(ThreadRole.GAME)
 public interface SeatAim {
+
+    /** How far a chosen aim's point reaches toward a mount: one block's half-diagonal, a cell and no more. */
+    double AIM_REACH_METRES = Math.sqrt(3.0) / 2.0;
 
     /** A resolver for which no seat has designated anything: every mount fires blind or not at all. */
     SeatAim NONE = (session, ship, tick) -> Optional.empty();
@@ -270,17 +276,56 @@ public interface SeatAim {
                 }
                 TargetSolution solution = selection.solution().orElseThrow();
                 ShipFrame own = frame.orElseThrow();
+                Optional<HullBox> held = hulls.hullOf(solution.target());
+                Optional<Target> chosen = held.flatMap(hull ->
+                        aimed(observer, designation, solution, hull, own, tick));
+                if (chosen.isPresent()) {
+                    return chosen;
+                }
                 // Its box as it is, carried to where this seat believes it is: the shape and attitude a seat
                 // that has solved a contact sees of it, with the estimate's own position error (ADR-0095).
-                Optional<WeaponBankPlanner.Box> box = hulls.hullOf(solution.target()).map(held -> {
-                    HullBox believed = held.movedBy(solution.aimPoint().minus(held.axes().worldAnchor()));
+                Optional<WeaponBankPlanner.Box> box = held.map(hull -> {
+                    HullBox believed = hull.movedBy(solution.aimPoint().minus(hull.axes().worldAnchor()));
                     return new WeaponBankPlanner.Box(own.toModel(believed.centre()), believed.halfExtents(),
-                            own.toModel(held.axes().toWorld(new ModelVector(1, 0, 0))),
-                            own.toModel(held.axes().toWorld(new ModelVector(0, 1, 0))),
-                            own.toModel(held.axes().toWorld(new ModelVector(0, 0, 1))));
+                            own.toModel(hull.axes().toWorld(new ModelVector(1, 0, 0))),
+                            own.toModel(hull.axes().toWorld(new ModelVector(0, 1, 0))),
+                            own.toModel(hull.axes().toWorld(new ModelVector(0, 0, 1))));
                 });
                 return Optional.of(new Target(own.toModel(solution.aimPoint()), solution.target(),
                         solution.contact(), solution.sizeMetres() / 2.0, box));
+            }
+
+            /**
+             * A chosen aim's point (plan 3.1 to 3.4): a subsystem's cell, the nearest entry of a system, or an area's
+             * face, each where this seat believes it is. Every mount is laid on that one point, so the guns concentrate
+             * on what the crew chose; the hull box is left off so the planner does not move them to the nearest skin.
+             * Empty for a centre aim, which keeps ADR-0095 D7's box.
+             */
+            private Optional<Target> aimed(ObserverContext observer, TargetDesignation designation,
+                    TargetSolution solution, HullBox hull, ShipFrame own, TickStamp tick) {
+                WorldVector error = solution.aimPoint().minus(hull.axes().worldAnchor());
+                AimSpec aim = designation.aim();
+                WorldPoint point;
+                if (aim instanceof AimSpec.Area area) {
+                    point = AimPoints.area(hull.movedBy(error), area.area(), own.worldAnchor());
+                } else if (aim instanceof AimSpec.SystemClass) {
+                    List<SubsystemAimPoint> entries = solutions.systemEntries(observer, designation, tick);
+                    List<WorldPoint> where = new ArrayList<>(entries.size());
+                    for (SubsystemAimPoint entry : entries) {
+                        where.add(AimPoints.cell(hull.axes(), error, entry.cell()));
+                    }
+                    int nearest = AimPoints.nearest(where, own.worldAnchor());
+                    if (nearest < 0) {
+                        return Optional.empty();
+                    }
+                    point = where.get(nearest);
+                } else if (solution.subsystem().isPresent()) {
+                    point = AimPoints.cell(hull.axes(), error, solution.subsystem().get().cell());
+                } else {
+                    return Optional.empty();
+                }
+                return Optional.of(new Target(own.toModel(point), solution.target(), solution.contact(),
+                        AIM_REACH_METRES, Optional.empty()));
             }
         };
     }

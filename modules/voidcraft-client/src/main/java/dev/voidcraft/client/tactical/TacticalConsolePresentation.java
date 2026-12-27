@@ -282,7 +282,7 @@ public final class TacticalConsolePresentation {
 
     static UnknownReason reasonAbsent(ContactProjection contact, KnowledgeField field) {
         FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
-        if (row.requiredDomain().isPresent() && !contact.grants().contains(row.requiredDomain().get())) {
+        if (!row.admits(contact.grants())) {
             return UnknownReason.NOT_ENTITLED;
         }
         if (row.precisionAt(contact.tier()) == DisclosurePrecision.ABSENT) {

@@ -204,14 +204,16 @@ class TruthReductionTest {
     }
 
     @Test
-    @DisplayName("a deep Science scan is the only reduction that carries the exact frequency")
+    @DisplayName("a deep Science or Tactical scan carries the exact frequency, and no shallower one does")
     void deepScienceEarnsTheFrequency() {
         assertTrue(carriesExact(reduce(ScanTier.DEEP, SCIENCE), SensorFixtures.SECRET_FREQUENCY));
-        assertFalse(carriesExact(reduce(ScanTier.DEEP, TACTICAL), SensorFixtures.SECRET_FREQUENCY));
+        // ADR-0182 (plan 3.9, R1): Tactical is told everything Science is.
+        assertTrue(carriesExact(reduce(ScanTier.DEEP, TACTICAL), SensorFixtures.SECRET_FREQUENCY));
+        assertFalse(carriesExact(reduce(ScanTier.BETTER, TACTICAL), SensorFixtures.SECRET_FREQUENCY));
     }
 
     @Test
-    @DisplayName("a deep Tactical scan earns mount cells and weakness, and nothing Science-gated")
+    @DisplayName("a deep Tactical scan earns mount cells and weakness, and every Science-gated field (ADR-0182)")
     void deepTacticalEarnsGunneryData() {
         List<BelievedField> believed = reduce(ScanTier.DEEP, TACTICAL);
         assertTrue(believed.stream()
@@ -219,9 +221,9 @@ class TruthReductionTest {
         assertTrue(believed.stream()
                 .anyMatch(field -> field.field() == KnowledgeField.STRUCTURAL_WEAKNESS));
         assertTrue(believed.stream()
-                .noneMatch(field -> field.field() == KnowledgeField.SUBSYSTEM_CELLS));
+                .anyMatch(field -> field.field() == KnowledgeField.SUBSYSTEM_CELLS));
         assertTrue(believed.stream()
-                .noneMatch(field -> field.field() == KnowledgeField.CREW_COUNT));
+                .anyMatch(field -> field.field() == KnowledgeField.CREW_COUNT));
     }
 
     @Test

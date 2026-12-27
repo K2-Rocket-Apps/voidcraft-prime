@@ -229,7 +229,9 @@ class SensorStationHandlersTest {
         void designatingASubsystemTacticalNeverSawIsRefusedIndistinguishablyAndStoresNothing() {
             SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
             TargetDesignationRegistry designations = new TargetDesignationRegistry();
-            int index = indexOf(fixture, 1L, SubsystemClass.SENSOR);
+            // Since ADR-0182 Tactical is told every part, so the part it never saw is one past its analysis.
+            int index = fixture.discovered.discoveryOf(new dev.voidcraft.model.sensor.ObserverId(1L),
+                    SweepFixtures.TARGET_SHIP).orElseThrow().subsystems().size();
             assertEquals(StationFaultCode.TARGET_UNAVAILABLE,
                     handlerFor(fixture, designations).apply(command(1L, StationRoles.TACTICAL,
                                     StationCommandKinds.TARGETING_SELECT,
@@ -240,6 +242,19 @@ class SensorStationHandlersTest {
                             .orElseThrow().code());
             assertEquals(0, designations.size(),
                     "a refused designation must not become the standing selection");
+        }
+
+        /** ADR-0182 (plan 3.9, R2): a sensor array is no mount, and Tactical may still name it. */
+        @Test
+        void tacticalDesignatesASensorArrayItWasToldOf() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
+            TargetDesignationRegistry designations = new TargetDesignationRegistry();
+            int index = indexOf(fixture, 1L, SubsystemClass.SENSOR);
+            assertTrue(handlerFor(fixture, designations).apply(command(1L, StationRoles.TACTICAL,
+                    StationCommandKinds.TARGETING_SELECT, new CommandTarget.None(),
+                    new CommandPayload.TargetSelectionPayload(contact(fixture, 1L).token().value(),
+                            OptionalInt.of(index)))).isEmpty());
+            assertEquals(1, designations.size());
         }
 
         @Test

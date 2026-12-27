@@ -519,9 +519,7 @@ public final class KnowledgeLedger {
             if (!sameHull && OBSERVER_RELATIVE.contains(field.field())) {
                 continue;
             }
-            Optional<CommandDomain> required =
-                    DisclosureMatrix.INSTANCE.row(field.field()).requiredDomain();
-            if (required.isPresent() && !grants.contains(required.get())) {
+            if (!DisclosureMatrix.INSTANCE.row(field.field()).admits(grants)) {
                 continue;
             }
             kept.add(field);

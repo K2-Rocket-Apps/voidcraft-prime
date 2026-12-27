@@ -116,13 +116,13 @@ class DisclosureMatrixTest {
     }
 
     @Test
-    @DisplayName("Science and Tactical earn different deep intelligence")
+    @DisplayName("Tactical earns Science's deep intelligence and keeps its own (plan 3.9, R1)")
     void rolesDiffer() {
         Set<KnowledgeField> science = DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.DEEP, SCIENCE);
         Set<KnowledgeField> tactical =
                 DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.DEEP, TACTICAL);
         assertTrue(science.contains(KnowledgeField.CARGO_MANIFEST));
-        assertFalse(tactical.contains(KnowledgeField.CARGO_MANIFEST));
+        assertTrue(tactical.contains(KnowledgeField.CARGO_MANIFEST));
         assertTrue(tactical.contains(KnowledgeField.STRUCTURAL_WEAKNESS));
         assertFalse(science.contains(KnowledgeField.STRUCTURAL_WEAKNESS));
     }

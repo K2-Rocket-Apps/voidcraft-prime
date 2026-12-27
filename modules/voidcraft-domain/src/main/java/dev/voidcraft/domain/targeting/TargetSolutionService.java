@@ -13,7 +13,10 @@ import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.station.CommandDomain;
+import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -46,6 +49,7 @@ public final class TargetSolutionService {
     private final KnowledgeLedger ledger;
     private final DiscoveredSubsystems discovered;
     private final TargetSolutionTuning tuning;
+    private final ScienceMarks marks;
 
     /**
      * @param ledger the authoritative knowledge ledger
@@ -56,9 +60,29 @@ public final class TargetSolutionService {
             KnowledgeLedger ledger,
             DiscoveredSubsystems discovered,
             TargetSolutionTuning tuning) {
+        this(ledger, discovered, tuning, new ScienceMarks());
+    }
+
+    /**
+     * @param ledger the authoritative knowledge ledger
+     * @param discovered what each observer's analyses resolved
+     * @param tuning how knowledge becomes lock quality
+     * @param marks what each ship's Science seats marked for its gunners (plan 3.4)
+     */
+    public TargetSolutionService(
+            KnowledgeLedger ledger,
+            DiscoveredSubsystems discovered,
+            TargetSolutionTuning tuning,
+            ScienceMarks marks) {
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.discovered = Objects.requireNonNull(discovered, "discovered");
         this.tuning = Objects.requireNonNull(tuning, "tuning");
+        this.marks = Objects.requireNonNull(marks, "marks");
+    }
+
+    /** @return every ship's Science marks */
+    public ScienceMarks marks() {
+        return marks;
     }
 
     /**
@@ -121,11 +145,141 @@ public final class TargetSolutionService {
         if (!record.state().plotted() || record.tier() == ScanTier.NONE) {
             return TargetSelection.refused(TargetRefusal.CONTACT_NOT_PLOTTED);
         }
-        OptionalInt index = designation.subsystemIndex();
-        if (index.isEmpty()) {
-            return TargetSelection.of(solutionOf(record, Optional.empty(), now));
+        AimSpec aim = designation.aim();
+        if (aim instanceof AimSpec.Subsystem subsystem) {
+            return subsystem(context, record, subsystem.index(), now);
         }
-        return subsystem(context, record, index.getAsInt(), now);
+        if (aim instanceof AimSpec.SystemClass) {
+            List<SubsystemAimPoint> entries = entriesOf(context, record, aim, now);
+            if (entries.isEmpty()) {
+                return TargetSelection.refused(TargetRefusal.SUBSYSTEM_UNAVAILABLE);
+            }
+            return TargetSelection.of(solutionOf(record, Optional.of(entries.get(0)), now));
+        }
+        if (aim instanceof AimSpec.ScienceMark) {
+            OptionalInt marked = markedIndex(context, record);
+            if (marked.isEmpty()) {
+                return TargetSelection.refused(TargetRefusal.SUBSYSTEM_UNAVAILABLE);
+            }
+            return subsystem(context, record, marked.getAsInt(), now);
+        }
+        // CENTRE and AREA: an area is box geometry, which every seat that solved the contact holds (plan 3.2).
+        return TargetSelection.of(solutionOf(record, Optional.empty(), now));
+    }
+
+    /**
+     * Every entry a {@code SYSTEM} aim may lay on (plan 3.4): each subsystem of its class the seat's own analysis
+     * resolved and the seat is entitled to, in the analysis's order. The caller chooses the one that bears. Empty for any
+     * other aim, for a contact the seat does not hold, and for a seat that was told no entry of the class; the caller
+     * cannot tell those apart, which is the point.
+     *
+     * @param context the seat's observer
+     * @param designation its designation
+     * @param now the current tick
+     * @return the entries, possibly none
+     */
+    public List<SubsystemAimPoint> systemEntries(
+            ObserverContext context, TargetDesignation designation, TickStamp now) {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(designation, "designation");
+        Objects.requireNonNull(now, "now");
+        if (!(designation.aim() instanceof AimSpec.SystemClass)) {
+            return List.of();
+        }
+        Optional<ContactRecord> held = ledger.resolve(context.id(), designation.contact());
+        if (held.isEmpty() || !held.get().state().plotted() || held.get().tier() == ScanTier.NONE) {
+            return List.of();
+        }
+        return entriesOf(context, held.get(), designation.aim(), now);
+    }
+
+    private List<SubsystemAimPoint> entriesOf(
+            ObserverContext context, ContactRecord record, AimSpec aim, TickStamp now) {
+        AimSpec.SystemClass system = (AimSpec.SystemClass) aim;
+        Optional<DiscoveredSubsystems.Discovery> discovery = discovered.discoveryOf(context.id(), record.target());
+        if (discovery.isEmpty()) {
+            return List.of();
+        }
+        int analysisAge = ageOf(discovery.get(), now);
+        List<SubsystemAimPoint> entries = new ArrayList<>();
+        for (SubsystemIdentity identity : discovery.get().subsystems()) {
+            if (system.system().covers(identity.subsystemClass()) && entitled(context, identity)) {
+                entries.add(aimPointOf(identity, analysisAge));
+            }
+        }
+        return List.copyOf(entries);
+    }
+
+    /**
+     * Marks one part of a contact for this seat's ship's gunners, or clears the mark (plan 3.4,
+     * {@code voidcraft:sensor.mark_subsystem}). Only a seat holding {@code SENSORS} may mark, and only a part its own
+     * analysis resolved.
+     *
+     * @param context the marking seat's observer
+     * @param contact the seat's own token for the contact
+     * @param index the part's index in the seat's own analysis, empty to clear
+     * @param now the current tick
+     * @return whether the mark was set or cleared
+     */
+    public boolean mark(ObserverContext context, ContactToken contact, OptionalInt index, TickStamp now) {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(contact, "contact");
+        Objects.requireNonNull(index, "index");
+        Objects.requireNonNull(now, "now");
+        if (!context.grants().contains(CommandDomain.SENSORS)) {
+            return false;
+        }
+        Optional<ContactRecord> held = ledger.resolve(context.id(), contact);
+        if (held.isEmpty()) {
+            return false;
+        }
+        if (index.isEmpty()) {
+            marks.clear(context.ship(), held.get().target());
+            return true;
+        }
+        Optional<SubsystemIdentity> part = discovered.resolve(context.id(), held.get().target(), index.getAsInt());
+        if (part.isEmpty()) {
+            return false;
+        }
+        marks.mark(context.ship(), held.get().target(), part.get().component());
+        return true;
+    }
+
+    /**
+     * The index, in this seat's own analysis, of the part its ship's Science marked on this contact.
+     *
+     * @param context the seat's observer
+     * @param record its contact
+     * @return the index, empty when nothing is marked or the seat was never told of the marked part
+     */
+    public OptionalInt markedIndex(ObserverContext context, ContactRecord record) {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(record, "record");
+        Optional<ComponentKey> marked = marks.markOf(context.ship(), record.target());
+        Optional<DiscoveredSubsystems.Discovery> discovery = discovered.discoveryOf(context.id(), record.target());
+        if (marked.isEmpty() || discovery.isEmpty()) {
+            return OptionalInt.empty();
+        }
+        for (SubsystemIdentity identity : discovery.get().subsystems()) {
+            if (identity.component().equals(marked.get())) {
+                return OptionalInt.of(identity.index());
+            }
+        }
+        return OptionalInt.empty();
+    }
+
+    private static int ageOf(DiscoveredSubsystems.Discovery discovery, TickStamp now) {
+        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, now.tick() - discovery.discoveredAt().tick()));
+    }
+
+    private static SubsystemAimPoint aimPointOf(SubsystemIdentity identity, int analysisAge) {
+        return new SubsystemAimPoint(
+                identity.index(),
+                identity.component(),
+                identity.revision(),
+                identity.subsystemClass(),
+                identity.cell(),
+                analysisAge);
     }
 
     private TargetSelection subsystem(
@@ -140,41 +294,32 @@ public final class TargetSolutionService {
             // is an analysis-tier, role-gated quantity arriving through the refusal channel.
             return TargetSelection.refused(TargetRefusal.SUBSYSTEM_UNAVAILABLE);
         }
-        SubsystemIdentity identity = resolved.get();
-        int analysisAge = (int) Math.max(0L,
-                Math.min(Integer.MAX_VALUE, now.tick() - discovery.get().discoveredAt().tick()));
-        SubsystemAimPoint aim = new SubsystemAimPoint(
-                index,
-                identity.component(),
-                identity.revision(),
-                identity.subsystemClass(),
-                identity.cell(),
-                analysisAge);
+        SubsystemAimPoint aim = aimPointOf(resolved.get(), ageOf(discovery.get(), now));
         return TargetSelection.of(solutionOf(record, Optional.of(aim), now));
     }
 
     /**
      * Whether this observer's role earned the field that actually carried this subsystem.
      *
-     * <p>The check is against the disclosure that happened, recorded on {@link SubsystemIdentity}
-     * at scan time, rather than against the subsystem's coordinates. Matching coordinates looks
-     * equivalent and is not: the component registry does not enforce one component per cell, so a
-     * generator sharing a cell with a weapon mount was authorised by the mount's disclosure, and a
-     * Tactical officer could aim at — and be told the class of — a reactor they were never told
-     * existed.
+     * <p>The check is against the disclosure that happened, recorded on {@link SubsystemIdentity} at scan time, rather
+     * than against the subsystem's coordinates. Matching coordinates looks equivalent and is not: the component registry
+     * does not enforce one component per cell, so a generator sharing a cell with a weapon mount would be authorised by
+     * the mount's disclosure. Every identity of an analysis is carried by {@code SUBSYSTEM_CELLS}, and a mount or a weak
+     * point also by its own field.
      *
-     * <p>The split falls out of ADR-0031's matrix rather than restating it. {@code SENSORS} earns
-     * {@code SUBSYSTEM_CELLS}, which carries every component the analysis resolved, so Science may
-     * name any of them. {@code WEAPONS} earns {@code WEAPON_MOUNT_CELLS} and
-     * {@code STRUCTURAL_WEAKNESS}, so Tactical may name a mount or a weak point and nothing else.
-     * A role holding neither may name nothing.
+     * <p>The answer is the disclosure matrix's own gate, never a second table: a role {@code SUBSYSTEM_CELLS} admits may
+     * name any part (Science, and since the targeting plan's rule R2 Tactical, which the matrix admits wherever it admits
+     * Science); a role admitted only to {@code WEAPON_MOUNT_CELLS} or {@code STRUCTURAL_WEAKNESS} may name what those
+     * carried; a role holding neither may name nothing.
      */
     private static boolean entitled(ObserverContext context, SubsystemIdentity identity) {
-        if (context.grants().contains(CommandDomain.SENSORS)) {
+        DisclosureMatrix matrix = DisclosureMatrix.INSTANCE;
+        if (matrix.row(KnowledgeField.SUBSYSTEM_CELLS).admits(context.grants())) {
             return true;
         }
-        return context.grants().contains(CommandDomain.WEAPONS)
-                && (identity.disclosedAsMount() || identity.disclosedAsWeakness());
+        return (identity.disclosedAsMount() && matrix.row(KnowledgeField.WEAPON_MOUNT_CELLS).admits(context.grants()))
+                || (identity.disclosedAsWeakness()
+                        && matrix.row(KnowledgeField.STRUCTURAL_WEAKNESS).admits(context.grants()));
     }
 
     private TargetSolution solutionOf(
