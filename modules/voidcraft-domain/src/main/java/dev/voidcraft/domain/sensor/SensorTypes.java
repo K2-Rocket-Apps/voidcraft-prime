@@ -43,6 +43,14 @@ public final class SensorTypes {
     public static final ComponentTypeId SURVEY_ARRAY =
             new ComponentTypeId("voidcraft", "sensor/survey_array");
 
+    /**
+     * A narrow, short, fast array that serves the guns (plan 6.3, item 1): it sees nothing the search array does not,
+     * and what it earns is a tighter estimate of the contact in its cone. Its mode is Tactical's
+     * ({@code sensor.set_fire_control_mode}, ADR-0039 Amendment 2).
+     */
+    public static final ComponentTypeId FIRE_CONTROL_ARRAY =
+            new ComponentTypeId("voidcraft", "sensor/fire_control_array");
+
     /** The placed block that authors {@link #SEARCH_ARRAY}. */
     public static final BlockTypeId SEARCH_ARRAY_BLOCK =
             new BlockTypeId("voidcraft", "search_array");
@@ -50,6 +58,10 @@ public final class SensorTypes {
     /** The placed block that authors {@link #SURVEY_ARRAY}. */
     public static final BlockTypeId SURVEY_ARRAY_BLOCK =
             new BlockTypeId("voidcraft", "survey_array");
+
+    /** The placed block that authors {@link #FIRE_CONTROL_ARRAY}. */
+    public static final BlockTypeId FIRE_CONTROL_ARRAY_BLOCK =
+            new BlockTypeId("voidcraft", "fire_control_array");
 
     /**
      * The classes both arrays are built in (Issue #271): all three. A class changes an array's
@@ -88,9 +100,22 @@ public final class SensorTypes {
     public static final SensorArrayTuning SURVEY_TUNING = new SensorArrayTuning(
             3200, 70, ScanTier.DEEP, 30, 2, 240, 60, 4, 360, 180, 300);
 
+    /**
+     * The fire-control array (plan 6.3, item 1): 800 m over a 20 degree cone, a revisit every 4 ticks, BETTER at
+     * best, and an estimate a quarter as wide as the sweep's own. ADR-0087 found ENGAGE ALL missing small targets
+     * because the search array's estimate was metres wide; this is the hardware a crew fits to aim at a smaller box.
+     *
+     * <p>Cool and cheap: 3 heat a sweep against 4 a tick of cooling, so even {@code FOCUSED}, which sweeps every 2
+     * ticks and makes 3, sheds what it makes. It holds one target, because it is a gun-laying instrument and not a
+     * search one, and it cannot analyse anything (the deep-scan time is never reached at {@code BETTER}).
+     */
+    public static final SensorArrayTuning FIRE_CONTROL_TUNING = new SensorArrayTuning(
+            800, 20, ScanTier.BETTER, 4, 1, 240, 3, 4, 120, 90, 250, 250);
+
     private static final Map<ComponentTypeId, SensorArrayTuning> TUNINGS = Map.of(
             SEARCH_ARRAY, SEARCH_TUNING,
-            SURVEY_ARRAY, SURVEY_TUNING);
+            SURVEY_ARRAY, SURVEY_TUNING,
+            FIRE_CONTROL_ARRAY, FIRE_CONTROL_TUNING);
 
     private SensorTypes() {
     }
@@ -140,7 +165,28 @@ public final class SensorTypes {
     }
 
     /**
-     * A catalog containing both array types.
+     * The fire-control array's descriptor.
+     *
+     * @return the descriptor
+     */
+    public static ComponentTypeDescriptor fireControlDescriptor() {
+        return ComponentTypeDescriptor.withRequiredExtension(
+                FIRE_CONTROL_ARRAY, Set.of(SENSOR_ARRAY), new SensorExtensionCodec(FIRE_CONTROL_ARRAY))
+                .withSupportedGrades(GRADES);
+    }
+
+    /**
+     * Whether an array's mode is Tactical's rather than Science's (ADR-0039 Amendment 2).
+     *
+     * @param typeId a component type
+     * @return true for the fire-control array
+     */
+    public static boolean firesControl(ComponentTypeId typeId) {
+        return FIRE_CONTROL_ARRAY.equals(Objects.requireNonNull(typeId, "typeId"));
+    }
+
+    /**
+     * A catalog containing every array type.
      *
      * @return a new catalog
      */
@@ -151,7 +197,7 @@ public final class SensorTypes {
     }
 
     /**
-     * Registers both array types into an existing catalog.
+     * Registers every array type into an existing catalog.
      *
      * @param catalog the catalog
      */
@@ -159,5 +205,6 @@ public final class SensorTypes {
         Objects.requireNonNull(catalog, "catalog");
         catalog.register(searchDescriptor());
         catalog.register(surveyDescriptor());
+        catalog.register(fireControlDescriptor());
     }
 }
