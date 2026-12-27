@@ -129,6 +129,7 @@ import dev.voidcraft.domain.station.ReactorRestartHandler;
 import dev.voidcraft.domain.station.ReactorScramHandler;
 import dev.voidcraft.domain.station.ReactorSetTargetHandler;
 import dev.voidcraft.domain.station.ReactorShutdownHandler;
+import dev.voidcraft.domain.station.FireControlModeHandler;
 import dev.voidcraft.domain.station.SensorModeHandler;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldColourHandler;
@@ -897,6 +898,7 @@ final class ScenarioHarness {
                 launchers, seatAim, world.state(), world.blocks(), fireResults));
         stationBus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(registry, pointDefense));
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
+        stationBus.register(new FireControlModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));

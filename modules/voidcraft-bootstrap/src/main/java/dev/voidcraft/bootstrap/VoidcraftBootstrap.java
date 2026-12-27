@@ -255,6 +255,7 @@ import dev.voidcraft.domain.sensor.ShipDirectorySensorWorldView;
 import dev.voidcraft.domain.sensor.ShipEmissionSource;
 import dev.voidcraft.domain.sensor.SpoofOverlay;
 import dev.voidcraft.domain.sensor.SubsystemCatalog;
+import dev.voidcraft.domain.station.FireControlModeHandler;
 import dev.voidcraft.domain.station.SensorModeHandler;
 import dev.voidcraft.domain.station.TargetSelectionHandler;
 import dev.voidcraft.domain.targeting.KnowledgeLockQualityProvider;
@@ -2911,6 +2912,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResultLedger));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
+        stationBus.register(new FireControlModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
