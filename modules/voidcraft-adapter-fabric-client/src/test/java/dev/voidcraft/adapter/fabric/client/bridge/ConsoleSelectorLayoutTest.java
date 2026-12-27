@@ -61,6 +61,18 @@ class ConsoleSelectorLayoutTest {
     }
 
     @Test
+    @DisplayName("Science's two MARK keys share one row inside the panel, and their labels fit (plan 3.1)")
+    void scienceMarkKeysFit() {
+        EngineeringConsoleLayout.Rect next = ScienceConsoleLayout.markButton(0, 200);
+        EngineeringConsoleLayout.Rect clear = ScienceConsoleLayout.markButton(1, 200);
+        assertTrue(next.x() >= ConsoleSpacing.PANEL_PADDING);
+        assertTrue(clear.right() <= ScienceConsoleLayout.WIDTH - ConsoleSpacing.PANEL_PADDING);
+        assertTrue(next.right() < clear.x(), "the keys do not overlap");
+        assertTrue(FONT.fits("MARK FOR TACTICAL", next.width()));
+        assertTrue(FONT.fits("CLEAR MARK", clear.width()));
+    }
+
+    @Test
     @DisplayName("Science's selection keys share the mode-button row, right of the three mode buttons")
     void scienceKeysFit() {
         ConsoleSelectorLayout selector = ScienceConsoleLayout.SELECTOR;

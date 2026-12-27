@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ScienceConsoleMenu;
+import dev.voidcraft.adapter.fabric.bridge.TacticalAimButtons;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPanel;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -84,8 +85,10 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
     private static final int CONTACTS_END_OFFSET =
             CONTACTS_START_OFFSET + MAX_CONTACT_ROWS * ConsoleSpacing.ROW_HEIGHT;
     private static final int SOLUTION_OFFSET = CONTACTS_END_OFFSET;
+    /** Plan 3.1: the MARK keys' row, under the solution line. */
+    private static final int MARK_ROW_OFFSET = SOLUTION_OFFSET + ConsoleSpacing.ROW_HEIGHT + ConsoleSpacing.GUTTER;
     private static final int PANEL_HEIGHT =
-            SOLUTION_OFFSET + ConsoleSpacing.ROW_HEIGHT + ConsoleSpacing.PANEL_PADDING;
+            MARK_ROW_OFFSET + BUTTON_HEIGHT + ConsoleSpacing.PANEL_PADDING;
 
     /**
      * @param menu the synced menu
@@ -122,6 +125,15 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         applyAll = addRenderableWidget(selectorButton(SELECTOR.applyAll(), "voidcraft.console.apply_all.off",
                 BridgeStationBlockEntity.BUTTON_APPLY_ALL));
         applyAll.setTooltip(Tooltip.create(Component.translatable("voidcraft.science.apply_all.tooltip")));
+        String[] markKeys = {"voidcraft.science.mark.next", "voidcraft.science.mark.clear"};
+        String[] markTips = {"voidcraft.science.mark.next.tooltip", "voidcraft.science.mark.clear.tooltip"};
+        int[] markIds = {TacticalAimButtons.SCIENCE_MARK_NEXT, TacticalAimButtons.SCIENCE_MARK_CLEAR};
+        for (int index = 0; index < markKeys.length; index++) {
+            EngineeringConsoleLayout.Rect rect = ScienceConsoleLayout.markButton(index, MARK_ROW_OFFSET);
+            Button mark = addRenderableWidget(commandButton(left + rect.x(), top + rect.y(), rect.width(),
+                    markKeys[index], markIds[index]));
+            mark.setTooltip(Tooltip.create(Component.translatable(markTips[index])));
+        }
     }
 
     /** The array selection keys (Issue #272), right of the mode buttons on their row. */

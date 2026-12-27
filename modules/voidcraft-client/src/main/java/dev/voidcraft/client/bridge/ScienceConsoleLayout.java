@@ -43,4 +43,20 @@ public final class ScienceConsoleLayout {
                 ConsoleSpacing.PANEL_PADDING + index * (MODE_BUTTON_WIDTH + MODE_BUTTON_GAP), MODE_ROW_Y,
                 MODE_BUTTON_WIDTH, BUTTON_HEIGHT);
     }
+
+    /**
+     * One of the two MARK keys under the contacts (plan 3.1): MARK FOR TACTICAL, then CLEAR MARK, each half the row.
+     *
+     * @param index 0 mark the next part, 1 clear the mark
+     * @param rowY the row's top, panel-relative
+     * @return its rectangle, panel-relative
+     */
+    public static EngineeringConsoleLayout.Rect markButton(int index, int rowY) {
+        if (index < 0 || index > 1) {
+            throw new IllegalArgumentException("there are two mark keys");
+        }
+        int width = (WIDTH - 2 * ConsoleSpacing.PANEL_PADDING - MODE_BUTTON_GAP) / 2;
+        return new EngineeringConsoleLayout.Rect(
+                ConsoleSpacing.PANEL_PADDING + index * (width + MODE_BUTTON_GAP), rowY, width, BUTTON_HEIGHT);
+    }
 }

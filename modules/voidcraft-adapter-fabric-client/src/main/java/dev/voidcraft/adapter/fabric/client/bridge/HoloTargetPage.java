@@ -12,6 +12,7 @@ import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.model.lock.LockState;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -43,6 +44,7 @@ final class HoloTargetPage {
         HoloLayout.Box beside = f.layout.beside();
         pen.panel(hero.x(), hero.y(), hero.w(), hero.h(), null, HoloPen.CYAN);
         hologram(screen.tank, screen.targetYaw, f, hero.inset(2), true);
+        aimStrip(f, hero);
         int camHeight = Math.min(beside.h() / 2 - 10, (beside.w() - 12) * 9 / 16 + 22);
         HoloLayout.Box camera = new HoloLayout.Box(beside.x(), beside.y(), beside.w(), camHeight);
         trackCamera(screen, f, minecraft, camera);
@@ -103,6 +105,38 @@ final class HoloTargetPage {
         }
         if (y + 10 < readout.bottom()) {
             row(f, "voidcraft.tactical.target_view.label.subsystems", damage.subsystems(), left, y, width);
+        }
+    }
+
+    /**
+     * The aim strip along the foot of the hologram (plan 3.1): the hull's centre, a system, Science's mark, a sixth of
+     * the hull, or a part this seat was told of. Every key sends a button id; the server decides what it aims at from
+     * this seat's own analysis, and the lit key is the aim it reports it solved.
+     */
+    static void aimStrip(TacticalHoloFrame f, HoloLayout.Box hero) {
+        TargetAimStrip strip = TargetAimStrip.of(f.seatDesignates(),
+                f.science.flatMap(dev.voidcraft.contract.sensor.ScienceProjection::solution));
+        int keyHeight = 15;
+        int rows = strip.rows().size();
+        int stripHeight = rows * keyHeight + (rows - 1) * 2;
+        int left = hero.x() + 8;
+        int width = hero.w() - 16;
+        int top = hero.bottom() - 8 - stripHeight;
+        Component readout = Component.translatable(strip.readoutKey(), strip.readoutArgument().orElse(""));
+        f.pen.caption(Component.translatable("voidcraft.tactical.aim.label"), left, top - 12, HoloPen.DIM,
+                HoloPen.LEFT);
+        f.pen.fitted(TacticalHoloScreen.upper(readout), left + 30, top - 13, width - 30,
+                f.seatDesignates() ? HoloPen.AMBER : HoloPen.DIM, HoloPen.LEFT);
+        for (int row = 0; row < rows; row++) {
+            List<TargetAimStrip.Key> keys = strip.rows().get(row);
+            int y = top + row * (keyHeight + 2);
+            int each = (width - (keys.size() - 1) * 2) / keys.size();
+            for (int index = 0; index < keys.size(); index++) {
+                TargetAimStrip.Key key = keys.get(index);
+                HoloLayout.Box box = new HoloLayout.Box(left + index * (each + 2), y, each, keyHeight);
+                f.command(box, Component.translatable(key.labelKey()), row == 0 ? HoloPen.AMBER : HoloPen.CYAN,
+                        key.enabled(), key.lit(), key.buttonId(), Component.translatable(key.tooltipKey()));
+            }
         }
     }
 
