@@ -103,14 +103,6 @@ public final class SensorTypes {
     public static final SensorArrayTuning LONG_RANGE_TUNING = new SensorArrayTuning(
             500_000, 360, ScanTier.BASIC, 20, 8, 400, 10, 1, 100, 200, 300);
 
-    /** Plan 8.10's reach in each class, metres; the class does not scale it as it scales an array's. */
-    private static final Map<ComponentGrade, Integer> LONG_RANGE_REACH = Map.of(
-            ComponentGrade.LIGHT, 50_000,
-            ComponentGrade.STANDARD, 200_000,
-            ComponentGrade.CAPITAL, 1_000_000,
-            ComponentGrade.SUPERCAPITAL, 3_000_000,
-            ComponentGrade.STRATEGIC, 6_000_000);
-
     private static final Map<ComponentTypeId, SensorArrayTuning> TUNINGS = Map.of(
             SEARCH_ARRAY, SEARCH_TUNING,
             SURVEY_ARRAY, SURVEY_TUNING,
@@ -165,7 +157,8 @@ public final class SensorTypes {
 
     private static SensorArrayTuning listenerInClass(SensorArrayTuning standard, ComponentGrade grade) {
         SensorArrayTuning scaled = standard.inClass(grade);
-        int base = LONG_RANGE_REACH.get(grade) / 2 * 5;
+        // Plan 8.10's reach in each class; the class does not scale it as it scales an array's.
+        int base = dev.voidcraft.model.survey.SurveyInstrumentClasses.longRangeReachMetres(grade) / 2 * 5;
         return new SensorArrayTuning(base, scaled.baseArcDegrees(), ScanTier.BASIC, scaled.baseRevisitIntervalTicks(),
                 scaled.targetsPerArray(), scaled.deepScanTicks(), scaled.heatPerSweep(), scaled.coolingPerTick(),
                 scaled.heatLimit(), scaled.powerDrawWatts(), scaled.minimumHealthPermille());

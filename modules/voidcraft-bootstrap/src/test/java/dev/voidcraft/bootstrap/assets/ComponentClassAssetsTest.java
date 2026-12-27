@@ -164,7 +164,8 @@ class ComponentClassAssetsTest {
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
         assertEquals(130, expectedVariants.size(), "twenty-nine families in four classes (the warp coil, ADR-0171, "
-                + "and ADR-0184's five sensors among them); spinal mounts, gravity generators, pattern buffers and projector tables in three; "
+                + "and ADR-0184's five sensors among them); spinal mounts, gravity generators, pattern buffers and "
+                + "projector tables in three; "
                 + "the power trunk in two (ADR-0174)");
     }
 

@@ -1,9 +1,9 @@
 package dev.voidcraft.adapter.fabric.sensor;
 
-import static dev.voidcraft.domain.survey.SurveyInstrumentTypes.DEEP_PLANET_SCANNER;
-import static dev.voidcraft.domain.survey.SurveyInstrumentTypes.PLANET_SCANNER;
-import static dev.voidcraft.domain.survey.SurveyInstrumentTypes.SPACE_SENSOR;
-import static dev.voidcraft.domain.survey.SurveyInstrumentTypes.STELLAR_SCANNER;
+import static dev.voidcraft.model.survey.SurveyInstrumentClasses.Kind.DEEP_PLANET_SCANNER;
+import static dev.voidcraft.model.survey.SurveyInstrumentClasses.Kind.PLANET_SCANNER;
+import static dev.voidcraft.model.survey.SurveyInstrumentClasses.Kind.SPACE_SENSOR;
+import static dev.voidcraft.model.survey.SurveyInstrumentClasses.Kind.STELLAR_SCANNER;
 import static dev.voidcraft.model.component.ComponentGrade.CAPITAL;
 import static dev.voidcraft.model.component.ComponentGrade.LIGHT;
 import static dev.voidcraft.model.component.ComponentGrade.STANDARD;
@@ -13,7 +13,7 @@ import static dev.voidcraft.model.component.ComponentGrade.SUPERCAPITAL;
 import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
 import dev.voidcraft.adapter.fabric.content.ComponentClassTooltip;
 import dev.voidcraft.model.component.ComponentGrade;
-import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.survey.SurveyInstrumentClasses;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
@@ -31,7 +31,7 @@ import net.minecraft.world.level.material.MapColor;
 /**
  * Registers plan 8.4 and 8.10's blocks (ADR-0184): the long-range array and the four survey instruments, each in
  * all five classes. Each is placed facing a way, as an array is; what it authors is decided by discovery from the
- * block's id alone ({@code SensorDiscoveryRules}, {@code SurveyInstrumentTypes}).
+ * block's id alone (the domain's sensor discovery rules).
  */
 public final class SurveyInstrumentRegistrations {
 
@@ -106,7 +106,7 @@ public final class SurveyInstrumentRegistrations {
         return block(MapColor.COLOR_CYAN, grade, ComponentClassStats.longRangeArray(grade));
     }
 
-    private static Block instrument(ComponentTypeId type, ComponentGrade grade) {
+    private static Block instrument(SurveyInstrumentClasses.Kind type, ComponentGrade grade) {
         return block(MapColor.COLOR_BLUE, grade, ComponentClassStats.surveyInstrument(type, grade));
     }
 

@@ -15,6 +15,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.space.BlockFacingAxes;
 import dev.voidcraft.model.survey.SurveyCapability;
+import dev.voidcraft.model.survey.SurveyInstrumentClasses;
 import dev.voidcraft.model.survey.SurveyInstrumentTuning;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.Collections;
@@ -78,48 +79,43 @@ public final class SurveyInstrumentTypes {
 
     private static final List<ComponentGrade> ORDER = List.of(ComponentGrade.LIGHT, ComponentGrade.STANDARD,
             ComponentGrade.CAPITAL, ComponentGrade.SUPERCAPITAL, ComponentGrade.STRATEGIC);
-    private static final long MINUTE = 60L * 20L;
     private static final Map<ComponentTypeId, BlockTypeId> BLOCKS = new LinkedHashMap<>();
     private static final Map<ComponentTypeId, Map<ComponentGrade, Row>> ROWS = new LinkedHashMap<>();
 
     static {
-        BLOCKS.put(PLANET_SCANNER, new BlockTypeId("voidcraft", "planet_scanner"));
-        BLOCKS.put(DEEP_PLANET_SCANNER, new BlockTypeId("voidcraft", "deep_planet_scanner"));
-        BLOCKS.put(STELLAR_SCANNER, new BlockTypeId("voidcraft", "stellar_scanner"));
-        BLOCKS.put(SPACE_SENSOR, new BlockTypeId("voidcraft", "space_sensor"));
+        for (ComponentTypeId type : List.of(PLANET_SCANNER, DEEP_PLANET_SCANNER, STELLAR_SCANNER, SPACE_SENSOR)) {
+            BLOCKS.put(type, new BlockTypeId("voidcraft", SurveyInstrumentClasses.Kind.valueOf(
+                    type.path().substring("sensor/".length()).toUpperCase(java.util.Locale.ROOT)).blockPath()));
+        }
         // Plan 8.6: reach from the body. Supercapital and strategic add reach; ships in orbit and on the surface are
         // not read (Q9's default keeps surface and space separate worlds to sensors; ADR-0184 D6).
-        table(PLANET_SCANNER, 80, new long[] {100_000, 200_000, 400_000, 800_000, 1_600_000}, new long[5],
-                new long[5], List.of(
-                        EnumSet.of(SurveyCapability.BODY_ENVIRONMENT),
-                        EnumSet.of(SurveyCapability.BODY_SURVEY),
-                        EnumSet.of(SurveyCapability.RESOLVE_SUSPECTED),
-                        EnumSet.noneOf(SurveyCapability.class),
-                        EnumSet.noneOf(SurveyCapability.class)));
+        table(PLANET_SCANNER, SurveyInstrumentClasses.Kind.PLANET_SCANNER, List.of(
+                EnumSet.of(SurveyCapability.BODY_ENVIRONMENT),
+                EnumSet.of(SurveyCapability.BODY_SURVEY),
+                EnumSet.of(SurveyCapability.RESOLVE_SUSPECTED),
+                EnumSet.noneOf(SurveyCapability.class),
+                EnumSet.noneOf(SurveyCapability.class)));
         // Plan 8.7: the far planet scanner's reach within her own system; from capital the whole system.
-        table(DEEP_PLANET_SCANNER, 150, new long[] {1_000_000, 3_000_000, 3_000_000, 3_000_000, 3_000_000},
-                new long[5], new long[5], List.of(
-                        EnumSet.of(SurveyCapability.OWN_SYSTEM_NEAR),
-                        EnumSet.noneOf(SurveyCapability.class),
-                        EnumSet.of(SurveyCapability.OWN_SYSTEM_ALL),
-                        EnumSet.of(SurveyCapability.ONE_LANE),
-                        EnumSet.of(SurveyCapability.TWO_LANES)));
+        table(DEEP_PLANET_SCANNER, SurveyInstrumentClasses.Kind.DEEP_PLANET_SCANNER, List.of(
+                EnumSet.of(SurveyCapability.OWN_SYSTEM_NEAR),
+                EnumSet.noneOf(SurveyCapability.class),
+                EnumSet.of(SurveyCapability.OWN_SYSTEM_ALL),
+                EnumSet.of(SurveyCapability.ONE_LANE),
+                EnumSet.of(SurveyCapability.TWO_LANES)));
         // Plan 8.8: the flare forecast reads the existing schedule earlier; nothing random is added.
-        table(STELLAR_SCANNER, 100, new long[] {1, 1, 1, 1, 1}, new long[5],
-                new long[] {5 * MINUTE, 10 * MINUTE, 15 * MINUTE, 30 * MINUTE, 60 * MINUTE}, List.of(
-                        EnumSet.of(SurveyCapability.STAR_PROFILE, SurveyCapability.FLARE_FORECAST),
-                        EnumSet.of(SurveyCapability.ROUTE_EXPOSURE),
-                        EnumSet.of(SurveyCapability.LANE_STARS),
-                        EnumSet.of(SurveyCapability.ONE_LANE_SYSTEMS),
-                        EnumSet.of(SurveyCapability.TWO_LANE_SYSTEMS)));
+        table(STELLAR_SCANNER, SurveyInstrumentClasses.Kind.STELLAR_SCANNER, List.of(
+                EnumSet.of(SurveyCapability.STAR_PROFILE, SurveyCapability.FLARE_FORECAST),
+                EnumSet.of(SurveyCapability.ROUTE_EXPOSURE),
+                EnumSet.of(SurveyCapability.LANE_STARS),
+                EnumSet.of(SurveyCapability.ONE_LANE_SYSTEMS),
+                EnumSet.of(SurveyCapability.TWO_LANE_SYSTEMS)));
         // Plan 8.9's table, objects and anomalies.
-        table(SPACE_SENSOR, 80, new long[] {5_000, 10_000, 20_000, 50_000, 100_000},
-                new long[] {500, 1_000, 2_000, 5_000, 10_000}, new long[5], List.of(
-                        EnumSet.of(SurveyCapability.OBJECTS, SurveyCapability.ANOMALIES),
-                        EnumSet.of(SurveyCapability.EXACT),
-                        EnumSet.of(SurveyCapability.STRUCTURE_SIGNS),
-                        EnumSet.of(SurveyCapability.ANOMALY_STRENGTH),
-                        EnumSet.of(SurveyCapability.ANOMALY_EDGE)));
+        table(SPACE_SENSOR, SurveyInstrumentClasses.Kind.SPACE_SENSOR, List.of(
+                EnumSet.of(SurveyCapability.OBJECTS, SurveyCapability.ANOMALIES),
+                EnumSet.of(SurveyCapability.EXACT),
+                EnumSet.of(SurveyCapability.STRUCTURE_SIGNS),
+                EnumSet.of(SurveyCapability.ANOMALY_STRENGTH),
+                EnumSet.of(SurveyCapability.ANOMALY_EDGE)));
     }
 
     /** A new array changes the hardware set and the power topology that supplies it, as an array does. */
@@ -129,16 +125,13 @@ public final class SurveyInstrumentTypes {
     private SurveyInstrumentTypes() {
     }
 
-    private static void table(ComponentTypeId type, int standardWatts, long[] range, long[] secondary, long[] flare,
+    private static void table(ComponentTypeId type, SurveyInstrumentClasses.Kind kind,
             List<EnumSet<SurveyCapability>> added) {
         Map<ComponentGrade, Row> rows = new EnumMap<>(ComponentGrade.class);
         EnumSet<SurveyCapability> reveals = EnumSet.noneOf(SurveyCapability.class);
         for (int i = 0; i < ORDER.size(); i++) {
             reveals.addAll(added.get(i));
-            // Heat 20 a pass against cooling of 1 a tick: one pass a second closes the duty cycle exactly.
-            SurveyInstrumentTuning standard =
-                    new SurveyInstrumentTuning(range[i], secondary[i], standardWatts, 20, 1, 60, 300);
-            rows.put(ORDER.get(i), new Row(standard.costedIn(ORDER.get(i)), reveals, flare[i]));
+            rows.put(ORDER.get(i), new Row(kind.tuning(ORDER.get(i)), reveals, kind.flareWarningTicks(ORDER.get(i))));
         }
         ROWS.put(type, Collections.unmodifiableMap(rows));
     }

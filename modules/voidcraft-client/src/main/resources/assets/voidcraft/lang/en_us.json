@@ -3733,7 +3733,7 @@
   "block.voidcraft.space_sensor_supercapital": "Supercapital Space Sensor",
   "block.voidcraft.space_sensor_strategic": "Strategic Space Sensor",
   "voidcraft.systems.type.sensor.space_sensor": "Space sensor",
-  "tooltip.voidcraft.stat.long_range_array": "Hears %s km all round, draws %s W",
+  "tooltip.voidcraft.stat.long_range_array": "Hears a ship %s away, all round",
   "tooltip.voidcraft.stat.survey_reach": "Reach %s",
   "tooltip.voidcraft.stat.flare_warning": "Warns of a flare %s min ahead",
   "tooltip.voidcraft.stat.draws": "Draws %s W"

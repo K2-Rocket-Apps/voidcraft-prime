@@ -75,7 +75,8 @@ class SurveyReportTest {
                 InstrumentReach.NONE.withBodySurvey(400_000, true).withLanes(0, 1, true), 12_000, 5);
         List<String> lines = report.lines();
         assertTrue(lines.get(0).contains("1 row"), lines.get(0));
-        assertTrue(lines.stream().anyMatch(line -> line.contains("bodies 400 km, resolving")), String.join("\n", lines));
+        assertTrue(lines.stream().anyMatch(line -> line.contains("bodies 400 km, resolving")),
+                String.join("\n", lines));
         assertTrue(lines.stream().anyMatch(line -> line.contains("flares 10 min ahead")), String.join("\n", lines));
         assertTrue(lines.stream().anyMatch(line -> line.contains("cradle/station") && line.contains("SURVEYED")
                 && line.contains("3.0 km") && line.contains("built")), String.join("\n", lines));
