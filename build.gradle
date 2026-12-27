@@ -517,6 +517,12 @@ tasks.register("checkWarpBlocks", Exec) {
     commandLine "python3", "scripts/render-warp-blocks.py", "--check"
 }
 
+tasks.register("checkSensorBlocks", Exec) {
+    group = "verification"
+    description = "Fails when the long-range array's and survey instruments' assets differ from their script."
+    commandLine "python3", "scripts/render-sensor-blocks.py", "--check"
+}
+
 tasks.register("checkFiveClassWeapons", Exec) {
     group = "verification"
     description = "Fails when the supercapital and strategic weapon and defence models differ from their script."
@@ -596,7 +602,7 @@ tasks.register("checkAssetPipeline", Exec) {
             tasks.named("checkComputerBlocks"), tasks.named("checkTransporterBlocks"),
             tasks.named("checkTransporterConsole"), tasks.named("checkTransporterEffects"),
             tasks.named("checkFiveClassFlak"), tasks.named("testFiveClassFlak"),
-            tasks.named("checkWarpBlocks"), tasks.named("checkFiveClassWeapons"),
+            tasks.named("checkWarpBlocks"), tasks.named("checkSensorBlocks"), tasks.named("checkFiveClassWeapons"),
             tasks.named("testFiveClassWeapons"), tasks.named("checkFiveClassMachines"),
             tasks.named("testFiveClassMachines"), tasks.named("testFiveClassModels"),
             tasks.named("checkFiveClassTextures"), tasks.named("testFiveClassTextures")

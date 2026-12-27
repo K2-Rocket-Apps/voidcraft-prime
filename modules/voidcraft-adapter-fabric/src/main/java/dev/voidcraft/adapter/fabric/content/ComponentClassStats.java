@@ -216,6 +216,44 @@ public final class ComponentClassStats {
         return tooltip(grade, stats);
     }
 
+    /**
+     * The long-range array (plan 8.10): how far it hears and what it draws, in its class.
+     *
+     * @param grade its class
+     * @return its tooltip
+     */
+    public static ComponentClassTooltip longRangeArray(ComponentGrade grade) {
+        dev.voidcraft.model.sensor.SensorArrayTuning tuning = dev.voidcraft.domain.sensor.SensorTypes
+                .tuningOf(dev.voidcraft.domain.sensor.SensorTypes.LONG_RANGE_ARRAY, grade).orElseThrow();
+        return tooltip(grade, stat("tooltip.voidcraft.stat.long_range_array",
+                (long) tuning.baseRangeMetres() * 2 / 5 / 1000, tuning.powerDrawWatts()));
+    }
+
+    /**
+     * A survey instrument (plan 8.4): its reach and its draw, in its class.
+     *
+     * @param type the instrument
+     * @param grade its class
+     * @return its tooltip
+     */
+    public static ComponentClassTooltip surveyInstrument(dev.voidcraft.model.component.ComponentTypeId type,
+            ComponentGrade grade) {
+        var row = dev.voidcraft.domain.survey.SurveyInstrumentTypes.rowOf(type, grade).orElseThrow();
+        List<Component> stats = new ArrayList<>();
+        if (type.equals(dev.voidcraft.domain.survey.SurveyInstrumentTypes.STELLAR_SCANNER)) {
+            stats.add(stat("tooltip.voidcraft.stat.flare_warning", row.flareWarningTicks() / 1200));
+        } else {
+            stats.add(stat("tooltip.voidcraft.stat.survey_reach", reach(row.tuning().rangeMetres())));
+        }
+        stats.add(stat("tooltip.voidcraft.stat.draws", row.tuning().powerDrawWatts()));
+        return tooltip(grade, stats);
+    }
+
+    /** {@code 500 m}, {@code 20 km}, {@code 1,600 km}. */
+    static String reach(long metres) {
+        return metres < 1_000 ? metres + " m" : String.format(java.util.Locale.ROOT, "%,d km", metres / 1_000);
+    }
+
     /** A life-support unit: gas moved and watts drawn, against the standard unit. */
     public static ComponentClassTooltip lifeSupport(ComponentGrade grade) {
         List<Component> stats = new ArrayList<>();

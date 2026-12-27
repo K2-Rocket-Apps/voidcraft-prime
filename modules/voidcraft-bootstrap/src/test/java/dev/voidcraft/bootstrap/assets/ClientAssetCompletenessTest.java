@@ -169,6 +169,7 @@ final class ClientAssetCompletenessTest {
         PropulsionRegistrations.class,
         ShieldRegistrations.class,
         SensorRegistrations.class,
+        dev.voidcraft.adapter.fabric.sensor.SurveyInstrumentRegistrations.class,
         PowerRegistrations.class,
         AtmosphereRegistrations.class,
         WeaponRegistrations.class,

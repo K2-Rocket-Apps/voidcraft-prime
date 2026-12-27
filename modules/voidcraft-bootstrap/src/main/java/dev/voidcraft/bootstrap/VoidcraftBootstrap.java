@@ -684,6 +684,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PropulsionRegistrations.registerAll();
         ShieldRegistrations.registerAll();
         SensorRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.sensor.SurveyInstrumentRegistrations.registerAll();
         PowerRegistrations.registerAll();
         AtmosphereRegistrations.registerAll();
         WeaponRegistrations.registerAll();

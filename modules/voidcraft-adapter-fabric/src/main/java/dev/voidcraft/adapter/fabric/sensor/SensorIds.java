@@ -18,6 +18,33 @@ public final class SensorIds {
     public static final ResourceLocation SURVEY_ARRAY_SUPERCAPITAL = id("survey_array_supercapital");
     public static final ResourceLocation SURVEY_ARRAY_STRATEGIC = id("survey_array_strategic");
 
+    /** Plan 8.4 and 8.10 (ADR-0184): the long-range array and the four survey instruments, in every class. */
+    public static final ResourceLocation LONG_RANGE_ARRAY = id("long_range_array");
+    public static final ResourceLocation LONG_RANGE_ARRAY_LIGHT = id("long_range_array_light");
+    public static final ResourceLocation LONG_RANGE_ARRAY_CAPITAL = id("long_range_array_capital");
+    public static final ResourceLocation LONG_RANGE_ARRAY_SUPERCAPITAL = id("long_range_array_supercapital");
+    public static final ResourceLocation LONG_RANGE_ARRAY_STRATEGIC = id("long_range_array_strategic");
+    public static final ResourceLocation PLANET_SCANNER = id("planet_scanner");
+    public static final ResourceLocation PLANET_SCANNER_LIGHT = id("planet_scanner_light");
+    public static final ResourceLocation PLANET_SCANNER_CAPITAL = id("planet_scanner_capital");
+    public static final ResourceLocation PLANET_SCANNER_SUPERCAPITAL = id("planet_scanner_supercapital");
+    public static final ResourceLocation PLANET_SCANNER_STRATEGIC = id("planet_scanner_strategic");
+    public static final ResourceLocation DEEP_PLANET_SCANNER = id("deep_planet_scanner");
+    public static final ResourceLocation DEEP_PLANET_SCANNER_LIGHT = id("deep_planet_scanner_light");
+    public static final ResourceLocation DEEP_PLANET_SCANNER_CAPITAL = id("deep_planet_scanner_capital");
+    public static final ResourceLocation DEEP_PLANET_SCANNER_SUPERCAPITAL = id("deep_planet_scanner_supercapital");
+    public static final ResourceLocation DEEP_PLANET_SCANNER_STRATEGIC = id("deep_planet_scanner_strategic");
+    public static final ResourceLocation STELLAR_SCANNER = id("stellar_scanner");
+    public static final ResourceLocation STELLAR_SCANNER_LIGHT = id("stellar_scanner_light");
+    public static final ResourceLocation STELLAR_SCANNER_CAPITAL = id("stellar_scanner_capital");
+    public static final ResourceLocation STELLAR_SCANNER_SUPERCAPITAL = id("stellar_scanner_supercapital");
+    public static final ResourceLocation STELLAR_SCANNER_STRATEGIC = id("stellar_scanner_strategic");
+    public static final ResourceLocation SPACE_SENSOR = id("space_sensor");
+    public static final ResourceLocation SPACE_SENSOR_LIGHT = id("space_sensor_light");
+    public static final ResourceLocation SPACE_SENSOR_CAPITAL = id("space_sensor_capital");
+    public static final ResourceLocation SPACE_SENSOR_SUPERCAPITAL = id("space_sensor_supercapital");
+    public static final ResourceLocation SPACE_SENSOR_STRATEGIC = id("space_sensor_strategic");
+
     private SensorIds() {
     }
 
