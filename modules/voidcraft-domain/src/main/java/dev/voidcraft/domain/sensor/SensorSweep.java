@@ -451,8 +451,11 @@ public final class SensorSweep {
             if (!input.withinEnvelope(capability.get())) {
                 continue;
             }
-            int signal = ScanProgression.signalPermille(
-                    capability.get(), SensorSuiteMath.arrayQualityPermille(array), input, thresholds);
+            int signal = array.listening()
+                    ? ScanProgression.listeningSignalPermille(
+                            capability.get(), SensorSuiteMath.arrayQualityPermille(array), input)
+                    : ScanProgression.signalPermille(
+                            capability.get(), SensorSuiteMath.arrayQualityPermille(array), input, thresholds);
             if (signal < thresholds.basicFloorPermille()) {
                 continue;
             }

@@ -184,12 +184,24 @@ public final class NavigationService {
      * @return how many chart levels rose
      */
     public int survey(ShipKey ship) {
+        return survey(ship, InstrumentReach.NONE);
+    }
+
+    /**
+     * The plain survey, carried further by the ship's working survey instruments (ADR-0184 D5).
+     *
+     * @param ship the ship
+     * @param reach what her instruments add
+     * @return how many levels rose
+     */
+    public int survey(ShipKey ship, InstrumentReach reach) {
+        Objects.requireNonNull(reach, "reach");
         long now = tick();
         Optional<RouteOrigin> origin = locator.originOf(ship, now);
         if (origin.isEmpty()) {
             return 0;
         }
-        int raised = new NavigationSurvey(catalog, knowledge, space).observe(ship, origin.get(), now);
+        int raised = new NavigationSurvey(catalog, knowledge, space).observe(ship, origin.get(), now, reach);
         if (raised > 0) {
             plans.revalidate(catalog, knowledge);
         }

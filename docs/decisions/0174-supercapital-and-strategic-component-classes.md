@@ -75,3 +75,7 @@ Plain conduit and breakers keep 32 W and 64 W.
 - A family gains the new classes through ADR-0070 D3's procedure: one `GradedBlocks.register` with the wider set, its
   tuning arms, its Fabric ids and its assets.
 - Drones keep their three classes until an owner decision changes D4.
+
+## Amendment (ADR-0184, 2026-12-27)
+
+The five new sensors' classes each add a capability as well as range and draw, as fixed data (rule change R16, [ADR-0184](0184-scanning-in-space-survey-instruments-and-the-long-range-array.md) D3).

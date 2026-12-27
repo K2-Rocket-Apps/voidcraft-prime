@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/space_sensor_light_top",
+    "front": "voidcraft:block/space_sensor_light_front",
+    "side": "voidcraft:block/space_sensor_light_side"
+  }
+}

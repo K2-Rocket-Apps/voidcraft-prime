@@ -108,6 +108,11 @@ class ComponentClassAssetsTest {
         families.put(ShieldEmitterTypes.EMITTER_BLOCK, ShieldEmitterTypes.GRADES);
         families.put(SensorTypes.SEARCH_ARRAY_BLOCK, SensorTypes.GRADES);
         families.put(SensorTypes.SURVEY_ARRAY_BLOCK, SensorTypes.GRADES);
+        // Plan 8.4 and 8.10 (ADR-0184): the long-range array and the four survey instruments, in every class.
+        families.put(SensorTypes.LONG_RANGE_ARRAY_BLOCK, SensorTypes.GRADES);
+        for (var instrument : dev.voidcraft.domain.survey.SurveyInstrumentTypes.TYPES) {
+            families.put(dev.voidcraft.domain.survey.SurveyInstrumentTypes.blockOf(instrument), ComponentGrade.all());
+        }
         families.put(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, AtmosphereTypes.LIFE_SUPPORT_GRADES);
         families.put(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.GRADES);
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
@@ -158,8 +163,9 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(110, expectedVariants.size(), "twenty-four families in four classes (the warp coil, ADR-0171, "
-                + "among them); spinal mounts, gravity generators, pattern buffers and projector tables in three; "
+        assertEquals(130, expectedVariants.size(), "twenty-nine families in four classes (the warp coil, ADR-0171, "
+                + "and ADR-0184's five sensors among them); spinal mounts, gravity generators, pattern buffers and "
+                + "projector tables in three; "
                 + "the power trunk in two (ADR-0174)");
     }
 
@@ -173,6 +179,7 @@ class ComponentClassAssetsTest {
         ThrusterDiscoveryRules.registerInto(discovery);
         ShieldDiscoveryRules.registerInto(discovery);
         SensorDiscoveryRules.registerInto(discovery);
+        dev.voidcraft.domain.survey.SurveyInstrumentTypes.registerDiscoveryInto(discovery);
         WeaponDiscoveryRules.registerInto(discovery);
         LauncherDiscoveryRules.registerInto(discovery);
         PointDefenseDiscoveryRules.registerInto(discovery);

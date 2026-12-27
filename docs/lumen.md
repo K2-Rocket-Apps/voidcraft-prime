@@ -144,6 +144,7 @@ The systems added after the first catalog are reached through these tools:
 | Collision warning and last impact (#685) | `helm_status` (`lastImpact`, `warning`) | none: reading only; no automatic evasion |
 | Shields | `shield_status` | `shield_reinforce`, `shield_window_policy` |
 | Transporter power | `transporter_status` | `transporters_power` (Engineering), `transporter_standby` |
+| Scanning in space (ADR-0184) | `survey_log` (her own survey log by bearing and distance, her charting reach and flare horizon; SENSORS seats) | none: the instruments have no console keys |
 
 `navigation_set_route` asks the star map for the destination's routes from the ship's own charts and confirms the one
 it offers, with the catalog revision and digest it was planned under, so the handler confirms that route or answers
@@ -156,7 +157,7 @@ reached: transporter scans and pattern locks, inhibitor modes, EWAR modes, per-c
 barrages, answering one window request, and the drone tab's task assignment, fabrication and behaviour weights. Each
 needs a numbering Lumen can be shown first.
 
-The catalog is 71 tools, about 28,900 characters (`LumenCatalogBoundsTest` keeps it within two thirds of the
+The catalog is 72 tools, about 28,900 characters (`LumenCatalogBoundsTest` keeps it within two thirds of the
 client's 48,000-character cut, and within the cut with every tool offered as unavailable).
 
 ### The typed console

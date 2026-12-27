@@ -1011,3 +1011,7 @@ measurements: the benchmark (`pr4/bench/`), the reference-server run (`scripts/s
 its command. The three earlier live proofs were re-run on the final code: `scripts/space-content-smoke.sh` 25 of 25,
 `scripts/space-realization-smoke.sh` 73 of 73 (their evidence refreshed); `scripts/vessel-spawn-smoke.sh` 44 of 44 as well, with the
 lowered cap (Issue #414's committed evidence stands).
+
+## Amendment (ADR-0184, 2026-12-27)
+
+Hidden anomalies are also found by a ship's space sensor within its anomaly reach; every player aboard her then discovers it as if they had flown in (rule change R6, [ADR-0184](0184-scanning-in-space-survey-instruments-and-the-long-range-array.md) D4). The operator's `sensors.anomaly_detection` switch turns it off.

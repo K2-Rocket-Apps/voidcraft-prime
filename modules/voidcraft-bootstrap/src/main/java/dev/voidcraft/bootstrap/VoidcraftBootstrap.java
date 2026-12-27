@@ -540,6 +540,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.space.SpaceRuntime space;
     /** Issue #42, ADR-0169: destinations, every ship's charts and route, and the Helm map. */
     private volatile dev.voidcraft.bootstrap.navigation.NavigationRuntime navigation;
+    /** Plan 8.2 (ADR-0184): every ship's survey log and the pass that fills it; null while stopped. */
+    private volatile dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime survey;
     /** Issue #43's warp drive (ADR-0171); null while it is not running. */
     private volatile dev.voidcraft.bootstrap.warp.WarpRuntime warp;
     /** Issue #39: the planet transition prototype; recovery always runs, admission is developer-only. */
@@ -682,6 +684,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         PropulsionRegistrations.registerAll();
         ShieldRegistrations.registerAll();
         SensorRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.sensor.SurveyInstrumentRegistrations.registerAll();
         PowerRegistrations.registerAll();
         AtmosphereRegistrations.registerAll();
         WeaponRegistrations.registerAll();
@@ -1119,6 +1122,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         LauncherTypes.registerInto(componentTypes);
         PointDefenseTypes.registerInto(componentTypes);
         SensorTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.survey.SurveyInstrumentTypes.registerInto(componentTypes);
         EwarTypes.registerInto(componentTypes);
         HullCameraTypes.registerInto(componentTypes);
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(componentTypes);
@@ -1203,6 +1207,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ThrusterDiscoveryRules.registerInto(discoveryCatalog);
         ShieldDiscoveryRules.registerInto(discoveryCatalog);
         SensorDiscoveryRules.registerInto(discoveryCatalog);
+        dev.voidcraft.domain.survey.SurveyInstrumentTypes.registerDiscoveryInto(discoveryCatalog);
         WeaponDiscoveryRules.registerInto(discoveryCatalog);
         LauncherDiscoveryRules.registerInto(discoveryCatalog);
         PointDefenseDiscoveryRules.registerInto(discoveryCatalog);
@@ -2395,11 +2400,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0148: a polarized hull is louder, and so is a ship that just fired.
         ShipEmissionSource emissions = new ShipEmissionSource(registry, shieldSnapshots);
         emissions.useStealthSignature(hullFieldSystem);
-        SensorWorldView sensorWorld = new ShipDirectorySensorWorldView(
+        // Plan 8.4 (ADR-0184 D7): no sensor reads into or out of the warp corridor.
+        SensorWorldView sensorWorld = new dev.voidcraft.domain.sensor.BlindSensorWorldView(
+                new ShipDirectorySensorWorldView(
                         ships.directory(),
                         ships.state(),
                         emissions,
-                        HullExtentSource.ofShields(shieldSnapshots, NOMINAL_HULL_SIZE_METRES));
+                        HullExtentSource.ofShields(shieldSnapshots, NOMINAL_HULL_SIZE_METRES)),
+                dev.voidcraft.bootstrap.survey.CorridorBlindness::contains);
         // ADR-0095: an autopilot's standoff is measured from box to box, the shield field box being the one
         // Voidcraft fits to a hull; the Helm was built before the shield system and is handed the boxes now.
         navigableContacts.useHulls(dev.voidcraft.domain.navigation.HullBoxes.ofShields(
@@ -2439,6 +2447,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ScanThresholds.DEFAULT,
                 EmissionTuning.DEFAULT,
                 iff);
+        composeSurvey(server, ships, registry, sensorSuites, sensorSweep, SensorPowerPort.ofAllocation(allocation));
         Function<ShipKey, Optional<SensorCapability>> sensorEnvelopeOf = ship -> SensorSuiteMath
                 .assess(sensorSuites.contributionsOf(ship, sensorSweep.runtime()))
                 .map(SuiteAssessment::capability);
@@ -2963,6 +2972,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         (ship, tick) -> navigationOrigin(ships, ship, tick),
                         () -> server.overworld().getGameTime());
         navigation = navigationRuntime;
+        // ADR-0184 D5: her working planet, far planet and solar system scanners carry her charts further.
+        navigationRuntime.useInstrumentReach(ship -> {
+            dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime scanning = survey;
+            return scanning == null || !scanning.config().surveyFromAfar()
+                    ? dev.voidcraft.domain.navigation.InstrumentReach.NONE
+                    : scanning.service().map(service -> service.reachOf(ship))
+                            .orElse(dev.voidcraft.domain.navigation.InstrumentReach.NONE);
+        });
         // Issue #43: the star map draws the ships her own sensors hold, as disclosed to her crew.
         navigationRuntime.useContacts(new dev.voidcraft.bootstrap.navigation.NavigationContacts(knowledge));
         stationBus.register(new dev.voidcraft.domain.station.RouteHandler(navigationRuntime.service()));
@@ -4350,6 +4367,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devGateway.attachPlanet(() -> planet);
             devGateway.attachNavigation(() -> navigation);
             devGateway.attachWarp(() -> warp);
+            devGateway.attachSurvey(() -> survey);
+            dev.voidcraft.bootstrap.survey.SurveyLumenRead.install((ship, limit) -> Optional.ofNullable(survey)
+                    .flatMap(dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime::service)
+                    .map(service -> service.report(ship, limit)));
             spaceRelocation = new dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation(server, ships,
                     ship -> matchSides.sideOf(ship).isPresent());
             devGateway.attachSpaceRelocation(spaceRelocation);
@@ -4738,6 +4759,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 activeKeys.add(handle.ship());
             }
             navigationRuntime.tick(server.getTickCount(), activeKeys);
+        }
+        // Plan 8.2 (ADR-0184): once a second, every active ship's instruments survey the space objects near her.
+        dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime surveyRuntime = survey;
+        if (surveyRuntime != null && server.getTickCount() % dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime
+                .PASS_TICKS == 0) {
+            java.util.List<ShipKey> surveyed = new java.util.ArrayList<>();
+            for (var handle : active.ships().directory().activeShips()) {
+                surveyed.add(handle.ship());
+            }
+            surveyRuntime.tick(server.getTickCount(), surveyed);
         }
         dev.voidcraft.bootstrap.presentation.DentProjection dentProjection = dents;
         if (dentProjection != null) {
@@ -5313,6 +5344,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             communicatorsSaved = -1;
             dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.clear();
             dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.clear();
+            dev.voidcraft.bootstrap.survey.SurveyLumenRead.clear();
             transportSites = null;
             transportWindows = null;
             transportWindowRequests = null;
@@ -5361,6 +5393,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     stoppingNavigation.stop();
                 } catch (RuntimeException failure) {
                     LOGGER.error("Voidcraft navigation did not save on stop", failure);
+                }
+            }
+            dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime stoppingSurvey = survey;
+            survey = null;
+            if (stoppingSurvey != null) {
+                try {
+                    stoppingSurvey.stop();
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Voidcraft survey did not save on stop", failure);
                 }
             }
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
@@ -5623,6 +5664,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             communicatorsSaved = -1;
             dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.clear();
             dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.clear();
+            dev.voidcraft.bootstrap.survey.SurveyLumenRead.clear();
             transportSites = null;
             transportWindows = null;
             transportWindowRequests = null;
@@ -5663,6 +5705,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             warp = null;
             if (stoppingWarp != null) {
                 stoppingWarp.shutdown();
+            }
+            dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime stoppingSurvey = survey;
+            survey = null;
+            if (stoppingSurvey != null) {
+                try {
+                    stoppingSurvey.stop();
+                } catch (RuntimeException failure) {
+                    LOGGER.error("Voidcraft survey did not save on stop", failure);
+                }
             }
             dev.voidcraft.bootstrap.space.SpaceRuntime stoppingSpace = space;
             space = null;
@@ -5761,6 +5812,106 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         var extent = ships.blocks().extentOf(handle.orElseThrow());
         return extent.isAvailable() ? Optional.of(extent.orElseThrow()) : Optional.empty();
+    }
+
+    /**
+     * Plan 8.2 (ADR-0184): every ship's survey log, restored now, and the pass over her own instruments, which reads
+     * space content through the space runtime once it has booted and tells the crew aboard of an anomaly found.
+     */
+    private void composeSurvey(MinecraftServer server, VsShipAdapter ships, ComponentRegistry registry,
+            SensorSuiteIndex suites,
+            SensorSweep sweep, SensorPowerPort power) {
+        dev.voidcraft.bootstrap.survey.SensorsConfig sensors = dev.voidcraft.bootstrap.survey.SensorsConfig.load(
+                net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
+        if (sensors.spaceSensing()) {
+            LOGGER.info("Voidcraft scanning in space: cross-system {}, anomaly detection {}, survey from afar {} ({})",
+                    sensors.crossSystem(), sensors.anomalyDetection(), sensors.surveyFromAfar(), sensors.origin());
+        } else {
+            LOGGER.warn("Voidcraft scanning in space is off: {}", sensors.origin());
+        }
+        dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime runtime = new dev.voidcraft.bootstrap.survey
+                .SpaceSurveyRuntime(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                        .resolve("voidcraft"));
+        runtime.start();
+        runtime.useConfig(sensors);
+        if (sensors.spaceSensing()) {
+            runtime.useService(new dev.voidcraft.domain.survey.SpaceSurveyService(registry, suites, sweep::runtime,
+                    power, ship -> ships.directory().resolve(ship).value()
+                            .flatMap(handle -> ships.state().frameOf(handle).value())
+                            .filter(frame -> frame.dimension().equals(
+                                    dev.voidcraft.adapter.fabric.space.SpaceDimension.KEY)),
+                    (at, radius, limit) -> {
+                        dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                        return running == null ? java.util.List.of() : running.surveyCandidates(at, radius, limit);
+                    },
+                    new dev.voidcraft.domain.survey.SpaceSurveyPass.Facts() {
+                        @Override
+                        public dev.voidcraft.model.survey.SurveyFact realized(
+                                dev.voidcraft.model.content.SpaceObject object) {
+                            dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                            return running == null ? dev.voidcraft.model.survey.SurveyFact.UNKNOWN
+                                    : dev.voidcraft.model.survey.SurveyFact.of(running.structureReady(object.key()));
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.survey.SurveyFact lifeSigns(
+                                dev.voidcraft.model.content.SpaceObject object) {
+                            return dev.voidcraft.model.survey.SurveyFact.of(anyoneWithin(server, object));
+                        }
+                    },
+                    ship -> crewActorsAboard(server, ship),
+                    (player, anomaly) -> {
+                        dev.voidcraft.bootstrap.space.SpaceRuntime running = space;
+                        if (running != null) {
+                            running.discoverBySensor(player, anomaly);
+                        }
+                    },
+                    runtime.log(),
+                    new dev.voidcraft.domain.survey.SpaceSurveyService.Settings(ScanThresholds.DEFAULT,
+                            dev.voidcraft.bootstrap.survey.CorridorBlindness::contains, sensors::anomalyDetection,
+                            dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime.SHIPS_PER_PASS,
+                            dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime.OBJECTS_PER_SHIP)));
+        }
+        ships.lifecycle().addLifecycleListener(transition -> {
+            if (transition.to() == ShipLifecycleState.RETIRED) {
+                runtime.retired(transition.after().ship());
+            }
+        });
+        survey = runtime;
+    }
+
+    /** Whether any player stands inside a space structure's bounds, with a deck's margin: its life signs. */
+    private static boolean anyoneWithin(MinecraftServer server, dev.voidcraft.model.content.SpaceObject object) {
+        double reach = object.radiusMetres() + 8.0;
+        for (net.minecraft.server.level.ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!player.level().dimension().location().equals(dev.voidcraft.adapter.fabric.space.SpaceDimension.ID)
+                    || player.isSpectator()) {
+                continue;
+            }
+            double dx = player.getX() - object.position().x();
+            double dy = player.getY() - object.position().y();
+            double dz = player.getZ() - object.position().z();
+            if (dx * dx + dy * dy + dz * dz <= reach * reach) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The players the server counts aboard a ship, by actor (ADR-0148's occupancy). */
+    private java.util.List<dev.voidcraft.model.actor.ActorKey> crewActorsAboard(MinecraftServer server,
+            ShipKey ship) {
+        dev.voidcraft.bootstrap.defense.HullFieldReplicationHook occupancy = hullFieldReplication;
+        if (occupancy == null) {
+            return java.util.List.of();
+        }
+        java.util.List<dev.voidcraft.model.actor.ActorKey> aboard = new java.util.ArrayList<>();
+        for (net.minecraft.server.level.ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (occupancy.aboard(player.getUUID()).filter(ship::equals).isPresent()) {
+                aboard.add(ActorKeys.fromUuid(player.getUUID()));
+            }
+        }
+        return aboard;
     }
 
     /** Where each player the server counts aboard a ship stands, in her model space (ADR-0152 Amendment 9). */
