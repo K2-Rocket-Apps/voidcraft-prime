@@ -295,6 +295,18 @@ public final class SpaceSurveyService {
     }
 
     /**
+     * Her survey log as her crew read it (ADR-0184 D6), measured from where the server holds her.
+     *
+     * @param ship the ship
+     * @param limit the most rows
+     * @return the report
+     */
+    public SurveyReport report(ShipKey ship, int limit) {
+        return SurveyReport.of(log.entries(ship), frames.frameOf(ship).map(ShipFrame::worldAnchor), reachOf(ship),
+                flareHorizonTicks(ship), limit);
+    }
+
+    /**
      * How far ahead her working solar system scanners see a flare coming (plan 8.7).
      *
      * @param ship the ship
