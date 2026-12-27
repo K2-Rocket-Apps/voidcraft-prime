@@ -246,6 +246,36 @@ public final class TargetSolutionService {
     }
 
     /**
+     * The parts of one contact this seat's own analysis resolved and its role was told of, by index, in index order
+     * (plan 3.1): what the Target page's part keys step through and Science's MARK key marks.
+     *
+     * @param context the seat's observer
+     * @param contact the seat's own token for the contact
+     * @return the indices, empty when the seat does not hold the contact or was told of no part
+     */
+    public List<Integer> toldParts(ObserverContext context, ContactToken contact) {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(contact, "contact");
+        Optional<ContactRecord> held = ledger.resolve(context.id(), contact);
+        if (held.isEmpty()) {
+            return List.of();
+        }
+        Optional<DiscoveredSubsystems.Discovery> discovery = discovered.discoveryOf(context.id(), held.get().target());
+        if (discovery.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> told = new java.util.ArrayList<>(discovery.get().subsystems().size());
+        for (SubsystemIdentity identity : discovery.get().subsystems()) {
+            // Told, not discovered: the same entitlement a designation of the part is checked against.
+            if (entitled(context, identity)) {
+                told.add(identity.index());
+            }
+        }
+        java.util.Collections.sort(told);
+        return List.copyOf(told);
+    }
+
+    /**
      * The index, in this seat's own analysis, of the part its ship's Science marked on this contact.
      *
      * @param context the seat's observer

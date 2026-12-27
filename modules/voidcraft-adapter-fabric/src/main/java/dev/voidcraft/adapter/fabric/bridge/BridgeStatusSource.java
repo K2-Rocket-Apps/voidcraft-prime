@@ -197,6 +197,55 @@ public interface BridgeStatusSource {
     Optional<Long> nextDesignationToken(SessionKey session, ShipKey ship, StationRole role);
 
     /**
+     * What a Tactical seat aims at on the contact it designates, and the parts of it the seat was told of (plan 3.1,
+     * ADR-0182). The Target page's aim keys select from this alone.
+     *
+     * @param token the seat's own token for the contact it designates
+     * @param aim the aim its designation names
+     * @param parts the indices of the parts its own analysis resolved on that contact
+     */
+    record AimState(long token, dev.voidcraft.model.targeting.AimSpec aim, java.util.List<Integer> parts) {
+        public AimState {
+            java.util.Objects.requireNonNull(aim, "aim");
+            parts = java.util.List.copyOf(parts);
+        }
+    }
+
+    /**
+     * Science's view of the contact its ship's Tactical designates: its own token for it, the part it marked, and
+     * the parts its own analysis resolved (plan 3.1).
+     *
+     * @param token Science's own token for the contact
+     * @param marked the index of the part it marked, empty with no mark
+     * @param parts the indices of the parts its own analysis resolved
+     */
+    record MarkState(long token, java.util.OptionalInt marked, java.util.List<Integer> parts) {
+        public MarkState {
+            java.util.Objects.requireNonNull(marked, "marked");
+            parts = java.util.List.copyOf(parts);
+        }
+    }
+
+    /**
+     * @param session the pressing seat
+     * @param ship its ship
+     * @param role its role
+     * @return the seat's aim state, empty when it designates nothing it still holds
+     */
+    default Optional<AimState> aimState(SessionKey session, ShipKey ship, StationRole role) {
+        return Optional.empty();
+    }
+
+    /**
+     * @param session the pressing Science seat
+     * @param ship its ship
+     * @return its view of the ship's target, empty when no Tactical seat aboard designates a contact Science holds
+     */
+    default Optional<MarkState> markState(SessionKey session, ShipKey ship) {
+        return Optional.empty();
+    }
+
+    /**
      * The direction a mount was built facing, in its ship's own space (Issue #235).
      *
      * <p>Tactical's fire and launch keys aim each mount along the axis it was placed on, the same

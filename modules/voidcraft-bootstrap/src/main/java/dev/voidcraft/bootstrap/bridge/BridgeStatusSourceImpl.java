@@ -23,8 +23,10 @@ import dev.voidcraft.domain.viewscreen.ViewscreenDisplayIndex;
 import dev.voidcraft.domain.viewscreen.ViewscreenFeedMemo;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.targeting.TargetDesignation;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -83,6 +85,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     private final ViewerSelectionBook viewerSelections;
     private final Optional<NavigableContacts> navigable;
     private dev.voidcraft.application.automation.EngageAllAutomation engagements;
+    private dev.voidcraft.domain.targeting.TargetSolutionService targeting;
 
     /**
      * @param reactors the authoritative reactor/thermal system
@@ -776,6 +779,67 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 .filter(record -> record.operatingState() != ComponentOperatingState.OPERATIONAL
                         || !record.health().isIntact())
                 .count();
+    }
+
+    /**
+     * Gives the Target page's aim keys and Science's MARK keys the seat's told parts and its ship's marks (plan 3.1).
+     *
+     * @param solutions the server's one target-solution service
+     */
+    public void attachTargeting(dev.voidcraft.domain.targeting.TargetSolutionService solutions) {
+        this.targeting = Objects.requireNonNull(solutions, "solutions");
+    }
+
+    @Override
+    public Optional<AimState> aimState(SessionKey session, ShipKey ship, StationRole role) {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(role, "role");
+        if (targeting == null) {
+            return Optional.empty();
+        }
+        ObserverId observer = new ObserverId(session.session());
+        Optional<ObserverKnowledge> held = knowledge.knowledgeOf(observer)
+                .filter(seat -> seat.context().ship().equals(ship) && seat.context().role().equals(role));
+        Optional<TargetDesignation> designation = designations.of(observer);
+        if (held.isEmpty() || designation.isEmpty()
+                || held.get().byToken(designation.get().contact()).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new AimState(designation.get().contact().value(), designation.get().aim(),
+                targeting.toldParts(held.get().context(), designation.get().contact())));
+    }
+
+    @Override
+    public Optional<MarkState> markState(SessionKey session, ShipKey ship) {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(ship, "ship");
+        if (targeting == null) {
+            return Optional.empty();
+        }
+        Optional<ObserverKnowledge> science = knowledge.knowledgeOf(new ObserverId(session.session()))
+                .filter(seat -> seat.context().ship().equals(ship));
+        if (science.isEmpty()) {
+            return Optional.empty();
+        }
+        // The ship's target: the contact a seat aboard that holds WEAPONS designates, lowest observer first so two
+        // Tactical seats give one answer.
+        Optional<ShipKey> target = knowledge.all().stream()
+                .filter(seat -> seat.context().ship().equals(ship)
+                        && seat.context().grants().contains(dev.voidcraft.model.station.CommandDomain.WEAPONS))
+                .sorted(java.util.Comparator.comparingLong(seat -> seat.context().id().value()))
+                .flatMap(seat -> designations.of(seat.context().id())
+                        .flatMap(designation -> seat.byToken(designation.contact()))
+                        .stream())
+                .map(ContactRecord::target)
+                .findFirst();
+        Optional<ContactRecord> record = target.flatMap(science.get()::of);
+        if (record.isEmpty()) {
+            return Optional.empty();
+        }
+        ObserverContext context = science.get().context();
+        return Optional.of(new MarkState(record.get().token().value(), targeting.markedIndex(context, record.get()),
+                targeting.toldParts(context, record.get().token())));
     }
 
     @Override

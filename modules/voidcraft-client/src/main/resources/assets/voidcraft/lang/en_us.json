@@ -1570,6 +1570,7 @@
   "voidcraft.viewscreen.zoom.tooltip": "Zoom the hull camera (also the scroll wheel). Only your own view of this screen changes; it returns to 1× when you close it",
   "voidcraft.viewscreen.fabulous": "Exterior view unavailable under Fabulous graphics",
   "message.voidcraft.console.no_designation_candidate": "NO TARGET: this seat holds no classified contact to designate",
+  "message.voidcraft.console.no_aim": "NO AIM: designate a contact first; a part key needs a part this seat was told of",
   "message.voidcraft.console.tractor.no_emitter": "NO EMITTER: this ship has no tractor emitter in that slot",
   "message.voidcraft.helm.no_waypoint": "NO WAYPOINT: enter X, Y and Z inside the world (or MARK HERE) before GO TO",
   "message.voidcraft.helm.no_nav_target_candidate": "NO CONTACT: this seat knows the position of no contact to navigate by",

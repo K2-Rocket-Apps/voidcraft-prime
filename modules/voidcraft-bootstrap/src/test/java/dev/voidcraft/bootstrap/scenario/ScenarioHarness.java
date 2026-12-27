@@ -1009,6 +1009,7 @@ final class ScenarioHarness {
                 Optional.of(navigableContacts));
         alertConditions = new ShipAlertConditions(shipConditions);
         bridgeStatus.attachEngagements(engageAll);
+        bridgeStatus.attachTargeting(targetSolutions);
         automationRules = new dev.voidcraft.application.automation.ShipAutomationRules(
                 new dev.voidcraft.application.automation.ShipAutomationRules.Ports(stationGateway, stations,
                         world.directory(), automationBook,

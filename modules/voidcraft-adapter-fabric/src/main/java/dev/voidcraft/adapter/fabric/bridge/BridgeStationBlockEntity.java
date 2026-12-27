@@ -2009,6 +2009,21 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         StationCommandKind kind;
         CommandTarget target;
         CommandPayload payload;
+        if (TacticalAimButtons.isAimKey(buttonId)) {
+            // Plan 3.1 (ADR-0182): an aim at the contact this seat designates, worked out from its own analysis.
+            Optional<TacticalAimButtons.Press> aim =
+                    TacticalAimButtons.press(buttonId, source.aimState(session, ship, role));
+            if (aim.isEmpty()) {
+                BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, "NO_AIM");
+                if (player instanceof ServerPlayer seated) {
+                    seated.displayClientMessage(Component.translatable("message.voidcraft.console.no_aim"), true);
+                }
+                return Optional.empty();
+            }
+            return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                    StationCommandKinds.TARGETING_SELECT, handle, host.station().orElseThrow(), CommandTarget.NONE,
+                    new CommandPayload.TargetSelectionPayload(aim.get().token(), aim.get().aim())), now));
+        }
         int weaponSlot = weaponSlotOf(buttonId);
         int launcherSlot = launcherSlotOf(buttonId);
         switch (buttonId) {
@@ -2417,6 +2432,18 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     private Optional<CommandAcknowledgement> handleScienceButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        if (buttonId == TacticalAimButtons.SCIENCE_MARK_NEXT || buttonId == TacticalAimButtons.SCIENCE_MARK_CLEAR) {
+            // Plan 3.1: Science marks a part of the ship's target for Tactical, through its own analysis.
+            Optional<TacticalAimButtons.Mark> mark = BridgeStationBridge.statusSource()
+                    .flatMap(source -> TacticalAimButtons.mark(buttonId, source.markState(session, handle.ship())));
+            if (mark.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                    StationCommandKinds.SENSOR_MARK_SUBSYSTEM, handle, host.station().orElseThrow(),
+                    CommandTarget.NONE, new CommandPayload.SubsystemMarkPayload(mark.get().token(),
+                            mark.get().part())), now));
+        }
         dev.voidcraft.model.sensor.SensorMode mode = switch (buttonId) {
             case BUTTON_SCIENCE_SENSOR_MODE_PASSIVE -> dev.voidcraft.model.sensor.SensorMode.PASSIVE;
             case BUTTON_SCIENCE_SENSOR_MODE_ACTIVE -> dev.voidcraft.model.sensor.SensorMode.ACTIVE;
