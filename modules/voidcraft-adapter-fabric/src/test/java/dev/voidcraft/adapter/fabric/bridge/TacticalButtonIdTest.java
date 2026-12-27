@@ -68,6 +68,8 @@ class TacticalButtonIdTest {
         ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_DENY);
         ids.addAll(bankIds());
         ids.addAll(tractorIds());
+        // Plan 3.1 (ADR-0182): the aim keys.
+        ids.addAll(TacticalAimButtons.ids());
         return ids;
     }
 
