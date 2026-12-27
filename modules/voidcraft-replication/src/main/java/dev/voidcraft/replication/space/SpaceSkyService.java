@@ -573,6 +573,40 @@ public final class SpaceSkyService {
     }
 
     /**
+     * The space objects a ship's survey pass may read near her (plan 8.2, ADR-0184 D1): every class but a vessel,
+     * whose ship the sensor sweep reads instead, and none of a disabled type. Bounded twice: the procedural walk by
+     * the observers' cell budget, and the answer by {@code limit}.
+     *
+     * @param at where she is
+     * @param radiusMetres her instruments' farthest reach
+     * @param limit the most objects to return
+     * @return the objects, nearest first
+     */
+    public List<SpaceObject> surveyCandidates(WorldPoint at, int radiusMetres, int limit) {
+        Objects.requireNonNull(at, "at");
+        if (catalog.isEmpty() || limit < 1 || radiusMetres < 1) {
+            return List.of();
+        }
+        ContentCatalog content = catalog.orElseThrow();
+        List<SpaceObject> found = new ArrayList<>();
+        java.util.function.Consumer<SpaceObject> consider = planned -> {
+            if (planned.contentClass() == dev.voidcraft.model.content.ContentClass.VESSEL
+                    || content.isDisabled(planned.type())) {
+                return;
+            }
+            SpaceObject effective = activation.effective(planned);
+            if (effective.position().distanceTo(at) <= radiusMetres) {
+                found.add(effective);
+            }
+        };
+        contentInterest.proceduralObjectsWithin(at, radiusSectors, radiusMetres).objects().forEach(consider);
+        ObjectPlanner.curated(content).forEach(consider);
+        found.sort(Comparator.comparingDouble((SpaceObject object) -> object.position().distanceTo(at))
+                .thenComparing(object -> object.key().toString()));
+        return found.size() > limit ? List.copyOf(found.subList(0, limit)) : List.copyOf(found);
+    }
+
+    /**
      * Holds a structure realized as a transporter's destination (ADR-0152 Amendment 22, cause
      * {@code TRANSPORT_DESTINATION}).
      *
