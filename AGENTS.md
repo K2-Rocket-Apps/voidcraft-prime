@@ -639,6 +639,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   its grace; `/voidcraftdev status reset <ship>` returns it to a fresh record. ENGAGE ALL, return fire and
   `scenario fleet` read that status. See [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0121](docs/decisions/0121-authoritative-ship-combat-status.md).
+- `/voidcraftdev inspect sensors <ship>` prints every sensor array on one hull, one line each: type, class, which
+  console sets its mode (Tactical for the fire-control array, Science for the rest), mode, heat against its limit and
+  watts served, read from retained state without seeding the sweep. See [`docs/dev-commands.md`](docs/dev-commands.md)
+  and [ADR-0183](docs/decisions/0183-fire-control-array-structural-scanner-and-tacticals-sensor-mode.md) (the
+  fire-control array, the structural scanner, and Tactical's `sensor.set_fire_control_mode`).
 - `/voidcraftdev inspect lock <ship>` reports every target lock the crew of one hull are holding:
   the lock's state and the cause that last moved it, what it delivers to guidance, how far an
   acquisition has got, its grace and retention clocks, the interference against it, and the ship

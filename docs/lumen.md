@@ -144,6 +144,7 @@ The systems added after the first catalog are reached through these tools:
 | Collision warning and last impact (#685) | `helm_status` (`lastImpact`, `warning`) | none: reading only; no automatic evasion |
 | Shields | `shield_status` | `shield_reinforce`, `shield_window_policy` |
 | Transporter power | `transporter_status` | `transporters_power` (Engineering), `transporter_standby` |
+| Fire-control arrays (ADR-0183) | none: the tool refuses by name when none is fitted | `fire_control_mode` (passive, active, focused; optional array number): Tactical's `sensor.set_fire_control_mode`, one command per array. The structural scanner is Science's, through `sensor_mode` |
 
 `navigation_set_route` asks the star map for the destination's routes from the ship's own charts and confirms the one
 it offers, with the catalog revision and digest it was planned under, so the handler confirms that route or answers

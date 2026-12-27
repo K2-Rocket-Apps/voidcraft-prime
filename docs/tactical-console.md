@@ -251,6 +251,28 @@ value blank and never shows zero. The reasons are:
 The disclosure matrix decides which reason applies. `TacticalConsolePresentationTest` covers the
 negative case for every section.
 
+## Fire-control arrays (ADR-0183)
+
+A **fire-control array** (`voidcraft:fire_control_array`, in all five classes) is a narrow, short, fast sensor that
+serves the guns: 800 m over 20 degrees, a sweep every 4 ticks, 90 W, never deeper than BETTER. It sees nothing the
+search array does not. What it earns is a position estimate a quarter as wide on the contact in its cone, so a shot
+laid on the believed position falls on a smaller box (ADR-0087 found small targets missed for want of this). A
+coarser look from another array does not undo that estimate for 10 ticks, and an analysis Science already holds keeps
+its depth and takes the tighter estimate.
+
+Its mode is Tactical's (plan rule R3): the holographic console's **Weapons** page has a **FIRE CONTROL** row under
+point defense with three keys, **PASSIVE**, **ACTIVE** and **FOCUSED** (buttons 52 to 54). A press sends
+`sensor.set_fire_control_mode` for every fire-control array the ship carries, and the lit key is the mode they share
+(none lit when they disagree). With no array fitted the keys are drawn unlit and their tooltip says so. Science's
+`sensor.set_mode` refuses a fire-control array, and Science's console no longer lists one. The classic layout and the
+command seat do not carry these keys yet. Lumen's `fire_control_mode` presses the same keys.
+
+The **structural scanner** (`voidcraft:structural_scanner`) is the opposite instrument and Science's: 400 m over 30
+degrees, a sweep every 40 ticks, very hot, 400 W, DEEP at best. Its signal falls to nothing at 400 m, so it analyses a
+silent hull only once brought within about 140 m. Its effects inside a regional analysis (more entries, deeper
+interior reach) wait for that analysis (ADR-0183 D6). `/voidcraftdev inspect sensors <ship>` shows every array's
+mode, heat and served watts, and which console sets it.
+
 ## Fire and Launch
 
 **Fire W1** and **Launch L1** aim their mount along the axis it was built facing, and **Launch**
