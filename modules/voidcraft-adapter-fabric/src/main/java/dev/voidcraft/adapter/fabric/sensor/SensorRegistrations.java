@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
-/** Registers the search and survey dishes that let players fit real sensor hardware to a hull. */
+/** Registers the search, survey and fire-control dishes that let players fit real sensor hardware to a hull. */
 public final class SensorRegistrations {
 
     public static final Block SEARCH_ARRAY_BLOCK =
@@ -39,10 +39,22 @@ public final class SensorRegistrations {
     public static final Block SURVEY_ARRAY_STRATEGIC_BLOCK =
             array(MapColor.COLOR_PURPLE, 4.5f, 13.5f, ComponentGrade.STRATEGIC);
 
+    /** ADR-0183's fire-control array, in every class; a dark red dish, the colour of Tactical's keys. */
+    public static final Block FIRE_CONTROL_ARRAY_BLOCK =
+            array(MapColor.COLOR_RED, 3.0f, 9.0f, ComponentGrade.STANDARD);
+    public static final Block FIRE_CONTROL_ARRAY_LIGHT_BLOCK =
+            array(MapColor.COLOR_RED, 2.25f, 7.0f, ComponentGrade.LIGHT);
+    public static final Block FIRE_CONTROL_ARRAY_CAPITAL_BLOCK =
+            array(MapColor.COLOR_RED, 4.5f, 13.5f, ComponentGrade.CAPITAL);
+    public static final Block FIRE_CONTROL_ARRAY_SUPERCAPITAL_BLOCK =
+            array(MapColor.COLOR_RED, 4.5f, 13.5f, ComponentGrade.SUPERCAPITAL);
+    public static final Block FIRE_CONTROL_ARRAY_STRATEGIC_BLOCK =
+            array(MapColor.COLOR_RED, 4.5f, 13.5f, ComponentGrade.STRATEGIC);
+
     private SensorRegistrations() {
     }
 
-    /** Registers both array blocks, their items, and their creative-tab entries exactly once. */
+    /** Registers every array block, their items, and their creative-tab entries exactly once. */
     public static void registerAll() {
         registerBlock(SensorIds.SEARCH_ARRAY, SEARCH_ARRAY_BLOCK);
         registerBlock(SensorIds.SURVEY_ARRAY, SURVEY_ARRAY_BLOCK);
@@ -54,6 +66,11 @@ public final class SensorRegistrations {
         registerBlock(SensorIds.SURVEY_ARRAY_CAPITAL, SURVEY_ARRAY_CAPITAL_BLOCK);
         registerBlock(SensorIds.SURVEY_ARRAY_SUPERCAPITAL, SURVEY_ARRAY_SUPERCAPITAL_BLOCK);
         registerBlock(SensorIds.SURVEY_ARRAY_STRATEGIC, SURVEY_ARRAY_STRATEGIC_BLOCK);
+        registerBlock(SensorIds.FIRE_CONTROL_ARRAY, FIRE_CONTROL_ARRAY_BLOCK);
+        registerBlock(SensorIds.FIRE_CONTROL_ARRAY_LIGHT, FIRE_CONTROL_ARRAY_LIGHT_BLOCK);
+        registerBlock(SensorIds.FIRE_CONTROL_ARRAY_CAPITAL, FIRE_CONTROL_ARRAY_CAPITAL_BLOCK);
+        registerBlock(SensorIds.FIRE_CONTROL_ARRAY_SUPERCAPITAL, FIRE_CONTROL_ARRAY_SUPERCAPITAL_BLOCK);
+        registerBlock(SensorIds.FIRE_CONTROL_ARRAY_STRATEGIC, FIRE_CONTROL_ARRAY_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(SEARCH_ARRAY_BLOCK);
             entries.accept(SURVEY_ARRAY_BLOCK);
@@ -65,6 +82,11 @@ public final class SensorRegistrations {
             entries.accept(SURVEY_ARRAY_CAPITAL_BLOCK);
             entries.accept(SURVEY_ARRAY_SUPERCAPITAL_BLOCK);
             entries.accept(SURVEY_ARRAY_STRATEGIC_BLOCK);
+            entries.accept(FIRE_CONTROL_ARRAY_BLOCK);
+            entries.accept(FIRE_CONTROL_ARRAY_LIGHT_BLOCK);
+            entries.accept(FIRE_CONTROL_ARRAY_CAPITAL_BLOCK);
+            entries.accept(FIRE_CONTROL_ARRAY_SUPERCAPITAL_BLOCK);
+            entries.accept(FIRE_CONTROL_ARRAY_STRATEGIC_BLOCK);
         });
     }
 

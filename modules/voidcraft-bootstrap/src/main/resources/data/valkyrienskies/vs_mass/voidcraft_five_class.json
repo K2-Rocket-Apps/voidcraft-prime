@@ -50,6 +50,16 @@
     "friction": 0.5
   },
   {
+    "block": "voidcraft:fire_control_array_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:fire_control_array_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
     "block": "voidcraft:thruster_supercapital",
     "mass": 4000.0,
     "friction": 0.5
