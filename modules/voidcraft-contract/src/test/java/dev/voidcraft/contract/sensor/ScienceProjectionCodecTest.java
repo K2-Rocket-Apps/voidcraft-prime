@@ -103,6 +103,30 @@ class ScienceProjectionCodecTest {
         assertEquals(report, codec.decode(codec.encode(report)));
     }
 
+    /** Plan 3.1: the console is told the aim it chose, so it can show it. */
+    @Test
+    @DisplayName("every aim a seat can choose survives a round trip")
+    void everyAimRoundTrips() {
+        for (dev.voidcraft.model.targeting.AimSpec aim : dev.voidcraft.model.targeting.AimSpec.examples()) {
+            OptionalInt index = aim.legacyIndex();
+            TargetSolutionProjection solution = new TargetSolutionProjection(
+                    new ContactToken(9L), ScanTier.DEEP, 400, 5, index,
+                    index.isPresent() ? Optional.of(SubsystemClass.WEAPON) : Optional.empty(), false, aim);
+            ScienceProjection report = new ScienceProjection(
+                    KnowledgeProjection.empty(), List.of(), Optional.of(solution), List.of(),
+                    InterferenceBand.NONE, Optional.empty());
+            assertEquals(report, codec.decode(codec.encode(report)), aim.toString());
+        }
+    }
+
+    @Test
+    @DisplayName("a solution built the old way aims at its subsystem, or the centre")
+    void theOldShapeAimsAsBefore() {
+        assertEquals(new dev.voidcraft.model.targeting.AimSpec.Subsystem(2), solutionOf(1L).aim());
+        assertEquals(dev.voidcraft.model.targeting.AimSpec.centre(), new TargetSolutionProjection(
+                new ContactToken(9L), ScanTier.BASIC, 400, 5, OptionalInt.empty(), Optional.empty(), false).aim());
+    }
+
     @Test
     @DisplayName("a whole-hull solution with no designated subsystem round trips")
     void wholeHullSolutionRoundTrips() {
