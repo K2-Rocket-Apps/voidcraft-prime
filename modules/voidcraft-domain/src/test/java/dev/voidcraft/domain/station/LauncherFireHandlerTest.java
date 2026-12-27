@@ -248,6 +248,7 @@ class LauncherFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_FABRICATE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_CANCEL_FABRICATION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_SERVICE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_MARK_SUBSYSTEM));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_ROUTE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));

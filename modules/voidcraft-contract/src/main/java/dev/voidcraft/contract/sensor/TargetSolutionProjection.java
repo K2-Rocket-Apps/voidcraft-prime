@@ -32,6 +32,7 @@ import java.util.OptionalInt;
  * @param subsystemIndex the designated subsystem, empty for a whole-hull solution
  * @param subsystemClass what that subsystem was disclosed as, empty for a whole-hull solution
  * @param staleSubsystem whether the designated subsystem has changed since the scan that found it
+ * @param aim what the seat chose to aim at (plan 3.1); a subsystem aim names the same index
  */
 public record TargetSolutionProjection(
         ContactToken contact,
@@ -40,9 +41,19 @@ public record TargetSolutionProjection(
         int ageTicks,
         OptionalInt subsystemIndex,
         Optional<SubsystemClass> subsystemClass,
-        boolean staleSubsystem) {
+        boolean staleSubsystem,
+        dev.voidcraft.model.targeting.AimSpec aim) {
+
+    /** A solution built before plan 3.1: aimed at its subsystem, or at the centre. */
+    public TargetSolutionProjection(ContactToken contact, ScanTier tier, int qualityPermille, int ageTicks,
+            OptionalInt subsystemIndex, Optional<SubsystemClass> subsystemClass, boolean staleSubsystem) {
+        this(contact, tier, qualityPermille, ageTicks, subsystemIndex, subsystemClass, staleSubsystem,
+                dev.voidcraft.model.targeting.AimSpec.fromLegacy(Objects.requireNonNull(subsystemIndex,
+                        "subsystemIndex")));
+    }
 
     public TargetSolutionProjection {
+        Objects.requireNonNull(aim, "aim");
         Objects.requireNonNull(contact, "contact");
         Objects.requireNonNull(tier, "tier");
         Objects.requireNonNull(subsystemIndex, "subsystemIndex");
@@ -64,6 +75,10 @@ public record TargetSolutionProjection(
         if (subsystemIndex.isPresent() && subsystemIndex.getAsInt() < 0) {
             throw new IllegalArgumentException(
                     "subsystem index must not be negative, got " + subsystemIndex.getAsInt());
+        }
+        if (aim instanceof dev.voidcraft.model.targeting.AimSpec.Subsystem chosen
+                && (subsystemIndex.isEmpty() || subsystemIndex.getAsInt() != chosen.index())) {
+            throw new IllegalArgumentException("a subsystem aim solves to that subsystem");
         }
         if (staleSubsystem && subsystemIndex.isEmpty()) {
             throw new IllegalArgumentException("a whole-hull solution has no subsystem to be stale");

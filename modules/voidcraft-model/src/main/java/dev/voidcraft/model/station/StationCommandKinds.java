@@ -176,6 +176,14 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * Science marking one part of a contact for Tactical on the same ship, or clearing the mark (plan 3.1,
+     * ADR-0182). SENSORS-domain desired state: a newer mark supersedes an older one.
+     */
+    public static final StationCommandKind SENSOR_MARK_SUBSYSTEM = new StationCommandKind(
+            "voidcraft", "sensor.mark_subsystem", CommandDomain.SENSORS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
      * Tactical letting go of its designation. Desired state, like the selection it undoes: losing
      * one of two releases in a tick loses an intermediate state, not an action.
      *
@@ -709,6 +717,7 @@ public final class StationCommandKinds {
                 DRONE_RESUME,
                 DRONE_FABRICATE,
                 DRONE_CANCEL_FABRICATION,
-                DRONE_SERVICE);
+                DRONE_SERVICE,
+                SENSOR_MARK_SUBSYSTEM);
     }
 }

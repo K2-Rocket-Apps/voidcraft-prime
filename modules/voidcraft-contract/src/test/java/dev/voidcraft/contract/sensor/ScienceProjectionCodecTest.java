@@ -177,13 +177,13 @@ class ScienceProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("a version-2 payload is refused rather than read as a version-3 one with a section missing")
-    void aVersionTwoPayloadIsRefused() {
+    @DisplayName("a version-3 payload is refused rather than read as a version-4 one with the aim missing")
+    void aVersionThreePayloadIsRefused() {
         byte[] encoded = codec.encode(empty());
         byte[] versionTwo = encoded.clone();
-        versionTwo[3] = 2;
+        versionTwo[3] = 3;
 
-        assertEquals(3, ScienceProjectionCodec.VERSION);
+        assertEquals(4, ScienceProjectionCodec.VERSION);
         assertThrows(MalformedScienceProjectionException.class, () -> codec.decode(versionTwo));
     }
 

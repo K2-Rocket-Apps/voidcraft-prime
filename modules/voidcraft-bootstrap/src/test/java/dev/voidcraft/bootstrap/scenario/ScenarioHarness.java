@@ -899,6 +899,8 @@ final class ScenarioHarness {
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
+        stationBus.register(new dev.voidcraft.domain.station.ScienceMarkHandler(
+                ObserverDirectory.ofLedger(knowledge), targetSolutions));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(ObserverDirectory.ofLedger(knowledge), targetDesignations));
         stationBus.register(new TargetSelectionHandler(ObserverDirectory.ofLedger(knowledge), targetSolutions,

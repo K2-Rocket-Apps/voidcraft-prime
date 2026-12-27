@@ -60,8 +60,10 @@ public final class ScienceProjectionCodec {
      * <p>Version 3 adds Issue #156's point-defense section, and refuses a version-2 payload for the
      * same reason: a report that silently lost it would read on a Tactical console as an array
      * with nothing armed, which is the one thing a crew under fire must not be told by omission.
+     *
+     * <p>Version 4 adds the aim the seat chose to its solution (plan 3.1, ADR-0182): a kind byte and an argument.
      */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
 
     /**
      * The largest embedded {@link ContactPayloadCodec} section one report may carry.
@@ -186,6 +188,8 @@ public final class ScienceProjectionCodec {
             out.writeByte(value.subsystemClass().orElseThrow().ordinal());
         }
         out.writeBoolean(value.staleSubsystem());
+        out.writeByte(value.aim().kind());
+        out.writeInt(value.aim().argument());
     }
 
     private Optional<TargetSolutionProjection> readSolution(DataInputStream in) throws IOException {
@@ -205,8 +209,10 @@ public final class ScienceProjectionCodec {
                     Optional.of(constant(SubsystemClass.values(), in.readUnsignedByte(), "subsystemClass"));
         }
         boolean staleSubsystem = in.readBoolean();
+        dev.voidcraft.model.targeting.AimSpec aim =
+                dev.voidcraft.model.targeting.AimSpec.decode(in.readUnsignedByte(), in.readInt());
         return Optional.of(new TargetSolutionProjection(
-                token, tier, qualityPermille, ageTicks, subsystemIndex, subsystemClass, staleSubsystem));
+                token, tier, qualityPermille, ageTicks, subsystemIndex, subsystemClass, staleSubsystem, aim));
     }
 
     private void writeLocks(DataOutputStream out, List<LockProjection> locks) throws IOException {

@@ -486,6 +486,7 @@ public final class ScienceReplicationHook {
             return Optional.empty();
         }
         return Optional.of(
-                scienceProjector.solution(selection.solution().orElseThrow(), analysisFreshTicks));
+                scienceProjector.solution(selection.solution().orElseThrow(), analysisFreshTicks,
+                        designation.get().aim()));
     }
 }
