@@ -68,6 +68,10 @@ class TacticalButtonIdTest {
         ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_DENY);
         ids.addAll(bankIds());
         ids.addAll(tractorIds());
+        // ADR-0183: the fire-control array's three mode keys.
+        ids.add(TacticalFireControlButtons.PASSIVE);
+        ids.add(TacticalFireControlButtons.ACTIVE);
+        ids.add(TacticalFireControlButtons.FOCUSED);
         return ids;
     }
 
