@@ -175,4 +175,30 @@ class SpaceSurveyServiceTest {
         service.pass(List.of(SHIP, OTHER), 40);
         assertEquals(2, log.ships(), "the second ship is surveyed on the next pass");
     }
+
+    @Test
+    @DisplayName("a ship's charting reach and flare horizon are the best of her working instruments")
+    void reachAndHorizon() {
+        SpaceSurveyService service = service(8);
+        assertTrue(service.reachOf(SHIP).isNone());
+        assertEquals(0, service.flareHorizonTicks(SHIP));
+        instrument(SurveyInstrumentTypes.PLANET_SCANNER, ComponentGrade.LIGHT);
+        ComponentKey capital = instrument(SurveyInstrumentTypes.PLANET_SCANNER, ComponentGrade.CAPITAL);
+        ComponentKey stellar = instrument(SurveyInstrumentTypes.STELLAR_SCANNER, ComponentGrade.STANDARD);
+        assertEquals(dev.voidcraft.domain.navigation.InstrumentReach.NONE.withBodySurvey(400_000, true),
+                service.reachOf(SHIP));
+        assertEquals(10 * 60 * 20, service.flareHorizonTicks(SHIP));
+        unpowered.add(capital);
+        unpowered.add(stellar);
+        assertEquals(dev.voidcraft.domain.navigation.InstrumentReach.NONE.withBodySurvey(100_000, false),
+                service.reachOf(SHIP), "an unpowered instrument reaches nothing");
+        assertEquals(0, service.flareHorizonTicks(SHIP));
+    }
+
+    private ComponentKey instrument(dev.voidcraft.model.component.ComponentTypeId type, ComponentGrade grade) {
+        return registry.registerGraded(SHIP, type, grade,
+                new ComponentPlacement(new BlockCell(0, 0, 0), new ModelVector(0, 0, -1)), grade.freshHealth(),
+                ComponentOperatingState.OPERATIONAL, Optional.empty(), ComponentCause.EXPLICIT_MUTATION,
+                new TickStamp(1)).orElseThrow().key();
+    }
 }
