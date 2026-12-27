@@ -108,6 +108,7 @@ class ComponentClassAssetsTest {
         families.put(ShieldEmitterTypes.EMITTER_BLOCK, ShieldEmitterTypes.GRADES);
         families.put(SensorTypes.SEARCH_ARRAY_BLOCK, SensorTypes.GRADES);
         families.put(SensorTypes.SURVEY_ARRAY_BLOCK, SensorTypes.GRADES);
+        families.put(SensorTypes.FIRE_CONTROL_ARRAY_BLOCK, SensorTypes.GRADES);
         families.put(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, AtmosphereTypes.LIFE_SUPPORT_GRADES);
         families.put(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.GRADES);
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
@@ -158,7 +159,7 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(110, expectedVariants.size(), "twenty-four families in four classes (the warp coil, ADR-0171, "
+        assertEquals(114, expectedVariants.size(), "twenty-five families in four classes (the warp coil, ADR-0171, "
                 + "among them); spinal mounts, gravity generators, pattern buffers and projector tables in three; "
                 + "the power trunk in two (ADR-0174)");
     }

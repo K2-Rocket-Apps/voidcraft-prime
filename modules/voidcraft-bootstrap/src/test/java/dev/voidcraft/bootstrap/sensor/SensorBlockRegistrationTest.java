@@ -34,6 +34,8 @@ class SensorBlockRegistrationTest {
                 "the search-array block must degrade through the same component-damage path as its peers");
         assertEquals(system, materials.profileOf(SensorTypes.SURVEY_ARRAY_BLOCK).id(),
                 "the survey-array block must degrade through the same component-damage path as its peers");
+        assertEquals(system, materials.profileOf(SensorTypes.FIRE_CONTROL_ARRAY_BLOCK).id(),
+                "the fire-control-array block must degrade through the same component-damage path as its peers");
     }
 
     private static String compositionRootSource() {
