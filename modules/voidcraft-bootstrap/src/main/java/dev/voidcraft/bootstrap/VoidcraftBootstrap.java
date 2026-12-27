@@ -2967,7 +2967,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0184 D5: her working planet, far planet and solar system scanners carry her charts further.
         navigationRuntime.useInstrumentReach(ship -> {
             dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime scanning = survey;
-            return scanning == null ? dev.voidcraft.domain.navigation.InstrumentReach.NONE
+            return scanning == null || !scanning.config().surveyFromAfar()
+                    ? dev.voidcraft.domain.navigation.InstrumentReach.NONE
                     : scanning.service().map(service -> service.reachOf(ship))
                             .orElse(dev.voidcraft.domain.navigation.InstrumentReach.NONE);
         });
@@ -4357,6 +4358,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devGateway.attachPlanet(() -> planet);
             devGateway.attachNavigation(() -> navigation);
             devGateway.attachWarp(() -> warp);
+            devGateway.attachSurvey(() -> survey);
+            dev.voidcraft.bootstrap.survey.SurveyLumenRead.install((ship, limit) -> Optional.ofNullable(survey)
+                    .flatMap(dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime::service)
+                    .map(service -> service.report(ship, limit)));
             spaceRelocation = new dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation(server, ships,
                     ship -> matchSides.sideOf(ship).isPresent());
             devGateway.attachSpaceRelocation(spaceRelocation);
@@ -5330,6 +5335,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             communicatorsSaved = -1;
             dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.clear();
             dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.clear();
+            dev.voidcraft.bootstrap.survey.SurveyLumenRead.clear();
             transportSites = null;
             transportWindows = null;
             transportWindowRequests = null;
@@ -5649,6 +5655,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             communicatorsSaved = -1;
             dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators.clear();
             dev.voidcraft.bootstrap.transporter.TransporterLumenStatus.clear();
+            dev.voidcraft.bootstrap.survey.SurveyLumenRead.clear();
             transportSites = null;
             transportWindows = null;
             transportWindowRequests = null;

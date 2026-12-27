@@ -199,6 +199,29 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L), kind, payload)));
     }
 
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime> surveys = () -> null;
+
+    /** ADR-0184: {@code inspect survey}. */
+    public void attachSurvey(java.util.function.Supplier<dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime> runtime) {
+        surveys = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    private List<String> inspectSurvey(dev.voidcraft.model.ship.ShipKey ship) {
+        dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime runtime = surveys.get();
+        if (runtime == null) {
+            throw new DevCommandException("scanning in space is not composed on this server");
+        }
+        List<String> lines = new java.util.ArrayList<>();
+        dev.voidcraft.bootstrap.survey.SensorsConfig config = runtime.config();
+        lines.add("sensors: space " + (config.spaceSensing() ? "on" : "off") + ", anomalies "
+                + (config.anomalyDetection() ? "on" : "off") + ", cross-system " + (config.crossSystem() ? "on" : "off")
+                + " (" + config.origin() + ")");
+        runtime.service().ifPresentOrElse(service -> lines.addAll(service.report(ship, 24).lines()),
+                () -> lines.addAll(dev.voidcraft.domain.survey.SurveyReport.of(runtime.log().entries(ship),
+                        Optional.empty(), dev.voidcraft.domain.navigation.InstrumentReach.NONE, 0, 24).lines()));
+        return lines;
+    }
+
     private java.util.function.Supplier<dev.voidcraft.bootstrap.navigation.NavigationRuntime> navigations = () -> null;
 
     /** Issue #42: {@code nav}. */
@@ -582,6 +605,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "defense" -> DevDefense.inspect(ctx, ship.ship());
             case "surface" -> DevSurface.inspect(ctx, ship.ship());
             case "transporter" -> DevTransporter.inspect(ctx, ship.ship());
+            case "survey" -> inspectSurvey(ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
     }

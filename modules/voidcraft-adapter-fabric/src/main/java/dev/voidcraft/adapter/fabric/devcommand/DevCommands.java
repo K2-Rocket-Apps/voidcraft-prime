@@ -479,7 +479,8 @@ public final class DevCommands {
                 .then(inspectNode("defense"))
                 .then(inspectNode("surface"))
                 .then(inspectCollisionNode())
-                .then(inspectNode("transporter"));
+                .then(inspectNode("transporter"))
+                .then(inspectNode("survey"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> inspectCollisionNode() {
