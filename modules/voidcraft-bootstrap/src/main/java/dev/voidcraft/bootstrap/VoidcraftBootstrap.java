@@ -4261,6 +4261,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext.attachEngagements(engageAll);
             devContext.attachCourseKeeper(courseKeeper);
             devContext.attachCrew(crewSystem);
+            // ADR-0183: `inspect sensors` reads the sweep's live array state and the served watts.
+            devContext.attachSensors(sensorSweep.runtime(), allocation);
             // ADR-0147: the ship automation, for `automation` and `inspect automation`.
             devContext.attachAutomation(automationBook, automationRules,
                     ship -> automationProjector.view(ship, ships.tick()));

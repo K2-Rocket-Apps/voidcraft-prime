@@ -61,6 +61,20 @@ public final class SensorArrayRuntime {
     }
 
     /**
+     * One array's live state as the sweep last left it, without seeding one: for a reader such as
+     * {@code inspect sensors}, which must not change what the next sweep sees.
+     *
+     * @param ship the hull the array is installed on
+     * @param array the array
+     * @return its state, or empty when no sweep has resolved it yet
+     */
+    public java.util.Optional<SensorArrayState> peek(ShipKey ship, ComponentKey array) {
+        Map<ComponentKey, SensorArrayState> hull = states.get(Objects.requireNonNull(ship, "ship"));
+        return hull == null ? java.util.Optional.empty()
+                : java.util.Optional.ofNullable(hull.get(Objects.requireNonNull(array, "array")));
+    }
+
+    /**
      * Replaces one array's live state.
      *
      * @param ship the hull the array is installed on

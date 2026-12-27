@@ -70,7 +70,8 @@ class DevSensorsTest {
     private static ComponentRecord fit(ComponentRegistry registry, ComponentTypeId type, ComponentGrade grade,
             int z, SensorMode mode) {
         return registry.registerGraded(SHIP, type, grade,
-                new ComponentPlacement(new BlockCell(0, 0, z), new ModelVector(0, 0, -1)), grade.freshHealth(), ComponentOperatingState.OPERATIONAL,
+                new ComponentPlacement(new BlockCell(0, 0, z), new ModelVector(0, 0, -1)), grade.freshHealth(),
+                ComponentOperatingState.OPERATIONAL,
                 Optional.of(new SensorExtension(type, mode)), ComponentCause.EXPLICIT_MUTATION, new TickStamp(1L))
                 .orElseThrow();
     }
