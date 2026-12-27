@@ -52,6 +52,29 @@ public final class ConsoleTools {
     private static final List<String> REGIONS = List.of("forward", "aft", "port", "starboard", "dorsal", "ventral");
     private static final List<String> WARP_ORDERS = List.of("arm", "engage", "abort", "resume", "return");
 
+    /** The Target page's aims, as {@code weapons_designate}'s {@code aim} choice names them (plan 3.1). */
+    private static final List<String> AIMS = List.of("centre", "weapons", "shields", "engines", "power", "sensors",
+            "science_mark", "bow_lower", "bow_upper", "midships_lower", "midships_upper", "stern_lower",
+            "stern_upper");
+
+    private static dev.voidcraft.model.targeting.AimSpec aimOf(String name) {
+        return switch (name) {
+            case "centre" -> dev.voidcraft.model.targeting.AimSpec.centre();
+            case "science_mark" -> dev.voidcraft.model.targeting.AimSpec.scienceMark();
+            case "weapons" -> system(dev.voidcraft.model.targeting.TargetSystem.WEAPONS);
+            case "shields" -> system(dev.voidcraft.model.targeting.TargetSystem.SHIELDS);
+            case "engines" -> system(dev.voidcraft.model.targeting.TargetSystem.PROPULSION);
+            case "power" -> system(dev.voidcraft.model.targeting.TargetSystem.POWER);
+            case "sensors" -> system(dev.voidcraft.model.targeting.TargetSystem.SENSORS);
+            default -> new dev.voidcraft.model.targeting.AimSpec.Area(
+                    dev.voidcraft.model.targeting.HullArea.valueOf(name.toUpperCase(Locale.ROOT)));
+        };
+    }
+
+    private static dev.voidcraft.model.targeting.AimSpec system(dev.voidcraft.model.targeting.TargetSystem system) {
+        return new dev.voidcraft.model.targeting.AimSpec.SystemClass(system);
+    }
+
     private ConsoleTools() {
     }
 
@@ -301,16 +324,30 @@ public final class ConsoleTools {
                         }),
                 // --- Tactical: weapons and shields ---
                 tool("weapons_designate", "Designate a contact for fire control by its token from this station's own"
-                        + " contact list, optionally aiming at one of its known subsystems. A lock follows from the"
-                        + " ship's sensors, not from this request.", Set.of(CommandDomain.WEAPONS), ToolSchema.object()
+                        + " contact list, as the Tactical Target page does. Aim at the hull's centre (default), at"
+                        + " one of its systems (weapons, shields, engines, power, sensors: the nearest part of it"
+                        + " this station was told of), at a sixth of the hull (bow, midships or stern, lower or"
+                        + " upper), at the part this ship's Science marked (science_mark), or give subsystem_index"
+                        + " for one known part. A lock follows from the ship's sensors, not from this request.",
+                        Set.of(CommandDomain.WEAPONS), ToolSchema.object()
                                 .integer("contact_token", "the contact's token from this station's own list", 1,
                                         Long.MAX_VALUE, true)
+                                .choice("aim", "what on the contact to aim at", AIMS, false)
                                 .integer("subsystem_index", "a subsystem index this station's scans disclosed", 0,
                                         255, false).build(),
-                        c -> submit(StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE,
-                                new CommandPayload.TargetSelectionPayload(longValue(c, "contact_token"),
-                                        optionalInteger(c, "subsystem_index").map(OptionalInt::of)
-                                                .orElse(OptionalInt.empty())))),
+                        c -> {
+                            Optional<String> aim = c.arguments().string("aim");
+                            Optional<Integer> index = optionalInteger(c, "subsystem_index");
+                            if (aim.isPresent() && index.isPresent()) {
+                                throw new IllegalArgumentException("give 'aim' or 'subsystem_index', not both");
+                            }
+                            long token = longValue(c, "contact_token");
+                            CommandPayload.TargetSelectionPayload payload = aim.isPresent()
+                                    ? new CommandPayload.TargetSelectionPayload(token, aimOf(aim.get()))
+                                    : new CommandPayload.TargetSelectionPayload(token,
+                                            index.map(OptionalInt::of).orElse(OptionalInt.empty()));
+                            return submit(StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE, payload);
+                        }),
                 tool("weapons_release_designation", "Release this station's fire-control designation.",
                         Set.of(CommandDomain.WEAPONS), ToolSchema.none(),
                         c -> submit(StationCommandKinds.TARGETING_RELEASE, CommandTarget.NONE,
@@ -485,6 +522,18 @@ public final class ConsoleTools {
                                     new CommandPayload.SensorModePayload(SensorMode.valueOf(string(c, "mode")
                                             .toUpperCase(Locale.ROOT))));
                         }),
+                tool("sensors_mark", "Mark one part of a contact for this ship's Tactical to aim at, as the Science"
+                        + " console's MARK FOR TACTICAL key does, by the contact's token from this station's own list"
+                        + " and a subsystem index this station's scans disclosed; leave subsystem_index out to clear"
+                        + " the mark (CLEAR MARK).", Set.of(CommandDomain.SENSORS), ToolSchema.object()
+                                .integer("contact_token", "the contact's token from this station's own list", 1,
+                                        Long.MAX_VALUE, true)
+                                .integer("subsystem_index", "a subsystem index this station's scans disclosed", 0,
+                                        255, false).build(),
+                        c -> submit(StationCommandKinds.SENSOR_MARK_SUBSYSTEM, CommandTarget.NONE,
+                                new CommandPayload.SubsystemMarkPayload(longValue(c, "contact_token"),
+                                        optionalInteger(c, "subsystem_index").map(OptionalInt::of)
+                                                .orElse(OptionalInt.empty())))),
                 // --- The main viewer ---
                 tool("viewscreen_view", "Change what the bridge's main viewscreen shows.",
                         Set.of(CommandDomain.VIEWSCREEN), ToolSchema.object()
