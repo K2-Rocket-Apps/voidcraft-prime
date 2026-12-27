@@ -71,7 +71,8 @@ class FireControlArrayConsoleListsTest {
 
     private ComponentRecord array(ComponentTypeId type, int z) {
         return components.register(SHIP, type,
-                new ComponentPlacement(new BlockCell(0, 0, z), new ModelVector(0, 0, -1)), ComponentGrade.STANDARD.freshHealth(), ComponentOperatingState.OPERATIONAL,
+                new ComponentPlacement(new BlockCell(0, 0, z), new ModelVector(0, 0, -1)),
+                ComponentGrade.STANDARD.freshHealth(), ComponentOperatingState.OPERATIONAL,
                 Optional.of(new SensorExtension(type, SensorMode.ACTIVE)), ComponentCause.EXPLICIT_MUTATION,
                 new TickStamp(1L)).orElseThrow();
     }
