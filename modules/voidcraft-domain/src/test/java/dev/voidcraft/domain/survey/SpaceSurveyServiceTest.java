@@ -141,6 +141,13 @@ class SpaceSurveyServiceTest {
         assertEquals(List.of("21:current"), told, "the crew aboard learn the current, once");
         service.pass(List.of(SHIP), 60);
         assertEquals(1, told.size());
+
+        SurveyReport report = service.report(SHIP, 8);
+        assertEquals(2, report.rows().size());
+        assertEquals(new CelestialKey("voidcraft", "current"), report.rows().get(0).object(), "nearest first");
+        assertEquals(300, report.rows().get(0).distanceMetres(), "measured from where the server holds her");
+        assertEquals(-1, service.report(OTHER, 8).rows().stream().mapToLong(SurveyReport.Row::distanceMetres)
+                .findFirst().orElse(-1));
     }
 
     @Test
