@@ -64,6 +64,7 @@ FAMILIES = {
     "phaser_array": BOTH,
     "tractor_emitter": BOTH,
     "fire_control_array": BOTH,
+    "structural_scanner": BOTH,
 }
 
 BLUE_GREY = (118, 150, 196)
@@ -489,9 +490,56 @@ def render_fire_control_array():
     print("wrote assets for voidcraft:fire_control_array")
 
 
+# --------------------------------------------------------------------------- structural scanner
+
+# Plan 6.3's structural scanner. Its front is the same gunmetal with a square raster glass in it: dark, ruled across
+# with the dim lines it sweeps a hull in and one of them lit hot where the sweep is, amber because it runs hotter than
+# anything else a ship senses with. Two heat slots under it, and the point-defense mount's plating on its sides.
+
+SCAN_AMBER = (255, 154, 46)
+SCAN_HOT = (255, 224, 176)
+
+
+def structural_scanner_front():
+    rows = []
+    sweep = 5
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            if x in (0, SIZE - 1) or y in (0, SIZE - 1):
+                colour = FIRE_FRAME
+            elif 2 <= x <= SIZE - 3 and 2 <= y <= 10:
+                if x in (2, SIZE - 3) or y in (2, 10):
+                    colour = FIRE_RIM
+                elif y == sweep:
+                    colour = SCAN_HOT if 4 <= x <= SIZE - 5 else SCAN_AMBER
+                elif y % 2 == 0:
+                    colour = shade(SCAN_AMBER, -70 - 8 * abs(y - sweep))[:3]
+                else:
+                    colour = shade(FIRE_GLASS, 4 * grain(x, y, 13))[:3]
+            elif y in (12, 13) and 3 <= x <= SIZE - 4 and x % 3 != 2:
+                colour = SCAN_AMBER if y == 12 else shade(SCAN_AMBER, -60)[:3]
+            else:
+                colour = shade(FIRE_PLATE, 5 * grain(x, y, 14))[:3]
+            row.append(colour + (255,))
+        rows.append(row)
+    return rows
+
+
+def render_structural_scanner():
+    write_png(TEXTURES / "structural_scanner_front.png", structural_scanner_front())
+    (ASSETS / "models" / "block" / "structural_scanner.json").write_text(
+        '{\n  "parent": "block/orientable",\n  "textures": {\n'
+        '    "top": "voidcraft:block/pointdefense_mount_side",\n'
+        '    "front": "voidcraft:block/structural_scanner_front",\n'
+        '    "side": "voidcraft:block/pointdefense_mount_side"\n  }\n}\n')
+    print("wrote assets for voidcraft:structural_scanner")
+
+
 def main():
     render_phaser_array()
     render_fire_control_array()
+    render_structural_scanner()
     render_class_variants()
     render_capital_hull()
 

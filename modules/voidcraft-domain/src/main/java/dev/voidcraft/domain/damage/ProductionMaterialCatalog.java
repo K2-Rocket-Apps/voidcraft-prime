@@ -282,7 +282,8 @@ public final class ProductionMaterialCatalog {
                 "transporter_inhibitor", "transporter_inhibitor_light", "transporter_inhibitor_capital",
                 "holo_projector", "holo_projector_capital",
                 // ADR-0183: the fire-control array is a sensor dish like the search and survey arrays.
-                "fire_control_array", "fire_control_array_light", "fire_control_array_capital")) {
+                "fire_control_array", "fire_control_array_light", "fire_control_array_capital",
+                "structural_scanner", "structural_scanner_light", "structural_scanner_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // ADR-0174: the supercapital and strategic variants of every family priced above, and the heavy power trunk,
@@ -294,7 +295,7 @@ public final class ProductionMaterialCatalog {
                 "launcher_magazine", "pointdefense_mount", "phaser_array", "nullstar_launcher", "flak_cannon",
                 "tractor_emitter", "gravity_generator", "warp_coil", "hull_field_emitter", "cloaking_device",
                 "transporter_core", "pattern_buffer", "transporter_inhibitor", "holo_projector",
-                "fire_control_array")) {
+                "fire_control_array", "structural_scanner")) {
             catalog.register(new BlockTypeId("voidcraft", family + "_supercapital"), system);
             catalog.register(new BlockTypeId("voidcraft", family + "_strategic"), system);
         }
