@@ -132,6 +132,9 @@ public final class SandboxScenario implements ScenarioDefinition {
         if (capital(run).isPresent()) {
             return CoscoSandbox.arena(capital(run).orElseThrow());
         }
+        if (run.context().request().ship().flatMap(ResolutionRefit::byId).isPresent()) {
+            return ResolutionRefit.ARENA;
+        }
         if (strake(run)) {
             return new ArenaPlan(-28, 28, -60, 160, 28);
         }
@@ -217,7 +220,8 @@ public final class SandboxScenario implements ScenarioDefinition {
         return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR,
                 CommandShips.ENDEAVOUR_2, CommandShips.ENDEAVOUR_3, CommandShips.ENDEAVOUR_4, CommandShips.ENDEAVOUR_5,
                 CommandShips.STRAKE, CommandShips.BASTION, CommandShips.HORIZON, CommandShips.THESSALY,
-                CommandShips.CONCORDANCE, CommandShips.AETERNUM);
+                CommandShips.CONCORDANCE, CommandShips.AETERNUM, ResolutionRefit.ONE.option, ResolutionRefit.TWO.option,
+                ResolutionRefit.THREE.option, ResolutionRefit.FOUR.option, ResolutionRefit.FIVE.option);
     }
 
     @Override
@@ -225,6 +229,10 @@ public final class SandboxScenario implements ScenarioDefinition {
         Optional<HullProfile> capital = capital(run);
         if (capital.isPresent()) {
             return CoscoSandbox.script(run, capital.get());
+        }
+        Optional<ResolutionRefit> resolution = run.context().request().ship().flatMap(ResolutionRefit::byId);
+        if (resolution.isPresent()) {
+            return resolutionScript(run, resolution.orElseThrow());
         }
         if (strake(run)) {
             return strakeScript(run);
@@ -432,6 +440,23 @@ public final class SandboxScenario implements ScenarioDefinition {
     static List<ScenarioStep> endeavourThree(CrewedShip ship) {
         return endeavour(ship, "e3-", 0, 0, BlockFacing.SOUTH, true, EndeavourThreeHull.blueprint(), fitted(),
                 PresetDroneBays.ENDEAVOUR_THREE);
+    }
+
+    private static List<ScenarioStep> resolutionScript(ScenarioRun run, ResolutionRefit variant) {
+        CrewedShip ship = new CrewedShip(variant.option.name());
+        Keeper keeper = variant.keeper();
+        run.monitor(CombatSteps.narrator(ship));
+        run.monitor(keeper::observe);
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        steps.addAll(variant.build(ship, 0, 0, variant.blueprint(), variant.fitted(), true));
+        steps.add(claimsShipOnly(ship.name()));
+        steps.add(keeper.find(ship));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight " + ship.name(),
+                HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
+                held -> ship.name() + " is yours. Enter through the lower deck airlock."));
+        return steps;
     }
 
     /**
