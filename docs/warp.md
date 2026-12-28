@@ -55,6 +55,11 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
 the end of the trip to see their own ship from outside: **0** and **-** change the angle (*Warp camera: the angle
 before* and *the next angle* in Controls; they were the arrow keys, which are the Helm flight view's and the seated
 pilot's yaw keys), = comes back. A hit, leaving the ship or the end of the trip brings the view back by itself.
+From the view the player only watches, for Warp, Transwarp and Riptide alike: nothing pressed or moved reaches them,
+their seat, a fighter or the ship (walking, looking, the hotbar, the seat's and the Helm's keys, the throttle, a
+phaser), and keys held as it opens are let go as a screen lets them go. The view's own three keys, Escape, chat and
+commands, F1, F2, F3, F5, F11, the player list, the combat HUD and plot page keys and the Bug Recorder still work. To
+do anything aboard, abort included, come back with = first (`WarpViewInput`, `WarpInputGate`).
 
 Every order is a key on the **warp panel** (WARP on the Helm's NAV page, WARP on Engineering, W on the Captain's
 console) or `/warp <order>` typed at that console. Each refusal says what is wrong and how to fix it; the panel lists

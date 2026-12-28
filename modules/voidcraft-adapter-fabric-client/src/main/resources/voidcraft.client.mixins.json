@@ -30,6 +30,7 @@
     "MinecraftSeatMixin",
     "MouseHandlerSeatMixin",
     "KeyMappingFighterMixin",
+    "KeyMappingWarpViewMixin",
     "KeyboardHandlerFighterMixin",
     "KeyboardInputFighterMixin",
     "GuiSeatMixin",

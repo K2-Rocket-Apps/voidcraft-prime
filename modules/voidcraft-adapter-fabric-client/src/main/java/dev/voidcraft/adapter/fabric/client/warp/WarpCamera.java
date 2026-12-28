@@ -106,6 +106,8 @@ public final class WarpCamera {
         }
         long now = System.nanoTime();
         on = true;
+        // From here the pilot only watches: held keys are let go and nothing reaches her until it closes.
+        WarpInputGate.viewChanged(true);
         since = now;
         endAt = 0;
         lost = 0;
@@ -121,6 +123,7 @@ public final class WarpCamera {
 
     static void off() {
         on = false;
+        WarpInputGate.viewChanged(false);
         known = null;
         opened = null;
         ship = -1;

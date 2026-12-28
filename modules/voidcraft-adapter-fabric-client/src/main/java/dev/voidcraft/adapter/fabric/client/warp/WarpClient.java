@@ -137,6 +137,7 @@ public final class WarpClient {
         WarpLook.load();
         WarpFilm.register();
         WarpCamera.register();
+        WarpWindows.register();
         // The Movie's look: its shaders, and the render-only motion of hulls seen going and coming.
         WarpShaders.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
