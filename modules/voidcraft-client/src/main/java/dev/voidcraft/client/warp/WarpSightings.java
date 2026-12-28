@@ -33,6 +33,12 @@ public final class WarpSightings {
      */
     public static final double ARRIVAL_WAIT = 1.5;
 
+    /**
+     * How much of her going someone who leaves her in her spin-up always sees, seconds before the snap: from here she
+     * is still in her place, so she goes from under them, and is not already on her way.
+     */
+    public static final double LAST_LOOK = 1.2;
+
     /** One ship seen going or coming. */
     public static final class Sighting {
         private Warp.Event event;
@@ -41,6 +47,9 @@ public final class WarpSightings {
         private long arriveAt = Long.MIN_VALUE;
         private long cancelAt = Long.MIN_VALUE;
         private double cancelFrom;
+        /** Whether the viewer was aboard her, and how far from the snap she was for them when she really went. */
+        private boolean left;
+        private double departFrom;
         private boolean waiting;
         /** The adapter's own memo of her hull, kept while she is seen. */
         public Object memo;
@@ -69,6 +78,11 @@ public final class WarpSightings {
             return engageAt != Long.MIN_VALUE;
         }
 
+        /** @return whether the viewer left her in her spin-up, and sees her go from where they last saw her */
+        public boolean leftBehind() {
+            return left;
+        }
+
         /** @return whether the server has said she went */
         public boolean departed() {
             return departAt != Long.MIN_VALUE;
@@ -87,7 +101,7 @@ public final class WarpSightings {
             }
             if (departAt != Long.MIN_VALUE) {
                 // The snap is when she went, as it is for her own crew.
-                return (now - departAt) / 1e9;
+                return departFrom + (now - departAt) / 1e9;
             }
             // Drawn and held until the server says she has gone: she may still be waiting, or stay.
             return Math.min(-WarpVisuals.HELD_SECONDS, spunUp(now));
@@ -168,6 +182,8 @@ public final class WarpSightings {
             case DEPART -> {
                 Sighting spinning = spinningUp(event);
                 if (spinning != null) {
+                    // For one who has just left her, her going runs on from where they see her; else this is the snap.
+                    spinning.departFrom = spinning.left ? spinning.departureClock(now) : 0;
                     spinning.departAt = now;
                     spinning.event = event;
                     return spinning;
@@ -220,8 +236,9 @@ public final class WarpSightings {
      * @return the sighting
      */
     public Sighting steppedOff(Warp.Event event, double clock, long now) {
-        double k = Double.isNaN(clock) ? 0 : Math.max(-WarpVisuals.BOW_SECONDS, Math.min(0, clock));
+        double k = Double.isNaN(clock) ? -LAST_LOOK : Math.max(-WarpVisuals.BOW_SECONDS, Math.min(-LAST_LOOK, clock));
         Sighting s = new Sighting(event);
+        s.left = true;
         s.engageAt = now - (long) ((k + WarpVisuals.BOW_SECONDS) * 1e9);
         add(s);
         return s;

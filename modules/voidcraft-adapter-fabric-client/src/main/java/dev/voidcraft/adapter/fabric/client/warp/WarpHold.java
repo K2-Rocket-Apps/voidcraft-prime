@@ -207,22 +207,40 @@ public final class WarpHold {
      * where her gravity has failed. The same bounds as the server's, which decides who goes with her.
      */
     private static boolean inBubble(Entity player) {
+        return pastBubble(player) <= 0;
+    }
+
+    /**
+     * @param player the local player
+     * @return how far past the bubble of the ship they ride or last rode they are, metres, in her frame: 0 inside it,
+     *     unbounded when the client cannot tell (no such ship, or she is not loaded here)
+     */
+    static double pastBubble(Entity player) {
+        if (rides < 0) {
+            return Double.POSITIVE_INFINITY;
+        }
         Optional<Matrix4dc> toWorld = VsClientShipTransforms.tickShipToWorld(player.level(), rides);
         var extent = VsClientShipTransforms.blockExtent(player.level(), rides);
         if (toWorld.isEmpty() || extent.isEmpty()) {
-            return false;
+            return Double.POSITIVE_INFINITY;
         }
         Vector3d p = toWorld.get().invert(new Matrix4d()).transformPosition(new Vector3d(player.getX(), player.getY(),
                 player.getZ()));
         var min = extent.get().min();
         var max = extent.get().max();
-        return p.x >= min.x() - BUBBLE_MARGIN && p.x <= max.x() + 1 + BUBBLE_MARGIN && p.y >= min.y() - BUBBLE_MARGIN
-                && p.y <= max.y() + 1 + 2 * BUBBLE_MARGIN && p.z >= min.z() - BUBBLE_MARGIN
-                && p.z <= max.z() + 1 + BUBBLE_MARGIN;
+        double dx = Math.max(0, Math.max(min.x() - BUBBLE_MARGIN - p.x, p.x - (max.x() + 1 + BUBBLE_MARGIN)));
+        double dy = Math.max(0, Math.max(min.y() - BUBBLE_MARGIN - p.y, p.y - (max.y() + 1 + 2 * BUBBLE_MARGIN)));
+        double dz = Math.max(0, Math.max(min.z() - BUBBLE_MARGIN - p.z, p.z - (max.z() + 1 + BUBBLE_MARGIN)));
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     /** @return the hull they are aboard, or were last aboard, where she is now; empty when she is not loaded */
     static Optional<WarpHull> ridden(Level level) {
         return level == null || rides < 0 ? Optional.empty() : WarpHull.of(level, rides, true);
+    }
+
+    /** @return the ship they were last aboard, -1 for none */
+    static long riddenShip() {
+        return rides;
     }
 }

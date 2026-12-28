@@ -566,9 +566,11 @@ name on every build.
 
 `/voidcraftdev scenario warp` is for seeing the warp drive, not for fighting. It builds the Endeavour in the space
 dimension, puts you on her bridge, confirms a route and charges her; she comes about onto her lane while she charges.
-When she is ready she goes by herself; press = to watch from outside, or fly out. `/voidcraftdev scenario warp watch`
-puts you off her side instead, and takes you to where she arrives. Unlike the other scenarios this one moves you; `stop`
-puts you back. See [`warp.md`](warp.md).
+When she is ready she goes by herself, once; press = to watch from outside (0 and - change the angle), or fly out.
+`/voidcraftdev scenario warp watch` puts you off her side instead, and takes you to where she arrives. One start is one
+jump: once she has arrived, or the warp is called off (it stays off), or her drive has refused one order ten times, she is
+yours and chat tells you how to go again. Unlike the other scenarios this one moves you; `stop` puts you back. See
+[`warp.md`](warp.md).
 
 ## What you see
 

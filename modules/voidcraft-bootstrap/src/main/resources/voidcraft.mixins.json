@@ -12,6 +12,9 @@
     "VsShipDeltaFanOutMixin",
     "AssemblerAttributionMixin",
     "VsTransferReloadMixin",
+    "VsDepartureWatchMixin",
+    "VsTeleportDragMixin",
+    "VsShipReportFrameMixin",
     "ServerPlayerHeldUseReachMixin"
   ],
   "injectors": {

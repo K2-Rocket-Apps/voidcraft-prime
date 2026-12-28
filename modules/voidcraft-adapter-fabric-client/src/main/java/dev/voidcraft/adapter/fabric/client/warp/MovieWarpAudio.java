@@ -35,11 +35,12 @@ final class MovieWarpAudio {
     }
 
     /** A crew record arrived. */
-    static void onRecord(Warp.Progress before, Warp.Progress after) {
+    static void onRecord(Warp.Progress before, Warp.Progress after, long ship, boolean boarded) {
         if (!WarpClient.MOVIE) {
             return;
         }
-        if (after.state() == Warp.State.ENGAGING && before.state() != Warp.State.ENGAGING) {
+        // Whoever comes aboard her in her spin-up is hearing it already.
+        if (after.state() == Warp.State.ENGAGING && before.state() != Warp.State.ENGAGING && !boarded) {
             if (engage != null) {
                 Minecraft.getInstance().getSoundManager().stop(engage);
             }
@@ -50,7 +51,7 @@ final class MovieWarpAudio {
             Minecraft.getInstance().getSoundManager().stop(engage);
             engage = null;
         }
-        if (TRACK.startsBed(after.request(), before.state(), after.state(), after.etaTicks() > 0
+        if (TRACK.startsBed(after.request() + (ship << 24), before.state(), after.state(), after.etaTicks() > 0
                 ? after.etaTicks() / 20.0 : Double.NaN,
                 bed != null && !bed.isStopped())) {
             bed = new Bed(before.state() == Warp.State.ENGAGING ? BED_DELAY_TICKS : 0);
@@ -111,6 +112,18 @@ final class MovieWarpAudio {
     /** A disconnect or a join: the trip itself is forgotten too. */
     static void forgetTrip() {
         TRACK.reset();
+    }
+
+    /** The crew's pieces stop (the bed, the spin-up's); an outside track goes on. */
+    static void endCrew() {
+        if (bed != null) {
+            bed.end();
+            bed = null;
+        }
+        if (engage != null) {
+            Minecraft.getInstance().getSoundManager().stop(engage);
+            engage = null;
+        }
     }
 
     /** Everything playing stops; what was heard on this trip is remembered. */

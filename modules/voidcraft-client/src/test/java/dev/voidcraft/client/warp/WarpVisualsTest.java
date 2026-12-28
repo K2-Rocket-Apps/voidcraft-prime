@@ -1,5 +1,6 @@
 package dev.voidcraft.client.warp;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -36,6 +37,17 @@ class WarpVisualsTest {
     }
 
     @Test
+    void anOldTripsRecordIsRefusedAndSaysSo() {
+        WarpVisuals v = new WarpVisuals();
+        Warp.Progress second = new Warp.Progress(2, State.CHARGING, Refusal.NONE, DropCause.NONE, "Sol", "Vega", 390, 0,
+                0, 0, false, 0.6f, -0.8f, List.of());
+        assertTrue(v.accept(second, 0));
+        assertEquals(false, v.accept(at(State.READY, 0, DropCause.NONE), S), "nothing may sound for it");
+        assertEquals(State.CHARGING, v.current().state());
+        assertTrue(v.accept(Warp.Progress.idle(), 2 * S), "a drive at rest is always believed");
+    }
+
+    @Test
     void dropOutCollapsesTheTunnelWithARedFlashForAnEmergency() {
         WarpVisuals v = new WarpVisuals();
         v.accept(at(State.TRANSIT, 400, DropCause.NONE), 0);
@@ -57,8 +69,27 @@ class WarpVisualsTest {
         assertEquals(1, v.exitShock(2 * S), 1e-9);
         assertEquals(0.5, v.exitShock(2 * S + WarpVisuals.COLLAPSE_NANOS / 2), 1e-9);
         assertEquals(0, v.exitShock(2 * S + WarpVisuals.COLLAPSE_NANOS));
-        v.invalidate();
+        v.end(2 * S);
         assertEquals(0, v.exitShock(2 * S + 1), "forgotten on a disconnect");
+    }
+
+    /**
+     * Round 5 (2026-12-28): what a trip was is taken from the trip {@link WarpVisuals#end} hands back, never read from
+     * the visuals after it (in the transwarp checkout a step-off read the way after forgetting it, and a transwarp or a
+     * Riptide was seen going with normal warp's bubble and net).
+     */
+    @Test
+    void oneWhoStepsOffInHerSpinUpIsHandedTheTripAsItWas() {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(new Warp.Progress(7, State.ENGAGING, Refusal.NONE, DropCause.NONE, "Sol", "Alpha Centauri", 1000, 0,
+                0, 0, true, 0.6f, -0.8f, List.of()), 0);
+        WarpVisuals.Ended trip = v.end(S);
+        assertEquals(7, trip.request(), "the trip they left");
+        assertEquals(1 - WarpVisuals.BOW_SECONDS, trip.clock(), 1e-9, "where her spin-up had got to");
+        assertArrayEquals(new double[] {0.6, -0.8}, trip.heading().orElseThrow(), 1e-6, "her lane");
+        assertEquals("normal", WarpVisuals.Ended.WAY, "the one way this checkout has, as the live run reads it");
+        assertEquals(State.IDLE, v.current().state(), "and the visuals hold no trip after it");
+        assertTrue(Double.isNaN(v.snapClock(S)), "no spin-up is drawn for them any longer");
     }
 
     /** ADR-0171 Amendment 5: an emergency warp is named for what it is on the strip. */

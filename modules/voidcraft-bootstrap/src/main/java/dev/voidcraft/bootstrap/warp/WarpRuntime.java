@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.warp;
 
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
+import dev.voidcraft.adapter.vs.VsDepartureWatch;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
@@ -143,7 +144,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     private final String faultPause = Boolean.getBoolean("voidcraft.devCommands")
             ? System.getProperty("voidcraft.warp.faultPause", "").trim() : "";
-    private final java.util.Set<ShipKey> faultPaused = new java.util.HashSet<>();
+    private final Set<ShipKey> faultPaused = new java.util.HashSet<>();
     /** An in-system jump that has arrived, waiting for its crew to be placed before the arrival hook is told. */
     private record Arrival(ShipKey ship, WarpLeg leg, long at) { }
     private final List<Arrival> arrivals = new ArrayList<>();
@@ -316,13 +317,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * after an arrival, a client that had lost her transform dragged its player 85 km back along the lane, and the
      * server took that position; for this long, a player the server finds off her hull is put back where they stood.
      */
-    public static final int PLACEMENT_WATCH_TICKS = 200;
+    public static final int PLACEMENT_WATCH_TICKS = WarpPlacementWatch.TICKS;
     /** The most times one player is put back aboard after one move, and the fewest ticks between two. */
-    public static final int PLACEMENT_WATCH_TRIES = 5;
-    public static final int PLACEMENT_WATCH_SPACING = 10;
-    /** One move's placed players, watched until {@code until}: how often each was put back, and when last. */
-    private record Watch(List<Rider> riders, long until, Map<UUID, long[]> tries) { }
-    private final Map<ShipKey, Watch> watches = new HashMap<>();
+    public static final int PLACEMENT_WATCH_TRIES = WarpPlacementWatch.TRIES;
+    public static final int PLACEMENT_WATCH_SPACING = WarpPlacementWatch.SPACING;
+    /** Each move's placed players, and whom the server itself has put off her since (see WarpPlacementWatch). */
+    private final WarpPlacementWatch<Rider> watches = new WarpPlacementWatch<>();
 
     /**
      * How long after a player is put back aboard her blocks are sent to them again, server ticks. While the server had
@@ -340,8 +340,30 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** The warp clock at which each rider was first seen outside her bubble, while she still is. */
     private final Map<UUID, Long> outsideSince = new HashMap<>();
     /** Riders whose first in-bubble sighting after a move has been logged (diagnostic, cleared each move). */
-    private final java.util.Set<UUID> driftLogged = new java.util.HashSet<>();
+    private final Set<UUID> driftLogged = new java.util.HashSet<>();
     private final Map<ShipKey, Warp.Progress> lastSent = new HashMap<>();
+    private final WarpLostShips lostShips = new WarpLostShips();
+    /** Who was told each ship's warp was under way: every one of them is told when it is no longer theirs. */
+    private final WarpAudience audience = new WarpAudience();
+    /** Ships the engine has retired since the last P8, by the adapter's lifecycle event; their warps end there. */
+    private final java.util.LinkedHashSet<ShipKey> retiredShips = new java.util.LinkedHashSet<>();
+    /** Players whose ship was lost at warp while they were offline: where on her lane to put them when they rejoin. */
+    private final Map<UUID, Optional<WorldPoint>> strandedOnJoin = new HashMap<>();
+    /** Players who have just joined, to be looked at once: one who logs in in an empty corridor slot is stranded. */
+    private final Set<UUID> joined = new java.util.LinkedHashSet<>();
+    /** When each rejoining player's ship was first waited for, warp clock. */
+    private final Map<UUID, Long> rejoinSince = new HashMap<>();
+    /** How long a rejoining player is kept waiting for a ship that does not load before they are let be, ticks. */
+    public static final int REJOIN_WAIT_TICKS = 1_200;
+    /** Where each ship began to spin up, while she does: those watching are told there if it comes to nothing. */
+    private final Map<ShipKey, Warp.Event> spinningUp = new HashMap<>();
+    /**
+     * How near her corridor slot someone must be to be in it, metres: one farther away has been taken somewhere else
+     * (a teleport, a scenario putting its player back), and is neither carried by her nor put out on her lane.
+     */
+    static final double IN_CORRIDOR_METRES = 1_000;
+    /** The ship each player was aboard at the last look, so that one who comes aboard is told how her drive stands. */
+    private final Map<UUID, ShipKey> carriedBy = new HashMap<>();
     /** Metres within which an observer is told of a warp event. */
     public static final double EVENT_RANGE = 16_000;
     /** Ticks between progress records while a drive is busy (4 a second). */
@@ -1446,6 +1468,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param tick the tick
      */
     public void p8(TickStamp tick) {
+        endRetired();
         recover();
         for (Map.Entry<ShipKey, WarpEffect.MoveToLanePoint> retry : List.copyOf(laneRetry.entrySet())) {
             Optional<ShipHandle> handle = ships.directory().resolve(retry.getKey()).value();
@@ -1517,6 +1540,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         settleAligning();
         keepAboard();
         resendHulls();
+        lookForDeleted();
         checkBubbles();
         placeRejoined();
         crew.settle(server);
@@ -1536,6 +1560,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         rosters.put(move.ship(), aboard);
         LOGGER.info("WARP-ROSTER ship={} into={} riders={}", move.ship(), move.corridor() ? "corridor" : "lane",
                 aboard.size());
+        logLeftBehind(handle.get(), move, aboard);
         for (Rider rider : aboard) {
             ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
             if (player != null && !player.isPassenger()) {
@@ -1559,6 +1584,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         float turn = (float) before.map(b -> dev.voidcraft.model.warp.WarpHeading.turnDegrees(yawOf(b), toYaw))
                 .orElse(0.0).doubleValue();
         try {
+            if (move.corridor()) {
+                // Those who watch her go keep her hull until she has been seen to.
+                ships.engineIdFor(move.ship()).ifPresent(VsDepartureWatch::departing);
+            }
             ShipHandle fenced = ships.beginWarpMove(handle.get(), target);
             settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), target,
                     tickets, source, radius, turn));
@@ -1579,6 +1608,35 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             recovering.put(move.ship(), true);
         }
     }
+
+    /**
+     * Names every player near her whom her move leaves behind, and where they are, so a live run can tell that they
+     * stay there (ADR-0171 Amendment 9: no drag by her teleport, "VS-DRAG", and no report in her old frame,
+     * "VS-REPORT", carries them into her new place).
+     */
+    private void logLeftBehind(ShipHandle ship, PendingMove move, List<Rider> aboard) {
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        if (level == null || frame.isEmpty()) {
+            return;
+        }
+        float radius = ships.blocks().extentOf(ship).value().map(WarpRuntime::radiusOf).orElse(16f);
+        Set<UUID> riders = new java.util.HashSet<>();
+        aboard.forEach(rider -> riders.add(rider.id()));
+        for (ServerPlayer player : level.players()) {
+            WorldPoint at = new WorldPoint(player.getX(), player.getY(), player.getZ());
+            double from = distance(at, frame.get().worldAnchor());
+            if (!riders.contains(player.getUUID()) && from <= radius + LEFT_BEHIND_METRES) {
+                LOGGER.info("WARP-LEFT-BEHIND ship={} into={} player={} at=({}, {}, {}) {} m from her flying={}:"
+                        + " not on her roster, stays here", move.ship(), move.corridor() ? "corridor" : "lane",
+                        player.getGameProfile().getName(), Math.round(at.x()), Math.round(at.y()), Math.round(at.z()),
+                        Math.round(from), player.getAbilities().flying);
+            }
+        }
+    }
+
+    /** How far beyond her radius a player her move leaves behind is still named in the log, metres. */
+    private static final double LEFT_BEHIND_METRES = 64;
 
     private void settle(Settling s, TickStamp tick) {
         s.ticks++;
@@ -1616,6 +1674,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     journal.target(), journal.moveGeneration()));
             apply(handle, machine.departed(record, s.request, clock), tick, false);
             announce(s.ship, Warp.EventKind.DEPART, s.source, s.radius, record);
+            // Held again from when she is told to have gone: her move may have taken a while to settle.
+            ships.engineIdFor(s.ship).ifPresent(VsDepartureWatch::departing);
             departedFrom.put(s.ship, s.source);
             record.leg().ifPresent(leg -> lanePoint(s.ship, leg, 1000, true).ifPresent(at -> {
                 WorldVector along = direction(s.ship, leg).orElse(new WorldVector(0, 0, 0));
@@ -1662,9 +1722,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         List<Rider> players = rosters.getOrDefault(ship, List.of()).stream().filter(Rider::player).toList();
-        if (!players.isEmpty()) {
-            watches.put(ship, new Watch(players, clock + PLACEMENT_WATCH_TICKS, new HashMap<>()));
-        }
+        Map<UUID, Rider> watched = new java.util.LinkedHashMap<>();
+        players.forEach(rider -> watched.put(rider.id(), rider));
+        watches.begin(ship, watched, clock);
         for (Rider rider : rosters.getOrDefault(ship, List.of())) {
             WorldPoint at = frame.toWorld(rider.local());
             if (rider.player()) {
@@ -1687,6 +1747,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
+     * @param extent her blocks
+     * @param local a point in her frame
+     * @return how far the point is outside the box her blocks fill, 0 inside it
+     */
+    static double outside(BlockRegion extent, ModelPoint local) {
+        double dx = Math.max(Math.max(extent.min().x() - local.x(), local.x() - (extent.max().x() + 1)), 0);
+        double dy = Math.max(Math.max(extent.min().y() - local.y(), local.y() - (extent.max().y() + 1)), 0);
+        double dz = Math.max(Math.max(extent.min().z() - local.z(), local.z() - (extent.max().z() + 1)), 0);
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
      * For {@link #PLACEMENT_WATCH_TICKS} after a move, a player it placed whom the server finds off her hull is put
      * back where they stood (ADR-0171 Amendment 3): the server decides where her crew are, not a client's drag.
      */
@@ -1695,11 +1767,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
-        for (Map.Entry<ShipKey, Watch> entry : List.copyOf(watches.entrySet())) {
-            ShipKey ship = entry.getKey();
-            Watch watch = entry.getValue();
-            if (level == null || clock > watch.until()) {
-                watches.remove(ship);
+        for (ShipKey ship : watches.ships(clock)) {
+            if (level == null) {
+                watches.end(ship);
                 continue;
             }
             if (settling.containsKey(ship) || pendingMoves.containsKey(ship)) {
@@ -1711,7 +1781,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             if (frame.isEmpty() || extent.isEmpty()) {
                 continue;
             }
-            for (Rider rider : watch.riders()) {
+            for (Rider rider : watches.riders(ship).values()) {
                 ServerPlayer player = server.getPlayerList().getPlayer(rider.id());
                 if (player == null || player.isPassenger() || !player.isAlive() || player.level() != level) {
                     continue;
@@ -1721,16 +1791,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                         player.getEyeHeight()))) {
                     continue;
                 }
-                long[] tried = watch.tries().computeIfAbsent(rider.id(),
-                        ignored -> new long[] {0, -PLACEMENT_WATCH_SPACING});
-                if (tried[0] >= PLACEMENT_WATCH_TRIES || clock - tried[1] < PLACEMENT_WATCH_SPACING) {
+                double off = distance(now, frame.get().toWorld(rider.local()));
+                double outside = outside(extent.get(), frame.get().toModel(now)) * frame.get().scale();
+                if (!watches.putBack(ship, rider.id(), clock, outside)) {
                     continue;
                 }
-                tried[0]++;
-                tried[1] = clock;
-                LOGGER.warn("WARP-REPLACE ship={} rider={} was {} m from her after the move; put back aboard ({}/{})",
-                        ship, rider.name(), Math.round(distance(now, frame.get().toWorld(rider.local()))), tried[0],
-                        PLACEMENT_WATCH_TRIES);
+                LOGGER.warn("WARP-REPLACE ship={} rider={} was {} m from her after the move ({} m outside her hull);"
+                        + " put back aboard ({}/{})", ship, rider.name(), Math.round(off), Math.round(outside),
+                        watches.tries(ship, rider.id()), PLACEMENT_WATCH_TRIES);
                 crew.place(player, level, frame.get(), rider.local());
                 player.resetFallDistance();
                 // One set owed to a player at a time: a second put-back starts it again and does not add to it.
@@ -1739,6 +1807,24 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     resends.add(new Resend(rider.id(), ship, clock + after));
                 }
             }
+        }
+    }
+
+    /**
+     * Moves a rider off her by the server's own doing (overboard, stranded, taken elsewhere): they leave every
+     * placement watch first, so none of them is put back aboard as though the jump had thrown them (finding 1 of the
+     * 2026-12-28 live run), and blocks owed to them for a put-back are no longer sent.
+     *
+     * @param rider the rider
+     * @param name their name, for the log
+     * @param why what took them off her
+     * @param move the server's move, empty when they are already gone
+     */
+    private void putOff(UUID rider, String name, String why, Runnable move) {
+        if (watches.putOff(rider, move)) {
+            resends.removeIf(due -> due.player().equals(rider));
+            LOGGER.info("WARP-UNWATCH rider={} why={}: the server put them off her; no placement watch puts them back",
+                    name, why);
         }
     }
 
@@ -1773,6 +1859,166 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
         }
         return chunks;
+    }
+
+    /**
+     * The engine has retired a ship (the adapter's lifecycle event): Voidcraft deleted her, or she was gone for its
+     * whole retention window. Called on the server thread while the adapter still knows her; her warp ends at the
+     * next P8, in whatever state it is.
+     *
+     * @param ship the ship
+     */
+    public void retired(ShipKey ship) {
+        retiredShips.add(Objects.requireNonNull(ship, "ship"));
+    }
+
+    private void endRetired() {
+        for (ShipKey ship : List.copyOf(retiredShips)) {
+            retiredShips.remove(ship);
+            end(ship, "deleted");
+        }
+    }
+
+    /**
+     * The backstop for a ship deleted some other way than through Voidcraft (an operator's own engine command): once a
+     * second, a ship at warp that the adapter still tracks but the engine no longer holds, {@link WarpLostShips#LOOKS}
+     * looks running (ten seconds), is handed to the adapter as deleted, which retires her (and so ends her warp)
+     * through the same event.
+     */
+    private void lookForDeleted() {
+        if (clock % 20 != 0) {
+            return;
+        }
+        List<ShipKey> warping = new ArrayList<>();
+        for (WarpRecord record : records.values()) {
+            if (busy(record.state()) || recovering.containsKey(record.ship())) {
+                warping.add(record.ship());
+            }
+        }
+        if (warping.isEmpty()) {
+            return;
+        }
+        Optional<Set<Long>> known = ships.engineIds();
+        for (ShipKey ship : lostShips.look(warping, key -> held(ships.engineIdFor(key), known))) {
+            ships.engineIdFor(ship).ifPresent(id -> LOGGER.warn("WARP-LOST ship={} engine={} is held by the engine no"
+                    + " longer; handed to the adapter as deleted ({})", ship, id, ships.retireDeleted(id)));
+        }
+    }
+
+    /**
+     * Ends a ship's warp because she is gone: whoever is still in her corridor slot is put out on her lane (told where
+     * they are), a spin-up being watched is called off for its watchers, her slot, tickets, roster and every move in
+     * hand are let go, her drive stands down, and everyone told she was under way is released. Works from any state:
+     * spinning up, turning onto her lane, a move pending or settling, in transit, in recovery.
+     */
+    private void end(ShipKey ship, String why) {
+        WarpRecord record = recordOf(ship);
+        WarpJournal journal = journalOf(ship);
+        boolean held = busy(record.state()) || recovering.containsKey(ship) || settling.containsKey(ship)
+                || pendingMoves.containsKey(ship) || aligning.containsKey(ship) || journal.stage()
+                != WarpJournal.Stage.NONE || journal.slot() >= 0;
+        List<WarpAudience.Release> releases = audience.ended(ship);
+        if (!held && releases.isEmpty()) {
+            return;
+        }
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        Optional<WorldPoint> lane = record.leg().flatMap(leg -> lanePoint(ship, leg, Math.min(999,
+                WarpMachine.reachedAt(record, clock)), false));
+        int stranded = 0;
+        if (journal.slot() >= 0 && level != null && lane.isPresent()) {
+            WorldPoint slot = slotPoint(journal.slot());
+            Set<UUID> riders = new java.util.HashSet<>();
+            for (Rider rider : rosters.getOrDefault(ship, List.of())) {
+                riders.add(rider.id());
+                Entity entity = rider.player() ? server.getPlayerList().getPlayer(rider.id())
+                        : level.getEntity(rider.id());
+                if (entity != null && !entity.isRemoved() && entity.level() == level && distance(slot,
+                        new WorldPoint(entity.getX(), entity.getY(), entity.getZ())) <= IN_CORRIDOR_METRES) {
+                    strand(entity, level, lane.get(), record);
+                    stranded++;
+                }
+            }
+            // Nobody may be left in a slot whose ship has gone, rostered or not (one who came aboard late).
+            for (ServerPlayer player : level.players()) {
+                if (!riders.contains(player.getUUID()) && distance(slot, new WorldPoint(player.getX(), player.getY(),
+                        player.getZ())) <= IN_CORRIDOR_METRES) {
+                    strand(player, level, lane.get(), record);
+                    stranded++;
+                }
+            }
+        }
+        // Her crew who were offline: put on her lane when they come back, not into an empty slot.
+        for (Map.Entry<UUID, WarpJournal.CrewRecord> crewRecord : List.copyOf(crewRecords.entrySet())) {
+            if (crewRecord.getValue().ship().equals(ship)) {
+                crewRecords.remove(crewRecord.getKey());
+                placeOnJoin.remove(crewRecord.getKey());
+                if (server.getPlayerList().getPlayer(crewRecord.getKey()) == null) {
+                    strandedOnJoin.put(crewRecord.getKey(), journal.slot() >= 0 ? lane : Optional.empty());
+                }
+            }
+        }
+        Warp.Event spinUp = spinningUp.remove(ship);
+        if (spinUp != null && record.state() == State.ENGAGING) {
+            announce(ship, Warp.EventKind.CANCEL, new WorldPoint(spinUp.x(), spinUp.y(), spinUp.z()),
+                    spinUp.radius(), record);
+        }
+        LOGGER.warn("WARP-LOST ship={} {} in {} (stage={} slot={} recovering={} settling={}); her warp is ended,"
+                + " stranded={} released={}", ship, why, record.state(), journal.stage(), journal.slot(),
+                recovering.containsKey(ship), settling.containsKey(ship), stranded, releases.size());
+        recovering.remove(ship);
+        recoveryLoads.remove(ship);
+        settling.remove(ship);
+        aligning.remove(ship);
+        settledAt.remove(ship);
+        watches.end(ship);
+        faultPaused.remove(ship);
+        resends.removeIf(due -> due.ship().equals(ship));
+        endSwing(ship);
+        demands.remove(ship);
+        cleanUp(ship);
+        records.put(ship, settled(record, State.IDLE, Warp.DropCause.NONE));
+        journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1, Optional.empty(),
+                journal.moveGeneration()));
+        lastSent.put(ship, progressOf(ship));
+        release(releases);
+        dirty = true;
+    }
+
+    /** One left in the slot of a ship that is gone: put out on her lane where she had got to, and told so. */
+    private void strand(Entity entity, ServerLevel level, WorldPoint at, WarpRecord record) {
+        outsideSince.remove(entity.getUUID());
+        if (entity instanceof ServerPlayer player) {
+            putOff(player.getUUID(), player.getGameProfile().getName(), "stranded", () -> {
+                ShipCrewCarrier.release(player);
+                player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
+                player.setDeltaMovement(0, 0, 0);
+                player.resetFallDistance();
+            });
+            tellStranded(player, record);
+            LOGGER.info("WARP-STRANDED rider={} at={}", player.getGameProfile().getName(), at);
+        } else {
+            putOff(entity.getUUID(), entity.getUUID().toString(), "stranded", () -> {
+                entity.teleportTo(at.x(), at.y(), at.z());
+                entity.setDeltaMovement(0, 0, 0);
+            });
+        }
+    }
+
+    private static void tellStranded(ServerPlayer player, WarpRecord record) {
+        dev.voidcraft.adapter.fabric.warp.WarpChat.tell(player, record.leg().map(leg -> String.format(Locale.ROOT,
+                "Your ship was lost at warp between %s and %s. You are alone between the stars where she was.",
+                leg.fromName(), leg.toName())).orElse("Your ship was lost at warp. You are alone between the stars."));
+    }
+
+    /** Tells each released player that a ship's warp is no longer theirs, under the id they were told her by. */
+    private void release(List<WarpAudience.Release> releases) {
+        for (WarpAudience.Release release : releases) {
+            ServerPlayer player = server.getPlayerList().getPlayer(release.player());
+            if (player != null && release.engineId() >= 0 && WarpPackets.release(player, release.engineId())) {
+                LOGGER.info("WARP-RELEASE ship={} engine={} player={}", release.ship(), release.engineId(),
+                        player.getGameProfile().getName());
+            }
+        }
     }
 
     /** Everyone in a transit bubble who has left it falls out of warp at the lane point the drive has reached. */
@@ -1816,8 +2062,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 if (entity.level() != level || !entity.isAlive() || entity.isRemoved()) {
                     // Died, or left the dimension: not overboard, and not this bubble's to carry any more.
                     outsideSince.remove(rider.id());
+                    putOff(rider.id(), rider.name(), "left", () -> { });
                     LOGGER.info("WARP-LEFT ship={} rider={} alive={} dimension={}", ship, rider.name(),
                             entity.isAlive(), entity.level().dimension().location());
+                    continue;
+                }
+                if (distance(slotPoint(held.slot()), new WorldPoint(entity.getX(), entity.getY(), entity.getZ()))
+                        > IN_CORRIDOR_METRES) {
+                    // Taken somewhere else (a teleport, a scenario): not dragged back to her lane two seconds later,
+                    // nor put back aboard by her placement watch.
+                    outsideSince.remove(rider.id());
+                    putOff(rider.id(), rider.name(), "taken", () -> { });
+                    LOGGER.info("WARP-LEFT ship={} rider={} was taken {} km from her slot", ship, rider.name(),
+                            Math.round(distance(slotPoint(held.slot()), new WorldPoint(entity.getX(), entity.getY(),
+                                    entity.getZ())) / 1000));
                     continue;
                 }
                 boolean outside = !inBubble(extent.get(),
@@ -1861,15 +2119,19 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         WorldPoint at = point.get();
         if (entity instanceof ServerPlayer player) {
-            ShipCrewCarrier.release(player);
-            player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
-            player.setDeltaMovement(0, 0, 0);
+            putOff(rider.id(), rider.name(), "overboard", () -> {
+                ShipCrewCarrier.release(player);
+                player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
+                player.setDeltaMovement(0, 0, 0);
+            });
             dev.voidcraft.adapter.fabric.warp.WarpChat.tell(player, String.format(Locale.ROOT,
                     "You fell out of the warp bubble %d%% of the way from %s to %s. You are alone between the"
                             + " stars.", reached / 10, leg.fromName(), leg.toName()));
         } else {
-            entity.teleportTo(at.x(), at.y(), at.z());
-            entity.setDeltaMovement(0, 0, 0);
+            putOff(rider.id(), rider.name(), "overboard", () -> {
+                entity.teleportTo(at.x(), at.y(), at.z());
+                entity.setDeltaMovement(0, 0, 0);
+            });
         }
         overboard.add(new Overboard(ship, rider.name(), leg.lane(), leg.from(), reached, at, clock));
         // Issue #43: MAN OVERBOARD, for everyone still aboard, and the star map marks where.
@@ -1970,6 +2232,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             WarpRecovery.Seen seen = observe(ship, journal);
             WarpRecovery.Decision decision = WarpRecovery.decide(record, Optional.of(journal), seen);
             if (decision.action() == WarpRecovery.Action.WAIT) {
+                continue;
+            }
+            if (seen == WarpRecovery.Seen.GONE && provenGone(ships.savedEngineIdOf(ship), ships.engineIds())) {
+                // The engine has no ship of that id, loaded or not: held in quarantine, nobody was told and her riders
+                // were left in an empty slot. It ends as a deletion does. A GONE that is only a timeout (a slow load)
+                // is still quarantined below, for an operator, since she may yet load (review, 2026-12-28).
+                LOGGER.info("WARP-RECOVER ship={} state={} stage={}: {}", ship, record.state(), journal.stage(),
+                        decision.reason());
+                end(ship, "gone in recovery");
                 continue;
             }
             recovering.remove(ship);
@@ -2163,6 +2434,28 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return Optional.of(clock);
     }
 
+    /**
+     * @param saved the engine id she is saved under, if the identity map holds her
+     * @param known every engine id the world has, loaded or not; empty when the engine cannot be asked
+     * @return whether she is shown to be gone, not only taking long to load: never while the engine cannot be asked
+     */
+    static boolean provenGone(Optional<Long> saved, Optional<Set<Long>> known) {
+        return saved.isPresent() && known.isPresent() && !known.get().contains(saved.get());
+    }
+
+    /**
+     * Whether the deletion backstop counts a ship at warp as still held by the engine. A ship the adapter no longer
+     * tracks has retired already, or is recovery's to find, so it is not looked for; and an engine that cannot be asked
+     * holds every ship, so that a server starting or stopping deletes nobody (review, 2026-12-28).
+     *
+     * @param engineId her engine id, if the adapter tracks her
+     * @param known every engine id the world has, loaded or not; empty when the engine cannot be asked
+     * @return false only when the engine was asked and holds no ship of her id
+     */
+    static boolean held(Optional<Long> engineId, Optional<Set<Long>> known) {
+        return engineId.isEmpty() || known.isEmpty() || known.get().contains(engineId.get());
+    }
+
     private WarpRecovery.Seen observe(ShipKey ship, WarpJournal journal) {
         Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
         if (handle.isEmpty()) {
@@ -2200,6 +2493,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param player the player
      */
     public void onDisconnect(ServerPlayer player) {
+        // Their client forgets every warp; back aboard, they are told her drive afresh.
+        carriedBy.remove(player.getUUID());
+        audience.disconnected(player.getUUID());
         Optional<ShipKey> aboard = ships.shipCarrying(player);
         if (aboard.isEmpty() || !records.containsKey(aboard.get())) {
             return;
@@ -2221,6 +2517,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param player the player
      */
     public void onJoin(ServerPlayer player) {
+        joined.add(player.getUUID());
         WarpJournal.CrewRecord record = crewRecords.get(player.getUUID());
         if (record != null && journalOf(record.ship()).moveGeneration() != record.moveGeneration()) {
             placeOnJoin.put(player.getUUID(), record.ship());
@@ -2237,6 +2534,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             WarpJournal.CrewRecord record = crewRecords.get(entry.getKey());
             if (player == null || record == null || level == null) {
                 placeOnJoin.remove(entry.getKey());
+                rejoinSince.remove(entry.getKey());
                 continue;
             }
             if (settling.containsKey(record.ship()) || pendingMoves.containsKey(record.ship())) {
@@ -2245,8 +2543,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Optional<ShipFrame> frame = ships.directory().resolve(record.ship()).value()
                     .flatMap(h -> ships.state().frameOf(h).value());
             if (frame.isEmpty()) {
+                // A ship still in her warp, or in recovery, is waited for; one that never loads is not, for ever.
+                long since = rejoinSince.computeIfAbsent(entry.getKey(), ignored -> clock);
+                if (!recovering.containsKey(record.ship()) && clock - since > REJOIN_WAIT_TICKS) {
+                    LOGGER.warn("WARP-REJOIN player={} ship={} did not load in {} ticks; they are let be",
+                            player.getGameProfile().getName(), record.ship(), REJOIN_WAIT_TICKS);
+                    placeOnJoin.remove(entry.getKey());
+                    rejoinSince.remove(entry.getKey());
+                    crewRecords.remove(entry.getKey());
+                    joined.add(entry.getKey());
+                    dirty = true;
+                }
                 continue;
             }
+            rejoinSince.remove(entry.getKey());
             ModelPoint local = new ModelPoint(record.localX(), record.localY(), record.localZ());
             crew.place(player, level, frame.get(), local);
             if (recordOf(record.ship()).state().inWarp()) {
@@ -2262,6 +2572,78 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             LOGGER.info("WARP-REJOIN player={} placed aboard ship={}", player.getGameProfile().getName(),
                     record.ship());
         }
+        lookAtJoined(level);
+    }
+
+    /**
+     * A player who has just joined inside a corridor slot that no ship holds would be left in an empty corridor (her
+     * ship was lost, or deleted, while they were away, perhaps across a restart): they are put out on her lane, where
+     * she had got to when it is known, or at the space arrival, and told.
+     */
+    private void lookAtJoined(ServerLevel level) {
+        if (joined.isEmpty()) {
+            return;
+        }
+        for (UUID id : List.copyOf(joined)) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player == null || level == null) {
+                joined.remove(id);
+                strandedOnJoin.remove(id);
+                continue;
+            }
+            if (placeOnJoin.containsKey(id)) {
+                // Their ship is to have them back aboard first.
+                continue;
+            }
+            joined.remove(id);
+            Optional<WorldPoint> lane = Optional.ofNullable(strandedOnJoin.remove(id)).flatMap(at -> at);
+            if (player.level() != level) {
+                continue;
+            }
+            java.util.OptionalInt slot = slotNear(new WorldPoint(player.getX(), player.getY(), player.getZ()),
+                    IN_CORRIDOR_METRES);
+            if (slot.isEmpty() || slotHeld(slot.getAsInt())) {
+                continue;
+            }
+            WorldPoint at = lane.orElse(dev.voidcraft.bootstrap.shipmove.SpaceRelocationPlanner.DEFAULT_ARRIVAL);
+            putOff(id, player.getGameProfile().getName(), "joined in an empty slot", () -> {
+                ShipCrewCarrier.release(player);
+                player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
+            });
+            player.setDeltaMovement(0, 0, 0);
+            player.resetFallDistance();
+            dev.voidcraft.adapter.fabric.warp.WarpChat.tell(player, lane.isPresent()
+                    ? "Your ship was lost at warp while you were away. You are alone between the stars where she was."
+                    : "You came back to an empty warp corridor: your ship is gone. You have been put in open space.");
+            LOGGER.warn("WARP-STRANDED player={} joined in empty slot {}; put at {}", player.getGameProfile().getName(),
+                    slot.getAsInt(), at);
+        }
+    }
+
+    /** @return whether a ship's warp journal holds this corridor slot */
+    private boolean slotHeld(int slot) {
+        for (WarpJournal journal : journals.values()) {
+            if (journal.slot() == slot) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param point a point in the space dimension
+     * @param metres how near a slot's anchor counts
+     * @return the corridor slot the point is in, if any
+     */
+    static java.util.OptionalInt slotNear(WorldPoint point, double metres) {
+        long column = Math.round((point.x() - CORRIDOR_X) / SLOT_SPACING);
+        long row = Math.round((point.z() - CORRIDOR_Z) / SLOT_SPACING);
+        if (column < 0 || column >= SLOTS_PER_ROW || row < 0 || row >= SLOTS_PER_ROW) {
+            return java.util.OptionalInt.empty();
+        }
+        int slot = (int) (row * SLOTS_PER_ROW + column);
+        return distance(point, slotPoint(slot)) <= metres ? java.util.OptionalInt.of(slot)
+                : java.util.OptionalInt.empty();
     }
 
     // -------------------------------------------------------------------------------------------------- P10
@@ -2330,13 +2712,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (players.isEmpty()) {
             return;
         }
-        java.util.Set<ShipKey> crewed = new java.util.HashSet<>();
+        Set<ShipKey> crewed = new java.util.HashSet<>();
+        Map<ShipKey, List<ServerPlayer>> boarded = new HashMap<>();
         if (clock % ASSESS_INTERVAL == 0) {
             for (ServerPlayer player : players) {
-                ships.shipCarrying(player).ifPresent(crewed::add);
+                Optional<ShipKey> aboard = ships.shipCarrying(player);
+                aboard.ifPresent(crewed::add);
+                ShipKey last = aboard.isPresent() ? carriedBy.put(player.getUUID(), aboard.get())
+                        : carriedBy.remove(player.getUUID());
+                if (aboard.isPresent() && !aboard.get().equals(last)) {
+                    boarded.computeIfAbsent(aboard.get(), ignored -> new ArrayList<>()).add(player);
+                }
             }
         }
-        java.util.Set<ShipKey> considered = new java.util.HashSet<>(records.keySet());
+        Set<ShipKey> considered = new java.util.HashSet<>(records.keySet());
         considered.addAll(crewed);
         for (ShipKey ship : considered) {
             boolean assessed = crewed.contains(ship) && !busy(recordOf(ship).state());
@@ -2347,6 +2736,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     || before.refusal() != progress.refusal() || before.confirmed() != progress.confirmed()
                     || before.emergency() != progress.emergency() || !sameReadiness(before, progress);
             if (!changed && (!busy || clock % PROGRESS_INTERVAL != 0)) {
+                // Nothing is new to her crew; whoever has just come aboard has not been told.
+                for (ServerPlayer player : boarded.getOrDefault(ship, List.of())) {
+                    tell(player, ship, progress);
+                }
                 continue;
             }
             // A ship at rest that has never been told anything is told only once she has a warp drive to report.
@@ -2354,10 +2747,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             lastSent.put(ship, progress);
-            for (ServerPlayer player : crewOf(ship, players)) {
-                dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, progress);
+            List<ServerPlayer> crew = crewOf(ship, players);
+            Optional<Long> engineId = ships.engineIdFor(ship);
+            List<UUID> told = new ArrayList<>();
+            for (ServerPlayer player : crew) {
+                if (engineId.isPresent() && WarpPackets.send(player, engineId.get(), progress)) {
+                    told.add(player.getUUID());
+                }
             }
+            release(audience.sent(ship, engineId.orElse(audience.engineIdOf(ship)), busy, told, clock));
         }
+    }
+
+    private void tell(ServerPlayer player, ShipKey ship, Warp.Progress progress) {
+        ships.engineIdFor(ship).ifPresent(id -> WarpPackets.send(player, id, progress));
     }
 
     private static boolean busy(State state) {
@@ -2373,7 +2776,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     private List<ServerPlayer> crewOf(ShipKey ship, List<ServerPlayer> players) {
         List<ServerPlayer> crew = new ArrayList<>();
-        java.util.Set<UUID> riders = new java.util.HashSet<>();
+        Set<UUID> riders = new java.util.HashSet<>();
         for (Rider rider : rosters.getOrDefault(ship, List.of())) {
             riders.add(rider.id());
         }
@@ -2394,7 +2797,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
         Warp.Event event = new Warp.Event(kind, at.x(), at.y(), at.z(), Math.max(1f, Math.min(512f, radius)),
                 (float) heading.x(), (float) heading.z());
-        java.util.Set<UUID> riders = new java.util.HashSet<>();
+        if (kind == Warp.EventKind.ENGAGE) {
+            spinningUp.put(ship, event);
+        } else {
+            spinningUp.remove(ship);
+        }
+        Set<UUID> riders = new java.util.HashSet<>();
         for (Rider rider : rosters.getOrDefault(ship, List.of())) {
             riders.add(rider.id());
         }
@@ -2482,8 +2890,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WarpFacts facts = new WarpFacts(config.enabled() || record.state().inWarp(), route, driveFacts, core,
                 navigationOk(key),
                 // ADR-0180: heat and radiation are why a ship flees, so they never hold her warp.
-                dev.voidcraft.model.condition.ShipCondition.levelIgnoringEnvironment(
-                        sources.condition().current(key).causes()) == AlertLevel.CRITICAL,
+                unsafe(sources.condition().current(key)),
                 combat != ShipCombatStatus.OPERATIONAL, speed, inSpace, inWell,
                 sources.blockers().apply(key), sources.policyHold().test(key), destination, bubbleFull,
                 // ADR-0171 Amendment 5: an ordinary warp is refused out of the fight either way; an emergency warp
@@ -2581,11 +2988,21 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     private WarpFacts.CoreFacts coreOf(ShipKey ship) {
+        return coreOf(sources.reactors().last(ship));
+    }
+
+    /**
+     * Her cores as the drive reads them at every check: the one reading, which the warp scenario's start test also
+     * calls (final review 2, finding 9).
+     *
+     * @param view her reactors' last thermal view, empty when none has been stepped
+     * @return what the drive knows of her cores
+     */
+    public static WarpFacts.CoreFacts coreOf(Optional<dev.voidcraft.model.power.ReactorThermalView> view) {
         boolean producing = false;
         boolean overheated = false;
         boolean coolingFailed = false;
         boolean scrammed = false;
-        var view = sources.reactors().last(ship);
         if (view.isEmpty()) {
             return WarpFacts.CoreFacts.offline();
         }
@@ -2597,6 +3014,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             scrammed |= mode == ReactorMode.SCRAMMED;
         }
         return new WarpFacts.CoreFacts(producing, overheated, coolingFailed, scrammed);
+    }
+
+    /**
+     * Whether her condition holds her warp ({@link Warp.Refusal#UNSAFE_CONDITION}); the warp scenario's start test
+     * asks it too (final review 2, finding 9).
+     *
+     * @param condition her condition now
+     * @return true when it is critical, heat and radiation aside (ADR-0180: they are why a ship flees)
+     */
+    public static boolean unsafe(dev.voidcraft.model.condition.ShipCondition condition) {
+        return dev.voidcraft.model.condition.ShipCondition.levelIgnoringEnvironment(condition.causes())
+                == AlertLevel.CRITICAL;
     }
 
     /** Navigation needs her sensors: a ship with no intact search or survey array cannot hold a lane. */

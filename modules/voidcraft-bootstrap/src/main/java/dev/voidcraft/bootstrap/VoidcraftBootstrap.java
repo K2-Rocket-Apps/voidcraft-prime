@@ -3334,6 +3334,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     dev.voidcraft.bootstrap.warp.WarpConfig.load(
                             net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
             dev.voidcraft.bootstrap.warp.WarpRuntime composedWarp = warp;
+            // A ship deleted at warp ends her warp, in whatever state it is, for everyone told it began: seen live
+            // (2026-12-28), a scenario stopped in transit left her crew told she was at warp until the game closed.
+            ships.lifecycle().addLifecycleListener(transition -> {
+                if (transition.to() == ShipLifecycleState.RETIRED) {
+                    composedWarp.retired(transition.after().ship());
+                }
+            });
             dev.voidcraft.bootstrap.navigation.NavigationRuntime navigating = navigation;
             if (navigating != null) {
                 // ADR-0169 D5's hook, as #43 was to supply it: each ship's star map plans with her own drive.
@@ -4333,6 +4340,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         public dev.voidcraft.model.warp.Warp.Progress progress(ShipKey ship) {
                             return warp == null ? dev.voidcraft.model.warp.Warp.Progress.idle()
                                     : warp.progressOf(ship);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.Progress readiness(ShipKey ship) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.Progress.idle()
+                                    : warp.assess(ship);
                         }
 
                         @Override

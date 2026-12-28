@@ -52,8 +52,9 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
    drop-out). The coils cool down before the next warp.
 
 **Watching her go.** Anyone aboard can press **=** (Controls, Voidcraft, *Warp camera*) from the start of the charge to
-the end of the trip to see their own ship from outside: left and right change the angle, = comes back. A hit, leaving
-the ship or the end of the trip brings the view back by itself.
+the end of the trip to see their own ship from outside: **0** and **-** change the angle (*Warp camera: the angle
+before* and *the next angle* in Controls; they were the arrow keys, which are the Helm flight view's and the seated
+pilot's yaw keys), = comes back. A hit, leaving the ship or the end of the trip brings the view back by itself.
 
 Every order is a key on the **warp panel** (WARP on the Helm's NAV page, WARP on Engineering, W on the Captain's
 console) or `/warp <order>` typed at that console. Each refusal says what is wrong and how to fix it; the panel lists
@@ -103,7 +104,8 @@ Everyone and everything saved inside her bubble as each move is made goes with h
 entities), placed back where they stood on her deck. **Stepping out of the bubble in transit** (walking off the hull, a teleport, a
 portal) leaves you in deep space at the point on the lane where she was, with a message, an alert and a marker on the
 map. **Stepping off during the spin-up** leaves you where you are: within a quarter of a second she is a ship you
-see from outside, for the rest of her spin-up and as she goes.
+see from outside, for the rest of her spin-up and as she goes. Her hull stays loaded for those who watched her go for
+5 s after her going is announced (`VsDepartureWatch`).
 
 A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
 
@@ -219,12 +221,52 @@ The first three are shares of their normal strength: 0 is none, 3 the most. They
 ### Seeing it
 
 - `/voidcraftdev scenario warp` builds the Endeavour in space, puts you on her bridge and charges her. When she is
-  ready she goes by herself: stay aboard, or fly out and watch. `/voidcraftdev scenario warp watch` puts you outside
-  her to begin with, and takes you to where she arrives.
+  ready she goes by herself, once: stay aboard, or fly out and watch. `/voidcraftdev scenario warp watch` puts you
+  outside her to begin with, and takes you to where she arrives. One start is one jump: when she has arrived, or the
+  warp is called off, or her drive has refused one of its orders ten times, she is yours, and chat says so and how to go again
+  (plan a route on the Helm's NAV page and arm her at Engineering, or start the scenario again).
   `/voidcraftdev scenario stop` puts you back.
 - `python scripts/warp-poc.py` boots a local server and a client and does the same. `--film DIR` films a jump from the
   bridge, the hull, four sides of her leaving, her turn and her arrival, with ffmpeg; the frames come from the game
   itself (`WarpFilm`), so nothing else on the screen is in them.
+
+### When a warp ends, however it ends (2026-12-28)
+
+The server keeps, for each ship, who it has told of her warp and under which engine id (`WarpAudience`). Whoever it
+stops telling is told so: a **release** record (`voidcraft:warp_state`, its `released` flag), after which their client
+ends the picture, the strip and the warp sounds for that ship (`WARP-CLIENT released from ship ...` in the client log).
+A client that hears nothing of the busy ship it follows for 8 of the server's seconds (its time-of-day packets, so a
+stalled or paused server ends nothing) lets go by itself (`WARP-CLIENT lease ran out`).
+A client follows one ship at a time: a record from another ship never takes over from a busy one unless the player is
+aboard her, so two ships near each other do not mix their strips or sounds, and the first record of a ship just boarded
+sounds only a drive armed that moment.
+
+- **She is deleted** in any state (a scenario stopped, an operator's `/vs delete`, mid-move, mid-settle, in recovery):
+  Voidcraft's ship registry publishes her retirement, and her warp is ended at once (`WARP-LOST ship=... deleted in
+  <state>`). Anyone aboard her in the corridor, or within 1 km of her slot, is left on her lane between the two stars
+  and told in chat (`WARP-STRANDED`); a crew member offline at the time is put there when they rejoin. A ship the engine
+  loses without Voidcraft deleting it is found by a backstop within ten seconds and retired the same way.
+- **Recovery finds her gone** after a restart, and the engine has no ship of her saved id at all: her warp is ended the
+  same way. A ship that is only slow to load is still quarantined for an operator, as before.
+- **A rejoin** waits at most a minute for her to load, then leaves the player where they are; one who logs in in an
+  empty corridor slot is put on its lane (or at the default arrival) and told.
+- **Leaving her**: digging or climbing out of her is never undone. Only someone the jump itself threw off (more than
+  2 km outside her hull, however soon after her move) is put back aboard. Whoever the server itself puts off her
+  (overboard, stranded, taken elsewhere) leaves every placement watch first (`WARP-UNWATCH`). A rider taken more than
+  1 km from her corridor slot (teleported away, `/kill`, a dimension change) is dropped from her roster
+  (`WARP-LEFT ... taken N km`).
+- **Left behind means left behind**: whoever is not on her roster at a move (jump, drop-out, arrival), on foot,
+  flying or in a vanilla vehicle, stays where they are, however recently they stood on her. Whoever sits in one of
+  her chairs goes with her seat. Valkyrien Skies would otherwise drag them by her teleport for 25 ticks after they
+  left her, on the server and on their client, and apply their client's position in the frame she left.
+  `WARP-LEFT-BEHIND` names each one near her at the move; `VS-DRAG ... not carried by her teleport` and
+  `VS-REPORT ... refused` (`voidcraft/drag`) show either engine path refused (ADR-0171 Amendment 9).
+- **Stepping off in her spin-up**: one who walks, flies or digs off her while she spins up sees her from outside from
+  their first tick out of her bubble, so her hull is never left unlit (`WARP-CLIENT stepped off ... ticksOut=1 way=...`,
+  the way she went by).
+  That is for one clearly off her, more than 1.5 m past her bubble; one at its edge (hovering over her, leaning off her
+  rail) is off her after a quarter of a second out without a break, so drifting in and out of it does not flip the view
+  to outside and back (`WarpStepOff.EDGE_METRES`).
 
 ## Checking it live
 

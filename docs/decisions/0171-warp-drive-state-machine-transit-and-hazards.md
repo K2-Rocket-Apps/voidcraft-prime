@@ -319,6 +319,167 @@ spin-up, a flash with a shock ring, and a red rim for turbulence or an emergency
 - Rejected: turning her with her own thrusters (slow or impossible for a damaged or heavy hull, and it would make the
   charge depend on propulsion); a render-only turn (her crew would stand on a deck that is not where it is drawn).
 
+## Amendment 8 (2026-12-28): a warp ends for everyone it was told to, however it ends
+
+The owner's playtest of 2026-12-28 found warps that never ended for some players, two ships' warps mixed, players put
+back aboard after digging out, a scenario that jumped again by itself, and a dark, slow load after a scenario stop.
+
+- **Ending is an event, not a poll.** A ship Voidcraft retires (ADR-0002's RETIRED, published while her engine id is
+  still known) ends her warp from any state, mid-move, mid-settle or in recovery (`WarpRuntime.end`). Recovery that
+  finds her GONE ends it the same way instead of quarantining it. A backstop retires a busy ship the engine no longer
+  holds after ten looks a second apart (`WarpLostShips`), for a deletion Voidcraft did not make. Recovery ends a warp
+  only when the engine has no ship of her saved id at all (`provenGone`); a GONE that is only a load timeout is still
+  quarantined, since she may yet load.
+- **Who was told is remembered** (`WarpAudience`): per ship, the engine id and every player sent her record. Whoever
+  stops being sent it (left her crew for 40 ticks, or her warp ended) is sent a release (`WarpPackets.CrewRecord`'s
+  `released` flag; the wire grew a boolean), so a deleted ship's id no longer has to be live to tell anyone anything.
+  The client follows one ship at a time (`WarpFollow`): another ship's record takes over only when the player is aboard
+  her, or when theirs is at rest and hers is not, and a lease of 8 of the server's seconds (counted in its time-of-day
+  packets, `ClientPacketListenerWarpLeaseMixin`, so that a stalled or paused server lapses nothing) ends a busy follow
+  nobody renews.
+- **The stranded are put on the lane**, between the stars at the share of the leg she had reached, and told: her crew
+  and anyone within 1 km of her corridor slot; an offline crew member when they rejoin; a player who logs in in an
+  empty slot. A rejoin waits at most 1,200 ticks for her to load.
+- **Leaving her is the player's**: a rider more than 1 km from her slot leaves her roster; only one the jump threw off
+  (the first 20 ticks after her move, or more than 2 km outside her hull box) is put back. (Amendment 9: by distance
+  alone.)
+- **One start of `scenario warp` is one jump** (`WarpAutopilot`): no turn round; a warp called off stays off; a refused
+  order is given at most ten times of each kind in her leg (not reset when the drive flaps between states), READY is
+  told once; chat says she is the player's and how to go again.
+- **The Warp camera's angle keys are bindings of their own** (0 and -), not the raw arrows that the Helm flight view and
+  the seated pilot yaw with.
+- **Keeping her chunks with those who watched her go** (`VsDepartureWatchMixin`, from the draft) holds the unwatch tasks
+  of `ChunkManagement.tickChunkLoading` for a few seconds. javap on the 2.4.11 jar showed that a task held back is not
+  reported done (`setExecutedChunkWatchTasks` takes the list after the mixin's point) and is made again next tick, so
+  nothing is lost. It names four implementation classes, recorded in `module-rules.txt` and pinned by
+  `VsDepartureWatchContractTest`; the fourth, `VsiChunkWatchTasks`, owns the call the mixin is injected at.
+- **The dark, slow load** is not proven. The logs fit `scenario stop` returning the player across dimensions from the
+  corridor, under the held frame of ADR-0126 D8, while vanilla waits for the chunk at their feet. `SCENARIO-BOARD` and
+  `SCENARIO-RETURN` (the dimensions and places), `TRANSITION-FRAME kept` and `LOADSCREEN open` / `closed after N ms` are
+  logged so that a live run can show it.
+- Tests: `WarpLifetimeTest` (the audience ledger, `thrownOff`, `outside`, `slotNear`, `provenGone`), `WarpFollowTest`,
+  `WarpCuesTest`, `WarpAutopilotTest`, `WarpScenarioLegTest`, `VsDepartureWatchContractTest`. Each was seen to fail
+  with its rule put back. `WarpRuntime` itself (the RETIRED listener's wiring, `end`, stranding, `lookAtJoined`, the
+  1 km roster drop) runs only in a server and has no in-process test: that wiring is unproven until it is played. An
+  independent same-family review (Opus 5.5) found the lease, recovery and retry-count risks this amendment fixes.
+
+## Amendment 9 (2026-12-28): a teleport drags nobody, and the server's own moves leave the placement watch
+
+Opus 5.6 replayed the owner's playtest in a real client. Two faults remained.
+
+- **Whoever stepped off her just before a move was carried with her** (live finding 3: a player 24 m over her, 0.69 s
+  before the jump, came out at the same place over her in the corridor; one who left 2.3 s before stayed). Proven
+  from the 2.4.11 bytecode: Valkyrien Skies' `EntityDragger` moves every entity that stood on a ship in the last
+  `TICKS_TO_DRAG_ENTITIES` (25) ticks by her change between `prevTickTransform` and her transform, on the server
+  (`MixinMinecraftServer.postTick`, after `postTickGame`) and on each client (`MixinMinecraft.postTick`, right after
+  the client ship world's `postTick` set her previous transform from her current one and put the network one in
+  place, which `ShipTeleportInterpolationMixin` makes the whole jump). The warp client's guard ran at the next
+  tick's start, after that drag, so its "not dragged" line was logged in the control run too. While dragged, a client
+  also reports its position in her frame (`PacketPlayerShipMotion`, made with the transform it holds), and the
+  server's handler puts the player where her current transform takes that point; Valkyrien Skies switches the
+  server's movement checks off (`enableMovementChecks = false`), so the server follows the client and nothing caught
+  either. Fixed at the two places themselves, for every move of every ship (jump, drop-out, arrival, emergency,
+  `ship jump`, planet transfer), on foot or flying:
+  - `VsTeleportDragMixin`, at the head of `dragEntitiesWithShips` (both sides): an entity whose ship has moved more
+    than 2,000 m since her previous tick (`VsEntityDragging.TELEPORT_METRES`, the client guard's figure) forgets her.
+    Whoever her move carries is placed by the server (`ShipCrewCarrier`), as before.
+  - `VsShipReportFrameMixin`, on the handler's one ship lookup: a report that would move a player more than that far
+    was made in another of her frames; the lookup answers "not found", which the handler already treats as "move
+    nobody", and the player forgets her. That also covers a rider placed before their client heard of her move.
+  - A player in a vehicle (`PacketEntityShipMotion`) is not covered; nobody rides one aboard in a warp.
+- **The server's own overboard move was read as the jump's throw** (live finding 1): the corridor's placement watch
+  kept a rider who had climbed out, fell out of the bubble onto her lane 8,490 km away and was put back aboard the
+  next tick. `WarpPlacementWatch` now holds the watch, and every move of the server's that takes a rider off her
+  (overboard, stranded, taken more than 1 km, died or left the dimension, joined in an empty slot) goes through
+  `putOff`, which leaves every watch before the move is made.
+- **Distance alone decides a throw** (live finding 2): the first-20-ticks rule put back a player who had climbed 14 m
+  off her inside the first second. Vanilla ignores a client's movement until it accepts the server's placement, and
+  the throw this watch exists for is thousands of kilometres, so only more than 2 km outside her hull (the client drag
+  guard's teleport distance) is the jump's. It was 96 m until the final review: a player who dug out after the drop-out
+  and flew off covered that inside the 200-tick watch and was put back aboard.
+- **Gravity, finding 4, is as designed.** A held player who is not flying keeps the 16-block reach so that a jump on a
+  moving or turning deck does not drop them (the owner: "I FELL OFF because I jumped then ship got out and kept
+  spinning"); a flying one is let go past 3, and one flying in is caught within 1 (the owner: "pick you up 2 to 3
+  blocks above hull"). The run's 22-block climb was a `/tp`, past the 16-block reach: the second's fall before the
+  release was `CrewHoldDecision`'s bounded grace for a ship-frame report that disagrees with a teleported position.
+  Its release line was hidden because the refused report had just used the player's log slot; releases now have a
+  slot of their own.
+- **Vehicles.** Nobody Voidcraft seats is ever dragged: a chair's seat rides in her shipyard, the engine marks its
+  rider mounted, and its dragger asks for an entity's vehicle before anything else (`VsTeleportDragContractTest`), so
+  the seat and its rider go with her and the warp places only riders who are not passengers. The Helm and every other
+  console are screens, not vehicles. A vanilla vehicle on her deck (a boat, a minecart) is dragged as an entity of its
+  own: the dragger's hook forgets it at her teleport like anyone else, and its driver's client reports its position in
+  her frame in a packet of its own (`PacketEntityShipMotion`), whose handler `VsShipReportFrameMixin` now refuses in the
+  same way when it would move the vehicle a jump (`VS-REPORT ... moved=vehicle <type>`).
+- **Her hull went dark for about 0.2 s after stepping off** (live finding 5, filmed in all three warps): the moment a
+  player leaves her bubble her crew's light is no longer theirs, and her outside picture began only after a wait of 5
+  ticks. The wait is for when the client does not know where her jump put her; when she still lies where she spun up
+  and the player is near that place, they walked, flew or dug off her and step off on their first tick out
+  (`WarpStepOff`), so her outside picture starts the tick her crew's ends (`WARP-CLIENT stepped off ... ticksOut=1`).
+  A jump that has parted them by more than 2 km keeps them aboard by itself, as before.
+- **The final review's fixes (2026-12-28).**
+  - `scenario warp`'s autopilot no longer arms her while her own checklist shows what passes by itself (a reactor
+    still cooling at the start, a hot coil; `Orders.readiness`, the drive's assessed checklist). It waits quietly, at
+    most half a minute. That alone did not keep a normal start from printing a refusal: see the live run below. A
+    refused order's own echo (IDLE, VALIDATING, IDLE) no longer resets its 60-tick wait, so ten tries last the half
+    minute they were meant to.
+  - Stepping off on the first tick is for one clearly off her, more than 1.5 m past her bubble; at its edge the old
+    five ticks out without a break apply, so drifting in and out of it does not flip the view (`WarpStepOff`).
+  - An engine that cannot be asked (no ship world) is unknown, never "holds no ship": the deletion backstop deletes
+    nobody and recovery ends no warp while it is so (`WarpRuntime.held`, `provenGone`).
+  - Those who watched her go keep her hull 5 s from when her going is announced, in every checkout and every way she
+    goes (`VsDepartureWatch`, `VsDepartureWatchTest`).
+  - The report frame's log map is concurrent, though ADR-0080 already hands Valkyrien Skies' packets to the server
+    thread.
+  - `WarpPutOffWiringTest` reads `WarpRuntime`'s compiled code: stranded, overboard, taken, left and joined each hand
+    their move to `putOff` and move nobody themselves. `WarpSeveralPlayersTest` drives `WarpAudience`,
+    `WarpPlacementWatch` and each client's `WarpFollow` for several players, a disconnect and a rejoin. Neither is a
+    second real client: no two-client live run has been made.
+- **The live run of 2026-12-28 (`bugs8.log`).**
+  - Every start still printed one refusal ("Warp drive cannot arm: a reactor is overheating") and armed again 3 s
+    later. Her first look was not blind: it read her cores, and one stood just under its warning line (2,496 of 2,500)
+    and was still heating, because her engineer's cap (`CombatSteps.capReactors`, 450 W) had been ordered but had not
+    taken hold. A core starts at its whole rating and ramps down to its cap 64 W a tick, so it crossed the line on the
+    next tick, at the drive's own check at VALIDATING. The step is now done only once every cap has taken hold: each
+    capped core running, its ceiling at its line, and none at its warning heat. Every scenario that caps her cores
+    waits the same few ticks. In a running fight (the dogfight's raider is capped after it begins) the step waits for
+    heat 200 ticks at most, then says which core is still hot and goes on, so a hot or damaged core does not fail the
+    fight on the step's watchdog. A core whose cooling is destroyed runs to critical and scrams; that scram, and the
+    restart after it, are its heat's doing and count toward the 200 ticks (`CombatSteps.heldByHeat`), where before they
+    began the wait again and the fight failed at 1,200 ticks (final review 3). A core scrammed or shut down while cool
+    is not called hot; a setup still waits, and its watchdog names each core's ceiling, alarm, heat and cooling damage
+    (`CombatSteps.capReactors`, `CapReactorsHotCoreTest`). `WarpScenarioStartTest` runs the scenario's own build with
+    her real cores and a drive that judges an arm as `WarpRuntime` does; it failed with the old step (armed at ticks 10
+    and 69, the first refused) and passes now. `WarpScenarioLegTest`'s stand-in showed the core over its line from the
+    first look, which is not what a start looks like; it now says so, and a second case has a core that crosses its line
+    after a passing look.
+  - A player she held who hopped on her roof as she jumped was let go and drifted off her: ADR-0079 Amendment 7.
+- **Her whole hull vanished while another ship was away in warp space** (filmed in all three warps, two ships at once).
+  Valkyrien Skies widens `GameRenderer.getDepthFar` to the farthest ship the client has loaded. A ship that has just
+  gone is kept for those who watched her go, and once her departure picture ends she is drawn where she is, millions
+  of blocks away. With the near plane at 0.05 and the far plane past 2^20 (about 1.05 million) blocks, where
+  `far + 0.05` rounds to `far` in single precision, the projection's depth term is exactly -1, the frustum's far plane
+  becomes NaN, and every box fails the test:
+  no block of anything is drawn until she is unloaded. `GameRendererFarPlaneMixin` (priority 1100, after the engine's
+  own change) keeps the distance within `FarPlane.LIMIT`, 100,000 blocks, far past anything drawn as blocks.
+  `FarPlaneTest` looks through the real projection and frustum in every direction: every block ahead is seen with the
+  limit and none without it.
+- **A trip's end hands back what it was.** Ending a trip on the client and reading what it was are one call:
+  `WarpVisuals.end(now)` returns the trip as it stood (`Ended`: its request, clock and heading) and only then forgets
+  it, and nothing else can forget a trip, so no teardown can read the visuals after the reset (the fault the Transwarp
+  checkout had at a step-off). `WarpTripEndSourceTest` reads `WarpClient`'s source and fails if anything of the visuals
+  is read after a trip is ended; `WarpVisualsTest` steps off in the spin-up and is handed the trip as it was. The log
+  line names the way, for a run beside the Transwarp checkout: `WARP-CLIENT stepped off ... way=normal`.
+- Log lines for a live run: `VS-DRAG side=server|client player=... jump=... ticksSinceOnHer=...: not carried by her
+  teleport`, `VS-REPORT player=... refused=...` (both `voidcraft/drag`), `WARP-LEFT-BEHIND ship=... player=...
+  at=(...)` at each move, `WARP-UNWATCH rider=... why=overboard|stranded|taken|left|...`, and `WARP-REPLACE` now says
+  how far outside her hull the rider was, and `WARP-CLIENT stepped off request=... clock=... ticksOut=... way=...`
+  the way of the trip she went by.
+- Tests: `VsTeleportDragContractTest` pins the order of the engine's calls above and both hooks' targets against
+  2.4.11; `VsEntityDraggingTest` runs the decision on the engine's own drag record, in that order;
+  `WarpLifetimeTest` runs the watch in the order of a tick's real calls (overboard, then the watch); `WarpStepOffTest`
+  runs a walk-off, a jump the client has not heard of and a placement ahead of her transform tick by tick.
+
 ## Evidence
 
 - Unit: `WarpMachineTest`, `WarpDriveModelTest`, `WarpRecoveryTest`, `WarpCommandHandlerTest`, `WarpStoreTest`,

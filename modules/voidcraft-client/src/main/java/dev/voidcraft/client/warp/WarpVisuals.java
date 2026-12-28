@@ -41,11 +41,13 @@ public final class WarpVisuals {
      *
      * @param progress the record
      * @param now the client's monotonic clock, nanoseconds
+     * @return whether it was taken: an old trip's record changes nothing, and must sound nothing either
      */
-    public void accept(Progress progress, long now) {
+    public boolean accept(Progress progress, long now) {
         Objects.requireNonNull(progress, "progress");
-        if (progress.request() < current.request() && current.state() != State.IDLE) {
-            return;
+        if (progress.request() < current.request() && current.state() != State.IDLE
+                && progress.state() != State.IDLE) {
+            return false;
         }
         State before = current.state();
         if (progress.state() != before || progress.request() != current.request()) {
@@ -80,10 +82,43 @@ public final class WarpVisuals {
         }
         current = progress;
         receivedAt = now;
+        return true;
     }
 
-    /** Forgets everything: a disconnect, a join, a dimension change. */
-    public void invalidate() {
+    /**
+     * What a trip was for this player when it ended for them, taken before anything of it is forgotten.
+     *
+     * @param request the trip's request
+     * @param clock where her spin-up had got to, on {@link #snapClock}; NaN when she was not spinning up
+     * @param heading the lane she was on, flat in world space, when the server had named one
+     */
+    public record Ended(long request, double clock, Optional<double[]> heading) {
+
+        /** This checkout's warp has one way. */
+        public static final String WAY = "normal";
+
+        /** @throws NullPointerException for a null heading */
+        public Ended {
+            Objects.requireNonNull(heading, "heading");
+        }
+    }
+
+    /**
+     * Forgets everything (a disconnect, a join, a dimension change, a release, a step-off), and gives back what the
+     * trip was. A caller that needs anything of the trip it ends takes it from this record: after this call the
+     * visuals hold no trip (round 5, 2026-12-28: in the transwarp checkout a step-off asked for the way after
+     * forgetting it and drew a transwarp or a Riptide going with normal warp's bubble and net).
+     *
+     * @param now the client's monotonic clock, nanoseconds
+     * @return the trip as it was at {@code now}
+     */
+    public Ended end(long now) {
+        Ended ended = new Ended(current.request(), snapClock(now), heading());
+        forgetAll();
+        return ended;
+    }
+
+    private void forgetAll() {
         current = Progress.idle();
         receivedAt = 0;
         stateSince = 0;

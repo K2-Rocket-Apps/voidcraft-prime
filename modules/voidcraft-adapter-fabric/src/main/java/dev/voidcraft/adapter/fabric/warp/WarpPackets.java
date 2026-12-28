@@ -50,21 +50,36 @@ public final class WarpPackets {
         return sent;
     }
 
+    /**
+     * What a crew are told, and of which ship: trips are numbered ship by ship.
+     *
+     * @param ship the ship, by the engine id the client knows her by
+     * @param progress her drive
+     * @param released whether this ship's warp is no longer this player's at all: they have left her, or she is gone.
+     *     Whatever of her warp they were shown ends, silently; nothing else is read from the record
+     */
+    public record CrewRecord(long ship, Warp.Progress progress, boolean released) {
+    }
+
     /** Writes a crew record. */
-    public static void write(FriendlyByteBuf buffer, Warp.Progress progress) {
+    public static void write(FriendlyByteBuf buffer, long ship, Warp.Progress progress, boolean released) {
+        buffer.writeLong(ship);
+        buffer.writeBoolean(released);
         buffer.writeByteArray(CODEC.encode(progress));
     }
 
     /** Reads a crew record, strictly. */
-    public static Warp.Progress readState(FriendlyByteBuf buffer) {
-        if (buffer.readableBytes() > WarpCodec.MAX_STATE_BYTES + 5) {
+    public static CrewRecord readState(FriendlyByteBuf buffer) {
+        if (buffer.readableBytes() > WarpCodec.MAX_STATE_BYTES + 5 + Long.BYTES + 1) {
             throw new IllegalArgumentException("warp progress exceeds its budget");
         }
+        long ship = buffer.readLong();
+        boolean released = buffer.readBoolean();
         Warp.Progress progress = CODEC.decodeState(buffer.readByteArray(WarpCodec.MAX_STATE_BYTES));
         if (buffer.isReadable()) {
             throw new IllegalArgumentException("trailing warp progress bytes");
         }
-        return progress;
+        return new CrewRecord(ship, progress, released);
     }
 
     /** Writes an event. */
@@ -85,12 +100,27 @@ public final class WarpPackets {
     }
 
     /** @return whether the player's client accepted the channel and was sent the record */
-    public static boolean send(ServerPlayer player, Warp.Progress progress) {
+    public static boolean send(ServerPlayer player, long ship, Warp.Progress progress) {
+        return send(player, ship, progress, false);
+    }
+
+    /**
+     * Tells a player that a ship's warp is no longer theirs (see {@link CrewRecord#released}).
+     *
+     * @param player the player
+     * @param ship the ship, by the engine id they were told her records under
+     * @return whether the player's client accepted the channel and was sent it
+     */
+    public static boolean release(ServerPlayer player, long ship) {
+        return send(player, ship, Warp.Progress.idle(), true);
+    }
+
+    private static boolean send(ServerPlayer player, long ship, Warp.Progress progress, boolean released) {
         if (player == null || !ServerPlayNetworking.canSend(player, STATE)) {
             return false;
         }
         FriendlyByteBuf buffer = PacketByteBufs.create();
-        write(buffer, progress);
+        write(buffer, ship, progress, released);
         ServerPlayNetworking.send(player, STATE, buffer);
         return true;
     }

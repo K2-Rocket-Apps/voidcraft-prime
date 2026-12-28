@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * {@code /voidcraftdev scenario warp}: the player on the Endeavour's bridge in space, her route set and her warp field
@@ -22,7 +23,8 @@ import java.util.UUID;
  * arrive.
  *
  * <p>The scenario gives the orders a crew would, through the same station commands; the production drive decides what
- * happens. When she has arrived she is given the way back, until the scenario is stopped.
+ * happens. One start is one jump ({@link WarpAutopilot}): when she has arrived, or the warp is called off, or the drive
+ * keeps refusing her, she is the player's, and they are told so in chat and how to go again.
  */
 public final class WarpScenario implements ScenarioDefinition {
 
@@ -48,6 +50,17 @@ public final class WarpScenario implements ScenarioDefinition {
         Warp.Progress progress(ShipKey ship);
 
         /**
+         * Her drive judged afresh, for a ship nobody has armed yet: the checklist her crew would see (a reactor still
+         * cooling, a coil still hot), so that she is not armed only to be refused.
+         *
+         * @param ship the ship
+         * @return what her crew would be told of her drive now
+         */
+        default Warp.Progress readiness(ShipKey ship) {
+            return progress(ship);
+        }
+
+        /**
          * @param ship a ship with a leg in hand
          * @return where that leg brings her out
          */
@@ -57,17 +70,17 @@ public final class WarpScenario implements ScenarioDefinition {
     static final String SHIP = "Endeavour";
     /** Where she is built: open space off Sol, clear of the well the drive refuses to charge in. */
     static final BlockCell CENTRE = new BlockCell(600, 64, 40_000);
-    static final List<String> ENDS = List.of("voidcraft:centauri", "voidcraft:sol");
+    /** Where she is sent. */
+    static final String DESTINATION = "voidcraft:centauri";
     /** How long the running step lasts before it renews itself. */
     private static final int HOLD_TICKS = 5_000;
-    /** How long an order is given to show before it is given again. */
-    private static final int ORDER_TICKS = 60;
-    /** How long she stands ready before she goes. */
-    private static final int READY_TICKS = 80;
     /** How long after she has gone the watcher is taken to the far end: the strings have died away by then. */
     private static final int WATCH_FOLLOW_TICKS = 70;
-    /** How long after an arrival she is given the way back. */
-    private static final int TURN_ROUND_TICKS = 200;
+    /** The Warp camera's angle keys by default (the client's Controls can change them). */
+    static final String WARP_CAMERA_KEYS = "0 and -";
+    /** What the player is told when she is theirs. */
+    static final String AGAIN = "To go again, plan a route on the Helm's NAV page and arm her drive at Engineering,"
+            + " or start the scenario again.";
 
     private final boolean watch;
     private final Orders orders;
@@ -129,27 +142,22 @@ public final class WarpScenario implements ScenarioDefinition {
                 r -> { }, r -> {
                     trip.tick(r);
                     return r.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("warp") : StepOutcome.CONTINUE;
-                }, r -> "the Endeavour is yours; /voidcraftdev scenario stop takes her away"));
+                }, r -> "the Endeavour goes to warp once, then she is yours; /voidcraftdev scenario stop takes her"
+                        + " away"));
         return steps;
     }
 
-    /** One run's trips, there and back. */
+    /** One run's trip: her one leg, and the watcher's places. */
     private final class Trip {
         private final CrewedShip endeavour;
-        private int end;
-        private boolean charge = true;
-        private long notBefore;
-        private long since;
+        private final Leg leg = new Leg(orders, watch);
         private boolean followed;
         private boolean placed;
+        private long since;
         private Warp.State was = Warp.State.IDLE;
 
         Trip(CrewedShip endeavour) {
             this.endeavour = endeavour;
-        }
-
-        private String far() {
-            return ENDS.get(end).endsWith("centauri") ? "Alpha Centauri" : "Sol";
         }
 
         void bring(ScenarioRun run) {
@@ -179,9 +187,9 @@ public final class WarpScenario implements ScenarioDefinition {
                 ctx.stage().placeObserver(player, SpaceDimension.KEY, first, feet);
                 run.beat("Watch her: she charges, comes about onto her lane and goes by herself.");
             } else {
-                run.beat("You have her bridge. Her warp field is charging for " + far() + " and she is coming about."
-                        + " When she is READY she goes by herself: stay aboard, or fly out and watch. The = key"
-                        + " watches her from outside, left and right change the angle.");
+                run.beat("You have her bridge. Her warp field is charging for " + Leg.FAR + " and she is coming about."
+                        + " When she is READY she goes by herself, once: stay aboard, or fly out and watch. The = key"
+                        + " watches her from outside, " + WARP_CAMERA_KEYS + " change the angle.");
             }
         }
 
@@ -196,76 +204,21 @@ public final class WarpScenario implements ScenarioDefinition {
             Warp.Progress progress = orders.progress(ship);
             Warp.State state = progress.state();
             if (state != was) {
-                changed(run, progress, now);
+                since = now;
                 was = state;
             }
-            switch (state) {
-                case IDLE -> {
-                    if (charge && now >= notBefore) {
-                        notBefore = now + ORDER_TICKS;
-                        order(run, "nav", orders.navigation("plan " + ship.value() + " confirm " + ENDS.get(end)
-                                + " fastest"));
-                        order(run, "warp", orders.drive(ship.value() + " arm"));
-                    }
-                }
-                case CHARGING -> {
-                    if (watch && !placed && (progress.headingX() != 0 || progress.headingZ() != 0)) {
-                        placed = true;
-                        herPlace(run).ifPresent(her -> look(run, spot(her, progress.headingX(), progress.headingZ(),
-                                -55), her));
-                    }
-                }
-                case READY -> {
-                    if (!progress.confirmed() && now >= notBefore) {
-                        notBefore = now + ORDER_TICKS;
-                        order(run, "warp", orders.drive(ship.value() + " confirm"));
-                    } else if (progress.confirmed() && now - since >= READY_TICKS && now >= notBefore) {
-                        notBefore = now + ORDER_TICKS;
-                        order(run, "warp", orders.drive(ship.value() + " engage"));
-                    }
-                }
-                case TRANSIT -> {
-                    if (watch && !followed && now - since >= WATCH_FOLLOW_TICKS) {
-                        followed = true;
-                        orders.arrival(ship).ifPresent(there -> look(run, spot(there, progress.headingX(),
-                                progress.headingZ(), 40), there));
-                    }
-                }
-                default -> { }
+            leg.tick(ship, progress, now, run::beat, run::note);
+            if (!watch) {
+                return;
             }
-        }
-
-        private void changed(ScenarioRun run, Warp.Progress progress, long now) {
-            since = now;
-            // The way back is held off for its whole wait, whatever she passes through meanwhile.
-            notBefore = charge ? Math.max(notBefore, now) : now;
-            switch (progress.state()) {
-                case CHARGING, READY -> {
-                    charge = false;
-                    if (progress.state() == Warp.State.READY && !watch) {
-                        run.beat("READY for " + far() + ": she goes in a few seconds.");
-                    }
-                }
-                case TRANSIT -> followed = false;
-                case COOLDOWN, IDLE -> {
-                    if (!charge) {
-                        // Called off before she went: charge her again.
-                        placed = false;
-                        charge = true;
-                        notBefore = now + TURN_ROUND_TICKS;
-                        run.beat("The warp was called off. In a moment she charges again for " + far() + ".");
-                    }
-                }
-                default -> { }
-            }
-            if (was == Warp.State.TRANSIT) {
-                if (progress.dropCause() == Warp.DropCause.NONE) {
-                    end = 1 - end;
-                }
-                placed = false;
-                charge = true;
-                notBefore = now + TURN_ROUND_TICKS;
-                run.beat("She is out of warp. In a moment she charges for " + far() + ".");
+            if (state == Warp.State.CHARGING && !placed && (progress.headingX() != 0 || progress.headingZ() != 0)) {
+                placed = true;
+                herPlace(run).ifPresent(her -> look(run, spot(her, progress.headingX(), progress.headingZ(), -55),
+                        her));
+            } else if (state == Warp.State.TRANSIT && !followed && now - since >= WATCH_FOLLOW_TICKS) {
+                followed = true;
+                orders.arrival(ship).ifPresent(there -> look(run, spot(there, progress.headingX(),
+                        progress.headingZ(), 40), there));
             }
         }
 
@@ -279,9 +232,98 @@ public final class WarpScenario implements ScenarioDefinition {
             run.context().request().player().ifPresent(player ->
                     run.context().stage().placeObserver(player, SpaceDimension.KEY, eye, at));
         }
+    }
 
-        private void order(ScenarioRun run, String what, List<String> answer) {
-            run.note(what + ": " + String.join(" / ", answer));
+    /**
+     * Her one leg, without the world: what she is ordered, through {@link WarpAutopilot}, and what the player is told.
+     */
+    static final class Leg {
+        /** The far end's name, for the player. */
+        static final String FAR = "Alpha Centauri";
+
+        private final Orders orders;
+        private final boolean watch;
+        private final WarpAutopilot pilot = new WarpAutopilot();
+        private String answer = "";
+        private boolean holdNoted;
+
+        /**
+         * @param orders how she is ordered
+         * @param watch whether the player watches from outside
+         */
+        Leg(Orders orders, boolean watch) {
+            this.orders = Objects.requireNonNull(orders, "orders");
+            this.watch = watch;
+        }
+
+        /**
+         * @param ship her key
+         * @param progress what her crew is told of her drive
+         * @param now the run's clock, ticks
+         * @param beat what the player is told in chat
+         * @param note what only the log is told
+         */
+        void tick(ShipKey ship, Warp.Progress progress, long now, Consumer<String> beat, Consumer<String> note) {
+            Warp.Refusal hold = progress.state() == Warp.State.IDLE && !pilot.over()
+                    ? passing(orders.readiness(ship)) : Warp.Refusal.NONE;
+            Warp.Refusal was = pilot.held();
+            switch (pilot.tick(progress.state(), progress.confirmed(), hold, now)) {
+                case ARM -> {
+                    order(note, "nav", orders.navigation("plan " + ship.value() + " confirm " + DESTINATION
+                            + " fastest"));
+                    order(note, "warp", orders.drive(ship.value() + " arm"));
+                }
+                case CONFIRM -> order(note, "warp", orders.drive(ship.value() + " confirm"));
+                case ENGAGE -> order(note, "warp", orders.drive(ship.value() + " engage"));
+                case NONE -> { }
+            }
+            if (pilot.holding() && (!holdNoted || pilot.held() != was)) {
+                holdNoted = true;
+                note.accept("waiting, not armed: her checklist shows " + pilot.held());
+            } else if (!pilot.holding()) {
+                holdNoted = false;
+            }
+            switch (pilot.news()) {
+                case READY -> {
+                    if (!watch) {
+                        beat.accept("READY for " + FAR + ": she goes in a few seconds.");
+                    }
+                }
+                case ARRIVED -> beat.accept((progress.dropCause() == Warp.DropCause.NONE
+                        ? "She is out of warp at " + FAR + "."
+                        : "She dropped out of warp short of " + FAR + " (" + progress.dropCause() + ").")
+                        + " She is yours now, and she will not go again by herself. " + AGAIN);
+                case CALLED_OFF -> beat.accept("The warp was called off, and it stays off: she is yours. " + AGAIN);
+                case GAVE_UP -> beat.accept((pilot.holding()
+                        ? "Her drive was not ready to arm for half a minute (" + pilot.held() + ")"
+                        : "Her drive would not take her to warp after " + WarpAutopilot.MAX_TRIES + " tries"
+                                + (answer.isEmpty() ? "" : " (" + answer + ")")) + ", so she is left to you. " + AGAIN);
+                case NONE -> { }
+            }
+        }
+
+        /**
+         * What in her checklist holds her that passes by itself, so that she is waited for rather than armed into a
+         * refusal: a core over its line (CORE_OFFLINE, which an overheated core reports) or a hot coil.
+         */
+        static Warp.Refusal passing(Warp.Progress readiness) {
+            for (Warp.Check check : readiness.checks()) {
+                if (!check.passes() && (check.check() == Warp.Refusal.CORE_OFFLINE
+                        || check.check() == Warp.Refusal.COIL_OVERHEATED)) {
+                    return check.check();
+                }
+            }
+            return Warp.Refusal.NONE;
+        }
+
+        private void order(Consumer<String> note, String what, List<String> answer) {
+            this.answer = String.join(" / ", answer);
+            note.accept(what + ": " + this.answer);
+        }
+
+        /** @return whether she has had her one trip, or it was called off or given up, and is the player's */
+        boolean over() {
+            return pilot.over();
         }
     }
 

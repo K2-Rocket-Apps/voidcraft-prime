@@ -57,6 +57,8 @@ final class MovieOutside {
     private static final class Seen {
         Long ship;
         WarpHull rest;
+        /** How far from her place she was drawn when the player stepped off her: {right, up, along}, metres. */
+        double[] back;
         boolean moving;
     }
 
@@ -68,8 +70,31 @@ final class MovieOutside {
     }
 
     /** Her own crew's player has left her part way through her spin-up: they see the rest of it, and her going. */
-    static void steppedOff(Warp.Event event, double clock, long now) {
-        keep(SIGHTINGS.steppedOff(event, clock, now), now);
+    static void steppedOff(Warp.Event event, double clock, long now, long ship, WarpHull hull) {
+        WarpSightings.Sighting s = SIGHTINGS.steppedOff(event, clock, now);
+        Seen seen = new Seen();
+        seen.ship = ship;
+        seen.rest = hull;
+        s.memo = seen;
+        keep(s, now);
+    }
+
+    /**
+     * Where she and her warp are drawn from: her own place, and for one who has just stepped off her, back by as much
+     * as she was drawn away from it by then, so that she goes from where they were standing.
+     */
+    private static WarpHull from(Seen seen) {
+        return seen.rest == null || seen.back == null ? seen.rest
+                : seen.rest.moved(-seen.back[0], -seen.back[1], -seen.back[2]);
+    }
+
+    private static double[] less(double[] drawn, double[] back) {
+        if (back != null) {
+            for (int a = 0; a < 3; a++) {
+                drawn[a] -= back[a];
+            }
+        }
+        return drawn;
     }
 
     private static void keep(WarpSightings.Sighting s, long now) {
@@ -119,7 +144,7 @@ final class MovieOutside {
             Seen seen = (Seen) s.memo;
             find(level, s, seen, now);
             if (seen.rest != null) {
-                hullLight(context, camera, seen.ship, seen.rest, s.arriving(), s.arriving() ? s.arrivalClock(now)
+                hullLight(context, camera, seen.ship, from(seen), s.arriving(), s.arriving() ? s.arrivalClock(now)
                         : s.departureClock(now), t, calm, dim);
             }
         }
@@ -145,7 +170,7 @@ final class MovieOutside {
         try {
             for (WarpSightings.Sighting s : SIGHTINGS.live(now)) {
                 Seen seen = (Seen) s.memo;
-                WarpHull h = seen.rest != null ? seen.rest : WarpHull.ofEvent(s.event());
+                WarpHull h = seen.rest != null ? from(seen) : WarpHull.ofEvent(s.event());
                 if (s.arriving()) {
                     arrival(pose, lights, camera, h, s.emergency(), s.arrivalClock(now), t, calm);
                 } else {
@@ -209,6 +234,12 @@ final class MovieOutside {
         if (!seen.moving && seen.rest != null) {
             boolean calm = AccessibilityHolder.get().motionReduced();
             WarpHull at = seen.rest;
+            if (s.leftBehind()) {
+                double k = s.departureClock(now);
+                seen.back = drawn(at, WarpMotion.departure(k, now / 1e9, calm), now / 1e9, WarpMotion.departureSway(k),
+                        calm);
+            }
+            double[] back = seen.back;
             VsWarpRenderMotion.Motion motion = s.arriving() ? new VsWarpRenderMotion.Motion() {
                 @Override
                 public double[] at(long nanos) {
@@ -226,8 +257,8 @@ final class MovieOutside {
                 public double[] at(long nanos) {
                     double k = s.departureClock(nanos);
                     return k > WarpSightings.DEPARTURE_AFTER ? null
-                            : drawn(at, WarpMotion.departure(k, nanos / 1e9, calm), nanos / 1e9,
-                                    WarpMotion.departureSway(k), calm);
+                            : less(drawn(at, WarpMotion.departure(k, nanos / 1e9, calm), nanos / 1e9,
+                                    WarpMotion.departureSway(k), calm), back);
                 }
 
                 @Override
@@ -555,7 +586,7 @@ final class MovieOutside {
             for (WarpSightings.Sighting s : SIGHTINGS.live(now)) {
                 Seen seen = (Seen) s.memo;
                 find(client.level, s, seen, now);
-                WarpHull h = seen.rest != null ? seen.rest : WarpHull.ofEvent(s.event());
+                WarpHull h = seen.rest != null ? from(seen) : WarpHull.ofEvent(s.event());
                 double la = h.length();
                 Warp.Event e = s.event();
                 if (s.arriving()) {

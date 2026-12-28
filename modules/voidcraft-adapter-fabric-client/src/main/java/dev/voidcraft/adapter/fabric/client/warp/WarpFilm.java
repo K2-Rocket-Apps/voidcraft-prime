@@ -43,6 +43,7 @@ final class WarpFilm {
 
     private static Take take;
     private static boolean told;
+    private static boolean hopping;
     private static long lastFrame;
     private static long timed;
     private static int count;
@@ -77,7 +78,10 @@ final class WarpFilm {
             if (client.player == null) {
                 return;
             }
-            client.options.hideGui = true;
+            fly(client);
+            hop(client);
+            client.options.hideGui = !Files.exists(client.gameDirectory.toPath().resolve("warp-gui.txt"));
+            still(client);
             client.options.fovEffectScale().set(0.0);
             client.options.bobView().set(false);
             int fov = WarpHold.aboard(client.player).isPresent() ? ABOARD : OUTSIDE;
@@ -86,6 +90,40 @@ final class WarpFilm {
             }
             quiet(client);
         });
+    }
+
+    /**
+     * Filming only: while {@code warp-fly.txt} is in the game's directory the filmed player flies, as a player in
+     * creative nearly always does off the ship. No server command can start that.
+     */
+    private static void fly(Minecraft client) {
+        var abilities = client.player.getAbilities();
+        boolean wanted = Files.exists(client.gameDirectory.toPath().resolve("warp-fly.txt"));
+        if (wanted && abilities.mayfly && !abilities.flying) {
+            abilities.flying = true;
+            client.player.onUpdateAbilities();
+        }
+    }
+
+    /** Filming only: while {@code warp-hop.txt} is there the player holds the jump key, as a player would. */
+    private static void hop(Minecraft client) {
+        boolean wanted = Files.exists(client.gameDirectory.toPath().resolve("warp-hop.txt"));
+        if (wanted || hopping) {
+            client.options.keyJump.setDown(wanted);
+            hopping = wanted;
+        }
+    }
+
+    /** Filming only: a take has no overlay in it, so {@code warp-shot.txt} asks for one picture of the whole screen. */
+    private static void still(Minecraft client) {
+        try {
+            if (Files.deleteIfExists(client.gameDirectory.toPath().resolve("warp-shot.txt"))) {
+                net.minecraft.client.Screenshot.grab(client.gameDirectory, client.getMainRenderTarget(),
+                        said -> LOGGER.info("WARP-FILM still: {}", said.getString()));
+            }
+        } catch (IOException busy) {
+            LOGGER.warn("WARP-FILM could not take a still", busy);
+        }
     }
 
     private static long worst;

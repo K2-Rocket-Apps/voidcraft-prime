@@ -49,6 +49,11 @@ record WarpHull(double[] centre, double[] right, double[] up, double[] bow, doub
             centre[2] + this.right[2] * right + this.up[2] * up + bow[2] * along - camera.z};
     }
 
+    /** @return her hull, metres to her right, up and toward her bow from where it is */
+    WarpHull moved(double right, double up, double along) {
+        return new WarpHull(at(Vec3.ZERO, right, up, along), this.right, this.up, bow, size);
+    }
+
     /**
      * Her bubble's three half-axes.
      *

@@ -12,6 +12,8 @@ import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
+import dev.voidcraft.client.warp.WarpFollow;
 import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -61,9 +63,9 @@ public final class WarpClient {
     /** Registers the channels, the HUD strip and the outside effects. Called once at client start. */
     public static void registerAll() {
         ClientPlayNetworking.registerGlobalReceiver(WarpPackets.STATE, (client, handler, buffer, sender) -> {
-            Warp.Progress progress;
+            WarpPackets.CrewRecord told;
             try {
-                progress = WarpPackets.readState(buffer);
+                told = WarpPackets.readState(buffer);
             } catch (RuntimeException malformed) {
                 LOGGER.warn("Rejected a malformed warp progress record", malformed);
                 return;
@@ -72,26 +74,11 @@ public final class WarpClient {
                 if (client.getConnection() != handler) {
                     return;
                 }
-                if (VISUALS.current().state() != progress.state()) {
-                    LOGGER.info("WARP-CLIENT state={} request={} refusal={} drop={} charge={} progress={} eta={}",
-                            progress.state(), progress.request(), progress.refusal(), progress.dropCause(),
-                            progress.chargePermille(), progress.progressPermille(), progress.etaTicks());
+                if (told.released()) {
+                    onRelease(told.ship());
+                } else {
+                    onRecord(client, told.ship(), told.progress(), System.nanoTime());
                 }
-                if (progress.request() == over && progress.state() != Warp.State.IDLE
-                        && !(steppedOff && progress.state() == Warp.State.TRANSIT)
-                        && (client.player == null || WarpHold.aboard(client.player).isEmpty())) {
-                    // Her crew list still has them, but this trip has gone on without them.
-                    return;
-                }
-                if (steppedOff) {
-                    // Back aboard before she went, or taken along after all: she is theirs again, not one seen going.
-                    steppedOff = false;
-                    WarpEventEffects.clear();
-                }
-                over = -1;
-                Warp.Progress before = VISUALS.current();
-                VISUALS.accept(progress, System.nanoTime());
-                WarpAudio.onRecord(before, progress);
             });
         });
         ClientPlayNetworking.registerGlobalReceiver(WarpPackets.EVENT, (client, handler, buffer, sender) -> {
@@ -114,7 +101,7 @@ public final class WarpClient {
                     WarpAudio.onShudder();
                 } else {
                     if (event.kind() == Warp.EventKind.DEPART && VISUALS.current().state() == Warp.State.ENGAGING
-                            && WarpHold.ridden(client.level).filter(h -> h.near(event)).isPresent()) {
+                            && place != null && place.near(event)) {
                         // Only those she leaves behind are told she has gone.
                         stepOff(client);
                     }
@@ -125,12 +112,13 @@ public final class WarpClient {
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::disconnected));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(WarpClient::disconnected));
-        // Before the level drags its entities: a player placed aboard a hull that teleported (a warp jump, a drop-out)
-        // is not dragged by the jump as well (VsClientDragGuard).
+        // A player placed aboard a hull before her new transform reached this client forgets her drag state here, so
+        // the jump does not carry them a second time when it comes (VsClientDragGuard). Whoever the transform reaches
+        // first is kept from being dragged by it at the dragger itself (VsTeleportDragMixin, "VS-DRAG side=client").
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             if (client.player != null) {
                 VsClientDragGuard.guard(client.player).ifPresent(ship -> LOGGER.info(
-                        "WARP-CLIENT drag guard: not dragged by ship {}'s teleport", ship));
+                        "WARP-CLIENT drag guard: forgot ship {} (placed away from her, or she teleported)", ship));
                 if (DIAGNOSTICS && VISUALS.current().state() != Warp.State.IDLE
                         && client.player.tickCount % 20 == 0) {
                     VsClientDragGuard.describe(client).forEach(line -> LOGGER.info("WARP-CLIENT {}", line));
@@ -157,42 +145,131 @@ public final class WarpClient {
         });
     }
 
+    /** The ship whose warp is this player's own. */
+    private static final WarpFollow FOLLOW = new WarpFollow();
+
+    private static void onRecord(Minecraft client, long ship, Warp.Progress progress, long now) {
+        Long aboard = client.player == null ? null : WarpHold.aboard(client.player).orElse(null);
+        boolean overHer = ship == overShip && over >= 0;
+        if (overHer && progress.request() == over && progress.state() != Warp.State.IDLE && aboard == null
+                && !(steppedOff && progress.state() == Warp.State.TRANSIT)) {
+            // Her crew list still has them, but this trip has gone on without them.
+            return;
+        }
+        WarpFollow.Said said = FOLLOW.hear(ship, progress.state(), aboard);
+        if (said == WarpFollow.Said.OTHER) {
+            return;
+        }
+        boolean boarded = said == WarpFollow.Said.BOARDED;
+        if (boarded) {
+            // Another ship's trip: nothing of the last one is carried into it.
+            if (VISUALS.underWay(now)) {
+                forget();
+            } else {
+                VISUALS.end(now);
+            }
+        }
+        if (steppedOff && overHer) {
+            // Back aboard before she went, or taken along after all: she is theirs again, not one seen going.
+            WarpEventEffects.clear();
+        }
+        steppedOff = steppedOff && !overHer;
+        if (overHer) {
+            over = -1;
+        }
+        Warp.Progress before = VISUALS.current();
+        if (!VISUALS.accept(progress, now)) {
+            return;
+        }
+        if (before.state() != progress.state()) {
+            LOGGER.info("WARP-CLIENT state={} request={} refusal={} drop={} charge={} progress={} eta={} ship={}",
+                    progress.state(), progress.request(), progress.refusal(), progress.dropCause(),
+                    progress.chargePermille(), progress.progressPermille(), progress.etaTicks(), ship);
+        }
+        WarpAudio.onRecord(before, progress, ship, boarded);
+    }
+
+    /** The server says a ship's warp is no longer this player's: they left her, or she is gone. */
+    private static void onRelease(long ship) {
+        if (FOLLOW.released(ship)) {
+            LOGGER.info("WARP-CLIENT released from ship {} while {}", ship, VISUALS.current().state());
+            endCrew();
+        }
+    }
+
+    /**
+     * Her crew's picture, strip and sound end, silently; ships seen going or coming outside, and their sound, go on
+     * (one who stepped off her in her spin-up watches her go).
+     */
+    private static void endCrew() {
+        WarpAudio.endCrew();
+        VISUALS.end(System.nanoTime());
+        WarpCamera.off();
+        WarpHold.forget();
+    }
+
     /**
      * How long a player under warp may be off every ship before the warp is over for them: the jump itself is shorter.
      */
     private static final int LEFT_TICKS = 40;
-    /** How long a player may be out of her bubble in the spin-up, when nothing moves her, before they are off her. */
-    private static final int STEPPED_OFF_TICKS = 5;
     /** Whether they left her in her spin-up, and now watch her go. */
     private static boolean steppedOff;
     private static net.minecraft.client.multiplayer.ClientLevel level;
     private static int left;
     /** The trip that has gone on without this player, by its request; -1 none. */
     private static long over = -1;
+    private static long overShip = -1;
+    /** Where she is while she spins up with them aboard, kept through her jump: one left behind sees her go from here.
+     */
+    private static WarpHull place;
+    private static long placeOf = -1;
+    /** How long her render transform is kept after her spin-up, ticks. */
+    private static final int KEPT_TICKS = 60;
+    private static int unspun;
 
     /**
      * Ends the warp at once, picture and sound, for a player it has gone on without: dead, in another dimension, or
      * fallen out of the bubble. The server tells only her crew how she fares, so nothing else would say so.
      */
     private static void leftBehind(Minecraft client) {
+        long followed = FOLLOW.ship();
+        if (FOLLOW.lapsed()) {
+            // The one backstop on the client: the server says when a warp is no longer theirs, but a busy ship nothing
+            // has been heard of for eight of the server's seconds is not believed any longer.
+            LOGGER.info("WARP-CLIENT lease ran out: ship {} unheard of for {} server seconds while {}", followed,
+                    WarpFollow.LEASE_SECONDS, VISUALS.current().state());
+            endCrew();
+        }
         boolean moved = level != client.level;
         level = client.level;
         if (moved && !VISUALS.underWay(System.nanoTime())) {
             // Another world: the ships seen warping in the last one, and the Warp camera, stay behind in it.
             forget();
+            FOLLOW.forget();
         }
-        if (client.player == null || !VISUALS.underWay(System.nanoTime())) {
+        if (client.player == null) {
             left = 0;
             return;
         }
-        left = WarpHold.aboard(client.player).isPresent() ? 0 : left + 1;
-        if (!moved && client.player.isAlive() && left >= STEPPED_OFF_TICKS
-                && VISUALS.current().state() == Warp.State.ENGAGING && WarpHold.ridden(client.level).isPresent()) {
+        java.util.Optional<Long> aboard = WarpHold.aboard(client.player);
+        remember(client);
+        if (!VISUALS.underWay(System.nanoTime())) {
+            // One who leaves a ship that is only charging is released by the server (WarpAudience).
+            left = 0;
+            return;
+        }
+        left = aboard.isPresent() ? 0 : left + 1;
+        if (!moved && client.player.isAlive() && VISUALS.current().state() == Warp.State.ENGAGING && place != null
+                && WarpStepOff.now(left, WarpHold.pastBubble(client.player), place.centre(),
+                        WarpHold.ridden(client.level).map(WarpHull::centre),
+                        new double[] {client.player.getX(), client.player.getY(), client.player.getZ()})) {
             stepOff(client);
             return;
         }
         if (moved || !client.player.isAlive() || left > LEFT_TICKS) {
             over = VISUALS.current().request();
+            overShip = FOLLOW.ship();
+            FOLLOW.forget();
             LOGGER.info("WARP-CLIENT over for this player: moved={} alive={} off={}", moved, client.player.isAlive(),
                     left);
             forget();
@@ -201,22 +278,50 @@ public final class WarpClient {
     }
 
     /**
+     * Keeps where the ship they are aboard is while she spins up; her jump, which parts them, does not move it. Her
+     * render transform is kept a little past the spin-up ({@link #KEPT_TICKS}), so that a sighting that first draws her
+     * a tick or two after the jump is told still starts her from where she was (review, 2026-12-28).
+     */
+    private static void remember(Minecraft client) {
+        if (VISUALS.current().state() != Warp.State.ENGAGING) {
+            place = null;
+            if (++unspun == KEPT_TICKS) {
+                VsWarpRenderMotion.forgetPlace();
+            }
+            return;
+        }
+        unspun = 0;
+        long ship = WarpHold.riddenShip();
+        VsWarpRenderMotion.remember(client.level, ship);
+        WarpHold.ridden(client.level).filter(h -> place == null || placeOf != ship
+                || Math.abs(h.centre()[0] - place.centre()[0]) + Math.abs(h.centre()[2] - place.centre()[2])
+                < VsWarpRenderMotion.JUMP_METRES).ifPresent(h -> {
+                    place = h;
+                    placeOf = ship;
+                });
+    }
+
+    /**
      * A player who has left her in her spin-up: from now on she is a ship they see go, from the moment she has reached,
      * and none of her crew's picture is theirs. Her spin-up's sound plays on.
      */
     private static void stepOff(Minecraft client) {
         long now = System.nanoTime();
-        double clock = VISUALS.snapClock(now);
-        java.util.Optional<WarpHull> hull = WarpHold.ridden(client.level);
-        java.util.Optional<double[]> lane = VISUALS.heading();
-        LOGGER.info("WARP-CLIENT stepped off request={} clock={}", VISUALS.current().request(), clock);
-        over = VISUALS.current().request();
+        // Ended first, and everything of the trip read from it: the visuals hold no trip after this (round 5).
+        WarpVisuals.Ended trip = VISUALS.end(now);
+        // Finding 5: "ticksOut=1" when they walked or flew off her where she lay (no dark gap); a DEPART or a wait of
+        // WarpStepOff.WAIT_TICKS otherwise.
+        LOGGER.info("WARP-CLIENT stepped off request={} clock={} ticksOut={} way={}", trip.request(), trip.clock(),
+                left, WarpVisuals.Ended.WAY);
+        over = trip.request();
+        overShip = FOLLOW.ship();
+        FOLLOW.forget();
         steppedOff = true;
         left = 0;
-        VISUALS.invalidate();
         WarpCamera.off();
         WarpHold.forget();
-        hull.ifPresent(h -> MovieOutside.steppedOff(h.event(Warp.EventKind.ENGAGE, lane), clock, now));
+        MovieOutside.steppedOff(place.event(Warp.EventKind.ENGAGE, trip.heading()), trip.clock(), now, placeOf,
+                place);
     }
 
     /** How much of the shake reaches a crew member her artificial gravity and inertial dampers hold. */
@@ -317,6 +422,8 @@ public final class WarpClient {
     /** A new connection, or none. */
     private static void disconnected() {
         over = -1;
+        overShip = -1;
+        FOLLOW.forget();
         steppedOff = false;
         MovieWarpAudio.forgetTrip();
         forget();
@@ -324,10 +431,18 @@ public final class WarpClient {
 
     private static void forget() {
         WarpAudio.reset();
-        VISUALS.invalidate();
+        VISUALS.end(System.nanoTime());
         WarpEventEffects.clear();
         WarpCamera.off();
         WarpHold.forget();
+    }
+
+    /**
+     * The server has sent its time of day, which it does once a second: the follow lease counts these, so that a
+     * stalled or paused server ends nobody's warp ({@code ClientPacketListenerWarpLeaseMixin}). The client thread's.
+     */
+    public static void serverSecond() {
+        FOLLOW.serverSecond();
     }
 
     /** @return the visuals, read only by the sky pass and the harnesses */

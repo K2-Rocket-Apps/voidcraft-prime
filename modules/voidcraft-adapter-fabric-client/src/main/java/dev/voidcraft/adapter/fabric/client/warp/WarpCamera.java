@@ -43,6 +43,12 @@ public final class WarpCamera {
 
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("voidcraft/warp-client");
     private static KeyMapping toggle;
+    /**
+     * The angle keys: bindings of their own (2026-12-28), beside {@code =}. They were the raw arrow keys, which are the
+     * Helm flight view's and the seated pilot's yaw keys, and a pilot under way could press both at once.
+     */
+    private static KeyMapping previous;
+    private static KeyMapping next;
     private static boolean on;
     private static WarpShots.Angle angle = WarpShots.Angle.MOVIE;
     private static long since;
@@ -50,8 +56,6 @@ public final class WarpCamera {
     private static long endAt;
     private static int lost;
     private static int health;
-    private static boolean leftDown;
-    private static boolean rightDown;
     /** Which way was ahead when the view opened, so that she is seen to turn in front of a camera that does not. */
     private static WarpHull opened;
     private static long ship = -1;
@@ -65,6 +69,10 @@ public final class WarpCamera {
     static void register() {
         toggle = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.voidcraft.warp_camera",
                 InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_EQUAL, "key.categories.voidcraft"));
+        previous = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.voidcraft.warp_camera.previous",
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_0, "key.categories.voidcraft"));
+        next = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.voidcraft.warp_camera.next",
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_MINUS, "key.categories.voidcraft"));
         ClientTickEvents.END_CLIENT_TICK.register(WarpCamera::tick);
     }
 
@@ -127,6 +135,13 @@ public final class WarpCamera {
         while (toggle.consumeClick()) {
             toggle();
         }
+        int turn = 0;
+        while (next.consumeClick()) {
+            turn++;
+        }
+        while (previous.consumeClick()) {
+            turn--;
+        }
         if (!on) {
             return;
         }
@@ -154,14 +169,9 @@ public final class WarpCamera {
             return;
         }
         health = hearts;
-        long window = client.getWindow().getWindow();
-        boolean left = client.screen == null && InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT);
-        boolean right = client.screen == null && InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT);
-        if (left && !leftDown || right && !rightDown) {
-            angle = angle.next(right && !rightDown ? 1 : -1);
+        if (turn != 0) {
+            angle = angle.next(turn);
         }
-        leftDown = left;
-        rightDown = right;
         Optional<Long> id = WarpHold.aboard(client.player);
         if (id.isPresent() && moves(now) && !(ship == id.get() && VsWarpRenderMotion.moving(ship))) {
             long mine = id.get();
@@ -356,7 +366,8 @@ public final class WarpCamera {
         if (!on || System.nanoTime() - since > 8_000_000_000L) {
             return;
         }
-        Component text = Component.translatable("voidcraft.warp_camera.hint", toggle.getTranslatedKeyMessage());
+        Component text = Component.translatable("voidcraft.warp_camera.hint", previous.getTranslatedKeyMessage(),
+                next.getTranslatedKeyMessage(), toggle.getTranslatedKeyMessage());
         graphics.drawCenteredString(client.font, text, width / 2, height - 24, 0xFFD8E8F0);
     }
 }

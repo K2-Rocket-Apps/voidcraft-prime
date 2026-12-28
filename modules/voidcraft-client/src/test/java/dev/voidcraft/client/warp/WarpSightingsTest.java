@@ -48,8 +48,21 @@ class WarpSightingsTest {
         WarpSightings.Sighting s = w.steppedOff(event(Warp.EventKind.ENGAGE, 0), -1.2, 5 * S);
         assertEquals(-1.2, s.departureClock(5 * S), 1e-6, "from where she had got to");
         assertSame(s, w.accept(event(Warp.EventKind.DEPART, 3), 6 * S + S / 5));
-        assertEquals(0.5, s.departureClock(6 * S + S * 7 / 10), 1e-6);
+        // She is held just short of the snap until the server says she has gone, and goes on from there.
+        assertEquals(0.5, s.departureClock(6 * S + S * 7 / 10), WarpVisuals.HELD_SECONDS + 1e-6);
         assertEquals(1, w.live(6 * S + S / 2).size(), "one ship, once");
+    }
+
+    @Test
+    void someoneWhoLeavesHerAtTheLastMomentStillSeesHerGo() {
+        WarpSightings w = new WarpSightings();
+        WarpSightings.Sighting s = w.steppedOff(event(Warp.EventKind.ENGAGE, 0), -0.34, 5 * S);
+        assertTrue(s.leftBehind());
+        assertEquals(-WarpSightings.LAST_LOOK, s.departureClock(5 * S), 1e-6, "she is still in her place");
+        w.accept(event(Warp.EventKind.DEPART, 0), 5 * S + S * 34 / 100);
+        assertEquals(-0.86, s.departureClock(5 * S + S * 34 / 100), 1e-6, "her going is not cut short");
+        assertEquals(0, s.departureClock(5 * S + S * 12 / 10), 1e-6);
+        assertEquals(1, w.live(5 * S + S * 14 / 10).size());
     }
 
     @Test

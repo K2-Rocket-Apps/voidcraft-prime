@@ -63,6 +63,35 @@ public final class VsWarpRenderMotion {
     private VsWarpRenderMotion() {
     }
 
+    private static long keptShip = -1;
+    private static ShipTransform kept;
+
+    /**
+     * Once a tick while a ship the player is aboard is about to jump: remembers where she is, so that one who does not
+     * go with her sees her go from there, even when her jump is told of first.
+     *
+     * @param level the client level
+     * @param shipId the ship
+     */
+    public static void remember(Level level, long shipId) {
+        Ship ship = level == null ? null : ValkyrienSkies.getShipById(level, shipId);
+        if (!(ship instanceof ClientShip client)) {
+            return;
+        }
+        ShipTransform at = client.getTransform();
+        if (keptShip != shipId || kept == null
+                || kept.getPositionInWorld().distance(at.getPositionInWorld()) <= JUMP_METRES) {
+            keptShip = shipId;
+            kept = at;
+        }
+    }
+
+    /** She is not about to jump any more. */
+    public static void forgetPlace() {
+        keptShip = -1;
+        kept = null;
+    }
+
     /**
      * Starts (or replaces) one ship's motion.
      *
@@ -88,7 +117,7 @@ public final class VsWarpRenderMotion {
             PROVIDERS.put(shipId, mine);
         }
         mine.motion = motion;
-        mine.held = null;
+        mine.held = keptShip == shipId ? kept : null;
         mine.gone = 0;
         return true;
     }
