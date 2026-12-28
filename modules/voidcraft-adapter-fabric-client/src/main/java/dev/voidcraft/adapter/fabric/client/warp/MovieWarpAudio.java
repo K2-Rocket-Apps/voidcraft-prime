@@ -1,0 +1,184 @@
+package dev.voidcraft.adapter.fabric.client.warp;
+
+import dev.voidcraft.adapter.fabric.audio.CombatSounds;
+import dev.voidcraft.client.warp.WarpEars;
+import dev.voidcraft.client.warp.WarpTrack;
+import dev.voidcraft.model.audio.CombatCue;
+import dev.voidcraft.model.warp.Warp;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The bridge demo Movie's warp sound in the game (the warp proof of concept): its own synth, rendered into five pieces
+ * by {@code scripts/warp-sound/render.mjs}, each started at the drive's moment so the Movie's timing holds. The crew
+ * hear the spin-up with its snap exactly 3 s in, the bed under warp, and the drop-out 1.6 s before she arrives; anyone
+ * outside hears the departure or the arrival at her hull. It plays beside the drive's own cues, in either sound set,
+ * and only with the Movie's look.
+ */
+final class MovieWarpAudio {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-client");
+
+    /** The spin-up piece carries the first seconds of warp space; the bed comes in under its tail. */
+    private static final int BED_DELAY_TICKS = 60;
+
+    private static final WarpTrack TRACK = new WarpTrack();
+    private static Bed bed;
+
+    private MovieWarpAudio() {
+    }
+
+    /** A crew record arrived. */
+    static void onRecord(Warp.Progress before, Warp.Progress after) {
+        if (!WarpClient.MOVIE) {
+            return;
+        }
+        if (after.state() == Warp.State.ENGAGING && before.state() != Warp.State.ENGAGING) {
+            engage = aboard(CombatCue.WARP_MOVIE_ENGAGE);
+        } else if (before.state() == Warp.State.ENGAGING && after.state() != Warp.State.ENGAGING
+                && after.state() != Warp.State.TRANSIT && engage != null) {
+            // Stood down before the snap: the track must not go on to a jump that is not coming.
+            Minecraft.getInstance().getSoundManager().stop(engage);
+            engage = null;
+        }
+        if (TRACK.startsBed(after.request(), before.state(), after.state(), after.etaTicks() > 0
+                ? after.etaTicks() / 20.0 : Double.NaN,
+                bed != null && !bed.isStopped())) {
+            bed = new Bed(before.state() == Warp.State.ENGAGING ? BED_DELAY_TICKS : 0);
+            Minecraft.getInstance().getSoundManager().play(bed);
+        } else if (after.state() != Warp.State.TRANSIT && bed != null) {
+            // Dropped without the eta running out (a fault, an abort, an arrival the bed did not see coming).
+            if (TRACK.leavesUnheard(before.state(), after.state())) {
+                aboard(CombatCue.WARP_MOVIE_DROP_OUT);
+            }
+            bed.end();
+            bed = null;
+        }
+    }
+
+    /** The spin-up's own sound, stopped when it is stood down. */
+    private static SoundInstance engage;
+    private static final WarpEars<SoundInstance> EARS = new WarpEars<>();
+
+    /**
+     * Another ship going or coming, heard from where she is: the Movie's outside track from 3 s before the snap is
+     * played as her spin-up starts. A departure whose spin-up was not heard (she began out of range) has none.
+     */
+    static void onEvent(Warp.Event event) {
+        Minecraft client = Minecraft.getInstance();
+        long now = System.nanoTime();
+        if (!WarpClient.MOVIE || client.level == null || client.player == null) {
+            return;
+        }
+        if (event.kind() == Warp.EventKind.CANCEL) {
+            SoundInstance stood = EARS.cancelled(event);
+            if (stood != null) {
+                client.getSoundManager().stop(stood);
+            }
+            return;
+        }
+        java.util.Optional<Long> aboard = WarpHold.aboard(client.player);
+        WarpEars.Place place = aboard.isEmpty() ? WarpEars.Place.OUTSIDE
+                : WarpClient.visuals().warpSpace(now) > 0 ? WarpEars.Place.IN_WARP
+                : WarpClient.visuals().underWay(now) ? WarpEars.Place.ABOARD_WARPING : WarpEars.Place.ABOARD;
+        WarpEars.Due due = EARS.hear(event, now / 1e9, place,
+                aboard.flatMap(id -> WarpHull.of(client.level, id, true)).map(WarpHull::centre).orElse(null));
+        if (due == null) {
+            return;
+        }
+        CombatCue cue = due.cue() == WarpEars.Cue.GOING ? CombatCue.WARP_MOVIE_DEPART : CombatCue.WARP_MOVIE_ARRIVE;
+        SoundInstance sound = new SimpleSoundInstance(CombatSounds.event(cue), SoundSource.MASTER, (float) due.volume(),
+                1.0f, RandomSource.create(), event.x(), event.y(), event.z());
+        EARS.started(sound);
+        LOGGER.info("WARP-SOUND {} at ({}, {}, {}) volume={}", cue, (int) event.x(), (int) event.y(), (int) event.z(),
+                due.volume());
+        client.getSoundManager().play(sound);
+    }
+
+    /** A disconnect or a join: the trip itself is forgotten too. */
+    static void forgetTrip() {
+        TRACK.reset();
+    }
+
+    /** Everything playing stops; what was heard on this trip is remembered. */
+    static void reset() {
+        if (bed != null) {
+            bed.end();
+            bed = null;
+        }
+        if (engage != null) {
+            Minecraft.getInstance().getSoundManager().stop(engage);
+        }
+        for (SoundInstance playing : EARS.clear()) {
+            Minecraft.getInstance().getSoundManager().stop(playing);
+        }
+        engage = null;
+    }
+
+    private static SoundInstance aboard(CombatCue cue) {
+        SoundInstance sound = new SimpleSoundInstance(CombatSounds.event(cue).getLocation(), SoundSource.MASTER, 1.0f,
+                1.0f, RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true);
+        LOGGER.info("WARP-SOUND {} aboard", cue);
+        Minecraft.getInstance().getSoundManager().play(sound);
+        return sound;
+    }
+
+    /**
+     * Under warp: the Movie's bed, looping, until 1.6 s before the drop-out, when the drop-out's own sound takes over.
+     */
+    private static final class Bed extends AbstractTickableSoundInstance {
+
+        private static final float LEVEL = 1.0f;
+        private int wait;
+        private boolean ending;
+
+        Bed(int wait) {
+            super(CombatSounds.event(CombatCue.WARP_MOVIE_TRANSIT), SoundSource.MASTER, RandomSource.create());
+            this.wait = wait;
+            this.looping = true;
+            this.delay = 0;
+            this.relative = true;
+            this.attenuation = SoundInstance.Attenuation.NONE;
+            this.volume = 0.001f;
+            this.x = 0;
+            this.y = 0;
+            this.z = 0;
+        }
+
+        void end() {
+            ending = true;
+        }
+
+        @Override
+        public boolean canStartSilent() {
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            double left = WarpClient.visuals().secondsToDropOut(System.nanoTime());
+            if (!ending && TRACK.nearsDropOut(left)) {
+                aboard(CombatCue.WARP_MOVIE_DROP_OUT);
+                ending = true;
+            }
+            if (ending) {
+                volume -= LEVEL / 8f;
+                if (volume <= 0f) {
+                    stop();
+                }
+                return;
+            }
+            if (wait > 0) {
+                wait--;
+                return;
+            }
+            volume = Math.min(LEVEL, volume + LEVEL / 20f);
+        }
+    }
+}

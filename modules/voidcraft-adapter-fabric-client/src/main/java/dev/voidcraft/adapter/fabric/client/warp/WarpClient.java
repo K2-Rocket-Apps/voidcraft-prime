@@ -1,8 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpPalette;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
@@ -40,10 +43,17 @@ public final class WarpClient {
     private static final WarpVisuals VISUALS = new WarpVisuals();
     private static final boolean VISUALS_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.visuals"));
     private static final boolean TUNNEL_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.tunnel"));
+    /**
+     * Which look the warp has: the bridge demo Movie's normal warp ({@link MovieWarp}, the default), or
+     * {@code -Dvoidcraft.warp.look=classic} for the earlier corridor tunnel ({@link WarpTunnel}).
+     */
+    static final boolean MOVIE = !"classic".equalsIgnoreCase(System.getProperty("voidcraft.warp.look"));
     private static final boolean DIAGNOSTICS = Boolean.getBoolean("voidcraft.bridgeDiagnostics");
     private static final int CYAN = 0x7FE6FF;
     private static final int AMBER = 0xFFC24D;
     private static final int RED = 0xFF5A5A;
+
+    private static long lastSecondarySkyLog;
 
     private WarpClient() {
     }
@@ -67,6 +77,12 @@ public final class WarpClient {
                             progress.state(), progress.request(), progress.refusal(), progress.dropCause(),
                             progress.chargePermille(), progress.progressPermille(), progress.etaTicks());
                 }
+                if (progress.request() == over && progress.state() != Warp.State.IDLE
+                        && (client.player == null || WarpHold.aboard(client.player).isEmpty())) {
+                    // Her crew list still has them, but this trip has gone on without them.
+                    return;
+                }
+                over = -1;
                 Warp.Progress before = VISUALS.current();
                 VISUALS.accept(progress, System.nanoTime());
                 WarpAudio.onRecord(before, progress);
@@ -96,8 +112,8 @@ public final class WarpClient {
                 }
             });
         });
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::forget));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(WarpClient::forget));
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::disconnected));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(WarpClient::disconnected));
         // Before the level drags its entities: a player placed aboard a hull that teleported (a warp jump, a drop-out)
         // is not dragged by the jump as well (VsClientDragGuard).
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
@@ -111,19 +127,160 @@ public final class WarpClient {
             }
         });
         HudRenderCallback.EVENT.register(WarpClient::renderHud);
+        WorldRenderEvents.START.register(context -> {
+            if (!RenderPass.secondary()) {
+                WarpLight.begin();
+            }
+        });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
+        // After the sunlight, which is registered before it: the last thing done to the picture.
+        WorldRenderEvents.LAST.register(WarpLight::finish);
+        WarpLook.load();
+        WarpFilm.register();
+        WarpCamera.register();
+        // The Movie's look: its shaders, and the render-only motion of hulls seen going and coming.
+        WarpShaders.register();
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            leftBehind(client);
+            MovieOutside.tick(client.level);
+        });
+    }
+
+    /**
+     * How long a player under warp may be off every ship before the warp is over for them: the jump itself is shorter.
+     */
+    private static final int LEFT_TICKS = 40;
+    private static net.minecraft.client.multiplayer.ClientLevel level;
+    private static int left;
+    /** The trip that has gone on without this player, by its request; -1 none. */
+    private static long over = -1;
+
+    /**
+     * Ends the warp at once, picture and sound, for a player it has gone on without: dead, in another dimension, or
+     * fallen out of the bubble. The server tells only her crew how she fares, so nothing else would say so.
+     */
+    private static void leftBehind(Minecraft client) {
+        boolean moved = level != client.level;
+        level = client.level;
+        if (moved && !VISUALS.underWay(System.nanoTime())) {
+            // Another world: the ships seen warping in the last one, and the Warp camera, stay behind in it.
+            forget();
+        }
+        if (client.player == null || !VISUALS.underWay(System.nanoTime())) {
+            left = 0;
+            return;
+        }
+        left = WarpHold.aboard(client.player).isPresent() ? 0 : left + 1;
+        if (moved || !client.player.isAlive() || left > LEFT_TICKS) {
+            over = VISUALS.current().request();
+            LOGGER.info("WARP-CLIENT over for this player: moved={} alive={} off={}", moved, client.player.isAlive(),
+                    left);
+            forget();
+            left = 0;
+        }
+    }
+
+    /** How much of the shake reaches a crew member her artificial gravity and inertial dampers hold. */
+    private static final double DAMPED = 0.8;
+
+    /**
+     * The warp's motion on the camera, where vanilla tilts it for a hurt: aboard, the Movie's slow look-round, and a
+     * jolt that rises as the bow is drawn, kicks at the snap and kicks again as the net catches her, less when her
+     * dampers hold the player; outside, the rattle of a ship going or coming near. Reduced motion has none.
+     *
+     * @param pose the world view's pose
+     * @param partialTick the frame's partial tick
+     */
+    public static void applyShake(com.mojang.blaze3d.vertex.PoseStack pose, float partialTick) {
+        if (!VISUALS_ON || !MOVIE || AccessibilityHolder.get().motionReduced()) {
+            return;
+        }
+        long now = System.nanoTime();
+        double t = now / 1e9;
+        Minecraft client = Minecraft.getInstance();
+        double yaw = 0;
+        double pitch = 0;
+        double roll = 0;
+        if (WarpCamera.on()) {
+            double q = WarpCamera.going(now);
+            q = Double.isNaN(q) ? WarpCamera.coming(now) : q;
+            double ra = Double.isNaN(q) ? 0.25 * VISUALS.shudder(now, false)
+                    : WarpMotion.rattle(q, 3, 1) * WarpLook.shake();
+            yaw = WarpMotion.jolt(t, 11) * 0.03 * ra;
+            pitch = WarpMotion.jolt(t, 13) * 0.03 * ra;
+            roll = WarpMotion.jolt(t * 0.8, 17) * 0.035 * ra;
+        } else if (VISUALS.underWay(now)) {
+            double sway = VISUALS.swayAmount(now) * WarpLook.sway();
+            double sh = VISUALS.shake(now, false) * WarpLook.shake()
+                    * (client.player != null && CrewGravityClient.holds(client.player) ? DAMPED : 1);
+            yaw = WarpMotion.wob(t * 0.6, 2) * 0.008 * sway + WarpMotion.jolt(t, 1) * 0.007 * sh;
+            pitch = WarpMotion.wob(t * 0.5, 7) * 0.006 * sway + WarpMotion.jolt(t, 6) * 0.009 * sh;
+            pose.translate(0, -WarpMotion.jolt(t, 9) * 0.02 * sh, 0);
+        } else if (MovieOutside.busy(now)) {
+            double ra = MovieOutside.rattle(now, client.gameRenderer.getMainCamera().getPosition())
+                    * WarpLook.shake();
+            yaw = WarpMotion.jolt(t, 11) * 0.03 * ra;
+            pitch = WarpMotion.jolt(t, 13) * 0.03 * ra;
+            roll = WarpMotion.jolt(t * 0.8, 17) * 0.035 * ra;
+        }
+        if (yaw != 0 || pitch != 0 || roll != 0) {
+            pose.mulPose(com.mojang.math.Axis.ZP.rotation((float) roll));
+            pose.mulPose(com.mojang.math.Axis.XP.rotation((float) pitch));
+            pose.mulPose(com.mojang.math.Axis.YP.rotation((float) yaw));
+        }
+    }
+
+    /**
+     * @return the level direction of the bow of the ship the player stands aboard (her +z, the way her bridge faces),
+     *     from her render transform; empty when not aboard or when she points nearly straight up or down
+     */
+    static java.util.Optional<double[]> aboardHeading() {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null) {
+            return java.util.Optional.empty();
+        }
+        return WarpHold.aboard(client.player)
+                .flatMap(id -> dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms
+                        .renderShipToWorld(client.level, id))
+                .flatMap(toWorld -> {
+                    org.joml.Vector3d bow = toWorld.transformDirection(new org.joml.Vector3d(0, 0, 1));
+                    double level = Math.hypot(bow.x, bow.z);
+                    return level < 0.2 ? java.util.Optional.empty()
+                            : java.util.Optional.of(new double[] {bow.x / level, bow.z / level});
+                });
+    }
+
+    /** A new connection, or none. */
+    private static void disconnected() {
+        over = -1;
+        MovieWarpAudio.forgetTrip();
+        forget();
     }
 
     private static void forget() {
         WarpAudio.reset();
         VISUALS.invalidate();
         WarpEventEffects.clear();
+        WarpCamera.off();
+        WarpHold.forget();
     }
 
     /** @return the visuals, read only by the sky pass and the harnesses */
     public static WarpVisuals visuals() {
         return VISUALS;
     }
+
+    /**
+     * @param now the clock
+     * @return whether the player's own ship's warp moves the whole view: turning as she charges, or anywhere between
+     *     the bow being drawn and the net letting her go
+     */
+    public static boolean moving(long now) {
+        return VISUALS_ON && (VISUALS.current().state() == Warp.State.CHARGING || VISUALS.underWay(now));
+    }
+
+    /** Where the warp sky's clock starts: near zero, as the shaders hold it in a float. */
+    private static final long SKY_ZERO = System.nanoTime();
 
     /**
      * Called by the space sky pass: draws the spin-up stretch and the tunnel over the stars.
@@ -133,11 +290,57 @@ public final class WarpClient {
      * @return how much of the sky the tunnel now is, 0 to 1, so the pass can dim the stars behind it
      */
     public static double drawSky(Matrix4f pose, double seconds) {
+        return drawSky(pose, seconds, Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
+    }
+
+    /**
+     * Called by the space sky pass: draws the spin-up stretch and the tunnel over the stars.
+     *
+     * @param pose the sky pass's pose
+     * @param seconds the sky's clock
+     * @param camera where the pass draws from (the player's eye, or a viewscreen's hull camera)
+     * @return how much of the sky the tunnel now is, 0 to 1, so the pass can dim the stars behind it
+     */
+    public static double drawSky(Matrix4f pose, double seconds, net.minecraft.world.phys.Vec3 camera) {
         if (!VISUALS_ON || !TUNNEL_ON) {
             return 0;
         }
         long now = System.nanoTime();
         AccessibilityConfig access = AccessibilityHolder.get();
+        if (MOVIE) {
+            // The Movie looks out along her bow: aboard, the bow is drawn ahead of her and warp space streams back
+            // past her, whichever way she lies on the lane; anyone else sees it along the lane.
+            double[] travel = aboardHeading().or(VISUALS::heading).orElse(null);
+            if (travel == null) {
+                return 0;
+            }
+            // From outside her, warp space opens once she has gone and closes before she is back, and her bow and her
+            // net are drawn round her in the world instead.
+            boolean outside = WarpCamera.on() && !RenderPass.secondary();
+            double space = outside ? WarpCamera.transit(now) ? 1 : 0 : VISUALS.warpSpace(now);
+            boolean drew = MovieSky.draw(pose, travel, space, outside ? Double.NaN : VISUALS.snapClock(now),
+                    // Its own clock, not the level's: the server puts the level's right once a second, and the streaks
+                    // would jump with it.
+                    outside ? Double.NaN : VISUALS.catchClock(now), (now - SKY_ZERO) / 1e9, camera,
+                    access.motionReduced(),
+                    access.motionReduced() ? 0 : WarpLook.sway());
+            if (RenderPass.secondary() && VISUALS.warpSpace(now) > 0
+                    && now - lastSecondarySkyLog > 5_000_000_000L) {
+                // For live harnesses: whether the viewscreen's nested pass draws warp space too.
+                lastSecondarySkyLog = now;
+                LOGGER.info("WARP-CLIENT sky pass=secondary space={} gpu={}", String.format(Locale.ROOT, "%.2f",
+                        VISUALS.warpSpace(now)), drew);
+            }
+            if (drew) {
+                return space;
+            }
+            MovieWarp.Frame frame = new MovieWarp.Frame(travel[0], travel[1], VISUALS.warpSpace(now),
+                    VISUALS.snapClock(now), VISUALS.catchClock(now), seconds,
+                    Minecraft.getInstance().options.graphicsMode().get() != GraphicsStatus.FAST,
+                    access.motionReduced());
+            MovieWarp.draw(pose, frame);
+            return frame.space();
+        }
         double tunnel = VISUALS.tunnel(now);
         double stretch = VISUALS.stretch(now, access.motionReduced());
         double exit = VISUALS.exitShock(now);
@@ -169,16 +372,18 @@ public final class WarpClient {
         long now = System.nanoTime();
         int width = minecraft.getWindow().getGuiScaledWidth();
         int height = minecraft.getWindow().getGuiScaledHeight();
+        WarpCamera.hint(graphics, minecraft, width, height);
         AccessibilityConfig access = AccessibilityHolder.get();
         double shudder = VISUALS.shudder(now, access.motionReduced());
         if (TUNNEL_ON) {
             // The screen layer: vignette, speed lines, the charge reticle, the flash and its shock ring, the red rim.
             boolean fancy = minecraft.options.graphicsMode().get() != GraphicsStatus.FAST;
-            WarpHud.draw(graphics, width, height, new WarpHud.Frame(VISUALS.tunnel(now),
-                    VISUALS.stretch(now, access.motionReduced()), VISUALS.exitShock(now),
+            WarpHud.draw(graphics, width, height,
+                    new WarpHud.Frame(MOVIE ? VISUALS.warpSpace(now) : VISUALS.tunnel(now),
+                    MOVIE ? 0 : VISUALS.stretch(now, access.motionReduced()), MOVIE ? 0 : VISUALS.exitShock(now),
                     VISUALS.flash(now, access.flashReduced()), shudder, VISUALS.flashRed(), VISUALS.emergency(),
                     now / 1e9, fancy, access.motionReduced(), access.flashReduced(),
-                    WarpPalette.of(VISUALS.emergency(), access.colorSafePalette(), shudder)));
+                    WarpPalette.of(VISUALS.emergency(), access.colorSafePalette(), shudder), MOVIE));
         }
         if (!VISUALS.strip(now)) {
             return;
@@ -203,6 +408,15 @@ public final class WarpClient {
         graphics.drawCenteredString(minecraft.font, headline, centreX, y, 0xFF000000 | colour);
         if (!detail.isEmpty()) {
             graphics.drawCenteredString(minecraft.font, detail, centreX, y + line + 2, 0xFFD8E8F0);
+        }
+        // Her sensors in transit: the speed and the distance going by, moving every frame.
+        java.util.Optional<String> sensors = VISUALS.sensors(System.nanoTime());
+        if (sensors.isPresent()) {
+            int sensorY = y + line * 2 + 14;
+            int sensorWidth = minecraft.font.width(sensors.get());
+            graphics.fill(centreX - sensorWidth / 2 - 8, sensorY - 3, centreX + sensorWidth / 2 + 8,
+                    sensorY + line + 2, 0xB8000A18);
+            graphics.drawCenteredString(minecraft.font, sensors.get(), centreX, sensorY, 0xFF000000 | CYAN);
         }
         int barY = y + line * 2 + 6;
         graphics.fill(left, barY, left + barWidth, barY + 3, 0xFF203040);

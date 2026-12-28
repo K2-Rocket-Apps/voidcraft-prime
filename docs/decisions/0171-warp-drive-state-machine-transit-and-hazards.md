@@ -60,7 +60,8 @@ READY, ENGAGING, TRANSIT, DROPPING_OUT, ARRIVING, COOLDOWN, RECOVERING, QUARANTI
 leg is a warp leg and starts here; coils fitted, intact and cool; the reactor producing, not overheated, cooling;
 power; navigation; ship condition and combat status; no blocker (an open hatch, a docked craft) and no match policy
 hold; in space, out of a gravity well, slow enough; the destination available; Engineering's (or the Captain's)
-confirmation; a full field. ALIGN is not a state: the bubble turns her onto the lane at the corridor move.
+confirmation; a full field. ALIGN is not a state: the bubble turns her onto the lane at the corridor move
+(since Amendment 7, the field turns her while it charges).
 
 ### D4. Orders are station commands
 
@@ -294,6 +295,29 @@ spin-up, a flash with a shock ring, and a red rim for turbulence or an emergency
 - A server watchdog kill shortly after an arrival was seen in several real-client captures before D2's preparation
   was narrowed and its release spread out; whether that removes it is for the live runs to show, and the pull request
   says what they found.
+
+## Amendment 7 (2026-12-27): she comes about while she charges, and the Movie's look
+
+- **The turn is flown, not cut.** The bubble used to turn her onto the lane at the corridor move, in one tick. Now the
+  warp field turns her while it charges (`WarpTurn`): a smooth curve with a lean, flown as a pure torque through the
+  ordinary force path, so it needs no thrusters and moves her crew as any turn does. ALIGN is still not a state: being
+  lined up (within a degree, and still) is one of the facts READY waits for (`WarpFacts.linedUp`). The heading is checked
+  again at ENGAGE, and an emergency warp turns hard inside its spin-up. The corridor move still sets the exact heading.
+- **The Helm is held while the field turns her** (`HelmSystem.holdHeadingForWarp`) and given back when the warp is called
+  off, once she has stopped turning. A hull that cannot be turned is not kept from going: one that has neither turned
+  nor been on her lane for 5 s is turned by the engine as she engages (`WarpTurnAnswer`).
+- **NOT_LINED_UP** is a new `Warp.Refusal`, last on the wire: the panel says she is still coming about, where a full
+  field used to read as a power fault.
+- **A rolled or pitched hull is brought level over the whole turn**, not thrown upright as it begins. An in-system jump
+  turns her onto the line from where she is, not from the middle of the body or system she is near.
+- **CANCEL** is a new `Warp.EventKind`, last on the wire: a spin-up called off is announced, so that watchers and crew see
+  it unwind instead of stopping dead. Client and server must both have it.
+- **ARRIVE and DROP_OUT are announced as she is sent**, not when she has settled, so the picture and the sound start with
+  her.
+- **The look** is the bridge demo Movie's, in shaders written for the warp ([`warp.md`](../warp.md)).
+  `-Dvoidcraft.warp.look=classic` keeps Amendment 6's.
+- Rejected: turning her with her own thrusters (slow or impossible for a damaged or heavy hull, and it would make the
+  charge depend on propulsion); a render-only turn (her crew would stand on a deck that is not where it is drawn).
 
 ## Evidence
 

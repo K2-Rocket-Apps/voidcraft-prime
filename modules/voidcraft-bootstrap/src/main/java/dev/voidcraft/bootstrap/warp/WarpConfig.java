@@ -27,10 +27,13 @@ import java.util.Properties;
  * @param secondsPerLightYear a standard coil's transit seconds a light-year
  * @param arrivalStandoffMetres how far short of the star an arrival is placed
  * @param arrivalSpeed her speed at drop-out, m/s
+ * @param halfTurnSeconds how long she takes to swing half round onto her lane while her field charges; less for a
+ *     smaller turn, and never longer than the charge
+ * @param turnBankDegrees the most she leans into that swing
  * @param origin where these values came from, for {@code /vcadmin warp status}
  */
 public record WarpConfig(boolean enabled, double secondsPerLightYear, double arrivalStandoffMetres,
-        double arrivalSpeed, String origin) {
+        double arrivalSpeed, double halfTurnSeconds, double turnBankDegrees, String origin) {
 
     /** The file's name under the config directory. */
     public static final String FILE = "voidcraft-warp.properties";
@@ -41,7 +44,7 @@ public record WarpConfig(boolean enabled, double secondsPerLightYear, double arr
 
     /** @return the defaults */
     public static WarpConfig defaults() {
-        return new WarpConfig(!switchedOff(), 30.0, 120_000.0, 120.0, "defaults");
+        return new WarpConfig(!switchedOff(), 30.0, 120_000.0, 120.0, 15.0, 10.0, "defaults");
     }
 
     /**
@@ -57,7 +60,7 @@ public record WarpConfig(boolean enabled, double secondsPerLightYear, double arr
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             properties.load(reader);
         } catch (IOException | IllegalArgumentException unreadable) {
-            return new WarpConfig(!switchedOff(), 30.0, 120_000.0, 120.0,
+            return new WarpConfig(!switchedOff(), 30.0, 120_000.0, 120.0, 15.0, 10.0,
                     FILE + " is unreadable (" + unreadable.getMessage() + "); defaults kept");
         }
         boolean enabled = !"false".equalsIgnoreCase(properties.getProperty("enabled", "true").trim())
@@ -65,7 +68,10 @@ public record WarpConfig(boolean enabled, double secondsPerLightYear, double arr
         double seconds = bounded(properties, "seconds_per_light_year", 30.0, 1.0, 600.0);
         double standoff = bounded(properties, "arrival_standoff_metres", 120_000.0, 20_000.0, 1_000_000.0);
         double speed = bounded(properties, "arrival_speed", 120.0, 0.0, 400.0);
-        return new WarpConfig(enabled, seconds, standoff, speed, FILE + (switchedOff() ? " (and -Dvoidcraft.warp=off)"
+        double halfTurn = bounded(properties, "half_turn_seconds", 15.0, 4.0, 60.0);
+        double bank = bounded(properties, "turn_bank_degrees", 10.0, 0.0, 25.0);
+        return new WarpConfig(enabled, seconds, standoff, speed, halfTurn, bank, FILE
+                + (switchedOff() ? " (and -Dvoidcraft.warp=off)"
                 : ""));
     }
 

@@ -134,7 +134,12 @@ public final class Warp {
          * ADR-0171 Amendment 5: an emergency warp needs at least one working coil; the coils she has are all damaged
          * or not operating. Appended, so no refusal's wire number moves.
          */
-        NO_FUNCTIONAL_COIL("no warp coil is working", "repair at least one warp coil");
+        NO_FUNCTIONAL_COIL("no warp coil is working", "repair at least one warp coil"),
+        /**
+         * ADR-0171 Amendment 7: her field is full or filling, and it is still turning her onto her lane. Appended, so
+         * no refusal's wire number moves.
+         */
+        NOT_LINED_UP("she is still coming about onto her lane", "wait for her bow");
 
         /**
          * ADR-0171 Amendment 5's classification of every restriction: whether an emergency warp overrides it. An
@@ -155,7 +160,8 @@ public final class Warp {
                         NOT_AT_LEG_START, NO_DRIVE, COIL_OVERHEATED, CORE_OFFLINE, INSUFFICIENT_POWER,
                         NAVIGATION_LOST, DESTROYED, DESTINATION_UNAVAILABLE, BLOCKED, POLICY, TOO_FAST,
                         IN_GRAVITY_WELL, NOT_IN_SPACE, NOT_CHARGED, BUBBLE_FULL, BUSY, NOTHING_TO_ABORT,
-                        NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL -> false;
+                        NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL,
+                        NOT_LINED_UP -> false;
             };
         }
 
@@ -233,11 +239,13 @@ public final class Warp {
      *     {@link Refusal#NONE} when one is physically possible; never an {@link Refusal#overridable() overridable} one
      * @param overridden the procedural restrictions failing now that an emergency warp overrides (or would), at most
      *     {@link #MAX_OVERRIDES}, each {@link Refusal#overridable() overridable}
+     * @param legMetres the length of the leg she is on, metres, 0 when no leg is in hand: with the progress and the
+     *     eta it is what her sensors read as the speed and the distance going by in transit
      */
     public record Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
             String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
             boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
-            int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden) {
+            int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden, double legMetres) {
 
         /** The longest system name sent. */
         public static final int MAX_NAME = 40;
@@ -267,9 +275,20 @@ public final class Warp {
                     || Math.abs(headingX) > 1.01f || Math.abs(headingZ) > 1.01f
                     || coils < 0 || coils > MAX_COILS || functionalCoils < 0 || functionalCoils > coils
                     || emergencyBlock.overridable() || overridden.size() > MAX_OVERRIDES
-                    || overridden.stream().anyMatch(r -> !r.overridable())) {
+                    || overridden.stream().anyMatch(r -> !r.overridable())
+                    || !Double.isFinite(legMetres) || legMetres < 0) {
                 throw new IllegalArgumentException("invalid warp progress");
             }
+        }
+
+        /** The record without the leg's length (wire versions 1 and 2): her sensors then read no speed. */
+        public Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
+                String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
+                boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
+                int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden) {
+            this(request, state, refusal, dropCause, fromName, toName, chargePermille, coilHeatPermille,
+                    progressPermille, etaTicks, confirmed, headingX, headingZ, checks, emergency, coils,
+                    functionalCoils, emergencyBlock, overridden, 0);
         }
 
         /** The record as it was before ADR-0171 Amendment 5: no emergency, no coil counts, nothing overridden. */
@@ -325,6 +344,16 @@ public final class Warp {
         /** A ship dropped out of warp early. */
         DROP_OUT,
         /** Issue #43's hazards: the field shook in transit; told to her own crew only, for the tunnel's shudder. */
-        TURBULENCE
+        TURBULENCE,
+        /**
+         * A ship began her spin-up (the Movie's normal warp: her bubble forms and the strings gather before she goes),
+         * told to those outside her so they see it coming.
+         */
+        ENGAGE,
+        /**
+         * A spin-up those outside were told of came to nothing: her bow is let down and she stays. New kinds go last,
+         * so the kinds before them keep their numbers on the wire.
+         */
+        CANCEL
     }
 }

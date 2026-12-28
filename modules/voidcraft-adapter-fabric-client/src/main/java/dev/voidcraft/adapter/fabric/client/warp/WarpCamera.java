@@ -1,0 +1,362 @@
+package dev.voidcraft.adapter.fabric.client.warp;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
+import dev.voidcraft.client.helm.ChaseCamera;
+import dev.voidcraft.client.warp.WarpMotion;
+import dev.voidcraft.client.warp.WarpShots;
+import dev.voidcraft.client.warp.WarpVisuals;
+import dev.voidcraft.model.warp.Warp;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * The Warp camera: a key aboard a ship going to warp puts the view outside her, on the bridge demo Movie's own camera
+ * direction ({@link WarpShots}), to watch her come about, go, travel and arrive; left and right hold one angle instead.
+ * It is this client's camera and nothing else: the player stands where they stood, and a hit, stepping off her, or the
+ * end of the trip brings them back to their own eyes.
+ *
+ * <p>From it her own hull is drawn as a watcher sees one: stretching and gone at the snap, swaying in her bubble under
+ * way, caught by the net as she comes in ({@link MovieOutside}); a render-only motion, as every other ship's is.
+ */
+public final class WarpCamera {
+
+    /** The sky from outside: warp space from this long after the snap until this long before the drop-out, seconds. */
+    static final double SPACE_AFTER = 2.0;
+    static final double SPACE_BEFORE = 0.8;
+    /** The Movie's camera from outside, degrees high. */
+    private static final double FOV = 46;
+    /** How long her ship may be unknown (she has just been moved thousands of metres) before the view goes back. */
+    private static final int LOST_TICKS = 60;
+    /** How long her ship may be unknown (she has just been moved thousands of metres) before the view goes back. */
+    private static final long GAP_NANOS = 400_000_000L;
+
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("voidcraft/warp-client");
+    private static KeyMapping toggle;
+    private static boolean on;
+    private static WarpShots.Angle angle = WarpShots.Angle.MOVIE;
+    private static long since;
+    private static long snapAt;
+    private static long endAt;
+    private static int lost;
+    private static int health;
+    private static boolean leftDown;
+    private static boolean rightDown;
+    /** Which way was ahead when the view opened, so that she is seen to turn in front of a camera that does not. */
+    private static WarpHull opened;
+    private static long ship = -1;
+    /** Her hull as it was last known, and when. */
+    private static WarpHull known;
+    private static long knownAt;
+
+    private WarpCamera() {
+    }
+
+    static void register() {
+        toggle = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.voidcraft.warp_camera",
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_EQUAL, "key.categories.voidcraft"));
+        ClientTickEvents.END_CLIENT_TICK.register(WarpCamera::tick);
+    }
+
+    /** @return whether the view is outside her now */
+    public static boolean on() {
+        return on;
+    }
+
+    /** @return whether a key press is the Warp camera's, for a screen that takes the keys */
+    static boolean isToggle(int keyCode, int scanCode) {
+        return toggle != null && toggle.matches(keyCode, scanCode);
+    }
+
+    /** Opens the view, or closes it; says why when there is nothing to watch. */
+    static void toggle() {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null) {
+            return;
+        }
+        if (on) {
+            off();
+            return;
+        }
+        Optional<WarpHull> hull = hull(client);
+        LOGGER.info("WARP-CAMERA asked for: state={} hull={}", WarpClient.visuals().current().state(),
+                hull.isPresent());
+        if (hull.isEmpty() || !watchable(WarpClient.visuals().current().state())) {
+            client.player.displayClientMessage(Component.translatable("voidcraft.warp_camera.nothing")
+                    .withStyle(ChatFormatting.GRAY), true);
+            return;
+        }
+        long now = System.nanoTime();
+        on = true;
+        since = now;
+        endAt = 0;
+        lost = 0;
+        health = (int) Math.ceil(client.player.getHealth());
+        opened = hull.get();
+        double k = WarpClient.visuals().snapClock(now);
+        snapAt = WarpClient.visuals().current().state() == Warp.State.TRANSIT ? now - (long) (Math.max(SPACE_AFTER,
+                Double.isNaN(k) ? SPACE_AFTER : k) * 1e9) : 0;
+        if (client.screen instanceof WarpPanelScreen) {
+            client.setScreen(null);
+        }
+    }
+
+    static void off() {
+        on = false;
+        known = null;
+        opened = null;
+        ship = -1;
+    }
+
+    private static boolean watchable(Warp.State state) {
+        return state == Warp.State.VALIDATING || state == Warp.State.CHARGING || state == Warp.State.READY
+                || state == Warp.State.ENGAGING || state == Warp.State.TRANSIT;
+    }
+
+    private static void tick(Minecraft client) {
+        while (toggle.consumeClick()) {
+            toggle();
+        }
+        if (!on) {
+            return;
+        }
+        if (client.player == null || client.level == null) {
+            off();
+            return;
+        }
+        long now = System.nanoTime();
+        int hearts = (int) Math.ceil(client.player.getHealth());
+        lost = WarpHold.aboard(client.player).isPresent() ? 0 : lost + 1;
+        Warp.State state = WarpClient.visuals().current().state();
+        if (state == Warp.State.TRANSIT && snapAt == 0) {
+            snapAt = now;
+        }
+        if (watchable(state)) {
+            endAt = 0;
+        } else if (endAt == 0) {
+            endAt = now;
+        }
+        double watch = snapAt == 0 ? 1.0 : WarpShots.ARRIVAL_WATCHED;
+        if (hearts < health || !client.player.isAlive() || lost > LOST_TICKS
+                || endAt != 0 && now - endAt > watch * 1e9) {
+            LOGGER.info("WARP-CAMERA closed: state={} off={} hearts={} of {}", state, lost, hearts, health);
+            off();
+            return;
+        }
+        health = hearts;
+        long window = client.getWindow().getWindow();
+        boolean left = client.screen == null && InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT);
+        boolean right = client.screen == null && InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT);
+        if (left && !leftDown || right && !rightDown) {
+            angle = angle.next(right && !rightDown ? 1 : -1);
+        }
+        leftDown = left;
+        rightDown = right;
+        Optional<Long> id = WarpHold.aboard(client.player);
+        if (id.isPresent() && moves(now) && !(ship == id.get() && VsWarpRenderMotion.moving(ship))) {
+            long mine = id.get();
+            if (VsWarpRenderMotion.start(client.level, mine, new Own(mine))) {
+                ship = mine;
+            }
+        }
+    }
+
+    /** Her own hull's motion while she is watched from outside: over as soon as she is not. */
+    private record Own(long id) implements VsWarpRenderMotion.Motion {
+        @Override
+        public double[] at(long nanos) {
+            if (!on || !moves(nanos)) {
+                return null;
+            }
+            Optional<WarpHull> hull = WarpHull.of(Minecraft.getInstance().level, id, true);
+            return hull.map(h -> MovieOutside.drawn(h, pose(nanos), nanos / 1e9, sway(nanos), transit(nanos),
+                    AccessibilityHolder.get().motionReduced())).orElse(null);
+        }
+
+        @Override
+        public boolean holdsThroughJump() {
+            // The camera goes with her into the corridor, so there is nowhere to hold her.
+            return false;
+        }
+    }
+
+    /** @return whether she is drawn moved from where she is: from the spin-up until her bubble has gone */
+    static boolean moves(long now) {
+        WarpVisuals v = WarpClient.visuals();
+        return v.underWay(now);
+    }
+
+    /** @return seconds from the snap, NaN before the spin-up and once under way */
+    static double going(long now) {
+        double k = WarpClient.visuals().snapClock(now);
+        return transit(now) || Double.isNaN(k) ? Double.NaN : k;
+    }
+
+    /** @return seconds from the drop-out, negative while she comes in, NaN when she is not arriving */
+    static double coming(long now) {
+        WarpVisuals v = WarpClient.visuals();
+        double left = v.secondsToDropOut(now);
+        if (!Double.isNaN(left)) {
+            return left <= SPACE_BEFORE && Double.isNaN(goingInTransit(now)) ? -left : Double.NaN;
+        }
+        double q = v.catchClock(now);
+        return q >= 0 ? q : Double.NaN;
+    }
+
+    private static double goingInTransit(long now) {
+        double k = WarpClient.visuals().snapClock(now);
+        return k < SPACE_AFTER ? k : Double.NaN;
+    }
+
+    /** @return whether she is in warp space as seen from outside: past her going, before her coming */
+    static boolean transit(long now) {
+        WarpVisuals v = WarpClient.visuals();
+        return v.current().state() == Warp.State.TRANSIT && Double.isNaN(goingInTransit(now))
+                && !(v.secondsToDropOut(now) <= SPACE_BEFORE);
+    }
+
+    /** @return how she is drawn now, from outside */
+    static WarpMotion.Pose pose(long now) {
+        boolean calm = AccessibilityHolder.get().motionReduced();
+        double k = going(now);
+        if (!Double.isNaN(k)) {
+            return WarpMotion.departure(k, now / 1e9, calm);
+        }
+        double q = coming(now);
+        if (!Double.isNaN(q)) {
+            return WarpMotion.arrival(q, calm);
+        }
+        return transit(now) ? WarpMotion.underWay(gone(now) - SPACE_AFTER, calm) : WarpMotion.Pose.REST;
+    }
+
+    /** @return how much of her sway she has now, 0 to 1 */
+    static double sway(long now) {
+        double k = going(now);
+        double q = coming(now);
+        return !Double.isNaN(k) ? WarpMotion.departureSway(k) : !Double.isNaN(q) ? WarpMotion.arrivalSway(q)
+                : transit(now) ? 1 : 0;
+    }
+
+    /** @return seconds since the snap */
+    private static double gone(long now) {
+        return snapAt == 0 ? 0 : (now - snapAt) / 1e9;
+    }
+
+    private static Optional<WarpHull> hull(Minecraft client) {
+        if (client.player == null || client.level == null) {
+            return Optional.empty();
+        }
+        // Where she really is while she is drawn moved; as she is drawn otherwise, so that she turns smoothly.
+        Optional<WarpHull> hull = WarpHold.aboard(client.player).flatMap(id -> WarpHull.of(client.level, id,
+                VsWarpRenderMotion.moving(id)));
+        long now = System.nanoTime();
+        if (hull.isPresent()) {
+            known = hull.get();
+            knownAt = now;
+            return hull;
+        }
+        // For a frame or two as the jump moves her this client has her nowhere: the view stays on her as she was, or it
+        // would blink to the player's own eyes.
+        return on && known != null && now - knownAt < GAP_NANOS ? Optional.of(known) : Optional.empty();
+    }
+
+    /** @return her own hull at rest while she is watched from outside */
+    static Optional<WarpHull> watched() {
+        return on ? hull(Minecraft.getInstance()) : Optional.empty();
+    }
+
+    /** @return this frame's camera, when the view is on */
+    public static Optional<ChaseCamera.Pose> camera() {
+        if (!on) {
+            return Optional.empty();
+        }
+        Optional<WarpHull> hull = hull(Minecraft.getInstance());
+        if (hull.isEmpty()) {
+            return Optional.empty();
+        }
+        long now = System.nanoTime();
+        WarpHull h = hull.get();
+        double la = h.length();
+        double k = going(now);
+        double q = coming(now);
+        WarpShots.Shot shot;
+        if (angle != WarpShots.Angle.MOVIE) {
+            shot = WarpShots.held(angle, la);
+        } else if (!Double.isNaN(k)) {
+            shot = WarpShots.leaving(k, la);
+        } else if (!Double.isNaN(q)) {
+            shot = WarpShots.arriving(q, la);
+        } else if (transit(now)) {
+            double left = WarpClient.visuals().secondsToDropOut(now);
+            shot = WarpShots.underWay(gone(now), Double.isNaN(left) ? 30 : left, WarpMotion.sway(now / 1e9, true), la);
+        } else if (snapAt != 0) {
+            shot = WarpShots.arriving(endAt == 0 ? 0 : (now - endAt) / 1e9, la);
+        } else {
+            shot = WarpShots.charging((now - since) / 1e9, la);
+        }
+        // While she comes about the camera keeps the way it opened, and goes only where she goes.
+        WarpHull axes = snapAt == 0 && Double.isNaN(k) && opened != null ? opened : h;
+        double[] eye = place(h, axes, shot.eye());
+        double[] at = place(h, axes, shot.at());
+        double dx = at[0] - eye[0];
+        double dy = at[1] - eye[1];
+        double dz = at[2] - eye[2];
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.toDegrees(-Math.atan2(dy, Math.hypot(dx, dz)));
+        boolean calm = AccessibilityHolder.get().motionReduced();
+        return Optional.of(new ChaseCamera.Pose(eye[0], eye[1], eye[2], yaw, pitch,
+                Math.sqrt(dx * dx + dy * dy + dz * dz), calm ? 0 : (float) Math.toDegrees(shot.roll())));
+    }
+
+    private static double[] place(WarpHull middle, WarpHull axes, double[] v) {
+        double[] out = middle.centre().clone();
+        for (int a = 0; a < 3; a++) {
+            out[a] += axes.right()[a] * v[0] + axes.up()[a] * v[1] + axes.bow()[a] * v[2];
+        }
+        return out;
+    }
+
+    /** @return the field of view the world is drawn with: the Movie's while the view is outside */
+    public static double fov(double own) {
+        return on ? FOV : own;
+    }
+
+    /**
+     * Whether an entity is left out of the picture: the crew stay where they stand while her hull is drawn shooting
+     * away and swaying, so from outside they would hang in space beside her.
+     *
+     * @param entity the entity
+     * @return whether not to draw it
+     */
+    public static boolean hides(Entity entity) {
+        if (!on || !moves(System.nanoTime())) {
+            return false;
+        }
+        Optional<WarpHull> hull = hull(Minecraft.getInstance());
+        if (hull.isEmpty()) {
+            return false;
+        }
+        double[] d = hull.get().at(new Vec3(entity.getX(), entity.getY(), entity.getZ()), 0, 0, 0);
+        double reach = hull.get().length() * 0.75;
+        return d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < reach * reach;
+    }
+
+    /** The keys, small at the foot of the picture, for as long as it takes to read them. */
+    static void hint(GuiGraphics graphics, Minecraft client, int width, int height) {
+        if (!on || System.nanoTime() - since > 8_000_000_000L) {
+            return;
+        }
+        Component text = Component.translatable("voidcraft.warp_camera.hint", toggle.getTranslatedKeyMessage());
+        graphics.drawCenteredString(client.font, text, width / 2, height - 24, 0xFFD8E8F0);
+    }
+}

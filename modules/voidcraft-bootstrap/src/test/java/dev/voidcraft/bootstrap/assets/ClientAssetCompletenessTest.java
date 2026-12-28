@@ -131,7 +131,11 @@ final class ClientAssetCompletenessTest {
     // venting, hull breach, explosions aboard, decompression, ship ambience loops, doors, the airlock, reactor start
     // and stop, the Nullstar in flight, phaser and beam classes), about 590 KiB. The ambience loops are several
     // seconds each because a short loop is heard repeating.
-    private static final long MAX_TOTAL_SOUND_BYTES = 1536 * 1024;
+    // The warp proof of concept raised it to 2208 KiB: the bridge demo Movie's warp sound in five pieces (about
+    // 716 KiB, scripts/warp-sound/render.mjs), rendered through the Movie's own mixing desk at 48 kHz. The owner asked
+    // for them at full quality (libvorbis quality 10) rather than squeezed to fit, for now, so the budget grew to
+    // hold them.
+    private static final long MAX_TOTAL_SOUND_BYTES = 2208 * 1024;
 
     private static final int TICKS_PER_SECOND = 20;
 

@@ -303,7 +303,8 @@ public final class WarpMachine {
             Refusal why = switch (record.state()) {
                 case IDLE -> Refusal.NO_ROUTE;
                 case COOLDOWN -> Refusal.COOLDOWN;
-                case VALIDATING, CHARGING -> Refusal.NOT_CHARGED;
+                case VALIDATING, CHARGING -> full(record, facts) && !facts.linedUp() ? Refusal.NOT_LINED_UP
+                        : Refusal.NOT_CHARGED;
                 default -> Refusal.BUSY;
             };
             return refuse(record, why);
@@ -471,7 +472,9 @@ public final class WarpMachine {
             b.lowPower = 0;
         }
         if (b.charge >= required) {
-            if (b.state != State.READY) {
+            // A full field waits for her bow: an ordinary warp is READY once she points down her lane. An emergency
+            // warp is not held for it; she is swung hard onto it as she engages.
+            if (b.state != State.READY && (emergency || facts.linedUp())) {
                 b.to(State.READY, tick);
                 effects.add(new WarpEffect.Alert(emergency ? "Emergency warp field charged. The Helm may engage."
                         : "Warp field charged. Awaiting Engineering's confirmation."));
@@ -693,18 +696,28 @@ public final class WarpMachine {
         checks.add(new Check(Refusal.NO_DRIVE, facts.drive().coils() > 0 && facts.drive().damaged() == 0));
         checks.add(new Check(Refusal.CORE_OFFLINE, facts.core().producing() && !facts.core().overheated()
                 && !facts.core().coolingFailed()));
+        // A full field that waits for her bow asks for its sustain load alone.
+        boolean full = full(record, facts);
         checks.add(new Check(Refusal.INSUFFICIENT_POWER, !record.state().busy() || record.state() == State.READY
-                || facts.drive().servedWatts() >= tuning.lowPowerFraction() * facts.drive().chargeWatts()));
+                || facts.drive().servedWatts() >= tuning.lowPowerFraction()
+                        * (full ? facts.drive().sustainWatts() : facts.drive().chargeWatts())));
         checks.add(new Check(Refusal.COIL_OVERHEATED, record.heatMicro() < WarpRecord.HEAT_LIMIT));
         checks.add(new Check(Refusal.NAVIGATION_LOST, facts.navigationOk()));
         checks.add(new Check(Refusal.UNSAFE_CONDITION, !facts.critical() && !facts.destroyed()));
         checks.add(new Check(Refusal.BLOCKED, facts.blockers().isEmpty() && !facts.policyHold()));
         checks.add(new Check(Refusal.IN_GRAVITY_WELL, facts.inSpace() && !facts.inGravityWell()));
         checks.add(new Check(Refusal.DESTINATION_UNAVAILABLE, facts.destinationAvailable()));
-        checks.add(new Check(Refusal.NOT_CHARGED, record.state() == State.READY));
+        checks.add(new Check(Refusal.NOT_CHARGED, record.state() == State.READY || full));
+        checks.add(new Check(Refusal.NOT_LINED_UP, record.state() == State.READY || facts.linedUp()));
         checks.add(new Check(Refusal.TOO_FAST, facts.speedMetresPerSecond() <= tuning.maxEngageSpeed()));
         checks.add(new Check(Refusal.NOT_CONFIRMED, record.confirmed()));
         return checks;
+    }
+
+    /** Whether a drive that is charging has all the field her leg takes. */
+    private static boolean full(WarpRecord record, WarpFacts facts) {
+        return record.state() == State.CHARGING
+                && record.chargeWattTicks() >= Math.max(1, facts.drive().requiredWattTicks());
     }
 
     /**

@@ -31,18 +31,23 @@ import java.util.Objects;
  * authorised, her coils and her working coils, what still blocks an emergency warp and what it overrides). Version 1
  * records are still read, as a drive with no override and nothing to report about it; the event record is unchanged
  * and stays version 1.</p>
+ *
+ * <p>Version 3 appends the leg's length in metres, so her sensors can read the speed and the distance going by in
+ * transit. Versions 1 and 2 are still read, with no length (no speed is shown).</p>
  */
 public final class WarpCodec {
 
     /** The wire version the event record carries, and the crew record carried before ADR-0171 Amendment 5. */
     public static final int VERSION = 1;
-    /** The wire version the crew record carries (ADR-0171 Amendment 5). */
-    public static final int STATE_VERSION = 2;
+    /** The wire version the crew record carried for ADR-0171 Amendment 5, still read. */
+    public static final int STATE_V2 = 2;
+    /** The wire version the crew record carries: version 2's, then the leg's length for her sensors. */
+    public static final int STATE_VERSION = 3;
     /** The largest version 1 crew record: version, request, five enums, two names, counters, the eta and checks. */
     public static final int MAX_STATE_V1_BYTES = 1 + 8 + 5 + 2 * (2 + 3 * Progress.MAX_NAME) + 4 * 2 + 8 + 2 * 4 + 1
             + 2 * Progress.MAX_CHECKS;
     /** The largest crew record: version 1's, then the override flag, two coil counts, the block and the overrides. */
-    public static final int MAX_STATE_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES;
+    public static final int MAX_STATE_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES + 8;
     /** The event record: version, kind, three doubles, three floats. */
     public static final int EVENT_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
 
@@ -81,6 +86,7 @@ public final class WarpCodec {
             for (Refusal overridden : progress.overridden()) {
                 out.writeByte(overridden.ordinal());
             }
+            out.writeDouble(progress.legMetres());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -103,7 +109,7 @@ public final class WarpCodec {
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             int version = in.readUnsignedByte();
-            if (version != VERSION && version != STATE_VERSION) {
+            if (version != VERSION && version != STATE_V2 && version != STATE_VERSION) {
                 throw new IllegalArgumentException("unsupported warp progress version");
             }
             if (version == VERSION && bytes.length > MAX_STATE_V1_BYTES) {
@@ -135,7 +141,7 @@ public final class WarpCodec {
             int functional = 0;
             Refusal block = Refusal.NONE;
             List<Refusal> overridden = new ArrayList<>();
-            if (version == STATE_VERSION) {
+            if (version >= STATE_V2) {
                 emergency = in.readBoolean();
                 coils = in.readUnsignedShort();
                 functional = in.readUnsignedShort();
@@ -148,11 +154,12 @@ public final class WarpCodec {
                     overridden.add(of(Refusal.values(), in.readUnsignedByte()));
                 }
             }
+            double legMetres = version == STATE_VERSION ? in.readDouble() : 0;
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp progress bytes");
             }
             return new Progress(request, state, refusal, cause, from, to, charge, heat, progress, eta, confirmed,
-                    headingX, headingZ, checks, emergency, coils, functional, block, overridden);
+                    headingX, headingZ, checks, emergency, coils, functional, block, overridden, legMetres);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp progress", truncated);
         }

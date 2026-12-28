@@ -26,11 +26,15 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
    planet more than 50 km beyond its approach is an in-system jump (`system warp`); one nearer is flown. Look at a star or planet in the sky and press **Sight** (Right Shift by default)
    to sight it: the star map opens on it.
 2. **ARM** (the Helm). The drive checks her systems and starts charging the field from her coils. The coils glow up as
-   it fills.
+   it fills. While it fills, the warp field **turns her onto her lane**, leaning into the turn, whether or not her
+   thrusters could: a half turn takes about 15 s, a smaller one less, and a short charge turns her faster. The Helm
+   cannot steer while the field holds her heading; aborting stops the turn and gives her back. The field is not READY
+   until she points down her lane and is still.
 3. **CONFIRM** (Engineering, or the Captain). The Helm confirms only when nobody is at Engineering or the Captain's
    console.
 4. **ENGAGE** (the Helm), once the field is full and she is slow enough (40 m/s), in open space, out of a gravity
-   well and not cloaked (a cloaked ship cannot go to warp, and a ship in warp cannot raise her cloak). A 3 s spin-up, then the bubble forms and she is in subspace.
+   well and not cloaked (a cloaked ship cannot go to warp, and a ship in warp cannot raise her cloak). A 3 s spin-up, then the bubble
+   closes and she is in subspace. A spin-up can still be called off: the strings slacken and her bubble opens.
 5. **Transit.** The tunnel is on every window and the viewscreen; the HUD strip and the warp panel show the lane, the
    run and the ETA. Weapons, flight, tractors and transporters are off while in warp.
 6. **Arrival.** A jump to a planet drops out on its predicted track ahead of it (it moves faster than she can hold
@@ -46,6 +50,10 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
    default). With anyone aboard she drops out at
    rest, so her crew stay on her deck; an empty hull coasts down the lane at 120 m/s (40 m/s after an emergency
    drop-out). The coils cool down before the next warp.
+
+**Watching her go.** Anyone aboard can press **=** (Controls, Voidcraft, *Warp camera*) from the start of the charge to
+the end of the trip to see their own ship from outside: left and right change the angle, = comes back. A hit, leaving
+the ship or the end of the trip brings the view back by itself.
 
 Every order is a key on the **warp panel** (WARP on the Helm's NAV page, WARP on Engineering, W on the Captain's
 console) or `/warp <order>` typed at that console. Each refusal says what is wrong and how to fix it; the panel lists
@@ -125,6 +133,93 @@ her charts). A transit meets at most 8, at points fixed by the transit, and each
 `-Dvoidcraft.warp=off` turns the drive off. State is saved in `<world>/voidcraft/warp/warp.dat`; a file the server
 cannot read is set aside and warp is held off for that run. Client switches: `-Dvoidcraft.warp.visuals=off`,
 `-Dvoidcraft.warp.tunnel=off`. Developer commands are in [`dev-commands.md`](dev-commands.md) ("Warp").
+
+## The Movie's look (warp proof of concept)
+
+The warp is drawn as the normal warp of the Voidcraft bridge demo's Movie, every moment timed from the server's records.
+It has its own per-pixel shaders, written only for the warp and ported from the Movie's GLSL. They live in
+`assets/voidcraft/shaders/core/warp_*`. `warp_wall` is the bubble wall, `warp_sky` is warp space, `warp_net` draws the
+strings, `warp_line` and `warp_dot` draw the trails and lights, and `warp_post` is the glow pass. `WarpShaders` loads
+them and `WarpGpu` draws with them. Everything is added as light, blended `ONE, ONE_MINUS_SRC_COLOR` as the Movie blends
+it. The warp's light is drawn into a layer of its own, depth-tested against the world. The glow pass blooms that layer
+alone, at a quarter and a sixteenth of the screen's size, and adds it to the picture; the world is never bloomed. A
+shader that fails to compile, or fails when drawn, is dropped until the next resource reload, and the earlier CPU look
+(`MovieWarp`) draws its part instead. `-Dvoidcraft.warp.shaders=off` and `-Dvoidcraft.warp.bloom=off` turn the shaders or
+the glow off. `-Dvoidcraft.warp.look=classic` brings back the corridor tunnel.
+
+The clocks are the Movie's. The snap is the end of the 3 s spin-up (`k = 0`). The drop-out is `q = 0`. One of her
+lengths, `La`, is her biggest measure: her length, 1.3 times her breadth, or 1.7 times her height. Her bubble's radii
+are half her size on each axis plus a fifth of her length (`WarpMotion`). The ship's model `+z` is her bow.
+
+Two passes work on the finished picture instead of adding light (`WarpLight`): `warp_hull` lights a warping hull, or the
+room about her crew, from the picture and its depth, and `warp_lens` pulls the picture toward the jump. Space draws a
+block with no lamp near it at about half its own colour, so `warp_hull` takes that back out first. Her lamp blocks are
+looked up and drawn as flat bright panes (`WarpWindows`). Under a shader pack neither pass runs, and Fast graphics
+leaves out the lens.
+
+### Her crew, on the bridge, elsewhere aboard, or on the hull
+
+Her turn onto the lane is real, so her crew see the sky go round. The jump itself is in the sky, in the shake, and in
+the light in the room.
+
+- **Warp space** fills the whole sky, drawn by the sky pass in her travel frame. Every window shows it, and so does the
+  bridge's forward viewscreen, because its nested pass draws the same sky. The sky cuts to it 50 ms after the snap,
+  inside the flash, and cuts back at the drop-out, as in the Movie.
+- **The bow.** Through the spin-up, strings gather round her own hull, scaled to her, and are pulled tight forward like a
+  drawn bow. At the snap they whip, and a pulse runs off ahead.
+- **The net.** As she drops out, a net spread ahead of her bow catches her, bulges, springs back and settles.
+- **Her bubble from inside**, an amber wall that sweeps on from the bow to the stern through the spin-up.
+- **The room.** The light of the windows falls on the room, with a flash at the snap and at the drop-out. The view sways
+  under warp and kicks at the snap and the catch (`WarpClient.applyShake`).
+- **The jump moves her crew and her on one server tick, but the two reach the client some frames apart.** `WarpHold`
+  keeps the view in her room until they agree again, and keeps a viewscreen that had its picture from blinking to "no
+  power" while her power is solved afresh.
+
+### Anyone outside her, from any side, near or up to 16 km off
+
+These players are not aboard. They see her from the server's events alone (`WarpSightings`). Her hull itself moves, as
+a render-only offset of her Valkyrien Skies render transform (`VsWarpRenderMotion`, the API's own
+`ClientShip.setTransformProvider`). Her physics, collision and tick transform are never touched. The offset is applied
+along her own axes, so it reads the same from every side.
+
+Valkyrien Skies sends a hull only to players within its own ship load distance (128 m by default). Farther off, a
+watcher sees the strings, the bubble, the trail and the flash, but not her blocks.
+
+- **Spin-up** (ENGAGE, 3 s before the snap). Her amber bubble sweeps on over her from the bow to the stern. The strings
+  gather round her bow and tighten. Her engines brighten. For the last 1.3 s she crouches back, shaking.
+- **Called off** (CANCEL). The strings slacken and the bubble opens again, twice as fast as they came.
+- **Snap.** She stretches along her bow, shoots off and is gone in 0.3 s. The motion keeps drawing her where she was
+  until then, although the server has moved her. The strings whip and are flung off ahead, a trail runs down her lane,
+  and a flash bursts far off where she went. A DEPART with no spin-up seen (a watcher who came into range late) plays
+  from the snap.
+- **Arrival** (ARRIVE, or DROP_OUT in red), sent as the server moves her. It waits up to 1.5 s for her hull to stream
+  in, then plays from when she is seen: she comes in down her lane, and the net catches her and throws her on and back.
+- Reduced motion: she never shakes, sways, stretches or bounces, and the picture is not pulled. Reduced flash dims the
+  flashes.
+
+A ship that is itself in warp sees nothing of anyone else's warp. Every ship in transit is in a corridor slot of her
+own, far from everyone, and events go only to players within 16 km.
+
+### Settings
+
+| File | Key | Default | What it does |
+|---|---|---|---|
+| `config/voidcraft-warp-look.properties` (each player's own) | `sway` | 1 | how much she drifts and rolls under warp |
+| | `shake` | 1 | how hard the view shakes at the jump and the drop-out |
+| | `pull` | 1 | how hard the picture is drawn in at the jump |
+| `config/voidcraft-warp.properties` (the server's) | `half_turn_seconds` | 15 | how long a half turn onto her lane takes, 4 to 60 |
+| | `turn_bank_degrees` | 10 | the most she leans into it, 0 to 25 |
+
+The first three are shares of the Movie's own strength: 0 is none, 3 the most. They are read when the game starts.
+
+### Seeing it
+
+- `/voidcraftdev scenario warp` builds the Endeavour in space, puts you on her bridge and charges her. Press ENGAGE when
+  she is ready. `/voidcraftdev scenario warp watch` puts you outside her instead, and she goes by herself.
+  `/voidcraftdev scenario stop` puts you back.
+- `python scripts/warp-poc.py` boots a local server and a client and does the same. `--film DIR` films a jump from the
+  bridge, the hull, four sides of her leaving, her turn and her arrival, with ffmpeg; the frames come from the game
+  itself (`WarpFilm`), so nothing else on the screen is in them.
 
 ## Checking it live
 

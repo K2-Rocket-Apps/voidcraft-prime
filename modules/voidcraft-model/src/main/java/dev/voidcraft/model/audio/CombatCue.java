@@ -323,6 +323,21 @@ public enum CombatCue {
     /** Issue #43: subspace transit, a loop the crew hear for the whole transit (WarpAudioClient). */
     WARP_TRANSIT("combat.warp_transit", true),
 
+    /** The warp proof of concept: the bridge demo Movie's spin-up and snap, rendered from its own synth. */
+    WARP_MOVIE_ENGAGE("combat.warp_movie_engage", false),
+
+    /** The Movie's sound under warp, a loop the crew hear for the transit. */
+    WARP_MOVIE_TRANSIT("combat.warp_movie_transit", true),
+
+    /** The Movie's drop-out: the rise, the net catching her and the calm after. */
+    WARP_MOVIE_DROP_OUT("combat.warp_movie_drop_out", false),
+
+    /** The Movie's departure, heard outside at the hull. */
+    WARP_MOVIE_DEPART("combat.warp_movie_depart", false),
+
+    /** The Movie's arrival, heard outside at the hull. */
+    WARP_MOVIE_ARRIVE("combat.warp_movie_arrive", false),
+
     /** Issue #684: a light collision or a contact that damaged nothing: a dull knock through plating. */
     COLLISION_BUMP("combat.collision_bump", false),
 

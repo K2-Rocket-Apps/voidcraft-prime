@@ -64,8 +64,8 @@ class WarpCodecTest {
     void aVersionOneRecordStillReadsAsADriveWithNoOverride() {
         Warp.Progress plain = fullest();
         byte[] v2 = codec.encode(plain);
-        // Version 1 is version 2 without its appended override: flag, two coil counts, block, an empty list.
-        byte[] v1 = Arrays.copyOf(v2, v2.length - (1 + 2 + 2 + 1 + 1));
+        // Version 1 is version 3 without its appended override (flag, two coil counts, block, an empty list) and leg.
+        byte[] v1 = Arrays.copyOf(v2, v2.length - (1 + 2 + 2 + 1 + 1) - 8);
         v1[0] = (byte) WarpCodec.VERSION;
         assertTrue(v1.length <= WarpCodec.MAX_STATE_V1_BYTES);
         Warp.Progress read = codec.decodeState(v1);
@@ -77,8 +77,8 @@ class WarpCodecTest {
     @Test
     void anOverrideListThatNamesAPhysicalLimitOrIsTooLongIsRefused() {
         byte[] bytes = codec.encode(emergency());
-        int count = bytes.length - 1 - (int) Arrays.stream(Warp.Refusal.values()).filter(Warp.Refusal::overridable)
-                .count();
+        int count = bytes.length - 8 - 1 - (int) Arrays.stream(Warp.Refusal.values())
+                .filter(Warp.Refusal::overridable).count();
         byte[] physical = bytes.clone();
         physical[count + 1] = (byte) Warp.Refusal.IN_GRAVITY_WELL.ordinal();
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(physical));
@@ -91,6 +91,25 @@ class WarpCodecTest {
         assertThrows(IllegalArgumentException.class, () -> new Warp.Progress(1, Warp.State.IDLE, Warp.Refusal.NONE,
                 Warp.DropCause.NONE, "", "", 0, 0, 0, 0, false, 0f, 0f, List.of(), false, 1, 2, Warp.Refusal.NONE,
                 List.of()), "more working coils than coils");
+    }
+
+    /** Version 3: the leg's length, for her sensors' speed and distance, round-trips; version 2 reads as none. */
+    @Test
+    void theLegLengthRoundTripsAndAVersionTwoRecordReadsWithout() {
+        Warp.Progress base = emergency();
+        Warp.Progress leg = new Warp.Progress(base.request(), Warp.State.TRANSIT, Warp.Refusal.NONE,
+                Warp.DropCause.NONE, base.fromName(), base.toName(), 1000, 100, 420, 600, true, 0.6f, -0.8f,
+                base.checks(), true, 9, 9, Warp.Refusal.NONE, List.of(), 4.13e16);
+        byte[] bytes = codec.encode(leg);
+        assertEquals(WarpCodec.STATE_VERSION, bytes[0]);
+        assertTrue(bytes.length <= WarpCodec.MAX_STATE_BYTES, bytes.length + " > " + WarpCodec.MAX_STATE_BYTES);
+        assertEquals(leg, codec.decodeState(bytes));
+        byte[] v2 = Arrays.copyOf(bytes, bytes.length - 8);
+        v2[0] = (byte) WarpCodec.STATE_V2;
+        assertEquals(0.0, codec.decodeState(v2).legMetres());
+        byte[] negative = bytes.clone();
+        java.nio.ByteBuffer.wrap(negative, negative.length - 8, 8).putDouble(-1);
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(negative));
     }
 
     @Test

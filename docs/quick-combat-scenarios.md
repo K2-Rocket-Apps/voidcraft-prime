@@ -562,6 +562,14 @@ The player guide is [`hangars-and-shuttles.md`](hangars-and-shuttles.md) and the
 launches and recovers both craft, docks the shuttle on the bay's beam and refuses every precondition by
 name on every build.
 
+## Warp — the Endeavour goes to warp
+
+`/voidcraftdev scenario warp` is for seeing the warp drive, not for fighting. It builds the Endeavour in the space
+dimension, puts you on her bridge, confirms a route and charges her; she comes about onto her lane while she charges.
+Press ENGAGE on the Helm's warp panel, and = to watch from outside. `/voidcraftdev scenario warp watch` puts you off her
+side instead, and she goes by herself. Unlike the other scenarios this one moves you; `stop` puts you back. See
+[`warp.md`](warp.md).
+
 ## What you see
 
 You are switched to Creative where you stand — never moved, never spectator — so you can fly freely

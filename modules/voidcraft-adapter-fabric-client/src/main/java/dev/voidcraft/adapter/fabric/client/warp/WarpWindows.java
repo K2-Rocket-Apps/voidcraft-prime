@@ -1,0 +1,217 @@
+package dev.voidcraft.adapter.fabric.client.warp;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.hull.HullRegistrations;
+import dev.voidcraft.adapter.fabric.warp.WarpCoilBlock;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.space.BlockRegion;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Matrix4f;
+import org.joml.Vector3d;
+
+/**
+ * A warping hull's windows. In the Movie her lamps shine flat and bright whatever light falls on her; their texture
+ * here is mostly dark casing, so the light on the finished picture ({@link WarpLight}) cannot tell them from plating.
+ * Her lamp blocks are looked up instead, once every few seconds and a few chunk sections a frame, and their outer faces
+ * drawn over her. Render thread only.
+ */
+final class WarpWindows {
+
+    private static final float[] LAMP = {1f, 0.99f, 0.94f};
+    private static final float[] COIL = {0.52f, 0.7f, 1f};
+    /** A block this bright, and solid, is a lamp whatever it is made of. */
+    private static final int LAMP_LIGHT = 12;
+    private static final int SECTIONS_A_FRAME = 24;
+    private static final int MOST_FACES = 6_000;
+    private static final long FRESH_NANOS = 10_000_000_000L;
+    /** How far over the block's own face the pane is drawn, metres. */
+    private static final double OVER = 0.012;
+
+    private static final Map<Long, Panes> SHIPS = new HashMap<>();
+    /** Ships whose windows are remembered; past it all are looked up afresh. */
+    private static final int MOST_SHIPS = 32;
+
+    private WarpWindows() {
+    }
+
+    /** One ship's lamp faces: x, y, z and side of each in her own space, plus which are coils. */
+    private static final class Panes {
+        private int[] faces = new int[0];
+        private int count;
+        private int[] found = new int[256];
+        private int foundCount;
+        private int section;
+        private boolean looking = true;
+        private long since = System.nanoTime();
+    }
+
+    static void clear() {
+        SHIPS.clear();
+    }
+
+    /**
+     * Draws her windows where she is drawn this frame.
+     *
+     * @param context the frame
+     * @param level the client level
+     * @param ship the ship, null when her hull is not loaded
+     * @param amount how much of the warp's light is on her, 0 to 1
+     */
+    static void draw(WorldRenderContext context, Level level, Long ship, double amount) {
+        if (ship == null || amount <= 0.004 || RenderPass.secondary() || !WarpLight.ready()) {
+            return;
+        }
+        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(level, ship);
+        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
+        if (toWorld.isEmpty() || extent.isEmpty()) {
+            return;
+        }
+        if (SHIPS.size() >= MOST_SHIPS && !SHIPS.containsKey(ship)) {
+            SHIPS.clear();
+        }
+        Panes panes = SHIPS.computeIfAbsent(ship, id -> new Panes());
+        look(level, extent.get(), panes);
+        if (panes.count == 0) {
+            return;
+        }
+        Vec3 camera = context.camera().getPosition();
+        Matrix4f pose = context.matrixStack().last().pose();
+        float alpha = (float) Math.min(1, amount);
+        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
+        RenderSystem.enableDepthTest();
+        // From a hundred metres off the depth buffer cannot tell the pane from the block it lies on.
+        RenderSystem.polygonOffset(-3f, -30f);
+        RenderSystem.enablePolygonOffset();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableCull();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        try {
+            Vector3d p = new Vector3d();
+            for (int i = 0; i < panes.count; i++) {
+                int side = panes.faces[i * 4 + 3];
+                float[] colour = side >= 6 ? COIL : LAMP;
+                Direction out = Direction.from3DDataValue(side % 6);
+                for (int corner = 0; corner < 4; corner++) {
+                    corner(p, panes.faces, i * 4, out, corner);
+                    toWorld.get().transformPosition(p);
+                    buffer.vertex(pose, (float) (p.x - camera.x), (float) (p.y - camera.y), (float) (p.z - camera.z))
+                            .color(colour[0], colour[1], colour[2], alpha).endVertex();
+                }
+            }
+        } finally {
+            BufferUploader.drawWithShader(buffer.end());
+            RenderSystem.polygonOffset(0f, 0f);
+            RenderSystem.disablePolygonOffset();
+            RenderSystem.depthMask(true);
+            RenderSystem.enableCull();
+            RenderSystem.disableBlend();
+        }
+    }
+
+    /** One corner of a block's face, in ship space, going round it. */
+    private static void corner(Vector3d p, int[] at, int i, Direction out, int corner) {
+        double a = corner == 1 || corner == 2 ? 1 : 0;
+        double b = corner >= 2 ? 1 : 0;
+        double o = out.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 + OVER : -OVER;
+        switch (out.getAxis()) {
+            case X -> p.set(at[i] + o, at[i + 1] + a, at[i + 2] + b);
+            case Y -> p.set(at[i] + a, at[i + 1] + o, at[i + 2] + b);
+            default -> p.set(at[i] + a, at[i + 1] + b, at[i + 2] + o);
+        }
+    }
+
+    /** Goes on looking for her lamps, a few sections at a time; what was found last is drawn until it is done. */
+    private static void look(Level level, BlockRegion box, Panes panes) {
+        if (!panes.looking) {
+            if (System.nanoTime() - panes.since < FRESH_NANOS) {
+                return;
+            }
+            panes.looking = true;
+            panes.section = 0;
+            panes.foundCount = 0;
+        }
+        int x0 = SectionPos.blockToSectionCoord(box.min().x());
+        int y0 = SectionPos.blockToSectionCoord(box.min().y());
+        int z0 = SectionPos.blockToSectionCoord(box.min().z());
+        int nx = SectionPos.blockToSectionCoord(box.max().x()) - x0 + 1;
+        int ny = SectionPos.blockToSectionCoord(box.max().y()) - y0 + 1;
+        int nz = SectionPos.blockToSectionCoord(box.max().z()) - z0 + 1;
+        int all = nx * ny * nz;
+        for (int n = 0; n < SECTIONS_A_FRAME && panes.section < all; n++, panes.section++) {
+            int s = panes.section;
+            section(level, x0 + s % nx, y0 + s / nx % ny, z0 + s / (nx * ny), panes);
+        }
+        if (panes.section >= all) {
+            panes.faces = java.util.Arrays.copyOf(panes.found, panes.foundCount * 4);
+            panes.count = panes.foundCount;
+            panes.looking = false;
+            panes.since = System.nanoTime();
+        }
+    }
+
+    private static void section(Level level, int sx, int sy, int sz, Panes panes) {
+        LevelChunk chunk = level.getChunk(sx, sz);
+        int index = level.getSectionIndexFromSectionY(sy);
+        if (index < 0 || index >= chunk.getSectionsCount()) {
+            return;
+        }
+        LevelChunkSection section = chunk.getSection(index);
+        if (section.hasOnlyAir() || !section.maybeHas(WarpWindows::shines)) {
+            return;
+        }
+        BlockPos.MutableBlockPos beside = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < 4096; i++) {
+            BlockState state = section.getBlockState(i & 15, i >> 8, i >> 4 & 15);
+            if (!shines(state)) {
+                continue;
+            }
+            int x = (sx << 4) + (i & 15);
+            int y = (sy << 4) + (i >> 8);
+            int z = (sz << 4) + (i >> 4 & 15);
+            int kind = state.getBlock() instanceof WarpCoilBlock ? 6 : 0;
+            for (Direction out : Direction.values()) {
+                if (panes.foundCount >= MOST_FACES) {
+                    return;
+                }
+                if (!level.getBlockState(beside.set(x + out.getStepX(), y + out.getStepY(), z + out.getStepZ()))
+                        .canOcclude()) {
+                    if (panes.found.length < (panes.foundCount + 1) * 4) {
+                        panes.found = java.util.Arrays.copyOf(panes.found, panes.found.length * 2);
+                    }
+                    int f = panes.foundCount++ * 4;
+                    panes.found[f] = x;
+                    panes.found[f + 1] = y;
+                    panes.found[f + 2] = z;
+                    panes.found[f + 3] = out.get3DDataValue() + kind;
+                }
+            }
+        }
+    }
+
+    private static boolean shines(BlockState state) {
+        return state.is(HullRegistrations.LIGHT_STRIP_BLOCK) || state.getBlock() instanceof WarpCoilBlock
+                || state.getLightEmission() >= LAMP_LIGHT && state.canOcclude();
+    }
+}

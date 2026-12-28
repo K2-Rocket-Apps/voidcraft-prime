@@ -267,4 +267,14 @@ public final class WarpPanelScreen extends Screen {
             minecraft.setScreen(console);
         }
     }
+
+    /** The Warp camera's key works from the panel too: it puts the panel away and looks. */
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (WarpCamera.isToggle(keyCode, scanCode)) {
+            WarpCamera.toggle();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
 }

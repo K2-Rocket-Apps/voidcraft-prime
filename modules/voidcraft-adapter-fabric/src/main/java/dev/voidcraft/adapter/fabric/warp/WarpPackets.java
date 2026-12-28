@@ -5,8 +5,12 @@ import dev.voidcraft.model.warp.Warp;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
 
 /**
  * The warp drive's two server-to-client channels (Issue #43, ADR-0171 D8). {@code voidcraft:warp_state} carries one
@@ -23,6 +27,27 @@ public final class WarpPackets {
     private static final WarpCodec CODEC = new WarpCodec();
 
     private WarpPackets() {
+    }
+
+    /**
+     * Sends one player these chunks again, whole. Only chunks that are loaded are sent; none is loaded for it.
+     *
+     * @param player who is sent them
+     * @param level the level they are in
+     * @param chunks which chunks
+     * @return how many were sent
+     */
+    public static int sendChunks(ServerPlayer player, ServerLevel level, Iterable<ChunkPos> chunks) {
+        int sent = 0;
+        for (ChunkPos at : chunks) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(at.x, at.z);
+            if (chunk != null) {
+                player.trackChunk(at,
+                        new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null));
+                sent++;
+            }
+        }
+        return sent;
     }
 
     /** Writes a crew record. */
