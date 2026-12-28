@@ -991,6 +991,8 @@ final class ScenarioHarness {
                 ship -> InterferenceBand.NONE, tractors::heldStrain).withCombat(combatStatus::record)
                         .withEnvironment(ship -> environment == null ? Optional.empty() : environment.readout(ship)),
                 () -> world.tick().tick());
+        allocation.attachShipCondition(shipConditions::current);
+        shipConditions.attachLifeSupportLock(ship -> allocation.lifeSupportStatus(ship).active());
         bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
                 HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations, viewerSelections,

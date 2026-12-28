@@ -745,7 +745,8 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
         PowerNodeRole role = PowerTypes.roleOf(record.typeId()).orElseThrow(
                 () -> new IllegalStateException(record.typeId() + " is not a power node type"));
         int capacity = extension.declaredCapacity();
-        if (role == PowerNodeRole.STORAGE && extension.linkCapacity() == PowerDiscoveryRules.DEFAULT_LINK_CAPACITY) {
+        if (role == PowerNodeRole.STORAGE
+                && record.origin() == dev.voidcraft.model.component.ComponentOrigin.PHYSICAL) {
             capacity = dev.voidcraft.model.power.PowerBlockRatings.currentStorageCapacity(record.grade(), capacity);
         }
         return new LinkView(

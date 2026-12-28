@@ -3089,6 +3089,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ship -> interference.field().bandAgainstSuite(ship, ships.tick()),
                 tractors::heldStrain).withCombat(combatStatus::record).withEnvironment(this::environmentReadout),
                 () -> ships.tick().tick());
+        allocation.attachShipCondition(shipConditions::current);
+        shipConditions.attachLifeSupportLock(ship -> allocation.lifeSupportStatus(ship).active());
         BridgeAlertSystem bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         BridgeStatusSourceImpl bridgeStatus = new BridgeStatusSourceImpl(
                 reactors,

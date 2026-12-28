@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -116,6 +117,15 @@ public final class PowerAllocator {
             Map<PowerNodeId, Integer> extraDemand,
             List<PowerAttachedLoad> attached,
             Map<PowerNodeId, Integer> generationCeiling) {
+        return allocate(view, index, storedEnergy, priorities, extraDemand, attached, generationCeiling, Set.of());
+    }
+
+    /** Allocates normally but lets only life support draw storage on the locked networks. */
+    public static PowerAllocationView allocate(
+            PowerPublishedView view, Index index, Map<PowerNodeId, Integer> storedEnergy,
+            Map<PowerNodeId, PowerPriority> priorities, Map<PowerNodeId, Integer> extraDemand,
+            List<PowerAttachedLoad> attached, Map<PowerNodeId, Integer> generationCeiling,
+            Set<PowerNetworkId> lifeSupportLocks) {
         Objects.requireNonNull(view, "view");
         Objects.requireNonNull(index, "index");
         Objects.requireNonNull(storedEnergy, "storedEnergy");
@@ -131,7 +141,7 @@ public final class PowerAllocator {
         if (!PowerAllocationContract.solvable(view)) {
             return degrade(view, index, stored, priorities, extraDemand, attached);
         }
-        return solve(view, index, stored, priorities, extraDemand, attached, generationCeiling);
+        return solve(view, index, stored, priorities, extraDemand, attached, generationCeiling, lifeSupportLocks);
     }
 
     /**
@@ -333,7 +343,7 @@ public final class PowerAllocator {
             Map<PowerNodeId, PowerPriority> priorities,
             Map<PowerNodeId, Integer> extraDemand,
             List<PowerAttachedLoad> attached,
-            Map<PowerNodeId, Integer> generationCeiling) {
+            Map<PowerNodeId, Integer> generationCeiling, Set<PowerNetworkId> lifeSupportLocks) {
         PowerDeliveryLimits limits = view.delivery();
         Map<PowerNetworkId, List<PowerCutLink>> cutLinks = index.cutLinks;
         Map<BlockCell, PowerNodeId> cellNode = index.cellNode;
@@ -385,8 +395,9 @@ public final class PowerAllocator {
         Map<PowerEdgeId, PowerLinkLoad> linkLoads = new LinkedHashMap<>();
         for (PowerNetworkId network : networks) {
             List<PowerCutLink> rated = cutLinks.getOrDefault(network, List.of());
+            boolean locked = lifeSupportLocks.contains(network);
             NetworkSolve solved = rated.isEmpty()
-                    ? solveNetwork(view, index, network, stored, demands.get(network), generationCeiling)
+                    ? solveNetwork(view, index, network, stored, demands.get(network), generationCeiling, locked)
                     : solveSegmented(
                             view,
                             index,
@@ -395,7 +406,7 @@ public final class PowerAllocator {
                             demands.get(network),
                             generationCeiling,
                             rated,
-                            linkLoads);
+                            linkLoads, locked);
             flows.put(network, solved.flow);
             nextStored.putAll(solved.stored);
             for (Demand demand : demands.get(network)) {
@@ -426,7 +437,7 @@ public final class PowerAllocator {
             PowerNetworkId network,
             Map<PowerNodeId, Integer> stored,
             List<Demand> demands,
-            Map<PowerNodeId, Integer> generationCeiling) {
+            Map<PowerNodeId, Integer> generationCeiling, boolean locked) {
         // Only a network's generators and storage carry watts into it; its conduits and loads are
         // not read here, and the index already holds the supply in node-id order.
         int generationCap = 0;
@@ -451,12 +462,13 @@ public final class PowerAllocator {
         for (Demand demand : demands) {
             int generated = Math.min(demand.watts, generationLeft);
             generationLeft -= generated;
-            int fromStorage = discharge(batteries, demand.watts - generated, demand.lifeSupport);
+            int fromStorage = locked && !demand.lifeSupport ? 0
+                    : discharge(batteries, demand.watts - generated, demand.lifeSupport);
             demand.served = generated + fromStorage;
             discharge = Math.addExact(discharge, fromStorage);
             consumption = Math.addExact(consumption, demand.served);
             boolean fed = demand.watts != 0 || generationLeft > 0
-                    || batteries.stream().anyMatch(battery -> battery.available(demand.lifeSupport) > 0);
+                    || (!locked || demand.lifeSupport) && batteries.stream().anyMatch(battery -> battery.available(demand.lifeSupport) > 0);
             demand.reason = demand.served < demand.watts || !fed ? PowerShedReason.PRIORITY : PowerShedReason.NONE;
         }
         int charge = 0;
@@ -515,7 +527,7 @@ public final class PowerAllocator {
             List<Demand> demands,
             Map<PowerNodeId, Integer> generationCeiling,
             List<PowerCutLink> cutLinks,
-            Map<PowerEdgeId, PowerLinkLoad> linkLoads) {
+            Map<PowerEdgeId, PowerLinkLoad> linkLoads, boolean locked) {
         SegmentTree tree = SegmentTree.of(
                 view, index.sortedMembers.getOrDefault(network, List.of()), stored, generationCeiling, cutLinks);
         demands.sort(DEMAND_ORDER);
@@ -538,12 +550,13 @@ public final class PowerAllocator {
             int served = 0;
             if (segment >= 0) {
                 served = tree.pull(segment, demand.watts, true, demand.lifeSupport);
-                int fromStorage = tree.pull(segment, demand.watts - served, false, demand.lifeSupport);
+                int fromStorage = locked && !demand.lifeSupport ? 0
+                        : tree.pull(segment, demand.watts - served, false, demand.lifeSupport);
                 served = Math.addExact(served, fromStorage);
                 discharge = Math.addExact(discharge, fromStorage);
             }
             demand.served = served;
-            demand.reason = shedReason(tree, segment, served, demand.watts, demand.lifeSupport);
+            demand.reason = shedReason(tree, segment, served, demand.watts, demand.lifeSupport, !locked || demand.lifeSupport);
             consumption = Math.addExact(consumption, served);
         }
         int charge = discharge == 0 ? tree.chargeFromSurplus(chargingHeadroom(view, network, consumption)) : 0;
@@ -556,11 +569,11 @@ public final class PowerAllocator {
     }
 
     private static PowerShedReason shedReason(
-            SegmentTree tree, int segment, int served, int demanded, boolean lifeSupport) {
+            SegmentTree tree, int segment, int served, int demanded, boolean lifeSupport, boolean useStorage) {
         if (demanded == 0) {
             // An idle load: fed exactly when it sits somewhere supply could still reach (ADR-0068).
             return segment < 0 ? PowerShedReason.ISOLATED
-                    : tree.hasSupply(lifeSupport) ? PowerShedReason.NONE : PowerShedReason.PRIORITY;
+                    : tree.hasSupply(lifeSupport, useStorage) ? PowerShedReason.NONE : PowerShedReason.PRIORITY;
         }
         if (served >= demanded) {
             return PowerShedReason.NONE;
@@ -568,7 +581,7 @@ public final class PowerAllocator {
         if (segment < 0) {
             return PowerShedReason.ISOLATED;
         }
-        return tree.hasSupply(lifeSupport)
+        return tree.hasSupply(lifeSupport, useStorage)
                 ? PowerShedReason.LINK_LIMITED
                 : PowerShedReason.PRIORITY;
     }
@@ -894,11 +907,14 @@ public final class PowerAllocator {
             return at == null ? -1 : at;
         }
 
-        boolean hasSupply(boolean lifeSupport) {
+        boolean hasSupply(boolean lifeSupport, boolean useStorage) {
             for (int watts : generationRemaining) {
                 if (watts > 0) {
                     return true;
                 }
+            }
+            if (!useStorage) {
+                return false;
             }
             for (List<Battery> group : batteries) {
                 for (Battery battery : group) {

@@ -1224,6 +1224,7 @@
   "voidcraft.tactical.region_short.dorsal": "Dorsal",
   "voidcraft.tactical.region_short.ventral": "Ventral",
   "voidcraft.ship_alert.ship_destroyed": "SHIP DESTROYED",
+  "voidcraft.ship_alert.life_support_lock": "LIFE SUPPORT LOCK ACTIVE",
   "voidcraft.ship_alert.mission_killed": "OUT OF THE FIGHT",
   "voidcraft.ship_alert.hull_breach": "HULL BREACH",
   "voidcraft.ship_alert.torpedo_incoming": "TORPEDO INCOMING",
