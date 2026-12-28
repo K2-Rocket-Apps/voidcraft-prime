@@ -11,14 +11,28 @@ import dev.voidcraft.adapter.fabric.hull.HullRegistrations;
 import dev.voidcraft.adapter.fabric.warp.WarpCoilBlock;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.model.space.BlockRegion;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.ResourceReloadListenerKeys;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -32,12 +46,20 @@ import org.joml.Vector3d;
  * A warping hull's windows. In the Movie her lamps shine flat and bright whatever light falls on her; their texture
  * here is mostly dark casing, so the light on the finished picture ({@link WarpLight}) cannot tell them from plating.
  * Her lamp blocks are looked up instead, once every few seconds and a few chunk sections a frame, and their outer faces
- * drawn over her. Render thread only.
+ * drawn over her with their own texture, shining: a flat pane of light hid the block from anyone near enough to see it.
+ * A coil's texture follows its glow and charge, which change between two looks, so each coil face keeps the block state
+ * its skin was taken from and takes it again when the block has changed. A resource reload (F3+T) bakes every model
+ * anew, so what was found is dropped then. Render thread only.
  */
 final class WarpWindows {
 
     private static final float[] LAMP = {1f, 0.99f, 0.94f};
-    private static final float[] COIL = {0.52f, 0.7f, 1f};
+    private static final float[] COIL = {0.62f, 0.8f, 1f};
+    /** How much brighter than its own texture a lamp shines. */
+    private static final float SHINE = 1.7f;
+    /** The ints of one vertex of a baked quad, and where its texture coordinates are in them. */
+    private static final int VERTEX_INTS = 8;
+    private static final int VERTEX_U = 4;
     /** A block this bright, and solid, is a lamp whatever it is made of. */
     private static final int LAMP_LIGHT = 12;
     private static final int SECTIONS_A_FRAME = 24;
@@ -55,11 +77,16 @@ final class WarpWindows {
     private WarpWindows() {
     }
 
-    /** One ship's lamp faces: x, y, z and side of each in her own space, plus which are coils. */
+    /** One ship's lamp faces: x, y, z and side of each in her own space, plus which are coils; and what each wears. */
     private static final class Panes {
         private int[] faces = new int[0];
         private int count;
+        private BakedQuad[] skins = new BakedQuad[0];
+        /** The block state each skin was taken from; a coil's is compared with its block's at every draw. */
+        private BlockState[] worn = new BlockState[0];
         private int[] found = new int[256];
+        private final List<BakedQuad> foundSkins = new ArrayList<>();
+        private final List<BlockState> foundWorn = new ArrayList<>();
         private int foundCount;
         private int section;
         private boolean looking = true;
@@ -73,6 +100,60 @@ final class WarpWindows {
 
     static void clear() {
         SHIPS.clear();
+    }
+
+    /**
+     * Forgets every ship's faces on a resource reload (F3+T): their skins are quads of the models as they were baked,
+     * whose texture coordinates point into the block atlas as it was stitched. After the models are, so a look begun
+     * at once takes the new ones. Called once at client start.
+     */
+    static void register() {
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(
+                new SimpleSynchronousResourceReloadListener() {
+                    @Override
+                    public ResourceLocation getFabricId() {
+                        return new ResourceLocation("voidcraft", "warp_windows");
+                    }
+
+                    @Override
+                    public java.util.Collection<ResourceLocation> getFabricDependencies() {
+                        return List.of(ResourceReloadListenerKeys.MODELS);
+                    }
+
+                    @Override
+                    public void onResourceManagerReload(ResourceManager manager) {
+                        Minecraft.getInstance().execute(WarpWindows::clear);
+                    }
+                });
+    }
+
+    /**
+     * The skin a face is to be drawn in: the one kept for it while its block is the state it was taken from, else the
+     * block's own now, which is kept with that state for the frames after.
+     *
+     * @param kept the state each face's skin was taken from; changed in place
+     * @param skins each face's skin; changed in place
+     * @param face which face
+     * @param now its block's state now
+     * @param wear the skin a state wears on that face, or null for none
+     * @return the skin to draw, or null to draw nothing there
+     */
+    static <S, Q> Q current(S[] kept, Q[] skins, int face, S now, Function<? super S, ? extends Q> wear) {
+        if (kept[face] != now) {
+            kept[face] = now;
+            skins[face] = wear.apply(now);
+        }
+        return skins[face];
+    }
+
+    /** What a coil wears on one side now: its model's first quad there, or null when it is no longer a coil. */
+    private static BakedQuad coilSkin(BlockState state, Direction out) {
+        if (!(state.getBlock() instanceof WarpCoilBlock)) {
+            return null;
+        }
+        List<BakedQuad> worn = Minecraft.getInstance().getBlockRenderer().getBlockModel(state)
+                .getQuads(state, out, RandomSource.create(42L));
+        return worn.isEmpty() ? null : worn.get(0);
     }
 
     /**
@@ -105,30 +186,50 @@ final class WarpWindows {
         float alpha = (float) Math.min(1, amount);
         BufferBuilder buffer = Tesselator.getInstance().getBuilder();
         RenderSystem.enableDepthTest();
-        // From a hundred metres off the depth buffer cannot tell the pane from the block it lies on.
-        RenderSystem.polygonOffset(-3f, -30f);
+        // From a hundred metres off the depth buffer cannot tell the pane from the block it lies on. Only a few steps
+        // of it: one step is 5 cm at two hundred metres, and thirty of them drew the ceiling lights through the deck.
+        RenderSystem.polygonOffset(-1f, -4f);
         RenderSystem.enablePolygonOffset();
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+        RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_BLOCKS);
+        RenderSystem.setShaderColor(SHINE, SHINE, SHINE, 1f);
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         try {
             Vector3d p = new Vector3d();
+            BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
             for (int i = 0; i < panes.count; i++) {
                 int side = panes.faces[i * 4 + 3];
                 float[] colour = side >= 6 ? COIL : LAMP;
                 Direction out = Direction.from3DDataValue(side % 6);
+                BakedQuad wears = panes.skins[i];
+                if (side >= 6) {
+                    // A coil's glow and charge change its texture: one lookup a coil face a frame, no block hook.
+                    BlockState now = level.getBlockState(
+                            at.set(panes.faces[i * 4], panes.faces[i * 4 + 1], panes.faces[i * 4 + 2]));
+                    wears = current(panes.worn, panes.skins, i, now, state -> coilSkin(state, out));
+                    if (wears == null) {
+                        continue;
+                    }
+                }
+                int[] skin = wears.getVertices();
                 for (int corner = 0; corner < 4; corner++) {
-                    corner(p, panes.faces, i * 4, out, corner);
+                    int v = corner * VERTEX_INTS;
+                    p.set(panes.faces[i * 4] + Float.intBitsToFloat(skin[v]) + out.getStepX() * OVER,
+                            panes.faces[i * 4 + 1] + Float.intBitsToFloat(skin[v + 1]) + out.getStepY() * OVER,
+                            panes.faces[i * 4 + 2] + Float.intBitsToFloat(skin[v + 2]) + out.getStepZ() * OVER);
                     toWorld.get().transformPosition(p);
                     buffer.vertex(pose, (float) (p.x - camera.x), (float) (p.y - camera.y), (float) (p.z - camera.z))
+                            .uv(Float.intBitsToFloat(skin[v + VERTEX_U]), Float.intBitsToFloat(skin[v + VERTEX_U + 1]))
                             .color(colour[0], colour[1], colour[2], alpha).endVertex();
                 }
             }
         } finally {
             BufferUploader.drawWithShader(buffer.end());
+            RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
             RenderSystem.polygonOffset(0f, 0f);
             RenderSystem.disablePolygonOffset();
             RenderSystem.depthMask(true);
@@ -162,18 +263,6 @@ final class WarpWindows {
                 (int) Math.max(1, Math.round(s[1])), (int) Math.max(1, Math.round(s[2]))).slices();
     }
 
-    /** One corner of a block's face, in ship space, going round it. */
-    private static void corner(Vector3d p, int[] at, int i, Direction out, int corner) {
-        double a = corner == 1 || corner == 2 ? 1 : 0;
-        double b = corner >= 2 ? 1 : 0;
-        double o = out.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 + OVER : -OVER;
-        switch (out.getAxis()) {
-            case X -> p.set(at[i] + o, at[i + 1] + a, at[i + 2] + b);
-            case Y -> p.set(at[i] + a, at[i + 1] + o, at[i + 2] + b);
-            default -> p.set(at[i] + a, at[i + 1] + b, at[i + 2] + o);
-        }
-    }
-
     /** Goes on looking for her lamps, a few sections at a time; what was found last is drawn until it is done. */
     private static void look(Level level, BlockRegion box, Panes panes) {
         if (!panes.looking) {
@@ -183,6 +272,8 @@ final class WarpWindows {
             panes.looking = true;
             panes.section = 0;
             panes.foundCount = 0;
+            panes.foundSkins.clear();
+            panes.foundWorn.clear();
         }
         if (panes.section == 0) {
             panes.measuring = panes.outline != null && box.equals(panes.measured) ? null
@@ -205,6 +296,8 @@ final class WarpWindows {
         }
         if (panes.section >= all) {
             panes.faces = java.util.Arrays.copyOf(panes.found, panes.foundCount * 4);
+            panes.skins = panes.foundSkins.toArray(new BakedQuad[0]);
+            panes.worn = panes.foundWorn.toArray(new BlockState[0]);
             panes.count = panes.foundCount;
             panes.looking = false;
             if (panes.measuring != null && panes.solid) {
@@ -241,12 +334,19 @@ final class WarpWindows {
             int y = (sy << 4) + (i >> 8);
             int z = (sz << 4) + (i >> 4 & 15);
             int kind = state.getBlock() instanceof WarpCoilBlock ? 6 : 0;
+            BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
             for (Direction out : Direction.values()) {
                 if (panes.foundCount >= MOST_FACES) {
                     return;
                 }
                 if (!level.getBlockState(beside.set(x + out.getStepX(), y + out.getStepY(), z + out.getStepZ()))
                         .canOcclude()) {
+                    List<BakedQuad> worn = model.getQuads(state, out, RandomSource.create(42L));
+                    if (worn.isEmpty()) {
+                        continue;
+                    }
+                    panes.foundSkins.add(worn.get(0));
+                    panes.foundWorn.add(state);
                     if (panes.found.length < (panes.foundCount + 1) * 4) {
                         panes.found = java.util.Arrays.copyOf(panes.found, panes.found.length * 2);
                     }
