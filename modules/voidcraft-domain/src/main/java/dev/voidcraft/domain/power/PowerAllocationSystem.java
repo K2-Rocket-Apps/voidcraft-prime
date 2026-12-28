@@ -463,7 +463,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                         || dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(type)
                         || EwarTypes.tuningOf(type).isPresent();
             }
-            result.add(raise ? new PowerAttachedLoad(load.key(), load.cell(), load.demandWatts(), PowerPriority.HIGH)
+            result.add(raise ? new PowerAttachedLoad(load.key(), load.cell(), load.demandWatts(), PowerPriority.HIGH, load.lifeSupport())
                     : load);
         }
         return result;
@@ -545,7 +545,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     record.key(),
                     record.placement().cell(),
                     demand,
-                    ranks.getOrDefault(node, PowerPriority.CRITICAL)));
+                    ranks.getOrDefault(node, PowerPriority.CRITICAL), true));
         }
         // Airlock pumps, same idiom, also CRITICAL. A parked lock draws nothing; Issue #129
         // reserves watts only while a cycle is actually moving gas, and a pump that is served less

@@ -12,6 +12,8 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.power.EmergencyPowerMode;
+import dev.voidcraft.model.power.PowerAllocator;
 import dev.voidcraft.model.power.PowerIsolationCause;
 import dev.voidcraft.model.power.PowerNetworkAggregates;
 import dev.voidcraft.model.power.PowerNodeId;
@@ -25,6 +27,8 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -361,18 +365,62 @@ class PowerNetworkSystemTest {
         assertEquals(1, system.emergency().status(ship).manualOverrides());
     }
 
+    @Test
+    void automaticTieClosesWhileAnotherBatteryDrains() throws InterruptedException {
+        ShipKey ship = admit(system, 32);
+        register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
+        var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
+        register(registry, ship, PowerTypes.CONSUMER, cell(2), 8, 64, true);
+        var battery = register(registry, ship, PowerTypes.STORAGE, cell(8), 102_400, 64, true);
+        register(registry, ship, PowerTypes.CONSUMER, cell(9), 1, 64, true);
+        var batteryId = PowerNodeId.ofComponent(battery.key());
+        Map<PowerNodeId, Integer> energy = Map.of(batteryId, 80_000);
+        assertTrue(system.configureEmergency(handle(ship), EmergencyPowerMode.AUTO));
+        for (int i = 0; i < 300 && !closed(tie); i++) {
+            energy = emergencyTick(ship, energy);
+            Thread.sleep(1);
+        }
+        assertTrue(energy.get(batteryId) < 80_000);
+        assertTrue(closed(tie), "unrelated ongoing discharge must not discard the tie plan");
+    }
+
+    @Test
+    void automaticTieStaysClosedWhenOnlyBatteryCouldFeedItsIsolatedSection() throws InterruptedException {
+        ShipKey ship = admit(system, 33);
+        register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
+        var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
+        register(registry, ship, PowerTypes.CONSUMER, cell(2), 8, 64, true);
+        var battery = register(registry, ship, PowerTypes.STORAGE, cell(3), 102_400, 64, true);
+        assertTrue(system.configureEmergency(handle(ship), EmergencyPowerMode.AUTO));
+        for (int i = 0; i < 300 && !closed(tie); i++) {
+            emergencyTick(ship);
+            Thread.sleep(1);
+        }
+        assertTrue(closed(tie));
+        var full = Map.of(PowerNodeId.ofComponent(battery.key()), 102_400);
+        for (int i = 0; i < 400 && closed(tie); i++) {
+            emergencyTick(ship, full);
+            Thread.sleep(1);
+        }
+        assertTrue(closed(tie), "even a full battery is not recovered local generation");
+        assertEquals(1, system.emergency().status(ship).operations());
+    }
+
     private boolean closed(ComponentRecord breaker) {
         return ((PowerLinkExtension) fresh(registry, breaker).extension().orElseThrow()).closed();
     }
 
     private void emergencyTick(ShipKey ship) {
+        emergencyTick(ship, Map.of());
+    }
+
+    private Map<PowerNodeId, Integer> emergencyTick(ShipKey ship, Map<PowerNodeId, Integer> stored) {
         var view = drainOn(system, ship);
-        var baseline = dev.voidcraft.model.power.PowerAllocator.allocate(
-                view, java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.List.of());
+        var baseline = PowerAllocator.allocate(view, stored, Map.of(), Map.of(), List.of());
         var now = stamp();
-        system.emergency().observe(handle(ship), now, view, baseline, java.util.Map.of(), java.util.Map.of(),
-                java.util.Map.of(), java.util.List.of(), java.util.Map.of());
+        system.emergency().observe(handle(ship), now, view, baseline, stored, Map.of(), Map.of(), List.of(), Map.of());
         system.emergency().commit(handle(ship), now);
+        return baseline.storedEnergy();
     }
 
     private ShipKey admitBoth(long key) {

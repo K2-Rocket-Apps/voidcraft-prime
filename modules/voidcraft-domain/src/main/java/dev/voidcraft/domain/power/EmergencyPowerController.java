@@ -378,7 +378,8 @@ public final class EmergencyPowerController {
         if (System.nanoTime() >= deadline || view.dirty() || !view.ownershipValid()) {
             return Optional.empty();
         }
-        return Optional.of(PowerAllocator.allocate(view, input.stored(), input.ranks(), input.extra(),
+        var availableStorage = close ? input.stored() : Map.<PowerNodeId, Integer>of();
+        return Optional.of(PowerAllocator.allocate(view, availableStorage, input.ranks(), input.extra(),
                 input.attached(), input.ceilings()));
     }
 
@@ -402,8 +403,7 @@ public final class EmergencyPowerController {
         return before.flows().entrySet().stream().allMatch(entry -> {
             var flow = after.flows().get(entry.getKey());
             return flow != null && flow.generation() >= entry.getValue().generation();
-        }) && before.storedEnergy().entrySet().stream()
-                .allMatch(entry -> after.storedEnergy().getOrDefault(entry.getKey(), 0) >= entry.getValue());
+        });
     }
 
     private static boolean preservesAll(PowerAllocationView before, PowerAllocationView after) {

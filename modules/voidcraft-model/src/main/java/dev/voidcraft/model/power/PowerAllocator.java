@@ -430,9 +430,7 @@ public final class PowerAllocator {
         // Only a network's generators and storage carry watts into it; its conduits and loads are
         // not read here, and the index already holds the supply in node-id order.
         int generationCap = 0;
-        List<PowerNodeId> batteries = new ArrayList<>();
-        int available = 0;
-        int room = 0;
+        List<Battery> batteries = new ArrayList<>();
         for (PowerNodeId id : index.sources.getOrDefault(network, List.of())) {
             PowerNodeContribution contribution = view.contributions().get(id);
             if (contribution == null) {
@@ -440,50 +438,64 @@ public final class PowerAllocator {
             }
             switch (contribution.role()) {
                 case GENERATOR -> generationCap = Math.addExact(
-                        generationCap,
-                        effectiveGeneration(id, contribution, generationCeiling));
-                case STORAGE -> {
-                    batteries.add(id);
-                    int energy = stored.getOrDefault(id, 0);
-                    available = Math.addExact(available, energy);
-                    room = Math.addExact(
-                            room, contribution.declaredCapacity() - energy);
-                }
-                default -> {
-                }
+                        generationCap, effectiveGeneration(id, contribution, generationCeiling));
+                case STORAGE -> batteries.add(new Battery(id, stored.getOrDefault(id, 0),
+                        contribution.declaredCapacity()));
+                default -> { }
             }
         }
         demands.sort(DEMAND_ORDER);
-        int remaining = Math.addExact(generationCap, available);
+        int generationLeft = generationCap;
         int consumption = 0;
+        int discharge = 0;
         for (Demand demand : demands) {
-            int served = Math.min(demand.watts, remaining);
-            demand.served = served;
-            // A load asking for nothing is still starved when nothing is left to give it: naming the
-            // reason is what lets an idle load read as unfed rather than as fully served (ADR-0068).
-            demand.reason = served < demand.watts || demand.watts == 0 && remaining == 0
-                    ? PowerShedReason.PRIORITY : PowerShedReason.NONE;
-            remaining -= served;
-            consumption = Math.addExact(consumption, served);
+            int generated = Math.min(demand.watts, generationLeft);
+            generationLeft -= generated;
+            int fromStorage = discharge(batteries, demand.watts - generated, demand.lifeSupport);
+            demand.served = generated + fromStorage;
+            discharge = Math.addExact(discharge, fromStorage);
+            consumption = Math.addExact(consumption, demand.served);
+            boolean fed = demand.watts != 0 || generationLeft > 0
+                    || batteries.stream().anyMatch(battery -> battery.available(demand.lifeSupport) > 0);
+            demand.reason = demand.served < demand.watts || !fed ? PowerShedReason.PRIORITY : PowerShedReason.NONE;
         }
-        int discharge;
-        int charge;
-        int unused;
-        if (consumption <= generationCap) {
-            discharge = 0;
-            int surplus = generationCap - consumption;
-            charge = Math.min(surplus, room);
-            unused = surplus - charge;
-        } else {
-            discharge = consumption - generationCap;
-            charge = 0;
-            unused = 0;
+        int charge = 0;
+        if (discharge == 0) {
+            int surplus = Math.min(generationLeft, chargingHeadroom(view, network, consumption));
+            for (Battery battery : batteries) {
+                int given = Math.min(surplus - charge, battery.chargeRoom());
+                charge += given;
+                battery.energy += given;
+            }
         }
-        Map<PowerNodeId, Integer> nextStored = applyStorage(batteries, view, stored, charge, discharge);
-        return new NetworkSolve(
-                new PowerNetworkFlow(
-                        network, generationCap, discharge, consumption, charge, unused, 0),
-                nextStored);
+        Map<PowerNodeId, Integer> nextStored = new LinkedHashMap<>();
+        for (Battery battery : batteries) {
+            nextStored.put(battery.node, battery.energy);
+        }
+        return new NetworkSolve(new PowerNetworkFlow(network, generationCap, discharge, consumption,
+                charge, generationLeft - charge, 0), nextStored);
+    }
+
+    private static int chargingHeadroom(PowerPublishedView view, PowerNetworkId network, int consumption) {
+        var aggregate = view.aggregates().get(network);
+        if (aggregate == null || !OverloadMath.overloadEvaluated(aggregate.conduitCount(), aggregate.breakerCount())) {
+            return Integer.MAX_VALUE;
+        }
+        return Math.max(0, OverloadMath.networkRating(aggregate, ReactorTuning.defaults()) - consumption);
+    }
+
+    private static int discharge(List<Battery> batteries, int want, boolean lifeSupport) {
+        int taken = 0;
+        for (Battery battery : batteries) {
+            if (taken >= want) {
+                break;
+            }
+            int from = Math.min(battery.available(lifeSupport), want - taken);
+            battery.energy -= from;
+            battery.dischargeLeft -= from;
+            taken += from;
+        }
+        return taken;
     }
 
     /**
@@ -525,16 +537,16 @@ public final class PowerAllocator {
             int segment = demand.segmentAt;
             int served = 0;
             if (segment >= 0) {
-                served = tree.pull(segment, demand.watts, true);
-                int fromStorage = tree.pull(segment, demand.watts - served, false);
+                served = tree.pull(segment, demand.watts, true, demand.lifeSupport);
+                int fromStorage = tree.pull(segment, demand.watts - served, false, demand.lifeSupport);
                 served = Math.addExact(served, fromStorage);
                 discharge = Math.addExact(discharge, fromStorage);
             }
             demand.served = served;
-            demand.reason = shedReason(tree, segment, served, demand.watts);
+            demand.reason = shedReason(tree, segment, served, demand.watts, demand.lifeSupport);
             consumption = Math.addExact(consumption, served);
         }
-        int charge = tree.chargeFromSurplus();
+        int charge = discharge == 0 ? tree.chargeFromSurplus(chargingHeadroom(view, network, consumption)) : 0;
         int unused = generationCap - (consumption - discharge) - charge;
         tree.reportLinks(view, required, linkLoads);
         return new NetworkSolve(
@@ -544,11 +556,11 @@ public final class PowerAllocator {
     }
 
     private static PowerShedReason shedReason(
-            SegmentTree tree, int segment, int served, int demanded) {
+            SegmentTree tree, int segment, int served, int demanded, boolean lifeSupport) {
         if (demanded == 0) {
             // An idle load: fed exactly when it sits somewhere supply could still reach (ADR-0068).
             return segment < 0 ? PowerShedReason.ISOLATED
-                    : tree.supplyRemaining() > 0 ? PowerShedReason.NONE : PowerShedReason.PRIORITY;
+                    : tree.hasSupply(lifeSupport) ? PowerShedReason.NONE : PowerShedReason.PRIORITY;
         }
         if (served >= demanded) {
             return PowerShedReason.NONE;
@@ -556,7 +568,7 @@ public final class PowerAllocator {
         if (segment < 0) {
             return PowerShedReason.ISOLATED;
         }
-        return tree.supplyRemaining() > 0
+        return tree.hasSupply(lifeSupport)
                 ? PowerShedReason.LINK_LIMITED
                 : PowerShedReason.PRIORITY;
     }
@@ -609,32 +621,6 @@ public final class PowerAllocator {
             return found;
         }
         return found == null || segment.value() < found.value() ? segment : found;
-    }
-
-    private static Map<PowerNodeId, Integer> applyStorage(
-            List<PowerNodeId> batteries,
-            PowerPublishedView view,
-            Map<PowerNodeId, Integer> stored,
-            int charge,
-            int discharge) {
-        Map<PowerNodeId, Integer> next = new LinkedHashMap<>();
-        int remainingCharge = charge;
-        int remainingDischarge = discharge;
-        for (PowerNodeId id : batteries) {
-            int energy = stored.getOrDefault(id, 0);
-            int capacity = view.contributions().get(id).declaredCapacity();
-            if (remainingDischarge > 0) {
-                int take = Math.min(energy, remainingDischarge);
-                energy -= take;
-                remainingDischarge -= take;
-            } else if (remainingCharge > 0) {
-                int give = Math.min(capacity - energy, remainingCharge);
-                energy += give;
-                remainingCharge -= give;
-            }
-            next.put(id, energy);
-        }
-        return next;
     }
 
     private static Map<PowerNodeId, Integer> freezeStorage(
@@ -712,27 +698,29 @@ public final class PowerAllocator {
         private final int watts;
         private final PowerPriority priority;
         private final long sortId;
+        private final boolean lifeSupport;
         private int served;
         private PowerShedReason reason = PowerShedReason.NONE;
         private PowerSegmentId segment;
         private int segmentAt = -1;
 
         private Demand(
-                PowerNodeId node, ComponentKey key, int watts, PowerPriority priority, long sortId) {
+                PowerNodeId node, ComponentKey key, int watts, PowerPriority priority, long sortId, boolean lifeSupport) {
             this.node = node;
             this.key = key;
             this.watts = watts;
             this.priority = priority;
             this.sortId = sortId;
+            this.lifeSupport = lifeSupport;
         }
 
         static Demand graph(PowerNodeId node, int watts, PowerPriority priority) {
-            return new Demand(node, null, watts, priority, node.value());
+            return new Demand(node, null, watts, priority, node.value(), false);
         }
 
         static Demand attached(PowerAttachedLoad load) {
             return new Demand(
-                    null, load.key(), load.demandWatts(), load.priority(), load.key().value());
+                    null, load.key(), load.demandWatts(), load.priority(), load.key().value(), load.lifeSupport());
         }
     }
 
@@ -836,14 +824,14 @@ public final class PowerAllocator {
                     case GENERATOR -> {
                         int watts = effectiveGeneration(member, contribution, generationCeiling);
                         generationRemaining[at] = Math.addExact(generationRemaining[at], watts);
-                        initialSupply[at] = Math.addExact(initialSupply[at], watts);
+                        initialSupply[at] = addSupply(initialSupply[at], watts);
                         generationCapacity = Math.addExact(generationCapacity, watts);
                     }
                     case STORAGE -> {
                         int energy = stored.getOrDefault(member, 0);
-                        batteries.get(at).add(
-                                new Battery(member, energy, contribution.declaredCapacity()));
-                        initialSupply[at] = Math.addExact(initialSupply[at], energy);
+                        Battery battery = new Battery(member, energy, contribution.declaredCapacity());
+                        batteries.get(at).add(battery);
+                        initialSupply[at] = addSupply(initialSupply[at], battery.available(true));
                     }
                     default -> {
                     }
@@ -906,17 +894,20 @@ public final class PowerAllocator {
             return at == null ? -1 : at;
         }
 
-        int supplyRemaining() {
-            int remaining = 0;
+        boolean hasSupply(boolean lifeSupport) {
             for (int watts : generationRemaining) {
-                remaining = Math.addExact(remaining, watts);
+                if (watts > 0) {
+                    return true;
+                }
             }
             for (List<Battery> group : batteries) {
                 for (Battery battery : group) {
-                    remaining = Math.addExact(remaining, battery.energy);
+                    if (battery.available(lifeSupport) > 0) {
+                        return true;
+                    }
                 }
             }
-            return remaining;
+            return false;
         }
 
         /**
@@ -928,7 +919,7 @@ public final class PowerAllocator {
          * an undirected link actually is. Booking them as separate withdrawals would saturate a
          * cable that is really carrying their difference, and would refuse load a rating covers.
          */
-        int pull(int start, int want, boolean generation) {
+        int pull(int start, int want, boolean generation, boolean lifeSupport) {
             if (start < 0 || want <= 0 || segments.isEmpty()) {
                 return 0;
             }
@@ -939,7 +930,7 @@ public final class PowerAllocator {
             stackBudget[0] = want;
             stackCursor[0] = 0;
             stackLink[0] = -1;
-            stackTaken[0] = take(start, want, generation);
+            stackTaken[0] = take(start, want, generation, lifeSupport);
             while (true) {
                 int segment = stackSegment[top];
                 int room = stackBudget[top] - stackTaken[top];
@@ -969,20 +960,20 @@ public final class PowerAllocator {
                 stackBudget[top] = budget;
                 stackCursor[top] = 0;
                 stackLink[top] = link;
-                stackTaken[top] = take(next, budget, generation);
+                stackTaken[top] = take(next, budget, generation, lifeSupport);
             }
         }
 
         /** Charges every battery from generation that can still reach it. */
-        int chargeFromSurplus() {
+        int chargeFromSurplus(int headroom) {
             int charged = 0;
             for (int segment = 0; segment < batteries.size(); segment++) {
                 for (Battery battery : batteries.get(segment)) {
-                    int room = battery.capacity - battery.energy;
+                    int room = Math.min(battery.chargeRoom(), headroom - charged);
                     if (room <= 0) {
                         continue;
                     }
-                    int given = pull(segment, room, true);
+                    int given = pull(segment, room, true, false);
                     battery.energy = Math.addExact(battery.energy, given);
                     charged = Math.addExact(charged, given);
                 }
@@ -1105,7 +1096,7 @@ public final class PowerAllocator {
             }
         }
 
-        private int take(int segment, int want, boolean generation) {
+        private int take(int segment, int want, boolean generation, boolean lifeSupport) {
             if (want <= 0) {
                 return 0;
             }
@@ -1114,16 +1105,11 @@ public final class PowerAllocator {
                 generationRemaining[segment] -= taken;
                 return taken;
             }
-            int taken = 0;
-            for (Battery battery : batteries.get(segment)) {
-                if (taken >= want) {
-                    break;
-                }
-                int from = Math.min(battery.energy, want - taken);
-                battery.energy -= from;
-                taken = Math.addExact(taken, from);
-            }
-            return taken;
+            return discharge(batteries.get(segment), want, lifeSupport);
+        }
+
+        private static int addSupply(int existing, int watts) {
+            return (int) Math.min(Integer.MAX_VALUE, (long) existing + watts);
         }
     }
 
@@ -1131,12 +1117,26 @@ public final class PowerAllocator {
     private static final class Battery {
         private final PowerNodeId node;
         private final int capacity;
+        private final int reserve;
+        private final int chargeLimit;
         private int energy;
+        private int dischargeLeft;
 
         private Battery(PowerNodeId node, int energy, int capacity) {
             this.node = node;
             this.energy = energy;
             this.capacity = capacity;
+            this.reserve = PowerBlockRatings.lifeSupportReserve(capacity);
+            this.chargeLimit = PowerBlockRatings.storageChargeWatts(capacity);
+            this.dischargeLeft = PowerBlockRatings.storageDischargeWatts(capacity);
+        }
+
+        int available(boolean lifeSupport) {
+            return Math.min(dischargeLeft, Math.max(0, energy - (lifeSupport ? 0 : reserve)));
+        }
+
+        int chargeRoom() {
+            return Math.min(chargeLimit, capacity - energy);
         }
     }
 
