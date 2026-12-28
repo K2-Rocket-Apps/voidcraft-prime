@@ -741,6 +741,8 @@ public final class EndeavourHull {
         for (int x = -6; x <= -1; x++) {
             ship.set(new BlockCell(x, 1, -11), CONDUIT);
         }
+        // Split the adjacent cross branch at the same cut. Its outboard fittings then share the battery bus.
+        ship.set(BREAKER.offset(0, 0, -1), PLATING);
         ship.set(BREAKER, PowerTypes.BREAKER_BLOCK);
         // Life support.
         branch(ship, 4, 0, 6);
