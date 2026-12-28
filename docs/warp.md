@@ -102,8 +102,10 @@ give the order (`warp_emergency`) through the same seat and permissions as a pla
 Everyone and everything saved inside her bubble as each move is made goes with her (at most 32 players and 64
 entities), placed back where they stood on her deck. **Stepping out of the bubble in transit** (walking off the hull, a teleport, a
 portal) leaves you in deep space at the point on the lane where she was, with a message, an alert and a marker on the
-map. **Stepping off during the spin-up** leaves you where you are: within a quarter of a second she is a ship you see from
-outside, for the rest of her spin-up and as she goes. A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
+map. **Stepping off during the spin-up** leaves you where you are: within a quarter of a second she is a ship you
+see from outside, for the rest of her spin-up and as she goes.
+
+A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
 
 ## Hull visibility on arrival
 

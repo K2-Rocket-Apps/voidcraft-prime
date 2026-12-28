@@ -271,8 +271,8 @@ public final class WarpClient {
     }
 
     /**
-     * The deck swaying under them: the room rolls slowly about her own bow and shifts a little, whichever way they look,
-     * as part of the roll and drift she is seen to have from outside.
+     * The deck swaying under them: the room rolls slowly about her bow and shifts a little, whichever way they look, as
+     * part of the roll and drift she is seen to have from outside.
      */
     private static void deck(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.Camera camera, double t,
             double sway) {
