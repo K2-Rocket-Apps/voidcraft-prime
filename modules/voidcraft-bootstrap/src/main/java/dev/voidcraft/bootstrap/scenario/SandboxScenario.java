@@ -48,9 +48,9 @@ import java.util.function.Function;
  * stays on offer ({@code scenario sandbox ship endeavour}) for a ship that is built in seconds.
  *
  * <p>Nothing is crewed. For one moment during setup an engineer sits at her Engineering console to
- * cap her four warp cores at {@value #CORE_CAP_WATTS} W each through the console's own
- * {@code reactor.set_target} (#241: a placed core declares more output than it can shed), and then
- * stands down, releasing the console, before anything else happens. Every console is then free:
+ * check the reactor targets and set up Helm. Her four capital cores can sustain their declared output.
+ * Standard cores in scenario refits are held to their cooling limit (#241). The setup crew then stands down.
+ * Every console is then free:
  * right-click one and it opens for you, holds its lease for you, and acts on this ship.
  *
  * <p>The arena is not guarded, unlike the scripted fights: the point is that you use it.
@@ -79,7 +79,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         this.hangars = hangars;
     }
 
-    static final int CORE_CAP_WATTS = 450;
+    static final int STANDARD_CORE_CAP_WATTS = 450;
     /**
      * Strake carries six STANDARD cores and a denser thruster fit than the Endeavour. At the
      * Endeavour's 450 W cap the allocator PRIORITY-shed her lift/maneuvering bank even after every
@@ -534,7 +534,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "horizon-setup-engineer", horizon,
                 EnumSet.of(CombatSteps.Station.ENGINEERING, CombatSteps.Station.HELM)));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "horizon-cap-cores", horizon,
-                CORE_CAP_WATTS));
+                STANDARD_CORE_CAP_WATTS));
         steps.add(fullPowerVertical("horizon-vertical", horizon));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "horizon-crew-leaves",
                 "release the setup stations", r -> {
@@ -1005,7 +1005,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer"), endeavour,
                 EnumSet.of(CombatSteps.Station.ENGINEERING, CombatSteps.Station.HELM)));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, label(prefix, "endeavour-cores"), endeavour,
-                CORE_CAP_WATTS));
+                STANDARD_CORE_CAP_WATTS));
         steps.add(fullPowerVertical(label(prefix, "endeavour-vertical"), endeavour));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer-leaves"),
                 "stand the setup engineer down", r -> {

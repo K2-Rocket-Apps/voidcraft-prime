@@ -155,18 +155,17 @@ enum CastHull {
 
     /**
      * The cap a crew's engineer puts on the hull's standard reactor cores (#241), or none for a hull with no standard
-     * core to cap: {@link CombatSteps#capReactors} waits for one and would wait out its watchdog without.
+     * core to cap.
      *
      * @return the watts, or empty
      */
     OptionalInt capWatts() {
         return switch (this) {
             case TUG -> OptionalInt.of(TowScenario.CORE_CAP_WATTS);
-            case ENDEAVOUR -> OptionalInt.of(SandboxScenario.CORE_CAP_WATTS);
             case STRAKE -> OptionalInt.of(SandboxScenario.STRAKE_CORE_CAP_WATTS);
             case RESOLUTE, RAIDER -> OptionalInt.of(DogfightScenario.CORE_CAP_WATTS);
             // Her capital cores are coolable at their whole rating, as the Halcyon's light one is.
-            case DRONE, CORVETTE, BASTION, HALCYON, TEMPEST -> OptionalInt.empty();
+            case DRONE, CORVETTE, BASTION, HALCYON, TEMPEST, ENDEAVOUR -> OptionalInt.empty();
         };
     }
 
